@@ -1,0 +1,7 @@
+{
+  "name": "Easiest Budget",
+  "integrations": {
+    "capacitor": {}
+  },
+  "type": "react-vite"
+}

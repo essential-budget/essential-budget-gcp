@@ -1,0 +1,43 @@
+.form-error {
+  display: block;
+  color: var(--ion-color-danger);
+  font-size: 0.9rem;
+  margin-top: 0px;
+  margin-bottom: 0;
+  transition: all 0.2s ease;
+  line-height: 1.2;
+
+  // Add animation for when errors appear
+  &.form-error-enter {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  &.form-error-enter-active {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  // Adjust spacing when inside an IonItem
+  ion-item & {
+    margin-bottom: 8px;
+  }
+
+  // Make sure error doesn't get hidden in form layouts
+  ion-item.ion-invalid & {
+    display: block !important;
+  }
+
+  // Fix for iOS visibility
+  @supports (-webkit-touch-callout: none) {
+    ion-item.ion-touched & {
+      display: block !important;
+    }
+  }
+}
+
+// Add this class to elements that should adjust spacing
+// when an error is present
+.has-form-error {
+  margin-bottom: 0;
+}

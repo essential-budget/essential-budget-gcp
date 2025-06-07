@@ -1,0 +1,112 @@
+import { HistoryItem, ItemEventStatus } from '@/types/BudgetsModel';
+import { Observable } from 'rxjs';
+import { DocumentSnapshot, DocumentData } from 'firebase/firestore';
+import { WriteBatch } from 'firebase/firestore';
+import { HistoryDataSourceResult } from '../firestore/FirestoreHistoryRepository';
+
+/**
+ * Options for history queries
+ */
+export interface HistoryOptions {
+  /**
+   * Filter by status
+   */
+  status?: ItemEventStatus[];
+
+  /**
+   * Search text to filter by
+   */
+  searchText?: string;
+
+  /**
+   * Maximum number of results to return
+   */
+  limit?: number;
+
+  /**
+   * Last document from previous query (for pagination)
+   */
+  lastDoc?: DocumentSnapshot<DocumentData> | null;
+
+  /**
+   * Field to sort by
+   */
+  sortField?: string;
+
+  /**
+   * Sort direction ('asc'/'desc')
+   */
+  sortDirection?: 'asc' | 'desc';
+}
+
+/**
+ * Repository interface for history items
+ */
+export interface HistoryRepository {
+  /**
+   * Observable for history items
+   */
+  history$: Observable<HistoryItem[] | null>;
+
+  /**
+   * Observable for the selected history item
+   */
+  selectedHistoryItem$: Observable<HistoryItem | null>;
+
+  /**
+   * Sets the budget ID for the repository
+   */
+  setBudgetId(userId: string, budgetId: string | null): void;
+
+  /**
+   * Loads history items
+   */
+  loadHistory(options?: HistoryOptions): Promise<void>;
+
+  /**
+   * Gets a page of history items for infinite scrolling
+   */
+  getHistoryItemsWithCursor(
+    searchText: string | null,
+    startAfterDoc: DocumentSnapshot<DocumentData> | null,
+    pageLimit: number,
+  ): Promise<HistoryDataSourceResult>;
+
+  /**
+   * Creates a new history item
+   */
+  createHistoryItem(item: HistoryItem, batch?: WriteBatch): Promise<void>;
+
+  /**
+   * Searches history items
+   */
+  search(
+    searchText: string,
+    options?: HistoryOptions,
+  ): Promise<HistoryItem[] | null>;
+
+  /**
+   * Gets history items for a specific item
+   */
+  getByItemId(itemId: string): Promise<HistoryItem[]>;
+
+  /**
+   * Gets count of history records for an item
+   */
+  getCountByItemId(itemId: string): Promise<number>;
+
+  /**
+   * Selects a history item
+   */
+  selectHistoryItem(historyItemId: string): Promise<void>;
+
+  /**
+   * Gets the last document for pagination
+   */
+  getLastDocument(): DocumentSnapshot<DocumentData> | null;
+
+  /**
+   * Disposes of resources
+   */
+  dispose(): void;
+}

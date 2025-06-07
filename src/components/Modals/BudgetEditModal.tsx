@@ -1,0 +1,203 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  IonContent,
+  IonList,
+  IonItem,
+  IonLabel,
+  IonInput,
+  IonSelect,
+  IonSelectOption,
+  IonText,
+  useIonToast,
+} from '@ionic/react';
+import { Budget } from '@/types/BudgetsModel';
+import StandardModalLayout from './StandardModalLayout';
+import { getSupportedCurrencies } from '@/utils/IntlUtils';
+import FormError from '@/components/FormError';
+interface BudgetEditModalProps {
+  isOpen: boolean;
+  budget?: Budget;
+  onClose: () => void;
+  onSave: (budget: Budget) => Promise<void>;
+}
+
+interface FormData {
+  name: string;
+  cur: string;
+}
+
+interface TouchedFields {
+  name: boolean;
+  cur: boolean;
+}
+
+export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
+  isOpen,
+  onClose,
+  budget,
+  onSave,
+}) => {
+  const [formData, setFormData] = useState<FormData>({ name: '', cur: '' });
+  const [isAddMode, setIsAddMode] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [touched, setTouched] = useState<TouchedFields>({
+    name: false,
+    cur: false,
+  });
+  const [presentToast] = useIonToast();
+
+  const clearForm = useCallback(() => {
+    setFormData({
+      name: budget?.nm ?? '',
+      cur: budget?.cur ?? '',
+    });
+    setTouched({ name: false, cur: false });
+  }, [budget?.cur, budget?.nm]);
+
+  useEffect(() => {
+    const isNew = !budget;
+    setIsAddMode(isNew);
+    clearForm();
+  }, [budget, clearForm]);
+
+  const handleSave = async () => {
+    setTouched({ name: true, cur: true });
+
+    const isFormValid =
+      !!formData.name.trim() && (!!formData.cur || !isAddMode);
+
+    if (!isFormValid) {
+      return;
+    }
+
+    try {
+      setIsSaving(true);
+
+      const budgetData: Budget = {
+        usr: '',
+        id: budget?.id || '',
+        nm: formData.name.trim(),
+        cur: formData.cur,
+        sort: budget?.sort || 0,
+        x: false,
+      };
+
+      await onSave(budgetData);
+
+      await presentToast({
+        message: `Budget ${budget ? 'updated' : 'created'} successfully`,
+        color: 'success',
+        duration: 2000,
+      });
+
+      handleClose();
+    } catch (error) {
+      console.error('Error saving budget:', error);
+      const errorMessage =
+        error instanceof Error ? error.message : 'Unknown error';
+      await presentToast({
+        message: `Error ${budget ? 'updating' : 'creating'} budget: ${errorMessage}`,
+        color: 'danger',
+        duration: 3000,
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleClose = () => {
+    setIsSaving(false);
+    setIsAddMode(true);
+    clearForm();
+    onClose();
+  };
+
+  return (
+    <StandardModalLayout
+      title={isAddMode ? 'Create Budget' : 'Edit Budget'}
+      isOpen={isOpen}
+      onSave={handleSave}
+      onClose={handleClose}
+      saveButtonText="Save"
+      isSaving={isSaving}
+    >
+      <IonContent>
+        <IonList inset={true}>
+          <IonItem>
+            <IonLabel position="stacked">
+              Name <IonText color="danger">*</IonText>
+            </IonLabel>
+            <IonInput
+              className="no-underline"
+              value={formData.name}
+              onIonInput={(e) =>
+                setFormData((prev) => ({
+                  ...prev,
+                  name: e.detail.value?.slice(0, 50) ?? '',
+                }))
+              }
+              onIonBlur={() =>
+                setTouched((prev) => ({
+                  ...prev,
+                  name: true,
+                }))
+              }
+              maxlength={50}
+              placeholder="Enter budget name"
+              required
+              disabled={isSaving}
+              autofocus={true}
+              autocorrect="off"
+              autocapitalize="off"
+            />
+
+            <FormError
+              message="Required"
+              show={touched.name && !formData.name.trim()}
+            />
+          </IonItem>
+
+          <IonItem>
+            <IonLabel position="stacked">
+              Currency <IonText color="danger">*</IonText>
+            </IonLabel>
+            {isAddMode ? (
+              <>
+                <IonSelect
+                  interface="popover"
+                  value={formData.cur}
+                  onIonChange={(e) =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      cur: e.detail.value ?? '',
+                    }))
+                  }
+                  placeholder="Select currency"
+                  disabled={isSaving}
+                  required
+                >
+                  {getSupportedCurrencies().map(({ code, label }) => (
+                    <IonSelectOption key={code} value={code}>
+                      {label} ({code})
+                    </IonSelectOption>
+                  ))}
+                </IonSelect>
+                <FormError
+                  message="Required"
+                  show={touched.cur && !formData.cur.trim()}
+                />
+              </>
+            ) : (
+              <IonInput
+                value={formData.cur}
+                disabled
+                readonly
+                className="no-underline"
+              />
+            )}
+          </IonItem>
+        </IonList>
+      </IonContent>
+    </StandardModalLayout>
+  );
+};

@@ -1,0 +1,114 @@
+/**
+ * ItemChangeRepository interface defines operations for managing changes to individual item events.
+ * Changes represent modifications to specific occurrences of items and support:
+ * - Amount overrides
+ * - Date adjustments
+ * - Status changes (paid, resolved)
+ * - Description modifications
+ * - Account/category reassignments
+ *
+ * Key Features:
+ * - Per-occurrence modifications
+ * - Status tracking (paid/resolved)
+ * - Payment date adjustments
+ * - Amount overrides
+ * - Reference changes
+ *
+ * @remarks
+ * Path: users/{userId}/budgets/{budgetId}/changes/{changeId}
+ * Changes are tied to specific positions in an item's schedule.
+ * Multiple changes can exist for different positions of the same item.
+ */
+
+import { Repository } from './base/Repository';
+import {
+  GridItemEvent,
+  ItemEventChange,
+  PlannerHeaderType,
+} from '@/types/BudgetsModel';
+import { WriteBatch } from 'firebase/firestore';
+import { Observable } from 'rxjs';
+
+export interface ItemChangeRepository extends Repository<ItemEventChange> {
+  /**
+   * Stream of all changes for the current budget
+   */
+  changes$: Observable<ItemEventChange[]>;
+
+  setBudgetId(userId: string, budgetId: string | null): Promise<void>;
+
+  generateChangeId(): string;
+
+  /**
+   * Gets changes for a specific budget
+   */
+  getItemEventChanges(): Promise<ItemEventChange[]>;
+
+  /**
+   * Gets changes for a specific item
+   * @param itemId Item ID
+   */
+  getByItemId(itemId: string): Promise<ItemEventChange[]>;
+
+  /**
+   * Gets a change for a specific item position
+   * @param itemId Item ID
+   * @param position Position in the item's schedule
+   */
+  getByPosition(
+    itemId: string,
+    position: number,
+  ): Promise<ItemEventChange | null>;
+
+  /**
+   * Loads changes for a specific budget into the observable stream
+   */
+  loadChanges(): Promise<void>;
+
+  /**
+   * Creates or updates a change
+   * @param change Change to save
+   * @param batch Optional write batch for transactions
+   */
+  saveChange(change: ItemEventChange, batch?: WriteBatch): Promise<void>;
+
+  /**
+   * Deletes all changes for a specific item
+   * @param itemId Item ID
+   */
+  deleteChangesForItem(itemId: string): Promise<void>;
+
+  /**
+   * Deletes a specific change
+   * @param itemId Item ID
+   * @param position Position in the item's schedule
+   */
+  deleteChangeForPosition(itemId: string, position: number): Promise<void>;
+
+  /**
+   * Gets the number of changes for an item
+   * @param itemId Item ID
+   */
+  getChangeCount(itemId: string): number;
+
+  /**
+   * Reorders an item event by creating or updating ItemEventChanges
+   * to reflect the new position and date context.
+   *
+   * @param eventId The ID of the dragged event (format: 'itemId-position')
+   * @param toIndex The target index position in the events array
+   * @param currentEvents The current array of events to work with
+   * @returns Promise that resolves when all changes are saved
+   */
+  reorderItemEvent(
+    eventId: string,
+    toIndex: number,
+    currentEvents: GridItemEvent[],
+    headerType: PlannerHeaderType | undefined,
+  ): Promise<void>;
+
+  /**
+   * Releases resources
+   */
+  dispose(): void;
+}

@@ -1,0 +1,119 @@
+:root {
+  --logo-bg-color: #0b25f5;
+  --logo-text-color: #f3b53f;
+}
+
+// Override all text in the app
+// Dark theme overrides using Ionic's dark palette
+html.ion-palette-dark,
+body.ion-palette-dark,
+.ion-palette-dark {
+  --ion-text-color: #f4f5f8 !important;
+}
+
+/* ====================================
+       General Styles
+==================================== */
+.text-right {
+  text-align: right;
+  justify-content: flex-end;
+}
+
+/* (Optional) This is added to prevent the flashing that happens when toggling between palettes */
+ion-item {
+  --transition: none;
+}
+
+.eb-form {
+  > .item {
+    margin-right: 16px;
+  }
+}
+// adds bottom margin below input field error messages
+.item {
+  &.centered {
+    margin-right: 16px;
+  }
+  & > .in-item > .input-bottom {
+    margin-bottom: 10px !important;
+  }
+
+  ion-item.no-border {
+    --border-color: transparent;
+  }
+}
+
+.form-field-row {
+  display: flex;
+  flex-direction: column;
+  > div {
+    display: flex;
+    flex-direction: row;
+    gap: 27px;
+    align-items: center;
+  }
+}
+
+/* IonInput */
+.no-underline {
+  --border-width: 0px;
+}
+
+// md accordion-animated accordion-collapsed
+.accordion-animated {
+  & > .item {
+    margin-right: 0;
+  }
+}
+
+ion-toolbar ion-button {
+  --padding-start: 12px;
+  --padding-end: 12px;
+  --padding-top: 12px;
+  --padding-bottom: 12px;
+  min-width: 48px;
+  min-height: 48px;
+  width: 48px;
+  height: 48px;
+}
+
+/* Ensures that popovers do not have text wrapping */
+ion-popover ion-label {
+  white-space: nowrap;
+}
+
+/* Override padding and width for popovers */
+ion-popover {
+  --width: auto;
+  --min-width: fit-content;
+}
+
+/* Base padding for all popover items */
+ion-popover ion-item {
+  --inner-padding-start: 16px;
+  --inner-padding-end: 0;
+  --padding-start: 0;
+  --padding-end: 16px;
+}
+
+/* Specific adjustments for items with start icons */
+ion-popover ion-item ion-icon[slot='start'] {
+  margin-inline-start: 16px;
+  margin-inline-end: 16px;
+}
+
+// Add to your main.scss or create a new PageLayout.scss file
+.page-layout {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+
+.grid-container {
+  flex: 1; // This will make it take all remaining space
+  min-height: 0; // This is crucial - prevents flex items from overflowing
+  width: 100%;
+  position: relative;
+}

@@ -1,0 +1,37 @@
+#portal-root {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 99999;
+  transform: none;
+  perspective: none;
+}
+
+.popover-container {
+  pointer-events: auto;
+  background-color: var(--ion-item-background);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
+  z-index: 99999;
+  max-height: 400px;
+  overflow: hidden;
+
+  // Smooth transitions
+  transition: opacity 0.15s ease-in-out;
+
+  .popover-content {
+    overflow-y: auto;
+    max-height: inherit;
+    overscroll-behavior: contain;
+
+    // Reset common list styles
+    ion-list {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+    }
+  }
+}

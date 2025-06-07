@@ -1,0 +1,429 @@
+// Source: https://github.com/clauderic/dnd-kit/tree/master/stories/3%20-%20Examples/Tree
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Announcements,
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragStartEvent,
+  DragOverlay,
+  DragMoveEvent,
+  DragEndEvent,
+  DragOverEvent,
+  MeasuringStrategy,
+  UniqueIdentifier,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  arrayMove,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+
+import {
+  buildTree,
+  flattenTree,
+  getProjection,
+  removeItem,
+  removeChildrenOf,
+} from './utilities';
+import type { FlattenedItem, SensorContext, TreeItem } from './types';
+import { sortableTreeKeyboardCoordinates } from './keyboardCoordinates';
+import { SortableTreeItem } from './components';
+import { Icon } from '../Icon';
+import { BudgetingIcons } from '@/generated/icons/BudgetingIcons';
+import { useIonToast } from '@ionic/react';
+import './SortableTree.scss';
+import { useTheme } from '@/App';
+
+const measuring = {
+  droppable: {
+    strategy: MeasuringStrategy.Always,
+  },
+};
+
+interface Props {
+  maxLevel?: number;
+  maxLevelMessage?: string;
+  collapsible?: boolean;
+  items: TreeItem[]; // Changed from defaultItems to items
+  indentationWidth?: number;
+  indicator?: boolean;
+  removable?: boolean;
+  onSelect?: (id: UniqueIdentifier) => void;
+  onDrop?: (
+    activeId: string,
+    parentId: string | null,
+    overId: string | null,
+    items: TreeItem[],
+  ) => void;
+  onChange?: (items: TreeItem[]) => void; // Added to handle item state changes
+}
+
+export function SortableTree({
+  maxLevel = 2,
+  maxLevelMessage,
+  collapsible,
+  items = [], // Changed from defaultItems to items
+  indicator = false,
+  indentationWidth = 50,
+  removable,
+  onSelect,
+  onDrop,
+  onChange,
+}: Props) {
+  const [presentToast] = useIonToast();
+  const [selectedId, setSelectedId] = useState<UniqueIdentifier | null>(null);
+  const [activeId, setActiveId] = useState<UniqueIdentifier | null>(null);
+  const [overId, setOverId] = useState<UniqueIdentifier | null>(null);
+  const [offsetLeft, setOffsetLeft] = useState(0);
+  const [currentPosition, setCurrentPosition] = useState<{
+    parentId: UniqueIdentifier | null;
+    overId: UniqueIdentifier;
+  } | null>(null);
+  const [collapsedItems, setCollapsedItems] = useState<Record<string, boolean>>(
+    {},
+  );
+
+  const { isDark } = useTheme();
+
+  const flattenedItems = useMemo(() => {
+    // First get the basic flattened tree for projection calculations
+    const flattenedTree = flattenTree(items);
+
+    // Get array of collapsed ids
+    const collapsedIds = Object.entries(collapsedItems)
+      .filter(([_, isCollapsed]) => isCollapsed)
+      .map(([id]) => id);
+
+    // Create final tree with collapsed state and remove children
+    const treeWithCollapsed = flattenedTree.map((item) => ({
+      ...item,
+      collapsed: collapsedItems[item.id.toString()] || false,
+    }));
+
+    return removeChildrenOf(
+      treeWithCollapsed,
+      activeId != null ? [activeId, ...collapsedIds] : collapsedIds,
+    );
+  }, [activeId, items, collapsedItems]);
+
+  const projected =
+    activeId && overId
+      ? getProjection(
+          flattenedItems,
+          activeId,
+          overId,
+          offsetLeft,
+          indentationWidth,
+          maxLevel,
+        )
+      : null;
+
+  const sensorContext: SensorContext = useRef({
+    items: flattenedItems,
+    offset: offsetLeft,
+  });
+
+  const [coordinateGetter] = useState(() =>
+    sortableTreeKeyboardCoordinates(
+      sensorContext,
+      indicator,
+      indentationWidth,
+      maxLevel,
+    ),
+  );
+
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter,
+    }),
+  );
+
+  const sortedIds = useMemo(
+    () => flattenedItems.map(({ id }) => id),
+    [flattenedItems],
+  );
+  const activeItem = activeId
+    ? flattenedItems.find(({ id }) => id === activeId)
+    : null;
+
+  useEffect(() => {
+    sensorContext.current = {
+      items: flattenedItems,
+      offset: offsetLeft,
+    };
+  }, [flattenedItems, offsetLeft]);
+
+  const announcements: Announcements = {
+    onDragStart({ active }) {
+      return `Picked up ${active.id}.`;
+    },
+    onDragMove({ active, over }) {
+      return getMovementAnnouncement('onDragMove', active.id, over?.id);
+    },
+    onDragOver({ active, over }) {
+      return getMovementAnnouncement('onDragOver', active.id, over?.id);
+    },
+    onDragEnd({ active, over }) {
+      return getMovementAnnouncement('onDragEnd', active.id, over?.id);
+    },
+    onDragCancel({ active }) {
+      return `Moving was cancelled. ${active.id} was dropped in its original position.`;
+    },
+  };
+
+  return (
+    <DndContext
+      accessibility={{ announcements }}
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      measuring={measuring}
+      onDragStart={handleDragStart}
+      onDragMove={handleDragMove}
+      onDragOver={handleDragOver}
+      onDragEnd={handleDragEnd}
+      onDragCancel={handleDragCancel}
+    >
+      <div
+        className={`sortable-tree-wrapper ${isDark ? 'dark-theme' : 'light-theme'}`}
+      >
+        <SortableContext
+          items={sortedIds}
+          strategy={verticalListSortingStrategy}
+        >
+          {flattenedItems.map(
+            ({
+              id,
+              text,
+              children,
+              collapsed,
+              depth,
+              icon,
+              iconColor,
+              iconBackgroundColor,
+            }) => {
+              // Check if this is a custom icon (not default/undefined)
+              const isCustomIcon = icon && icon !== 'GripHorizontal';
+
+              return (
+                <SortableTreeItem
+                  key={id}
+                  id={id}
+                  value={text}
+                  depth={id === activeId && projected ? projected.depth : depth}
+                  indentationWidth={indentationWidth}
+                  indicator={indicator}
+                  collapsed={Boolean(collapsed && children.length)}
+                  onCollapse={
+                    collapsible && children.length
+                      ? () => handleCollapse(id)
+                      : undefined
+                  }
+                  onRemove={removable ? () => handleRemove(id) : undefined}
+                  onSelect={() => handleSelect(id)}
+                  selected={id === selectedId}
+                  grabHandle={
+                    <div className="grab-handle">
+                      <Icon
+                        icon={icon as BudgetingIcons}
+                        color={iconColor}
+                        backgroundColor={iconBackgroundColor}
+                        border={isCustomIcon || undefined}
+                        useCssBorderColor={isCustomIcon || undefined}
+                      />
+                    </div>
+                  }
+                />
+              );
+            },
+          )}
+
+          {/* The drag overlay has display none, but it's needed or dnd kit will
+          create an overlay causing duplicate rendered items */}
+          {createPortal(
+            <DragOverlay>
+              {activeId && activeItem ? (
+                <SortableTreeItem
+                  id={activeId}
+                  depth={activeItem.depth}
+                  clone
+                  value={activeId.toString()}
+                  indentationWidth={indentationWidth}
+                  // remove this if you want to display the drag overlay
+                  // which is a clone/ghost of the item
+                  style={{ display: 'none' }}
+                />
+              ) : null}
+            </DragOverlay>,
+            document.body,
+          )}
+        </SortableContext>
+      </div>
+    </DndContext>
+  );
+
+  function handleDragStart({ active: { id: activeId } }: DragStartEvent) {
+    setActiveId(activeId);
+    setOverId(activeId);
+
+    const activeItem = flattenedItems.find(({ id }) => id === activeId);
+
+    if (activeItem) {
+      setCurrentPosition({
+        parentId: activeItem.parentId,
+        overId: activeId,
+      });
+    }
+
+    document.body.style.setProperty('cursor', 'grabbing');
+  }
+
+  function handleDragMove({ delta }: DragMoveEvent) {
+    setOffsetLeft(delta.x);
+  }
+
+  function handleDragOver({ over }: DragOverEvent) {
+    setOverId(over?.id ?? null);
+  }
+
+  function handleDragEnd({ active, over }: DragEndEvent) {
+    resetState();
+
+    if (
+      !projected ||
+      (projected.depth === maxLevel - 1 && activeItem?.children?.length)
+    ) {
+      presentToast({
+        message:
+          maxLevelMessage?.trim() || `Cannot move beyond ${maxLevel} levels`,
+        duration: 3000,
+        position: 'bottom',
+        color: 'warning',
+        buttons: [
+          {
+            text: 'Ok',
+            // text: 'Dismiss',
+            role: 'cancel',
+          },
+        ],
+      });
+      return;
+    }
+
+    if (over) {
+      const { depth, parentId } = projected;
+      const clonedItems: FlattenedItem[] = JSON.parse(
+        JSON.stringify(flattenTree(items)),
+      );
+      const overIndex = clonedItems.findIndex(({ id }) => id === over.id);
+      const activeIndex = clonedItems.findIndex(({ id }) => id === active.id);
+      const activeTreeItem = clonedItems[activeIndex];
+
+      clonedItems[activeIndex] = { ...activeTreeItem, depth, parentId };
+
+      const sortedItems = arrayMove(clonedItems, activeIndex, overIndex);
+      const newItems = buildTree(sortedItems);
+
+      onChange?.(newItems);
+      onDrop?.(
+        active.id.toString(),
+        parentId?.toString() ?? null,
+        over.id.toString(),
+        newItems,
+      );
+    }
+  }
+
+  function handleDragCancel() {
+    resetState();
+  }
+
+  function resetState() {
+    setOverId(null);
+    setActiveId(null);
+    setOffsetLeft(0);
+    setCurrentPosition(null);
+    document.body.style.setProperty('cursor', '');
+  }
+
+  function handleRemove(id: UniqueIdentifier) {
+    const newItems = removeItem(items, id);
+    onChange?.(newItems);
+  }
+
+  function handleSelect(id: UniqueIdentifier) {
+    setSelectedId(id);
+    onSelect?.(id);
+  }
+
+  function handleCollapse(id: UniqueIdentifier) {
+    setCollapsedItems((prev) => ({
+      ...prev,
+      [id.toString()]: !prev[id.toString()],
+    }));
+  }
+
+  function getMovementAnnouncement(
+    eventName: string,
+    activeId: UniqueIdentifier,
+    overId?: UniqueIdentifier,
+  ) {
+    if (overId && projected) {
+      if (eventName !== 'onDragEnd') {
+        if (
+          currentPosition &&
+          projected.parentId === currentPosition.parentId &&
+          overId === currentPosition.overId
+        ) {
+          return;
+        } else {
+          setCurrentPosition({
+            parentId: projected.parentId,
+            overId,
+          });
+        }
+      }
+
+      const clonedItems: FlattenedItem[] = JSON.parse(
+        JSON.stringify(flattenTree(items)),
+      );
+      const overIndex = clonedItems.findIndex(({ id }) => id === overId);
+      const activeIndex = clonedItems.findIndex(({ id }) => id === activeId);
+      const sortedItems = arrayMove(clonedItems, activeIndex, overIndex);
+
+      const previousItem = sortedItems[overIndex - 1];
+
+      let announcement;
+      const movedVerb = eventName === 'onDragEnd' ? 'dropped' : 'moved';
+      const nestedVerb = eventName === 'onDragEnd' ? 'dropped' : 'nested';
+
+      if (!previousItem) {
+        const nextItem = sortedItems[overIndex + 1];
+        announcement = `${activeId} was ${movedVerb} before ${nextItem.text}.`;
+      } else {
+        if (projected.depth > previousItem.depth) {
+          announcement = `${activeId} was ${nestedVerb} under ${previousItem.text}.`;
+        } else {
+          let previousSibling: FlattenedItem | undefined = previousItem;
+          while (previousSibling && projected.depth < previousSibling.depth) {
+            const parentId: UniqueIdentifier | null = previousSibling.parentId;
+            previousSibling = sortedItems.find(({ id }) => id === parentId);
+          }
+
+          if (previousSibling) {
+            announcement = `${activeId} was ${movedVerb} after ${previousSibling.text}.`;
+          }
+        }
+      }
+
+      return announcement;
+    }
+
+    return;
+  }
+}

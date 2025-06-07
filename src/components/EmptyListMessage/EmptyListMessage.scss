@@ -1,0 +1,16 @@
+.empty-list-message {
+  text-align: center;
+  width: 100%;
+  padding: 20px;
+  & .icon-sample {
+    vertical-align: middle;
+    margin: 0 6px;
+    font-size: 20px;
+  }
+  & .description {
+    font-size: 0.9em;
+    margin-top: 16px;
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+}

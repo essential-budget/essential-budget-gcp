@@ -1,0 +1,157 @@
+import {
+  IonHeader,
+  IonToolbar,
+  IonButtons,
+  IonButton,
+  IonIcon,
+  IonSearchbar,
+  IonBadge,
+} from '@ionic/react';
+import {
+  chevronBack,
+  chevronForward,
+  swapHorizontal,
+  arrowForward,
+  search,
+} from 'ionicons/icons';
+import { ReactNode, useEffect, useState } from 'react';
+import { useApp } from '@/contexts/AppContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { Budget } from '@/types/BudgetsModel';
+import { ThemeToggle } from './ThemeToggle';
+import { useHistory, useLocation } from 'react-router';
+import { ROUTES } from '@/types/Routes';
+import './AppHeader.scss';
+
+interface AppHeaderProps {
+  additionalToolbar?: ReactNode;
+  onSearch?: (query: string) => void;
+  searchQuery?: string;
+  filteredCount?: number;
+}
+
+const AppHeader: React.FC<AppHeaderProps> = ({
+  additionalToolbar,
+  onSearch,
+  searchQuery = '',
+  filteredCount = 0,
+}) => {
+  const {
+    preferences,
+    preferencesActions: { toggleMenu },
+    budgetTrackerService,
+  } = useApp();
+  const { user } = useAuth();
+  const history = useHistory();
+  const location = useLocation();
+  const [showSearch, setShowSearch] = useState(false);
+  const [selectedBudget, setSelectedBudget] = useState<Budget | undefined>();
+  const isInBudgetsRoute = location.pathname === ROUTES.BUDGET_TRACKER_BUDGETS;
+
+  // console.log('>>> filteredCount', filteredCount);
+
+  useEffect(() => {
+    const subscriptions = [
+      budgetTrackerService.selectedBudget$.subscribe({
+        next: (b) => setSelectedBudget(b ?? undefined),
+        error: (error) =>
+          console.error('Selected budget subscription error:', error),
+      }),
+    ];
+
+    return () => {
+      subscriptions.forEach((subscription) => subscription.unsubscribe());
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const swapBudget = () => {
+    if (isInBudgetsRoute) {
+      history.push(ROUTES.BUDGET_TRACKER_ACCOUNTS);
+    } else {
+      history.push(ROUTES.BUDGET_TRACKER_BUDGETS);
+    }
+  };
+
+  return (
+    <IonHeader>
+      <IonToolbar>
+        <IonButtons slot="start" className="header-buttons">
+          <div className="left-section">
+            {user && (
+              <IonButton
+                onClick={toggleMenu}
+                style={{ marginRight: '10px' }}
+                aria-label={
+                  preferences.isMenuOpen ? 'Collapse menu' : 'Expand menu'
+                }
+              >
+                <IonIcon
+                  slot="icon-only"
+                  icon={preferences.isMenuOpen ? chevronBack : chevronForward}
+                />
+              </IonButton>
+            )}
+            <img
+              src="/logo.png"
+              alt="Logo"
+              className={`logo ${user && 'authenticated'}`}
+            />
+          </div>
+
+          <div className="budget-container" title={selectedBudget?.nm}>
+            <div className="budget-name">{selectedBudget?.nm}</div>
+          </div>
+
+          <div className="right-buttons">
+            {selectedBudget && !isInBudgetsRoute && (
+              <IonButton
+                onClick={swapBudget}
+                aria-label={isInBudgetsRoute ? 'Open Budget' : 'Swap Budget'}
+              >
+                <IonIcon
+                  slot="icon-only"
+                  icon={isInBudgetsRoute ? arrowForward : swapHorizontal}
+                />
+              </IonButton>
+            )}
+            {onSearch && (
+              <div>
+                {filteredCount > 0 && (
+                  <IonBadge className="search-count-badge">
+                    {filteredCount}
+                  </IonBadge>
+                )}
+                <IonButton
+                  className={filteredCount ? 'filtered-search-button' : ''}
+                  onClick={() => setShowSearch(!showSearch)}
+                  aria-label="Show or hide search bar"
+                >
+                  <IonIcon slot="icon-only" icon={search} />
+                </IonButton>
+              </div>
+            )}
+            <ThemeToggle />
+          </div>
+        </IonButtons>
+      </IonToolbar>
+      {showSearch && (
+        <IonToolbar>
+          <IonSearchbar
+            placeholder="Search"
+            aria-label="Search bar"
+            value={searchQuery}
+            onIonInput={(e) => onSearch && onSearch(e.detail.value || '')}
+            debounce={0} // We handle debouncing ourselves
+            animated={true}
+            autoFocus={true}
+            showClearButton="always"
+          />
+        </IonToolbar>
+      )}
+      {selectedBudget && additionalToolbar}
+    </IonHeader>
+  );
+};
+
+export default AppHeader;

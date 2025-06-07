@@ -1,0 +1,42 @@
+// =====================================
+// Light Theme Styles
+// =====================================
+@import '../../../theme/variables.scss';
+
+&.light-theme {
+  .ag-header {
+    border-top: 1px solid #1e1e1e2c;
+    border-bottom: 1px solid #1e1e1e2c;
+    background-color: $medium-gray;
+  }
+
+  .ag-row {
+    background-color: var(--ion-background-color);
+    color: var(--ion-text-color);
+    border-bottom: 1px solid $medium-gray !important;
+
+    &.ag-row-focus {
+      background-color: transparent;
+    }
+
+    &.ag-row-hover {
+      background-color: $very-light-gold;
+    }
+
+    &.ag-row-selected {
+      background-color: $medium-gold;
+    }
+
+    // Column Headers
+    .ag-header-row {
+      color: var(--ion-text-color);
+    }
+
+    // Custom Grouping Header
+    &.header-row {
+      background-color: $medium-gray;
+      border-top: 1px solid $dark-gray !important;
+      border-bottom: 1px solid $dark-gray !important;
+    }
+  }
+}

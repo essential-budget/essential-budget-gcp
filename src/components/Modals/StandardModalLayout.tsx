@@ -1,0 +1,77 @@
+import React from 'react';
+import {
+  IonHeader,
+  IonToolbar,
+  IonTitle,
+  IonButtons,
+  IonButton,
+  IonSpinner,
+  IonContent,
+  IonModal,
+} from '@ionic/react';
+
+interface StandardModalLayoutProps {
+  isOpen: boolean;
+  cancelButtonText?: string;
+  saveButtonText?: string;
+  onClose: () => void;
+  onSave?: () => void;
+  title: string;
+  isSaving?: boolean;
+  isValid?: boolean;
+  children: React.ReactNode;
+  breakpoints?: number[];
+  initialBreakpoint?: number;
+}
+
+export default function StandardModalLayout({
+  isOpen,
+  cancelButtonText = 'Cancel',
+  saveButtonText = 'Save',
+  onClose,
+  onSave,
+  title,
+  isSaving = false,
+  isValid = true,
+  children,
+  breakpoints = [0, 1],
+  initialBreakpoint = 1,
+}: StandardModalLayoutProps) {
+  return (
+    <IonModal
+      isOpen={isOpen}
+      onDidDismiss={onClose}
+      breakpoints={breakpoints}
+      initialBreakpoint={initialBreakpoint}
+    >
+      <IonHeader>
+        <IonToolbar>
+          <IonButtons slot="start">
+            <IonButton
+              onClick={onClose}
+              style={{ minWidth: '80px', justifyContent: 'flex-start' }}
+            >
+              {cancelButtonText}
+            </IonButton>
+          </IonButtons>
+
+          <IonTitle className="ion-text-center">{title}</IonTitle>
+
+          {onSave && (
+            <IonButtons slot="end">
+              <IonButton
+                strong={true}
+                onClick={onSave}
+                disabled={isSaving || !isValid}
+                style={{ minWidth: '80px', justifyContent: 'flex-end' }}
+              >
+                {isSaving ? <IonSpinner name="dots" /> : saveButtonText}
+              </IonButton>
+            </IonButtons>
+          )}
+        </IonToolbar>
+      </IonHeader>
+      <IonContent>{children}</IonContent>
+    </IonModal>
+  );
+}

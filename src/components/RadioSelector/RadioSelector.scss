@@ -1,0 +1,125 @@
+.radio-selector {
+  width: 100%;
+  margin-left: 0;
+  padding-left: 0;
+
+  ion-list {
+    margin-left: 0;
+    padding-left: 0;
+  }
+
+  // Vertical layout is default
+  &.vertical {
+    .radio-option-item {
+      margin-bottom: 8px;
+    }
+  }
+
+  // Horizontal layout styles
+  &.horizontal {
+    ion-list {
+      display: flex;
+      flex-wrap: wrap;
+
+      ion-item {
+        --min-height: 48px;
+        width: auto;
+        margin-right: 16px;
+
+        &:last-child {
+          margin-right: 0;
+        }
+      }
+    }
+  }
+
+  // Make items transparent and remove padding
+  ion-item {
+    --background: transparent;
+    --padding-start: 0;
+    --inner-padding-start: 0;
+    margin-left: 0;
+    cursor: pointer;
+    --min-height: 48px; /* Minimum height for all items */
+
+    // Remove hover effects
+    --background-hover: transparent;
+    --background-activated: transparent;
+    --background-focused: transparent;
+    --ripple-color: transparent;
+
+    // Remove the iOS highlight effect
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  // Remove label padding/margin
+  .radio-label {
+    margin-left: 0;
+    padding-left: 0;
+  }
+
+  // Ensure radio buttons have a large enough touch target with centered checkbox
+  ion-radio {
+    min-width: 48px;
+    min-height: 48px;
+    --border-radius: 0;
+    margin: 0;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    // Custom radio styling - centered in the touch target (SCOPED)
+    &::part(container) {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      border: 2px solid var(--ion-color-medium);
+      /* Center the checkbox in the touch target */
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    &::part(mark) {
+      background: none;
+      transition: none;
+      transform: none;
+      border-radius: 0;
+      position: absolute;
+    }
+
+    &.radio-checked::part(container) {
+      background: var(--ion-color-primary);
+      border-color: transparent;
+    }
+
+    &.radio-checked::part(mark) {
+      width: 6px;
+      height: 10px;
+      border-width: 0px 2px 2px 0px;
+      border-style: solid;
+      border-color: var(--ion-color-light);
+
+      /* Center the checkmark in the container */
+      width: 10px;
+      height: 16px;
+      border-width: 0px 3px 3px 0px;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      margin-top: -10px; /* Offset to visually center (half of height) */
+      margin-left: -5px; /* Fine-tune horizontal centering */
+      transform: rotate(45deg);
+    }
+  }
+}
+
+// Dark mode support - scoped to radio-selector component
+@media (prefers-color-scheme: dark) {
+  .radio-selector {
+    ion-radio::part(container) {
+      border-color: var(--ion-color-medium-shade);
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "currency": {
+    "errors": {
+      "NOT_A_NUMBER": "El monto en {currency} no es un número válido",
+      "MUST_BE_POSITIVE": "El monto en {currency} debe ser 0 o mayor",
+      "NO_DECIMALS": "Los montos en {currency} no pueden tener decimales",
+      "MAX_DECIMALS": "Los montos en {currency} no pueden tener más de {decimals}"
+    }
+  }
+}

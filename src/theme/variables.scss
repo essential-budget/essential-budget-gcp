@@ -1,0 +1,14 @@
+$light-gray: #f4f5f8;
+$medium-gray: darken($light-gray, 10%);
+$gray: darken($light-gray, 20%);
+$dark-gray: darken($light-gray, 40%);
+
+$slate: #1f1f1f;
+$light-slate: lighten($slate, 20%);
+$medium-slate: lighten($slate, 10%);
+$dark-slate: darken($slate, 10%);
+
+$gold: rgba(255, 179, 0);
+$medium-gold: lighten($gold, 25%);
+$light-gold: lighten($gold, 30%);
+$very-light-gold: lighten($gold, 35%);

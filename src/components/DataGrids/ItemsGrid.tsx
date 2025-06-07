@@ -1,0 +1,62 @@
+import React from 'react';
+import DataGrid, { DataGridColumn } from '@/components/DataGrids/base/DataGrid';
+import { Item } from '@/types/BudgetsModel';
+import { EntityWithId } from './base/types';
+
+interface ItemsGridProps {
+  items: Item[];
+  selectedItem?: Item;
+  onReorder?: (draggedData: EntityWithId, toIndex: number) => void;
+  onSelect?: (item: Item) => void;
+  className?: string;
+}
+
+const ItemsGrid: React.FC<ItemsGridProps> = ({
+  items = [],
+  selectedItem,
+  onReorder,
+  onSelect,
+}) => {
+  const columns: DataGridColumn[] = [
+    {
+      key: 'nm',
+      field: 'nm',
+      headerName: 'Item',
+      width: 150,
+      minWidth: 150,
+      flex: 1,
+    },
+    {
+      key: 'catNm',
+      field: 'category.nm',
+      headerName: 'Category',
+      width: 150,
+    },
+    {
+      key: 'actNm',
+      field: 'account.nm',
+      headerName: 'Account',
+      width: 150,
+    },
+    {
+      key: 'auto',
+      field: 'auto',
+      headerName: 'Auto Pay',
+      width: 100,
+      align: 'center',
+    },
+  ];
+
+  return (
+    <DataGrid
+      data-testid="items-data-grid"
+      columns={columns}
+      rows={items}
+      onReorder={onReorder}
+      onRowClick={(row) => onSelect?.(row as Item)}
+      selectedRow={selectedItem}
+    />
+  );
+};
+
+export default ItemsGrid;

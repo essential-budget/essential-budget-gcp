@@ -1,0 +1,45 @@
+// =====================================
+// Dark Theme Styles
+// =====================================
+@import '../../../theme/variables.scss';
+
+&.dark-theme {
+  .ag-header {
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid $light-slate !important;
+    background-color: var(--ion-background-color);
+  }
+
+  .ag-row {
+    background-color: var(--ion-background-color);
+    color: var(--ion-text-color);
+    border-bottom: 1px solid $light-slate !important;
+
+    &.ag-row-focus {
+      background-color: transparent;
+    }
+
+    &.ag-row-hover {
+      background-color: $very-light-gold;
+      color: var(--ion-background-color);
+    }
+
+    &.ag-row-selected {
+      background-color: $medium-gold;
+      color: black; // var(--ion-background-color);
+    }
+
+    // Column Headers
+    .ag-header-row {
+      color: var(--ion-text-color);
+    }
+
+    // Custom Grouping Header
+    &.header-row {
+      color: var(--ion-text-color);
+      background-color: var(--ion-toolbar-background);
+      border-top: 1px solid $light-slate !important;
+      border-bottom: 1px solid $light-slate !important;
+    }
+  }
+}

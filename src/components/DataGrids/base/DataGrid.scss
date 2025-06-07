@@ -1,0 +1,443 @@
+.custom-grid-theme {
+  // =====================================
+  // CSS Custom Properties
+  // =====================================
+  --ag-foreground-color: var(--ion-text-color);
+  --ag-background-color: var(--ion-background-color);
+  --ag-header-background-color: var(--ion-toolbar-background);
+  --ag-odd-row-background-color: var(--ion-background-color);
+  --ag-header-foreground-color: var(--ion-text-color);
+  --ag-row-border-color: var(--ion-item-background);
+  --ag-border-color: none;
+  --ag-cell-horizontal-border: none;
+  --ag-borders: none;
+  --ag-alpine-active-color: var(--ion-color-primary);
+  font-family: var(--ion-font-family, inherit);
+
+  // =====================================
+  // Icon Color Inversion CSS Variables
+  // =====================================
+  --icon-color-normal: var(--ion-text-color);
+  --icon-color-inverted: var(--ion-background-color);
+  --border-color-normal: var(--ion-text-color);
+  --border-color-inverted: var(--ion-background-color);
+
+  // Light theme specific colors
+  &.light-theme {
+    --icon-color-normal: black;
+    --icon-color-inverted: black;
+    --border-color-normal: black;
+    --border-color-inverted: black;
+  }
+
+  // Dark theme specific colors
+  &.dark-theme {
+    --icon-color-normal: var(--ion-text-color);
+    --icon-color-inverted: black;
+    --border-color-normal: var(--ion-text-color);
+    --border-color-inverted: black;
+  }
+
+  // =====================================
+  // Root Wrapper & Layout
+  // =====================================
+  .ag-root-wrapper {
+    background-color: var(--ion-background-color);
+    border: none;
+  }
+
+  // =====================================
+  // Header Section
+  // =====================================
+  .ag-header {
+    .ag-header-viewport {
+      .ag-header-container {
+        .ag-header-row {
+          .ag-header-cell {
+            border-right: none;
+            font-weight: 500;
+            text-align: left;
+            justify-items: stretch;
+            justify-content: stretch;
+
+            .ag-header-cell-text {
+              width: 100%;
+              padding-left: 12px;
+              padding-right: 12px;
+            }
+
+            // Header cell alignment classes
+            &.text-right .ag-header-cell-label {
+              text-align: right;
+            }
+
+            &.text-center .ag-header-cell-label {
+              text-align: center;
+            }
+
+            &.text-left .ag-header-cell-label {
+              text-align: left;
+            }
+
+            // Column resize handles
+            .ag-header-cell-resize {
+              width: 20px;
+            }
+
+            // Hide resize handle on first column
+            &:first-child .ag-header-cell-resize {
+              visibility: hidden;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  .header-row {
+    padding-top: 1px !important;
+    // overlap bottom border of row above the header
+    margin-top: -1px;
+  }
+
+  // =====================================
+  // Row Styles & States
+  // =====================================
+  .ag-row {
+    // background-color: var(--ion-background-color);
+    border-width: 0 !important;
+
+    // Row bottom border (pseudo-element)
+    &::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 1px;
+    }
+
+    // =====================================
+    // Icon Color/Border Inversion for Row States
+    // =====================================
+    // Normal state - default grip icons use normal color
+    .icon-cell .drag-handle.default-grip {
+      --current-icon-color: var(--icon-color-normal);
+
+      svg {
+        color: var(--current-icon-color) !important;
+      }
+    }
+
+    // Custom icons maintain their original colors but get border inversion
+    .icon-cell .drag-handle.custom-icon {
+      --current-border-color: var(--border-color-normal);
+    }
+
+    // Hover state - invert colors/borders
+    &.ag-row-hover .icon-cell .drag-handle.default-grip {
+      --current-icon-color: var(--icon-color-inverted);
+
+      svg {
+        color: var(--current-icon-color) !important;
+      }
+    }
+
+    &.ag-row-hover .icon-cell .drag-handle.custom-icon {
+      --current-border-color: var(--border-color-inverted);
+    }
+
+    // Selected state - invert colors/borders
+    &.ag-row-selected .icon-cell .drag-handle.default-grip {
+      --current-icon-color: var(--icon-color-inverted);
+
+      svg {
+        color: var(--current-icon-color) !important;
+      }
+    }
+
+    &.ag-row-selected .icon-cell .drag-handle.custom-icon {
+      --current-border-color: var(--border-color-inverted);
+    }
+
+    // Both selected and hover - keep inverted
+    &.ag-row-selected.ag-row-hover .icon-cell .drag-handle.default-grip {
+      --current-icon-color: var(--icon-color-inverted);
+
+      svg {
+        color: var(--current-icon-color) !important;
+      }
+    }
+
+    &.ag-row-selected.ag-row-hover .icon-cell .drag-handle.custom-icon {
+      --current-border-color: var(--border-color-inverted);
+    }
+
+    // Row State Modifiers
+    &.ag-row-focus {
+      background-color: transparent;
+    }
+
+    &.ag-row-selected {
+      // background-color: var(--ion-color-primary-tint);
+      // color: var(--ion-color-primary-contrast);
+
+      // &.ag-row-hover {
+      //   background-color: var(--ion-color-primary-shade);
+      // }
+
+      &::before {
+        background-image: none;
+      }
+    }
+
+    &.ag-row-hover {
+      // background-color: var(--ion-color-light);
+
+      // Override AG Grid's default hover overlay
+      &.ag-row-group::before,
+      &:not(.ag-full-width-row)::before {
+        display: none !important;
+      }
+    }
+
+    // Row Type Modifiers
+    &.ag-group-row-level-0::after {
+      height: 1px;
+      // background-color: rgba(255, 255, 255, 0.12);
+    }
+
+    &.ag-row-group {
+      padding-left: 12px;
+    }
+
+    &.ag-row-dragging {
+      .drag-handle {
+        opacity: 1;
+      }
+
+      .item-cell {
+        opacity: 1;
+      }
+    }
+  }
+
+  // =====================================
+  // Cell Styles
+  // =====================================
+  .ag-cell {
+    display: flex;
+    align-items: center;
+    height: 100%;
+    padding: 0 12px;
+    // color: var(--ion-text-color) !important;
+    font-smooth: unset;
+    -webkit-font-smoothing: 'none'; // subpixel-antialiased;
+
+    // Focus states
+    &:focus,
+    &.ag-cell-focus {
+      outline: none !important;
+      border: none !important;
+    }
+
+    // Cell value wrapper
+    .ag-cell-value,
+    &.ag-cell-value {
+      display: flex;
+      align-items: center;
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+      margin-right: -12px;
+      padding-right: 12px;
+    }
+
+    // Text alignment for cells
+    &.text-right {
+      text-align: right;
+    }
+
+    &.text-center {
+      text-align: center;
+    }
+
+    &.text-left {
+      text-align: left;
+    }
+  }
+
+  // =====================================
+  // Custom Cell Types
+  // =====================================
+
+  // Icon Cell (appears in first column)
+  .ag-cell.icon-cell {
+    justify-content: center;
+    padding: 0;
+
+    // Focus prevention
+    &:focus,
+    &:focus-within {
+      outline: none;
+    }
+
+    .item-cell {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      gap: 8px;
+
+      .drag-handle {
+        cursor: grab;
+        opacity: 0.8;
+        transition: opacity 0.2s ease;
+        height: 30px;
+        display: flex;
+        align-items: center;
+        margin-left: 20px;
+
+        &:hover {
+          opacity: 0.8;
+        }
+
+        // Prevent text selection during drag
+        * {
+          user-select: none;
+        }
+      }
+
+      .drag-disabled .drag-handle {
+        cursor: default;
+        pointer-events: none;
+      }
+    }
+  }
+
+  // Header Cell (custom group header rows)
+  .ag-cell.header-cell {
+    width: 100%;
+    height: 100%;
+
+    .group-header {
+      width: 100%;
+      height: 45px;
+      display: flex;
+      flex-direction: column;
+      text-align: left;
+      opacity: 0.8;
+      padding-left: 10px;
+
+      .group-title {
+        margin-bottom: 4px;
+        font-size: 0.9em;
+        font-weight: 500;
+        line-height: 20px;
+      }
+
+      .group-stats {
+        display: flex;
+        gap: 16px;
+        font-size: 0.9em;
+        opacity: 0.9;
+        line-height: 20px;
+      }
+    }
+  }
+
+  // Generic item cell (used in various contexts)
+  .item-cell {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  // =====================================
+  // Group Cell Styles (AG Grid built-in grouping)
+  // =====================================
+  .ag-group-cell {
+    background-color: var(--ion-toolbar-background);
+
+    .ag-group-cell-label {
+      display: flex !important;
+      align-items: center;
+    }
+  }
+
+  .ag-group-expanded,
+  .ag-group-contracted {
+    color: var(--ion-text-color);
+
+    .ag-icon {
+      color: var(--ion-text-color) !important;
+    }
+  }
+
+  // =====================================
+  // Drag and Drop
+  // =====================================
+  .ag-dnd-ghost {
+    opacity: 0 !important;
+    transform: translateY(-99999px);
+  }
+
+  // =====================================
+  // Theme-specific Styles
+  // =====================================
+  @import './DataGridLightTheme.scss';
+  @import './DataGridDarkTheme.scss';
+
+  // Gold highlights
+  // &.light-theme {
+  //   .ag-row {
+  //     &::after {
+  //       // background-color: #1e1e1e2c;
+  //       background-color: rgba(255, 179, 0);
+  //     }
+
+  //     // Header Row (Custom row type)
+  //     &.header-row {
+  //       background-color: rgba(255, 179, 0, 0.2);
+  //     }
+  //   }
+
+  //   .ag-header {
+  //     border-top: 1px solid rgba(255, 179, 0);
+  //     border-bottom: 1px solid rgba(255, 179, 0);
+  //     background-color: rgba(255, 179, 0, 0.2);
+  //   }
+  // }
+
+  // &.dark-theme {
+  //   .ag-row {
+  //     ::after {
+  //       background-color: rgba(255, 179, 0);
+  //     }
+
+  //     // Header Row (Custom row type)
+  //     &.header-row {
+  //       background-color: var(--ion-toolbar-background);
+  //     }
+  //   }
+
+  //   .ag-header {
+  //     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  //     }
+  //   }
+  // }
+}
+
+// Global override for any drag-related elements
+body:has(.custom-grid-theme) {
+  * {
+    &[class*='ag-dnd'],
+    &[class*='ag-drag'] {
+      display: none !important;
+      opacity: 0 !important;
+    }
+  }
+}

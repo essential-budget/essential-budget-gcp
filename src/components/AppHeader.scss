@@ -1,0 +1,91 @@
+// Override Ionic's default flex behavior for IonToolbar
+ion-toolbar ion-buttons {
+  display: flex !important;
+}
+
+// Force flex properties on the right section buttons
+ion-button {
+  margin-left: 0 !important;
+  flex: 0 0 auto !important; // Don't grow, don't shrink, use auto size
+}
+
+// Main container with a more rigid structure
+.header-buttons {
+  display: grid !important;
+  grid-template-columns: auto 1fr auto !important;
+  width: 100%;
+  align-items: center;
+}
+
+.logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  margin-right: 10px;
+  margin-left: 5px;
+  &.authenticated {
+    margin-left: initial;
+  }
+}
+
+// Left section
+.left-section {
+  display: flex;
+  align-items: center;
+  grid-column: 1;
+}
+
+// Center section
+.budget-container {
+  padding: 0 8px;
+  grid-column: 2;
+  min-width: 0; // Essential for text truncation
+}
+
+.budget-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  width: 100%;
+}
+
+// Right section
+.right-buttons {
+  display: flex;
+  align-items: center;
+  grid-column: 3;
+}
+
+.search-count-badge {
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  right: 50px;
+  border-radius: 50%;
+  font-size: 12px;
+  min-width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 4px;
+
+  --background: var(--ion-color-primary);
+  --color: var(--ion-color-primary-contrast);
+  animation: badgePop 0.3s ease-out;
+}
+
+@keyframes badgePop {
+  0% {
+    transform: scale(0);
+    opacity: 0;
+  }
+  80% {
+    transform: scale(1.2);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
