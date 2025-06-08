@@ -1,5 +1,7 @@
 {
   "firestore": {
+    "database": "my-eb-app-db",
+    "location": "nam7",
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },
