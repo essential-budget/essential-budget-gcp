@@ -208,7 +208,7 @@ const LoginPage: React.FC = () => {
           </IonButtons>
         </IonToolbar>
       </IonHeader>
-      <IonContent className="ion-padding">
+      <IonContent className="ion-padding account-mgmt-content">
         <IonGrid>
           <IonRow>
             <IonCol>
@@ -244,17 +244,7 @@ const LoginPage: React.FC = () => {
                   showValidation={isSignUp && showValidation}
                 />
               </IonItem>
-              {!isSignUp && (
-                <div className="ion-text-end ion-padding-top">
-                  <IonText
-                    color="primary"
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => history.push('/forgot-password')}
-                  >
-                    Forgot Password?
-                  </IonText>
-                </div>
-              )}
+
               {isSignUp && showValidation && (
                 <div className="ion-padding">
                   <ValidationItem
@@ -314,6 +304,17 @@ const LoginPage: React.FC = () => {
                   ? 'Already have an account? Login'
                   : "Don't have an account? Sign Up"}
               </IonButton>
+              {!isSignUp && (
+                <IonButton
+                  expand="block"
+                  fill="clear"
+                  color="medium"
+                  className="ion-margin-top"
+                  onClick={() => history.push('/forgot-password')}
+                >
+                  Forgot Password?
+                </IonButton>
+              )}
             </IonCol>
           </IonRow>
         </IonGrid>

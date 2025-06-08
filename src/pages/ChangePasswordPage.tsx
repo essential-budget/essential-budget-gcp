@@ -196,7 +196,7 @@ const ChangePasswordPage: React.FC = () => {
           <IonTitle>Change Password</IonTitle>
         </IonToolbar>
       </IonHeader>
-      <IonContent className="ion-padding">
+      <IonContent className="ion-padding account-mgmt-content">
         <IonGrid>
           <IonRow>
             <IonCol>

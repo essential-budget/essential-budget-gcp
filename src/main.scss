@@ -24,6 +24,10 @@ ion-item {
   --transition: none;
 }
 
+.account-mgmt-content > :first-child {
+  max-width: 450px;
+}
+
 .eb-form {
   > .item {
     margin-right: 16px;
