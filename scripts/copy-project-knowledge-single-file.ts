@@ -21,6 +21,7 @@ const excludedDirs = new Set([
   '.firebase',
   'seed',
   'docs',
+  'android',
 ]);
 
 const excludedFiles = new Set([
