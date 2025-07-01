@@ -1,223 +1,91 @@
-/* Google Sign-In Button - Web Implementation with Platform-Specific Assets */
-.google-signin-btn {
-  // Base button styles matching Google's guidelines
-  border: none;
-  border-radius: 4px;
+/* Google Sign-In Button - Simple SVG Implementation */
+
+/* Screen reader only class */
+.sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+/* SVG-based Google button */
+.google-signin-svg {
+  border: none !important;
+  outline: none !important;
+  background-color: transparent;
   cursor: pointer;
-  font-family: 'Roboto', 'Helvetica', 'Arial', sans-serif;
-  font-size: 14px;
-  font-weight: 500;
-  letter-spacing: 0.25px;
-  line-height: 20px;
   padding: 0;
-  position: relative;
+  margin: 0 auto; // Center horizontally
+  border-radius: 4px;
   transition:
-    background-color 0.218s,
-    border-color 0.218s,
+    filter 0.218s,
+    transform 0.218s,
     box-shadow 0.218s;
   user-select: none;
   -webkit-user-select: none;
-  vertical-align: middle;
-  white-space: nowrap;
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  min-height: 40px;
-  overflow: hidden;
+  display: block; // Block display for margin auto to work
 
-  // Size variations
+  // Default size
+  width: 240px;
+  height: 40px;
+
   &--large {
-    min-height: 50px;
-    font-size: 16px;
-    line-height: 22px;
+    height: 50px;
   }
 
-  // Width variations
   &--block {
-    width: 100%;
+    // Keep centered, don't make full width
+    margin: 0 auto;
   }
 
-  // Platform-specific adjustments
-  &--web {
-    border-radius: 4px;
+  // Simple hover effects
+  &:hover:not(.google-signin-svg--disabled) {
+    filter: brightness(0.95);
+    transform: translateY(-1px);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
   }
 
-  &--ios {
-    border-radius: 8px;
+  &:active:not(.google-signin-svg--disabled) {
+    filter: brightness(0.9);
+    transform: translateY(0);
+    border: none !important;
+    outline: none !important;
   }
 
-  &--android {
-    border-radius: 4px;
+  &:focus {
+    outline: none !important;
+    border: none !important;
+    // Remove the focus box-shadow if you don't want any visual focus indicator
+    // box-shadow: 0 0 0 2px #4285f4;
   }
 
-  // When using Google's official assets as background
-  &:not(.google-signin-btn--fallback) {
-    // Hide text when using background image
-    color: transparent;
-    background-color: transparent;
-    border: none;
-
-    .google-signin-btn__text {
-      opacity: 0;
-      pointer-events: none;
-    }
-
-    // Hover effects for background images
-    &:hover:not(:disabled) {
-      filter: brightness(0.95);
-      transform: translateY(-1px);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-    }
-
-    &:active:not(:disabled) {
-      filter: brightness(0.9);
-      transform: translateY(0);
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
-    }
-  }
-
-  // Fallback styles when assets fail to load
-  &--fallback {
-    background-color: #ffffff !important;
-    border: 1px solid #747775 !important;
-    color: #1f1f1f !important;
-
-    .google-signin-btn__text {
-      opacity: 1 !important;
-      pointer-events: auto !important;
-    }
-
-    // Add Google icon when in fallback mode
-    &::before {
-      content: '';
-      display: inline-block;
-      width: 18px;
-      height: 18px;
-      margin-right: 12px;
-      background-image: url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTgiIGhlaWdodD0iMTgiIHZpZXdCb3g9IjAgMCAxOCAxOCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTE2LjUxIDhIOC45OHYzaDQuM2MtLjE4IDEtLjc0IDEuNDgtMS42IDIuMDR2Mi4wMWgyLjZhNy44IDcuOCAwIDAgMCAyLjM4LTUuODhjMC0uNTctLjA1LS42Ni0uMTUtMS4xOHoiIGZpbGw9IiM0Mjg1RjQiLz4KPHBhdGggZD0iTTguOTggMTdjMi4xNiAwIDMuOTctLjcyIDUuMy0xLjk0bC0yLjYtMi4wNGE0LjggNC44IDAgMCAxLTIuNy43NWMtMi4wODcgMC0zLjg2LTEuNDA4LTQuNDkyLTMuMzA0aC0yLjY4djIuMDk0QTcuOTc0IDcuOTc0IDAgMCAwIDguOTggMTd6IiBmaWxsPSIjMzRBODUzIi8+CjxwYXRoIGQ9Ik00LjQ5IDEwLjc2YTQuODUgNC44NSAwIDAgMS0uMjUtMS43NmMwLS42MS4wOS0xLjIxLjI1LTEuNzZWNS4xNUgxLjc2YTcuOTggNy45OCAwIDAgMCAwIDcuN2wyLjczLTIuMDl6IiBmaWxsPSIjRkJCQzA1Ii8+CjxwYXRoIGQ9Ik04Ljk4IDQuNzJjMS4xNyAwIDIuMjMuNCAzLjA2IDEuMmwyLjMtMi4zQTcuOTUgNy45NSAwIDAgMCA4Ljk4IDFhNy45OCA3Ljk4IDAgMCAwLTcuMjIgNC4xNWwyLjczIDIuMDljLjYzLTEuODk1IDIuNDA1LTMuMzA0IDQuNDktMy4zMDR6IiBmaWxsPSIjRUI0MzM1Ii8+Cjwvc3ZnPgo=');
-      background-repeat: no-repeat;
-      background-position: center;
-      background-size: contain;
-      flex-shrink: 0;
-    }
-
-    // Theme-specific fallback styles
-    &.google-signin-btn--light {
-      background-color: #ffffff !important;
-      border-color: #747775 !important;
-      color: #1f1f1f !important;
-
-      &:hover:not(:disabled) {
-        background-color: #f8f9fa !important;
-        border-color: #5f6368 !important;
-        box-shadow: 0 1px 3px 0 rgba(60, 64, 67, 0.3) !important;
-      }
-    }
-
-    &.google-signin-btn--dark {
-      background-color: #131314 !important;
-      border-color: #8e918f !important;
-      color: #e3e3e3 !important;
-
-      &:hover:not(:disabled) {
-        background-color: #2d2e30 !important;
-        border-color: #a8aaaa !important;
-        box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.3) !important;
-      }
-    }
-
-    &.google-signin-btn--neutral {
-      background-color: #f2f2f2 !important;
-      border: none !important;
-      color: #1f1f1f !important;
-
-      &:hover:not(:disabled) {
-        background-color: #e8eaed !important;
-        box-shadow: 0 1px 3px 0 rgba(60, 64, 67, 0.3) !important;
-      }
-    }
-  }
-
-  // Disabled state
   &--disabled {
     cursor: not-allowed;
     opacity: 0.6;
 
     &:hover {
-      box-shadow: none !important;
       filter: none !important;
       transform: none !important;
+      box-shadow: none !important;
     }
-  }
-
-  // Text element
-  &__text {
-    font-weight: 500;
-    transition: opacity 0.2s ease;
-  }
-
-  // Focus state
-  &:focus {
-    outline: none;
-    box-shadow: 0 0 0 2px #4285f4;
   }
 }
 
-/* Google Sign-In Button - Native Implementation */
-.google-signin-btn-native {
-  --background: transparent;
-  --background-hover: transparent;
-  --color: var(--ion-text-color);
-  --border-radius: 4px;
-  --border-width: 1px;
-  --border-style: solid;
-  --padding-top: 12px;
-  --padding-bottom: 12px;
-  --padding-start: 16px;
-  --padding-end: 16px;
-  margin: 0;
-  font-family: 'Roboto', 'Helvetica', 'Arial', sans-serif;
-  font-weight: 500;
-  text-transform: none;
-  letter-spacing: 0.25px;
+/* Minimal fallback button (only if SVG fails) */
+.google-signin-fallback {
+  --background: #ffffff;
+  --border-color: #747775;
+  --color: #1f1f1f;
 
-  // Platform-specific border radius
-  &--web {
-    --border-radius: 4px;
-  }
-
-  &--ios {
-    --border-radius: 8px;
-  }
-
-  &--android {
-    --border-radius: 4px;
-  }
-
-  // Light theme
-  &--light {
-    --background: #ffffff;
-    --background-hover: #f8f9fa;
-    --border-color: #747775;
-    --color: #1f1f1f;
-  }
-
-  // Dark theme
   &--dark {
     --background: #131314;
-    --background-hover: #2d2e30;
     --border-color: #8e918f;
     --color: #e3e3e3;
-  }
-
-  // Neutral theme
-  &--neutral {
-    --background: #f2f2f2;
-    --background-hover: #e8eaed;
-    --border-color: transparent;
-    --color: #1f1f1f;
   }
 
   &__content {
@@ -225,71 +93,19 @@
     align-items: center;
     justify-content: center;
     gap: 12px;
-    width: 100%;
   }
 
   &__icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
     flex-shrink: 0;
   }
 
   &__text {
     font-size: 14px;
     line-height: 20px;
-    white-space: nowrap;
-  }
-
-  // Large size modifier
-  &.button-large {
-    --padding-top: 16px;
-    --padding-bottom: 16px;
-
-    .google-signin-btn-native__text {
-      font-size: 16px;
-      line-height: 22px;
-    }
   }
 }
 
-/* High-DPI display support */
-// @media (-webkit-min-device-pixel-ratio: 2), (min-resolution: 192dpi) {
-//   .google-signin-btn:not(.google-signin-btn--fallback) {
-//     // For high-DPI displays, we could switch to @2x assets
-//     // This would require JavaScript to detect pixel ratio and update the background image
-//   }
-// }
-
-/* Responsive design */
-@media (max-width: 480px) {
-  .google-signin-btn {
-    min-height: 44px; // Larger touch target on mobile
-
-    &--large {
-      min-height: 48px;
-    }
-  }
-}
-
-/* Accessibility improvements */
-@media (prefers-reduced-motion: reduce) {
-  .google-signin-btn {
-    transition: none;
-
-    &:hover:not(:disabled) {
-      transform: none;
-    }
-  }
-}
-
-/* Dark mode specific adjustments */
-@media (prefers-color-scheme: dark) {
-  .google-signin-btn--fallback {
-    &:not(.google-signin-btn--light):not(.google-signin-btn--neutral) {
-      background-color: #131314 !important;
-      border-color: #8e918f !important;
-      color: #e3e3e3 !important;
-    }
-  }
+/* iOS rounded corners */
+.ios .google-signin-svg {
+  border-radius: 8px;
 }

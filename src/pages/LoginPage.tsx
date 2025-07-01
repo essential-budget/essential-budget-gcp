@@ -26,7 +26,7 @@ import { AuthService } from '../services/AuthService';
 import { PlatformService } from '../services/PlatformService';
 import { ROUTES } from '@/types/Routes';
 import GoogleSignInButton from '@/components/GoogleSignInButton';
-import AppleSignInButton from '@/components/AppleSignInButton';
+// import AppleSignInButton from '@/components/AppleSignInButton';
 
 const LoginPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
@@ -168,7 +168,6 @@ const LoginPage: React.FC = () => {
                 </IonText>
               </div>
 
-              {/* Google Sign-In Button using official branding */}
               <GoogleSignInButton
                 onClick={handleGoogleSignIn}
                 disabled={loading}
@@ -178,7 +177,6 @@ const LoginPage: React.FC = () => {
                 className="ion-margin-top"
               />
 
-              {/* Apple Sign-In Button (if supported) */}
               {/* {PlatformService.supportsAppleSignIn() && (
                 <AppleSignInButton
                   onClick={handleAppleSignIn}

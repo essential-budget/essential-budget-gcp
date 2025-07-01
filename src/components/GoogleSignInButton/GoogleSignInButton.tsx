@@ -1,7 +1,5 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { IonButton } from '@ionic/react';
-import { PlatformService } from '@/services/PlatformService';
-import { usePlatformIcon } from '@/contexts/PlatformIconContext';
 import './GoogleSignInButton.scss';
 import { useTheme } from '@/App';
 
@@ -12,7 +10,6 @@ interface GoogleSignInButtonProps {
   size?: 'default' | 'large';
   expand?: 'block' | 'full';
   className?: string;
-  variant?: 'sign-in' | 'sign-up' | 'continue'; // Different text variations
 }
 
 const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
@@ -22,98 +19,44 @@ const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
   size = 'large',
   expand = 'block',
   className = '',
-  variant = 'sign-in',
 }) => {
   const { isDark } = useTheme();
-  const { platform } = usePlatformIcon();
+  const [useFallback, setUseFallback] = useState(false);
 
-  // Determine which button theme to use based on current theme
-  const getButtonTheme = (): 'light' | 'dark' | 'neutral' => {
-    if (isDark) {
-      return 'dark';
-    }
-    return 'light';
+  // Get the correct SVG based on theme (light or dark only)
+  const getSvgPath = () => {
+    const theme = isDark ? 'dark' : 'light';
+    return `/google-signin/web_${theme}_rd_SI.svg`;
   };
 
-  const theme = getButtonTheme();
+  const svgPath = getSvgPath();
 
-  // Get platform-specific asset path
-  const getPlatformAssetPath = (): string => {
-    const platformFolder =
-      platform === 'web' ? 'web' : platform === 'ios' ? 'ios' : 'android';
-    const themeFolder = theme;
-    const filename = `${platformFolder}_${theme}_rd_SI.svg`;
+  // Test if SVG loads, fallback to styled button if not
+  useEffect(() => {
+    const img = new Image();
+    img.onload = () => setUseFallback(false);
+    img.onerror = () => {
+      console.warn('Google SVG failed to load, using fallback');
+      setUseFallback(true);
+    };
+    img.src = svgPath;
+  }, [svgPath]);
 
-    const filepath = `/src/assets/google-signin/${platformFolder}/svg/${themeFolder}/${filename}`;
-    console.log('>>> filepath', filepath);
-    return filepath;
-  };
+  const buttonText = loading ? 'Signing in...' : 'Sign in with Google';
 
-  // Get button text based on variant
-  const getButtonText = (): string => {
-    if (loading) return 'Signing in...';
-
-    switch (variant) {
-      case 'sign-up':
-        return 'Sign up with Google';
-      case 'continue':
-        return 'Continue with Google';
-      case 'sign-in':
-      default:
-        return 'Sign in with Google';
-    }
-  };
-
-  const assetPath = getPlatformAssetPath();
-  const buttonText = getButtonText();
-
-  // For web, we'll try to use the SVG assets as background images
-  // For native, we'll use styled buttons that match Google's guidelines
-  const isWeb = PlatformService.isWeb();
-
-  if (isWeb) {
-    // Web implementation - try to use Google's official SVG assets first
-    return (
-      <button
-        className={`google-signin-btn google-signin-btn--${theme} google-signin-btn--${platform} ${
-          size === 'large' ? 'google-signin-btn--large' : ''
-        } ${expand === 'block' ? 'google-signin-btn--block' : ''} ${
-          disabled ? 'google-signin-btn--disabled' : ''
-        } ${className}`}
-        onClick={onClick}
-        disabled={disabled || loading}
-        type="button"
-        aria-label={buttonText}
-        style={{
-          // Try to use the asset as background image
-          backgroundImage: `url('${assetPath}')`,
-          backgroundRepeat: 'no-repeat',
-          backgroundPosition: 'center',
-          backgroundSize: 'contain',
-        }}
-        onError={(e) => {
-          // Fallback: remove background image if asset fails to load
-          const target = e.target as HTMLElement;
-          target.style.backgroundImage = 'none';
-          target.classList.add('google-signin-btn--fallback');
-        }}
-      >
-        <span className="google-signin-btn__text">{buttonText}</span>
-      </button>
-    );
-  } else {
-    // Native implementation using Ionic button with custom styling
+  if (useFallback) {
+    // Fallback to styled button
     return (
       <IonButton
         expand={expand}
         size={size}
-        className={`google-signin-btn-native google-signin-btn-native--${theme} google-signin-btn-native--${platform} ${className}`}
+        className={`google-signin-fallback google-signin-fallback--${isDark ? 'dark' : 'light'} ${className}`}
         onClick={onClick}
         disabled={disabled || loading}
         fill="outline"
       >
-        <div className="google-signin-btn-native__content">
-          <div className="google-signin-btn-native__icon">
+        <div className="google-signin-fallback__content">
+          <div className="google-signin-fallback__icon">
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
               <path
                 fill="#4285F4"
@@ -133,11 +76,32 @@ const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
               />
             </svg>
           </div>
-          <span className="google-signin-btn-native__text">{buttonText}</span>
+          <span className="google-signin-fallback__text">{buttonText}</span>
         </div>
       </IonButton>
     );
   }
+
+  // SVG button
+  return (
+    <button
+      className={`google-signin-svg ${size === 'large' ? 'google-signin-svg--large' : ''} ${
+        expand === 'block' ? 'google-signin-svg--block' : ''
+      } ${disabled ? 'google-signin-svg--disabled' : ''} ${className}`}
+      onClick={onClick}
+      disabled={disabled || loading}
+      type="button"
+      aria-label={buttonText}
+      style={{
+        backgroundImage: `url('${svgPath}')`,
+        backgroundRepeat: 'no-repeat',
+        backgroundPosition: 'center',
+        backgroundSize: 'contain',
+      }}
+    >
+      <span className="sr-only">{buttonText}</span>
+    </button>
+  );
 };
 
 export default GoogleSignInButton;
