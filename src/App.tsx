@@ -34,10 +34,9 @@ import '@ionic/react/css/palettes/dark.class.css';
 import './theme/variables.scss';
 // Create ThemeContext
 import { createContext, useContext } from 'react';
-import ForgotPasswordPage from '@/pages/ForgotPasswordPage';
-import ChangePasswordPage from '@/pages/ChangePasswordPage';
 import { loadLocaleTranslations } from './translations';
 import BudgetsPage from './pages/BudgetsPage';
+import DelayedSpinner from './components/DelayedSpinner';
 
 interface ThemeContextType {
   isDark: boolean;
@@ -68,7 +67,7 @@ const getInitialTheme = async (): Promise<boolean> => {
 
 const AppContent: React.FC = () => {
   const history = useHistory();
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const { budgetTrackerService, preferences, budgets, selectedBudget } =
     useApp();
 
@@ -114,22 +113,21 @@ const AppContent: React.FC = () => {
     );
   }, [budgets, selectedBudget]);
 
+  if (loading) {
+    return (
+      <IonPage>
+        <IonContent>
+          <DelayedSpinner delay={0} />
+        </IonContent>
+      </IonPage>
+    );
+  }
+
   const renderPage = () => {
     return (
       <div id="main-content">
         <Switch>
           <Route exact path={ROUTES.LOGIN} component={LoginPage} />
-          <Route
-            exact
-            path={ROUTES.FORGOT_PASSWORD}
-            component={ForgotPasswordPage}
-          />
-          <PrivateRoute
-            exact
-            path={ROUTES.CHANGE_PASSWORD}
-            component={ChangePasswordPage}
-            requiresPasswordProvider={true}
-          />
           <PrivateRoute
             exact
             path={ROUTES.BUDGET_TRACKER_BUDGETS}

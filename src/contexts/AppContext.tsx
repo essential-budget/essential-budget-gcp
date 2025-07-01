@@ -69,9 +69,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
   const isMounted = useRef(false);
-  const [isMobile, setIsMobile] = React.useState(checkForMobile());
-  const [isIPhone, setIsIPhone] = React.useState(checkForIPhone());
-  const [isPortrait, setIsPortrait] = React.useState(checkForPortrait());
+  const [isMobile, setIsMobile] = useState(checkForMobile());
+  const [isIPhone, setIsIPhone] = useState(checkForIPhone());
+  const [isPortrait, setIsPortrait] = useState(checkForPortrait());
   const [preferences, setPreferences] = useState<PreferencesState>({
     isDark: false,
     isMenuOpen: false,
@@ -84,7 +84,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   const [presentToast] = useIonToast();
   const { user } = useAuth();
 
-  // Create repositories
+  // Repository instances
   const userRepository = new FirestoreUserRepository(db);
   const budgetRepository = new FirestoreBudgetRepository(db);
   const accountRepository = new FirestoreAccountRepository(db);
@@ -110,12 +110,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     firestore: db,
   });
 
-  // Subscribe to selectedBudget and budgets
+  // Function to reset all user-specific state
+  const resetUserState = useCallback(() => {
+    console.log('Resetting all user state to loading states');
+    setBudgets(null);
+    setSelectedBudget(undefined);
+    // Add any other user-specific state resets here as needed
+  }, []);
+
+  // Subscribe to budgets and selectedBudget changes
   useEffect(() => {
     const subscriptions = [
       budgetTrackerService.budgets$.subscribe({
         next: (newBudgets) => {
-          if (newBudgets) {
+          // Handle all possible values: null, [], or actual budgets
+          if (newBudgets === null) {
+            setBudgets(null); // Loading state
+          } else {
             const sortedBudgets = [...newBudgets].sort(
               (a, b) => a.sort - b.sort,
             );
@@ -124,6 +135,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         },
         error: (error) => {
           console.error('Budget subscription error:', error);
+          // On error, set to null to show loading state
+          setBudgets(null);
         },
       }),
       budgetTrackerService.selectedBudget$.subscribe({
@@ -133,21 +146,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       }),
     ];
 
-    // Single cleanup that handles all subscriptions
     return () => {
       subscriptions.forEach((subscription) => subscription.unsubscribe());
     };
   }, [budgetTrackerService]);
 
+  // Handle user login/logout with complete state reset
   useEffect(() => {
     const setUser = async () => {
       if (user && user.uid !== budgetTrackerService.getCurrentUserId()) {
         try {
+          // IMMEDIATELY reset all state to loading states when user changes
+          resetUserState();
+
+          console.log('Setting user in BudgetTrackerService:', user.uid);
           await budgetTrackerService.setUser(user);
+          console.log('User set successfully');
         } catch (error) {
-          console.error('Error setting user:', error);
+          console.error('Error setting user:', JSON.stringify(error, null, 2));
           presentToast({
-            message: `Error setting user: ${error instanceof Error ? error.message : 'Unknown error'}`,
+            message: `Error setting user: ${
+              error instanceof Error ? error.message : 'Unknown error'
+            }`,
             duration: 3000,
             color: 'danger',
           });
@@ -157,9 +177,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 
     if (user) {
       setUser();
+    } else {
+      // User logged out - clear user from service and reset all state
+      budgetTrackerService.clearUser();
+      resetUserState();
     }
-  }, [budgetTrackerService, presentToast, user]);
+  }, [budgetTrackerService, presentToast, user, resetUserState]);
 
+  // Platform detection
   useEffect(() => {
     setIsMobile(checkForMobile());
     setIsIPhone(checkForIPhone());
@@ -168,10 +193,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       setIsPortrait(checkForPortrait());
     };
 
-    // Listen for orientation changes
     window.addEventListener('resize', checkOrientation);
-
-    // Cleanup
     return () => {
       window.removeEventListener('resize', checkOrientation);
     };
@@ -209,7 +231,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     initPreferences();
   }, [isMobile, isPortrait]);
 
-  // Cleanup budgetService
+  // Cleanup on unmount
   useEffect(() => {
     if (!isMounted.current) {
       isMounted.current = true;
@@ -219,10 +241,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     return () => {
       budgetTrackerService.dispose();
     };
-    // We intentionally only want this to run on mount/unmount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [budgetTrackerService]);
 
+  // Preference actions
   const toggleTheme = useCallback(async () => {
     try {
       const newValue = !preferences.isDark;

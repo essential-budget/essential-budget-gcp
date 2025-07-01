@@ -15,6 +15,7 @@
  * Maintains selection state through BehaviorSubject
  */
 
+import { auth } from '@/firebase-config';
 import { FirestoreRepository } from './base/FirestoreRepository';
 import { BudgetRepository } from '../interfaces/BudgetRepository';
 import { Budget } from '@/types/BudgetsModel';
@@ -107,9 +108,22 @@ export class FirestoreBudgetRepository
           }
         }
       },
+      // (error) => {
+      //   console.error('>>> Budgets subscription error:', error);
+      //   this.budgetsSubject.next([]);
+      // },
       (error) => {
-        console.error('>>> Budgets subscription error:', error);
-        this.budgetsSubject.next([]);
+        // Only ignore permission errors if user is actually logged out
+        if (
+          (error.code === 'permission-denied' ||
+            error.message.includes('insufficient permissions')) &&
+          !auth.currentUser
+        ) {
+          console.log('Budget subscription ended due to logout');
+        } else {
+          console.error('>>> Budgets subscription error:', error);
+        }
+        this.budgetsSubject.next(null);
       },
     );
   }

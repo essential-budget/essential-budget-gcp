@@ -20,6 +20,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
+      console.log(
+        'Auth state changed:',
+        user
+          ? {
+              uid: user.uid,
+              email: user.email,
+              displayName: user.displayName,
+              providerId: user.providerData[0]?.providerId,
+            }
+          : 'No user',
+      );
       setUser(user);
       setLoading(false);
     });

@@ -211,6 +211,14 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     return this.userId;
   };
 
+  public clearUser(): void {
+    console.log('Clearing user from BudgetTrackerService');
+    this.userId = null;
+    this.budgetId = null;
+    // Note: We don't dispose repositories here because they'll be reset
+    // when the new user logs in via setUser()
+  }
+
   public getCurrentBudgetId = (): string | null => {
     return this.budgetId;
   };
