@@ -29,7 +29,7 @@ export class AuthService {
 
       // 1. Get result from Capacitor plugin
       const result = await FirebaseAuthentication.signInWithGoogle();
-      console.log('>>> AuthService: Plugin result:', result);
+      console.log('>>> AuthService: Plugin result:', JSON.stringify(result));
 
       if (result.user && result.credential?.idToken) {
         console.log('>>> AuthService: Plugin returned user with token');
@@ -56,7 +56,10 @@ export class AuthService {
         return { success: false, error: 'Google sign-in failed' };
       }
     } catch (error: any) {
-      console.error('>>> AuthService: Google Sign-in Error:', error);
+      console.error(
+        '>>> AuthService: Google Sign-in Error:',
+        JSON.stringify(error),
+      );
       return { success: false, error: this.getErrorMessage(error) };
     }
   }
@@ -85,7 +88,7 @@ export class AuthService {
   }
 
   private static getErrorMessage(error: any): string {
-    console.error('>>> AuthService: Full error object:', error);
+    console.error('>>> AuthService: Full error object:', JSON.stringify(error));
     switch (error.code) {
       case 'auth/network-request-failed':
         return 'Network error';
