@@ -21,7 +21,9 @@ const excludedDirs = new Set([
   '.firebase',
   'seed',
   'docs',
-  'android',
+  'android/build',
+  'android/.gradle',
+  'android/capacitor-cordova-android-plugins',
 ]);
 
 const excludedFiles = new Set([

@@ -1,4 +1,4 @@
-package com.easiestbudget.app;
+package app.eb;
 
 import com.getcapacitor.BridgeActivity;
 

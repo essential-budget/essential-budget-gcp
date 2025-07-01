@@ -1,4 +1,9 @@
-import { signOut, User as FirebaseUser } from 'firebase/auth';
+import {
+  signOut,
+  User as FirebaseUser,
+  signInWithCredential,
+  GoogleAuthProvider,
+} from 'firebase/auth';
 import { FirebaseAuthentication } from '@capacitor-firebase/authentication';
 import { auth } from '../firebase-config';
 import { PlatformService } from './PlatformService';
@@ -14,24 +19,44 @@ export class AuthService {
 
   static async initialize(): Promise<void> {
     if (this.initialized) return;
-    // No configuration needed for newer versions
     this.initialized = true;
   }
 
   static async signInWithGoogle(): Promise<AuthResult> {
     try {
+      console.log('>>> AuthService: Starting Google sign-in...');
       await this.initialize();
-      const result = await FirebaseAuthentication.signInWithGoogle();
 
-      // The plugin automatically updates Firebase Auth state
-      // We just need to check if the operation was successful
-      if (result.user) {
-        // Return the current Firebase user (will be updated by onAuthStateChanged)
-        return { success: true, user: auth.currentUser || undefined };
+      // 1. Get result from Capacitor plugin
+      const result = await FirebaseAuthentication.signInWithGoogle();
+      console.log('>>> AuthService: Plugin result:', result);
+
+      if (result.user && result.credential?.idToken) {
+        console.log('>>> AuthService: Plugin returned user with token');
+
+        // 2. BRIDGE CODE STARTS HERE - Extract token from plugin
+        const credential = GoogleAuthProvider.credential(
+          result.credential.idToken,
+        );
+        console.log(
+          '>>> AuthService: Created credential, signing into main Firebase...',
+        );
+
+        // 3. Sign into main Firebase Auth with that token
+        const userCredential = await signInWithCredential(auth, credential);
+        console.log(
+          '>>> AuthService: Successfully signed into main Firebase:',
+          userCredential.user.email,
+        );
+
+        // 4. Return the main Firebase user (triggers onAuthStateChanged)
+        return { success: true, user: userCredential.user };
       } else {
+        console.log('>>> AuthService: Plugin returned no user or token');
         return { success: false, error: 'Google sign-in failed' };
       }
     } catch (error: any) {
+      console.error('>>> AuthService: Google Sign-in Error:', error);
       return { success: false, error: this.getErrorMessage(error) };
     }
   }
@@ -45,9 +70,7 @@ export class AuthService {
       await this.initialize();
       const result = await FirebaseAuthentication.signInWithApple();
 
-      // The plugin automatically updates Firebase Auth state
       if (result.user) {
-        // Return the current Firebase user (will be updated by onAuthStateChanged)
         return { success: true, user: auth.currentUser || undefined };
       } else {
         return { success: false, error: 'Apple sign-in failed' };
@@ -62,6 +85,7 @@ export class AuthService {
   }
 
   private static getErrorMessage(error: any): string {
+    console.error('>>> AuthService: Full error object:', error);
     switch (error.code) {
       case 'auth/network-request-failed':
         return 'Network error';
@@ -70,7 +94,7 @@ export class AuthService {
       case 'auth/popup-blocked':
         return 'Popup was blocked by your browser';
       case 'auth/too-many-requests':
-        return 'Too many failed attempts. Please try again later';
+        return 'Too many failed attempts';
       default:
         return error.message || 'Authentication failed';
     }
