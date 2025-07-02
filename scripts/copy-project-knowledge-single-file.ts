@@ -22,8 +22,12 @@ const excludedDirs = new Set([
   'seed',
   'docs',
   'android/build',
+  'android/app/build',
   'android/.gradle',
   'android/capacitor-cordova-android-plugins',
+  'android/app/src/main/res',
+  'android/app/src/androidTest',
+  'gradlew',
 ]);
 
 const excludedFiles = new Set([
@@ -60,6 +64,7 @@ const excludedExtensions = new Set([
   '.mov',
   '.avi',
   '.log',
+  '.jar',
 ]);
 
 // Extensions that should be minified
@@ -68,22 +73,42 @@ const minifiableExtensions = new Set(['.js', '.ts', '.tsx', '.jsx', '.json']);
 const excludedFilenames = new Set([
   '.DS_Store',
   'TODO.md',
-  '.browserslistrc',
-  '.eslintrc.cjs',
-  '.firebaserc',
-  '.gitignore',
-  '.prettierrc',
-  'capacitor.config.ts',
+  // '.browserslistrc',
+  // '.eslintrc.cjs',
+  // '.firebaserc',
+  // '.gitignore',
+  // '.prettierrc',
+  // 'capacitor.config.ts',
   'cypress.config.ts',
-  'firestore.indexes.json',
-  'firestore.rules',
-  'ionic.config.json',
-  'package.json',
+  // 'firestore.indexes.json',
+  // 'firestore.rules',
+  // 'ionic.config.json',
   'project.txt',
-  'capacitor.config.ts',
+  // 'capacitor.config.ts',
   'cypress.config.ts',
   'index.html',
 ]);
+
+/**
+ * Check if a path should be excluded based on containing any excluded directory
+ */
+function isPathExcluded(filePath: string): boolean {
+  let relativePath = relative('.', filePath).replace(/\\/g, '/'); // Normalize path separators
+
+  // Remove leading './' if present
+  if (relativePath.startsWith('./')) {
+    relativePath = relativePath.slice(2);
+  }
+
+  // Check if the path contains any excluded directory
+  for (const excludedDir of excludedDirs) {
+    if (relativePath.includes(excludedDir)) {
+      return true;
+    }
+  }
+
+  return false;
+}
 
 async function* getAllFiles(dir: string): AsyncGenerator<string> {
   const entries = await readdir(dir, { withFileTypes: true });
@@ -91,10 +116,13 @@ async function* getAllFiles(dir: string): AsyncGenerator<string> {
   for (const entry of entries) {
     const fullPath = join(dir, entry.name);
 
+    // Check if this path should be excluded
+    if (isPathExcluded(fullPath)) {
+      continue;
+    }
+
     if (entry.isDirectory()) {
-      if (!excludedDirs.has(entry.name)) {
-        yield* getAllFiles(fullPath);
-      }
+      yield* getAllFiles(fullPath);
     } else {
       const ext = extname(entry.name).toLowerCase();
       const base = basename(entry.name);
