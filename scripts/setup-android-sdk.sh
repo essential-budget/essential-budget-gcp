@@ -1,18 +1,23 @@
 #!/bin/bash
 
 # =============================================================================
-# Complete Android SDK Setup Script for Ionic Development
+# Android Development Setup Script for MacBook Pro M1+ with Android Studio
 # =============================================================================
 #
-# This script automatically:
-# - Detects your operating system (macOS, Linux, Windows/WSL)
-# - Downloads the latest Android SDK Command Line Tools
-# - Creates the correct directory structure
-# - Sets up environment variables in .bashrc and .zshrc
-# - Installs all required Android SDK components
-# - Verifies the installation
+# Prerequisites:
+# - MacBook Pro M1 or higher (ARM64 architecture)
+# - Android Studio already installed
+# - macOS 12.0 or later
 #
-# No manual downloads required - just run: ./setup-android-sdk.sh
+# This script automatically:
+# - Verifies Android Studio installation and bundled JDK
+# - Configures Java environment to use Android Studio's JDK (Java 21)
+# - Sets up Android SDK with Command Line Tools
+# - Creates ARM64 emulator optimized for M1+ Macs
+# - Configures all necessary environment variables
+# - Verifies the complete setup
+#
+# Usage: ./setup-android-sdk-studio.sh
 # =============================================================================
 
 set -e  # Exit on any error
@@ -22,6 +27,7 @@ RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
+PURPLE='\033[0;35m'
 NC='\033[0m' # No Color
 
 # Function to print colored output
@@ -41,38 +47,72 @@ print_error() {
     echo -e "${RED}[ERROR]${NC} $1"
 }
 
-# Detect operating system
-detect_os() {
-    if [[ "$OSTYPE" == "darwin"* ]]; then
-        echo "mac"
-    elif [[ "$OSTYPE" == "linux-gnu"* ]] || [[ "$OSTYPE" == "linux"* ]]; then
-        echo "linux"
-    elif [[ "$OSTYPE" == "msys" ]] || [[ "$OSTYPE" == "cygwin" ]] || [[ "$OSTYPE" == "win32" ]]; then
-        echo "win"
-    else
-        echo "unknown"
+print_step() {
+    echo -e "${PURPLE}[STEP]${NC} $1"
+}
+
+# Check if running on macOS M1+
+check_system_requirements() {
+    print_step "Checking system requirements..."
+    
+    # Check if running on macOS
+    if [[ "$OSTYPE" != "darwin"* ]]; then
+        print_error "This script is designed for macOS only."
+        print_error "You are running: $OSTYPE"
+        exit 1
     fi
-}
-
-# Detect CPU architecture
-detect_arch() {
+    
+    # Check if running on Apple Silicon (M1+)
     local arch=$(uname -m)
-    case "$arch" in
-        "arm64"|"aarch64")
-            echo "arm64"
-            ;;
-        "x86_64"|"amd64")
-            echo "x86_64"
-            ;;
-        *)
-            echo "unknown"
-            ;;
-    esac
+    if [[ "$arch" != "arm64" ]]; then
+        print_error "This script requires MacBook Pro M1 or higher (ARM64 architecture)."
+        print_error "Detected architecture: $arch"
+        exit 1
+    fi
+    
+    # Check macOS version
+    local macos_version=$(sw_vers -productVersion)
+    print_status "macOS version: $macos_version"
+    print_status "Architecture: Apple Silicon (ARM64)"
+    
+    print_success "System requirements met"
 }
 
-# Check if required commands exist
+# Verify Android Studio installation
+verify_android_studio() {
+    print_step "Verifying Android Studio installation..."
+    
+    local android_studio_path="/Applications/Android Studio.app"
+    local jdk_path="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+    
+    if [ ! -d "$android_studio_path" ]; then
+        print_error "Android Studio not found at: $android_studio_path"
+        print_error ""
+        print_error "Please install Android Studio first:"
+        print_error "1. Go to https://developer.android.com/studio"
+        print_error "2. Download 'Android Studio for Apple Silicon'"
+        print_error "3. Install to Applications folder"
+        print_error "4. Complete the initial setup wizard"
+        exit 1
+    fi
+    
+    if [ ! -d "$jdk_path" ]; then
+        print_error "Android Studio's bundled JDK not found at: $jdk_path"
+        print_error "Please reinstall Android Studio or update to the latest version."
+        exit 1
+    fi
+    
+    # Check Java version
+    local java_version=$("$jdk_path/bin/java" -version 2>&1 | head -n1)
+    print_status "Found Android Studio at: $android_studio_path"
+    print_status "Bundled JDK: $java_version"
+    
+    print_success "Android Studio installation verified"
+}
+
+# Check required dependencies
 check_dependencies() {
-    print_status "Checking dependencies..."
+    print_step "Checking dependencies..."
     
     local missing_deps=()
     
@@ -84,23 +124,42 @@ check_dependencies() {
         missing_deps+=("unzip")
     fi
     
-    if ! command -v java >/dev/null 2>&1; then
-        missing_deps+=("java")
-    fi
-    
     if [ ${#missing_deps[@]} -ne 0 ]; then
         print_error "Missing required dependencies: ${missing_deps[*]}"
-        print_error "Please install them and try again."
+        print_error "Install with: brew install ${missing_deps[*]}"
         exit 1
     fi
     
     print_success "All dependencies found"
 }
 
+# Configure Java environment to use Android Studio's JDK
+configure_java_environment() {
+    print_step "Configuring Java environment..."
+    
+    local jdk_path="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+    
+    # Set for current session
+    export JAVA_HOME="$jdk_path"
+    export PATH="$jdk_path/bin:$PATH"
+    
+    # Verify Java is working
+    local java_version=$(java -version 2>&1 | head -n1)
+    print_status "Active Java version: $java_version"
+    
+    if [[ "$java_version" != *"21.0"* ]]; then
+        print_warning "Expected Java 21, but got: $java_version"
+    fi
+    
+    print_success "Java environment configured"
+}
+
 # Download file with fallback from curl to wget
 download_file() {
     local url="$1"
     local output="$2"
+    
+    print_status "Downloading: $(basename "$output")"
     
     if command -v curl >/dev/null 2>&1; then
         curl -L -o "$output" "$url"
@@ -112,83 +171,67 @@ download_file() {
     fi
 }
 
-# Main setup function
-main() {
-    print_status "Starting Android SDK setup..."
-    
-    # Check dependencies
-    check_dependencies
-    
-    # Detect OS
-    OS=$(detect_os)
-    ARCH=$(detect_arch)
-    print_status "Detected OS: $OS"
-    print_status "Detected Architecture: $ARCH"
-    
-    # Set download URL based on OS
-    case "$OS" in
-        "mac")
-            DOWNLOAD_URL="https://dl.google.com/android/repository/commandlinetools-mac-11076708_latest.zip"
-            ;;
-        "linux")
-            DOWNLOAD_URL="https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
-            ;;
-        "win")
-            DOWNLOAD_URL="https://dl.google.com/android/repository/commandlinetools-win-11076708_latest.zip"
-            ;;
-        *)
-            print_error "Unsupported operating system: $OSTYPE"
-            print_error "Please download the Android SDK Command Line Tools manually from:"
-            print_error "https://developer.android.com/studio#command-tools"
-            exit 1
-            ;;
-    esac
+# Set up Android SDK
+setup_android_sdk() {
+    print_step "Setting up Android SDK..."
     
     # Set up paths
-    ANDROID_SDK_PATH="$HOME/android_sdk"
-    CMDLINE_TOOLS_PATH="$ANDROID_SDK_PATH/cmdline-tools/latest"
-    DOWNLOAD_FILE="$HOME/commandlinetools.zip"
+    local android_sdk_path="$HOME/android_sdk"
+    local cmdline_tools_path="$android_sdk_path/cmdline-tools/latest"
+    local download_file="$HOME/commandlinetools.zip"
+    local download_url="https://dl.google.com/android/repository/commandlinetools-mac-11076708_latest.zip"
     
     # Create directory structure
-    print_status "Creating directory structure..."
-    mkdir -p "$ANDROID_SDK_PATH/cmdline-tools"
+    print_status "Creating Android SDK directory structure..."
+    mkdir -p "$android_sdk_path/cmdline-tools"
     
     # Download Android SDK Command Line Tools
-    print_status "Downloading Android SDK Command Line Tools..."
-    print_status "Download URL: $DOWNLOAD_URL"
-    download_file "$DOWNLOAD_URL" "$DOWNLOAD_FILE"
-    print_success "Download completed"
+    download_file "$download_url" "$download_file"
     
     # Extract the tools
     print_status "Extracting Android SDK Command Line Tools..."
-    unzip -q "$DOWNLOAD_FILE" -d "$ANDROID_SDK_PATH/cmdline-tools/"
+    unzip -q "$download_file" -d "$android_sdk_path/cmdline-tools/"
     
-    # Move to correct location (the zip creates a 'cmdline-tools' folder, we need to rename it to 'latest')
-    if [ -d "$ANDROID_SDK_PATH/cmdline-tools/cmdline-tools" ]; then
-        mv "$ANDROID_SDK_PATH/cmdline-tools/cmdline-tools" "$CMDLINE_TOOLS_PATH"
+    # Move to correct location
+    if [ -d "$android_sdk_path/cmdline-tools/cmdline-tools" ]; then
+        mv "$android_sdk_path/cmdline-tools/cmdline-tools" "$cmdline_tools_path"
     else
         print_error "Extraction failed - unexpected directory structure"
         exit 1
     fi
     
     # Clean up download file
-    rm "$DOWNLOAD_FILE"
-    print_success "Android SDK Command Line Tools extracted successfully"
+    rm "$download_file"
     
     # Verify extraction
-    if [ ! -f "$CMDLINE_TOOLS_PATH/bin/sdkmanager" ]; then
-        print_error "sdkmanager not found at expected location: $CMDLINE_TOOLS_PATH/bin/sdkmanager"
+    if [ ! -f "$cmdline_tools_path/bin/sdkmanager" ]; then
+        print_error "sdkmanager not found at: $cmdline_tools_path/bin/sdkmanager"
         exit 1
     fi
     
-    print_success "SDK Manager found and ready"
+    print_success "Android SDK Command Line Tools installed"
+}
+
+# Configure environment variables
+configure_environment_variables() {
+    print_step "Configuring environment variables..."
     
-    # Define environment variables
-    ENV_VARS="
-# Android SDK Environment Variables
-export ANDROID_HOME=$ANDROID_SDK_PATH
-export ANDROID_SDK_ROOT=$ANDROID_SDK_PATH
-export PATH=\$PATH:\$ANDROID_HOME/platform-tools:\$ANDROID_HOME/cmdline-tools/latest/bin
+    local jdk_path="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+    local android_sdk_path="$HOME/android_sdk"
+    
+    # Set for current session
+    export JAVA_HOME="$jdk_path"
+    export ANDROID_HOME="$android_sdk_path"
+    export ANDROID_SDK_ROOT="$android_sdk_path"
+    export PATH="$jdk_path/bin:$android_sdk_path/platform-tools:$android_sdk_path/cmdline-tools/latest/bin:$PATH"
+    
+    # Define environment variables for shell profiles
+    local env_vars="
+# Android Development Environment Variables (Generated by setup script)
+export JAVA_HOME=\"$jdk_path\"
+export ANDROID_HOME=\"$android_sdk_path\"
+export ANDROID_SDK_ROOT=\"$android_sdk_path\"
+export PATH=\"\$JAVA_HOME/bin:\$ANDROID_HOME/platform-tools:\$ANDROID_HOME/cmdline-tools/latest/bin:\$PATH\"
 "
     
     # Function to update shell profile
@@ -197,151 +240,188 @@ export PATH=\$PATH:\$ANDROID_HOME/platform-tools:\$ANDROID_HOME/cmdline-tools/la
         local shell_name="$2"
         
         if [ -f "$profile_file" ]; then
-            # Check if Android variables are already set
-            if grep -q "ANDROID_HOME" "$profile_file"; then
-                print_warning "Android environment variables already exist in $profile_file"
-                print_status "Removing old Android SDK configuration..."
-                # Remove old Android SDK lines
-                sed -i.bak '/# Android SDK Environment Variables/,/^$/d' "$profile_file"
+            # Remove old Android configuration
+            if grep -q "Android Development Environment Variables" "$profile_file"; then
+                print_status "Removing old Android configuration from $profile_file"
+                sed -i.bak '/# Android Development Environment Variables/,/^$/d' "$profile_file"
             fi
             
-            print_status "Adding Android SDK environment variables to $profile_file"
-            echo "$ENV_VARS" >> "$profile_file"
-            print_success "Updated $shell_name profile"
+            print_status "Adding Android environment variables to $profile_file"
+            echo "$env_vars" >> "$profile_file"
         else
-            print_status "Creating $profile_file and adding Android SDK environment variables"
-            echo "$ENV_VARS" > "$profile_file"
-            print_success "Created $shell_name profile with Android SDK variables"
+            print_status "Creating $profile_file with Android environment variables"
+            echo "$env_vars" > "$profile_file"
         fi
+        
+        print_success "Updated $shell_name profile"
     }
     
-    # Update bash profile
+    # Update both bash and zsh profiles
     update_shell_profile "$HOME/.bashrc" "bash"
-    
-    # Update zsh profile  
     update_shell_profile "$HOME/.zshrc" "zsh"
     
-    # Source the current shell profile
-    print_status "Loading environment variables..."
-    export ANDROID_HOME="$ANDROID_SDK_PATH"
-    export ANDROID_SDK_ROOT="$ANDROID_SDK_PATH"
-    export PATH="$PATH:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin"
+    print_success "Environment variables configured"
+}
+
+# Install Android SDK components
+install_sdk_components() {
+    print_step "Installing Android SDK components..."
     
-    # Accept Android SDK licenses
+    local sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+    
+    # Accept licenses first
     print_status "Accepting Android SDK licenses..."
-    yes | "$CMDLINE_TOOLS_PATH/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+    yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
     
-    # Install required Android SDK components
-    print_status "Installing Android SDK components..."
-    
-    # Choose system image based on architecture
-    if [[ "$OS" == "mac" && "$ARCH" == "arm64" ]]; then
-        SYSTEM_IMAGE="system-images;android-33;google_apis;arm64-v8a"
-        AVD_ARCH="arm64-v8a"
-        print_status "Apple Silicon Mac detected - using ARM64 system image"
-    else
-        SYSTEM_IMAGE="system-images;android-33;google_apis;x86_64"
-        AVD_ARCH="x86_64"
-        print_status "Using x86_64 system image"
-    fi
-    
-    # Core components
-    COMPONENTS=(
+    # Core components optimized for M1+ Macs
+    local components=(
         "platform-tools"
         "platforms;android-33"
         "platforms;android-34"
         "build-tools;33.0.2"
         "build-tools;34.0.0"
         "emulator"
-        "$SYSTEM_IMAGE"
+        "system-images;android-33;google_apis;arm64-v8a"
+        "system-images;android-34;google_apis;arm64-v8a"
     )
     
-    for component in "${COMPONENTS[@]}"; do
-        print_status "Installing $component..."
-        "$CMDLINE_TOOLS_PATH/bin/sdkmanager" "$component"
+    for component in "${components[@]}"; do
+        print_status "Installing: $component"
+        "$sdkmanager" "$component"
     done
     
-    print_success "Android SDK components installed successfully"
+    print_success "Android SDK components installed"
+}
+
+# Create Android Virtual Device optimized for M1+ Macs
+create_avd() {
+    print_step "Creating Android Virtual Device..."
     
-    # Create Android Virtual Device (AVD)
-    print_status "Creating Android Virtual Device..."
-    AVD_NAME="Pixel_7_API_33"
-    if [[ "$ARCH" == "arm64" ]]; then
-        AVD_NAME="Pixel_7_API_33_ARM"
-    fi
+    local avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+    local avd_name="Pixel_7_API_33_ARM"
+    local system_image="system-images;android-33;google_apis;arm64-v8a"
     
-    "$CMDLINE_TOOLS_PATH/bin/avdmanager" create avd \
-        -n "$AVD_NAME" \
-        -k "$SYSTEM_IMAGE" \
+    # Create AVD
+    print_status "Creating AVD: $avd_name"
+    "$avdmanager" create avd \
+        -n "$avd_name" \
+        -k "$system_image" \
         -d "pixel_7" \
         --force
     
-    print_success "Created AVD: $AVD_NAME"
+    # Create an additional AVD for API 34
+    local avd_name_34="Pixel_7_API_34_ARM"
+    local system_image_34="system-images;android-34;google_apis;arm64-v8a"
     
-    # Verify installation
-    print_status "Verifying installation..."
+    print_status "Creating AVD: $avd_name_34"
+    "$avdmanager" create avd \
+        -n "$avd_name_34" \
+        -k "$system_image_34" \
+        -d "pixel_7" \
+        --force
     
-    # Check if adb is accessible
+    print_success "Android Virtual Devices created"
+}
+
+# Verify the complete installation
+verify_installation() {
+    print_step "Verifying installation..."
+    
+    # Check Java
+    if command -v java > /dev/null 2>&1; then
+        local java_version=$(java -version 2>&1 | head -n1)
+        print_success "Java: $java_version"
+    else
+        print_error "Java not accessible"
+    fi
+    
+    # Check ADB
     if command -v adb > /dev/null 2>&1; then
-        ADB_VERSION=$(adb version | head -n1)
-        print_success "ADB is accessible: $ADB_VERSION"
+        local adb_version=$(adb version | head -n1)
+        print_success "ADB: $adb_version"
     else
-        print_warning "ADB is not accessible in current session. Please restart your terminal."
+        print_warning "ADB not accessible - restart terminal"
     fi
     
-    # Check if emulator is accessible
-    if command -v emulator > /dev/null 2>&1; then
-        print_success "Emulator is accessible"
-    else
-        print_warning "Emulator may not be accessible in current session. Please restart your terminal."
-    fi
-    
-    # List available AVDs
-    print_status "Available Android Virtual Devices:"
+    # Check Emulator
     if [ -f "$ANDROID_HOME/emulator/emulator" ]; then
-        "$ANDROID_HOME/emulator/emulator" -list-avds 2>/dev/null || print_warning "No AVDs found."
+        print_success "Emulator: Available"
+        
+        # List AVDs
+        print_status "Available Android Virtual Devices:"
+        "$ANDROID_HOME/emulator/emulator" -list-avds 2>/dev/null || print_warning "AVDs not accessible"
     else
-        print_warning "Emulator not yet accessible. Please restart your terminal."
+        print_warning "Emulator not accessible - restart terminal"
     fi
     
-    # Final instructions
+    # Check Gradle (if available)
+    if command -v gradle > /dev/null 2>&1; then
+        local gradle_version=$(gradle -version | grep "Gradle " | head -n1)
+        print_success "Gradle: $gradle_version"
+    fi
+    
+    print_success "Installation verification completed"
+}
+
+# Display final instructions
+display_final_instructions() {
     echo ""
-    print_success "🎉 Android SDK setup completed successfully!"
+    echo "🎉 Android Development Setup Completed Successfully!"
     echo ""
-    print_status "📋 Summary of what was installed:"
+    print_status "📋 What was configured:"
+    echo "  ✅ Java 21 (Android Studio's bundled JDK)"
     echo "  ✅ Android SDK Command Line Tools"
     echo "  ✅ Platform Tools (ADB, Fastboot)"
-    echo "  ✅ Android API 33 & 34"
+    echo "  ✅ Android API 33 & 34 (ARM64 optimized)"
     echo "  ✅ Build Tools 33.0.2 & 34.0.0"
-    echo "  ✅ Android Emulator"
-    echo "  ✅ System Images for testing ($AVD_ARCH)"
-    echo "  ✅ Android Virtual Device: $AVD_NAME"
+    echo "  ✅ Android Emulator (ARM64)"
+    echo "  ✅ System Images (ARM64 for M1+ Macs)"
+    echo "  ✅ Android Virtual Devices (Pixel 7 ARM64)"
     echo ""
-    print_status "🚀 How to run your Android emulator:"
+    print_status "🔄 IMPORTANT: Restart your terminal or run:"
+    echo "   source ~/.zshrc"
     echo ""
-    print_status "📱 Start the emulator manually:"
-    echo "   \$ANDROID_HOME/emulator/emulator -avd $AVD_NAME"
+    print_status "🚀 Start your emulator:"
+    echo "   \$ANDROID_HOME/emulator/emulator -avd Pixel_7_API_33_ARM"
     echo ""
-    print_status "🔄 Or start in background:"
-    echo "   \$ANDROID_HOME/emulator/emulator -avd $AVD_NAME &"
+    print_status "📱 Test with your Ionic project:"
+    echo "   cd your-project"
+    echo "   npx cap sync android"
+    echo "   npm run android"
     echo ""
-    print_status "📋 Check available devices:"
-    echo "   adb devices"
+    print_status "🔧 Environment variables set:"
+    echo "   JAVA_HOME=/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+    echo "   ANDROID_HOME=$HOME/android_sdk"
+    echo "   ANDROID_SDK_ROOT=$HOME/android_sdk"
     echo ""
-    print_status "🚀 Run your Ionic app:"
-    echo "   npx cap run android --target=$AVD_NAME"
+    print_status "📱 Physical device setup:"
+    echo "   1. Enable Developer Options"
+    echo "   2. Enable USB Debugging"
+    echo "   3. Connect device and run: adb devices"
     echo ""
-    print_status "🔧 Other useful commands:"
-    echo "1. 🔄 Restart your terminal or run: source ~/.bashrc (or source ~/.zshrc for zsh)"
-    echo "2. 📱 List available AVDs: \$ANDROID_HOME/emulator/emulator -list-avds"
-    echo "3. 🔌 Or connect a physical Android device with USB debugging enabled"
+    print_success "🎯 Setup complete! Ready for Android development with Ionic/Capacitor!"
+}
+
+# Main function
+main() {
+    echo "======================================================================="
+    echo "  Android Development Setup for MacBook Pro M1+ with Android Studio"
+    echo "======================================================================="
     echo ""
-    print_status "📍 SDK Location: $ANDROID_SDK_PATH"
-    print_status "🌍 Environment variables set:"
-    echo "  ANDROID_HOME=$ANDROID_SDK_PATH"
-    echo "  ANDROID_SDK_ROOT=$ANDROID_SDK_PATH"
+    
+    check_system_requirements
+    verify_android_studio
+    check_dependencies
+    configure_java_environment
+    setup_android_sdk
+    configure_environment_variables
+    install_sdk_components
+    create_avd
+    verify_installation
+    display_final_instructions
+    
     echo ""
-    print_success "🎯 Setup complete! You're ready to build Android apps with Ionic!"
+    print_success "🏁 All done! Restart your terminal to use the new environment."
 }
 
 # Run main function
