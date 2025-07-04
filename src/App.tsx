@@ -11,6 +11,7 @@ import { IonReactRouter } from '@ionic/react-router';
 import { onAuthStateChanged } from 'firebase/auth';
 import { Preferences } from '@capacitor/preferences';
 import { StatusBar, Style } from '@capacitor/status-bar';
+import { EdgeToEdge } from '@capawesome/capacitor-android-edge-to-edge-support';
 import { Capacitor } from '@capacitor/core';
 // Configure status bar for mobile platforms with dynamic theming
 import { Device } from '@capacitor/device';
@@ -74,20 +75,33 @@ const getInitialTheme = async (): Promise<boolean> => {
   }
 };
 
+// Enhanced status bar configuration using both EdgeToEdge and StatusBar plugins
 const configureStatusBar = async (isDark: boolean) => {
-  console.log('>>> StatusBar: Starting configuration...');
+  console.log(
+    '>>> StatusBar: Configuring with both plugins...',
+    isDark ? 'dark' : 'light',
+  );
 
-  // Check platform detection
-  console.log('>>> Platform checks:', {
-    isPlatformHybrid: isPlatform('hybrid'),
-    isPlatformAndroid: isPlatform('android'),
-    isNativePlatform: Capacitor.isNativePlatform(),
-    isPluginAvailable: Capacitor.isPluginAvailable('StatusBar'),
-    userAgent: navigator.userAgent,
-  });
+  if (!isPlatform('android')) {
+    console.log(
+      '>>> StatusBar: Not Android, using standard StatusBar plugin only',
+    );
 
+    // On iOS, just use the standard plugin
+    try {
+      await StatusBar.setStyle({
+        style: isDark ? Style.Dark : Style.Light,
+      });
+      console.log('>>> StatusBar: iOS configuration completed');
+    } catch (error) {
+      console.error('>>> StatusBar: iOS configuration failed:', error);
+    }
+    return;
+  }
+
+  // Check if plugins are available
   if (!isPlatform('hybrid') || !Capacitor.isPluginAvailable('StatusBar')) {
-    console.log('>>> StatusBar: Not available, exiting');
+    console.log('>>> StatusBar: Plugins not available, exiting');
     return;
   }
 
@@ -96,47 +110,69 @@ const configureStatusBar = async (isDark: boolean) => {
     const deviceInfo = await Device.getInfo();
     console.log('>>> Device info:', deviceInfo);
 
-    // Test if StatusBar.getInfo works (this is a good indicator)
-    try {
-      const statusBarInfo = await StatusBar.getInfo();
-      console.log('>>> StatusBar.getInfo() success:', statusBarInfo);
-    } catch (infoError) {
-      console.error('>>> StatusBar.getInfo() failed:', infoError);
-      return; // If getInfo fails, the plugin isn't working
-    }
+    // Step 1: Enable edge-to-edge mode (this handles Android 15 properly)
+    await EdgeToEdge.enable();
+    console.log('>>> StatusBar: Edge-to-edge enabled');
 
-    console.log('>>> StatusBar: Starting configuration with delay...');
-    await new Promise((resolve) => setTimeout(resolve, 500)); // Longer delay
+    // Step 2: Set background color using EdgeToEdge plugin
+    await EdgeToEdge.setBackgroundColor({
+      color: isDark ? '#1a1a1a' : '#ffffff',
+    });
+    console.log('>>> StatusBar: Background color set via EdgeToEdge plugin');
 
-    // Test each method individually
-    try {
-      await StatusBar.setOverlaysWebView({ overlay: false });
-      console.log('>>> StatusBar: setOverlaysWebView SUCCESS');
-    } catch (error) {
-      console.error('>>> StatusBar: setOverlaysWebView FAILED:', error);
-    }
+    // Step 3: Set icon style using official StatusBar plugin
+    await StatusBar.setStyle({
+      style: isDark ? Style.Dark : Style.Light,
+    });
+    console.log('>>> StatusBar: Icon style set via StatusBar plugin');
 
+    console.log(
+      '>>> StatusBar: Both plugins configuration completed successfully',
+    );
+  } catch (error) {
+    console.error('>>> StatusBar: Configuration failed:', error);
+  }
+};
+
+// For immediate theme switching without delays
+const configureStatusBarImmediate = async (isDark: boolean) => {
+  console.log(
+    '>>> StatusBar: Immediate theme change...',
+    isDark ? 'dark' : 'light',
+  );
+
+  if (!isPlatform('android')) {
+    // iOS immediate update
     try {
       await StatusBar.setStyle({
         style: isDark ? Style.Dark : Style.Light,
       });
-      console.log('>>> StatusBar: setStyle SUCCESS');
+      console.log('>>> StatusBar: iOS immediate update completed');
     } catch (error) {
-      console.error('>>> StatusBar: setStyle FAILED:', error);
+      console.error('>>> StatusBar: iOS immediate update failed:', error);
     }
+    return;
+  }
 
-    try {
-      await StatusBar.setBackgroundColor({
-        color: isDark ? '#1a1a1a' : '#ffffff',
-      });
-      console.log('>>> StatusBar: setBackgroundColor SUCCESS');
-    } catch (error) {
-      console.error('>>> StatusBar: setBackgroundColor FAILED:', error);
-    }
+  // Check if plugins are available
+  if (!isPlatform('hybrid') || !Capacitor.isPluginAvailable('StatusBar')) {
+    console.log('>>> StatusBar: Plugins not available for immediate update');
+    return;
+  }
 
-    console.log('>>> StatusBar: Configuration completed');
+  try {
+    // Android immediate updates using both plugins
+    await EdgeToEdge.setBackgroundColor({
+      color: isDark ? '#1a1a1a' : '#ffffff',
+    });
+
+    await StatusBar.setStyle({
+      style: isDark ? Style.Dark : Style.Light,
+    });
+
+    console.log('>>> StatusBar: Immediate theme change completed');
   } catch (error) {
-    console.error('>>> StatusBar: Fatal error:', error);
+    console.error('>>> StatusBar: Immediate theme change failed:', error);
   }
 };
 
@@ -262,7 +298,7 @@ const App: React.FC = () => {
             value: JSON.stringify(isDark),
           });
 
-          // Configure status bar when theme changes
+          // Configure status bar when theme changes (comprehensive)
           await configureStatusBar(isDark);
         } catch (error) {
           console.error('Error saving theme preference:', error);
@@ -280,8 +316,24 @@ const App: React.FC = () => {
     }
   }, [isDark]);
 
-  const toggleTheme = () => {
-    setIsDark((prev) => !prev);
+  // Enhanced toggle theme function with immediate status bar updates
+  const toggleTheme = async () => {
+    console.log('>>> App: Theme toggle requested');
+
+    const newTheme = !isDark;
+
+    // Apply theme change immediately to DOM
+    setIsDark(newTheme);
+
+    // Configure status bar immediately (no delay) for instant visual feedback
+    if (isPlatform('hybrid')) {
+      await configureStatusBarImmediate(newTheme);
+    }
+
+    console.log(
+      '>>> App: Theme toggle completed to:',
+      newTheme ? 'dark' : 'light',
+    );
   };
 
   // Don't render until theme is initialized
