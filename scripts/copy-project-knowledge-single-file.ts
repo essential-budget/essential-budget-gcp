@@ -53,7 +53,6 @@ const excludedDirs = new Set([
   'android/app/build',
   'android/.gradle',
   'android/capacitor-cordova-android-plugins',
-  'android/app/src/main/res',
   'android/app/src/androidTest',
   'gradlew',
 ]);

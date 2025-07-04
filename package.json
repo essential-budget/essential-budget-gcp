@@ -22,6 +22,7 @@
     "test:watch": "cross-env NODE_ICU_DATA=node_modules/full-icu vitest",
     "lint": "eslint src --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "gen-icons": "tsx scripts/gen-icons.ts",
+    "gen-app-icons": "npx capacitor-assets generate && cd android && ./gradlew clean && cd .. && npx cap sync",
     "pks": "rm -rf ./project-knowledge && tsx scripts/copy-project-knowledge-single-file.ts --minify"
   },
   "dependencies": {
@@ -60,6 +61,7 @@
     "react-router-dom": "^5.3.4"
   },
   "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
     "@capacitor/cli": "^7.2.0",
     "@testing-library/dom": ">=10.4.0",
     "@testing-library/jest-dom": "^6.6.3",
@@ -72,6 +74,7 @@
     "@typescript-eslint/parser": "^8.32.1",
     "@vitejs/plugin-legacy": "^6.1.1",
     "@vitejs/plugin-react": "^4.5.0",
+    "canvas": "^3.1.2",
     "cross-env": "^7.0.3",
     "cypress": "14.4.0",
     "eslint": "^9.27.0",
