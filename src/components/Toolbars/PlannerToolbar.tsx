@@ -66,7 +66,10 @@ const PlannerToolbar: React.FC<PlannerToolbarProps> = ({
         </IonButton>
 
         {/* Delete */}
-        <IonButton disabled={!selectedItemEvent}>
+        <IonButton 
+          disabled={!selectedItemEvent}
+          onClick={() => budgetTrackerService.deleteItemEvent(selectedItemEvent!)}
+        >
           <IonIcon slot="icon-only" icon={trash} />
         </IonButton>
       </IonButtons>
