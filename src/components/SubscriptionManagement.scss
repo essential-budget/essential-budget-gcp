@@ -75,14 +75,15 @@
 // Dark theme support using Ionic's class-based theming
 .ion-palette-dark .subscription-management {
   .purchase-section {
-    background: var(--ion-color-step-50);
+    background: #2a2a2a;
+    border: 1px solid #404040;
     
     h4 {
       color: var(--ion-color-primary);
     }
     
     p {
-      color: var(--ion-color-medium);
+      color: #cccccc;
     }
   }
 

@@ -13,7 +13,7 @@ import {
   IonCardTitle,
   IonText,
   IonToggle,
-  IonAlert
+  IonAlert,
 } from '@ionic/react';
 import { Browser } from '@capacitor/browser';
 import {
@@ -24,7 +24,7 @@ import {
   document,
   mail,
   informationCircle,
-  trash
+  trash,
 } from 'ionicons/icons';
 import { useAuth } from '../contexts/AuthContext';
 import { useApp } from '../contexts/AppContext';
@@ -40,9 +40,14 @@ export const SettingsPage: React.FC = () => {
   const { user } = useAuth();
   const { preferences, preferencesActions } = useApp();
   const { isDark, toggleTheme } = useTheme();
-  const { subscriptionInfo, hasActiveSubscription, openSubscriptionManagement } = useSubscription();
+  const {
+    subscriptionInfo,
+    hasActiveSubscription,
+    openSubscriptionManagement,
+  } = useSubscription();
   const [showDeleteAlert, setShowDeleteAlert] = React.useState(false);
-  const [showSubscriptionBlockAlert, setShowSubscriptionBlockAlert] = React.useState(false);
+  const [showSubscriptionBlockAlert, setShowSubscriptionBlockAlert] =
+    React.useState(false);
 
   const handleSignOut = async () => {
     try {
@@ -54,10 +59,11 @@ export const SettingsPage: React.FC = () => {
 
   const handleDeleteAccount = async () => {
     // Check if user has an active subscription (including cancelled but not expired)
-    const isSubscriptionActive = hasActiveSubscription || 
-      (subscriptionInfo?.status === SubscriptionStatus.Cancelled && 
-       subscriptionInfo?.expiryDate && 
-       subscriptionInfo.expiryDate.toDate() > new Date());
+    const isSubscriptionActive =
+      hasActiveSubscription ||
+      (subscriptionInfo?.status === SubscriptionStatus.Cancelled &&
+        subscriptionInfo?.expiryDate &&
+        subscriptionInfo.expiryDate.toDate() > new Date());
 
     if (isSubscriptionActive) {
       // Block deletion if subscription is still active
@@ -77,7 +83,7 @@ export const SettingsPage: React.FC = () => {
     // 4. Log user out
     // 5. Redirect to login page
     console.log('Account deletion confirmed - implement backend call');
-    
+
     // For now, just close the dialog
     setShowDeleteAlert(false);
   };
@@ -98,13 +104,11 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
-
   return (
     <IonPage>
       <AppHeader />
       <IonContent>
         <div className="settings-page">
-          
           <IonCard>
             <IonCardHeader>
               <IonCardTitle>
@@ -123,7 +127,7 @@ export const SettingsPage: React.FC = () => {
                   </IonLabel>
                 </IonItem>
               </IonList>
-              
+
               <IonButton
                 expand="block"
                 fill="outline"
@@ -149,7 +153,7 @@ export const SettingsPage: React.FC = () => {
               </IonCardTitle>
             </IonCardHeader>
             <IonCardContent>
-              <IonList>
+              <IonList lines="none">
                 <IonItem>
                   <IonLabel>
                     <h3>Dark Mode</h3>
@@ -235,14 +239,14 @@ export const SettingsPage: React.FC = () => {
         buttons={[
           {
             text: 'OK',
-            role: 'cancel'
+            role: 'cancel',
           },
           {
             text: 'Manage Subscription',
             handler: () => {
               openSubscriptionManagement();
-            }
-          }
+            },
+          },
         ]}
       />
 
@@ -255,13 +259,13 @@ export const SettingsPage: React.FC = () => {
         buttons={[
           {
             text: 'Cancel',
-            role: 'cancel'
+            role: 'cancel',
           },
           {
             text: 'Delete Account',
             role: 'destructive',
-            handler: confirmDeleteAccount
-          }
+            handler: confirmDeleteAccount,
+          },
         ]}
       />
     </IonPage>
