@@ -1,0 +1,148 @@
+.subscription-management {
+  .subscription-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    
+    ion-icon {
+      font-size: 1.2em;
+    }
+  }
+
+  .subscription-actions {
+    margin-top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .purchase-section {
+    padding: 16px;
+    background: var(--ion-color-step-50);
+    border-radius: 8px;
+    margin-bottom: 16px;
+    
+    h4 {
+      margin: 0 0 8px 0;
+      color: var(--ion-color-primary);
+      font-weight: 600;
+    }
+    
+    p {
+      margin: 0 0 16px 0;
+      color: var(--ion-color-medium);
+      font-size: 0.9em;
+    }
+  }
+
+  .management-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .restore-section {
+    margin-bottom: 16px;
+    
+    p {
+      margin: 0 0 8px 0;
+      font-size: 0.9em;
+      line-height: 1.4;
+      
+      &:first-of-type {
+        margin-bottom: 4px;
+      }
+    }
+  }
+
+  .policy-section {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--ion-color-step-150);
+    text-align: center;
+  }
+
+  ion-badge {
+    font-size: 0.8em;
+    padding: 4px 8px;
+  }
+
+  ion-spinner {
+    margin-right: 8px;
+  }
+}
+
+// Dark theme support using Ionic's class-based theming
+.ion-palette-dark .subscription-management {
+  .purchase-section {
+    background: #2a2a2a;
+    border: 1px solid #404040;
+    
+    h4 {
+      color: var(--ion-color-primary);
+    }
+    
+    p {
+      color: #cccccc;
+    }
+  }
+
+  .policy-section {
+    border-top-color: var(--ion-color-step-150);
+  }
+}
+
+// Responsive design
+@media (max-width: 768px) {
+  .subscription-management {
+    .subscription-actions {
+      gap: 8px;
+    }
+    
+    .purchase-section {
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+  }
+}
+
+// Loading states
+.subscription-management {
+  ion-button[disabled] {
+    opacity: 0.7;
+    cursor: not-allowed;
+  }
+  
+  .button-disabled {
+    opacity: 0.6 !important;
+    cursor: not-allowed !important;
+    pointer-events: none;
+  }
+}
+
+// Status-specific styling
+.subscription-management {
+  .status-active {
+    --ion-color-primary: var(--ion-color-success);
+  }
+  
+  .status-expired {
+    --ion-color-primary: var(--ion-color-danger);
+  }
+  
+  .status-cancelled {
+    --ion-color-primary: var(--ion-color-warning);
+  }
+}
+
+// Compact mode
+.subscription-management-compact {
+  ion-item {
+    --padding-start: 16px;
+    --padding-end: 16px;
+  }
+  
+  ion-badge {
+    font-size: 0.75em;
+  }
+}

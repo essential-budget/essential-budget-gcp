@@ -2,13 +2,51 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Allow users to access their own data
+    // Helper function to check if user has active subscription
+    function hasActiveSubscription(userId) {
+      let userData = get(/databases/$(database)/documents/users/$(userId)).data;
+      return userData.subscription.status == 'active' ||
+             userData.subscription.platform == 'web';
+    }
+
+    // Helper function to check if user is authenticated and owns the resource
+    function isAuthenticated(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    // Allow users to access their own user document (always allowed for subscription management)
     match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-      // Allow access to subcollections under user documents      
+      allow read, write: if isAuthenticated(userId);
+      
+      // Budget documents require active subscription
+      match /budgets/{budgetId} {
+        allow read, write: if isAuthenticated(userId) && hasActiveSubscription(userId);
+        
+        // Account documents under budgets
+        match /accounts/{accountId} {
+          allow read, write: if isAuthenticated(userId) && hasActiveSubscription(userId);
+        }
+        
+        // Category documents under budgets
+        match /categories/{categoryId} {
+          allow read, write: if isAuthenticated(userId) && hasActiveSubscription(userId);
+        }
+        
+        // Item documents under budgets
+        match /items/{itemId} {
+          allow read, write: if isAuthenticated(userId) && hasActiveSubscription(userId);
+        }
+        
+        // History documents under budgets
+        match /history/{historyId} {
+          allow read, write: if isAuthenticated(userId) && hasActiveSubscription(userId);
+        }
+      }
+      
+      // Allow access to other subcollections (non-premium features)
       match /{documents=**} {
-      	allow read, write: if request.auth != null && request.auth.uid == userId;
-    	}
+        allow read, write: if isAuthenticated(userId);
+      }
     }
   }
 }

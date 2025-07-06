@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
+ 
 // Button Cell Renderer Component
 import React from 'react';
 import { ICellRendererParams } from 'ag-grid-community';

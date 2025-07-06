@@ -134,7 +134,7 @@ export const getColumns = (
   return [...baseColumns, ...totalColumns];
 };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+ 
 const GroupHeader: React.FC<{ data: Record<string, any> }> = ({ data }) => {
   const { currency } = useApp();
 

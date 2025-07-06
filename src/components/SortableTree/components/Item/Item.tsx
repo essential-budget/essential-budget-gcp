@@ -1,5 +1,5 @@
 // Source: https://github.com/clauderic/dnd-kit/tree/master/stories/3%20-%20Examples/Tree
-/* eslint-disable @typescript-eslint/no-explicit-any */
+ 
 import React, { useEffect } from 'react';
 import classNames from 'classnames';
 import type { DraggableSyntheticListeners } from '@dnd-kit/core';
@@ -53,7 +53,7 @@ export const Item = React.memo(
         fadeIn,
         handle,
         handleProps,
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+         
         height,
         index,
         listeners,

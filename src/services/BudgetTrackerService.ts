@@ -193,7 +193,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }),
 
       this.itemChangeRepository.changes$.subscribe({
-        next: async (_changes) => {
+        next: async (changes) => {
           await this.recalculateItemEvents(
             this.headerTypeSubject.value ?? PlannerHeaderType.None,
           );
@@ -1227,7 +1227,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    */
   private async handleError(
     error: Error,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+     
     context: { operation: string; entity: string; data?: any },
   ): Promise<void> {
     console.error(`Error in ${context.operation}:`, error);
@@ -1430,7 +1430,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   /**
    * Export Operations
    */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   async getItemEventsExportData(columns: ColDef[]): Promise<any[]> {
     const events = this.itemEventsSubject.getValue();
     const accounts = await firstValueFrom(this.accounts$);
@@ -1440,7 +1440,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       .filter((event) => !event.header)
       .map((event) => {
         const itemEvent = event as ItemEvent;
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+         
         const row: Record<string, any> = {};
         for (const col of columns) {
           if (!col.headerName || !col.field) continue;

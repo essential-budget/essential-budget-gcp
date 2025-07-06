@@ -222,7 +222,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
             <IconPicker
               label="Category Icon"
               selectedIcon={BudgetIcons.find(
-                (icon) => icon.icon == formData.icn,
+                (icon) => icon.icon === formData.icn,
               )}
               color={formData.clr || 'black'}
               backgroundColor={formData.bg || 'white'}

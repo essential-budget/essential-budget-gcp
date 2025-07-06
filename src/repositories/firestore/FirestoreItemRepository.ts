@@ -367,7 +367,7 @@ export class FirestoreItemRepository
     }
 
     // Create a new object without account and category
-    const { account: _account, category: _category, ...data } = item;
+    const { account, category, ...data } = item;
 
     // Ensure IDs are set
     data.act = item.account.id;

@@ -62,7 +62,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
     return () => {
       subscriptions.forEach((subscription) => subscription.unsubscribe());
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, []);
 
   const swapBudget = () => {

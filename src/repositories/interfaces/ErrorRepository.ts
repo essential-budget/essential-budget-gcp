@@ -43,7 +43,7 @@ export interface ErrorRecord {
     /** Type of entity being operated on */
     entity: string;
     /** Optional additional context data */
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+     
     data?: any;
   };
   /** Number of retry attempts made */
@@ -65,7 +65,7 @@ export interface ErrorRepository extends Repository<ErrorRecord> {
    */
   logError(
     error: Error,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+     
     context: { operation: string; entity: string; data?: any },
   ): Promise<void>;
 
