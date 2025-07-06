@@ -215,7 +215,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
             <IconPicker
               label="Account Icon"
               selectedIcon={BudgetIcons.find(
-                (icon) => icon.icon == formData.icn,
+                (icon) => icon.icon === formData.icn,
               )}
               color={formData.clr}
               backgroundColor={formData.bg}

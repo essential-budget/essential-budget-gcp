@@ -1,5 +1,5 @@
 // Source: https://github.com/clauderic/dnd-kit/tree/master/stories/3%20-%20Examples/Tree
-/* eslint-disable @typescript-eslint/no-explicit-any */
+ 
 import React, { forwardRef, HTMLAttributes, ReactNode } from 'react';
 import classNames from 'classnames';
 
@@ -27,7 +27,7 @@ export interface Props extends Omit<HTMLAttributes<HTMLLIElement>, 'id'> {
   grabHandle?: ReactNode;
 }
 
-// eslint-disable-next-line react/display-name
+ 
 export const TreeItem = forwardRef<HTMLDivElement, Props>(
   (
     {

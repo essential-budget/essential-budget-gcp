@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useIonToast } from '@ionic/react';
 import { SubscriptionService } from '../services/SubscriptionService';
 import { useAuth } from '../contexts/AuthContext';
@@ -44,7 +44,7 @@ export const useSubscription = (): UseSubscriptionResult => {
   const hasActiveSubscription = subscriptionInfo?.status === SubscriptionStatus.Active;
   const canAccessPremiumFeatures = hasActiveSubscription || subscriptionInfo?.platform === SubscriptionPlatform.Web;
 
-  const delegate: SubscriptionManagerDelegate = {
+  const delegate: SubscriptionManagerDelegate = useMemo(() => ({
     onSubscriptionStatusChanged: (info: SubscriptionInfo) => {
       setSubscriptionInfo(info);
       presentToast({
@@ -92,7 +92,7 @@ export const useSubscription = (): UseSubscriptionResult => {
         color: 'danger'
       });
     }
-  };
+  }), [presentToast]);
 
   const initializeSubscriptionService = useCallback(async () => {
     if (!user?.uid) return;
@@ -121,7 +121,7 @@ export const useSubscription = (): UseSubscriptionResult => {
     } finally {
       setIsLoading(false);
     }
-  }, [user?.uid]);
+  }, [user?.uid, delegate]);
 
   const purchaseSubscription = useCallback(async (productId: string) => {
     if (isPurchasing || !user?.uid) return;

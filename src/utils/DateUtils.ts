@@ -204,7 +204,7 @@ export class DateUtils {
     return this.toTimestamp(new Date());
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   static isTimestamp(value: any): value is Timestamp {
     return (
       value &&

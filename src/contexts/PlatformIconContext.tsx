@@ -20,7 +20,7 @@ export type Platform = 'ios' | 'android' | 'web';
 /**
  * Context interface for platform-specific icon settings
  */
-export interface PlatformIconContext {
+export interface PlatformIconContextType {
   /** Current platform */
   platform: Platform;
   /** Platform-specific settings */
@@ -31,7 +31,7 @@ export interface PlatformIconContext {
  * Context for managing platform-specific icon settings across the application.
  * Provides default settings for the 'web' platform.
  */
-export const PlatformIconContext = createContext<PlatformIconContext>({
+export const PlatformIconContext = createContext<PlatformIconContextType>({
   platform: 'web',
   settings: {
     size: 24,
@@ -98,7 +98,7 @@ export const PlatformIconProvider: FC<PropsWithChildren> = ({ children }) => {
     },
   }[platform];
 
-  const value: PlatformIconContext = { platform, settings };
+  const value: PlatformIconContextType = { platform, settings };
 
   return (
     <PlatformIconContext.Provider value={value}>
@@ -111,7 +111,7 @@ export const PlatformIconProvider: FC<PropsWithChildren> = ({ children }) => {
  * Hook for accessing platform-specific icon settings within components.
  * Must be used within a PlatformIconProvider.
  *
- * @returns {PlatformIconContext} The current platform and its icon settings
+ * @returns {PlatformIconContextType} The current platform and its icon settings
  *
  * @example
  * ```tsx

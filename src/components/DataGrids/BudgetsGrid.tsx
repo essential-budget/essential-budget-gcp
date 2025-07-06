@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
+ 
 import React from 'react';
 import DataGrid, { DataGridColumn } from '@/components/DataGrids/base/DataGrid';
 import { Budget } from '@/types/BudgetsModel';

@@ -107,7 +107,7 @@ export function SortableTree({
 
     return removeChildrenOf(
       treeWithCollapsed,
-      activeId != null ? [activeId, ...collapsedIds] : collapsedIds,
+      activeId !== null ? [activeId, ...collapsedIds] : collapsedIds,
     );
   }, [activeId, items, collapsedItems]);
 

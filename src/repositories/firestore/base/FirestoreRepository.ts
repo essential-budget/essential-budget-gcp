@@ -106,7 +106,7 @@ export abstract class FirestoreRepository<T extends { id: string }>
   }
 
   protected serialize(doc: Partial<T>): DocumentData {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+     
     const data = { ...doc } as any;
     delete data.id;
 

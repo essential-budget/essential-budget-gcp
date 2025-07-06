@@ -1,7 +1,7 @@
 import { Browser } from '@capacitor/browser';
 import { Firestore, doc, getDoc, setDoc, Timestamp } from 'firebase/firestore';
 import { PlatformService } from './PlatformService';
-import { Store, Product, ProductDefinition } from './CordovaPurchaseTypes';
+import { Product } from './CordovaPurchaseTypes';
 import {
   SubscriptionPlatform,
   SubscriptionStatus,
@@ -214,9 +214,9 @@ export class SubscriptionService {
         console.log('Simulating purchase completion for testing...');
         const mockPurchaseInfo: PurchaseInfo = {
           productId: productId,
-          purchaseToken: 'mock_token_' + Date.now(),
+          purchaseToken: `mock_token_${  Date.now()}`,
           purchaseTime: Date.now(),
-          orderId: 'mock_order_' + Date.now(),
+          orderId: `mock_order_${  Date.now()}`,
           packageName: 'com.easiestbudget.app',
           purchaseState: 1, // PURCHASED
           acknowledged: true,
@@ -440,9 +440,9 @@ Thank you,`);
   private mapCordovaProductToPurchaseInfo(product: Product): PurchaseInfo {
     return {
       productId: product.id,
-      purchaseToken: 'cordova_token_' + Date.now(),
+      purchaseToken: `cordova_token_${  Date.now()}`,
       purchaseTime: Date.now(),
-      orderId: 'cordova_order_' + Date.now(),
+      orderId: `cordova_order_${  Date.now()}`,
       packageName: 'com.easiestbudget.app',
       purchaseState: 1, // PURCHASED
       acknowledged: true,

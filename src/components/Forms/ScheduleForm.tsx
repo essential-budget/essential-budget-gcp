@@ -218,7 +218,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
     }
 
     onChange(newSchedule);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [formState, currency]);
 
   // Update validation errors

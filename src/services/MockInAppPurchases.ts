@@ -56,9 +56,9 @@ export class MockInAppPurchases {
     // Mock implementation - simulate successful purchase
     const purchaseInfo: PurchaseInfo = {
       productId: options.productId,
-      purchaseToken: 'mock_token_' + Date.now(),
+      purchaseToken: `mock_token_${  Date.now()}`,
       purchaseTime: Date.now(),
-      orderId: 'mock_order_' + Date.now(),
+      orderId: `mock_order_${  Date.now()}`,
       packageName: 'com.easiestbudget.app',
       purchaseState: 1, // PURCHASED
       acknowledged: false,

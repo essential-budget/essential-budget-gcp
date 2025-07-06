@@ -18,7 +18,7 @@
 
   .purchase-section {
     padding: 16px;
-    background: var(--ion-color-light);
+    background: var(--ion-color-step-50);
     border-radius: 8px;
     margin-bottom: 16px;
     
@@ -58,7 +58,7 @@
   .policy-section {
     margin-top: 16px;
     padding-top: 16px;
-    border-top: 1px solid var(--ion-color-light);
+    border-top: 1px solid var(--ion-color-step-150);
     text-align: center;
   }
 
@@ -72,24 +72,22 @@
   }
 }
 
-// Dark theme support
-@media (prefers-color-scheme: dark) {
-  .subscription-management {
-    .purchase-section {
-      background: var(--ion-color-dark);
-      
-      h4 {
-        color: var(--ion-color-primary);
-      }
-      
-      p {
-        color: var(--ion-color-medium);
-      }
+// Dark theme support using Ionic's class-based theming
+.ion-palette-dark .subscription-management {
+  .purchase-section {
+    background: var(--ion-color-step-50);
+    
+    h4 {
+      color: var(--ion-color-primary);
     }
+    
+    p {
+      color: var(--ion-color-medium);
+    }
+  }
 
-    .policy-section {
-      border-top-color: var(--ion-color-dark);
-    }
+  .policy-section {
+    border-top-color: var(--ion-color-step-150);
   }
 }
 

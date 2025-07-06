@@ -43,7 +43,7 @@
       h3 {
         margin: 0 0 4px 0;
         font-weight: 600;
-        color: var(--ion-color-dark);
+        color: var(--ion-text-color);
       }
       
       p {
@@ -66,23 +66,21 @@
   }
 }
 
-// Dark theme support
-@media (prefers-color-scheme: dark) {
-  .settings-page {
-    ion-card {
-      background: var(--ion-color-dark);
-      box-shadow: 0 2px 8px rgba(255, 255, 255, 0.1);
-    }
-    
-    ion-item {
-      ion-label {
-        h3 {
-          color: var(--ion-color-light);
-        }
-        
-        p {
-          color: var(--ion-color-medium);
-        }
+// Dark theme support using Ionic's class-based theming
+.ion-palette-dark .settings-page {
+  ion-card {
+    background: var(--ion-color-step-50);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  }
+  
+  ion-item {
+    ion-label {
+      h3 {
+        color: var(--ion-color-light);
+      }
+      
+      p {
+        color: var(--ion-color-medium);
       }
     }
   }

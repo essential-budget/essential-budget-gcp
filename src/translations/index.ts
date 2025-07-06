@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
+ 
 import { Translations } from './types';
 import enUS from './en-US.json'; // Import default locale statically
 

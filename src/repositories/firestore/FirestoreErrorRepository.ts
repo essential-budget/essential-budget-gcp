@@ -54,7 +54,7 @@ export class FirestoreErrorRepository
    */
   async logError(
     error: Error,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+     
     context: { operation: string; entity: string; data?: any },
   ): Promise<void> {
     if (!this.userId) {

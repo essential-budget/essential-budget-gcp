@@ -115,7 +115,7 @@ export interface BudgetTrackerService {
     forecastYears?: number,
   ): Promise<void>;
   getCurrentItemEvents(): GridItemEvent[];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+   
   getItemEventsExportData(columns: ColDef[]): Promise<any[]>;
 
   clearUser(): void;
