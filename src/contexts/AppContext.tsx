@@ -7,6 +7,7 @@ import React, {
   useCallback,
 } from 'react';
 import { BudgetTrackerService } from '@/services/BudgetTrackerService';
+import { SubscriptionService } from '@/services/SubscriptionService';
 import { Preferences } from '@capacitor/preferences';
 import { isPlatform } from '@ionic/react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -21,6 +22,12 @@ import { FirestoreErrorRepository } from '@/repositories/firestore/FirestoreErro
 import { db } from '@/firebase-config';
 import { useIonToast } from '@ionic/react';
 import { Budget } from '@/types/BudgetsModel';
+import { 
+  SubscriptionInfo, 
+  SubscriptionStatus, 
+  SubscriptionPlatform,
+  SubscriptionManagerDelegate 
+} from '@/types/SubscriptionTypes';
 
 const PREFERENCES_KEYS = {
   THEME: 'budgetAppTheme',
@@ -49,6 +56,9 @@ interface AppContextType {
   selectedBudget: Budget | undefined;
   currency: string;
   budgets: Budget[] | null;
+  subscriptionInfo: SubscriptionInfo | null;
+  hasActiveSubscription: boolean;
+  canAccessPremiumFeatures: boolean;
 }
 
 const checkForMobile = () => {
@@ -81,6 +91,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     undefined,
   );
   const [budgets, setBudgets] = useState<Budget[] | null>(null);
+  const [subscriptionInfo, setSubscriptionInfo] = useState<SubscriptionInfo | null>(null);
   const [presentToast] = useIonToast();
   const { user } = useAuth();
 
@@ -110,11 +121,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     firestore: db,
   });
 
+  // Computed subscription values
+  const hasActiveSubscription = subscriptionInfo?.status === SubscriptionStatus.Active;
+  const canAccessPremiumFeatures = hasActiveSubscription || subscriptionInfo?.platform === SubscriptionPlatform.Web;
+
+  // Subscription delegate for handling subscription events
+  const subscriptionDelegate: SubscriptionManagerDelegate = {
+    onSubscriptionStatusChanged: (info: SubscriptionInfo) => {
+      setSubscriptionInfo(info);
+    }
+  };
+
   // Function to reset all user-specific state
   const resetUserState = useCallback(() => {
     console.log('Resetting all user state to loading states');
     setBudgets(null);
     setSelectedBudget(undefined);
+    setSubscriptionInfo(null);
     // Add any other user-specific state resets here as needed
   }, []);
 
@@ -162,6 +185,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           console.log('Setting user in BudgetTrackerService:', user.uid);
           await budgetTrackerService.setUser(user);
           console.log('User set successfully');
+
+          // Initialize subscription service
+          try {
+            await SubscriptionService.initialize(db, user.uid, subscriptionDelegate);
+            const subscriptionStatus = await SubscriptionService.getSubscriptionStatus();
+            setSubscriptionInfo(subscriptionStatus);
+          } catch (error) {
+            console.error('Failed to initialize subscription service:', error);
+          }
         } catch (error) {
           console.error('Error setting user:', JSON.stringify(error, null, 2));
           presentToast({
@@ -180,9 +212,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     } else {
       // User logged out - clear user from service and reset all state
       budgetTrackerService.clearUser();
+      SubscriptionService.dispose();
       resetUserState();
     }
-  }, [budgetTrackerService, presentToast, user, resetUserState]);
+  }, [budgetTrackerService, presentToast, user, resetUserState, subscriptionDelegate]);
 
   // Platform detection
   useEffect(() => {
@@ -298,6 +331,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     selectedBudget,
     currency: selectedBudget?.cur ?? 'USD',
     budgets,
+    subscriptionInfo,
+    hasActiveSubscription,
+    canAccessPremiumFeatures,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
