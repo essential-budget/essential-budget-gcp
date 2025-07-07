@@ -15,15 +15,14 @@ import {
 } from '@ionic/react';
 import { Browser } from '@capacitor/browser';
 import {
-  informationCircle,
   business,
   shield,
   document,
   mail,
   call,
   location,
-  logOut,
   library,
+  globe,
 } from 'ionicons/icons';
 import { AuthService } from '../services/AuthService';
 import AppHeader from '../components/AppHeader';
@@ -54,11 +53,49 @@ export const AboutPage: React.FC = () => {
     }
   };
 
+  const handleVisitWebsite = async () => {
+    try {
+      await Browser.open({ url: 'https://eb.app' });
+    } catch (error) {
+      console.error('Failed to open website:', error);
+    }
+  };
+
   return (
     <IonPage>
       <AppHeader />
       <IonContent>
         <div className="about-page">
+          <IonCard>
+            <IonCardHeader>
+              <IonCardTitle>
+                <div className="section-header">
+                  <IonIcon icon={globe} />
+                  <span>Easiest Budget</span>
+                </div>
+              </IonCardTitle>
+            </IonCardHeader>
+            <IonCardContent>
+              <IonText>
+                <p style={{ marginBottom: '24px' }}>
+                  Take control of your finances with the easiest budgeting app
+                  designed for real life. Schedule one-time or recurring items
+                  (income or expense), then see your projected, running bank
+                  balances for the next two years. Stay on track by resolving
+                  items in the planner, and keep them in searchable history.
+                </p>
+              </IonText>
+              <IonButton
+                expand="block"
+                fill="outline"
+                onClick={handleVisitWebsite}
+              >
+                <IonIcon icon={globe} slot="start" />
+                Visit eb.app
+              </IonButton>
+            </IonCardContent>
+          </IonCard>
+
           <IonCard>
             <IonCardHeader>
               <IonCardTitle>
