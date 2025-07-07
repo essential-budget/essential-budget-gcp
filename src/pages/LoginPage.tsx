@@ -9,6 +9,9 @@ import {
   useIonToast,
   IonText,
   IonButtons,
+  IonCheckbox,
+  IonItem,
+  IonLabel,
 } from '@ionic/react';
 import { useState, useEffect, useCallback } from 'react';
 import { useHistory } from 'react-router-dom';
@@ -28,6 +31,7 @@ import GoogleSignInButton from '@/components/GoogleSignInButton';
 
 const LoginPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const history = useHistory();
   const [present] = useIonToast();
 
@@ -84,6 +88,14 @@ const LoginPage: React.FC = () => {
   };
 
   const handleGoogleSignIn = async () => {
+    // Check if terms are accepted before proceeding
+    if (!termsAccepted) {
+      showToast(
+        'Please accept our Terms of Service and Privacy Policy to continue',
+      );
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -128,6 +140,14 @@ const LoginPage: React.FC = () => {
   };
 
   const handleAppleSignIn = async () => {
+    // Check if terms are accepted before proceeding
+    if (!termsAccepted) {
+      showToast(
+        'Please accept our Terms of Service and Privacy Policy to continue',
+      );
+      return;
+    }
+
     setLoading(true);
     try {
       const result = await AuthService.signInWithApple();
@@ -165,6 +185,44 @@ const LoginPage: React.FC = () => {
                   <p>Sign in to access your personal budgets</p>
                 </IonText>
               </div>
+
+              {/* Terms and Privacy Policy Consent */}
+              <IonItem lines="none" className="ion-margin-bottom">
+                <IonCheckbox
+                  slot="start"
+                  checked={termsAccepted}
+                  onIonChange={(e) => setTermsAccepted(e.detail.checked)}
+                />
+                <IonLabel className="ion-text-wrap">
+                  <IonText style={{ fontSize: '14px' }}>
+                    By signing in, you agree to our{' '}
+                    <a
+                      href="https://eb.app/terms-of-service.html"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        color: 'var(--ion-color-primary)',
+                        textDecoration: 'underline',
+                      }}
+                    >
+                      Terms of Service
+                    </a>{' '}
+                    and{' '}
+                    <a
+                      href="https://eb.app/privacy-policy.html"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        color: 'var(--ion-color-primary)',
+                        textDecoration: 'underline',
+                      }}
+                    >
+                      Privacy Policy
+                    </a>
+                    .
+                  </IonText>
+                </IonLabel>
+              </IonItem>
 
               <GoogleSignInButton
                 onClick={handleGoogleSignIn}
