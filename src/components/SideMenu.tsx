@@ -13,7 +13,14 @@ import {
   useIonRouter,
 } from '@ionic/react';
 import { menuController } from '@ionic/core/components';
-import { personCircle, logOut, settings, statsChart } from 'ionicons/icons';
+import {
+  personCircle,
+  logOut,
+  settings,
+  statsChart,
+  person,
+  informationCircle,
+} from 'ionicons/icons';
 import { useAuth } from '@/contexts/AuthContext';
 import { auth } from '../firebase-config';
 import { signOut } from 'firebase/auth';
@@ -40,8 +47,16 @@ const SideMenu: React.FC = () => {
     signOut(auth);
   };
 
+  const handleAccountClick = () => {
+    closeMenuAndNavigate(ROUTES.ACCOUNT);
+  };
+
   const handleSettingsClick = () => {
-    closeMenuAndNavigate(ROUTES.SETTINGS);
+    closeMenuAndNavigate(ROUTES.SETTINGS_APP);
+  };
+
+  const handleAboutClick = () => {
+    closeMenuAndNavigate(ROUTES.ABOUT);
   };
 
   const handleBudgetTrackerClick = () => {
@@ -78,7 +93,7 @@ const SideMenu: React.FC = () => {
           }}
         >
           <IonItem
-            lines="none"
+            lines="full"
             style={{
               '--min-height': '60px',
               whiteSpace: 'nowrap',
@@ -92,12 +107,16 @@ const SideMenu: React.FC = () => {
               {user?.photoURL && !imageLoadError ? (
                 <img
                   src={user.photoURL}
+                  style={{ minWidth: '50px', minHeight: '50px' }}
                   alt="User Avatar"
                   referrerPolicy="no-referrer"
                   onError={() => setImageLoadError(true)}
                 />
               ) : (
-                <IonIcon icon={personCircle} />
+                <IonIcon
+                  icon={personCircle}
+                  style={{ minWidth: '50px', minHeight: '50px' }}
+                />
               )}
             </IonAvatar>
             <IonLabel
@@ -126,6 +145,23 @@ const SideMenu: React.FC = () => {
               >
                 {user?.email}
               </IonNote>
+            </IonLabel>
+          </IonItem>
+
+          <IonItem
+            button
+            onClick={handleAccountClick}
+            style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
+          >
+            <IonIcon icon={person} slot="start" style={{ minWidth: '24px' }} />
+            <IonLabel
+              style={{
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              Account
             </IonLabel>
           </IonItem>
 
@@ -173,6 +209,28 @@ const SideMenu: React.FC = () => {
 
           <IonItem
             button
+            onClick={handleAboutClick}
+            style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
+          >
+            <IonIcon
+              icon={informationCircle}
+              slot="start"
+              style={{ minWidth: '24px' }}
+            />
+            <IonLabel
+              style={{
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              About
+            </IonLabel>
+          </IonItem>
+
+          <IonItem
+            button
+            lines="none"
             onClick={handleSignOut}
             style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
           >

@@ -9,4 +9,8 @@ export const ROUTES = {
   BUDGET_TRACKER_PLANNER: '/tracker/budget/planner',
   BUDGET_TRACKER_HISTORY: '/tracker/budget/history',
   SETTINGS: '/settings',
+  SETTINGS_TABS: '/settings/tabs',
+  ACCOUNT: '/settings/tabs/account',
+  SETTINGS_APP: '/settings/tabs/settings',
+  ABOUT: '/settings/tabs/about',
 };

@@ -11,7 +11,7 @@
     "deploy": "source ~/.nvm/nvm.sh && nvm use && npm run build && firebase deploy",
     "preview": "vite preview",
     "android": "npx cap sync android && npx vite build && npx cap copy android && npx cap run android --target=Pixel_7_API_33_ARM",
-    "android:device": "npx cap sync android && npx vite build && npx cap copy android && npx cap run android --target=10.0.0.95:35111",
+    "android:device": "npx cap sync android && npx vite build && npx cap copy android && npx cap run android --target=10.0.0.95:37579",
     "android:dev": "npx vite build && npx cap copy android && npx cap run android --target=Pixel_7_API_33_ARM --live-reload --no-sync --port=3000 --host=localhost & npx vite --no-open --host=localhost --port=3000",
     "android:rebuild": "bash scripts/rebuild-android.sh",
     "android:logs": "adb logcat",

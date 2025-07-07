@@ -121,3 +121,40 @@ ion-popover ion-item ion-icon[slot='start'] {
   width: 100%;
   position: relative;
 }
+
+/* ====================================
+       Section Header Component
+==================================== */
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  ion-icon {
+    font-size: 1.2em;
+    color: var(--ion-color-primary);
+  }
+
+  span {
+    color: var(--ion-color-primary);
+    font-weight: 600;
+  }
+}
+
+/* Ensure section-header works in all contexts with higher specificity */
+.subscription-management .section-header,
+ion-card .section-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  ion-icon {
+    font-size: 1.2em;
+    color: var(--ion-color-primary);
+  }
+
+  span {
+    color: var(--ion-color-primary);
+    font-weight: 600;
+  }
+}

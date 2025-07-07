@@ -13,20 +13,23 @@ import {
   IonText,
   IonList,
   IonSkeletonText,
-  IonAlert
+  IonAlert,
 } from '@ionic/react';
 import {
   checkmarkCircle,
   closeCircle,
   warning,
   refresh,
-  storefront,
+  card,
   mail,
-  informationCircle
+  informationCircle,
 } from 'ionicons/icons';
 import { useSubscription } from '../hooks/useSubscription';
 import { SubscriptionService } from '../services/SubscriptionService';
-import { SubscriptionStatus, GOOGLE_PLAY_POLICY_TEXT } from '../types/SubscriptionTypes';
+import {
+  SubscriptionStatus,
+  GOOGLE_PLAY_POLICY_TEXT,
+} from '../types/SubscriptionTypes';
 import { format } from 'date-fns';
 import './SubscriptionManagement.scss';
 
@@ -34,7 +37,9 @@ interface SubscriptionManagementProps {
   compact?: boolean;
 }
 
-export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({ compact = false }) => {
+export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
+  compact = false,
+}) => {
   const {
     subscriptionInfo,
     products,
@@ -48,7 +53,7 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({ 
     refreshSubscriptionStatus,
     openSubscriptionManagement,
     contactSupport,
-    error
+    error,
   } = useSubscription();
 
   const [showPolicyAlert, setShowPolicyAlert] = React.useState(false);
@@ -58,12 +63,23 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({ 
     return (
       <IonCard>
         <IonCardHeader>
-          <IonCardTitle>Web Version</IonCardTitle>
+          <IonCardTitle>
+            <div className="section-header">
+              <IonIcon icon={card} />
+              <span>Subscription</span>
+            </div>
+          </IonCardTitle>
         </IonCardHeader>
         <IonCardContent>
           <IonText>
-            <p>You're using the web version of Easiest Budget with free access to all features!</p>
-            <p>Mobile apps include subscription billing to support ongoing development.</p>
+            <p>
+              You're using the web version of Easiest Budget with free access to
+              all features!
+            </p>
+            <p>
+              Mobile apps include subscription billing to support ongoing
+              development.
+            </p>
           </IonText>
         </IonCardContent>
       </IonCard>
@@ -72,7 +88,7 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({ 
 
   const getStatusIcon = () => {
     if (isLoading) return <IonSpinner name="dots" />;
-    
+
     switch (subscriptionInfo?.status) {
       case SubscriptionStatus.Active:
         return <IonIcon icon={checkmarkCircle} color="success" />;
@@ -157,12 +173,13 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({ 
 
   return (
     <div className="subscription-management">
-      <IonCard>
+      {/* Status Card */}
+      <IonCard className="status-card">
         <IonCardHeader>
           <IonCardTitle>
-            <div className="subscription-header">
+            <div className="section-header">
               {getStatusIcon()}
-              <span>Subscription</span>
+              <span>Subscription Status</span>
             </div>
           </IonCardTitle>
         </IonCardHeader>
@@ -197,124 +214,147 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({ 
             )}
 
             {subscriptionInfo?.autoRenewing !== undefined && (
-              <IonItem>
+              <IonItem lines="none">
                 <IonLabel>
                   <h3>Auto-Renewal</h3>
-                  <p>{subscriptionInfo.autoRenewing ? 'Enabled' : 'Disabled'}</p>
+                  <p>
+                    {subscriptionInfo.autoRenewing ? 'Enabled' : 'Disabled'}
+                  </p>
                 </IonLabel>
               </IonItem>
             )}
           </IonList>
 
-          <div className="subscription-actions">
-            {!hasActiveSubscription && (
-              <div className="purchase-section">
-                <IonText>
-                  <h4>Easiest Budget Premium</h4>
-                  <p>Unlock all features with a monthly subscription</p>
-                </IonText>
-                
-                {products.length > 0 ? (
-                  products.map((product) => (
-                    <IonButton
-                      key={product.productId}
-                      expand="block"
-                      color="primary"
-                      disabled={isPurchasing || isRestoring}
-                      onClick={() => handlePurchase(product.productId)}
-                      className={isPurchasing || isRestoring ? 'button-disabled' : ''}
-                    >
-                      {isPurchasing ? (
-                        <>
-                          <IonSpinner name="dots" /> Purchasing...
-                        </>
-                      ) : (
-                        `Subscribe for ${product.price}/month`
-                      )}
-                    </IonButton>
-                  ))
-                ) : (
-                  <IonButton
-                    expand="block"
-                    color="primary"
-                    disabled={isPurchasing || isRestoring}
-                    onClick={() => handlePurchase('easiest_budget_monthly')}
-                    className={isPurchasing || isRestoring ? 'button-disabled' : ''}
-                  >
-                    {isPurchasing ? (
-                      <>
-                        <IonSpinner name="dots" /> Purchasing...
-                      </>
-                    ) : (
-                      'Subscribe for $2.99/month'
-                    )}
-                  </IonButton>
-                )}
-              </div>
-            )}
+          {error && (
+            <IonText color="danger">
+              <p>
+                <strong>Error:</strong> {error.userMessage}
+              </p>
+            </IonText>
+          )}
+        </IonCardContent>
+      </IonCard>
 
-            <div className="management-actions">
-              <div className="restore-section">
-                <IonText color="medium">
-                  <p><strong>Restore Purchases</strong></p>
-                  <p>If you previously purchased a subscription on this device or another device with the same Google account, use this button to restore your access.</p>
-                </IonText>
+      {/* Purchase Card */}
+      {!hasActiveSubscription && (
+        <IonCard className="purchase-card">
+          <IonCardHeader>
+            <IonCardTitle>Easiest Budget Premium</IonCardTitle>
+          </IonCardHeader>
+          <IonCardContent>
+            <IonText>
+              <p>Unlock all features with a monthly subscription</p>
+            </IonText>
+
+            {products.length > 0 ? (
+              products.map((product) => (
                 <IonButton
-                  fill="outline"
+                  key={product.productId}
                   expand="block"
-                  disabled={isRestoring}
-                  onClick={restorePurchases}
-                  className={isRestoring ? 'button-disabled' : ''}
+                  color="primary"
+                  disabled={isPurchasing || isRestoring}
+                  onClick={() => handlePurchase(product.productId)}
+                  className={
+                    isPurchasing || isRestoring ? 'button-disabled' : ''
+                  }
                 >
-                  {isRestoring ? (
+                  {isPurchasing ? (
                     <>
-                      <IonSpinner name="dots" /> Restoring...
+                      <IonSpinner name="dots" /> Purchasing...
                     </>
                   ) : (
-                    <>
-                      <IonIcon icon={refresh} slot="start" />
-                      Restore Purchases
-                    </>
+                    `Subscribe for ${product.price}/month`
                   )}
                 </IonButton>
-              </div>
+              ))
+            ) : (
+              <IonButton
+                expand="block"
+                color="primary"
+                disabled={isPurchasing || isRestoring}
+                onClick={() => handlePurchase('easiest_budget_monthly')}
+                className={isPurchasing || isRestoring ? 'button-disabled' : ''}
+              >
+                {isPurchasing ? (
+                  <>
+                    <IonSpinner name="dots" /> Purchasing...
+                  </>
+                ) : (
+                  'Subscribe for $2.99/month'
+                )}
+              </IonButton>
+            )}
+          </IonCardContent>
+        </IonCard>
+      )}
 
+      {/* Actions Card */}
+      <IonCard className="actions-card">
+        <IonCardHeader>
+          <IonCardTitle>Manage Subscription</IonCardTitle>
+        </IonCardHeader>
+        <IonCardContent>
+          <div className="management-actions">
+            <div className="restore-section">
+              <IonText color="medium">
+                <p>
+                  <strong>Restore Purchases</strong>
+                </p>
+                <p>
+                  If you previously purchased a subscription on this device or
+                  another device with the same Google account, use this button
+                  to restore your access.
+                </p>
+              </IonText>
               <IonButton
                 fill="outline"
                 expand="block"
-                onClick={refreshSubscriptionStatus}
                 disabled={isRestoring}
+                onClick={restorePurchases}
+                className={isRestoring ? 'button-disabled' : ''}
               >
-                <IonIcon icon={refresh} slot="start" />
-                Refresh Status
+                {isRestoring ? (
+                  <>
+                    <IonSpinner name="dots" /> Restoring...
+                  </>
+                ) : (
+                  <>
+                    <IonIcon icon={refresh} slot="start" />
+                    Restore Purchases
+                  </>
+                )}
               </IonButton>
-
-              {hasActiveSubscription && (
-                <IonButton
-                  fill="outline"
-                  expand="block"
-                  onClick={openSubscriptionManagement}
-                  disabled={isRestoring}
-                >
-                  <IonIcon icon={storefront} slot="start" />
-                  Manage Subscription
-                </IonButton>
-              )}
-
-              <IonItem>
-                <IonIcon icon={mail} slot="start" />
-                <IonLabel>
-                  <h3>Contact Support</h3>
-                  <p>support@eb.app</p>
-                </IonLabel>
-              </IonItem>
             </div>
 
-            {error && (
-              <IonText color="danger">
-                <p><strong>Error:</strong> {error.userMessage}</p>
-              </IonText>
+            <IonButton
+              fill="outline"
+              expand="block"
+              onClick={refreshSubscriptionStatus}
+              disabled={isRestoring}
+            >
+              <IonIcon icon={refresh} slot="start" />
+              Refresh Status
+            </IonButton>
+
+            {hasActiveSubscription && (
+              <IonButton
+                fill="outline"
+                expand="block"
+                onClick={openSubscriptionManagement}
+                disabled={isRestoring}
+              >
+                <IonIcon icon={card} slot="start" />
+                Manage Subscription
+              </IonButton>
             )}
+
+            <IonItem>
+              <IonIcon icon={mail} slot="start" />
+              <IonLabel>
+                <h3>Contact Support</h3>
+                <p>support@eb.app</p>
+              </IonLabel>
+            </IonItem>
 
             <div className="policy-section">
               <IonButton
@@ -325,7 +365,7 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({ 
                 <IonIcon icon={informationCircle} slot="start" />
                 Cancellation Policy
               </IonButton>
-              
+
               <IonButton
                 fill="clear"
                 size="small"
@@ -346,29 +386,24 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({ 
         message={GOOGLE_PLAY_POLICY_TEXT}
         buttons={['OK']}
       />
-      
+
       <IonAlert
         isOpen={showCancellationInfo}
         onDidDismiss={() => setShowCancellationInfo(false)}
         header="How to Cancel Your Subscription"
-        message="To cancel your subscription:
-
-1. Tap 'Manage Subscription' below (or go to Google Play Store)
-2. Select 'Easiest Budget' subscription
-3. Tap 'Cancel subscription'
-
-Important: Your subscription will remain active until the end of your current billing period. You'll keep access to premium features until then."
+        subHeader="Follow these steps to cancel:"
+        message="1. Tap 'Manage Subscription' below (or go to Google Play Store)<br/>2. Select 'Easiest Budget' subscription<br/>3. Tap 'Cancel subscription'<br/><br/>Your subscription will remain active until the end of your current billing period."
         buttons={[
           {
             text: 'OK',
-            role: 'cancel'
+            role: 'cancel',
           },
           {
             text: 'Manage Subscription',
             handler: () => {
               openSubscriptionManagement();
-            }
-          }
+            },
+          },
         ]}
       />
     </div>

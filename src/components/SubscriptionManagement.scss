@@ -1,57 +1,72 @@
 .subscription-management {
-  .subscription-header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    
-    ion-icon {
-      font-size: 1.2em;
+  display: flex;
+  flex-direction: column;
+  gap: 0; // Remove gap to match other cards spacing
+  margin: 0; // Reset any default margins
+  padding: 0; // Reset any default padding
+
+
+  // Status Card
+  .status-card {
+    margin: 0 0 16px 0; // Consistent spacing with other cards
+
+    ion-list {
+      margin: 0;
+      padding: 0;
     }
   }
 
-  .subscription-actions {
-    margin-top: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
+  // Purchase Card
+  .purchase-card {
+    margin: 0 0 16px 0; // Consistent spacing with other cards
 
-  .purchase-section {
-    padding: 16px;
-    background: var(--ion-color-step-50);
-    border-radius: 8px;
-    margin-bottom: 16px;
-    
-    h4 {
-      margin: 0 0 8px 0;
-      color: var(--ion-color-primary);
-      font-weight: 600;
+    ion-card-content {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
     }
-    
+
     p {
-      margin: 0 0 16px 0;
+      margin: 0;
       color: var(--ion-color-medium);
       font-size: 0.9em;
+      text-align: center;
     }
+
+    ion-button {
+      margin: 0;
+      --min-height: 48px; // Better touch target
+      --border-radius: 8px; // More rounded for modern look
+    }
+  }
+
+  // Actions Card
+  .actions-card {
+    margin: 0; // No bottom margin since it's the last card in the component
   }
 
   .management-actions {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 12px;
   }
 
   .restore-section {
     margin-bottom: 16px;
-    
+
     p {
       margin: 0 0 8px 0;
       font-size: 0.9em;
       line-height: 1.4;
-      
+
       &:first-of-type {
         margin-bottom: 4px;
       }
+    }
+
+    ion-button {
+      --min-height: 48px; // Better touch target
     }
   }
 
@@ -70,6 +85,12 @@
   ion-spinner {
     margin-right: 8px;
   }
+
+  // Improve touch targets for all buttons
+  ion-button {
+    --min-height: 44px; // iOS standard touch target
+    margin: 4px 0;
+  }
 }
 
 // Dark theme support using Ionic's class-based theming
@@ -77,11 +98,11 @@
   .purchase-section {
     background: #2a2a2a;
     border: 1px solid #404040;
-    
+
     h4 {
       color: var(--ion-color-primary);
     }
-    
+
     p {
       color: #cccccc;
     }
@@ -92,16 +113,105 @@
   }
 }
 
-// Responsive design
+// Responsive design for mobile devices
 @media (max-width: 768px) {
   .subscription-management {
-    .subscription-actions {
-      gap: 8px;
+    gap: 0; // Keep consistent with main spacing
+
+    .status-card,
+    .purchase-card {
+      margin: 0 0 12px 0; // Slightly reduced spacing for mobile
+
+      ion-card-content {
+        padding: 12px;
+      }
     }
     
-    .purchase-section {
-      padding: 12px;
+    .actions-card {
+      margin: 0; // Last card has no bottom margin
+
+      ion-card-content {
+        padding: 12px;
+      }
+    }
+
+    .management-actions {
+      gap: 8px;
+    }
+
+    .restore-section {
       margin-bottom: 12px;
+    }
+
+    // Optimize button spacing for mobile
+    ion-button {
+      --min-height: 48px; // Better touch target for mobile
+      margin: 6px 0;
+    }
+  }
+}
+
+// Android-specific improvements
+@media (max-width: 480px) {
+  .subscription-management {
+    gap: 0; // Keep consistent with main spacing
+
+    .status-card,
+    .purchase-card {
+      margin: 0 0 8px 0; // Even more reduced spacing for small screens
+      
+      ion-card-content {
+        padding: 8px;
+      }
+    }
+    
+    .actions-card {
+      margin: 0; // Last card has no bottom margin
+      
+      ion-card-content {
+        padding: 8px;
+      }
+
+      ion-card-header {
+        padding: 12px 8px 8px 8px;
+
+        ion-card-title {
+          font-size: 1.1em;
+        }
+      }
+    }
+
+    .management-actions {
+      gap: 6px;
+    }
+
+    .restore-section {
+      margin-bottom: 8px;
+
+      p {
+        font-size: 0.85em;
+        line-height: 1.3;
+      }
+    }
+
+    // Ensure buttons have proper touch targets on small screens
+    ion-button {
+      --min-height: 50px; // Larger touch target for small screens
+      margin: 4px 0;
+
+      &[size='small'] {
+        --min-height: 40px;
+      }
+    }
+
+    .policy-section {
+      padding-top: 12px;
+      margin-top: 12px;
+
+      ion-button {
+        --min-height: 40px;
+        margin: 2px 0;
+      }
     }
   }
 }
@@ -112,7 +222,7 @@
     opacity: 0.7;
     cursor: not-allowed;
   }
-  
+
   .button-disabled {
     opacity: 0.6 !important;
     cursor: not-allowed !important;
@@ -125,13 +235,53 @@
   .status-active {
     --ion-color-primary: var(--ion-color-success);
   }
-  
+
   .status-expired {
     --ion-color-primary: var(--ion-color-danger);
   }
-  
+
   .status-cancelled {
     --ion-color-primary: var(--ion-color-warning);
+  }
+}
+
+// Split pane adjustments for subscription management
+ion-split-pane .subscription-management {
+  gap: 0; // Keep consistent with main spacing
+
+  .status-card,
+  .purchase-card {
+    // Remove min-width to allow consistent width with other cards
+    // Width is controlled by parent .settings-page container
+    margin: 0 0 18px 0; // Match split pane spacing
+
+    ion-card-content {
+      padding: 12px 16px;
+    }
+  }
+  
+  .actions-card {
+    // Remove min-width to allow consistent width with other cards
+    // Width is controlled by parent .settings-page container
+    margin: 0; // Last card has no bottom margin
+
+    ion-card-content {
+      padding: 12px 16px;
+    }
+  }
+
+  .purchase-card {
+    ion-card-content {
+      gap: 10px;
+    }
+  }
+
+  .management-actions {
+    gap: 10px;
+  }
+
+  .restore-section {
+    margin-bottom: 12px;
   }
 }
 
@@ -141,7 +291,7 @@
     --padding-start: 16px;
     --padding-end: 16px;
   }
-  
+
   ion-badge {
     font-size: 0.75em;
   }

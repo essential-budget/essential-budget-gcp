@@ -1,35 +1,28 @@
-.settings-page {
+.about-page {
   padding: 16px;
   max-width: 600px;
+  min-width: 320px;
   margin: 0 auto;
 
-  .section-header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    
-    ion-icon {
-      font-size: 1.2em;
-      color: var(--ion-color-primary);
-    }
-    
-    span {
-      color: var(--ion-color-primary);
-      font-weight: 600;
-    }
-  }
 
   ion-card {
-    margin-bottom: 16px;
+    margin: 0 0 16px 0;
     border-radius: 12px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-    
+    width: 100%;
+
     ion-card-header {
       padding-bottom: 8px;
     }
-    
+
     ion-card-content {
       padding-top: 0;
+    }
+
+    ion-item {
+      ion-icon {
+        margin-left: 16px;
+      }
     }
   }
 
@@ -38,18 +31,20 @@
     --padding-end: 0;
     --inner-padding-start: 16px;
     --inner-padding-end: 16px;
-    
+
     ion-label {
       h3 {
         margin: 0 0 4px 0;
         font-weight: 600;
         color: var(--ion-text-color);
       }
-      
+
       p {
         margin: 0;
         color: var(--ion-color-medium);
         font-size: 0.9em;
+        line-height: 1.4;
+        white-space: pre-line; // Allow line breaks in address
       }
     }
   }
@@ -58,7 +53,7 @@
     margin-top: 32px;
     padding: 16px;
     text-align: center;
-    
+
     p {
       margin: 4px 0;
       font-size: 0.8em;
@@ -66,59 +61,45 @@
   }
 }
 
-// Dark theme support using Ionic's class-based theming
-.ion-palette-dark .settings-page {
+// Dark theme support
+.ion-palette-dark .about-page {
   ion-card {
     background: #2a2a2a;
     border: 1px solid #404040;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
-    
-    // Target the last card (Sign Out card) since it only contains a button
-    &:last-of-type ion-card-content {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 80px;
-      padding: 20px 16px;
-      
-      ion-button {
-        width: 100%;
-        max-width: none;
-      }
-    }
   }
-  
+
   ion-item {
     --background: #2a2a2a !important;
     --color: #ffffff;
     --border-color: #404040;
     --border-style: solid;
     --border-width: 0 0 1px 0;
-    
+
     &:last-child {
       --border-width: 0;
     }
-    
+
     ion-label {
       h3 {
         color: #ffffff;
       }
-      
+
       p {
         color: #cccccc;
       }
     }
   }
-  
+
   ion-list {
     background: transparent;
-    
+
     ion-item {
       --background: #2a2a2a !important;
       --border-color: #404040;
       --border-style: solid;
       --border-width: 0 0 1px 0;
-      
+
       &:last-child {
         --border-width: 0;
       }
@@ -127,38 +108,29 @@
 }
 
 // Platform-specific styling
-.ios .settings-page {
+.ios .about-page {
   ion-card {
     border-radius: 10px;
     margin-bottom: 20px;
   }
 }
 
-.android .settings-page {
+.android .about-page {
   ion-card {
     border-radius: 4px;
     margin-bottom: 16px;
   }
 }
 
-// Web-specific styling
-.web .settings-page {
-  .section-header {
-    ion-icon {
-      font-size: 1.1em;
-    }
-  }
-}
-
 // Mobile-specific styling
 @media (max-width: 768px) {
-  .settings-page {
+  .about-page {
     padding: 12px;
-    
+
     ion-card {
       margin-bottom: 12px;
     }
-    
+
     .app-info {
       margin-top: 24px;
       padding: 12px;
@@ -168,53 +140,62 @@
 
 // Tablet and desktop styling
 @media (min-width: 769px) {
-  .settings-page {
+  .about-page {
     padding: 24px;
-    
+
     ion-card {
       margin-bottom: 20px;
     }
   }
 }
 
-// Accessibility improvements
-.settings-page {
-  ion-button {
-    --border-radius: 8px;
-    
-    &[color="danger"] {
-      --background: rgba(var(--ion-color-danger-rgb), 0.1);
-      --color: var(--ion-color-danger);
-      
-      &:hover {
-        --background: rgba(var(--ion-color-danger-rgb), 0.2);
+// Split pane active styling
+ion-split-pane .about-page {
+  min-width: 400px;
+  max-width: 700px;
+  padding-left: 24px;
+  padding-right: 24px;
+
+  ion-card {
+    width: 100%;
+    margin: 0 0 18px 0;
+
+    ion-card-content {
+      padding: 16px 20px;
+    }
+
+    ion-button {
+      margin: 8px 0;
+
+      &[expand='block'] {
+        min-height: 48px;
       }
     }
   }
-  
-  ion-toggle {
-    --handle-background: var(--ion-color-light);
-    --handle-background-checked: var(--ion-color-primary);
-    --track-background: var(--ion-color-light-shade);
-    --track-background-checked: var(--ion-color-primary-tint);
+}
+
+// Additional responsive behavior for split pane
+@media (min-width: 769px) {
+  ion-split-pane .about-page {
+    min-width: 450px;
+    max-width: 800px;
+    padding-left: 32px;
+    padding-right: 32px;
   }
 }
 
-// Loading states
-.settings-page {
-  .loading {
-    ion-item {
-      opacity: 0.6;
-      pointer-events: none;
-    }
-  }
-}
+// Accessibility improvements
+.about-page {
+  ion-button {
+    --border-radius: 8px;
 
-// Error states
-.settings-page {
-  .error {
-    ion-item {
-      border-left: 3px solid var(--ion-color-danger);
+    &[color='danger'] {
+      --background: rgba(var(--ion-color-danger-rgb), 0.1);
+      --color: var(--ion-color-danger);
+
+      &:hover {
+        --background: rgba(var(--ion-color-danger-rgb), 0.2);
+      }
     }
   }
 }

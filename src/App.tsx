@@ -48,7 +48,7 @@ import { createContext, useContext } from 'react';
 import { loadLocaleTranslations } from './translations';
 import BudgetsPage from './pages/BudgetsPage';
 import DelayedSpinner from './components/DelayedSpinner';
-import { SettingsPage } from './pages/SettingsPage';
+import SettingsTabsContainer from './components/SettingsTabsContainer';
 
 interface ThemeContextType {
   isDark: boolean;
@@ -249,10 +249,12 @@ const AppContent: React.FC = () => {
             path={ROUTES.BUDGET_TRACKER_TABS}
             render={() => <TabsContainer />}
           />
-          <PrivateRoute
-            exact
-            path={ROUTES.SETTINGS}
-            component={SettingsPage}
+          <Route exact path={ROUTES.SETTINGS}>
+            <Redirect to={ROUTES.SETTINGS_TABS} />
+          </Route>
+          <Route
+            path={ROUTES.SETTINGS_TABS}
+            render={() => <SettingsTabsContainer />}
           />
           <Route exact path={ROUTES.BUDGET_TRACKER}>
             <Redirect to={ROUTES.BUDGET_TRACKER_BUDGETS} />
