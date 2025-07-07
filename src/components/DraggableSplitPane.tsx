@@ -4,7 +4,30 @@ import { useApp } from '@/contexts/AppContext';
 import { useLocation } from 'react-router-dom';
 import { ROUTES } from '@/types/Routes';
 
-const DEFAULT_MENU_WIDTH = 304;
+// ============================================================================
+// SPLIT PANE WIDTH CONFIGURATION
+// ============================================================================
+// Change these values to adjust the resizable panel dimensions:
+
+/**
+ * MAX_MENU_WIDTH: The maximum width the panel can be resized to
+ * Users cannot drag the panel wider than this width
+ */
+const MAX_MENU_WIDTH = 350;
+
+/**
+ * DEFAULT_MENU_WIDTH: The initial width of the side panel when first loaded
+ * This is the starting width users will see when opening the app
+ */
+const DEFAULT_MENU_WIDTH = 250;
+
+/**
+ * MIN_MENU_WIDTH: The minimum width the panel can be resized to
+ * Users cannot drag the panel narrower than this width
+ */
+const MIN_MENU_WIDTH = 10;
+
+// ============================================================================
 
 interface DraggableSplitPaneProps {
   contentId: string;
@@ -19,12 +42,15 @@ const DraggableSplitPane: React.FC<DraggableSplitPaneProps> = ({
   contentId,
   menu,
   children,
-  minWidth = 10,
-  maxWidth = DEFAULT_MENU_WIDTH + 100,
+  minWidth = MIN_MENU_WIDTH,
+  maxWidth = MAX_MENU_WIDTH,
 }) => {
   const { preferences } = useApp();
   const [menuWidth, setMenuWidth] = useState(() => DEFAULT_MENU_WIDTH);
   const [isDragging, setIsDragging] = useState(false);
+  const [handlePosition, setHandlePosition] = useState(
+    () => DEFAULT_MENU_WIDTH,
+  );
   const dragHandleRef = useRef<HTMLDivElement>(null);
   const startXRef = useRef<number>(0);
   const startWidthRef = useRef<number>(DEFAULT_MENU_WIDTH);
@@ -32,19 +58,27 @@ const DraggableSplitPane: React.FC<DraggableSplitPaneProps> = ({
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
-      if (!isDragging) return;
+      if (!isDragging || !dragHandleRef.current) return;
 
       const deltaX = e.clientX - startXRef.current;
-      const newWidth = Math.min(
-        Math.max(startWidthRef.current + deltaX, minWidth),
-        maxWidth,
-      );
+      const unconstrained = startWidthRef.current + deltaX;
+      const newWidth = Math.min(Math.max(unconstrained, minWidth), maxWidth);
+
+      // Update width for panel
       setMenuWidth(newWidth);
+
+      // Directly update handle position in DOM to avoid React state delays
+      const handleElement = dragHandleRef.current;
+      const newLeft = newWidth - 6;
+      handleElement.style.left = `${newLeft}px`;
+
       e.preventDefault();
     };
 
     const handleMouseUp = () => {
       setIsDragging(false);
+      // Sync handlePosition state with the actual menu width
+      setHandlePosition(menuWidth);
       document.body.style.userSelect = '';
       document.body.style.cursor = '';
     };
@@ -60,10 +94,18 @@ const DraggableSplitPane: React.FC<DraggableSplitPaneProps> = ({
     };
   }, [isDragging, maxWidth, minWidth]);
 
+  // Keep handle position in sync with menu width when not dragging
+  useEffect(() => {
+    if (!isDragging) {
+      setHandlePosition(menuWidth);
+    }
+  }, [menuWidth, isDragging]);
+
   const handleMouseDown = (e: React.MouseEvent) => {
     setIsDragging(true);
     startXRef.current = e.clientX;
     startWidthRef.current = menuWidth;
+    setHandlePosition(menuWidth);
     document.body.style.userSelect = 'none';
     document.body.style.cursor = 'col-resize';
   };
@@ -71,9 +113,13 @@ const DraggableSplitPane: React.FC<DraggableSplitPaneProps> = ({
   const handleKeyDown = (e: React.KeyboardEvent) => {
     const step = 10;
     if (e.key === 'ArrowLeft') {
-      setMenuWidth((prev) => Math.max(prev - step, minWidth));
+      const newWidth = Math.max(menuWidth - step, minWidth);
+      setMenuWidth(newWidth);
+      setHandlePosition(newWidth);
     } else if (e.key === 'ArrowRight') {
-      setMenuWidth((prev) => Math.min(prev + step, maxWidth));
+      const newWidth = Math.min(menuWidth + step, maxWidth);
+      setMenuWidth(newWidth);
+      setHandlePosition(newWidth);
     }
   };
 
@@ -89,6 +135,7 @@ const DraggableSplitPane: React.FC<DraggableSplitPaneProps> = ({
         style={{
           '--side-width': `${menuWidth}px`,
           '--side-max-width': `${menuWidth}px`,
+          '--side-min-width': `${menuWidth}px`,
         }}
       >
         {menu}
@@ -107,13 +154,12 @@ const DraggableSplitPane: React.FC<DraggableSplitPaneProps> = ({
           onKeyDown={handleKeyDown}
           style={{
             position: 'fixed',
-            left: preferences.isMenuOpen ? `${menuWidth}px` : 0,
+            left: `${handlePosition - 6}px`, // Position at edge without transform
             top: 0,
             bottom: 0,
             width: '12px',
             cursor: 'col-resize',
             zIndex: 9999,
-            transform: 'translateX(-50%)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
