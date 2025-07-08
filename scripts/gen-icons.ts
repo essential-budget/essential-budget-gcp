@@ -3,13 +3,13 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { BudgetIcons } from '../src/config/icons/BudgetIcons';
+import { BudgetIcons } from '../src/core/features/icons/config/BudgetIcons';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // File paths
-const GENERATED_ROOT = './src/generated/icons';
+const GENERATED_ROOT = './src/core/features/icons/generated';
 const INDEX_FILE = './node_modules/lucide-react/dist/esm/icons/index.js';
 const LUCIDE_ENUM_FILE = `${GENERATED_ROOT}/LucideIcons.ts`;
 const BUDGETING_ENUM_FILE = `${GENERATED_ROOT}/BudgetingIcons.ts`;
