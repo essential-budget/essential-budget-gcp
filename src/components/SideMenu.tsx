@@ -10,6 +10,7 @@ import {
   IonLabel,
   IonAvatar,
   IonNote,
+  IonItemDivider,
   useIonRouter,
 } from '@ionic/react';
 import { menuController } from '@ionic/core/components';
@@ -20,6 +21,8 @@ import {
   statsChart,
   person,
   informationCircle,
+  grid,
+  calculator,
 } from 'ionicons/icons';
 import { useAuth } from '@/contexts/AuthContext';
 import { auth } from '../firebase-config';
@@ -72,26 +75,9 @@ const SideMenu: React.FC = () => {
         '--max-width': '100%',
       }}
     >
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle
-            style={{
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-            }}
-          >
-            Menu
-          </IonTitle>
-        </IonToolbar>
-      </IonHeader>
+      {/* User Login Info */}
       <IonContent>
-        <IonList
-          style={{
-            '--ion-item-padding-start': '8px',
-            '--ion-item-padding-end': '8px',
-          }}
-        >
+        <IonList className="ion-no-padding">
           <IonItem
             lines="full"
             style={{
@@ -148,6 +134,61 @@ const SideMenu: React.FC = () => {
             </IonLabel>
           </IonItem>
 
+          <IonItemDivider>
+            <IonLabel>App</IonLabel>
+          </IonItemDivider>
+
+          {/* Budget Tracker Menu */}
+          <IonItem
+            button
+            lines="full"
+            onClick={handleBudgetTrackerClick}
+            style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
+          >
+            <IonIcon
+              icon={calculator}
+              slot="start"
+              style={{ minWidth: '24px' }}
+            />
+            <IonLabel
+              style={{
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              Budget Tracker
+            </IonLabel>
+          </IonItem>
+
+          {/* About Menu */}
+          <IonItem
+            button
+            lines="full"
+            onClick={handleAboutClick}
+            style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
+          >
+            <IonIcon
+              icon={informationCircle}
+              slot="start"
+              style={{ minWidth: '24px' }}
+            />
+            <IonLabel
+              style={{
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              About
+            </IonLabel>
+          </IonItem>
+
+          <IonItemDivider>
+            <IonLabel>User</IonLabel>
+          </IonItemDivider>
+
+          {/* Account Menu */}
           <IonItem
             button
             onClick={handleAccountClick}
@@ -165,27 +206,7 @@ const SideMenu: React.FC = () => {
             </IonLabel>
           </IonItem>
 
-          <IonItem
-            button
-            onClick={handleBudgetTrackerClick}
-            style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
-          >
-            <IonIcon
-              icon={statsChart}
-              slot="start"
-              style={{ minWidth: '24px' }}
-            />
-            <IonLabel
-              style={{
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              Budget Tracker
-            </IonLabel>
-          </IonItem>
-
+          {/* Settings Menu */}
           <IonItem
             button
             onClick={handleSettingsClick}
@@ -207,30 +228,10 @@ const SideMenu: React.FC = () => {
             </IonLabel>
           </IonItem>
 
+          {/* Sign Out Menu */}
           <IonItem
             button
-            onClick={handleAboutClick}
-            style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
-          >
-            <IonIcon
-              icon={informationCircle}
-              slot="start"
-              style={{ minWidth: '24px' }}
-            />
-            <IonLabel
-              style={{
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              About
-            </IonLabel>
-          </IonItem>
-
-          <IonItem
-            button
-            lines="none"
+            lines="full"
             onClick={handleSignOut}
             style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
           >
