@@ -55,15 +55,13 @@ const excludedDirs = new Set([
   'android/capacitor-cordova-android-plugins',
   'android/app/src/androidTest',
   'gradlew',
+  'src/core/features/icons/generated',
 ]);
 
 const excludedFiles = new Set([
   'firebase.json',
   'service-account.json',
   'package-lock.json',
-  'src/generated/icons/LucideIconMap.tsx',
-  'src/generated/icons/LucideIcons.ts',
-  'src/firebase-config.js',
 ]);
 
 // File names or extensions considered binary
