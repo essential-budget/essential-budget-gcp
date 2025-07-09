@@ -195,28 +195,16 @@ const LoginPage: React.FC = () => {
                 />
                 <IonLabel className="ion-text-wrap">
                   <IonText style={{ fontSize: '14px' }}>
-                    By signing in, you agree to our{' '}
-                    <a
-                      href="https://eb.app/terms-of-service.html"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{
-                        color: 'var(--ion-color-primary)',
-                        textDecoration: 'underline',
-                      }}
-                    >
+                    <strong>
+                      I confirm that I am accessing this service from within the
+                      United States
+                    </strong>{' '}
+                    and accept the{' '}
+                    <a href="..." target="_blank" rel="noopener noreferrer">
                       Terms of Service
                     </a>{' '}
                     and{' '}
-                    <a
-                      href="https://eb.app/privacy-policy.html"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{
-                        color: 'var(--ion-color-primary)',
-                        textDecoration: 'underline',
-                      }}
-                    >
+                    <a href="..." target="_blank" rel="noopener noreferrer">
                       Privacy Policy
                     </a>
                     .
