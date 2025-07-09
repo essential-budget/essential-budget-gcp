@@ -1,0 +1,39 @@
+// ItemEventEditModal.scss
+.status-radio-container {
+  margin-bottom: 16px;
+  
+  ion-item {
+    --inner-padding-top: 8px;
+    --inner-padding-bottom: 8px;
+    
+    ion-label {
+      h3 {
+        margin: 0;
+        font-weight: 600;
+        font-size: 1rem;
+      }
+    }
+  }
+  
+  .status-description {
+    margin-left: 48px; // Align with the text after radio button
+    margin-top: 4px;
+    margin-bottom: 8px;
+    
+    ion-text {
+      p {
+        margin: 8px 0;
+        font-size: 0.9em;
+        line-height: 1.4;
+        
+        strong {
+          font-weight: 600;
+        }
+        
+        em {
+          font-style: italic;
+        }
+      }
+    }
+  }
+}

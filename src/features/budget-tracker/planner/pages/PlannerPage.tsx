@@ -21,6 +21,9 @@ import {
   ItemEvent,
   ItemEventHeader,
   PlannerHeaderType,
+  Item,
+  Account,
+  Category,
 } from '@/features/budget-tracker/types';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
@@ -28,6 +31,7 @@ import { OrderedEntityWithId } from '@/core/types';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
 import { SearchUtils } from '@/core/utils/SearchUtils';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
+import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 
 // Type guard to check if an item is a header
 const isItemEventHeader = (event: GridItemEvent): event is ItemEventHeader => {
@@ -100,6 +104,12 @@ const PlannerPage: React.FC = () => {
   const [selectedHeaderType, setSelectedHeaderType] = useState<
     PlannerHeaderType | undefined
   >();
+  
+  // State for ItemEditModal
+  const [isItemEditModalOpen, setIsItemEditModalOpen] = useState(false);
+  const [selectedItem, setSelectedItem] = useState<Item | null>(null);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
 
   // Create a search function
   const searchEvents = useMemo(() => {
@@ -236,6 +246,15 @@ const PlannerPage: React.FC = () => {
         setSelectedItemEvent(itemEvent),
       ),
 
+      // Watch for accounts and categories (needed for ItemEditModal)
+      budgetTrackerService.accounts$.subscribe((accounts) => {
+        setAccounts(accounts || []);
+      }),
+
+      budgetTrackerService.categories$.subscribe((categories) => {
+        setCategories(categories || []);
+      }),
+
       // Watch for recalculated events
       budgetTrackerService.itemEvents$.subscribe({
         next: (events) => {
@@ -324,6 +343,12 @@ const PlannerPage: React.FC = () => {
     budgetTrackerService.selectItemEvent(itemEvent);
   };
 
+  const handleEditItem = (item: Item) => {
+    setSelectedItem(item);
+    budgetTrackerService.selectItem(item.id);
+    setIsItemEditModalOpen(true);
+  };
+
   if (isLoading) {
     return <DelayedSpinner delay={500} />;
   }
@@ -359,6 +384,7 @@ const PlannerPage: React.FC = () => {
             <>
               <PlannerToolbar
                 selectedItemEvent={selectedItemEvent ?? undefined}
+                onEditItem={handleEditItem}
               />
               <div className="grid-container">
                 <PlannerGrid
@@ -452,6 +478,14 @@ const PlannerPage: React.FC = () => {
           </IonList>
         </IonContent>
       </IonPopover>
+      
+      <ItemEditModal
+        isOpen={isItemEditModalOpen}
+        onClose={() => setIsItemEditModalOpen(false)}
+        item={selectedItem ?? undefined}
+        accounts={accounts}
+        categories={categories}
+      />
     </IonPage>
   );
 };

@@ -136,7 +136,7 @@ const SideMenu: React.FC = () => {
           {/* Budget Tracker Menu */}
           <IonItem
             button
-            lines="full"
+            lines="inset"
             onClick={handleBudgetTrackerClick}
             style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
           >

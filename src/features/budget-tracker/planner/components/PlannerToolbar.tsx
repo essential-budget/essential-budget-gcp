@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { IonToolbar, IonButtons, IonButton, IonIcon } from '@ionic/react';
 import {
   pencil,
@@ -9,16 +9,36 @@ import {
   reorderFourSharp,
 } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { ItemEvent } from '@/features/budget-tracker/types';
+import { ItemEvent, Account, Category, Item } from '@/features/budget-tracker/types';
+import ItemEventEditModal from './ItemEventEditModal';
 
 interface PlannerToolbarProps {
   selectedItemEvent?: ItemEvent;
+  onEditItem?: (item: Item) => void;
 }
 
 const PlannerToolbar: React.FC<PlannerToolbarProps> = ({
   selectedItemEvent,
+  onEditItem,
 }) => {
   const { budgetTrackerService } = useApp();
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  
+  // Subscribe to accounts and categories
+  useEffect(() => {
+    const subscriptions = [
+      budgetTrackerService.accounts$.subscribe((accounts) => {
+        setAccounts(accounts || []);
+      }),
+      budgetTrackerService.categories$.subscribe((categories) => {
+        setCategories(categories || []);
+      }),
+    ];
+    
+    return () => subscriptions.forEach((sub) => sub.unsubscribe());
+  }, [budgetTrackerService]);
 
   return (
     <IonToolbar>
@@ -61,7 +81,10 @@ const PlannerToolbar: React.FC<PlannerToolbarProps> = ({
 
       <IonButtons slot="end">
         {/* Edit */}
-        <IonButton disabled={!selectedItemEvent}>
+        <IonButton 
+          disabled={!selectedItemEvent}
+          onClick={() => setIsModalOpen(true)}
+        >
           <IonIcon slot="icon-only" icon={pencil} />
         </IonButton>
 
@@ -75,6 +98,15 @@ const PlannerToolbar: React.FC<PlannerToolbarProps> = ({
           <IonIcon slot="icon-only" icon={trash} />
         </IonButton>
       </IonButtons>
+      
+      <ItemEventEditModal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        itemEvent={selectedItemEvent}
+        accounts={accounts}
+        categories={categories}
+        onEditItem={onEditItem}
+      />
     </IonToolbar>
   );
 };

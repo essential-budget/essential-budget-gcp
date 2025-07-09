@@ -1,0 +1,522 @@
+import React, { useState, useEffect } from 'react';
+import {
+  IonContent,
+  IonList,
+  IonItem,
+  IonLabel,
+  IonInput,
+  IonSelect,
+  IonSelectOption,
+  IonTextarea,
+  IonRadioGroup,
+  IonRadio,
+  IonDatetime,
+  IonModal,
+  useIonToast,
+  IonText,
+  IonIcon,
+} from '@ionic/react';
+import { calendar } from 'ionicons/icons';
+import { useApp } from '@/core/features/app/contexts/AppContext';
+import {
+  ItemEvent,
+  ItemEventStatus,
+  Account,
+  Category,
+  ItemEventChange,
+  Item,
+} from '@/features/budget-tracker/types';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
+import FormError from '@/core/components/FormError';
+import CurrencyInput from '@/core/components/CurrencyInput';
+import { NumberUtils } from '@/core/utils/NumberUtils';
+import { getOrdinal } from '@/core/utils/IntlUtils';
+import { format } from 'date-fns';
+import './ItemEventEditModal.scss';
+
+interface FormData {
+  nm: string;
+  amt: string; // Changed to string for CurrencyInput
+  payOn: string; // ISO date string
+  act: string;
+  cat: string;
+  sts: ItemEventStatus;
+  des: string;
+}
+
+interface TouchedFields {
+  nm: boolean;
+  amt: boolean;
+  payOn: boolean;
+  act: boolean;
+  cat: boolean;
+}
+
+interface ItemEventEditModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  itemEvent?: ItemEvent;
+  accounts: Account[];
+  categories: Category[];
+  onEditItem?: (item: Item) => void;
+}
+
+const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
+  isOpen,
+  onClose,
+  itemEvent,
+  accounts,
+  categories,
+  onEditItem,
+}) => {
+  const { budgetTrackerService, currency } = useApp();
+  const [presentToast] = useIonToast();
+  const [isSaving, setIsSaving] = useState(false);
+  const [formData, setFormData] = useState<FormData>({
+    nm: '',
+    amt: '',
+    payOn: '',
+    act: '',
+    cat: '',
+    sts: ItemEventStatus.Scheduled,
+    des: '',
+  });
+  const [touched, setTouched] = useState<TouchedFields>({
+    nm: false,
+    amt: false,
+    payOn: false,
+    act: false,
+    cat: false,
+  });
+  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
+
+  // Reset form when props change
+  useEffect(() => {
+    if (isOpen && itemEvent) {
+      const currentAmt = itemEvent.change?.amt || itemEvent.amt;
+      const formattedAmt = NumberUtils.formatCurrency(currentAmt, currency);
+
+      setFormData({
+        nm: itemEvent.change?.nm || itemEvent.nm,
+        amt: formattedAmt,
+        payOn: itemEvent.change?.payOn
+          ? itemEvent.change.payOn.toDate().toISOString()
+          : itemEvent.payOn.toDate().toISOString(),
+        act: itemEvent.change?.act || itemEvent.item.act,
+        cat: itemEvent.change?.cat || itemEvent.item.cat,
+        sts: itemEvent.change?.sts || itemEvent.sts,
+        des: itemEvent.change?.des || itemEvent.des || '',
+      });
+      setTouched({
+        nm: false,
+        amt: false,
+        payOn: false,
+        act: false,
+        cat: false,
+      });
+    }
+  }, [itemEvent, isOpen, currency]);
+
+  const validateForm = (): boolean => {
+    setTouched({
+      nm: true,
+      amt: true,
+      payOn: true,
+      act: true,
+      cat: true,
+    });
+
+    const isAmountValid =
+      NumberUtils.validateCurrency(formData.amt, currency) === '';
+    const amountValue = NumberUtils.currencyToMinorUnits(
+      formData.amt,
+      currency,
+    );
+
+    return (
+      !!formData.nm.trim() &&
+      isAmountValid &&
+      amountValue > 0 &&
+      !!formData.payOn &&
+      !!formData.act &&
+      !!formData.cat
+    );
+  };
+
+  const handleSave = async () => {
+    if (!itemEvent || !validateForm()) {
+      return;
+    }
+
+    try {
+      setIsSaving(true);
+
+      const account = accounts.find((a) => a.id === formData.act);
+      const category = categories.find((c) => c.id === formData.cat);
+
+      if (!account || !category) {
+        throw new Error('Invalid account or category selected');
+      }
+
+      // Create the change object
+      const change: Partial<ItemEventChange> = {};
+
+      if (formData.nm !== itemEvent.nm) {
+        change.nm = formData.nm;
+      }
+
+      const currentAmtFormatted = NumberUtils.formatCurrency(
+        itemEvent.change?.amt || itemEvent.amt,
+        currency,
+      );
+      if (formData.amt !== currentAmtFormatted) {
+        change.amt = NumberUtils.currencyToMinorUnits(formData.amt, currency);
+      }
+      if (formData.payOn !== itemEvent.payOn.toDate().toISOString()) {
+        change.payOn = new Date(formData.payOn) as any;
+      }
+      if (formData.act !== itemEvent.item.act) {
+        change.act = formData.act;
+      }
+      if (formData.cat !== itemEvent.item.cat) {
+        change.cat = formData.cat;
+      }
+      if (formData.sts !== itemEvent.sts) {
+        change.sts = formData.sts;
+      }
+      if (formData.des !== (itemEvent.des || '')) {
+        change.des = formData.des;
+      }
+
+      // Only set these if we have actual changes
+      if (Object.keys(change).length > 0) {
+        change.budgetId = itemEvent.item.bgt;
+        change.itemId = itemEvent.item.id;
+        change.pos = itemEvent.pos;
+        if (itemEvent.change?.id) {
+          change.id = itemEvent.change.id;
+        }
+      }
+
+      await budgetTrackerService.saveItemEventChange(itemEvent, change);
+
+      await presentToast({
+        message: 'Item event updated successfully',
+        color: 'success',
+        duration: 2000,
+      });
+
+      onClose();
+    } catch (error) {
+      console.error('Error saving item event:', error);
+      await presentToast({
+        message: `Error updating item event: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        color: 'danger',
+        duration: 3000,
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const formatStatusLabel = (status: ItemEventStatus): string => {
+    switch (status) {
+      case ItemEventStatus.Scheduled:
+        return 'Scheduled';
+      case ItemEventStatus.Paid:
+        return 'Paid/Spent';
+      case ItemEventStatus.Resolved:
+        return 'Resolved';
+      default:
+        return status;
+    }
+  };
+
+  const handleEditItem = () => {
+    if (itemEvent && onEditItem) {
+      onClose();
+      onEditItem(itemEvent.item);
+    }
+  };
+
+  if (!itemEvent) {
+    return null;
+  }
+
+  return (
+    <StandardModalLayout
+      isOpen={isOpen}
+      onClose={onClose}
+      onSave={handleSave}
+      title="Edit Item Event"
+      isSaving={isSaving}
+    >
+      <IonContent>
+        <IonText color="medium" className="ion-padding">
+          <span className="ion-padding-top">
+            This is the {getOrdinal(itemEvent.pos)} event occurrence.{' '}
+            <span
+              style={{ textDecoration: 'underline', cursor: 'pointer' }}
+              onClick={handleEditItem}
+            >
+              Edit the item or schedule instead.
+            </span>
+          </span>
+        </IonText>
+
+        <IonList className="eb-form" inset={true}>
+          <IonItem>
+            <IonLabel position="stacked">
+              Name <IonText color="danger">*</IonText>
+            </IonLabel>
+            <IonInput
+              className="no-underline"
+              value={formData.nm}
+              onIonInput={(e) => {
+                setFormData((prev) => ({ ...prev, nm: e.detail.value! }));
+                setTouched((prev) => ({ ...prev, nm: true }));
+              }}
+              onIonBlur={() => setTouched((prev) => ({ ...prev, nm: true }))}
+              placeholder="Enter name"
+              maxlength={50}
+              required={true}
+              disabled={isSaving}
+            />
+            <FormError
+              message="Required"
+              show={touched.nm && !formData.nm.trim()}
+            />
+          </IonItem>
+
+          <IonItem>
+            <IonLabel position="stacked">
+              Amount <IonText color="danger">*</IonText>
+            </IonLabel>
+            <CurrencyInput
+              value={formData.amt}
+              onIonChange={(e: CustomEvent<{ value: string }>) => {
+                setFormData((prev) => ({ ...prev, amt: e.detail.value }));
+              }}
+              onIonBlur={() => setTouched((prev) => ({ ...prev, amt: true }))}
+              required={true}
+              disabled={isSaving}
+              currency={currency}
+              touched={touched.amt}
+            />
+          </IonItem>
+
+          <IonItem>
+            <IonLabel position="stacked">
+              Pay On <IonText color="danger">*</IonText>
+            </IonLabel>
+            <IonInput 
+              readonly 
+              value={formData.payOn ? format(new Date(formData.payOn), 'MMM d, yyyy') : ''} 
+              placeholder="Select date"
+              onClick={() => setIsDatePickerOpen(true)}
+              onFocus={() => setTouched((prev) => ({ ...prev, payOn: true }))}
+            />
+            <IonIcon 
+              icon={calendar} 
+              slot="end" 
+              onClick={() => setIsDatePickerOpen(true)}
+              style={{ cursor: 'pointer' }}
+            />
+            <FormError
+              message="Required"
+              show={touched.payOn && !formData.payOn}
+            />
+          </IonItem>
+
+          <IonItem>
+            <IonLabel position="stacked">
+              Account <IonText color="danger">*</IonText>
+            </IonLabel>
+            <IonSelect
+              interface="popover"
+              value={formData.act}
+              onIonChange={(e) => {
+                setFormData((prev) => ({ ...prev, act: e.detail.value! }));
+                setTouched((prev) => ({ ...prev, act: true }));
+              }}
+              disabled={isSaving}
+              placeholder="Select account"
+            >
+              {accounts.map((account) => (
+                <IonSelectOption key={account.id} value={account.id}>
+                  {account.nm}
+                </IonSelectOption>
+              ))}
+            </IonSelect>
+            <FormError message="Required" show={touched.act && !formData.act} />
+          </IonItem>
+
+          <IonItem>
+            <IonLabel position="stacked">
+              Category <IonText color="danger">*</IonText>
+            </IonLabel>
+            <IonSelect
+              interface="popover"
+              value={formData.cat}
+              onIonChange={(e) => {
+                setFormData((prev) => ({ ...prev, cat: e.detail.value! }));
+                setTouched((prev) => ({ ...prev, cat: true }));
+              }}
+              disabled={isSaving}
+              placeholder="Select category"
+            >
+              {categories.map((category) => (
+                <IonSelectOption key={category.id} value={category.id}>
+                  {category.nm}
+                </IonSelectOption>
+              ))}
+            </IonSelect>
+            <FormError message="Required" show={touched.cat && !formData.cat} />
+          </IonItem>
+
+          <IonItem lines="none">
+            <IonLabel position="stacked">Status:</IonLabel>
+          </IonItem>
+          <IonRadioGroup
+            value={formData.sts}
+            onIonChange={(e) =>
+              setFormData((prev) => ({ ...prev, sts: e.detail.value! }))
+            }
+          >
+            <div className="status-radio-container">
+              <IonItem
+                lines="none"
+                button={true}
+                onClick={() =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    sts: ItemEventStatus.Scheduled,
+                  }))
+                }
+              >
+                <IonRadio slot="start" value={ItemEventStatus.Scheduled} />
+                <IonLabel>
+                  <h3>{formatStatusLabel(ItemEventStatus.Scheduled)}</h3>
+                </IonLabel>
+              </IonItem>
+              {formData.sts === ItemEventStatus.Scheduled && (
+                <div className="status-description">
+                  <IonText color="medium">
+                    <p>
+                      <strong>Scheduled:</strong> A payment still needs to be
+                      made on the scheduled due date (or after the due date if
+                      it's a late payment).
+                    </p>
+                  </IonText>
+                </div>
+              )}
+            </div>
+
+            <div className="status-radio-container">
+              <IonItem
+                lines="none"
+                button={true}
+                onClick={() =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    sts: ItemEventStatus.Paid,
+                  }))
+                }
+              >
+                <IonRadio slot="start" value={ItemEventStatus.Paid} />
+                <IonLabel>
+                  <h3>{formatStatusLabel(ItemEventStatus.Paid)}</h3>
+                </IonLabel>
+              </IonItem>
+              {formData.sts === ItemEventStatus.Paid && (
+                <div className="status-description">
+                  <IonText color="medium">
+                    <p>
+                      <strong>Paid/Spent:</strong> A payment was made (or money
+                      was spent) but the amount has not yet been deducted from
+                      your actual account balance.
+                    </p>
+                    <p>
+                      When saved, this event will show a checkmark in the{' '}
+                      <em>Paid</em> column of the <em>Planner</em>, and the
+                      amount will continue to be included in the budget
+                      calculations.
+                    </p>
+                  </IonText>
+                </div>
+              )}
+            </div>
+
+            <div className="status-radio-container">
+              <IonItem
+                lines="none"
+                button={true}
+                onClick={() =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    sts: ItemEventStatus.Resolved,
+                  }))
+                }
+              >
+                <IonRadio slot="start" value={ItemEventStatus.Resolved} />
+                <IonLabel>
+                  <h3>{formatStatusLabel(ItemEventStatus.Resolved)}</h3>
+                </IonLabel>
+              </IonItem>
+              {formData.sts === ItemEventStatus.Resolved && (
+                <div className="status-description">
+                  <IonText color="medium">
+                    <p>
+                      <strong>Resolved:</strong> The amount for this item has
+                      been added or subtracted to/from your actual account
+                      balance.
+                    </p>
+                    <p>
+                      When saved, this event will be removed from the{' '}
+                      <em>Planner</em> so it is no longer included in the budget
+                      calculations, and then added to your history report.
+                    </p>
+                    <p>
+                      * The amount will also be added or subtracted to/from your
+                      account balance in the accounts tab.
+                    </p>
+                  </IonText>
+                </div>
+              )}
+            </div>
+          </IonRadioGroup>
+
+          <IonItem>
+            <IonLabel position="stacked">Notes (optional)</IonLabel>
+            <IonTextarea
+              value={formData.des}
+              onIonInput={(e) =>
+                setFormData((prev) => ({ ...prev, des: e.detail.value! }))
+              }
+              placeholder="Enter notes"
+              maxlength={200}
+              disabled={isSaving}
+              autoGrow={true}
+            />
+          </IonItem>
+        </IonList>
+      </IonContent>
+
+      <IonModal isOpen={isDatePickerOpen} onDidDismiss={() => setIsDatePickerOpen(false)}>
+        <IonDatetime
+          presentation="date"
+          value={formData.payOn}
+          onIonChange={(e) => {
+            setFormData((prev) => ({
+              ...prev,
+              payOn: e.detail.value as string,
+            }));
+            setIsDatePickerOpen(false);
+          }}
+        />
+      </IonModal>
+    </StandardModalLayout>
+  );
+};
+
+export default ItemEventEditModal;

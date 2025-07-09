@@ -20,6 +20,7 @@ import CurrencyInput from '@/core/components/CurrencyInput';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import RadioSelector from '@/core/components/RadioSelector';
 import FormError from '@/core/components/FormError';
+import { getOrdinal } from '@/core/utils/IntlUtils';
 
 interface ScheduleFormProps {
   schedule?: Schedule;
@@ -62,7 +63,7 @@ interface ValidationErrors {
 
 const MONTH_DAYS = Array.from({ length: 31 }, (_, i) => ({
   value: i + 1,
-  label: `${i + 1}${getDayLabel(i + 1)}`,
+  label: getOrdinal(i + 1),
 }));
 
 const WEEK_DAYS = [
@@ -74,20 +75,6 @@ const WEEK_DAYS = [
   { value: 6, label: 'Fri' },
   { value: 7, label: 'Sat' },
 ];
-
-function getDayLabel(day: number): string {
-  if (day >= 11 && day <= 13) return 'th';
-  switch (day % 10) {
-    case 1:
-      return 'st';
-    case 2:
-      return 'nd';
-    case 3:
-      return 'rd';
-    default:
-      return 'th';
-  }
-}
 
 const ScheduleForm: React.FC<ScheduleFormProps> = ({
   schedule,
