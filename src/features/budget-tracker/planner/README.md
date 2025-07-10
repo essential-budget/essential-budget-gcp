@@ -69,9 +69,10 @@ This status can be set with the checkmarkCircle PlannerToolbar button, or by sel
 
 When an item event is resolved multiple firestore actions will take place as part of a single batch transaction:
 
-1. The item event will be copied to a history object in firestore.
-2. The pos value of the item event will be added to the `res` array in the item. This tells the item event calculator to skip the item event when generating the data for the planner grid.
-3. The change object (if found with the same itemId and pos) will be deleted from firestore. It is no longer needed.
+1. The balance of the associated account will be updated by adding (income) or subtracting (expense) the amt of the item event.
+2. The item event will be copied to a history object in firestore.
+3. The pos value of the item event will be added to the `res` array in the item. This tells the item event calculator to skip the item event when generating the data for the planner grid.
+4. The change object (if found with the same itemId and pos) will be deleted from firestore. It is no longer needed.
 
 User help text:
 
