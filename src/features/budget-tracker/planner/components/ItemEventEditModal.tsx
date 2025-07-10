@@ -11,12 +11,11 @@ import {
   IonRadioGroup,
   IonRadio,
   IonDatetime,
+  IonDatetimeButton,
   IonModal,
   useIonToast,
   IonText,
-  IonIcon,
 } from '@ionic/react';
-import { calendar } from 'ionicons/icons';
 import { Timestamp } from 'firebase/firestore';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
@@ -33,7 +32,6 @@ import CurrencyInput from '@/core/components/CurrencyInput';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { DateUtils } from '@/core/utils/DateUtils';
 import { getOrdinal } from '@/core/utils/IntlUtils';
-import { format } from 'date-fns';
 import './ItemEventEditModal.scss';
 
 interface FormData {
@@ -69,7 +67,7 @@ interface ItemEventEditModalProps {
 const handleItemEventChanges = async (
   change: Partial<ItemEventChange>,
   itemEvent: ItemEvent,
-  budgetTrackerService: any
+  budgetTrackerService: any,
 ): Promise<void> => {
   // Always add required fields to properly evaluate what remains
   change.budgetId = itemEvent.item.bgt;
@@ -78,14 +76,19 @@ const handleItemEventChanges = async (
   if (itemEvent.change?.id) {
     change.id = itemEvent.change.id;
   }
-  
+
   // Check if change only contains required fields (no actual overrides)
   const requiredFields = ['budgetId', 'itemId', 'pos', 'id'];
-  const hasActualChanges = Object.keys(change).some(key => !requiredFields.includes(key));
-  
+  const hasActualChanges = Object.keys(change).some(
+    (key) => !requiredFields.includes(key),
+  );
+
   if (!hasActualChanges && itemEvent.change) {
     // Delete the change entirely since no overrides are needed
-    await budgetTrackerService.deleteChangeForItemEvent(itemEvent.item.id, itemEvent.pos);
+    await budgetTrackerService.deleteChangeForItemEvent(
+      itemEvent.item.id,
+      itemEvent.pos,
+    );
   } else if (hasActualChanges) {
     // Save the change with overrides
     await budgetTrackerService.saveItemEventChange(itemEvent, change);
@@ -120,7 +123,6 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
     act: false,
     cat: false,
   });
-  const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
 
   // Reset form when modal opens
   useEffect(() => {
@@ -228,7 +230,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       const formName = (formData.nm || '').trim();
       const originalName = (originalItem.nm || '').trim();
       const effectiveName = (itemEvent.nm || '').trim();
-      
+
       if (formName === originalName) {
         // User entered the original name - remove any existing override
         if (change.nm) {
@@ -241,9 +243,15 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       // If form matches effective and it's not the original, keep existing override
 
       // Compare against effective schedule amount
-      const effectiveAmtFormatted = NumberUtils.formatCurrency(itemEvent.amt, currency);
-      const originalAmtFormatted = NumberUtils.formatCurrency(originalSchedule.amt, currency);
-      
+      const effectiveAmtFormatted = NumberUtils.formatCurrency(
+        itemEvent.amt,
+        currency,
+      );
+      const originalAmtFormatted = NumberUtils.formatCurrency(
+        originalSchedule.amt,
+        currency,
+      );
+
       // First check if user is reverting to original value
       if (formData.amt === originalAmtFormatted) {
         // User entered the original amount - remove any existing override
@@ -259,39 +267,52 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       // Compare against current effective payOn date
       if (formData.payOn !== itemEvent.payOn.toDate().toISOString()) {
         // Check if user is actually reverting to the original date
-        const formDateStartOfDay = DateUtils.getStartOfDaySeconds(Timestamp.fromDate(new Date(formData.payOn)));
-        const originalDateStartOfDay = DateUtils.getStartOfDaySeconds(itemEvent.dueOn);
-        
+        const formDateStartOfDay = DateUtils.getStartOfDaySeconds(
+          Timestamp.fromDate(new Date(formData.payOn)),
+        );
+        const originalDateStartOfDay = DateUtils.getStartOfDaySeconds(
+          itemEvent.dueOn,
+        );
+
         if (formDateStartOfDay === originalDateStartOfDay) {
           // User changed back to original date, remove the payOn override
           if (change.payOn) {
             delete change.payOn;
           }
           // Also remove sort if it was set due to date change and we're back to original
-          if (change.sort !== undefined && change.sort !== itemEvent.item.sort) {
+          if (
+            change.sort !== undefined &&
+            change.sort !== itemEvent.item.sort
+          ) {
             delete change.sort;
           }
         } else {
           // User is changing to a genuinely different date
           // Ensure the date is always set to start of day (12:00 AM)
           const payOnDate = new Date(formData.payOn);
-          change.payOn = Timestamp.fromMillis(DateUtils.getStartOfDaySeconds(Timestamp.fromDate(payOnDate)) * 1000);
-          
+          change.payOn = Timestamp.fromMillis(
+            DateUtils.getStartOfDaySeconds(Timestamp.fromDate(payOnDate)) *
+              1000,
+          );
+
           // When date changes via form field, position item above first item on new date
           // This mimics dragging to the top of the new date group
           const currentEvents = budgetTrackerService.getCurrentItemEvents();
-          
+
           // Find all events on the new date (excluding headers and the current event)
-          const eventsOnNewDate = currentEvents
-            .filter(event => 
-              !event.header && 
+          const eventsOnNewDate = currentEvents.filter(
+            (event) =>
+              !event.header &&
               event.id !== itemEvent.id &&
-              new Date((event as ItemEvent).payOn.toDate()).toDateString() === payOnDate.toDateString()
-            ) as ItemEvent[];
-          
+              new Date((event as ItemEvent).payOn.toDate()).toDateString() ===
+                payOnDate.toDateString(),
+          ) as ItemEvent[];
+
           if (eventsOnNewDate.length > 0) {
             // Find the minimum sort value on the new date
-            const minSort = Math.min(...eventsOnNewDate.map(e => e.sort || 0));
+            const minSort = Math.min(
+              ...eventsOnNewDate.map((e) => e.sort || 0),
+            );
             // Position this item above the first item (use small decrement like drag logic)
             change.sort = minSort - 0.5;
           } else {
@@ -334,7 +355,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       const formDescription = (formData.des || '').trim();
       const originalDescription = (originalItem.des || '').trim();
       const effectiveDescription = (itemEvent.des || '').trim();
-      
+
       if (formDescription === originalDescription) {
         // User entered the original description - remove any existing override
         if (change.des !== undefined) {
@@ -441,8 +462,11 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       isSaving={isSaving}
     >
       <IonContent>
-        <IonText color="medium" className="ion-padding">
-          <span className="ion-padding-top">
+        <IonText
+          color="medium"
+          className="ion-padding-horizontal occurrence-text"
+        >
+          <span>
             This is the {getOrdinal(itemEvent.pos)} event occurrence.{' '}
             <span
               style={{ textDecoration: 'underline', cursor: 'pointer' }}
@@ -494,32 +518,33 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
             />
           </IonItem>
 
-          <IonItem>
+          <IonItem className="datetime-field">
             <IonLabel position="stacked">
               Pay On <IonText color="danger">*</IonText>
             </IonLabel>
-            <IonInput
-              readonly
-              value={
-                formData.payOn
-                  ? format(new Date(formData.payOn), 'MMM d, yyyy')
-                  : ''
-              }
-              placeholder="Select date"
-              onClick={() => setIsDatePickerOpen(true)}
+            <IonDatetimeButton
+              datetime="payOn-datetime"
               onFocus={() => setTouched((prev) => ({ ...prev, payOn: true }))}
-            />
-            <IonIcon
-              icon={calendar}
-              slot="end"
-              onClick={() => setIsDatePickerOpen(true)}
-              style={{ cursor: 'pointer' }}
             />
             <FormError
               message="Required"
               show={touched.payOn && !formData.payOn}
             />
           </IonItem>
+
+          <IonModal keepContentsMounted={true}>
+            <IonDatetime
+              id="payOn-datetime"
+              presentation="date"
+              value={formData.payOn}
+              onIonChange={(e) =>
+                setFormData((prev) => ({
+                  ...prev,
+                  payOn: e.detail.value?.toString() || '',
+                }))
+              }
+            />
+          </IonModal>
 
           <IonItem>
             <IonLabel position="stacked">
@@ -694,23 +719,6 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
           </IonItem>
         </IonList>
       </IonContent>
-
-      <IonModal
-        isOpen={isDatePickerOpen}
-        onDidDismiss={() => setIsDatePickerOpen(false)}
-      >
-        <IonDatetime
-          presentation="date"
-          value={formData.payOn}
-          onIonChange={(e) => {
-            setFormData((prev) => ({
-              ...prev,
-              payOn: e.detail.value as string,
-            }));
-            setIsDatePickerOpen(false);
-          }}
-        />
-      </IonModal>
     </StandardModalLayout>
   );
 };

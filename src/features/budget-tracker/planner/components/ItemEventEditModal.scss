@@ -1,11 +1,25 @@
 // ItemEventEditModal.scss
+
+// Add top margin to the occurrence text
+.occurrence-text {
+  display: block;
+  margin-top: 16px;
+}
+
+// Style the datetime button to match other form fields
+.datetime-field {
+  ion-datetime-button {
+    margin: 12px 0;
+  }
+}
+
 .status-radio-container {
   margin-bottom: 16px;
-  
+
   ion-item {
     --inner-padding-top: 8px;
     --inner-padding-bottom: 8px;
-    
+
     ion-label {
       h3 {
         margin: 0;
@@ -14,22 +28,23 @@
       }
     }
   }
-  
+
   .status-description {
-    margin-left: 48px; // Align with the text after radio button
-    margin-top: 4px;
-    margin-bottom: 8px;
-    
+    margin-left: 54px; // Align with the text after radio button
+    margin-right: 16px;
+    margin-top: -4px;
+    margin-bottom: -12px;
+
     ion-text {
       p {
         margin: 8px 0;
-        font-size: 0.9em;
+        font-size: 1em;
         line-height: 1.4;
-        
+
         strong {
           font-weight: 600;
         }
-        
+
         em {
           font-style: italic;
         }
