@@ -212,7 +212,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   };
 
   public clearUser(): void {
-    console.log('Clearing user from BudgetTrackerService');
     this.userId = null;
     this.budgetId = null;
     // Note: We don't dispose repositories here because they'll be reset
@@ -818,14 +817,16 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // console.log(`>>>>> existingChange`)
       // console.log(JSON.stringify(existingChange))
 
+      // Build a new change object with only the required fields and the new changes
+      // This ensures fields are removed when they're not in eventChange
       const updatedChange: ItemEventChange = {
-        ...(existingChange || {}),
-        ...eventChange,
-        // ensure required fields
+        // Always include required fields
         id: existingChange?.id || '',
         budgetId: existingChange?.budgetId || event.item.bgt,
         itemId: existingChange?.itemId || event.item.id,
         pos: existingChange?.pos || event.pos,
+        // Add only the fields from eventChange (fields not included will be removed)
+        ...eventChange,
       };
       // console.log(`>>>>> updatedChange`)
       // console.log(JSON.stringify(updatedChange))
@@ -1059,7 +1060,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     deleted: boolean = false,
   ): HistoryItem {
     const fullTextIndex = this.buildSearchTerms(event);
-    console.log('>>> fullTextIndex', JSON.stringify(fullTextIndex, null, 2));
 
     return {
       bgtId: event.item.bgt,
@@ -1147,9 +1147,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       );
 
       // For debugging purposes
-      console.log(
-        `Service received ${result.items.length} items, hasMore: ${result.hasMoreRows}`,
-      );
+      // console.log(
+      //   `Service received ${result.items.length} items, hasMore: ${result.hasMoreRows}`,
+      // );
 
       // Ensure we're always setting the correct hasMoreRows value
       // This is crucial for the grid to know when to stop requesting data
@@ -1295,13 +1295,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         filter((items) => items !== null && items.length > 0),
       );
 
-      // take(1) creates an Observable that completes after getting the first emission
-      // When Firestore first loads a collection, it emits the complete collection
-      // By taking only this first emission, we ensure we have the full collection
-      // If changes are empty, we still get that empty array, which is fine
-      const changes$ = this.itemChangeRepository.changes$.pipe(
-        take(1), // Complete after first emission (full collection load)
-      );
+      // Get the current changes - use take(1) to get current state only
+      const changes$ = this.itemChangeRepository.changes$.pipe(take(1));
 
       // combineLatest creates an Observable that emits an array of the latest values
       // from all source Observables whenever any source Observable emits
@@ -1314,8 +1309,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         changes$,
       ])
         .pipe(
-          // take(1) means we only want the first valid combination of all required data
-          // After getting this first valid combination, the subscription will complete
+          // take(1) to process current state once per call
           take(1),
           // timeout operator will error if the source doesn't emit within specified time
           // The 'with' parameter provides a fallback Observable that will be used if timeout occurs
@@ -1368,6 +1362,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
             const events = calculateItemEvents({
               items,
               accounts,
+              categories,
               changes: changes ?? [],
               settings: {
                 plnHd: headerType,
@@ -1375,10 +1370,22 @@ export class BudgetTrackerService implements IBudgetTrackerService {
               forecastYears,
             });
 
-            // Nullish coalescing operator ensures we pass an empty array if changes is null/undefined
-            // Subscribers to itemEvents$ will receive this new value
-            // console.log('!!! itemEventSubject.next(events)');
             this.itemEventsSubject.next(events);
+
+            // Update selected item event if one is currently selected
+            const currentSelected = this.selectedItemEventSubject.value;
+            if (currentSelected && events) {
+              const updatedSelected = events.find(
+                (event) =>
+                  !event.header && // Only check ItemEvents, not headers
+                  (event as ItemEvent).item.id === currentSelected.item.id &&
+                  (event as ItemEvent).pos === currentSelected.pos,
+              ) as ItemEvent | undefined;
+              if (updatedSelected) {
+                this.selectedItemEventSubject.next(updatedSelected);
+              }
+            }
+
             this.currentCalculation = undefined;
             resolve();
           },

@@ -104,7 +104,7 @@ const PlannerPage: React.FC = () => {
   const [selectedHeaderType, setSelectedHeaderType] = useState<
     PlannerHeaderType | undefined
   >();
-  
+
   // State for ItemEditModal
   const [isItemEditModalOpen, setIsItemEditModalOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<Item | null>(null);
@@ -388,6 +388,7 @@ const PlannerPage: React.FC = () => {
               />
               <div className="grid-container">
                 <PlannerGrid
+                  key={`grid-${itemEvents.length}`}
                   events={eventsToDisplay}
                   selectedItemEvent={selectedItemEvent ?? undefined}
                   columns={activeColumns}
@@ -478,7 +479,7 @@ const PlannerPage: React.FC = () => {
           </IonList>
         </IonContent>
       </IonPopover>
-      
+
       <ItemEditModal
         isOpen={isItemEditModalOpen}
         onClose={() => setIsItemEditModalOpen(false)}

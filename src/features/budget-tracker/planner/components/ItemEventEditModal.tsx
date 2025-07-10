@@ -17,6 +17,7 @@ import {
   IonIcon,
 } from '@ionic/react';
 import { calendar } from 'ionicons/icons';
+import { Timestamp } from 'firebase/firestore';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
   ItemEvent,
@@ -30,6 +31,7 @@ import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FormError from '@/core/components/FormError';
 import CurrencyInput from '@/core/components/CurrencyInput';
 import { NumberUtils } from '@/core/utils/NumberUtils';
+import { DateUtils } from '@/core/utils/DateUtils';
 import { getOrdinal } from '@/core/utils/IntlUtils';
 import { format } from 'date-fns';
 import './ItemEventEditModal.scss';
@@ -61,6 +63,36 @@ interface ItemEventEditModalProps {
   onEditItem?: (item: Item) => void;
 }
 
+/**
+ * Handles saving or deleting item event changes based on what overrides remain
+ */
+const handleItemEventChanges = async (
+  change: Partial<ItemEventChange>,
+  itemEvent: ItemEvent,
+  budgetTrackerService: any
+): Promise<void> => {
+  // Always add required fields to properly evaluate what remains
+  change.budgetId = itemEvent.item.bgt;
+  change.itemId = itemEvent.item.id;
+  change.pos = itemEvent.pos;
+  if (itemEvent.change?.id) {
+    change.id = itemEvent.change.id;
+  }
+  
+  // Check if change only contains required fields (no actual overrides)
+  const requiredFields = ['budgetId', 'itemId', 'pos', 'id'];
+  const hasActualChanges = Object.keys(change).some(key => !requiredFields.includes(key));
+  
+  if (!hasActualChanges && itemEvent.change) {
+    // Delete the change entirely since no overrides are needed
+    await budgetTrackerService.deleteChangeForItemEvent(itemEvent.item.id, itemEvent.pos);
+  } else if (hasActualChanges) {
+    // Save the change with overrides
+    await budgetTrackerService.saveItemEventChange(itemEvent, change);
+  }
+  // If no actual changes and no existing change, do nothing
+};
+
 const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
   isOpen,
   onClose,
@@ -90,23 +122,36 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
   });
   const [isDatePickerOpen, setIsDatePickerOpen] = useState(false);
 
-  // Reset form when props change
+  // Reset form when modal opens
   useEffect(() => {
-    if (isOpen && itemEvent) {
-      const currentAmt = itemEvent.change?.amt || itemEvent.amt;
-      const formattedAmt = NumberUtils.formatCurrency(currentAmt, currency);
+    if (isOpen) {
+      if (itemEvent) {
+        const formattedAmt = NumberUtils.formatCurrency(
+          itemEvent.amt,
+          currency,
+        ); // Use effective amount
 
-      setFormData({
-        nm: itemEvent.change?.nm || itemEvent.nm,
-        amt: formattedAmt,
-        payOn: itemEvent.change?.payOn
-          ? itemEvent.change.payOn.toDate().toISOString()
-          : itemEvent.payOn.toDate().toISOString(),
-        act: itemEvent.change?.act || itemEvent.item.act,
-        cat: itemEvent.change?.cat || itemEvent.item.cat,
-        sts: itemEvent.change?.sts || itemEvent.sts,
-        des: itemEvent.change?.des || itemEvent.des || '',
-      });
+        setFormData({
+          nm: itemEvent.nm, // Use effective name (already has changes applied)
+          amt: formattedAmt, // Use effective amount (already has changes applied)
+          payOn: itemEvent.payOn.toDate().toISOString(), // Use effective payOn (already has changes applied)
+          act: itemEvent.item.account.id, // Use effective account (already has changes applied)
+          cat: itemEvent.item.category.id, // Use effective category (already has changes applied)
+          sts: itemEvent.sts, // Use effective status (already has changes applied)
+          des: itemEvent.des || '', // Use effective description (already has changes applied)
+        });
+      } else {
+        // Reset to default form data when no itemEvent
+        setFormData({
+          nm: '',
+          amt: '',
+          payOn: '',
+          act: '',
+          cat: '',
+          sts: ItemEventStatus.Scheduled,
+          des: '',
+        });
+      }
       setTouched({
         nm: false,
         amt: false,
@@ -144,7 +189,14 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
   };
 
   const handleSave = async () => {
-    if (!itemEvent || !validateForm()) {
+    if (!itemEvent) {
+      console.log('❌ SAVE FAILED: No itemEvent');
+      return;
+    }
+
+    const isValid = validateForm();
+    if (!isValid) {
+      console.log('❌ SAVE FAILED: Form validation failed');
       return;
     }
 
@@ -158,50 +210,187 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         throw new Error('Invalid account or category selected');
       }
 
-      // Create the change object
-      const change: Partial<ItemEventChange> = {};
+      // Check if user is resolving the item event
+      const isResolving = formData.sts === ItemEventStatus.Resolved;
 
-      if (formData.nm !== itemEvent.nm) {
-        change.nm = formData.nm;
+      // Start with existing change object to preserve fields like sort and payOn from dragging
+      const change: Partial<ItemEventChange> = { ...itemEvent.change };
+
+      // Compare form values against EFFECTIVE values to detect actual user changes
+      // This preserves existing changes while only updating fields the user modified
+
+      // Get original item values (without any changes applied)
+      const originalItem = itemEvent.item;
+      const originalSchedule = itemEvent.schedule;
+
+      // Compare against effective item name
+      // First check if user is reverting to original value
+      const formName = (formData.nm || '').trim();
+      const originalName = (originalItem.nm || '').trim();
+      const effectiveName = (itemEvent.nm || '').trim();
+      
+      if (formName === originalName) {
+        // User entered the original name - remove any existing override
+        if (change.nm) {
+          delete change.nm;
+        }
+      } else if (formName !== effectiveName) {
+        // User entered a different name - add/update override
+        change.nm = formName;
       }
+      // If form matches effective and it's not the original, keep existing override
 
-      const currentAmtFormatted = NumberUtils.formatCurrency(
-        itemEvent.change?.amt || itemEvent.amt,
-        currency,
-      );
-      if (formData.amt !== currentAmtFormatted) {
+      // Compare against effective schedule amount
+      const effectiveAmtFormatted = NumberUtils.formatCurrency(itemEvent.amt, currency);
+      const originalAmtFormatted = NumberUtils.formatCurrency(originalSchedule.amt, currency);
+      
+      // First check if user is reverting to original value
+      if (formData.amt === originalAmtFormatted) {
+        // User entered the original amount - remove any existing override
+        if (change.amt !== undefined) {
+          delete change.amt;
+        }
+      } else if (formData.amt !== effectiveAmtFormatted) {
+        // User entered a different amount - add/update override
         change.amt = NumberUtils.currencyToMinorUnits(formData.amt, currency);
       }
-      if (formData.payOn !== itemEvent.payOn.toDate().toISOString()) {
-        change.payOn = new Date(formData.payOn) as any;
-      }
-      if (formData.act !== itemEvent.item.act) {
-        change.act = formData.act;
-      }
-      if (formData.cat !== itemEvent.item.cat) {
-        change.cat = formData.cat;
-      }
-      if (formData.sts !== itemEvent.sts) {
-        change.sts = formData.sts;
-      }
-      if (formData.des !== (itemEvent.des || '')) {
-        change.des = formData.des;
-      }
+      // If form matches effective and it's not the original, keep existing override
 
-      // Only set these if we have actual changes
-      if (Object.keys(change).length > 0) {
-        change.budgetId = itemEvent.item.bgt;
-        change.itemId = itemEvent.item.id;
-        change.pos = itemEvent.pos;
-        if (itemEvent.change?.id) {
-          change.id = itemEvent.change.id;
+      // Compare against current effective payOn date
+      if (formData.payOn !== itemEvent.payOn.toDate().toISOString()) {
+        // Check if user is actually reverting to the original date
+        const formDateStartOfDay = DateUtils.getStartOfDaySeconds(Timestamp.fromDate(new Date(formData.payOn)));
+        const originalDateStartOfDay = DateUtils.getStartOfDaySeconds(itemEvent.dueOn);
+        
+        if (formDateStartOfDay === originalDateStartOfDay) {
+          // User changed back to original date, remove the payOn override
+          if (change.payOn) {
+            delete change.payOn;
+          }
+          // Also remove sort if it was set due to date change and we're back to original
+          if (change.sort !== undefined && change.sort !== itemEvent.item.sort) {
+            delete change.sort;
+          }
+        } else {
+          // User is changing to a genuinely different date
+          // Ensure the date is always set to start of day (12:00 AM)
+          const payOnDate = new Date(formData.payOn);
+          change.payOn = Timestamp.fromMillis(DateUtils.getStartOfDaySeconds(Timestamp.fromDate(payOnDate)) * 1000);
+          
+          // When date changes via form field, position item above first item on new date
+          // This mimics dragging to the top of the new date group
+          const currentEvents = budgetTrackerService.getCurrentItemEvents();
+          
+          // Find all events on the new date (excluding headers and the current event)
+          const eventsOnNewDate = currentEvents
+            .filter(event => 
+              !event.header && 
+              event.id !== itemEvent.id &&
+              new Date((event as ItemEvent).payOn.toDate()).toDateString() === payOnDate.toDateString()
+            ) as ItemEvent[];
+          
+          if (eventsOnNewDate.length > 0) {
+            // Find the minimum sort value on the new date
+            const minSort = Math.min(...eventsOnNewDate.map(e => e.sort || 0));
+            // Position this item above the first item (use small decrement like drag logic)
+            change.sort = minSort - 0.5;
+          } else {
+            // If no events on new date, don't set sort override - let it use original item sort
+            if (change.sort !== undefined) {
+              delete change.sort;
+            }
+          }
         }
       }
 
-      await budgetTrackerService.saveItemEventChange(itemEvent, change);
+      // Compare against effective item account ID
+      // First check if user is reverting to original value
+      if (formData.act === originalItem.act) {
+        // User selected the original account - remove any existing override
+        if (change.act) {
+          delete change.act;
+        }
+      } else if (formData.act !== itemEvent.item.account.id) {
+        // User selected a different account - add/update override
+        change.act = formData.act;
+      }
+      // If form matches effective and it's not the original, keep existing override
+
+      // Compare against effective item category ID
+      // First check if user is reverting to original value
+      if (formData.cat === originalItem.cat) {
+        // User selected the original category - remove any existing override
+        if (change.cat) {
+          delete change.cat;
+        }
+      } else if (formData.cat !== itemEvent.item.category.id) {
+        // User selected a different category - add/update override
+        change.cat = formData.cat;
+      }
+      // If form matches effective and it's not the original, keep existing override
+
+      // Compare against effective item description
+      // First check if user is reverting to original value
+      const formDescription = (formData.des || '').trim();
+      const originalDescription = (originalItem.des || '').trim();
+      const effectiveDescription = (itemEvent.des || '').trim();
+      
+      if (formDescription === originalDescription) {
+        // User entered the original description - remove any existing override
+        if (change.des !== undefined) {
+          delete change.des;
+        }
+      } else if (formDescription !== effectiveDescription) {
+        // User entered a different description - add/update override
+        change.des = formDescription;
+      }
+      // If form matches effective and it's not the original, keep existing override
+
+      // For non-resolving status changes, compare against original status (always Scheduled)
+      if (!isResolving) {
+        // First check if user is reverting to original value
+        if (formData.sts === ItemEventStatus.Scheduled) {
+          // User selected the original status - remove any existing override
+          if (change.sts !== undefined) {
+            delete change.sts;
+          }
+          // Also remove pdOn if it exists (was set when marking as Paid)
+          if (change.pdOn !== undefined) {
+            delete change.pdOn;
+          }
+        } else {
+          // User selected a different status - add/update override
+          change.sts = formData.sts;
+        }
+      }
+
+      // Handle the save logic
+      if (isResolving) {
+        // If resolving, save any other field changes first, then resolve
+        if (Object.keys(change).length > 0) {
+          // Set required fields for the change
+          change.budgetId = itemEvent.item.bgt;
+          change.itemId = itemEvent.item.id;
+          change.pos = itemEvent.pos;
+          if (itemEvent.change?.id) {
+            change.id = itemEvent.change.id;
+          }
+
+          // Save other changes first
+          await budgetTrackerService.saveItemEventChange(itemEvent, change);
+        }
+
+        // Now resolve the item event
+        await budgetTrackerService.resolveItemEvent();
+      } else {
+        // Standard save logic for non-resolving changes
+        await handleItemEventChanges(change, itemEvent, budgetTrackerService);
+      }
 
       await presentToast({
-        message: 'Item event updated successfully',
+        message: isResolving
+          ? 'Item event resolved successfully'
+          : 'Item event updated successfully',
         color: 'success',
         duration: 2000,
       });
@@ -309,16 +498,20 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
             <IonLabel position="stacked">
               Pay On <IonText color="danger">*</IonText>
             </IonLabel>
-            <IonInput 
-              readonly 
-              value={formData.payOn ? format(new Date(formData.payOn), 'MMM d, yyyy') : ''} 
+            <IonInput
+              readonly
+              value={
+                formData.payOn
+                  ? format(new Date(formData.payOn), 'MMM d, yyyy')
+                  : ''
+              }
               placeholder="Select date"
               onClick={() => setIsDatePickerOpen(true)}
               onFocus={() => setTouched((prev) => ({ ...prev, payOn: true }))}
             />
-            <IonIcon 
-              icon={calendar} 
-              slot="end" 
+            <IonIcon
+              icon={calendar}
+              slot="end"
               onClick={() => setIsDatePickerOpen(true)}
               style={{ cursor: 'pointer' }}
             />
@@ -502,7 +695,10 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         </IonList>
       </IonContent>
 
-      <IonModal isOpen={isDatePickerOpen} onDidDismiss={() => setIsDatePickerOpen(false)}>
+      <IonModal
+        isOpen={isDatePickerOpen}
+        onDidDismiss={() => setIsDatePickerOpen(false)}
+      >
         <IonDatetime
           presentation="date"
           value={formData.payOn}

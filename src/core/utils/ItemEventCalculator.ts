@@ -61,6 +61,7 @@
 import {
   Item,
   Account,
+  Category,
   Schedule,
   ItemEvent,
   ItemEventHeader,
@@ -87,6 +88,7 @@ interface CalculateItemEventsParams {
   items: Item[];
   changes: ItemEventChange[];
   accounts: Account[];
+  categories: Category[];
   settings?: {
     plnHd?: number; // PlannerHeaderType
   };
@@ -106,6 +108,7 @@ export const calculateItemEvents = ({
   items,
   changes,
   accounts,
+  categories,
   settings,
   forecastYears = 1,
 }: CalculateItemEventsParams): GridItemEvent[] => {
@@ -146,7 +149,15 @@ export const calculateItemEvents = ({
         //   console.log('>>> change')
         //   console.log(JSON.stringify(change, null, 2))
         // }
-        const event = createEvent(item, info.schedule, info.dueOn, pos, change);
+        const event = createEvent(
+          item,
+          info.schedule,
+          info.dueOn,
+          pos,
+          change,
+          accounts,
+          categories,
+        );
         event.change = change;
         itemEvents.push(event);
       }
@@ -237,6 +248,8 @@ function createEvent(
   dueDate: Timestamp,
   position: number,
   change?: ItemEventChange,
+  accounts?: Account[],
+  categories?: Category[],
 ): ItemEvent {
   const event: ItemEvent = {
     header: false,
@@ -272,7 +285,10 @@ function createEvent(
     //   }
     // }, null, 2));
 
-    if (change.nm) event.nm = change.nm;
+    if (change.nm) {
+      event.nm = change.nm;
+      event.displayName = `${change.nm} (${position})`;
+    }
     if (change.des) event.des = change.des;
     if (change.amt !== undefined) {
       event.amt = change.amt;
@@ -298,6 +314,30 @@ function createEvent(
     }
     if (change.pdOn) {
       event.pdOn = change.pdOn;
+    }
+
+    // Handle account changes
+    if (change.act && accounts) {
+      const newAccount = accounts.find((a) => a.id === change.act);
+      if (newAccount) {
+        // Create a new item object with the updated account
+        event.item = {
+          ...event.item,
+          account: newAccount,
+        };
+      }
+    }
+
+    // Handle category changes
+    if (change.cat && categories) {
+      const newCategory = categories.find((c) => c.id === change.cat);
+      if (newCategory) {
+        // Create a new item object with the updated category
+        event.item = {
+          ...event.item,
+          category: newCategory,
+        };
+      }
     }
   }
   event.stsFormatted = formatItemEventStatus(event.sts);
