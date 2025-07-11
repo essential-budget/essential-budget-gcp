@@ -345,6 +345,11 @@ export interface HistoryItem {
   //an array of search terms
   fullTextIndex?: string[];
 
+  // Entity hashes for undo validation (optional for backward compatibility)
+  itmHash?: string; // Hash of item at resolution time
+  actHash?: string; // Hash of account at resolution time
+  catHash?: string; // Hash of category at resolution time
+
   // these will be copied from the Category in the schedule
   clr?: string;
   bg?: string;

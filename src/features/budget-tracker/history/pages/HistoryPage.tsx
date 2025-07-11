@@ -110,6 +110,14 @@ const HistoryPage: React.FC = () => {
     setIsViewModalOpen(true);
   };
 
+  const handleUndoSuccess = useCallback(() => {
+    // Refresh the grid datasource to remove the deleted history item
+    if (gridApiRef.current) {
+      gridApiRef.current.purgeInfiniteCache();
+      gridApiRef.current.setGridOption('datasource', datasource);
+    }
+  }, [datasource]);
+
   useEffect(() => {
     if (shouldUpdateDatasourceRef.current && gridApiRef.current) {
       const gridApi = gridApiRef.current;
@@ -226,6 +234,7 @@ const HistoryPage: React.FC = () => {
         isOpen={isViewModalOpen}
         onClose={() => setIsViewModalOpen(false)}
         historyItem={selectedHistoryItem || undefined}
+        onUndoSuccess={handleUndoSuccess}
       />
     </IonPage>
   );

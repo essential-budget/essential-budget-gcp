@@ -101,6 +101,11 @@ export interface HistoryRepository {
   selectHistoryItem(historyItemId: string): Promise<void>;
 
   /**
+   * Deletes a history item
+   */
+  deleteHistoryItem(historyItemId: string, batch?: WriteBatch): Promise<void>;
+
+  /**
    * Gets the last document for pagination
    */
   getLastDocument(): DocumentSnapshot<DocumentData> | null;

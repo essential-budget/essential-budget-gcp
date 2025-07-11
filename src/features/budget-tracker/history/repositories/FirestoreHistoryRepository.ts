@@ -30,6 +30,7 @@ import {
   startAfter,
   getDocs,
   setDoc,
+  deleteDoc,
   onSnapshot,
   QueryConstraint,
   DocumentSnapshot,
@@ -467,6 +468,26 @@ export class FirestoreHistoryRepository
   async selectHistoryItem(historyItemId: string): Promise<void> {
     const item = this.historySubject.value?.find((h) => h.id === historyItemId);
     this.selectedHistoryItemSubject.next(item ?? null);
+  }
+
+  /**
+   * Deletes a history item
+   */
+  async deleteHistoryItem(historyItemId: string, batch?: WriteBatch): Promise<void> {
+    if (!this.budgetId) {
+      throw new Error('Budget ID not set. Call setBudgetId first.');
+    }
+
+    const historyRef = doc(
+      this.firestore,
+      `users/${this.userId}/budgets/${this.budgetId}/history/${historyItemId}`
+    );
+
+    if (batch) {
+      batch.delete(historyRef);
+    } else {
+      await deleteDoc(historyRef);
+    }
   }
 
   /**

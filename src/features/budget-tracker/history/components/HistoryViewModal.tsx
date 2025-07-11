@@ -1,11 +1,16 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   IonContent,
   IonList,
   IonItem,
   IonLabel,
   IonText,
+  IonButton,
+  IonIcon,
+  IonAlert,
+  IonSpinner,
 } from '@ionic/react';
+import { arrowUndoOutline, informationCircleOutline } from 'ionicons/icons';
 import { HistoryItem } from '@/features/budget-tracker/types';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { NumberUtils } from '@/core/utils/NumberUtils';
@@ -16,14 +21,65 @@ interface HistoryViewModalProps {
   isOpen: boolean;
   onClose: () => void;
   historyItem?: HistoryItem;
+  onUndoSuccess?: () => void; // Callback for when undo operation succeeds
 }
 
 const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
   isOpen,
   onClose,
   historyItem,
+  onUndoSuccess,
 }) => {
-  const { currency } = useApp();
+  const { currency, budgetTrackerService } = useApp();
+  
+  const [undoValidation, setUndoValidation] = useState<{
+    canUndo: boolean;
+    reason?: string;
+  } | null>(null);
+  const [isValidating, setIsValidating] = useState(false);
+  const [isUndoing, setIsUndoing] = useState(false);
+  const [showUndoAlert, setShowUndoAlert] = useState(false);
+
+  // Validate undo eligibility when modal opens or history item changes
+  useEffect(() => {
+    if (isOpen && historyItem) {
+      validateUndo();
+    }
+  }, [isOpen, historyItem]);
+
+  const validateUndo = async () => {
+    if (!historyItem) return;
+    
+    setIsValidating(true);
+    try {
+      const validation = await budgetTrackerService.canUndoHistoryItem(historyItem);
+      setUndoValidation(validation);
+    } catch (error) {
+      setUndoValidation({
+        canUndo: false,
+        reason: 'Error checking undo eligibility',
+      });
+    } finally {
+      setIsValidating(false);
+    }
+  };
+
+  const handleUndoConfirm = async () => {
+    if (!historyItem) return;
+    
+    setIsUndoing(true);
+    try {
+      await budgetTrackerService.undoHistoryItem(historyItem);
+      onUndoSuccess?.(); // Notify parent of successful undo
+      onClose(); // Close modal after successful undo
+    } catch (error) {
+      // Error is handled by the service
+      console.error('Undo failed:', error);
+    } finally {
+      setIsUndoing(false);
+      setShowUndoAlert(false);
+    }
+  };
 
   if (!historyItem) {
     return null;
@@ -119,7 +175,104 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
             </div>
           </IonItem>
         </IonList>
+
+        {/* Undo Section - Only show when undo is available or there's an error */}
+        {isValidating && (
+          <IonList inset={true}>
+            <IonItem>
+              <IonLabel position="stacked">Undo Action</IonLabel>
+              <div style={{ marginTop: '8px', width: '100%' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <IonSpinner name="crescent" />
+                  <IonText>Checking undo eligibility...</IonText>
+                </div>
+              </div>
+            </IonItem>
+          </IonList>
+        )}
+
+        {/* Show button directly when undo is available */}
+        {!isValidating && undoValidation?.canUndo && (
+          <IonList inset={true}>
+            <IonItem>
+              <IonButton
+                fill="clear"
+                color="danger"
+                size="default"
+                disabled={isUndoing}
+                onClick={() => setShowUndoAlert(true)}
+                style={{ margin: '0 auto', display: 'block' }}
+              >
+                {isUndoing ? (
+                  <>
+                    <IonSpinner name="crescent" slot="start" />
+                    Undoing...
+                  </>
+                ) : (
+                  <>
+                    <IonIcon icon={arrowUndoOutline} slot="start" />
+                    Undo Resolution
+                  </>
+                )}
+              </IonButton>
+            </IonItem>
+          </IonList>
+        )}
+
+        {/* Show informational message only when undo is NOT available */}
+        {!isValidating && undoValidation && !undoValidation.canUndo && (
+          <IonList inset={true}>
+            <IonItem>
+              <IonLabel position="stacked">Undo Action</IonLabel>
+              <div style={{ marginTop: '8px', width: '100%' }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+                  <IonIcon
+                    icon={informationCircleOutline}
+                    color="medium"
+                    style={{ marginTop: '2px', flexShrink: 0 }}
+                  />
+                  <div>
+                    <IonText color="medium">
+                      <strong>Cannot undo:</strong> {undoValidation.reason}
+                    </IonText>
+                  </div>
+                </div>
+              </div>
+            </IonItem>
+          </IonList>
+        )}
+
+        {/* Fallback for unknown state */}
+        {!isValidating && !undoValidation && (
+          <IonList inset={true}>
+            <IonItem>
+              <IonLabel position="stacked">Undo Action</IonLabel>
+              <div style={{ marginTop: '8px', width: '100%' }}>
+                <IonText color="medium">Unable to check undo status</IonText>
+              </div>
+            </IonItem>
+          </IonList>
+        )}
       </IonContent>
+
+      {/* Undo Confirmation Alert */}
+      <IonAlert
+        isOpen={showUndoAlert}
+        onDidDismiss={() => setShowUndoAlert(false)}
+        header="Confirm Undo"
+        message={`Are you sure you want to undo the resolution of "${historyItem.nm}"? This will reverse the account balance change and restore the item to the planner.`}
+        buttons={[
+          {
+            text: 'Cancel',
+            role: 'cancel',
+          },
+          {
+            text: 'Undo',
+            role: 'confirm',
+            handler: handleUndoConfirm,
+          },
+        ]}
+      />
     </StandardModalLayout>
   );
 };

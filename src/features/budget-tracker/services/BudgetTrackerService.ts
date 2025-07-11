@@ -66,6 +66,7 @@ import { IBudgetTrackerService } from './IBudgetTrackerService';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import { FullTextIndexingUtils } from '@/core/utils/FullTextIndexingUtils';
+import { EntityHasher } from '@/core/utils/EntityHasher';
 // import { HistoryDataSourceResult } from '@/features/budget-tracker/history/repositories/FirestoreHistoryRepository';
 
 export class BudgetTrackerService implements IBudgetTrackerService {
@@ -769,7 +770,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Create history record
       await this.historyRepository.createHistoryItem(
-        this.createHistoryItemFromEvent(itemEvent),
+        await this.createHistoryItemFromEvent(itemEvent),
         batch,
       );
 
@@ -931,7 +932,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Create history record for deletion
       await this.historyRepository.createHistoryItem(
-        this.createHistoryItemFromEvent(event, true),
+        await this.createHistoryItemFromEvent(event, true),
         batch,
       );
 
@@ -1055,11 +1056,16 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   /**
    * History Operations
    */
-  private createHistoryItemFromEvent(
+  private async createHistoryItemFromEvent(
     event: ItemEvent,
     deleted: boolean = false,
-  ): HistoryItem {
+  ): Promise<HistoryItem> {
     const fullTextIndex = this.buildSearchTerms(event);
+
+    // Generate entity hashes for undo validation
+    const itmHash = await EntityHasher.hashItem(event.item);
+    const actHash = await EntityHasher.hashAccount(event.item.account);
+    const catHash = await EntityHasher.hashCategory(event.item.category);
 
     return {
       bgtId: event.item.bgt,
@@ -1083,11 +1089,177 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       clr: event.item.category.clr || event.item.clr,
       icn: event.item.category.icn || event.item.icn,
       fullTextIndex,
+      // Entity hashes for undo validation
+      itmHash,
+      actHash,
+      catHash,
     };
   }
 
   async selectHistoryItem(historyItemId: string): Promise<void> {
     await this.historyRepository.selectHistoryItem(historyItemId);
+  }
+
+  /**
+   * Validates if a history item can be safely undone.
+   * Checks entity existence and content integrity.
+   */
+  async canUndoHistoryItem(historyItem: HistoryItem): Promise<{
+    canUndo: boolean;
+    reason?: string;
+  }> {
+    try {
+      // Only allow undo for resolved items (not deleted items)
+      if (historyItem.sts !== ItemEventStatus.Resolved) {
+        return {
+          canUndo: false,
+          reason: 'Only resolved items can be undone',
+        };
+      }
+
+      // Check if referenced entities still exist by exact ID
+      const [currentItem, currentAccount, currentCategory] = await Promise.all([
+        this.itemRepository.getById(historyItem.itmId),
+        historyItem.actId ? this.accountRepository.getById(historyItem.actId) : null,
+        this.categoryRepository.getById(historyItem.catId),
+      ]);
+
+      if (!currentItem) {
+        return {
+          canUndo: false,
+          reason: 'Original item no longer exists',
+        };
+      }
+
+      if (historyItem.actId && !currentAccount) {
+        return {
+          canUndo: false,
+          reason: 'Original account no longer exists',
+        };
+      }
+
+      if (!currentCategory) {
+        return {
+          canUndo: false,
+          reason: 'Original category no longer exists',
+        };
+      }
+
+      // For older history items without hashes, we cannot safely validate changes
+      if (!historyItem.itmHash || !historyItem.actHash || !historyItem.catHash) {
+        return {
+          canUndo: false,
+          reason: 'Cannot determine if entities have been modified since resolution',
+        };
+      }
+
+      // Check if entities have been modified since resolution
+      const currentItemHash = await EntityHasher.hashItem(currentItem);
+      if (historyItem.itmHash !== currentItemHash) {
+        return {
+          canUndo: false,
+          reason: 'Item has been modified since resolution',
+        };
+      }
+
+      if (currentAccount) {
+        const currentAccountHash = await EntityHasher.hashAccount(currentAccount);
+        if (historyItem.actHash !== currentAccountHash) {
+          return {
+            canUndo: false,
+            reason: 'Account has been modified since resolution',
+          };
+        }
+      }
+
+      const currentCategoryHash = await EntityHasher.hashCategory(currentCategory);
+      if (historyItem.catHash !== currentCategoryHash) {
+        return {
+          canUndo: false,
+          reason: 'Category has been modified since resolution',
+        };
+      }
+
+      // Check if the position is still marked as resolved (it should be)
+      if (!currentItem.res || !currentItem.res.includes(historyItem.pos)) {
+        return {
+          canUndo: false,
+          reason: 'This item event position is no longer marked as resolved',
+        };
+      }
+
+      return { canUndo: true };
+    } catch (error) {
+      return {
+        canUndo: false,
+        reason: 'Error validating undo eligibility',
+      };
+    }
+  }
+
+  /**
+   * Undoes a resolved history item by reversing the resolution actions.
+   * Uses a batched transaction to ensure atomicity.
+   */
+  async undoHistoryItem(historyItem: HistoryItem): Promise<void> {
+    try {
+      if (!this.budgetId) {
+        throw new Error('Budget ID not set. Select a budget first.');
+      }
+
+      // First validate that undo is safe
+      const validation = await this.canUndoHistoryItem(historyItem);
+      if (!validation.canUndo) {
+        throw new Error(`Cannot undo: ${validation.reason}`);
+      }
+
+      const batch = writeBatch(this.firestore);
+
+      // Get current entities (we know they exist from validation)
+      const [currentItem, currentAccount] = await Promise.all([
+        this.itemRepository.getById(historyItem.itmId),
+        historyItem.actId ? this.accountRepository.getById(historyItem.actId) : null,
+      ]);
+
+      if (!currentItem || (historyItem.actId && !currentAccount)) {
+        throw new Error('Referenced entities not found during undo');
+      }
+
+      // 1. Reverse account balance change
+      if (currentAccount) {
+        const newBalance =
+          currentAccount.bal +
+          (historyItem.catTyp === INCOME_CATEGORY
+            ? -historyItem.amt // Subtract income that was previously added
+            : historyItem.amt); // Add back expense that was previously subtracted
+
+        await this.accountRepository.updateBalance(
+          currentAccount.id,
+          newBalance,
+          batch,
+        );
+      }
+
+      // 2. Remove position from item's resolved array
+      if (currentItem.res) {
+        const positionIndex = currentItem.res.indexOf(historyItem.pos);
+        if (positionIndex > -1) {
+          currentItem.res.splice(positionIndex, 1);
+          await this.itemRepository.saveItem(currentItem, batch, false);
+        }
+      }
+
+      // 3. Delete the history record
+      await this.historyRepository.deleteHistoryItem(historyItem.id, batch);
+
+      await batch.commit();
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'undoHistoryItem',
+        entity: 'HistoryItem',
+        data: { historyItemId: historyItem.id, itemId: historyItem.itmId },
+      });
+    }
   }
 
   /**

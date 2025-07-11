@@ -12,6 +12,8 @@ export const getHistoryColumns = (currency: string): DataGridColumn[] => [
     width: 150,
     minWidth: 150,
     flex: 1,
+    valueFormatter: (params: any) =>
+      `${params.value} (${params.data?.pos ?? ''})`,
   },
   {
     key: 'catNm',
