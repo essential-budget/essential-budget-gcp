@@ -304,6 +304,13 @@ const App: React.FC = () => {
   useEffect(() => {
     // Only save theme if it's been initialized
     if (isDark !== null) {
+      // Apply theme class to html element to sync with index.html
+      if (isDark) {
+        document.documentElement.classList.add('ion-palette-dark');
+      } else {
+        document.documentElement.classList.remove('ion-palette-dark');
+      }
+
       const saveTheme = async () => {
         try {
           await Preferences.set({

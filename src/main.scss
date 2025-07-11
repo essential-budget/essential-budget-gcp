@@ -1,11 +1,7 @@
 :root {
   --logo-bg-color: #0b25f5;
   --logo-text-color: #f3b53f;
-}
-
-// Force white background for light theme to prevent flickering
-body {
-  background-color: #ffffff !important;
+  --ion-background-color: #ffffff;
 }
 
 // Override all text in the app
