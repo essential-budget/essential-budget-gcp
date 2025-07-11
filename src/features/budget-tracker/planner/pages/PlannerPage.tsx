@@ -79,10 +79,10 @@ const PlannerPage: React.FC = () => {
   const { currency } = useApp();
 
   const headerOptions = [
+    { type: PlannerHeaderType.None, label: 'No Headers' },
     { type: PlannerHeaderType.PayPeriod, label: 'Pay Period Headers' },
     { type: PlannerHeaderType.Week, label: 'Week Headers' },
     { type: PlannerHeaderType.Month, label: 'Month Headers' },
-    { type: PlannerHeaderType.None, label: 'No Headers' },
   ];
   const { budgetTrackerService } = useApp();
   const [selectedItemEvent, setSelectedItemEvent] = useState<ItemEvent | null>(
