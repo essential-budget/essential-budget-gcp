@@ -3,12 +3,23 @@
   --logo-text-color: #f3b53f;
 }
 
+// Force white background for light theme to prevent flickering
+body {
+  background-color: #ffffff !important;
+}
+
 // Override all text in the app
 // Dark theme overrides using Ionic's dark palette
 html.ion-palette-dark,
 body.ion-palette-dark,
 .ion-palette-dark {
   --ion-text-color: #f4f5f8 !important;
+  --ion-background-color: #1f1f1f !important;
+}
+
+// Override body background for dark theme
+body.ion-palette-dark {
+  background-color: #1f1f1f !important;
 }
 
 /* ====================================
