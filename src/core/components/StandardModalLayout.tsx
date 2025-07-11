@@ -57,8 +57,8 @@ export default function StandardModalLayout({
 
           <IonTitle className="ion-text-center">{title}</IonTitle>
 
-          {onSave && (
-            <IonButtons slot="end">
+          <IonButtons slot="end">
+            {onSave ? (
               <IonButton
                 strong={true}
                 onClick={onSave}
@@ -67,8 +67,15 @@ export default function StandardModalLayout({
               >
                 {isSaving ? <IonSpinner name="dots" /> : saveButtonText}
               </IonButton>
-            </IonButtons>
-          )}
+            ) : (
+              <IonButton
+                style={{ minWidth: '80px', visibility: 'hidden' }}
+                disabled
+              >
+                {/* Invisible placeholder to balance layout */}
+              </IonButton>
+            )}
+          </IonButtons>
         </IonToolbar>
       </IonHeader>
       <IonContent>{children}</IonContent>
