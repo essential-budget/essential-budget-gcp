@@ -1,9 +1,14 @@
-import { useCallback, useRef, useEffect } from 'react';
+import { useCallback, useRef, useEffect, useMemo } from 'react';
 import { IGetRowsParams, IDatasource } from 'ag-grid-community';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { DocumentSnapshot, DocumentData } from 'firebase/firestore';
+import { ItemEventStatus } from '@/features/budget-tracker/types';
 
-export function useHistoryDataSource(searchQuery: string): IDatasource {
+export function useHistoryDataSource(
+  searchQuery: string,
+  statusFilter?: ItemEventStatus[],
+  onDataLoaded?: (itemCount?: number) => void,
+): IDatasource {
   const { budgetTrackerService } = useApp();
 
   const cursorCache = useRef<
@@ -14,7 +19,10 @@ export function useHistoryDataSource(searchQuery: string): IDatasource {
   useEffect(() => {
     cursorCache.current.clear();
     reachedEndRef.current = false;
-  }, [searchQuery]);
+  }, [searchQuery, statusFilter]);
+
+  const onDataLoadedRef = useRef(onDataLoaded);
+  onDataLoadedRef.current = onDataLoaded;
 
   const getRows = useCallback(
     async (params: IGetRowsParams) => {
@@ -31,6 +39,7 @@ export function useHistoryDataSource(searchQuery: string): IDatasource {
           {
             lastDoc: cursor,
             limit: pageSize,
+            status: statusFilter && statusFilter.length > 0 ? statusFilter : undefined,
           },
         );
 
@@ -41,23 +50,33 @@ export function useHistoryDataSource(searchQuery: string): IDatasource {
           cursorCache.current.set(endRow, nextCursor);
         }
 
-        // Determine the last row if we’ve reached the end
+        // Determine the last row if we've reached the end
         const lastRow =
           !hasMoreRows || items.length < pageSize
             ? startRow + items.length
             : undefined;
 
         successCallback(items, lastRow);
+        
+        // Notify that data has been loaded (for first page)
+        if (startRow === 0 && onDataLoadedRef.current) {
+          onDataLoadedRef.current(items.length);
+        }
       } catch (error) {
         console.error('Failed to fetch history items:', error);
         failCallback();
+        
+        // Notify that loading is complete even on error (for first page)
+        if (startRow === 0 && onDataLoadedRef.current) {
+          onDataLoadedRef.current(0);
+        }
       }
     },
-    [budgetTrackerService, searchQuery],
+    [budgetTrackerService, searchQuery, statusFilter],
   );
 
-  return {
+  return useMemo(() => ({
     getRows,
     rowCount: undefined, // Required for infinite scroll with unknown total
-  };
+  }), [getRows]);
 }

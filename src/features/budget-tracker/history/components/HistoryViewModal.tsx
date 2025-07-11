@@ -43,7 +43,16 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
   // Validate undo eligibility when modal opens or history item changes
   useEffect(() => {
     if (isOpen && historyItem) {
+      // Reset state when modal opens
+      setUndoValidation(null);
+      setIsValidating(false);
       validateUndo();
+    } else if (!isOpen) {
+      // Clear state when modal closes
+      setUndoValidation(null);
+      setIsValidating(false);
+      setIsUndoing(false);
+      setShowUndoAlert(false);
     }
   }, [isOpen, historyItem]);
 
@@ -103,6 +112,9 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
       case 'resolved':
       case 'R':
         return 'Resolved';
+      case 'deleted':
+      case 'D':
+        return 'Deleted';
       case 'pending':
         return 'Pending';
       case 'overdue':
@@ -164,7 +176,9 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
           )}
 
           <IonItem>
-            <IonLabel position="stacked">Resolved Date</IonLabel>
+            <IonLabel position="stacked">
+              {historyItem.sts === 'D' ? 'Deleted Date' : 'Resolved Date'}
+            </IonLabel>
             <IonText>{formatDate(historyItem.dt)}</IonText>
           </IonItem>
 
@@ -176,45 +190,46 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
           </IonItem>
         </IonList>
 
-        {/* Undo Section - Only show when undo is available or there's an error */}
-        {isValidating && (
+        {/* Undo Section - Show loading state immediately */}
+        {(isValidating || (!undoValidation && isOpen && historyItem)) && (
           <IonList inset={true}>
             <IonItem>
               <IonLabel position="stacked">Undo Action</IonLabel>
               <div style={{ marginTop: '8px', width: '100%' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <IonSpinner name="crescent" />
-                  <IonText>Checking undo eligibility...</IonText>
+                  <IonText color="medium">Checking undo eligibility...</IonText>
                 </div>
               </div>
             </IonItem>
           </IonList>
         )}
 
-        {/* Show button directly when undo is available */}
+        {/* Show button when undo is available */}
         {!isValidating && undoValidation?.canUndo && (
           <IonList inset={true}>
             <IonItem>
-              <IonButton
-                fill="clear"
-                color="danger"
-                size="default"
-                disabled={isUndoing}
-                onClick={() => setShowUndoAlert(true)}
-                style={{ margin: '0 auto', display: 'block' }}
-              >
-                {isUndoing ? (
-                  <>
-                    <IonSpinner name="crescent" slot="start" />
-                    Undoing...
-                  </>
-                ) : (
-                  <>
-                    <IonIcon icon={arrowUndoOutline} slot="start" />
-                    Undo Resolution
-                  </>
-                )}
-              </IonButton>
+              <div style={{ margin: '0 auto', display: 'block', textAlign: 'center' }}>
+                <IonButton
+                  fill="clear"
+                  color="danger"
+                  size="default"
+                  disabled={isUndoing}
+                  onClick={() => setShowUndoAlert(true)}
+                >
+                  {isUndoing ? (
+                    <>
+                      <IonSpinner name="crescent" slot="start" />
+                      Undoing...
+                    </>
+                  ) : (
+                    <>
+                      <IonIcon icon={arrowUndoOutline} slot="start" />
+                      {historyItem.sts === 'D' ? 'Undo Deletion' : 'Undo Resolution'}
+                    </>
+                  )}
+                </IonButton>
+              </div>
             </IonItem>
           </IonList>
         )}
@@ -260,7 +275,11 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
         isOpen={showUndoAlert}
         onDidDismiss={() => setShowUndoAlert(false)}
         header="Confirm Undo"
-        message={`Are you sure you want to undo the resolution of "${historyItem.nm}"? This will reverse the account balance change and restore the item to the planner.`}
+        message={
+          historyItem.sts === 'D'
+            ? `Are you sure you want to undo the deletion of "${historyItem.nm}"? This will restore the item to the planner.`
+            : `Are you sure you want to undo the resolution of "${historyItem.nm}"? This will reverse the account balance change and restore the item to the planner.`
+        }
         buttons={[
           {
             text: 'Cancel',

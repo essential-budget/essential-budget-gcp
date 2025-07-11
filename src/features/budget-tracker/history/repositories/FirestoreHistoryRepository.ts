@@ -104,7 +104,11 @@ export class FirestoreHistoryRepository
     this.userId = userId;
     if (budgetId) {
       this.budgetId = budgetId;
-      this.loadHistory({ limit: 10 });
+      // Load both resolved and deleted items for tab enablement
+      this.loadHistory({ 
+        limit: 10, 
+        status: [ItemEventStatus.Resolved, ItemEventStatus.Deleted] 
+      });
     }
   }
 
@@ -205,6 +209,7 @@ export class FirestoreHistoryRepository
     searchText: string | null,
     startAfterDoc: DocumentSnapshot<DocumentData> | null,
     pageLimit: number,
+    statusFilter?: ItemEventStatus[],
   ): Promise<{
     items: HistoryItem[];
     hasMoreRows: boolean;
@@ -221,7 +226,17 @@ export class FirestoreHistoryRepository
 
     const constraints: QueryConstraint[] = [];
 
-    constraints.push(where('sts', '==', ItemEventStatus.Resolved));
+    // Handle status filter similar to other methods
+    if (!statusFilter?.length) {
+      // Default to Resolved for backward compatibility when no status provided
+      constraints.push(where('sts', '==', ItemEventStatus.Resolved));
+    } else if (statusFilter.length === 1) {
+      // Single status filter
+      constraints.push(where('sts', '==', statusFilter[0]));
+    } else {
+      // Multiple status filter using 'in' operator
+      constraints.push(where('sts', 'in', statusFilter));
+    }
 
     if (searchText) {
       const normalizedText =

@@ -9,7 +9,12 @@ import {
   reorderFourSharp,
 } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { ItemEvent, Account, Category, Item } from '@/features/budget-tracker/types';
+import {
+  ItemEvent,
+  Account,
+  Category,
+  Item,
+} from '@/features/budget-tracker/types';
 import ItemEventEditModal from './ItemEventEditModal';
 
 interface PlannerToolbarProps {
@@ -25,7 +30,7 @@ const PlannerToolbar: React.FC<PlannerToolbarProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  
+
   // Subscribe to accounts and categories
   useEffect(() => {
     const subscriptions = [
@@ -36,29 +41,13 @@ const PlannerToolbar: React.FC<PlannerToolbarProps> = ({
         setCategories(categories || []);
       }),
     ];
-    
+
     return () => subscriptions.forEach((sub) => sub.unsubscribe());
   }, [budgetTrackerService]);
 
   return (
     <IonToolbar>
       <IonButtons slot="start">
-        {/* Pay Item */}
-        <IonButton
-          disabled={!selectedItemEvent}
-          onClick={() => budgetTrackerService.payItemEvent()}
-        >
-          <IonIcon slot="icon-only" icon={checkmark} />
-        </IonButton>
-
-        {/* Resolve Item */}
-        <IonButton
-          disabled={!selectedItemEvent}
-          onClick={() => budgetTrackerService.resolveItemEvent()}
-        >
-          <IonIcon slot="icon-only" icon={checkmarkCircle} />
-        </IonButton>
-
         {/* Select Header Type */}
         <IonButton id="header-select">
           <IonIcon slot="icon-only" icon={reorderFourSharp} />
@@ -80,8 +69,24 @@ const PlannerToolbar: React.FC<PlannerToolbarProps> = ({
       </IonButtons>
 
       <IonButtons slot="end">
+        {/* Pay Item */}
+        <IonButton
+          disabled={!selectedItemEvent}
+          onClick={() => budgetTrackerService.payItemEvent()}
+        >
+          <IonIcon slot="icon-only" icon={checkmark} />
+        </IonButton>
+
+        {/* Resolve Item */}
+        <IonButton
+          disabled={!selectedItemEvent}
+          onClick={() => budgetTrackerService.resolveItemEvent()}
+        >
+          <IonIcon slot="icon-only" icon={checkmarkCircle} />
+        </IonButton>
+
         {/* Edit */}
-        <IonButton 
+        <IonButton
           disabled={!selectedItemEvent}
           onClick={() => setIsModalOpen(true)}
         >
@@ -98,7 +103,7 @@ const PlannerToolbar: React.FC<PlannerToolbarProps> = ({
           <IonIcon slot="icon-only" icon={trash} />
         </IonButton>
       </IonButtons>
-      
+
       <ItemEventEditModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}

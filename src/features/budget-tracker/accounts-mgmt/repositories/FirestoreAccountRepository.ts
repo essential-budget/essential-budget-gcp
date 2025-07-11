@@ -89,7 +89,6 @@ export class FirestoreAccountRepository
         accountsQuery,
         (snapshot) => {
           const accounts = this.deserializeQuerySnapshot(snapshot);
-          console.log('>>> accountsSubject.next(accounts)', accounts);
           this.accountsSubject.next(accounts);
 
           const selectedAccount = this.selectedAccountSubject.value;

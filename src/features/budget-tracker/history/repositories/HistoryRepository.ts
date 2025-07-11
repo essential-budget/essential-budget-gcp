@@ -70,6 +70,7 @@ export interface HistoryRepository {
     searchText: string | null,
     startAfterDoc: DocumentSnapshot<DocumentData> | null,
     pageLimit: number,
+    statusFilter?: ItemEventStatus[],
   ): Promise<HistoryDataSourceResult>;
 
   /**

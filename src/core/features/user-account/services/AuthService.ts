@@ -24,42 +24,26 @@ export class AuthService {
 
   static async signInWithGoogle(): Promise<AuthResult> {
     try {
-      console.log('>>> AuthService: Starting Google sign-in...');
       await this.initialize();
 
       // 1. Get result from Capacitor plugin
       const result = await FirebaseAuthentication.signInWithGoogle();
-      console.log('>>> AuthService: Plugin result:', JSON.stringify(result));
 
       if (result.user && result.credential?.idToken) {
-        console.log('>>> AuthService: Plugin returned user with token');
-
         // 2. BRIDGE CODE STARTS HERE - Extract token from plugin
         const credential = GoogleAuthProvider.credential(
           result.credential.idToken,
         );
-        console.log(
-          '>>> AuthService: Created credential, signing into main Firebase...',
-        );
 
         // 3. Sign into main Firebase Auth with that token
         const userCredential = await signInWithCredential(auth, credential);
-        console.log(
-          '>>> AuthService: Successfully signed into main Firebase:',
-          userCredential.user.email,
-        );
 
         // 4. Return the main Firebase user (triggers onAuthStateChanged)
         return { success: true, user: userCredential.user };
       } else {
-        console.log('>>> AuthService: Plugin returned no user or token');
         return { success: false, error: 'Google sign-in failed' };
       }
     } catch (error: any) {
-      console.error(
-        '>>> AuthService: Google Sign-in Error:',
-        JSON.stringify(error),
-      );
       return { success: false, error: this.getErrorMessage(error) };
     }
   }

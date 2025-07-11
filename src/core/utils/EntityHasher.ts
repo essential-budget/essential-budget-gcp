@@ -1,78 +1,191 @@
-import type { Item, Account, Category } from '@/features/budget-tracker/types';
-
 /**
- * Utility class for generating consistent hashes of budget tracker entities.
- * Used to detect changes in items, accounts, and categories for undo validation.
+ * Utility class for generating consistent hashes of any object.
+ * Completely generic and reusable across different applications.
  * Uses Web Crypto API for browser compatibility.
  */
 export class EntityHasher {
   /**
-   * Generates a hash for an Item based on its core properties that affect event generation.
-   * Includes schedules, name, description, and references to account/category.
-   * Excludes res/del arrays since those are resolution metadata, not core item properties.
+   * Generates a hash for any object with optional key exclusion.
+   * Recursively sorts all object keys and excludes specified keys at all nesting levels.
+   * Automatically excludes keys with null values, empty strings, or empty arrays.
+   *
+   * @param obj - The object to hash
+   * @param excludeKeys - Array of key names or paths to exclude from hashing.
+   *                     Supports dot notation for nested keys (e.g., 'account.bal', 'user.profile.avatar')
+   * @returns Promise<string> - SHA-256 hash as hex string
+   *
+   * @example
+   * // Hash an object excluding specific keys
+   * const hash1 = await EntityHasher.hash(item, ['metadata', 'cache']);
+   *
+   * // Hash an object with all properties (automatically excludes null, empty strings, empty arrays)
+   * const hash2 = await EntityHasher.hash(user);
+   *
+   * // Hash with nested path exclusions
+   * const hash3 = await EntityHasher.hash(document, ['tempData', 'account.bal', 'user.profile.lastLogin']);
    */
-  static async hashItem(item: Item): Promise<string> {
-    const hashData = {
-      sch: item.sch, // Schedules array - critical for event generation
-      nm: item.nm,   // Item name
-      des: item.des || '', // Description (normalize undefined to empty string)
-      act: item.act, // Account ID reference
-      cat: item.cat, // Category ID reference
-      auto: item.auto, // Auto-pay indicator
-      sort: item.sort, // Sort order
-      // Note: Excluding res/del arrays - those are resolution metadata
-    };
-
-    return await this.createHash(hashData);
+  static async hash(obj: any, excludeKeys?: string[]): Promise<string> {
+    // First exclude unwanted keys, then sort remaining keys
+    const cleanedData = this.excludeKeys(obj, excludeKeys || [], '');
+    const sortedData = this.sortObjectKeys(cleanedData);
+    const hashValue = await this.createHash(sortedData);
+    console.log(
+      '>>> EntityHasher.hash',
+      JSON.stringify({ hashValue, sortedData }, null, 2),
+    );
+    return hashValue;
   }
 
   /**
-   * Generates a hash for an Account based on properties that affect undo operations.
-   * Excludes balance since that changes with every transaction.
+   * Recursively excludes specified keys from an object at all nesting levels.
+   * Also automatically excludes keys with null values, empty strings, or empty arrays.
+   * Supports both simple key names and dot notation paths for nested exclusion.
+   * Preserves arrays and handles null values safely.
    */
-  static async hashAccount(account: Account): Promise<string> {
-    const hashData = {
-      nm: account.nm,   // Account name
-      des: account.des, // Account description
-      // Note: Excluding balance (bal) since it changes with transactions
-    };
+  private static excludeKeys(
+    obj: any,
+    keysToExclude: string[],
+    currentPath: string = '',
+  ): any {
+    if (obj === null || typeof obj !== 'object') {
+      return obj;
+    }
 
-    return await this.createHash(hashData);
+    if (Array.isArray(obj)) {
+      const filteredArray = obj
+        .map((item) => this.excludeKeys(item, keysToExclude, currentPath))
+        .filter((item) => !this.isEmptyValue(item));
+
+      // Return the filtered array (could be empty, which is fine)
+      return filteredArray;
+    }
+
+    const filtered: Record<string, any> = {};
+    Object.keys(obj).forEach((key) => {
+      const value = obj[key];
+      const keyPath = currentPath ? `${currentPath}.${key}` : key;
+
+      // Skip if key or path is explicitly excluded
+      if (this.shouldExcludeKey(key, keyPath, keysToExclude)) {
+        return;
+      }
+
+      // Skip if value is null, empty string, or empty array
+      if (this.isEmptyValue(value)) {
+        return;
+      }
+
+      // Recursively process the value with updated path
+      const processedValue = this.excludeKeys(value, keysToExclude, keyPath);
+
+      // Only include the processed value if it's not empty after processing
+      if (!this.isEmptyValue(processedValue)) {
+        filtered[key] = processedValue;
+      }
+    });
+
+    return filtered;
   }
 
   /**
-   * Generates a hash for a Category based on its display and type properties.
-   * Includes all properties that would affect event recreation.
+   * Determines if a key should be excluded based on simple key names or dot notation paths.
+   * Safely handles path traversal without throwing null reference exceptions.
    */
-  static async hashCategory(category: Category): Promise<string> {
-    const hashData = {
-      nm: category.nm,   // Category name
-      typ: category.typ, // Category type (income/expense)
-      clr: category.clr || '', // Color
-      bg: category.bg || '',   // Background
-      icn: category.icn || '', // Icon
-    };
+  private static shouldExcludeKey(
+    key: string,
+    currentPath: string,
+    keysToExclude: string[],
+  ): boolean {
+    // Check for exact key match (simple key exclusion)
+    if (keysToExclude.includes(key)) {
+      return true;
+    }
 
-    return await this.createHash(hashData);
+    // Check for exact path match (nested path exclusion)
+    if (keysToExclude.includes(currentPath)) {
+      return true;
+    }
+
+    // Check if any exclusion path starts with current path (for nested objects)
+    // This allows excluding 'account.bal' when we're at 'account'
+    for (const excludePath of keysToExclude) {
+      if (excludePath.includes('.')) {
+        const pathParts = excludePath.split('.');
+        const currentParts = currentPath.split('.');
+
+        // If the exclude path starts with the current path, check if we should exclude
+        if (
+          excludePath.startsWith(`${currentPath}.`) ||
+          excludePath === currentPath
+        ) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * Determines if a value should be considered "empty" and excluded from hashing.
+   * Returns true for null, empty strings, and empty arrays.
+   */
+  private static isEmptyValue(value: any): boolean {
+    if (value === null) {
+      return true;
+    }
+
+    if (typeof value === 'string' && value === '') {
+      return true;
+    }
+
+    if (Array.isArray(value) && value.length === 0) {
+      return true;
+    }
+
+    return false;
+  }
+
+  /**
+   * Recursively sorts object keys at all nesting levels for deterministic serialization.
+   * Preserves arrays and handles null values safely.
+   */
+  private static sortObjectKeys(obj: any): any {
+    if (obj === null || typeof obj !== 'object') {
+      return obj;
+    }
+
+    if (Array.isArray(obj)) {
+      return obj.map((item) => this.sortObjectKeys(item));
+    }
+
+    const sorted: Record<string, any> = {};
+    Object.keys(obj)
+      .sort()
+      .forEach((key) => {
+        sorted[key] = this.sortObjectKeys(obj[key]);
+      });
+    return sorted;
   }
 
   /**
    * Creates a consistent hash from any data object.
    * Uses Web Crypto API SHA-256 for browser compatibility and deterministic JSON serialization.
+   * Assumes the input data has already been cleaned and sorted.
    */
   private static async createHash(data: any): Promise<string> {
-    // Create deterministic JSON string by sorting keys
-    const jsonString = JSON.stringify(data, Object.keys(data).sort());
-    
+    // Create deterministic JSON string (data should already be sorted)
+    const jsonString = JSON.stringify(data);
+
     // Convert string to ArrayBuffer
     const encoder = new TextEncoder();
     const dataBuffer = encoder.encode(jsonString);
-    
+
     // Generate SHA-256 hash using Web Crypto API
     const hashBuffer = await crypto.subtle.digest('SHA-256', dataBuffer);
-    
+
     // Convert ArrayBuffer to hex string
     const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
   }
 }

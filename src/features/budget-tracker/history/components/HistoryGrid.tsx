@@ -1,10 +1,31 @@
 import React from 'react';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
 import { NumberUtils } from '@/core/utils/NumberUtils';
+import { DateUtils } from '@/core/utils/DateUtils';
 import { GridReadyEvent, IDatasource } from 'ag-grid-community';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import './HistoryGrid.scss';
 
 export const getHistoryColumns = (currency: string): DataGridColumn[] => [
+  {
+    key: 'sts',
+    field: 'sts',
+    headerName: 'Action',
+    width: 100,
+    align: 'center',
+    valueFormatter: (params: { value: string }) => {
+      const status = params.value;
+      if (status === 'R') return 'Resolved';
+      if (status === 'D') return 'Deleted';
+      return status || '';
+    },
+    cellClass: (params: any) => {
+      const status = params.value;
+      if (status === 'R') return 'action-resolved';
+      if (status === 'D') return 'action-deleted';
+      return '';
+    },
+  },
   {
     key: 'nm',
     field: 'nm',
@@ -13,7 +34,7 @@ export const getHistoryColumns = (currency: string): DataGridColumn[] => [
     minWidth: 150,
     flex: 1,
     valueFormatter: (params: any) =>
-      `${params.value} (${params.data?.pos ?? ''})`,
+      `${params.value ?? ''} (${params.data?.pos ?? ''})`,
   },
   {
     key: 'catNm',
@@ -53,9 +74,12 @@ export const getHistoryColumns = (currency: string): DataGridColumn[] => [
   {
     key: 'dt',
     field: 'dt',
-    headerName: 'Resolved',
-    width: 120,
+    headerName: 'Action Time',
+    width: 200,
     align: 'right',
+    valueFormatter: (params: any) => {
+      return DateUtils.formatDateTime(params.value);
+    },
   },
 ];
 

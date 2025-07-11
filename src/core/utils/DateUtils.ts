@@ -635,6 +635,64 @@ export class DateUtils {
   }
 
   /**
+   * Formats a date/timestamp with both date and time components
+   * @param value - Date, Timestamp, or any value that can be converted to a Date
+   * @param locale - Optional locale string (e.g., 'en-US', 'ja-JP')
+   * @returns Formatted date and time string, or 'Invalid Date' if conversion fails
+   *
+   * @example
+   * ```tsx
+   * function ActionTime({ timestamp }: { timestamp: Timestamp }) {
+   *   return (
+   *     <IonText>
+   *       {DateUtils.formatDateTime(timestamp)}
+   *     </IonText>
+   *   );
+   * }
+   * ```
+   */
+  static formatDateTime(
+    value: Date | Timestamp | any,
+    locale?: string,
+  ): string {
+    if (!value) return '';
+    
+    try {
+      // Handle Firestore Timestamp
+      if (this.isTimestamp(value)) {
+        return this.formatDateTime(value.toDate(), locale);
+      }
+      
+      // Handle Date objects
+      if (value instanceof Date) {
+        const formatter = new Intl.DateTimeFormat(locale || 'en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: true,
+        });
+        return formatter.format(value);
+      }
+      
+      // Handle other date-like objects (with toDate method)
+      if (typeof value === 'object' && value.toDate) {
+        return this.formatDateTime(value.toDate(), locale);
+      }
+      
+      // Try to convert to Date
+      const date = new Date(value);
+      if (isNaN(date.getTime())) {
+        return 'Invalid Date';
+      }
+      return this.formatDateTime(date, locale);
+    } catch (error) {
+      return 'Invalid Date';
+    }
+  }
+
+  /**
    * Parses a date string in the standard format (yyyy-MM-dd)
    * @param dateString - Date string in yyyy-MM-dd format
    * @returns JavaScript Date object

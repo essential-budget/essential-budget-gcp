@@ -1,26 +1,35 @@
-import React, { useCallback, useEffect, useRef, useState, useMemo } from 'react';
-import { 
-  IonContent, 
-  IonPage, 
-  IonPopover, 
-  IonList, 
-  IonItem, 
-  IonLabel, 
-  IonIcon 
+import React, {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useMemo,
+} from 'react';
+import {
+  IonContent,
+  IonPage,
+  IonPopover,
+  IonList,
+  IonItem,
+  IonLabel,
+  IonIcon,
+  IonAlert,
 } from '@ionic/react';
 import { checkmark } from 'ionicons/icons';
 import { GridApi, GridReadyEvent } from 'ag-grid-community';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
-import HistoryItemsGrid, { getHistoryColumns } from '@/features/budget-tracker/history/components/HistoryGrid';
+import HistoryItemsGrid, {
+  getHistoryColumns,
+} from '@/features/budget-tracker/history/components/HistoryGrid';
 import HistoryToolbar from '@/features/budget-tracker/history/components/HistoryToolbar';
 import HistoryViewModal from '@/features/budget-tracker/history/components/HistoryViewModal';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
+import EmptyListMessage from '@/core/components/EmptyListMessage/EmptyListMessage';
 import { useHistoryDataSource } from '@/features/budget-tracker/history/hooks/useHistoryDataSource';
 import { DataGridColumn } from '@/core/components/DataGrid';
-import { StorageUtils } from '@/core/utils/StorageUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Preferences } from '@capacitor/preferences';
-import { HistoryItem } from '@/features/budget-tracker/types';
+import { HistoryItem, ItemEventStatus } from '@/features/budget-tracker/types';
 
 // Header type options for history
 enum HistoryHeaderType {
@@ -30,17 +39,46 @@ enum HistoryHeaderType {
 }
 
 const HistoryPage: React.FC = () => {
-  const { currency } = useApp();
+  const { currency, budgetTrackerService } = useApp();
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
-  const [selectedHistoryItem, setSelectedHistoryItem] = useState<HistoryItem | null>(null);
+  const [selectedHistoryItem, setSelectedHistoryItem] =
+    useState<HistoryItem | null>(null);
   const [visibleColumns, setVisibleColumns] = useState<Set<string>>(new Set());
-  const [selectedHeaderType, setSelectedHeaderType] = useState<HistoryHeaderType>(HistoryHeaderType.None);
+  const [selectedHeaderType, setSelectedHeaderType] =
+    useState<HistoryHeaderType>(HistoryHeaderType.None);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
+  const [selectedStatuses, setSelectedStatuses] = useState<Set<ItemEventStatus>>(
+    new Set([ItemEventStatus.Resolved, ItemEventStatus.Deleted])
+  );
+  const [isLoadingStatusChange, setIsLoadingStatusChange] = useState(false);
+  const [hasGridData, setHasGridData] = useState(false);
+  const [isInitialLoad, setIsInitialLoad] = useState(true);
+  const [isEmpty, setIsEmpty] = useState(false);
+  const [canUndo, setCanUndo] = useState(false);
+  const [showUndoAlert, setShowUndoAlert] = useState(false);
+  const [isUndoing, setIsUndoing] = useState(false);
   const gridApiRef = useRef<GridApi | null>(null);
   const shouldUpdateDatasourceRef = useRef(false);
+  const loadingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const datasource = useHistoryDataSource(searchQuery);
+  const handleDataLoaded = useCallback((itemCount: number = 0) => {
+    setIsLoadingStatusChange(false);
+    setHasGridData(itemCount > 0);
+    setIsEmpty(itemCount === 0);
+    setIsInitialLoad(false);
+    // Clear the safety timeout since data has loaded
+    if (loadingTimeoutRef.current) {
+      clearTimeout(loadingTimeoutRef.current);
+      loadingTimeoutRef.current = null;
+    }
+  }, []);
+
+  const datasource = useHistoryDataSource(
+    searchQuery,
+    Array.from(selectedStatuses),
+    handleDataLoaded,
+  );
 
   const headerOptions = [
     { type: HistoryHeaderType.None, label: 'No Headers' },
@@ -65,9 +103,11 @@ const HistoryPage: React.FC = () => {
       }
 
       try {
-        const { value } = await Preferences.get({ key: 'history-visible-columns' });
+        const { value } = await Preferences.get({
+          key: 'history-visible-columns',
+        });
         const savedColumns = value ? JSON.parse(value) : null;
-        
+
         if (savedColumns) {
           setVisibleColumns(new Set(savedColumns));
         } else {
@@ -81,6 +121,27 @@ const HistoryPage: React.FC = () => {
 
     loadPreferences();
   }, [allColumns]);
+
+  // Load status filter preference
+  useEffect(() => {
+    const loadStatusPreference = async () => {
+      try {
+        const { value } = await Preferences.get({
+          key: 'history-status-filters',
+        });
+        if (value) {
+          const savedStatuses = JSON.parse(value);
+          if (Array.isArray(savedStatuses) && savedStatuses.length > 0) {
+            setSelectedStatuses(new Set(savedStatuses));
+          }
+        }
+      } catch (error) {
+        console.error('Error loading history status preference:', error);
+      }
+    };
+
+    loadStatusPreference();
+  }, []);
 
   const toggleColumn = async (key: string) => {
     setVisibleColumns((prev) => {
@@ -105,31 +166,143 @@ const HistoryPage: React.FC = () => {
     // TODO: Implement header grouping logic when needed
   };
 
-  const handleViewItem = (item: HistoryItem) => {
+  const handleViewItem = useCallback((item: HistoryItem) => {
     setSelectedHistoryItem(item);
     setIsViewModalOpen(true);
-  };
+  }, []);
+
+  const handleStatusToggle = useCallback(async (status: ItemEventStatus) => {
+    const newStatuses = new Set(selectedStatuses);
+    
+    if (newStatuses.has(status)) {
+      // Don't allow unchecking if it's the only status selected
+      if (newStatuses.size <= 1) {
+        // If trying to uncheck the last status, don't change anything
+        return;
+      }
+      newStatuses.delete(status);
+    } else {
+      newStatuses.add(status);
+    }
+    
+    setIsLoadingStatusChange(true);
+    setHasGridData(false); // Reset grid data state
+    setIsEmpty(false); // Reset empty state
+    setSelectedStatuses(newStatuses);
+
+    // Clear any existing timeout
+    if (loadingTimeoutRef.current) {
+      clearTimeout(loadingTimeoutRef.current);
+    }
+
+    // Safety timeout to clear loading state if callback doesn't fire
+    loadingTimeoutRef.current = setTimeout(() => {
+      setIsLoadingStatusChange(false);
+    }, 2000); // 2 second safety timeout
+
+    // Save preference
+    try {
+      await Preferences.set({
+        key: 'history-status-filters',
+        value: JSON.stringify(Array.from(newStatuses)),
+      });
+    } catch (error) {
+      console.error('Error saving history status preference:', error);
+    }
+  }, [selectedStatuses]);
+
+  // Validate undo eligibility when history item is selected
+  useEffect(() => {
+    const validateUndo = async () => {
+      if (!selectedHistoryItem) {
+        setCanUndo(false);
+        return;
+      }
+
+      try {
+        const validation = await budgetTrackerService.canUndoHistoryItem(selectedHistoryItem);
+        setCanUndo(validation.canUndo);
+      } catch (error) {
+        setCanUndo(false);
+      }
+    };
+
+    validateUndo();
+  }, [selectedHistoryItem, budgetTrackerService]);
 
   const handleUndoSuccess = useCallback(() => {
+    // Temporarily hide grid and show spinner while refreshing
+    setHasGridData(false);
+    setIsEmpty(false);
+    setIsLoadingStatusChange(true);
+
     // Refresh the grid datasource to remove the deleted history item
-    if (gridApiRef.current) {
+    if (gridApiRef.current && !gridApiRef.current.isDestroyed()) {
       gridApiRef.current.purgeInfiniteCache();
       gridApiRef.current.setGridOption('datasource', datasource);
     }
+
+    // Safety timeout in case grid doesn't update quickly
+    if (loadingTimeoutRef.current) {
+      clearTimeout(loadingTimeoutRef.current);
+    }
+    loadingTimeoutRef.current = setTimeout(() => {
+      setIsLoadingStatusChange(false);
+      setHasGridData(true);
+    }, 1000);
   }, [datasource]);
 
-  useEffect(() => {
-    if (shouldUpdateDatasourceRef.current && gridApiRef.current) {
-      const gridApi = gridApiRef.current;
-      gridApi.purgeInfiniteCache();
-      gridApi.setGridOption('datasource', datasource);
-      setIsSearching(false);
-      shouldUpdateDatasourceRef.current = false;
+  const handleUndoItem = useCallback((item: HistoryItem) => {
+    setShowUndoAlert(true);
+  }, []);
+
+  const handleUndoConfirm = useCallback(async () => {
+    if (!selectedHistoryItem) return;
+
+    setIsUndoing(true);
+    try {
+      await budgetTrackerService.undoHistoryItem(selectedHistoryItem);
+      handleUndoSuccess();
+    } catch (error) {
+      console.error('Undo failed:', error);
+    } finally {
+      setIsUndoing(false);
+      setShowUndoAlert(false);
     }
-  }, [datasource]);
+  }, [selectedHistoryItem, budgetTrackerService, handleUndoSuccess]);
+
+  // Handle all datasource updates (search and status changes)
+  const prevDatasourceRef = useRef(datasource);
+  const prevStatusesRef = useRef(selectedStatuses);
+
+  useEffect(() => {
+    if (gridApiRef.current && !gridApiRef.current.isDestroyed()) {
+      const statusesChanged = prevStatusesRef.current.size !== selectedStatuses.size ||
+        Array.from(prevStatusesRef.current).some(status => !selectedStatuses.has(status));
+
+      const shouldUpdate =
+        shouldUpdateDatasourceRef.current || // Search triggered update
+        statusesChanged; // Status changed
+
+      if (shouldUpdate) {
+        const gridApi = gridApiRef.current;
+        gridApi.purgeInfiniteCache();
+        gridApi.setGridOption('datasource', datasource);
+
+        if (shouldUpdateDatasourceRef.current) {
+          shouldUpdateDatasourceRef.current = false;
+        }
+
+        prevStatusesRef.current = new Set(selectedStatuses);
+        prevDatasourceRef.current = datasource;
+      }
+    }
+  }, [datasource, selectedStatuses]);
 
   const handleSearch = useCallback((query: string) => {
     setIsSearching(true);
+    setHasGridData(false); // Reset grid data state
+    setIsEmpty(false); // Reset empty state
     setSearchQuery(query);
     shouldUpdateDatasourceRef.current = true;
   }, []);
@@ -137,12 +310,42 @@ const HistoryPage: React.FC = () => {
   const onGridReady = useCallback(
     (params: GridReadyEvent) => {
       gridApiRef.current = params.api;
+
+      // Listen to row data updated event to detect when grid has data
+      params.api.addEventListener('rowDataUpdated', () => {
+        if (!params.api.isDestroyed()) {
+          const rowCount = params.api.getDisplayedRowCount();
+          if (rowCount > 0) {
+            setHasGridData(true);
+            setIsEmpty(false);
+            setIsSearching(false);
+            setIsLoadingStatusChange(false);
+            // Clear any pending timeout
+            if (loadingTimeoutRef.current) {
+              clearTimeout(loadingTimeoutRef.current);
+              loadingTimeoutRef.current = null;
+            }
+          } else {
+            setHasGridData(false);
+            setIsEmpty(true);
+          }
+        }
+      });
+
       params.api.setGridOption('datasource', datasource);
+
+      // Force grid to immediately start loading data
+      setTimeout(() => {
+        if (!params.api.isDestroyed()) {
+          params.api.purgeInfiniteCache();
+        }
+      }, 0);
     },
     [datasource],
   );
 
-  const showSpinner = isSearching;
+  const showSpinner =
+    (isSearching || isLoadingStatusChange) && (!hasGridData || isInitialLoad);
 
   return (
     <IonPage className="history-page">
@@ -153,28 +356,72 @@ const HistoryPage: React.FC = () => {
       />
       <IonContent>
         <div className="page-layout">
-          {showSpinner ? (
-            <DelayedSpinner delay={200} />
-          ) : (
-            <>
-              <HistoryToolbar
-                selectedHistoryItem={selectedHistoryItem || undefined}
-                onViewItem={handleViewItem}
-              />
-              <div className="grid-container">
-                <HistoryItemsGrid
-                  onGridReady={onGridReady}
-                  useInfiniteScroll={true}
-                  datasource={datasource}
-                  columns={activeColumns}
-                  onRowSelect={setSelectedHistoryItem}
-                />
-              </div>
-            </>
+          <HistoryToolbar
+            selectedHistoryItem={selectedHistoryItem || undefined}
+            onViewItem={handleViewItem}
+            onUndoItem={handleUndoItem}
+            canUndo={canUndo}
+          />
+          {/* Grid container - always mounted for performance */}
+          <div
+            className="grid-container"
+            style={{ display: hasGridData ? 'block' : 'none' }}
+          >
+            <HistoryItemsGrid
+              onGridReady={onGridReady}
+              useInfiniteScroll={true}
+              datasource={datasource}
+              columns={activeColumns}
+              onRowSelect={setSelectedHistoryItem}
+            />
+          </div>
+
+          {/* Empty state message */}
+          {isEmpty && !showSpinner && (
+            <EmptyListMessage
+              listName={
+                searchQuery.trim()
+                  ? 'Results'
+                  : selectedStatuses.size === 2
+                    ? 'History Events'
+                    : selectedStatuses.has(ItemEventStatus.Resolved)
+                      ? 'Resolved Events'
+                      : 'Deleted Events'
+              }
+              description={
+                searchQuery.trim()
+                  ? `No ${selectedStatuses.size === 2 ? 'history events' : 
+                       selectedStatuses.has(ItemEventStatus.Resolved) ? 'resolved events' : 'deleted events'} match your search query.`
+                  : selectedStatuses.size === 2
+                    ? 'Resolve or delete scheduled events from the Planner to see them here.'
+                    : selectedStatuses.has(ItemEventStatus.Resolved)
+                      ? 'Resolve scheduled events from the Planner to see them here.'
+                      : 'Delete scheduled events from the Planner to see them here.'
+              }
+              showToolbarTip={false}
+              delay={0}
+            />
+          )}
+
+          {/* Loading spinner overlay */}
+          {showSpinner && (
+            <div
+              style={{
+                position: 'absolute',
+                top: '60px', // Leave space for toolbar
+                left: 0,
+                right: 0,
+                bottom: 0,
+                zIndex: 10,
+                backgroundColor: 'var(--ion-background-color)',
+              }}
+            >
+              <DelayedSpinner delay={0} />
+            </div>
           )}
         </div>
       </IonContent>
-      
+
       {/* Header Type Popover */}
       <IonPopover
         trigger="history-header-select"
@@ -201,7 +448,7 @@ const HistoryPage: React.FC = () => {
           </IonList>
         </IonContent>
       </IonPopover>
-      
+
       {/* Column Selection Popover */}
       <IonPopover
         trigger="history-column-select"
@@ -228,13 +475,70 @@ const HistoryPage: React.FC = () => {
           </IonList>
         </IonContent>
       </IonPopover>
-      
+
+      {/* Status Filter Popover */}
+      <IonPopover
+        trigger="history-status-filter"
+        dismissOnSelect={false}
+        side="bottom"
+        alignment="start"
+        size="auto"
+      >
+        <IonContent>
+          <IonList>
+            <IonItem
+              button
+              detail={false}
+              onClick={() => handleStatusToggle(ItemEventStatus.Resolved)}
+            >
+              <IonLabel>Resolved</IonLabel>
+              {selectedStatuses.has(ItemEventStatus.Resolved) && (
+                <IonIcon slot="end" icon={checkmark} />
+              )}
+            </IonItem>
+            <IonItem
+              button
+              detail={false}
+              onClick={() => handleStatusToggle(ItemEventStatus.Deleted)}
+            >
+              <IonLabel>Deleted</IonLabel>
+              {selectedStatuses.has(ItemEventStatus.Deleted) && (
+                <IonIcon slot="end" icon={checkmark} />
+              )}
+            </IonItem>
+          </IonList>
+        </IonContent>
+      </IonPopover>
+
       {/* History View Modal */}
       <HistoryViewModal
         isOpen={isViewModalOpen}
         onClose={() => setIsViewModalOpen(false)}
         historyItem={selectedHistoryItem || undefined}
         onUndoSuccess={handleUndoSuccess}
+      />
+
+      {/* Undo Confirmation Alert */}
+      <IonAlert
+        isOpen={showUndoAlert}
+        onDidDismiss={() => setShowUndoAlert(false)}
+        header="Confirm Undo"
+        message={
+          selectedHistoryItem?.sts === 'D'
+            ? `Are you sure you want to undo the deletion of "${selectedHistoryItem?.nm}"? This will restore the item to the planner.`
+            : `Are you sure you want to undo the resolution of "${selectedHistoryItem?.nm}"? This will reverse the account balance change and restore the item to the planner.`
+        }
+        buttons={[
+          {
+            text: 'Cancel',
+            role: 'cancel',
+          },
+          {
+            text: 'Undo',
+            role: 'confirm',
+            handler: handleUndoConfirm,
+          },
+        ]}
       />
     </IonPage>
   );

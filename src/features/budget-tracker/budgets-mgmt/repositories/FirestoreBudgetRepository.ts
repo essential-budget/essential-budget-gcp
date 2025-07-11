@@ -96,7 +96,6 @@ export class FirestoreBudgetRepository
           .map((doc) => this.deserializeDoc(doc))
           .filter((budget): budget is Budget => budget !== null);
 
-        console.log('>>> setting budgets subject', budgets);
         this.budgetsSubject.next(budgets);
 
         // Update selected budget if it changed
@@ -119,7 +118,7 @@ export class FirestoreBudgetRepository
             error.message.includes('insufficient permissions')) &&
           !auth.currentUser
         ) {
-          console.log('Budget subscription ended due to logout');
+          console.error('Budget subscription ended due to logout');
         } else {
           console.error('>>> Budgets subscription error:', error);
         }
@@ -232,13 +231,11 @@ export class FirestoreBudgetRepository
     );
     if (budget) {
       this.selectedBudgetSubject.next(budget);
-      console.log(`>>>>> budget selected: ${budgetId}`);
       if (this.onBudgetSelected) {
         await this.onBudgetSelected(budget);
       }
     } else {
       this.selectedBudgetSubject.next(null);
-      console.log(`>>>>> budget not selected: ${budgetId}`);
     }
   }
 
