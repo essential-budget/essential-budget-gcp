@@ -175,8 +175,16 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
 
   // Update parent with current schedule data
   useEffect(() => {
+    let amt: number;
+    try {
+      amt = NumberUtils.currencyToMinorUnits(formState.amount, currency);
+    } catch (error) {
+      // If currency conversion fails, use 0 as fallback
+      amt = 0;
+    }
+
     const newSchedule: Schedule = {
-      amt: NumberUtils.currencyToMinorUnits(formState.amount, currency),
+      amt,
       rep: formState.frequencyType === 'every',
     };
 

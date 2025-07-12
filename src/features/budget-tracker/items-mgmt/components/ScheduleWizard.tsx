@@ -254,7 +254,9 @@ const ScheduleWizard: React.FC<ScheduleWizardProps> = ({
   };
 
   const handleSave = () => {
-    validateForm();
+    if (!validateForm()) {
+      return;
+    }
 
     const schedule: Schedule = {
       // Convert dollars to cents for storage and calculations with an integer value
