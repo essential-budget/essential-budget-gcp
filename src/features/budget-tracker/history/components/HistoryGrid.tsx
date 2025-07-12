@@ -12,7 +12,6 @@ export const getHistoryColumns = (currency: string): DataGridColumn[] => [
     field: 'sts',
     headerName: 'Action',
     width: 100,
-    align: 'center',
     valueFormatter: (params: { value: string }) => {
       const status = params.value;
       if (status === 'R') return 'Resolved';

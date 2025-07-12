@@ -82,26 +82,29 @@
 
             // Column resize handles
             .ag-header-cell-resize {
-              width: 12px;
+              width: 30px;
               cursor: ew-resize;
               height: 100%;
               top: 0;
-              right: -6px;
-              z-index: 10;
+              right: -14px;
+              z-index: 15;
               position: absolute;
               background: transparent;
               border: none;
+              touch-action: none;
 
               &::after {
-                content: '⋮⋮';
+                content: '︙';
+                font-family: 'Courier New', 'Lucida Console', monospace;
+                line-height: 1;
                 position: absolute;
-                right: 3px;
+                right: 12px;
                 top: 50%;
                 transform: translateY(-50%);
                 width: 6px;
                 height: 20px;
                 color: var(--ag-header-foreground-color);
-                font-size: 12px;
+                font-size: 14px;
                 line-height: 10px;
                 text-align: center;
                 display: flex;

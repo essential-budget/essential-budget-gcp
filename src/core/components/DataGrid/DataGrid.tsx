@@ -268,7 +268,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
       suppressMoveWhenRowDragging: false,
       suppressRowDeselection: false,
       suppressRowVirtualisation: false,
-      suppressColumnVirtualisation: false,
+      // Critical for resizing column headers on Android/Chrome
+      suppressColumnVirtualisation: true,
+      // Critical for resizing column headers on Android/Chrome
+      suppressHorizontalScroll: true,
       ...(infiniteScroll
         ? {
             rowModelType: 'infinite',
