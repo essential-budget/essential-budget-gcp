@@ -408,13 +408,13 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         await handleItemEventChanges(change, itemEvent, budgetTrackerService);
       }
 
-      await presentToast({
-        message: isResolving
-          ? 'Item event resolved successfully'
-          : 'Item event updated successfully',
-        color: 'success',
-        duration: 2000,
-      });
+      // await presentToast({
+      //   message: isResolving
+      //     ? 'Item event resolved successfully'
+      //     : 'Item event updated successfully',
+      //   color: 'success',
+      //   duration: 2000,
+      // });
 
       onClose();
     } catch (error) {

@@ -77,11 +77,11 @@ const AccountsToolbar: React.FC<AccountsToolbarProps> = ({
 
       await budgetTrackerService.saveAccount(account, true);
 
-      await presentToast({
-        message: `Account ${isEditing ? 'updated' : 'created'} successfully`,
-        color: 'success',
-        duration: 2000,
-      });
+      // await presentToast({
+      //   message: `Account ${isEditing ? 'updated' : 'created'} successfully`,
+      //   color: 'success',
+      //   duration: 2000,
+      // });
 
       setIsModalOpen(false);
     } catch (error) {

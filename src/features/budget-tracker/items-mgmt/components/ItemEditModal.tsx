@@ -316,11 +316,11 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
 
       await budgetTrackerService.saveItem(itemToSave, true);
 
-      await presentToast({
-        message: `Item ${isEditing ? 'updated' : 'created'} successfully`,
-        color: 'success',
-        duration: 2000,
-      });
+      // await presentToast({
+      //   message: `Item ${isEditing ? 'updated' : 'created'} successfully`,
+      //   color: 'success',
+      //   duration: 2000,
+      // });
 
       onClose();
     } catch (error) {

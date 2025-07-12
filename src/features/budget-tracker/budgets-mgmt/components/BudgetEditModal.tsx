@@ -84,11 +84,11 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
 
       await onSave(budgetData);
 
-      await presentToast({
-        message: `Budget ${budget ? 'updated' : 'created'} successfully`,
-        color: 'success',
-        duration: 2000,
-      });
+      // await presentToast({
+      //   message: `Budget ${budget ? 'updated' : 'created'} successfully`,
+      //   color: 'success',
+      //   duration: 2000,
+      // });
 
       handleClose();
     } catch (error) {

@@ -80,11 +80,11 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
     try {
       await budgetTrackerService.saveBudget(budget, true);
 
-      await presentToast({
-        message: `Budget ${budgetToEdit ? 'updated' : 'created'} successfully`,
-        color: 'success',
-        duration: 2000,
-      });
+      // await presentToast({
+      //   message: `Budget ${budgetToEdit ? 'updated' : 'created'} successfully`,
+      //   color: 'success',
+      //   duration: 2000,
+      // });
 
       setIsModalOpen(false);
     } catch (error) {

@@ -103,11 +103,11 @@ const CategoriesToolbar: React.FC<CategoriesToolbarProps> = ({
 
       await budgetTrackerService.saveCategory(category, true);
 
-      await presentToast({
-        message: `Category ${isEditing ? 'updated' : 'created'} successfully`,
-        color: 'success',
-        duration: 2000,
-      });
+      // await presentToast({
+      //   message: `Category ${isEditing ? 'updated' : 'created'} successfully`,
+      //   color: 'success',
+      //   duration: 2000,
+      // });
 
       setIsModalOpen(false);
     } catch (error) {

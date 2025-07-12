@@ -58,13 +58,11 @@ const LoginPage: React.FC = () => {
       try {
         const result = await getRedirectResult(auth);
         if (result) {
-          console.log('Redirect result success:', result.user.email);
-          showToast('Signed in successfully!', false);
           history.push(ROUTES.BUDGET_TRACKER_PLANNER);
         }
       } catch (error: any) {
         console.error('Redirect result error:', error);
-        showToast(error.message || 'Authentication failed');
+        showToast(error.message || 'Authentication failed', true);
       }
     };
     handleRedirectResult();
@@ -105,10 +103,9 @@ const LoginPage: React.FC = () => {
         const result = await AuthService.signInWithGoogle();
 
         if (result.success) {
-          showToast('Signed in with Google!', false);
           history.push(ROUTES.BUDGET_TRACKER_PLANNER);
         } else {
-          showToast(result.error || 'Google sign-in failed');
+          showToast(result.error || 'Google sign-in failed', true);
         }
       } else {
         // Use Firebase Auth for web - popup with redirect fallback
@@ -127,13 +124,13 @@ const LoginPage: React.FC = () => {
             await signInWithRedirect(auth, provider);
             // Don't navigate here - redirect will handle it
           } else {
-            showToast(getErrorMessage(authError));
+            showToast(getErrorMessage(authError), true);
           }
         }
       }
     } catch (error: any) {
       console.error('Google sign-in error:', error);
-      showToast(error.message || 'Google sign-in failed');
+      showToast(error.message || 'Google sign-in failed', true);
     } finally {
       setLoading(false);
     }
@@ -153,14 +150,13 @@ const LoginPage: React.FC = () => {
       const result = await AuthService.signInWithApple();
 
       if (result.success) {
-        showToast('Signed in with Apple!', false);
         history.push(ROUTES.BUDGET_TRACKER_PLANNER);
       } else {
-        showToast(result.error || 'Apple sign-in failed');
+        showToast(result.error || 'Apple sign-in failed', true);
       }
     } catch (error: any) {
       console.error('Apple sign-in error:', error);
-      showToast(error.message || 'Apple sign-in failed');
+      showToast(error.message || 'Apple sign-in failed', true);
     }
     setLoading(false);
   };
