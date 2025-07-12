@@ -59,6 +59,7 @@
             text-align: left;
             justify-items: stretch;
             justify-content: stretch;
+            overflow: visible;
 
             .ag-header-cell-text {
               width: 100%;
@@ -81,7 +82,34 @@
 
             // Column resize handles
             .ag-header-cell-resize {
-              width: 20px;
+              width: 12px;
+              cursor: ew-resize;
+              height: 100%;
+              top: 0;
+              right: -6px;
+              z-index: 10;
+              position: absolute;
+              background: transparent;
+              border: none;
+
+              &::after {
+                content: '⋮⋮';
+                position: absolute;
+                right: 3px;
+                top: 50%;
+                transform: translateY(-50%);
+                width: 6px;
+                height: 20px;
+                color: var(--ag-header-foreground-color);
+                font-size: 12px;
+                line-height: 10px;
+                text-align: center;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                letter-spacing: -2px;
+                pointer-events: none;
+              }
             }
 
             // Hide resize handle on first column
