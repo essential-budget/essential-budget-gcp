@@ -7,7 +7,7 @@
     "web": "vite",
     "emulate": "firebase emulators:start --ui --project=demo-eb --import ./seed --only firestore,auth --export-on-exit",
     "emulate:export": "firebase emulators:export --project=demo-eb seed",
-    "build": "tsc && vite build",
+    "build": "npm run lint && tsc && vite build",
     "deploy:prod": "source ~/.nvm/nvm.sh && nvm use && npm run build && firebase deploy --project your-firebase-app",
     "preview": "vite preview",
     "android": "npx cap sync android && npx vite build && npx cap copy android && npx cap run android --target=Pixel_7_API_33_ARM",

@@ -9,7 +9,7 @@ import './ParentItemCell.scss';
 
 export const getHistoryColumns = (
   currency: string,
-  onShowItemInfo?: (itemId: string, historyStatus?: string) => void,
+  onShowItemInfo?: (historyItem: any) => void,
   getCurrentItemName?: (itemId: string) => string,
 ): DataGridColumn[] => [
   {
@@ -50,7 +50,6 @@ export const getHistoryColumns = (
     cellRenderer: 'parentItemCellRenderer',
     cellRendererParams: {
       getCurrentItemName,
-      onShowItemInfo,
     },
   },
   {
@@ -94,7 +93,6 @@ interface HistoryItemsGridProps {
   datasource?: IDatasource;
   columns?: DataGridColumn[];
   onRowSelect?: (item: any) => void;
-  onShowItemInfo?: (itemId: string, historyStatus?: string) => void;
   getCurrentItemName?: (itemId: string) => string;
 }
 
@@ -104,12 +102,11 @@ const HistoryItemsGrid: React.FC<HistoryItemsGridProps> = ({
   datasource,
   columns: providedColumns,
   onRowSelect,
-  onShowItemInfo,
   getCurrentItemName,
 }) => {
   const { currency } = useApp();
 
-  const columns = providedColumns || getHistoryColumns(currency, onShowItemInfo, getCurrentItemName);
+  const columns = providedColumns || getHistoryColumns(currency, undefined, getCurrentItemName);
 
   return (
     <DataGrid

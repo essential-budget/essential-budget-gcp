@@ -23,14 +23,13 @@ import HistoryItemsGrid, {
 } from '@/features/budget-tracker/history/components/HistoryGrid';
 import HistoryToolbar from '@/features/budget-tracker/history/components/HistoryToolbar';
 import HistoryViewModal from '@/features/budget-tracker/history/components/HistoryViewModal';
-import ItemInfoModal from '@/features/budget-tracker/history/components/ItemInfoModal';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import EmptyListMessage from '@/core/components/EmptyListMessage/EmptyListMessage';
 import { useHistoryDataSource } from '@/features/budget-tracker/history/hooks/useHistoryDataSource';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Preferences } from '@capacitor/preferences';
-import { HistoryItem, ItemEventStatus, Item } from '@/features/budget-tracker/types';
+import { HistoryItem, ItemEventStatus, Item, Account, Category } from '@/features/budget-tracker/types';
 
 // Header type options for history
 enum HistoryHeaderType {
@@ -59,10 +58,9 @@ const HistoryPage: React.FC = () => {
   const [canUndo, setCanUndo] = useState(false);
   const [showUndoAlert, setShowUndoAlert] = useState(false);
   const [, setIsUndoing] = useState(false);
-  const [showItemInfo, setShowItemInfo] = useState(false);
-  const [selectedItemForInfo, setSelectedItemForInfo] = useState<Item | null>(null);
-  const [currentHistoryStatus, setCurrentHistoryStatus] = useState<string>('');
   const [currentItems, setCurrentItems] = useState<Item[]>([]);
+  const [currentAccounts, setCurrentAccounts] = useState<Account[]>([]);
+  const [currentCategories, setCurrentCategories] = useState<Category[]>([]);
   const gridApiRef = useRef<GridApi | null>(null);
   const shouldUpdateDatasourceRef = useRef(false);
   const loadingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -144,7 +142,7 @@ const HistoryPage: React.FC = () => {
 
   // Subscribe to current items for popup data
   useEffect(() => {
-    const subscription = budgetTrackerService.items$.subscribe({
+    const itemsSubscription = budgetTrackerService.items$.subscribe({
       next: (items) => {
         setCurrentItems(items || []);
         // Force grid to refresh when items change to update parent item names
@@ -154,7 +152,26 @@ const HistoryPage: React.FC = () => {
       },
       error: (error) => console.error('Error loading items:', error),
     });
-    return () => subscription.unsubscribe();
+
+    const accountsSubscription = budgetTrackerService.accounts$.subscribe({
+      next: (accounts) => {
+        setCurrentAccounts(accounts || []);
+      },
+      error: (error) => console.error('Error loading accounts:', error),
+    });
+
+    const categoriesSubscription = budgetTrackerService.categories$.subscribe({
+      next: (categories) => {
+        setCurrentCategories(categories || []);
+      },
+      error: (error) => console.error('Error loading categories:', error),
+    });
+
+    return () => {
+      itemsSubscription.unsubscribe();
+      accountsSubscription.unsubscribe();
+      categoriesSubscription.unsubscribe();
+    };
   }, [budgetTrackerService]);
 
   const toggleColumn = async (key: string) => {
@@ -185,26 +202,14 @@ const HistoryPage: React.FC = () => {
     setIsViewModalOpen(true);
   }, []);
 
-  const handleShowItemInfo = useCallback((itemId: string, historyStatus?: string) => {
-    const item = currentItems.find(item => item.id === itemId);
-    setSelectedItemForInfo(item || null);
-    setCurrentHistoryStatus(historyStatus || '');
-    setShowItemInfo(true);
-  }, [currentItems]);
-
-  const handleCloseItemInfo = useCallback(() => {
-    setShowItemInfo(false);
-    setSelectedItemForInfo(null);
-  }, []);
-
   const getCurrentItemName = useCallback((itemId: string): string => {
     const item = currentItems.find(item => item.id === itemId);
     return item?.nm || 'Unknown Item';
   }, [currentItems]);
 
   const allColumns: DataGridColumn[] = useMemo(
-    () => getHistoryColumns(currency, handleShowItemInfo, getCurrentItemName),
-    [currency, handleShowItemInfo, getCurrentItemName],
+    () => getHistoryColumns(currency, undefined, getCurrentItemName),
+    [currency, getCurrentItemName],
   );
 
   const activeColumns = useMemo(() => {
@@ -413,7 +418,6 @@ const HistoryPage: React.FC = () => {
               datasource={datasource}
               columns={activeColumns}
               onRowSelect={setSelectedHistoryItem}
-              onShowItemInfo={handleShowItemInfo}
               getCurrentItemName={getCurrentItemName}
             />
           </div>
@@ -557,16 +561,10 @@ const HistoryPage: React.FC = () => {
         isOpen={isViewModalOpen}
         onClose={() => setIsViewModalOpen(false)}
         historyItem={selectedHistoryItem || undefined}
+        parentItem={selectedHistoryItem ? currentItems.find(item => item.id === selectedHistoryItem.itmId) : undefined}
+        accounts={currentAccounts}
+        categories={currentCategories}
         onUndoSuccess={handleUndoSuccess}
-      />
-
-      {/* Item Info Modal */}
-      <ItemInfoModal
-        isOpen={showItemInfo}
-        onClose={handleCloseItemInfo}
-        item={selectedItemForInfo}
-        currency={currency}
-        historyStatus={currentHistoryStatus}
       />
 
       {/* Undo Confirmation Alert */}

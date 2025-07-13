@@ -221,10 +221,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    */
   private async generateItemHash(item: Item): Promise<string> {
     // Extract only timing properties from each schedule, excluding amounts
-    const scheduleTimingProps = item.sch?.map(schedule => {
-      const { amt, ...timingProps } = schedule;
-      return timingProps;
-    }) || [];
+    const scheduleTimingProps =
+      item.sch?.map((schedule) => {
+        const { amt, ...timingProps } = schedule;
+        return timingProps;
+      }) || [];
 
     // Hash only the timing-critical schedule properties
     const itmHash = await EntityHasher.hash(scheduleTimingProps);
@@ -248,7 +249,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       ) {
         return {
           canUndo: false,
-          reason: 'Only resolved and deleted items can be undone',
+          reason: 'Only resolved and deleted events can be undone',
         };
       }
 
@@ -287,7 +288,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         return {
           canUndo: false,
           reason:
-            'Cannot determine if entities have been modified since resolution',
+            'This event history was created before undo support was introduced.',
         };
       }
 
@@ -297,25 +298,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       if (historyItem.itmHash !== currentItemHash) {
         return {
           canUndo: false,
-          reason: 'Item has been modified since resolution',
+          reason: `The item's schedule has been modified since this event has been ${historyItem.sts === 'R' ? 'resolved' : 'deleted'}.`,
         };
-      }
-
-      // Check if the position is still marked correctly based on history item status
-      if (historyItem.sts === ItemEventStatus.Resolved) {
-        if (!currentItem.res || !currentItem.res.includes(historyItem.pos)) {
-          return {
-            canUndo: false,
-            reason: 'This item event position is no longer marked as resolved',
-          };
-        }
-      } else if (historyItem.sts === ItemEventStatus.Deleted) {
-        if (!currentItem.del || !currentItem.del.includes(historyItem.pos)) {
-          return {
-            canUndo: false,
-            reason: 'This item event position is no longer marked as deleted',
-          };
-        }
       }
 
       return { canUndo: true };
