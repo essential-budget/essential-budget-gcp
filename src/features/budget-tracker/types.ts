@@ -350,6 +350,9 @@ export interface HistoryItem {
   actHash?: string; // Hash of account at resolution time
   catHash?: string; // Hash of category at resolution time
 
+  // Stored change record for undo restoration (optional)
+  chg?: ItemEventChange; // Change record if one existed at resolution time
+
   // these will be copied from the Category in the schedule
   clr?: string;
   bg?: string;

@@ -212,27 +212,22 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   }
 
   /**
-   * Generates a consistent hash for an item entity. Item objects already
-   * contain the account and category, so we don't need separate hashes for those.
-   * Applies the same normalization logic used throughout the application.
-   * Excludes resolution/deletion metadata and account balance from hashing.
+   * Generates a hash for an item to detect changes that would affect undo safety.
+   * Only hashes timing properties from the schedule array, excluding amounts.
+   * This allows undo even when amounts or other non-timing properties change.
    *
    * @param item - The item to hash
    * @returns Promise<string> - The item hash value
    */
   private async generateItemHash(item: Item): Promise<string> {
-    // Normalize item - exclude resolution metadata, normalize description
-    const normalizedItem = {
-      ...item,
-      des: item.des || '',
-    };
+    // Extract only timing properties from each schedule, excluding amounts
+    const scheduleTimingProps = item.sch?.map(schedule => {
+      const { amt, ...timingProps } = schedule;
+      return timingProps;
+    }) || [];
 
-    // Generate hash excluding resolution metadata and account balance
-    const itmHash = await EntityHasher.hash(normalizedItem, [
-      'res',
-      'del',
-      'account.bal',
-    ]);
+    // Hash only the timing-critical schedule properties
+    const itmHash = await EntityHasher.hash(scheduleTimingProps);
 
     return itmHash;
   }
@@ -1249,6 +1244,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       fullTextIndex,
       // Item hash for undo resolve/delete validation
       itmHash,
+      // Store change record for undo restoration if it exists
+      chg: event.change || undefined,
     };
   }
 
@@ -1257,8 +1254,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   }
 
   /**
-   * Undoes a resolved history item by reversing the resolution actions.
-   * Uses a batched transaction to ensure atomicity.
+   * Undoes a resolved or deleted history item by reversing the actions.
+   * Restores any associated change records and uses batched transactions for atomicity.
    */
   async undoHistoryItem(historyItem: HistoryItem): Promise<void> {
     try {
@@ -1321,7 +1318,12 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         }
       }
 
-      // 3. Delete the history record
+      // 3. Restore change record if it exists in history
+      if (historyItem.chg) {
+        await this.itemChangeRepository.saveChange(historyItem.chg, batch);
+      }
+
+      // 4. Delete the history record
       await this.historyRepository.deleteHistoryItem(historyItem.id, batch);
 
       await batch.commit();
