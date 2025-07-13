@@ -1,0 +1,27 @@
+.parent-item-cell-content {
+  .info-button {
+    // Remove all default button styling
+    background: none !important;
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+    
+    // Remove focus, active, and hover states
+    &:focus,
+    &:active,
+    &:hover {
+      background: none !important;
+      border: none !important;
+      outline: none !important;
+      box-shadow: none !important;
+    }
+    
+    // Remove any webkit appearance
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    appearance: none !important;
+    
+    // Ensure no background or border transitions
+    transition: none !important;
+  }
+}

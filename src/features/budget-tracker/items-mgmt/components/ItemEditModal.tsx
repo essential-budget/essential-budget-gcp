@@ -25,6 +25,7 @@ import {
   Category,
   Schedule,
 } from '@/features/budget-tracker/types';
+import { formatScheduleSummary } from '@/features/budget-tracker/utils/ScheduleUtils';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import ScheduleForm from '@/features/budget-tracker/items-mgmt/components/ScheduleForm';
 import FormError from '@/core/components/FormError';
@@ -91,7 +92,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   accounts,
   categories,
 }) => {
-  const { budgetTrackerService } = useApp();
+  const { budgetTrackerService, currency } = useApp();
   const [presentToast] = useIonToast();
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -215,31 +216,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     });
   };
 
-  const formatScheduleDescription = (schedule: Schedule): string => {
-    if (!schedule.rep) {
-      return schedule.on
-        ? `Once on ${schedule.on.toDate().toLocaleDateString()}`
-        : 'Once';
-    }
-
-    let desc = `Every ${schedule.evy} ${schedule.weekly ? 'week(s)' : 'month(s)'} `;
-    if (schedule.weekly && schedule.dys?.length) {
-      const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-      desc += `on ${schedule.dys.map((d) => days[d - 1]).join(', ')}`;
-    } else if (!schedule.weekly && schedule.dts?.length) {
-      desc += `on ${schedule.dts.join(', ')}`;
-    }
-
-    if (schedule.beg) {
-      desc += ` from ${schedule.beg.toDate().toLocaleDateString()}`;
-    }
-
-    if (schedule.hasEnd && schedule.end) {
-      desc += ` until ${schedule.end.toDate().toLocaleDateString()}`;
-    }
-
-    return desc;
-  };
 
   // Check if a schedule has validation errors
   const scheduleHasErrors = (index: number): boolean => {
@@ -493,7 +469,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                     style={{ marginRight: '8px' }}
                   />
                 )}
-                <IonLabel>{formatScheduleDescription(schedule)}</IonLabel>
+                <IonLabel>{formatScheduleSummary(schedule, currency, index)}</IonLabel>
                 <IonButtons slot="end">
                   <IonButton onClick={() => handleDeleteSchedule(index)}>
                     <IonIcon icon={trash} slot="icon-only" />
