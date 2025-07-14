@@ -29,6 +29,7 @@ import { formatScheduleSummary } from '@/features/budget-tracker/utils/ScheduleU
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import ScheduleForm from '@/features/budget-tracker/items-mgmt/components/ScheduleForm';
 import ScheduleChangeDialog from '@/features/budget-tracker/items-mgmt/components/ScheduleChangeDialog';
+import ItemDeleteConfirmDialog from '@/features/budget-tracker/items-mgmt/components/ItemDeleteConfirmDialog';
 import FormError from '@/core/components/FormError';
 import './ItemEditModal.scss';
 
@@ -117,7 +118,11 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const accordionGroup = useRef<HTMLIonAccordionGroupElement>(null);
 
   // Schedule change dialog state
-  const [showScheduleChangeDialog, setShowScheduleChangeDialog] = useState(false);
+  const [showScheduleChangeDialog, setShowScheduleChangeDialog] =
+    useState(false);
+
+  // Item delete confirmation dialog state
+  const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
 
   // Reset form when props change
   useEffect(() => {
@@ -192,7 +197,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
 
   const handleScheduleChange = (index: number, schedule: Schedule) => {
     const oldSchedule = formData.sch[index];
-    
+
     // Always apply the schedule change immediately
     setFormData((prev) => {
       const newFormData = {
@@ -201,7 +206,11 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       };
 
       // Mark if this is a significant change that will need user confirmation on save
-      if (isEditing && oldSchedule && hasSignificantScheduleChange(oldSchedule, schedule)) {
+      if (
+        isEditing &&
+        oldSchedule &&
+        hasSignificantScheduleChange(oldSchedule, schedule)
+      ) {
         newFormData.hasSignificantScheduleChange = true;
       }
 
@@ -212,11 +221,14 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   /**
    * Detect if a schedule change is significant enough to require clearing position arrays
    */
-  const hasSignificantScheduleChange = (oldSchedule: Schedule, newSchedule: Schedule): boolean => {
+  const hasSignificantScheduleChange = (
+    oldSchedule: Schedule,
+    newSchedule: Schedule,
+  ): boolean => {
     // Check if schedule type changed (weekly <-> monthly <-> one-time)
     if (oldSchedule.rep !== newSchedule.rep) return true;
     if (oldSchedule.weekly !== newSchedule.weekly) return true;
-    
+
     // Check if timing patterns changed significantly
     if (oldSchedule.rep) {
       if (oldSchedule.weekly) {
@@ -225,12 +237,12 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         const newDays = newSchedule.dys?.join(',') || '';
         if (oldDays !== newDays) return true;
       } else {
-        // Monthly schedule changes  
+        // Monthly schedule changes
         const oldDates = oldSchedule.dts?.join(',') || '';
         const newDates = newSchedule.dts?.join(',') || '';
         if (oldDates !== newDates) return true;
       }
-      
+
       // Check interval changes
       if (oldSchedule.evy !== newSchedule.evy) return true;
     } else {
@@ -248,7 +260,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     // Don't save - user cancelled
   };
 
-  const handleScheduleChangeApply = async (strategy: 'freshStart' | 'preserveSequence') => {
+  const handleScheduleChangeApply = async (
+    strategy: 'freshStart' | 'preserveSequence',
+  ) => {
     try {
       await performSave(strategy);
       setShowScheduleChangeDialog(false);
@@ -292,7 +306,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       return newErrors;
     });
   };
-
 
   // Check if a schedule has validation errors
   const scheduleHasErrors = (index: number): boolean => {
@@ -395,11 +408,19 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       await budgetTrackerService.saveItemWithScheduleReset(itemToSave, true);
     } else if (strategy === 'preserveSequence') {
       // Keep existing res and del arrays but clear event changes
-      const itemToSave = { ...baseItem, res: formData.res || [], del: formData.del || [] };
+      const itemToSave = {
+        ...baseItem,
+        res: formData.res || [],
+        del: formData.del || [],
+      };
       await budgetTrackerService.saveItemWithScheduleReset(itemToSave, true);
     } else {
       // Normal save (no significant schedule change)
-      const itemToSave = { ...baseItem, res: formData.res || [], del: formData.del || [] };
+      const itemToSave = {
+        ...baseItem,
+        res: formData.res || [],
+        del: formData.del || [],
+      };
       await budgetTrackerService.saveItem(itemToSave, true);
     }
 
@@ -410,6 +431,33 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     try {
       setIsSaving(true);
       await handleFormSave();
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Handle delete item
+  const handleDeleteItem = () => {
+    setShowDeleteConfirmDialog(true);
+  };
+
+  const handleDeleteConfirmDialogClose = () => {
+    setShowDeleteConfirmDialog(false);
+  };
+
+  const handleDeleteConfirm = async () => {
+    try {
+      setIsSaving(true);
+      await budgetTrackerService.deleteItem(item!.id);
+      setShowDeleteConfirmDialog(false);
+      onClose();
+    } catch (error) {
+      console.error('Error deleting item:', error);
+      await presentToast({
+        message: `Error deleting item: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        color: 'danger',
+        duration: 3000,
+      });
     } finally {
       setIsSaving(false);
     }
@@ -566,7 +614,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                     style={{ marginRight: '8px' }}
                   />
                 )}
-                <IonLabel>{formatScheduleSummary(schedule, currency, index)}</IonLabel>
+                <IonLabel>
+                  {formatScheduleSummary(schedule, currency, index)}
+                </IonLabel>
                 <IonButtons slot="end">
                   <IonButton onClick={() => handleDeleteSchedule(index)}>
                     <IonIcon icon={trash} slot="icon-only" />
@@ -595,6 +645,22 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           <IonIcon icon={add} slot="start" />
           <IonLabel>Add Schedule</IonLabel>
         </IonItem>
+
+        {/* Delete Item Button - only show when editing */}
+        {isEditing && (
+          <div className="ion-padding">
+            <IonButton
+              expand="block"
+              fill="outline"
+              color="danger"
+              onClick={handleDeleteItem}
+              disabled={isSaving}
+            >
+              <IonIcon icon={trash} slot="start" />
+              Delete Item
+            </IonButton>
+          </div>
+        )}
       </IonContent>
 
       {/* Schedule Change Dialog */}
@@ -603,6 +669,16 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           isOpen={showScheduleChangeDialog}
           onClose={handleScheduleChangeDialogClose}
           onApply={handleScheduleChangeApply}
+          item={item}
+        />
+      )}
+
+      {/* Item Delete Confirmation Dialog */}
+      {showDeleteConfirmDialog && item && (
+        <ItemDeleteConfirmDialog
+          isOpen={showDeleteConfirmDialog}
+          onClose={handleDeleteConfirmDialogClose}
+          onConfirm={handleDeleteConfirm}
           item={item}
         />
       )}

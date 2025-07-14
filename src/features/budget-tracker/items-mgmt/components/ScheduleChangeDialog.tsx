@@ -146,7 +146,7 @@ const ScheduleChangeDialog: React.FC<ScheduleChangeDialogProps> = ({
     if (preserveSequence) {
       return (
         <div>
-          <IonText>
+          <IonText color="primary">
             <h4>Payment numbers will continue from #{analysis.nextPosition}</h4>
           </IonText>
           <div className="ion-margin-top">
@@ -226,20 +226,6 @@ const ScheduleChangeDialog: React.FC<ScheduleChangeDialogProps> = ({
       <IonContent>
         <div className="ion-padding">
           {/* Schedule Change Summary Header */}
-          {/* <div
-            className="ion-margin-bottom ion-padding"
-            style={{
-              borderRadius: '8px',
-              border: '2px solid var(--ion-color-warning)',
-            }}
-          >
-            <IonText color="dark">
-              <p style={{ margin: 0, fontWeight: 'bold' }}>
-                {getWarningMessage()}
-              </p>
-            </IonText>
-          </div> */}
-
           <h3>{getWarningMessage()}</h3>
 
           {/* Preserve Sequence Checkbox - only show if has payment history */}

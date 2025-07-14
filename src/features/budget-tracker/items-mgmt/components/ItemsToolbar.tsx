@@ -10,6 +10,7 @@ import { add, pencil, trash } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Item, Account, Category } from '@/features/budget-tracker/types';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
+import ItemDeleteConfirmDialog from '@/features/budget-tracker/items-mgmt/components/ItemDeleteConfirmDialog';
 
 interface ItemsToolbarProps {
   selectedItem?: Item;
@@ -25,6 +26,7 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
   const { budgetTrackerService } = useApp();
   const [presentAlert] = useIonAlert();
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
 
   const handleAdd = () => {
     budgetTrackerService.selectItem(null);
@@ -51,21 +53,23 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
       return;
     }
 
-    await presentAlert({
-      header: 'Confirm Delete',
-      message: `Are you sure you want to delete "${selectedItem.nm}"?`,
-      buttons: [
-        {
-          text: 'Cancel',
-          role: 'cancel',
-        },
-        {
-          text: 'Delete',
-          role: 'destructive',
-          handler: () => budgetTrackerService.deleteItem(selectedItem.id),
-        },
-      ],
-    });
+    setShowDeleteConfirmDialog(true);
+  };
+
+  const handleDeleteConfirmDialogClose = () => {
+    setShowDeleteConfirmDialog(false);
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (selectedItem) {
+      try {
+        await budgetTrackerService.deleteItem(selectedItem.id);
+        setShowDeleteConfirmDialog(false);
+      } catch (error) {
+        console.error('Error deleting item:', error);
+        // Keep dialog open on error
+      }
+    }
   };
 
   return (
@@ -91,6 +95,16 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
         accounts={accounts}
         categories={categories}
       />
+
+      {/* Item Delete Confirmation Dialog */}
+      {showDeleteConfirmDialog && selectedItem && (
+        <ItemDeleteConfirmDialog
+          isOpen={showDeleteConfirmDialog}
+          onClose={handleDeleteConfirmDialogClose}
+          onConfirm={handleDeleteConfirm}
+          item={selectedItem}
+        />
+      )}
     </>
   );
 };

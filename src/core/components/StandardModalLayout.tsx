@@ -14,6 +14,7 @@ interface StandardModalLayoutProps {
   isOpen: boolean;
   cancelButtonText?: string;
   saveButtonText?: string;
+  saveButtonColor?: string;
   onClose: () => void;
   onSave?: () => void;
   title: string;
@@ -28,6 +29,7 @@ export default function StandardModalLayout({
   isOpen,
   cancelButtonText = 'Cancel',
   saveButtonText = 'Save',
+  saveButtonColor,
   onClose,
   onSave,
   title,
@@ -63,6 +65,7 @@ export default function StandardModalLayout({
                 strong={true}
                 onClick={onSave}
                 disabled={isSaving || !isValid}
+                color={saveButtonColor}
                 style={{ minWidth: '80px', justifyContent: 'flex-end' }}
               >
                 {isSaving ? <IonSpinner name="dots" /> : saveButtonText}
