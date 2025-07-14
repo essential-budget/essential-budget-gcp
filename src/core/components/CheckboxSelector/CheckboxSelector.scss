@@ -1,0 +1,49 @@
+.checkbox-selector {
+  --background: transparent;
+  --padding-start: 0;
+  --inner-padding-start: 0;
+  margin-left: 0;
+  cursor: pointer;
+  --min-height: 48px;
+
+  // Remove hover effects
+  --background-hover: transparent;
+  --background-activated: transparent;
+  --background-focused: transparent;
+  --ripple-color: transparent;
+
+  // Remove the iOS highlight effect
+  -webkit-tap-highlight-color: transparent;
+
+  // Remove label padding/margin
+  .checkbox-label {
+    margin-left: 0;
+    padding-left: 0;
+  }
+
+  // Style the checkbox to match radio buttons
+  ion-checkbox {
+    --border-radius: 8px;
+    --border-width: 2px;
+    --border-color: var(--ion-color-medium);
+    --background: transparent;
+    --background-checked: var(--ion-color-primary);
+    --border-color-checked: transparent;
+    --checkmark-color: var(--ion-color-light);
+    --size: 28px;
+    margin-right: 16px;
+    flex-shrink: 0;
+    width: 28px;
+    min-width: 28px;
+    max-width: 28px;
+  }
+}
+
+// Dark mode support - scoped to checkbox-selector component
+@media (prefers-color-scheme: dark) {
+  .checkbox-selector {
+    ion-checkbox::part(container) {
+      border-color: var(--ion-color-medium-shade);
+    }
+  }
+}

@@ -28,6 +28,7 @@ import {
 import { formatScheduleSummary } from '@/features/budget-tracker/utils/ScheduleUtils';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import ScheduleForm from '@/features/budget-tracker/items-mgmt/components/ScheduleForm';
+import ScheduleChangeDialog from '@/features/budget-tracker/items-mgmt/components/ScheduleChangeDialog';
 import FormError from '@/core/components/FormError';
 import './ItemEditModal.scss';
 
@@ -41,6 +42,10 @@ interface FormData {
   auto: boolean;
   sort: number;
   sch: Schedule[];
+  res?: number[];
+  del?: number[];
+  needsClearChanges?: boolean;
+  hasSignificantScheduleChange?: boolean;
 }
 
 interface TouchedFields {
@@ -75,6 +80,8 @@ const defaultItem: FormData = {
       evy: 1,
     },
   ],
+  res: [],
+  del: [],
 };
 
 interface ItemEditModalProps {
@@ -109,6 +116,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const contentRef = useRef<HTMLIonContentElement>(null);
   const accordionGroup = useRef<HTMLIonAccordionGroupElement>(null);
 
+  // Schedule change dialog state
+  const [showScheduleChangeDialog, setShowScheduleChangeDialog] = useState(false);
+
   // Reset form when props change
   useEffect(() => {
     if (isOpen) {
@@ -124,6 +134,8 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           auto: item.auto,
           sort: item.sort,
           sch: item.sch || [],
+          res: item.res || [],
+          del: item.del || [],
         });
       } else {
         setIsEditing(false);
@@ -179,10 +191,75 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   };
 
   const handleScheduleChange = (index: number, schedule: Schedule) => {
-    setFormData((prev) => ({
-      ...prev,
-      sch: prev.sch.map((s, i) => (i === index ? schedule : s)),
-    }));
+    const oldSchedule = formData.sch[index];
+    
+    // Always apply the schedule change immediately
+    setFormData((prev) => {
+      const newFormData = {
+        ...prev,
+        sch: prev.sch.map((s, i) => (i === index ? schedule : s)),
+      };
+
+      // Mark if this is a significant change that will need user confirmation on save
+      if (isEditing && oldSchedule && hasSignificantScheduleChange(oldSchedule, schedule)) {
+        newFormData.hasSignificantScheduleChange = true;
+      }
+
+      return newFormData;
+    });
+  };
+
+  /**
+   * Detect if a schedule change is significant enough to require clearing position arrays
+   */
+  const hasSignificantScheduleChange = (oldSchedule: Schedule, newSchedule: Schedule): boolean => {
+    // Check if schedule type changed (weekly <-> monthly <-> one-time)
+    if (oldSchedule.rep !== newSchedule.rep) return true;
+    if (oldSchedule.weekly !== newSchedule.weekly) return true;
+    
+    // Check if timing patterns changed significantly
+    if (oldSchedule.rep) {
+      if (oldSchedule.weekly) {
+        // Weekly schedule changes
+        const oldDays = oldSchedule.dys?.join(',') || '';
+        const newDays = newSchedule.dys?.join(',') || '';
+        if (oldDays !== newDays) return true;
+      } else {
+        // Monthly schedule changes  
+        const oldDates = oldSchedule.dts?.join(',') || '';
+        const newDates = newSchedule.dts?.join(',') || '';
+        if (oldDates !== newDates) return true;
+      }
+      
+      // Check interval changes
+      if (oldSchedule.evy !== newSchedule.evy) return true;
+    } else {
+      // One-time schedule date changes
+      const oldDate = oldSchedule.on?.toMillis() || 0;
+      const newDate = newSchedule.on?.toMillis() || 0;
+      if (oldDate !== newDate) return true;
+    }
+
+    return false;
+  };
+
+  const handleScheduleChangeDialogClose = () => {
+    setShowScheduleChangeDialog(false);
+    // Don't save - user cancelled
+  };
+
+  const handleScheduleChangeApply = async (strategy: 'freshStart' | 'preserveSequence') => {
+    try {
+      await performSave(strategy);
+      setShowScheduleChangeDialog(false);
+    } catch (error) {
+      console.error('Error saving item:', error);
+      await presentToast({
+        message: `Error ${isEditing ? 'updating' : 'creating'} item: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        color: 'danger',
+        duration: 3000,
+      });
+    }
   };
 
   const handleScheduleValidationChange = (
@@ -266,39 +343,14 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         return;
       }
 
-      const account = accounts.find((a) => a.id === formData.act);
-      const category = categories.find((c) => c.id === formData.cat);
-
-      if (!account || !category) {
-        throw new Error('Invalid account or category selected');
+      // If there's a significant schedule change, show the confirmation dialog
+      if (formData.hasSignificantScheduleChange && item) {
+        setShowScheduleChangeDialog(true);
+        return;
       }
 
-      const itemToSave: Item = {
-        id: isEditing ? item!.id : '',
-        bgt: isEditing ? item!.bgt : '',
-        nm: formData.nm.trim(),
-        des: formData.des.trim(),
-        act: formData.act,
-        cat: formData.cat,
-        auto: formData.auto,
-        sort: isEditing ? item!.sort : 0,
-        sch: formData.sch,
-        account,
-        category,
-        clr: category.clr,
-        bg: category.bg,
-        icn: category.icn,
-      };
-
-      await budgetTrackerService.saveItem(itemToSave, true);
-
-      // await presentToast({
-      //   message: `Item ${isEditing ? 'updated' : 'created'} successfully`,
-      //   color: 'success',
-      //   duration: 2000,
-      // });
-
-      onClose();
+      // Proceed with normal save
+      await performSave('freshStart');
     } catch (error) {
       console.error('Error saving item:', error);
       await presentToast({
@@ -307,6 +359,51 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         duration: 3000,
       });
     }
+  };
+
+  // Perform the actual save operation
+  const performSave = async (strategy: 'freshStart' | 'preserveSequence') => {
+    const account = accounts.find((a) => a.id === formData.act);
+    const category = categories.find((c) => c.id === formData.cat);
+
+    if (!account || !category) {
+      throw new Error('Invalid account or category selected');
+    }
+
+    // Create item with appropriate strategy
+    const baseItem: Item = {
+      id: isEditing ? item!.id : '',
+      bgt: isEditing ? item!.bgt : '',
+      nm: formData.nm.trim(),
+      des: formData.des.trim(),
+      act: formData.act,
+      cat: formData.cat,
+      auto: formData.auto,
+      sort: isEditing ? item!.sort : 0,
+      sch: formData.sch,
+      account,
+      category,
+      clr: category.clr,
+      bg: category.bg,
+      icn: category.icn,
+    };
+
+    // Apply the chosen strategy
+    if (strategy === 'freshStart' && formData.hasSignificantScheduleChange) {
+      // Clear res and del arrays for fresh start
+      const itemToSave = { ...baseItem, res: [], del: [] };
+      await budgetTrackerService.saveItemWithScheduleReset(itemToSave, true);
+    } else if (strategy === 'preserveSequence') {
+      // Keep existing res and del arrays but clear event changes
+      const itemToSave = { ...baseItem, res: formData.res || [], del: formData.del || [] };
+      await budgetTrackerService.saveItemWithScheduleReset(itemToSave, true);
+    } else {
+      // Normal save (no significant schedule change)
+      const itemToSave = { ...baseItem, res: formData.res || [], del: formData.del || [] };
+      await budgetTrackerService.saveItem(itemToSave, true);
+    }
+
+    onClose();
   };
 
   const handleSave = async () => {
@@ -499,6 +596,16 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           <IonLabel>Add Schedule</IonLabel>
         </IonItem>
       </IonContent>
+
+      {/* Schedule Change Dialog */}
+      {showScheduleChangeDialog && item && (
+        <ScheduleChangeDialog
+          isOpen={showScheduleChangeDialog}
+          onClose={handleScheduleChangeDialogClose}
+          onApply={handleScheduleChangeApply}
+          item={item}
+        />
+      )}
     </StandardModalLayout>
   );
 };

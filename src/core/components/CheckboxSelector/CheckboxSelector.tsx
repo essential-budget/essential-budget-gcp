@@ -1,0 +1,47 @@
+import {
+  IonCheckbox,
+  IonLabel,
+  IonItem,
+} from '@ionic/react';
+
+import './CheckboxSelector.scss';
+
+interface CheckboxSelectorProps {
+  label: string;
+  checked: boolean;
+  onToggle: (checked: boolean) => void;
+  lines?: 'full' | 'inset' | 'none';
+  className?: string;
+}
+
+const CheckboxSelector: React.FC<CheckboxSelectorProps> = ({
+  label,
+  checked,
+  onToggle,
+  lines = 'none',
+  className = '',
+}) => {
+  // Handle click on the entire item to toggle the checkbox
+  const handleItemClick = () => {
+    onToggle(!checked);
+  };
+
+  return (
+    <IonItem
+      className={`checkbox-selector ${className}`}
+      onClick={handleItemClick}
+      button={true}
+      lines={lines}
+    >
+      <IonCheckbox
+        checked={checked}
+        onIonChange={(e) => onToggle(e.detail.checked)}
+        aria-label={label}
+        justify="start"
+      />
+      <IonLabel className="checkbox-label">{label}</IonLabel>
+    </IonItem>
+  );
+};
+
+export default CheckboxSelector;

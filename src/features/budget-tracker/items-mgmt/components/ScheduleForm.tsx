@@ -219,7 +219,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
   useEffect(() => {
     const errors = validateForm(formState);
     onValidationChange(errors);
-  }, [formState, validateForm, onValidationChange]);
+  }, [formState, validateForm]);
 
   // Handle validateOnMount
   useEffect(() => {

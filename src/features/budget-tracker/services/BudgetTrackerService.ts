@@ -760,6 +760,42 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
+  async clearItemEventChanges(itemId: string): Promise<void> {
+    try {
+      if (!this.budgetId) {
+        throw new Error('Budget ID not set. Select a budget first.');
+      }
+      await this.itemChangeRepository.deleteChangesForItem(itemId);
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'clearItemEventChanges',
+        entity: 'ItemEventChange',
+        data: { itemId },
+      });
+    }
+  }
+
+  async saveItemWithScheduleReset(item: Item, select: boolean = false): Promise<void> {
+    try {
+      if (!this.budgetId) {
+        throw new Error('Budget ID not set. Select a budget first.');
+      }
+      
+      // First clear all changes for this item since positions are no longer valid
+      await this.itemChangeRepository.deleteChangesForItem(item.id);
+      
+      // Then save the item (this will trigger event recalculation)
+      await this.itemRepository.saveItem(item, undefined, select);
+      
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'saveItemWithScheduleReset',
+        entity: 'Item',
+        data: { itemId: item.id },
+      });
+    }
+  }
+
   async reorderItems(itemId: string, newPosition: number): Promise<void> {
     try {
       if (!this.budgetId) {
