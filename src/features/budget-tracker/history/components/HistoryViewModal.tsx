@@ -12,11 +12,13 @@ import {
   IonSegment,
   IonSegmentButton,
 } from '@ionic/react';
+import { arrowUndoOutline, repeat } from 'ionicons/icons';
 import {
-  arrowUndoOutline,
-  repeat,
-} from 'ionicons/icons';
-import { HistoryItem, Item, Account, Category } from '@/features/budget-tracker/types';
+  HistoryItem,
+  Item,
+  Account,
+  Category,
+} from '@/features/budget-tracker/types';
 import { Icon } from '@/core/components/Icon';
 import { useTheme } from '@/core/features/app/App';
 import { formatScheduleSummary } from '@/features/budget-tracker/utils/ScheduleUtils';
@@ -53,12 +55,12 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
   // Helper functions to lookup account and category data by ID
   const getAccountById = (id?: string): Account | undefined => {
     if (!id) return undefined;
-    return accounts.find(account => account.id === id);
+    return accounts.find((account) => account.id === id);
   };
 
   const getCategoryById = (id?: string): Category | undefined => {
     if (!id) return undefined;
-    return categories.find(category => category.id === id);
+    return categories.find((category) => category.id === id);
   };
 
   const [undoValidation, setUndoValidation] = useState<{
@@ -161,6 +163,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title="Event History"
+      cancelButtonText="Close"
     >
       <IonContent className="history-view-modal">
         {/* Tab Navigation */}
@@ -192,26 +195,29 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
 
               {/* Account */}
               {historyItem.actNm && (
-                <IonItem>
+                <IonItem lines="full">
                   <div slot="start" className="icon-container">
                     <Icon
                       icon={
-                        parentItem?.account?.icn ?? 
-                        getAccountById(historyItem.actId)?.icn ?? 
+                        parentItem?.account?.icn ??
+                        getAccountById(historyItem.actId)?.icn ??
                         'Landmark'
                       }
                       color={
-                        parentItem?.account?.clr ?? 
-                        getAccountById(historyItem.actId)?.clr ?? 
+                        parentItem?.account?.clr ??
+                        getAccountById(historyItem.actId)?.clr ??
                         (isDark ? 'white' : 'black')
                       }
                       backgroundColor={
-                        parentItem?.account?.bg ?? 
-                        getAccountById(historyItem.actId)?.bg ?? 
+                        parentItem?.account?.bg ??
+                        getAccountById(historyItem.actId)?.bg ??
                         'transparent'
                       }
                       border={
-                        !!(parentItem?.account?.icn ?? getAccountById(historyItem.actId)?.icn)
+                        !!(
+                          parentItem?.account?.icn ??
+                          getAccountById(historyItem.actId)?.icn
+                        )
                       }
                     />
                   </div>
@@ -223,26 +229,29 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
 
               {/* Category */}
               {historyItem.catNm && (
-                <IonItem>
+                <IonItem lines="full">
                   <div slot="start" className="icon-container">
                     <Icon
                       icon={
-                        parentItem?.category?.icn ?? 
-                        getCategoryById(historyItem.catId)?.icn ?? 
+                        parentItem?.category?.icn ??
+                        getCategoryById(historyItem.catId)?.icn ??
                         'FolderKanban'
                       }
                       color={
-                        parentItem?.category?.clr ?? 
-                        getCategoryById(historyItem.catId)?.clr ?? 
+                        parentItem?.category?.clr ??
+                        getCategoryById(historyItem.catId)?.clr ??
                         (isDark ? 'white' : 'black')
                       }
                       backgroundColor={
-                        parentItem?.category?.bg ?? 
-                        getCategoryById(historyItem.catId)?.bg ?? 
+                        parentItem?.category?.bg ??
+                        getCategoryById(historyItem.catId)?.bg ??
                         'transparent'
                       }
                       border={
-                        !!(parentItem?.category?.icn ?? getCategoryById(historyItem.catId)?.icn)
+                        !!(
+                          parentItem?.category?.icn ??
+                          getCategoryById(historyItem.catId)?.icn
+                        )
                       }
                     />
                   </div>
@@ -259,10 +268,10 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                 </IonText>
               </IonItem>
 
-              <IonItem>
+              {/* <IonItem>
                 <IonLabel position="stacked">Status</IonLabel>
                 <IonText>{getStatusDisplay(historyItem.sts)}</IonText>
-              </IonItem>
+              </IonItem> */}
 
               <IonItem>
                 <IonLabel position="stacked">Due Date</IonLabel>
@@ -405,7 +414,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
               </IonItem>
 
               {/* Account */}
-              <IonItem>
+              <IonItem lines="full">
                 <div slot="start" className="icon-container">
                   <Icon
                     icon={parentItem.account?.icn ?? 'Landmark'}
@@ -422,7 +431,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
               </IonItem>
 
               {/* Category */}
-              <IonItem>
+              <IonItem lines="full">
                 <div slot="start" className="icon-container">
                   <Icon
                     icon={parentItem.category?.icn ?? 'FolderKanban'}
