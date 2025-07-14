@@ -1258,9 +1258,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       catNm: event.item.category.nm,
       actId: event.item.account.id,
       actNm: event.item.account.nm,
-      bg: event.item.category.bg || event.item.bg,
-      clr: event.item.category.clr || event.item.clr,
-      icn: event.item.category.icn || event.item.icn,
+      bg: event.item.category.bg,
+      clr: event.item.category.clr,
+      icn: event.item.category.icn,
       fullTextIndex,
       // Item hash for undo resolve/delete validation
       itmHash,

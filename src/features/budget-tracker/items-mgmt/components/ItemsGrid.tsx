@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
 import { Item } from '@/features/budget-tracker/types';
 import { EntityWithId } from '@/core/types';
@@ -47,11 +47,22 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
     },
   ];
 
+  // Prepare rows with category visual properties at top level for DataGrid
+  const preparedRows = useMemo(() => {
+    return items.map((item) => ({
+      ...item,
+      // Icons come from the category
+      icn: item.category.icn,
+      clr: item.category.clr,
+      bg: item.category.bg,
+    }));
+  }, [items]);
+
   return (
     <DataGrid
       data-testid="items-data-grid"
       columns={columns}
-      rows={items}
+      rows={preparedRows}
       onReorder={onReorder}
       onRowClick={(row) => onSelect?.(row as Item)}
       selectedRow={selectedItem}

@@ -178,12 +178,6 @@ export interface Item {
   auto: boolean;
   // The sort order of the item
   sort: number;
-  // Copied from the category
-  clr?: string;
-  // Copied from the category
-  bg?: string;
-  // Copied from the category
-  icn?: string;
 
   // The positions of every item event that has been deleted.
   // Item events are calculated at runtime from schedules

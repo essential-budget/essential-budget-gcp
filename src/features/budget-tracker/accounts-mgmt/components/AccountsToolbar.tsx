@@ -11,6 +11,7 @@ import { add, pencil, trash } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Account } from '@/features/budget-tracker/types';
 import AccountForm from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
+import AccountDeleteConfirmDialog from '@/features/budget-tracker/accounts-mgmt/components/AccountDeleteConfirmDialog';
 
 interface AccountsToolbarProps {
   accounts?: Account[];
@@ -26,6 +27,7 @@ const AccountsToolbar: React.FC<AccountsToolbarProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
   const handleAdd = () => {
     setIsEditing(false);
@@ -54,21 +56,23 @@ const AccountsToolbar: React.FC<AccountsToolbarProps> = ({
       return;
     }
 
-    await presentAlert({
-      header: 'Confirm Delete',
-      message: `Are you sure you want to delete "${selectedAccount.nm}"?`,
-      buttons: [
-        {
-          text: 'Cancel',
-          role: 'cancel',
-        },
-        {
-          text: 'Delete',
-          role: 'destructive',
-          handler: () => budgetTrackerService.deleteAccount(selectedAccount.id),
-        },
-      ],
-    });
+    setIsDeleteDialogOpen(true);
+  };
+
+  const handleDeleteConfirm = async (replacementAccountId?: string) => {
+    if (!selectedAccount) return;
+
+    try {
+      await budgetTrackerService.deleteAccount(selectedAccount.id, replacementAccountId);
+      setIsDeleteDialogOpen(false);
+    } catch (error) {
+      console.error('Error deleting account:', error);
+      await presentToast({
+        message: `Error deleting account: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        color: 'danger',
+        duration: 3000,
+      });
+    }
   };
 
   const handleSave = async (account: Account) => {
@@ -128,6 +132,15 @@ const AccountsToolbar: React.FC<AccountsToolbarProps> = ({
         account={isEditing ? selectedAccount : undefined}
         isSaving={isSaving}
       />
+
+      {selectedAccount && (
+        <AccountDeleteConfirmDialog
+          isOpen={isDeleteDialogOpen}
+          onClose={() => setIsDeleteDialogOpen(false)}
+          onConfirm={handleDeleteConfirm}
+          account={selectedAccount}
+        />
+      )}
     </>
   );
 };

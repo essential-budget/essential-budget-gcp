@@ -12,6 +12,7 @@ import { add, pencil, trash } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Category } from '@/features/budget-tracker/types';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
+import CategoryDeleteConfirmDialog from '@/features/budget-tracker/categories-mgmt/components/CategoryDeleteConfirmDialog';
 import { getHighestSort } from '@/core/utils/SortUtils';
 
 interface CategoriesToolbarProps {
@@ -29,6 +30,7 @@ const CategoriesToolbar: React.FC<CategoriesToolbarProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
   /** Opens category modal for adding */
   const handleAdd = () => {
@@ -60,35 +62,23 @@ const CategoriesToolbar: React.FC<CategoriesToolbarProps> = ({
       return;
     }
 
-    // Check if category has subcategories
-    const hasSubcategories = categories.some(
-      (cat) => cat.par === selectedCategory.id,
-    );
-    if (hasSubcategories) {
-      await presentAlert({
-        message:
-          'Cannot delete a category that has subcategories. Please delete or reassign the subcategories first.',
-        buttons: ['OK'],
-      });
-      return;
-    }
+    setIsDeleteDialogOpen(true);
+  };
 
-    await presentAlert({
-      header: 'Confirm Delete',
-      message: `Are you sure you want to delete "${selectedCategory.nm}"?`,
-      buttons: [
-        {
-          text: 'Cancel',
-          role: 'cancel',
-        },
-        {
-          text: 'Delete',
-          role: 'destructive',
-          handler: () =>
-            budgetTrackerService.deleteCategory(selectedCategory.id),
-        },
-      ],
-    });
+  const handleDeleteConfirm = async (replacementCategoryId?: string) => {
+    if (!selectedCategory) return;
+
+    try {
+      await budgetTrackerService.deleteCategory(selectedCategory.id, replacementCategoryId);
+      setIsDeleteDialogOpen(false);
+    } catch (error) {
+      console.error('Error deleting category:', error);
+      await presentToast({
+        message: `Error deleting category: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        color: 'danger',
+        duration: 3000,
+      });
+    }
   };
 
   /** Handles saving the category */
@@ -154,6 +144,15 @@ const CategoriesToolbar: React.FC<CategoriesToolbarProps> = ({
         category={isEditing ? selectedCategory : undefined}
         isSaving={isSaving}
       />
+
+      {selectedCategory && (
+        <CategoryDeleteConfirmDialog
+          isOpen={isDeleteDialogOpen}
+          onClose={() => setIsDeleteDialogOpen(false)}
+          onConfirm={handleDeleteConfirm}
+          category={selectedCategory}
+        />
+      )}
     </>
   );
 };

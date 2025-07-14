@@ -192,10 +192,10 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
         ...event,
         index,
         id: event.id || `event-${index}`,
-        // future functionality where the item may override the category icons
-        icn: event.item.icn || event.item.category.icn,
-        clr: event.item.clr || event.item.category.clr,
-        bg: event.item.bg || event.item.category.bg,
+        // Icons come from the category
+        icn: event.item.category.icn,
+        clr: event.item.category.clr,
+        bg: event.item.category.bg,
         category: {
           nm: event.item.category?.nm || 'Uncategorized',
           typ: event.item.category?.typ,

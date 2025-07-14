@@ -396,9 +396,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       sch: formData.sch,
       account,
       category,
-      clr: category.clr,
-      bg: category.bg,
-      icn: category.icn,
     };
 
     // Apply the chosen strategy

@@ -151,8 +151,7 @@ export class FirestoreItemRepository
 
     const itemsQuery = query(
       this.getCollectionRef(),
-      where('act', '==', accountId),
-      orderBy('sort'),
+      where('act', '==', accountId)
     );
 
     const snapshot = await getDocs(itemsQuery);
@@ -170,8 +169,7 @@ export class FirestoreItemRepository
 
     const itemsQuery = query(
       this.getCollectionRef(),
-      where('cat', '==', categoryId),
-      orderBy('sort'),
+      where('cat', '==', categoryId)
     );
 
     const snapshot = await getDocs(itemsQuery);
@@ -322,6 +320,9 @@ export class FirestoreItemRepository
       });
     }
     await batch.commit();
+    
+    // Refresh items to update all subscribers with the new account references
+    await this.refreshItems();
   }
 
   async updateCategoryReferences(
@@ -355,6 +356,9 @@ export class FirestoreItemRepository
       });
     }
     await batch.commit();
+    
+    // Refresh items to update all subscribers with the new category references
+    await this.refreshItems();
   }
 
   getSelectedItem(): Item | null {
