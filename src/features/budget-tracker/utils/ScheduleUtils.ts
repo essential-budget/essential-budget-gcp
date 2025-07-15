@@ -33,11 +33,13 @@ export const formatScheduleSummary = (
       if (schedule.dys && schedule.dys.length > 0) {
         const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
         const days = schedule.dys.map((day) => dayNames[day - 1]).join(', ');
-        const eventEstimate = ' (52 events/year)';
+        const eventsPerYear = Math.round((52 / interval) * schedule.dys.length);
+        const eventEstimate = ` (${eventsPerYear} events/year)`;
         return `${intervalText} on ${days}: ${amount}${eventEstimate}`;
       }
       
-      const eventEstimate = ' (52 events/year)';
+      const eventsPerYear = Math.round(52 / interval);
+      const eventEstimate = ` (${eventsPerYear} events/year)`;
       return `${intervalText}: ${amount}${eventEstimate}`;
     } else {
       // Monthly schedule
@@ -51,11 +53,13 @@ export const formatScheduleSummary = (
             return `the ${getOrdinal(date)}`;
           })
           .join(', ');
-        const eventEstimate = ' (12 events/year)';
+        const eventsPerYear = Math.round((12 / interval) * schedule.dts.length);
+        const eventEstimate = ` (${eventsPerYear} events/year)`;
         return `${intervalText} on ${dates}: ${amount}${eventEstimate}`;
       }
       
-      const eventEstimate = ' (12 events/year)';
+      const eventsPerYear = Math.round(12 / interval);
+      const eventEstimate = ` (${eventsPerYear} events/year)`;
       return `${intervalText}: ${amount}${eventEstimate}`;
     }
   }
