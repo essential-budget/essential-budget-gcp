@@ -265,7 +265,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       if (!currentItem) {
         return {
           canUndo: false,
-          reason: 'Original item no longer exists',
+          reason: 'The parent item no longer exists.',
         };
       }
 
@@ -775,18 +775,20 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
-  async saveItemWithScheduleReset(item: Item, select: boolean = false): Promise<void> {
+  async saveItemWithScheduleReset(
+    item: Item,
+    select: boolean = false,
+  ): Promise<void> {
     try {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
       }
-      
+
       // First clear all changes for this item since positions are no longer valid
       await this.itemChangeRepository.deleteChangesForItem(item.id);
-      
+
       // Then save the item (this will trigger event recalculation)
       await this.itemRepository.saveItem(item, undefined, select);
-      
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'saveItemWithScheduleReset',

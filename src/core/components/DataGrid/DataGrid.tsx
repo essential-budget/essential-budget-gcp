@@ -22,7 +22,6 @@ import 'ag-grid-community/styles/ag-grid.min.css';
 import './DataGrid.scss';
 import { OrderedEntityWithId } from '@/core/types';
 import ButtonCellRenderer from './ButtonCellRenderer';
-import ParentItemCellRenderer from '@/features/budget-tracker/history/components/ParentItemCellRenderer';
 import { useTheme } from '@/core/features/app/App';
 
 import 'ag-grid-community/styles/ag-grid.css';
@@ -345,7 +344,6 @@ export const DataGrid: React.FC<DataGridProps> = ({
       // Register components
       components: {
         buttonCellRenderer: ButtonCellRenderer,
-        parentItemCellRenderer: ParentItemCellRenderer,
       },
     }),
     [

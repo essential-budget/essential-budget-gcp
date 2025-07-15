@@ -145,10 +145,6 @@ const HistoryPage: React.FC = () => {
     const itemsSubscription = budgetTrackerService.items$.subscribe({
       next: (items) => {
         setCurrentItems(items || []);
-        // Force grid to refresh when items change to update parent item names
-        if (gridApiRef.current && !gridApiRef.current.isDestroyed()) {
-          gridApiRef.current.refreshCells({ columns: ['parentItem'], force: true });
-        }
       },
       error: (error) => console.error('Error loading items:', error),
     });
@@ -202,14 +198,10 @@ const HistoryPage: React.FC = () => {
     setIsViewModalOpen(true);
   }, []);
 
-  const getCurrentItemName = useCallback((itemId: string): string => {
-    const item = currentItems.find(item => item.id === itemId);
-    return item?.nm || 'Unknown Item';
-  }, [currentItems]);
 
   const allColumns: DataGridColumn[] = useMemo(
-    () => getHistoryColumns(currency, undefined, getCurrentItemName),
-    [currency, getCurrentItemName],
+    () => getHistoryColumns(currency, undefined),
+    [currency],
   );
 
   const activeColumns = useMemo(() => {
@@ -418,7 +410,6 @@ const HistoryPage: React.FC = () => {
               datasource={datasource}
               columns={activeColumns}
               onRowSelect={setSelectedHistoryItem}
-              getCurrentItemName={getCurrentItemName}
             />
           </div>
 

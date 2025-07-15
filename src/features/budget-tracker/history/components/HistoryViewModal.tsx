@@ -495,7 +495,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
           <IonList inset={true}>
             <IonItem>
               <IonLabel>
-                <h2>The parent item has been deleted.</h2>
+                <h2>The parent item no longer exists.</h2>
               </IonLabel>
             </IonItem>
           </IonList>

@@ -5,12 +5,10 @@ import { DateUtils } from '@/core/utils/DateUtils';
 import { GridReadyEvent, IDatasource } from 'ag-grid-community';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import './HistoryGrid.scss';
-import './ParentItemCell.scss';
 
 export const getHistoryColumns = (
   currency: string,
   onShowItemInfo?: (historyItem: any) => void,
-  getCurrentItemName?: (itemId: string) => string,
 ): DataGridColumn[] => [
   {
     key: 'sts',
@@ -39,18 +37,6 @@ export const getHistoryColumns = (
     flex: 1,
     valueFormatter: (params: any) =>
       `${params.value ?? ''} (${params.data?.pos ?? ''})`,
-  },
-  {
-    key: 'parentItem',
-    field: 'nm',
-    headerName: 'Parent Item',
-    width: 200,
-    minWidth: 150,
-    cellClass: 'parent-item-cell',
-    cellRenderer: 'parentItemCellRenderer',
-    cellRendererParams: {
-      getCurrentItemName,
-    },
   },
   {
     key: 'amt',
@@ -93,7 +79,6 @@ interface HistoryItemsGridProps {
   datasource?: IDatasource;
   columns?: DataGridColumn[];
   onRowSelect?: (item: any) => void;
-  getCurrentItemName?: (itemId: string) => string;
 }
 
 const HistoryItemsGrid: React.FC<HistoryItemsGridProps> = ({
@@ -102,11 +87,10 @@ const HistoryItemsGrid: React.FC<HistoryItemsGridProps> = ({
   datasource,
   columns: providedColumns,
   onRowSelect,
-  getCurrentItemName,
 }) => {
   const { currency } = useApp();
 
-  const columns = providedColumns || getHistoryColumns(currency, undefined, getCurrentItemName);
+  const columns = providedColumns || getHistoryColumns(currency, undefined);
 
   return (
     <DataGrid

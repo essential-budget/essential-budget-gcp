@@ -33,7 +33,6 @@ yarn-error.log*
 # Firebase
 .firebase/
 firebase-debug.log
-.firebaserc
 firestore-debug.log
 service-account.json
 
