@@ -367,7 +367,7 @@ function generateEventInfos(item: Item, endOfForecast: Date): ItemEventInfo[] {
     // Handle repeating occurrences
     const increment = schedule.evy || 1;
     const begDate = schedule.beg?.toDate() || new Date();
-    const endDate = schedule.end ? schedule.endDate?.toDate() : endOfForecast;
+    const endDate = schedule.end ? schedule.end.toDate() : endOfForecast;
 
     if (!endDate) {
       return;
@@ -470,6 +470,9 @@ function generateMonthlyEvents(
   let firstDate = monthDates.find((d) => d >= currentDate);
   if (!firstDate) {
     firstDate = monthDates[0];
+    // Fix: Set to day 1 before incrementing month to avoid JavaScript Date behavior
+    // where setting month on day 31 can skip months (e.g., Jan 31 -> Mar 2)
+    begDate.setDate(1);
     begDate.setMonth(begDate.getMonth() + 1);
   }
 
@@ -509,6 +512,9 @@ function generateMonthlyEvents(
     });
 
     isFirstMonth = false;
+    // Fix: Set to day 1 before incrementing month to avoid JavaScript Date behavior
+    // where setting month on day 31 can skip months (e.g., Jan 31 -> Mar 2)
+    iterDate.setDate(1);
     iterDate.setMonth(iterDate.getMonth() + increment);
   }
 }
@@ -697,6 +703,9 @@ export const ItemEventCalculatorUtils = {
       let nextDate = monthDates.find((d) => d > currentDate);
       if (!nextDate) {
         nextDate = monthDates[0];
+        // Fix: Set to day 1 before incrementing month to avoid JavaScript Date behavior
+        // where setting month on day 31 can skip months (e.g., Jan 31 -> Mar 2)
+        startDate.setDate(1);
         startDate.setMonth(startDate.getMonth() + 1);
       }
 
