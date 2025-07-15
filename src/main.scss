@@ -18,6 +18,29 @@ body.ion-palette-dark {
   background-color: #1f1f1f !important;
 }
 
+// Fix modal form field background colors to match modal content in dark theme
+.ion-palette-dark ion-modal {
+  ion-item {
+    --ion-item-background: transparent !important;
+    --background: transparent !important;
+  }
+
+  ion-list,
+  ion-input,
+  ion-select,
+  ion-textarea {
+    --background: transparent !important;
+  }
+  
+  // Override Material Design and iOS list backgrounds
+  ion-list.list-md,
+  ion-list.list-ios {
+    --ion-background-color: transparent !important;
+    --background: transparent !important;
+    background: transparent !important;
+  }
+}
+
 /* ====================================
        General Styles
 ==================================== */

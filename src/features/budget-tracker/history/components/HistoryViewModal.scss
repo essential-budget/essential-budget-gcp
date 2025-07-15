@@ -1,12 +1,8 @@
 .history-view-modal {
-  ion-content {
-    --padding-start: 0;
-    --padding-end: 0;
-    --padding-top: 16px;
-    --padding-bottom: 16px;
-  }
-
   ion-list {
+    margin-left: 32px !important;
+    margin-right: 32px !important;
+
     margin-bottom: 16px;
   }
 

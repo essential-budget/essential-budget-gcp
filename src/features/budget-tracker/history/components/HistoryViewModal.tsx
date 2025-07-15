@@ -298,11 +298,9 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                   <IonText>{historyItem.des || ''}</IonText>
                 </div>
               </IonItem>
-            </IonList>
 
-            {/* Undo Section - Only in Event History tab */}
-            {(isValidating || (!undoValidation && isOpen && historyItem)) && (
-              <IonList inset={true}>
+              {/* Undo Section - Only in Event History tab */}
+              {(isValidating || (!undoValidation && isOpen && historyItem)) && (
                 <IonItem>
                   <div style={{ marginTop: '8px', width: '100%' }}>
                     <div
@@ -319,11 +317,9 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                     </div>
                   </div>
                 </IonItem>
-              </IonList>
-            )}
+              )}
 
-            {!isValidating && undoValidation?.canUndo && (
-              <IonList inset={true}>
+              {!isValidating && undoValidation?.canUndo && (
                 <IonItem>
                   <div
                     style={{
@@ -355,11 +351,9 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                     </IonButton>
                   </div>
                 </IonItem>
-              </IonList>
-            )}
+              )}
 
-            {!isValidating && undoValidation && !undoValidation.canUndo && (
-              <IonList inset={true}>
+              {!isValidating && undoValidation && !undoValidation.canUndo && (
                 <IonItem>
                   <div style={{ marginTop: '8px', width: '100%' }}>
                     <div
@@ -377,11 +371,9 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                     </div>
                   </div>
                 </IonItem>
-              </IonList>
-            )}
+              )}
 
-            {!isValidating && !undoValidation && (
-              <IonList inset={true}>
+              {!isValidating && !undoValidation && (
                 <IonItem>
                   <div style={{ marginTop: '8px', width: '100%' }}>
                     <IonText color="medium">
@@ -389,8 +381,8 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                     </IonText>
                   </div>
                 </IonItem>
-              </IonList>
-            )}
+              )}
+            </IonList>
           </>
         )}
 
@@ -495,7 +487,9 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
           <IonList inset={true}>
             <IonItem>
               <IonLabel>
-                <h2>The parent item no longer exists.</h2>
+                <h2 style={{ textAlign: 'center' }}>
+                  The parent item no longer exists.
+                </h2>
               </IonLabel>
             </IonItem>
           </IonList>
