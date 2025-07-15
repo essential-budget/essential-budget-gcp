@@ -1,8 +1,12 @@
 .history-view-modal {
+  overflow-x: hidden;
+  
+  // Use more specific selectors to override Ionic's inset margins
+  ion-list.list-md,
+  ion-list.list-ios,
   ion-list {
     margin-left: 32px !important;
     margin-right: 32px !important;
-
     margin-bottom: 16px;
   }
 
@@ -76,14 +80,19 @@
   }
 
   .schedule-item {
-    margin-left: 36px;
-    margin-right: 16px;
+    margin-left: 24px;
     ion-label p {
       font-size: 14px;
       font-family: monospace;
       color: var(--ion-color-dark-shade);
       line-height: 1.4;
+      word-break: break-word;
+      overflow-wrap: break-word;
     }
+  }
+
+  .undo-section {
+    margin-top: 24px;
   }
 }
 

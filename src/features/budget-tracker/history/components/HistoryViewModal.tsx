@@ -172,13 +172,13 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
           onIonChange={(e) =>
             setActiveTab(e.detail.value as 'history' | 'item')
           }
-          style={{ margin: '16px' }}
+          style={{ marginBottom: '16px' }}
         >
           <IonSegmentButton value="history">
-            <IonLabel>{getStatusDisplay(historyItem.sts)} Event</IonLabel>
+            <IonLabel>Event</IonLabel>
           </IonSegmentButton>
           <IonSegmentButton value="item">
-            <IonLabel>Parent Item</IonLabel>
+            <IonLabel>Item</IonLabel>
           </IonSegmentButton>
         </IonSegment>
 
@@ -188,9 +188,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
             <IonList inset={true}>
               {/* Item Name */}
               <IonItem className="item-name">
-                <IonLabel>
-                  <p>{historyItem.nm}</p>
-                </IonLabel>
+                <IonLabel>{historyItem.nm}</IonLabel>
               </IonItem>
 
               {/* Account */}
@@ -299,89 +297,89 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                 </div>
               </IonItem>
 
-              {/* Undo Section - Only in Event History tab */}
-              {(isValidating || (!undoValidation && isOpen && historyItem)) && (
-                <IonItem>
-                  <div style={{ marginTop: '8px', width: '100%' }}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                      }}
-                    >
-                      <IonSpinner name="crescent" />
-                      <IonText color="medium">
-                        Checking undo eligibility...
-                      </IonText>
-                    </div>
-                  </div>
-                </IonItem>
-              )}
-
-              {!isValidating && undoValidation?.canUndo && (
-                <IonItem>
-                  <div
-                    style={{
-                      margin: '0 auto',
-                      display: 'block',
-                      textAlign: 'center',
-                    }}
-                  >
-                    <IonButton
-                      fill="clear"
-                      color="danger"
-                      size="default"
-                      disabled={isUndoing}
-                      onClick={() => setShowUndoAlert(true)}
-                    >
-                      {isUndoing ? (
-                        <>
-                          <IonSpinner name="crescent" slot="start" />
-                          Undoing...
-                        </>
-                      ) : (
-                        <>
-                          <IonIcon icon={arrowUndoOutline} slot="start" />
-                          {historyItem.sts === 'D'
-                            ? 'Undo Deletion'
-                            : 'Undo Resolution'}
-                        </>
-                      )}
-                    </IonButton>
-                  </div>
-                </IonItem>
-              )}
-
-              {!isValidating && undoValidation && !undoValidation.canUndo && (
-                <IonItem>
-                  <div style={{ marginTop: '8px', width: '100%' }}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'flex-start',
-                        gap: '8px',
-                      }}
-                    >
-                      <div>
+              <div className="undo-section">
+                {/* Undo Section - Only in Event History tab */}
+                {(isValidating ||
+                  (!undoValidation && isOpen && historyItem)) && (
+                  <IonItem>
+                    <div style={{ marginTop: '8px', width: '100%' }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '8px',
+                        }}
+                      >
+                        <IonSpinner name="crescent" />
                         <IonText color="medium">
-                          <strong>Cannot undo:</strong> {undoValidation.reason}
+                          Checking undo eligibility...
                         </IonText>
                       </div>
                     </div>
-                  </div>
-                </IonItem>
-              )}
+                  </IonItem>
+                )}
 
-              {!isValidating && !undoValidation && (
-                <IonItem>
-                  <div style={{ marginTop: '8px', width: '100%' }}>
-                    <IonText color="medium">
-                      Unable to check undo status
-                    </IonText>
-                  </div>
-                </IonItem>
-              )}
+                {!isValidating && undoValidation?.canUndo && isUndoing && (
+                  <IonItem>
+                    <div
+                      style={{
+                        margin: '0 auto',
+                        display: 'block',
+                        textAlign: 'center',
+                      }}
+                    >
+                      <IonSpinner name="crescent" slot="start" />
+                      Undoing...
+                    </div>
+                  </IonItem>
+                )}
+
+                {!isValidating && undoValidation?.canUndo && !isUndoing && (
+                  <IonButton
+                    expand="block"
+                    fill="outline"
+                    color="danger"
+                    onClick={() => setShowUndoAlert(true)}
+                    disabled={isUndoing}
+                  >
+                    <IonIcon icon={arrowUndoOutline} slot="start" />
+                    {historyItem.sts === 'D'
+                      ? 'Undo Deletion'
+                      : 'Undo Resolution'}
+                  </IonButton>
+                )}
+
+                {!isValidating && undoValidation && !undoValidation.canUndo && (
+                  <IonItem>
+                    <div style={{ marginTop: '8px', width: '100%' }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          gap: '8px',
+                        }}
+                      >
+                        <div>
+                          <IonText color="medium">
+                            <strong>Cannot undo:</strong>{' '}
+                            {undoValidation.reason}
+                          </IonText>
+                        </div>
+                      </div>
+                    </div>
+                  </IonItem>
+                )}
+
+                {!isValidating && !undoValidation && (
+                  <IonItem>
+                    <div style={{ marginTop: '8px', width: '100%' }}>
+                      <IonText color="medium">
+                        Unable to check undo status
+                      </IonText>
+                    </div>
+                  </IonItem>
+                )}
+              </div>
             </IonList>
           </>
         )}
