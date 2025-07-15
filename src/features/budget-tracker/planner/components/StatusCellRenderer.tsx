@@ -22,11 +22,7 @@ const StatusCellRenderer: React.FC<ICellRendererParams> = (props) => {
   if (data.sts === 'P') {
     return (
       <div style={wrapperStyle}>
-        <IonIcon
-          icon={checkmark}
-          color="success"
-          style={{ fontSize: '24px' }}
-        />
+        <IonIcon icon={checkmark} style={{ fontSize: '24px' }} />
       </div>
     );
   }

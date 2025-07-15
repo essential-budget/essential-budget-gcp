@@ -1,7 +1,7 @@
 .checkbox-selector {
   --background: transparent;
-  --padding-start: 0;
-  --inner-padding-start: 0;
+  --padding-start: 8px;
+  --inner-padding-start: 8px;
   margin-left: 0;
   cursor: pointer;
   --min-height: 48px;
@@ -15,10 +15,18 @@
   // Remove the iOS highlight effect
   -webkit-tap-highlight-color: transparent;
 
-  // Remove label padding/margin
+  // Container for label + checkbox with exact positioning
+  .checkbox-container {
+    display: flex;
+    align-items: center;
+    width: fit-content;
+  }
+
+  // Style the label
   .checkbox-label {
-    margin-left: 0;
-    padding-left: 0;
+    margin: 0;
+    padding: 0;
+    flex-shrink: 0;
   }
 
   // Style the checkbox to match radio buttons
@@ -31,7 +39,7 @@
     --border-color-checked: transparent;
     --checkmark-color: var(--ion-color-light);
     --size: 28px;
-    margin-right: 16px;
+    margin-left: 16px;
     flex-shrink: 0;
     width: 28px;
     min-width: 28px;

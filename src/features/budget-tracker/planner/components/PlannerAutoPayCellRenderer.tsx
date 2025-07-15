@@ -22,7 +22,7 @@ const PlannerAutoPayCellRenderer: React.FC<ICellRendererParams> = (props) => {
   if (data.item?.auto === true) {
     return (
       <div style={wrapperStyle}>
-        <IonIcon icon={sync} color="success" style={{ fontSize: '24px' }} />
+        <IonIcon icon={sync} style={{ fontSize: '24px' }} />
       </div>
     );
   }

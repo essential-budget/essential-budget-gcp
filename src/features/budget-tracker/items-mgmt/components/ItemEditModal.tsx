@@ -7,7 +7,6 @@ import {
   IonInput,
   IonSelect,
   IonSelectOption,
-  IonToggle,
   IonTextarea,
   IonAccordionGroup,
   IonAccordion,
@@ -31,6 +30,7 @@ import ScheduleForm from '@/features/budget-tracker/items-mgmt/components/Schedu
 import ScheduleChangeDialog from '@/features/budget-tracker/items-mgmt/components/ScheduleChangeDialog';
 import ItemDeleteConfirmDialog from '@/features/budget-tracker/items-mgmt/components/ItemDeleteConfirmDialog';
 import FormError from '@/core/components/FormError';
+import CheckboxSelector from '@/core/components/CheckboxSelector';
 import './ItemEditModal.scss';
 
 interface FormData {
@@ -546,21 +546,13 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
             <FormError message="Required" show={touched.act && !formData.act} />
           </IonItem>
 
-          <IonItem>
-            <IonLabel className="ion-text-wrap">
-              Autopay
-              <p>
-                Check this if payments are made automatically on the due date.
-              </p>
-            </IonLabel>
-            <IonToggle
-              checked={formData.auto}
-              onIonChange={(e) =>
-                setFormData((prev) => ({ ...prev, auto: e.detail.checked! }))
-              }
-              disabled={isSaving}
-            />
-          </IonItem>
+          <CheckboxSelector
+            label="Autopay"
+            checked={formData.auto}
+            onToggle={(checked) =>
+              setFormData((prev) => ({ ...prev, auto: checked }))
+            }
+          />
 
           <IonItem>
             <IonLabel position="stacked">Notes (optional)</IonLabel>

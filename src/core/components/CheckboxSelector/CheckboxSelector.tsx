@@ -33,13 +33,14 @@ const CheckboxSelector: React.FC<CheckboxSelectorProps> = ({
       button={true}
       lines={lines}
     >
-      <IonCheckbox
-        checked={checked}
-        onIonChange={(e) => onToggle(e.detail.checked)}
-        aria-label={label}
-        justify="start"
-      />
-      <IonLabel className="checkbox-label">{label}</IonLabel>
+      <div className="checkbox-container">
+        <IonLabel className="checkbox-label">{label}</IonLabel>
+        <IonCheckbox
+          checked={checked}
+          onIonChange={(e) => onToggle(e.detail.checked)}
+          aria-label={label}
+        />
+      </div>
     </IonItem>
   );
 };

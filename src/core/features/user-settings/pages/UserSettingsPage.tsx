@@ -10,11 +10,11 @@ import {
   IonCardContent,
   IonCardHeader,
   IonCardTitle,
-  IonToggle,
 } from '@ionic/react';
 import { settings } from 'ionicons/icons';
 import { useTheme } from '@/core/features/app/App';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
+import CheckboxSelector from '@/core/components/CheckboxSelector';
 import './UserSettingsPage.scss';
 
 export const UserSettingsPage: React.FC = () => {
@@ -36,19 +36,13 @@ export const UserSettingsPage: React.FC = () => {
             </IonCardHeader>
             <IonCardContent>
               <IonList lines="none">
-                <IonItem>
-                  <IonLabel>
-                    <h3>Dark Mode</h3>
-                    <p>Toggle between light and dark themes</p>
-                  </IonLabel>
-                  <IonToggle
-                    checked={isDark}
-                    onIonChange={() => {
-                      toggleTheme();
-                    }}
-                    slot="end"
-                  />
-                </IonItem>
+                <CheckboxSelector
+                  label="Dark Mode"
+                  checked={isDark}
+                  onToggle={() => {
+                    toggleTheme();
+                  }}
+                />
               </IonList>
             </IonCardContent>
           </IonCard>
