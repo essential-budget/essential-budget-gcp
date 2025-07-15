@@ -44,6 +44,7 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
       headerName: 'Auto Pay',
       width: 100,
       align: 'center',
+      cellRenderer: 'AutoPayCellRenderer',
     },
   ];
 

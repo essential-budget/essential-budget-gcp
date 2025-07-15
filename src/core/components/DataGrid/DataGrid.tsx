@@ -22,6 +22,9 @@ import 'ag-grid-community/styles/ag-grid.min.css';
 import './DataGrid.scss';
 import { OrderedEntityWithId } from '@/core/types';
 import ButtonCellRenderer from './ButtonCellRenderer';
+import StatusCellRenderer from '@/features/budget-tracker/planner/components/StatusCellRenderer';
+import AutoPayCellRenderer from '@/features/budget-tracker/items-mgmt/components/AutoPayCellRenderer';
+import PlannerAutoPayCellRenderer from '@/features/budget-tracker/planner/components/PlannerAutoPayCellRenderer';
 import { useTheme } from '@/core/features/app/App';
 
 import 'ag-grid-community/styles/ag-grid.css';
@@ -226,6 +229,18 @@ export const DataGrid: React.FC<DataGridProps> = ({
         // Support the explicit cellRenderer approach too
         ...(col.cellRenderer === 'ButtonCellRenderer' && {
           cellRenderer: ButtonCellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
+        ...(col.cellRenderer === 'StatusCellRenderer' && {
+          cellRenderer: StatusCellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
+        ...(col.cellRenderer === 'AutoPayCellRenderer' && {
+          cellRenderer: AutoPayCellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
+        ...(col.cellRenderer === 'PlannerAutoPayCellRenderer' && {
+          cellRenderer: PlannerAutoPayCellRenderer,
           cellRendererParams: col.cellRendererParams || {},
         }),
       };

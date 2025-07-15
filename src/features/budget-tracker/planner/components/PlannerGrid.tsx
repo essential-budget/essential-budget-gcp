@@ -29,12 +29,6 @@ export const getColumns = (
       flex: 1,
     },
     {
-      key: 'sts',
-      field: 'stsFormatted',
-      headerName: 'Status',
-      width: 120,
-    },
-    {
       key: 'catNm',
       field: 'item.category.nm',
       headerName: 'Category',
@@ -45,6 +39,14 @@ export const getColumns = (
       field: 'item.account.nm',
       headerName: 'Account',
       width: 150,
+    },
+    {
+      key: 'sts',
+      field: 'stsFormatted',
+      headerName: 'Paid',
+      width: 120,
+      align: 'center',
+      cellRenderer: 'StatusCellRenderer',
     },
     {
       key: 'due',
@@ -75,6 +77,14 @@ export const getColumns = (
       headerName: 'Pay',
       width: 120,
       align: 'right',
+    },
+    {
+      key: 'auto',
+      field: 'item.auto',
+      headerName: 'Auto Pay',
+      width: 100,
+      align: 'center',
+      cellRenderer: 'PlannerAutoPayCellRenderer',
     },
     // TODO: Remove
     // {
