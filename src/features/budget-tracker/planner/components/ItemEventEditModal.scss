@@ -1,9 +1,9 @@
 // ItemEventEditModal.scss
 
-// Add top margin to the occurrence text
-.occurrence-text {
-  display: block;
-  margin-top: 16px;
+.top-row {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
 }
 
 // Style the datetime button to match other form fields

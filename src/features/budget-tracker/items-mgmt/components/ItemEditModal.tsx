@@ -645,7 +645,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
 
         {/* Delete Item Button - only show when editing */}
         {isEditing && (
-          <div className="ion-padding">
+          <div className="ion-padding" style={{ marginTop: '16px' }}>
             <IonButton
               expand="block"
               fill="outline"

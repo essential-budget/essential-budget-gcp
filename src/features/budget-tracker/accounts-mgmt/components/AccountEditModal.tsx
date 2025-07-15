@@ -6,8 +6,11 @@ import {
   IonLabel,
   IonInput,
   IonText,
+  IonButton,
+  IonIcon,
   useIonToast,
 } from '@ionic/react';
+import { trash } from 'ionicons/icons';
 import { Account } from '@/features/budget-tracker/types';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import ColorPicker from '@/core/components/ColorPicker';
@@ -18,6 +21,7 @@ import CurrencyInput from '@/core/components/CurrencyInput';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import FormError from '@/core/components/FormError';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
+import AccountDeleteConfirmDialog from './AccountDeleteConfirmDialog';
 
 const defaultAccount = {
   id: '',
@@ -60,7 +64,10 @@ const AccountForm: React.FC<AccountFormProps> = ({
     bal: false,
   });
   const [presentToast] = useIonToast();
-  const { currency } = useApp();
+  const { currency, budgetTrackerService } = useApp();
+
+  // Delete confirmation dialog state
+  const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
 
   // Reset form when props change
   useEffect(() => {
@@ -127,6 +134,33 @@ const AccountForm: React.FC<AccountFormProps> = ({
       console.error('Error preparing account data:', error);
       await presentToast({
         message: `Error ${isEditing ? 'updating' : 'creating'} account: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        color: 'danger',
+        duration: 3000,
+      });
+    }
+  };
+
+  // Handle delete account
+  const handleDeleteAccount = () => {
+    setShowDeleteConfirmDialog(true);
+  };
+
+  const handleDeleteConfirmDialogClose = () => {
+    setShowDeleteConfirmDialog(false);
+  };
+
+  const handleDeleteConfirm = async (replacementAccountId?: string) => {
+    try {
+      await budgetTrackerService.deleteAccount(
+        account!.id,
+        replacementAccountId,
+      );
+      setShowDeleteConfirmDialog(false);
+      onClose();
+    } catch (error) {
+      console.error('Error deleting account:', error);
+      await presentToast({
+        message: `Error deleting account: ${error instanceof Error ? error.message : 'Unknown error'}`,
         color: 'danger',
         duration: 3000,
       });
@@ -249,7 +283,33 @@ const AccountForm: React.FC<AccountFormProps> = ({
             />
           </IonItem>
         </IonList>
+
+        {/* Delete Account Button - only show when editing */}
+        {isEditing && (
+          <div className="ion-padding">
+            <IonButton
+              expand="block"
+              fill="outline"
+              color="danger"
+              onClick={handleDeleteAccount}
+              disabled={isSaving}
+            >
+              <IonIcon icon={trash} slot="start" />
+              Delete Account
+            </IonButton>
+          </div>
+        )}
       </IonContent>
+
+      {/* Account Delete Confirmation Dialog */}
+      {showDeleteConfirmDialog && account && (
+        <AccountDeleteConfirmDialog
+          isOpen={showDeleteConfirmDialog}
+          onClose={handleDeleteConfirmDialogClose}
+          onConfirm={handleDeleteConfirm}
+          account={account}
+        />
+      )}
     </StandardModalLayout>
   );
 };

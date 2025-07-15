@@ -349,7 +349,6 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
       {formState.frequencyType === 'every' && (
         <>
           <IonItem>
-            <IonLabel position="stacked">Period Type</IonLabel>
             <div className="ion-padding-top ion-padding-bottom">
               <RadioSelector
                 options={periodTypeOptions}
@@ -482,7 +481,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
           {/* Start date */}
           <IonItem>
             <IonLabel>
-              From start date <IonText color="danger">*</IonText>
+              Starting on <IonText color="danger">*</IonText>
             </IonLabel>
             <IonDatetimeButton
               datetime={`startDate-${index}`}
@@ -511,7 +510,6 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
 
           {/* End type selection */}
           <IonItem lines={formState.endType === 'forever' ? 'none' : 'full'}>
-            <IonLabel position="stacked">Duration</IonLabel>
             <div className="ion-padding-top ion-padding-bottom">
               <RadioSelector
                 options={endTypeOptions}

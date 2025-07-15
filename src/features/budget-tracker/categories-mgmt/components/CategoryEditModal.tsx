@@ -6,8 +6,11 @@ import {
   IonLabel,
   IonInput,
   IonText,
+  IonButton,
+  IonIcon,
   useIonToast,
 } from '@ionic/react';
+import { trash } from 'ionicons/icons';
 import { Category, EXPENSE_CATEGORY } from '@/features/budget-tracker/types';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import ColorPicker from '@/core/components/ColorPicker';
@@ -16,6 +19,8 @@ import { BudgetIcons } from '@/core/features/icons/config/BudgetIcons';
 import FormError from '@/core/components/FormError';
 import RadioSelector from '@/core/components/RadioSelector';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
+import CategoryDeleteConfirmDialog from './CategoryDeleteConfirmDialog';
+import { useApp } from '@/core/features/app/contexts/AppContext';
 
 const defaultCategory: Category = {
   id: '',
@@ -58,6 +63,10 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
     nm: false,
   });
   const [presentToast] = useIonToast();
+  const { budgetTrackerService } = useApp();
+
+  // Delete confirmation dialog state
+  const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
 
   // Category type options - explicitly typed to match Category.typ
   const typeOptions: Array<{ label: string; value: 'E' | 'I' }> = [
@@ -134,6 +143,30 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
       console.error('Error preparing category data:', error);
       await presentToast({
         message: `Error ${isEditing ? 'updating' : 'creating'} category: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        color: 'danger',
+        duration: 3000,
+      });
+    }
+  };
+
+  // Handle delete category
+  const handleDeleteCategory = () => {
+    setShowDeleteConfirmDialog(true);
+  };
+
+  const handleDeleteConfirmDialogClose = () => {
+    setShowDeleteConfirmDialog(false);
+  };
+
+  const handleDeleteConfirm = async (replacementCategoryId?: string) => {
+    try {
+      await budgetTrackerService.deleteCategory(category!.id, replacementCategoryId);
+      setShowDeleteConfirmDialog(false);
+      onClose();
+    } catch (error) {
+      console.error('Error deleting category:', error);
+      await presentToast({
+        message: `Error deleting category: ${error instanceof Error ? error.message : 'Unknown error'}`,
         color: 'danger',
         duration: 3000,
       });
@@ -256,7 +289,33 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
             />
           </IonItem>
         </IonList>
+
+        {/* Delete Category Button - only show when editing */}
+        {isEditing && (
+          <div className="ion-padding">
+            <IonButton
+              expand="block"
+              fill="outline"
+              color="danger"
+              onClick={handleDeleteCategory}
+              disabled={isSaving}
+            >
+              <IonIcon icon={trash} slot="start" />
+              Delete Category
+            </IonButton>
+          </div>
+        )}
       </IonContent>
+
+      {/* Category Delete Confirmation Dialog */}
+      {showDeleteConfirmDialog && category && (
+        <CategoryDeleteConfirmDialog
+          isOpen={showDeleteConfirmDialog}
+          onClose={handleDeleteConfirmDialogClose}
+          onConfirm={handleDeleteConfirm}
+          category={category}
+        />
+      )}
     </StandardModalLayout>
   );
 };

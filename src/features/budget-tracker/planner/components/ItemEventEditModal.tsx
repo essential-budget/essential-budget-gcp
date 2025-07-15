@@ -8,14 +8,16 @@ import {
   IonSelect,
   IonSelectOption,
   IonTextarea,
-  IonRadioGroup,
-  IonRadio,
   IonDatetime,
   IonDatetimeButton,
   IonModal,
+  IonButton,
+  IonIcon,
+  IonPopover,
   useIonToast,
   IonText,
 } from '@ionic/react';
+import { trash, informationCircle } from 'ionicons/icons';
 import { Timestamp } from 'firebase/firestore';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
@@ -29,9 +31,9 @@ import {
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FormError from '@/core/components/FormError';
 import CurrencyInput from '@/core/components/CurrencyInput';
+import RadioSelector from '@/core/components/RadioSelector';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { DateUtils } from '@/core/utils/DateUtils';
-import { getOrdinal } from '@/core/utils/IntlUtils';
 import './ItemEventEditModal.scss';
 
 interface FormData {
@@ -107,6 +109,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
   const { budgetTrackerService, currency } = useApp();
   const [presentToast] = useIonToast();
   const [isSaving, setIsSaving] = useState(false);
+  const [showStatusPopover, setShowStatusPopover] = useState(false);
   const [formData, setFormData] = useState<FormData>({
     nm: '',
     amt: '',
@@ -429,6 +432,27 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
     }
   };
 
+  const handleDeleteEvent = async () => {
+    if (!itemEvent) {
+      return;
+    }
+
+    try {
+      setIsSaving(true);
+      await budgetTrackerService.deleteItemEvent(itemEvent);
+      onClose();
+    } catch (error) {
+      console.error('Error deleting item event:', error);
+      await presentToast({
+        message: `Error deleting item event: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        color: 'danger',
+        duration: 3000,
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const formatStatusLabel = (status: ItemEventStatus): string => {
     switch (status) {
       case ItemEventStatus.Scheduled:
@@ -440,6 +464,26 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       default:
         return status;
     }
+  };
+
+  // Status options for RadioSelector
+  const statusOptions = [
+    {
+      label: formatStatusLabel(ItemEventStatus.Scheduled),
+      value: ItemEventStatus.Scheduled,
+    },
+    {
+      label: formatStatusLabel(ItemEventStatus.Paid),
+      value: ItemEventStatus.Paid,
+    },
+    {
+      label: formatStatusLabel(ItemEventStatus.Resolved),
+      value: ItemEventStatus.Resolved,
+    },
+  ];
+
+  const handleStatusChange = (value: string) => {
+    setFormData((prev) => ({ ...prev, sts: value as ItemEventStatus }));
   };
 
   const handleEditItem = () => {
@@ -462,22 +506,29 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       isSaving={isSaving}
     >
       <IonContent>
-        <IonText
-          color="medium"
-          className="ion-padding-horizontal occurrence-text"
-        >
-          <span>
-            This is the {getOrdinal(itemEvent.pos)} event occurrence.{' '}
-            <span
-              style={{ textDecoration: 'underline', cursor: 'pointer' }}
-              onClick={handleEditItem}
-            >
-              Edit the item or schedule instead.
-            </span>
-          </span>
-        </IonText>
-
         <IonList className="eb-form" inset={true}>
+          <div className="top-row">
+            <IonText
+              color="success"
+              className="ion-padding-horizontal occurrence-text"
+              style={{ textAlign: 'center' }}
+            >
+              <span>Payment #{itemEvent.pos}</span>
+            </IonText>
+
+            <IonText
+              color="primary"
+              className="ion-padding-horizontal occurrence-text"
+              style={{ textAlign: 'center' }}
+            >
+              <span
+                style={{ textDecoration: 'underline', cursor: 'pointer' }}
+                onClick={handleEditItem}
+              >
+                Edit parent item
+              </span>
+            </IonText>
+          </div>
           <IonItem>
             <IonLabel position="stacked">
               Name <IonText color="danger">*</IonText>
@@ -592,119 +643,88 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
             <FormError message="Required" show={touched.cat && !formData.cat} />
           </IonItem>
 
-          <IonItem lines="none">
-            <IonLabel position="stacked">Status:</IonLabel>
-          </IonItem>
-          <IonRadioGroup
-            value={formData.sts}
-            onIonChange={(e) =>
-              setFormData((prev) => ({ ...prev, sts: e.detail.value! }))
-            }
-          >
-            <div className="status-radio-container">
-              <IonItem
-                lines="none"
-                button={true}
-                onClick={() =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    sts: ItemEventStatus.Scheduled,
-                  }))
-                }
-              >
-                <IonRadio slot="start" value={ItemEventStatus.Scheduled} />
-                <IonLabel>
-                  <h3>{formatStatusLabel(ItemEventStatus.Scheduled)}</h3>
-                </IonLabel>
-              </IonItem>
-              {formData.sts === ItemEventStatus.Scheduled && (
-                <div className="status-description">
-                  <IonText color="medium">
-                    <p>
-                      <strong>Scheduled:</strong> A payment still needs to be
-                      made on the scheduled due date (or after the due date if
-                      it's a late payment).
-                    </p>
-                  </IonText>
-                </div>
-              )}
-            </div>
-
-            <div className="status-radio-container">
-              <IonItem
-                lines="none"
-                button={true}
-                onClick={() =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    sts: ItemEventStatus.Paid,
-                  }))
-                }
-              >
-                <IonRadio slot="start" value={ItemEventStatus.Paid} />
-                <IonLabel>
-                  <h3>{formatStatusLabel(ItemEventStatus.Paid)}</h3>
-                </IonLabel>
-              </IonItem>
-              {formData.sts === ItemEventStatus.Paid && (
-                <div className="status-description">
-                  <IonText color="medium">
-                    <p>
-                      <strong>Paid/Spent:</strong> A payment was made (or money
-                      was spent) but the amount has not yet been deducted from
-                      your actual account balance.
-                    </p>
-                    <p>
-                      When saved, this event will show a checkmark in the{' '}
-                      <em>Paid</em> column of the <em>Planner</em>, and the
-                      amount will continue to be included in the budget
-                      calculations.
-                    </p>
-                  </IonText>
-                </div>
-              )}
-            </div>
-
-            <div className="status-radio-container">
-              <IonItem
-                lines="none"
-                button={true}
-                onClick={() =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    sts: ItemEventStatus.Resolved,
-                  }))
-                }
-              >
-                <IonRadio slot="start" value={ItemEventStatus.Resolved} />
-                <IonLabel>
-                  <h3>{formatStatusLabel(ItemEventStatus.Resolved)}</h3>
-                </IonLabel>
-              </IonItem>
-              {formData.sts === ItemEventStatus.Resolved && (
-                <div className="status-description">
-                  <IonText color="medium">
-                    <p>
-                      <strong>Resolved:</strong> The amount for this item has
-                      been added or subtracted to/from your actual account
-                      balance.
-                    </p>
-                    <p>
-                      When saved, this event will be removed from the{' '}
-                      <em>Planner</em> so it is no longer included in the budget
-                      calculations, and then added to your history report.
-                    </p>
-                    <p>
-                      * The amount will also be added or subtracted to/from your
-                      account balance in the accounts tab.
-                    </p>
-                  </IonText>
-                </div>
-              )}
-            </div>
-          </IonRadioGroup>
-
           <IonItem>
+            <IonLabel position="stacked">
+              Status
+              <IonButton
+                id="status-info-trigger"
+                // fill="clear"
+                // size="default"
+                style={{
+                  '--padding-start': '0',
+                  '--padding-end': '0',
+                  '--padding-top': '0',
+                  '--padding-bottom': '0',
+                  marginTop: '-16px',
+                  height: '44px',
+                  width: '44px',
+                  '--border-radius': '50%',
+                  '--ripple-color': 'transparent',
+                  '--background': 'transparent',
+                  '--background-hover': 'transparent',
+                  '--background-activated': 'transparent',
+                  '--background-focused': 'transparent',
+                  '--box-shadow': 'none',
+                }}
+                onClick={() => setShowStatusPopover(true)}
+              >
+                <IonIcon
+                  slot="icon-only"
+                  icon={informationCircle}
+                  color="medium"
+                  style={{ fontSize: '30px' }}
+                />
+              </IonButton>
+            </IonLabel>
+            <div className="ion-padding-top ion-padding-bottom">
+              <RadioSelector
+                options={statusOptions}
+                selectedValue={formData.sts}
+                onSelectionChange={handleStatusChange}
+                direction="vertical"
+                align="left"
+              />
+            </div>
+          </IonItem>
+
+          <IonPopover
+            isOpen={showStatusPopover}
+            trigger="status-info-trigger"
+            onDidDismiss={() => setShowStatusPopover(false)}
+            showBackdrop={true}
+          >
+            <IonContent className="ion-padding">
+              <IonText>
+                <h4>Status Options</h4>
+
+                <p>
+                  <strong>Scheduled:</strong> A payment still needs to be made
+                  on the scheduled due date (or after the due date if it's a
+                  late payment).
+                </p>
+
+                <p>
+                  <strong>Paid/Spent:</strong> A payment was made (or money was
+                  spent) but the amount has not yet been deducted from your
+                  actual account balance. When saved, this event will show a
+                  checkmark in the <em>Paid</em> column of the <em>Planner</em>,
+                  and the amount will continue to be included in the budget
+                  calculations.
+                </p>
+
+                <p>
+                  <strong>Resolved:</strong> The amount for this item has been
+                  added or subtracted to/from your actual account balance. When
+                  saved, this event will be removed from the <em>Planner</em> so
+                  it is no longer included in the budget calculations, and then
+                  added to your history report. The amount will also be added or
+                  subtracted to/from your account balance in the accounts tab.
+                </p>
+              </IonText>
+            </IonContent>
+          </IonPopover>
+
+          <IonItem lines="full">
             <IonLabel position="stacked">Notes (optional)</IonLabel>
             <IonTextarea
               value={formData.des}
@@ -717,6 +737,20 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
               autoGrow={true}
             />
           </IonItem>
+        </IonList>
+
+        {/* Delete Item Event Button */}
+        <IonList inset={true} className="ion-padding">
+          <IonButton
+            expand="block"
+            fill="outline"
+            color="danger"
+            onClick={handleDeleteEvent}
+            disabled={isSaving}
+          >
+            <IonIcon icon={trash} slot="start" />
+            Delete Event
+          </IonButton>
         </IonList>
       </IonContent>
     </StandardModalLayout>

@@ -19,6 +19,7 @@ interface RadioSelectorProps<T = string> {
   selectedValue: T;
   onSelectionChange: (value: string) => void;
   direction?: 'horizontal' | 'vertical';
+  align?: 'left' | 'center';
 }
 
 const RadioSelector = <T extends string = string>({
@@ -26,6 +27,7 @@ const RadioSelector = <T extends string = string>({
   selectedValue,
   onSelectionChange,
   direction = 'vertical',
+  align = 'center',
 }: RadioSelectorProps<T>): JSX.Element => {
   // Handle click on the entire item to select the radio
   const handleItemClick = (value: T) => {
@@ -33,7 +35,7 @@ const RadioSelector = <T extends string = string>({
   };
 
   return (
-    <div className={`radio-selector ${direction}`}>
+    <div className={`radio-selector ${direction} align-${align}`}>
       <IonRadioGroup
         value={selectedValue}
         onIonChange={(e) => onSelectionChange(e.detail.value)}
