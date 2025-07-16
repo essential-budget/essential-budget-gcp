@@ -11,6 +11,7 @@ import { add, pencil, trash } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@/features/budget-tracker/types';
 import { BudgetEditModal } from '@/features/budget-tracker/budgets-mgmt/components/BudgetEditModal';
+import BudgetDeleteConfirmDialog from '@/features/budget-tracker/budgets-mgmt/components/BudgetDeleteConfirmDialog';
 
 interface BudgetsToolbarProps {
   budgets?: Budget[];
@@ -27,6 +28,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   const [budgetToEdit, setBudgetToEdit] = useState<Budget | undefined>(
     undefined,
   );
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
   const handleAdd = () => {
     setBudgetToEdit(undefined);
@@ -55,21 +57,27 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
       return;
     }
 
-    await presentAlert({
-      header: 'Confirm Delete',
-      message: `Are you sure you want to delete "${selectedBudget.nm}"?`,
-      buttons: [
-        {
-          text: 'Cancel',
-          role: 'cancel',
-        },
-        {
-          text: 'Delete',
-          role: 'destructive',
-          handler: () => budgetTrackerService.deleteBudget(selectedBudget.id),
-        },
-      ],
-    });
+    setIsDeleteDialogOpen(true);
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (selectedBudget) {
+      try {
+        await budgetTrackerService.deleteBudget(selectedBudget.id);
+        setIsDeleteDialogOpen(false);
+      } catch (error) {
+        console.error('Error deleting budget:', error);
+        await presentToast({
+          message: `Error deleting budget: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          color: 'danger',
+          duration: 3000,
+        });
+      }
+    }
+  };
+
+  const handleDeleteCancel = () => {
+    setIsDeleteDialogOpen(false);
   };
 
   const handleClose = () => {
@@ -123,6 +131,15 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
         onSave={handleSave}
         budget={budgetToEdit}
       />
+
+      {selectedBudget && (
+        <BudgetDeleteConfirmDialog
+          isOpen={isDeleteDialogOpen}
+          onClose={handleDeleteCancel}
+          onConfirm={handleDeleteConfirm}
+          budget={selectedBudget}
+        />
+      )}
     </>
   );
 };
