@@ -547,7 +547,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           </IonItem>
 
           <CheckboxSelector
-            label="Autopay"
+            label="Auto Pay"
             checked={formData.auto}
             onToggle={(checked) =>
               setFormData((prev) => ({ ...prev, auto: checked }))
