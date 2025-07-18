@@ -11,56 +11,77 @@ import {
   IonCardContent,
   IonCardHeader,
   IonCardTitle,
-  IonAlert,
+  IonToast,
 } from '@ionic/react';
 import { person, trash } from 'ionicons/icons';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { SubscriptionManagement } from '@/core/features/user-account/components/SubscriptionManagement/SubscriptionManagement';
-import { useSubscription } from '@/core/features/user-account/hooks/useSubscription';
-import { SubscriptionStatus } from '@/core/features/user-account/services/SubscriptionService/types';
+import { FirestoreUserRepository } from '@/core/features/user-account/repositories/FirestoreUserRepository';
+import { AuthService } from '@/core/features/user-account/services/AuthService';
+import { db } from '@/core/config/firebase-config';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
+import { CustomDialog } from '@/core/components/CustomDialog';
 import './AccountPage.scss';
 
 export const AccountPage: React.FC = () => {
   const { user } = useAuth();
-  const {
-    subscriptionInfo,
-    hasActiveSubscription,
-    openSubscriptionManagement,
-  } = useSubscription();
   const [showDeleteAlert, setShowDeleteAlert] = React.useState(false);
-  const [showSubscriptionBlockAlert, setShowSubscriptionBlockAlert] =
+  const [showInitialConfirmAlert, setShowInitialConfirmAlert] =
     React.useState(false);
+  const [showSuccessDialog, setShowSuccessDialog] = React.useState(false);
+  const [showErrorToast, setShowErrorToast] = React.useState(false);
+  const [isDeleting, setIsDeleting] = React.useState(false);
+
+  const userRepository = React.useMemo(
+    () => new FirestoreUserRepository(db),
+    [],
+  );
 
   const handleDeleteAccount = async () => {
-    // Check if user has an active subscription (including cancelled but not expired)
-    const isSubscriptionActive =
-      hasActiveSubscription ||
-      (subscriptionInfo?.status === SubscriptionStatus.Cancelled &&
-        subscriptionInfo?.expiryDate &&
-        subscriptionInfo.expiryDate.toDate() > new Date());
+    // Show initial confirmation dialog explaining subscription requirements
+    setShowInitialConfirmAlert(true);
+  };
 
-    if (isSubscriptionActive) {
-      // Block deletion if subscription is still active
-      setShowSubscriptionBlockAlert(true);
-      return;
-    }
+  const proceedWithDeletion = async () => {
+    setShowInitialConfirmAlert(false);
 
-    // Show confirmation dialog for account deletion
+    // Show final confirmation dialog for account deletion
     setShowDeleteAlert(true);
   };
 
   const confirmDeleteAccount = async () => {
-    // TODO: Implement actual account deletion
-    // 1. Send deletion request to backend
-    // 2. Mark all user data for deletion
-    // 3. Send confirmation email
-    // 4. Log user out
-    // 5. Redirect to login page
-    console.log('Account deletion confirmed - implement backend call');
+    try {
+      setIsDeleting(true);
+      setShowDeleteAlert(false);
 
-    // For now, just close the dialog
-    setShowDeleteAlert(false);
+      // Set the Firebase user for the repository
+      if (user) {
+        await userRepository.setUser(user);
+
+        // Perform soft delete by setting 'x' attribute to true
+        await userRepository.softDelete();
+
+        setShowSuccessDialog(true);
+
+        // Automatically logout after 5 seconds and redirect to eb.app
+        setTimeout(async () => {
+          try {
+            await AuthService.logout();
+            // Redirect to https://eb.app after logout
+            window.location.href = 'https://eb.app';
+          } catch (error) {
+            console.error('Logout failed:', error);
+            // Still redirect even if logout fails
+            window.location.href = 'https://eb.app';
+          }
+        }, 5000);
+      }
+    } catch (error) {
+      console.error('Account deletion failed:', error);
+      setShowErrorToast(true);
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
@@ -98,41 +119,61 @@ export const AccountPage: React.FC = () => {
                 fill="outline"
                 color="danger"
                 onClick={handleDeleteAccount}
+                disabled={isDeleting}
               >
                 <IonIcon icon={trash} slot="start" />
-                Delete Account
+                {isDeleting ? 'Deleting Account...' : 'Delete Account'}
               </IonButton>
             </IonCardContent>
           </IonCard>
         </div>
       </IonContent>
 
-      {/* Alert for active subscription blocking deletion */}
-      <IonAlert
-        isOpen={showSubscriptionBlockAlert}
-        onDidDismiss={() => setShowSubscriptionBlockAlert(false)}
-        header="Cannot Delete Account"
-        message="You cannot delete your account while you have an active subscription. Please cancel your subscription and wait for it to expire before deleting your account."
+      {/* Initial confirmation dialog explaining subscription requirements */}
+      <CustomDialog
+        isOpen={showInitialConfirmAlert}
+        onDidDismiss={() => setShowInitialConfirmAlert(false)}
+        title="Delete Account"
+        dialogType="warning"
+        body={
+          <div>
+            <p>
+              Before proceeding, please note that you are responsible for
+              canceling any active subscriptions through your app store (Google
+              Play or Apple App Store).
+            </p>
+          </div>
+        }
         buttons={[
           {
-            text: 'OK',
+            text: 'Cancel',
             role: 'cancel',
           },
           {
-            text: 'Manage Subscription',
-            handler: () => {
-              openSubscriptionManagement();
-            },
+            text: 'Continue',
+            role: 'confirm',
+            handler: proceedWithDeletion,
           },
         ]}
       />
 
-      {/* Alert for account deletion confirmation */}
-      <IonAlert
+      {/* Final account deletion confirmation dialog */}
+      <CustomDialog
         isOpen={showDeleteAlert}
         onDidDismiss={() => setShowDeleteAlert(false)}
-        header="Delete Account"
-        message="Are you sure you want to delete your account? This action cannot be undone. All your data will be permanently deleted and you will receive an email confirmation when the deletion is complete."
+        title="Delete Account"
+        dialogType="warning"
+        body={
+          <div>
+            <p>Are you sure you want to delete your account?</p>
+            <p>
+              <strong>
+                This action cannot be undone. All your data will be permanently
+                deleted within 24 hours.
+              </strong>
+            </p>
+          </div>
+        }
         buttons={[
           {
             text: 'Cancel',
@@ -144,6 +185,41 @@ export const AccountPage: React.FC = () => {
             handler: confirmDeleteAccount,
           },
         ]}
+      />
+
+      {/* Success Dialog */}
+      <CustomDialog
+        isOpen={showSuccessDialog}
+        onDidDismiss={() => setShowSuccessDialog(false)}
+        title="Account Deletion Initiated"
+        dialogType="info"
+        body={
+          <div>
+            <p>
+              Account deletion initiated. Please cancel any active subscriptions
+              through your app store.
+            </p>
+            <p>
+              <strong>You will be logged out in 5 seconds.</strong>
+            </p>
+          </div>
+        }
+        buttons={[
+          {
+            text: 'OK',
+            role: 'cancel',
+          },
+        ]}
+      />
+
+      {/* Error Toast */}
+      <IonToast
+        isOpen={showErrorToast}
+        onDidDismiss={() => setShowErrorToast(false)}
+        message="Failed to delete account. Please try again or contact support."
+        duration={5000}
+        color="danger"
+        position="top"
       />
     </IonPage>
   );

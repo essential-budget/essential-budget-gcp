@@ -193,3 +193,31 @@ ion-split-pane .account-page {
     }
   }
 }
+
+// Warning alert styling
+.warning-alert {
+  .alert-head {
+    background: linear-gradient(135deg, #ffcc02, #ffd700);
+    color: #333;
+    font-weight: 600;
+    padding: 16px;
+    border-radius: 8px 8px 0 0;
+    margin: -16px -16px 16px -16px;
+  }
+
+  .alert-message {
+    text-align: center;
+    padding: 0;
+  }
+
+  .warning-icon {
+    font-size: 48px;
+    color: #ffcc02;
+    margin-bottom: 16px;
+    display: block;
+  }
+
+  .alert-button-group {
+    padding-top: 16px;
+  }
+}

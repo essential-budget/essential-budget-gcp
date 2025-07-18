@@ -1,0 +1,242 @@
+.custom-dialog {
+  --width: 90%;
+  --max-width: 500px;
+  --height: auto;
+  --max-height: 95vh;
+  --border-radius: 12px;
+
+  // Center the modal
+  ion-modal {
+    --backdrop-opacity: 0.5;
+  }
+
+  .custom-dialog-container {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+    min-height: 300px;
+
+    ion-header {
+      flex-shrink: 0;
+    }
+
+    ion-content {
+      flex: 1;
+      min-height: 0;
+    }
+  }
+
+  .dialog-title {
+    display: flex;
+    align-items: left;
+    justify-content: left;
+    gap: 8px;
+    font-weight: 600;
+
+    &__icon {
+      font-size: 24px;
+
+      &--info {
+        color: var(--ion-color-primary);
+      }
+
+      &--warning {
+        color: #ffcc02;
+      }
+
+      &--error {
+        color: var(--ion-color-danger);
+      }
+    }
+
+    &__text {
+      font-size: 18px;
+    }
+  }
+
+  .dialog-close-button {
+    --color: var(--ion-color-medium);
+
+    &:hover {
+      --color: var(--ion-color-dark);
+    }
+  }
+
+  .dialog-content {
+    --padding-top: 0;
+    --padding-bottom: 0;
+    --padding-start: 0;
+    --padding-end: 0;
+    flex: 1;
+    overflow: hidden;
+    min-height: 100px;
+  }
+
+  .dialog-body {
+    padding: 24px;
+    text-align: center;
+    line-height: 1.6;
+    color: var(--ion-text-color);
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+
+    // Large warning icon in body
+    .warning-icon {
+      font-size: 64px;
+      color: #ffcc02;
+      margin-bottom: 20px;
+      display: block;
+    }
+
+    // Style for emphasized text
+    strong {
+      font-weight: 600;
+      color: var(--ion-color-danger);
+    }
+
+    // Spacing for paragraphs
+    p {
+      margin: 0 0 16px 0;
+
+      &:last-child {
+        margin-bottom: 0;
+      }
+    }
+  }
+
+  .dialog-buttons {
+    padding: 16px 24px 24px 24px;
+    display: flex;
+    gap: 12px;
+    justify-content: flex-end;
+    flex-shrink: 0;
+    border-top: 1px solid var(--ion-color-light);
+    background: var(--ion-background-color);
+
+    .dialog-button {
+      --border-radius: 8px;
+      min-width: 80px;
+
+      &--cancel {
+        --color: var(--ion-color-medium);
+        --border-color: var(--ion-color-medium);
+      }
+
+      &--destructive {
+        --background: var(--ion-color-danger);
+        --color: white;
+      }
+
+      &--confirm {
+        --background: var(--ion-color-primary);
+        --color: white;
+      }
+    }
+  }
+
+  // Dialog type specific styling - no background colors, only icons
+  &--warning,
+  &--error,
+  &--info {
+    ion-toolbar {
+      --background: var(--ion-background-color);
+      --color: var(--ion-text-color);
+    }
+  }
+}
+
+// Responsive design
+@media (max-width: 768px) {
+  .custom-dialog {
+    --width: 95%;
+    --max-width: none;
+    --max-height: 95vh;
+
+    .dialog-body {
+      padding: 20px;
+
+      .warning-icon {
+        font-size: 56px;
+      }
+    }
+
+    .dialog-buttons {
+      padding: 12px 20px 20px 20px;
+      flex-direction: column;
+
+      .dialog-button {
+        width: 100%;
+        margin: 0;
+      }
+    }
+
+    .dialog-title {
+      &__text {
+        font-size: 16px;
+      }
+
+      &__icon {
+        font-size: 20px;
+      }
+    }
+  }
+}
+
+@media (min-width: 769px) {
+  .custom-dialog {
+    --width: 480px;
+    --max-width: 600px;
+    --max-height: 90vh;
+
+    .dialog-buttons {
+      flex-direction: row;
+      justify-content: flex-end;
+    }
+  }
+}
+
+// Dark theme support
+.ion-palette-dark {
+  .custom-dialog {
+    ion-modal {
+      --backdrop-opacity: 0.7;
+    }
+
+    .dialog-body {
+      color: #ffffff;
+
+      strong {
+        color: #ff6b6b;
+      }
+    }
+
+    &--warning,
+    &--error,
+    &--info {
+      ion-toolbar {
+        --background: var(--ion-background-color);
+        --color: var(--ion-text-color);
+      }
+    }
+  }
+}
+
+// Animation and transitions
+.custom-dialog {
+  ion-modal {
+    --animation: fade-in 0.3s ease-in-out;
+  }
+
+  .dialog-buttons {
+    .dialog-button {
+      transition: all 0.2s ease-in-out;
+
+      &:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+      }
+    }
+  }
+}

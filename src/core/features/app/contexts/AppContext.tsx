@@ -10,6 +10,7 @@ import { BudgetTrackerService } from '@/features/budget-tracker/services/BudgetT
 import { Preferences } from '@capacitor/preferences';
 import { isPlatform } from '@ionic/react';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
+import { AuthService } from '@/core/features/user-account/services/AuthService';
 import { FirestoreBudgetRepository } from '@/features/budget-tracker/budgets-mgmt/repositories/FirestoreBudgetRepository';
 import { FirestoreAccountRepository } from '@/features/budget-tracker/accounts-mgmt/repositories/FirestoreAccountRepository';
 import { FirestoreCategoryRepository } from '@/features/budget-tracker/categories-mgmt/repositories/FirestoreCategoryRepository';
@@ -18,6 +19,7 @@ import { FirestoreItemChangeRepository } from '@/features/budget-tracker/items-m
 import { FirestoreHistoryRepository } from '@/features/budget-tracker/history/repositories/FirestoreHistoryRepository';
 import { FirestoreErrorRepository } from '@/core/features/error-logging/repositories/FirestoreErrorRepository';
 import { db } from '@/core/config/firebase-config';
+import { doc, getDoc, collection } from 'firebase/firestore';
 import { useIonToast } from '@ionic/react';
 import { Budget } from '@/features/budget-tracker/types';
 import {
@@ -181,27 +183,43 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   // Handle user login/logout with complete state reset
   useEffect(() => {
     const setUser = async () => {
-      if (user && user.uid !== budgetTrackerService.getCurrentUserId()) {
+      if (user) {
         try {
-          // IMMEDIATELY reset all state to loading states when user changes
-          resetUserState();
+          // Check if user is deleted before proceeding
+          const userDoc = await getDoc(doc(collection(db, 'users'), user.uid));
+          if (userDoc.exists() && userDoc.data()?.x === true) {
+            // User account is deleted, logout immediately
+            await AuthService.logout();
+            presentToast({
+              message: 'Your account is being permanently deleted. To create a new account, you may need to wait up to 24 hours.',
+              duration: 5000,
+              color: 'warning',
+            });
+            return;
+          }
 
-          console.log('Setting user in BudgetTrackerService:', user.uid);
-          await budgetTrackerService.setUser(user);
-          console.log('User set successfully');
+          // Only proceed with user setup if user is not deleted and is a new user
+          if (user.uid !== budgetTrackerService.getCurrentUserId()) {
+            // IMMEDIATELY reset all state to loading states when user changes
+            resetUserState();
 
-          // Initialize subscription service
-          try {
-            await SubscriptionService.initialize(
-              db,
-              user.uid,
-              subscriptionDelegate,
-            );
-            const subscriptionStatus =
-              await SubscriptionService.getSubscriptionStatus();
-            setSubscriptionInfo(subscriptionStatus);
-          } catch (error) {
-            console.error('Failed to initialize subscription service:', error);
+            console.log('Setting user in BudgetTrackerService:', user.uid);
+            await budgetTrackerService.setUser(user);
+            console.log('User set successfully');
+
+            // Initialize subscription service
+            try {
+              await SubscriptionService.initialize(
+                db,
+                user.uid,
+                subscriptionDelegate,
+              );
+              const subscriptionStatus =
+                await SubscriptionService.getSubscriptionStatus();
+              setSubscriptionInfo(subscriptionStatus);
+            } catch (error) {
+              console.error('Failed to initialize subscription service:', error);
+            }
           }
         } catch (error) {
           console.error('Error setting user:', JSON.stringify(error, null, 2));
