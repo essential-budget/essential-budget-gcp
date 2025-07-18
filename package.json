@@ -9,6 +9,7 @@
     "emulate:export": "firebase emulators:export --project=demo-eb seed",
     "build": "npm run lint && tsc && vite build",
     "deploy:prod": "source ~/.nvm/nvm.sh && nvm use && npm run build && firebase deploy",
+    "deploy:functions": "cd functions && npm install && npm run build && cd .. && firebase deploy --only functions",
     "preview": "vite preview",
     "android": "npx cap sync android && npx vite build && npx cap copy android && npx cap run android --target=Pixel_7_API_33_ARM",
     "android:device": "npx cap sync android && npx vite build && npx cap copy android && npx cap run android --target=10.0.0.95:37579",

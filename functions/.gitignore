@@ -1,0 +1,36 @@
+# Compiled JavaScript files
+lib/
+
+# Node modules
+node_modules/
+
+# TypeScript build cache
+*.tsbuildinfo
+
+# Firebase debug logs
+firebase-debug.log
+firebase-debug.*.log
+
+# Runtime data
+pids
+*.pid
+*.seed
+*.pid.lock
+
+# npm
+npm-debug.log*
+
+# Logs
+logs
+*.log
+
+# Dependency directories
+jspm_packages/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
