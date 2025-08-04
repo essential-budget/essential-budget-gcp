@@ -64,6 +64,8 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
   });
   const [presentToast] = useIonToast();
   const { budgetTrackerService } = useApp();
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [isDuplicateName, setIsDuplicateName] = useState(false);
 
   // Delete confirmation dialog state
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
@@ -73,6 +75,14 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
     { label: 'Income', value: 'I' },
     { label: 'Expense', value: 'E' },
   ];
+
+  // Subscribe to categories
+  useEffect(() => {
+    const subscription = budgetTrackerService.categories$.subscribe((cats) => {
+      setCategories(cats || []);
+    });
+    return () => subscription.unsubscribe();
+  }, [budgetTrackerService]);
 
   // Reset form when props change
   useEffect(() => {
@@ -93,7 +103,21 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
       setFormData(defaultCategory);
     }
     setTouched({ nm: false });
+    setIsDuplicateName(false);
   }, [isOpen, isEditing, category]);
+
+  // Check for duplicate name
+  useEffect(() => {
+    if (formData.nm?.trim()) {
+      const duplicate = categories.some(c => 
+        c.nm.toLowerCase() === formData.nm.trim().toLowerCase() && 
+        (!isEditing || c.id !== category?.id)
+      );
+      setIsDuplicateName(duplicate);
+    } else {
+      setIsDuplicateName(false);
+    }
+  }, [formData.nm, categories, isEditing, category]);
 
   // Validate the form before saving
   const validateForm = async (): Promise<boolean> => {
@@ -101,6 +125,10 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
     setTouched({ nm: true });
 
     if (!formData.nm?.trim()) {
+      return false;
+    }
+
+    if (isDuplicateName) {
       return false;
     }
 
@@ -188,6 +216,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
       onSave={handleFormSave}
       title={`${isEditing ? 'Edit' : 'New'} Category`}
       isSaving={isSaving}
+      isValid={!!formData.nm?.trim() && !isDuplicateName}
     >
       <IonContent>
         <IonList inset={true}>
@@ -215,8 +244,14 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
               autocapitalize="off"
             />
             <FormError
-              message="Required"
-              show={touched.nm && !formData.nm.trim()}
+              message={
+                !formData.nm.trim() 
+                  ? "Required" 
+                  : isDuplicateName 
+                    ? `A category named "${formData.nm.trim()}" already exists`
+                    : ""
+              }
+              show={touched.nm && (!formData.nm.trim() || isDuplicateName)}
             />
           </IonItem>
 

@@ -7,11 +7,12 @@ import {
   useIonAlert,
   useIonToast,
 } from '@ionic/react';
-import { add, pencil, trash } from 'ionicons/icons';
+import { add, pencil, trash, downloadOutline, cloudUploadOutline } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@/features/budget-tracker/types';
 import { BudgetEditModal } from '@/features/budget-tracker/budgets-mgmt/components/BudgetEditModal';
 import BudgetDeleteConfirmDialog from '@/features/budget-tracker/budgets-mgmt/components/BudgetDeleteConfirmDialog';
+import { BackupModal, RestoreModal } from '@/features/budget-tracker/backup-restore/components';
 
 interface BudgetsToolbarProps {
   budgets?: Budget[];
@@ -29,6 +30,8 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
     undefined,
   );
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [showBackupModal, setShowBackupModal] = useState(false);
+  const [showRestoreModal, setShowRestoreModal] = useState(false);
 
   const handleAdd = () => {
     setBudgetToEdit(undefined);
@@ -108,6 +111,30 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   return (
     <>
       <IonToolbar data-testid="budgets-toolbar">
+        <IonButtons slot="start">
+          <IonButton 
+            onClick={() => {
+              if (selectedBudget) {
+                setShowBackupModal(true);
+              } else {
+                presentAlert({
+                  message: 'Please select a budget to backup',
+                  buttons: ['OK'],
+                });
+              }
+            }}
+            disabled={!selectedBudget}
+            title="Create Backup"
+          >
+            <IonIcon slot="icon-only" icon={downloadOutline} />
+          </IonButton>
+          <IonButton 
+            onClick={() => setShowRestoreModal(true)}
+            title="Restore from Backup"
+          >
+            <IonIcon slot="icon-only" icon={cloudUploadOutline} />
+          </IonButton>
+        </IonButtons>
         <IonButtons slot="end">
           <IonButton onClick={handleAdd}>
             <IonIcon data-testid="add-budget" slot="icon-only" icon={add} />
@@ -140,6 +167,18 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
           budget={selectedBudget}
         />
       )}
+
+
+      <BackupModal
+        isOpen={showBackupModal}
+        onDismiss={() => setShowBackupModal(false)}
+        budgetId={selectedBudget?.id}
+      />
+      
+      <RestoreModal
+        isOpen={showRestoreModal}
+        onDismiss={() => setShowRestoreModal(false)}
+      />
     </>
   );
 };

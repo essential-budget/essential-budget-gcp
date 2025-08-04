@@ -9,7 +9,7 @@ import {
   IonIcon,
   IonPage,
 } from '@ionic/react';
-import { checkmark, save, documentText } from 'ionicons/icons';
+import { checkmark } from 'ionicons/icons';
 import PlannerGrid, {
   getColumns,
 } from '@/features/budget-tracker/planner/components/PlannerGrid';
@@ -25,6 +25,8 @@ import {
   Account,
   Category,
 } from '@/features/budget-tracker/types';
+import type { PlannerGridData, PlannerRow, ColumnVisibility } from '@/services/ExportService';
+import { format } from 'date-fns';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import { OrderedEntityWithId } from '@/core/types';
@@ -110,6 +112,74 @@ const PlannerPage: React.FC = () => {
   const [selectedItem, setSelectedItem] = useState<Item | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [items, setItems] = useState<Item[]>([]);
+
+  // Convert item events to planner grid data for export
+  const plannerGridData = useMemo<PlannerGridData>(() => {
+    const rows: PlannerRow[] = [];
+    const accountBalances: Record<string, number> = {};
+    
+    // Initialize account balances
+    accounts.forEach(account => {
+      accountBalances[account.id] = account.bal || 0;
+    });
+    
+    // Convert events to rows
+    const eventsToUse = searchQuery ? filteredEvents : itemEvents;
+    eventsToUse.forEach(event => {
+      if (!isItemEventHeader(event)) {
+        const itemEvent = event as ItemEvent;
+        const row: PlannerRow = {
+          date: itemEvent.payOn.toDate(),
+          dayOfWeek: format(itemEvent.payOn.toDate(), 'EEEE'),
+          description: itemEvent.displayName,
+          type: itemEvent.item.category.typ === 'I' ? 'Income' : 'Expense',
+          category: itemEvent.item.category.nm,
+          amount: itemEvent.amt,
+          accountBalances: { ...accountBalances },
+          totalBalance: 0
+        };
+        
+        // Update account balance
+        if (itemEvent.item.account?.id) {
+          accountBalances[itemEvent.item.account.id] = (accountBalances[itemEvent.item.account.id] || 0) + itemEvent.amt;
+          row.accountBalances[itemEvent.item.account.id] = accountBalances[itemEvent.item.account.id];
+        }
+        
+        // Calculate total balance
+        row.totalBalance = Object.values(accountBalances).reduce((sum, bal) => sum + bal, 0);
+        
+        rows.push(row);
+      }
+    });
+    
+    const totalBalance = Object.values(accountBalances).reduce((sum, bal) => sum + bal, 0);
+    
+    return {
+      rows,
+      accounts,
+      totalBalance
+    };
+  }, [itemEvents, filteredEvents, searchQuery, accounts]);
+
+  // Convert visible columns to ColumnVisibility format
+  const columnVisibility = useMemo<ColumnVisibility>(() => {
+    const accountVisibility: Record<string, boolean> = {};
+    accounts.forEach(account => {
+      accountVisibility[account.id] = visibleColumns.has(`act_${account.id}`);
+    });
+    
+    return {
+      date: visibleColumns.has('due') || visibleColumns.has('pay'),
+      dayOfWeek: true, // Day of week is derived from date
+      description: visibleColumns.has('nm'),
+      type: visibleColumns.has('sts'),
+      category: visibleColumns.has('catNm'),
+      amount: visibleColumns.has('amt'),
+      accounts: accountVisibility,
+      totalBalance: visibleColumns.has('tot')
+    };
+  }, [visibleColumns, accounts]);
 
   // Create a search function
   const searchEvents = useMemo(() => {
@@ -246,13 +316,17 @@ const PlannerPage: React.FC = () => {
         setSelectedItemEvent(itemEvent),
       ),
 
-      // Watch for accounts and categories (needed for ItemEditModal)
+      // Watch for accounts, categories, and items (needed for ItemEditModal)
       budgetTrackerService.accounts$.subscribe((accounts) => {
         setAccounts(accounts || []);
       }),
 
       budgetTrackerService.categories$.subscribe((categories) => {
         setCategories(categories || []);
+      }),
+
+      budgetTrackerService.items$.subscribe((items) => {
+        setItems(items || []);
       }),
 
       // Watch for recalculated events
@@ -344,6 +418,13 @@ const PlannerPage: React.FC = () => {
   };
 
   const handleEditItem = (item: Item) => {
+    console.log(JSON.stringify({
+      event: 'PlannerPage:openItemEditModal',
+      itemsCount: items.length,
+      itemId: item.id,
+      itemName: item.nm,
+      timestamp: new Date().toISOString()
+    }));
     setSelectedItem(item);
     budgetTrackerService.selectItem(item.id);
     setIsItemEditModalOpen(true);
@@ -385,6 +466,8 @@ const PlannerPage: React.FC = () => {
               <PlannerToolbar
                 selectedItemEvent={selectedItemEvent ?? undefined}
                 onEditItem={handleEditItem}
+                plannerData={plannerGridData}
+                visibleColumns={columnVisibility}
               />
               <div className="grid-container">
                 <PlannerGrid
@@ -451,34 +534,6 @@ const PlannerPage: React.FC = () => {
           </IonList>
         </IonContent>
       </IonPopover>
-      <IonPopover
-        trigger="download-select"
-        dismissOnSelect={false}
-        side="bottom"
-        alignment="end"
-        size="auto"
-      >
-        <IonContent>
-          <IonList>
-            <IonItem
-              button
-              detail={false}
-              onClick={() => alert('CSV Download')}
-            >
-              <IonIcon slot="start" icon={documentText} />
-              <IonLabel>Spreadsheet (CSV)</IonLabel>
-            </IonItem>
-            <IonItem
-              button
-              detail={false}
-              onClick={() => alert('JSON Download')}
-            >
-              <IonIcon slot="start" icon={save} />
-              <IonLabel>Backup (JSON)</IonLabel>
-            </IonItem>
-          </IonList>
-        </IonContent>
-      </IonPopover>
 
       <ItemEditModal
         isOpen={isItemEditModalOpen}
@@ -486,6 +541,7 @@ const PlannerPage: React.FC = () => {
         item={selectedItem ?? undefined}
         accounts={accounts}
         categories={categories}
+        items={items}
       />
     </IonPage>
   );

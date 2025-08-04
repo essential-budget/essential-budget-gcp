@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { IonToolbar, IonButtons, IonButton, IonIcon } from '@ionic/react';
+import { IonToolbar, IonButtons, IonButton, IonIcon, IonPopover, IonList, IonItem, IonLabel, useIonToast } from '@ionic/react';
 import {
   pencil,
   trash,
@@ -8,6 +8,7 @@ import {
   download,
   reorderFourSharp,
 } from 'ionicons/icons';
+import { FileSpreadsheet, FileText } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
   ItemEvent,
@@ -16,20 +17,41 @@ import {
   Item,
 } from '@/features/budget-tracker/types';
 import ItemEventEditModal from './ItemEventEditModal';
+import { ExportService, PlannerGridData, ColumnVisibility } from '@/services/ExportService';
+import { setToastHandler } from '@/utils/fileSaver';
 
 interface PlannerToolbarProps {
   selectedItemEvent?: ItemEvent;
   onEditItem?: (item: Item) => void;
+  plannerData?: PlannerGridData;
+  visibleColumns?: ColumnVisibility;
 }
 
 const PlannerToolbar: React.FC<PlannerToolbarProps> = ({
   selectedItemEvent,
   onEditItem,
+  plannerData,
+  visibleColumns,
 }) => {
   const { budgetTrackerService } = useApp();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [budget, setBudget] = useState<any>(null);
+  const [present] = useIonToast();
+  const exportService = new ExportService();
+
+  // Set up toast handler
+  useEffect(() => {
+    setToastHandler((message: string, color?: string) => {
+      present({
+        message,
+        duration: 3000,
+        color: color || 'success',
+        position: 'bottom'
+      });
+    });
+  }, [present]);
 
   // Subscribe to accounts and categories
   useEffect(() => {
@@ -40,10 +62,53 @@ const PlannerToolbar: React.FC<PlannerToolbarProps> = ({
       budgetTrackerService.categories$.subscribe((categories) => {
         setCategories(categories || []);
       }),
+      budgetTrackerService.selectedBudget$.subscribe((budget) => {
+        setBudget(budget);
+      }),
     ];
 
     return () => subscriptions.forEach((sub) => sub.unsubscribe());
   }, [budgetTrackerService]);
+
+  const handleExcelExport = async () => {
+    try {
+      if (!plannerData || !visibleColumns || !budget) {
+        throw new Error('Missing required data for export');
+      }
+      await exportService.exportPlannerToExcel(
+        plannerData, 
+        budget.nm || 'Budget', 
+        visibleColumns
+      );
+    } catch (error: any) {
+      present({
+        message: `Export failed: ${error.message}`,
+        duration: 3000,
+        color: 'danger',
+        position: 'bottom'
+      });
+    }
+  };
+
+  const handleCSVExport = async () => {
+    try {
+      if (!plannerData || !visibleColumns || !budget) {
+        throw new Error('Missing required data for export');
+      }
+      await exportService.exportPlannerToCSV(
+        plannerData,
+        budget.nm || 'Budget',
+        visibleColumns
+      );
+    } catch (error: any) {
+      present({
+        message: `Export failed: ${error.message}`,
+        duration: 3000,
+        color: 'danger',
+        position: 'bottom'
+      });
+    }
+  };
 
   return (
     <IonToolbar>
@@ -63,7 +128,9 @@ const PlannerToolbar: React.FC<PlannerToolbarProps> = ({
         </IonButton>
 
         {/* Download */}
-        <IonButton id="download-select">
+        <IonButton 
+          id="download-select"
+        >
           <IonIcon slot="icon-only" icon={download} />
         </IonButton>
       </IonButtons>
@@ -112,6 +179,21 @@ const PlannerToolbar: React.FC<PlannerToolbarProps> = ({
         categories={categories}
         onEditItem={onEditItem}
       />
+
+      <IonPopover
+        trigger="download-select"
+      >
+        <IonList>
+          <IonItem button onClick={handleExcelExport}>
+            <FileSpreadsheet size={20} style={{ marginRight: '12px' }} />
+            <IonLabel>Export to Excel</IonLabel>
+          </IonItem>
+          <IonItem button onClick={handleCSVExport}>
+            <FileText size={20} style={{ marginRight: '12px' }} />
+            <IonLabel>Export to CSV</IonLabel>
+          </IonItem>
+        </IonList>
+      </IonPopover>
     </IonToolbar>
   );
 };

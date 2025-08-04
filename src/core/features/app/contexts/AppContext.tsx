@@ -19,7 +19,7 @@ import { FirestoreItemChangeRepository } from '@/features/budget-tracker/items-m
 import { FirestoreHistoryRepository } from '@/features/budget-tracker/history/repositories/FirestoreHistoryRepository';
 import { FirestoreErrorRepository } from '@/core/features/error-logging/repositories/FirestoreErrorRepository';
 import { db } from '@/core/config/firebase-config';
-import { doc, getDoc, collection } from 'firebase/firestore';
+import { doc, getDoc, collection, Firestore } from 'firebase/firestore';
 import { useIonToast } from '@ionic/react';
 import { Budget } from '@/features/budget-tracker/types';
 import {
@@ -50,6 +50,7 @@ interface PreferencesActions {
 
 interface AppContextType {
   budgetTrackerService: BudgetTrackerService;
+  firestore: Firestore;
   preferences: PreferencesState;
   preferencesActions: PreferencesActions;
   isMobile: boolean;
@@ -356,6 +357,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const value = {
     budgetTrackerService,
+    firestore: db,
     preferences,
     preferencesActions,
     isMobile,

@@ -453,6 +453,19 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
   async saveBudget(budget: Budget, select: boolean = false): Promise<void> {
     try {
+      // Check for duplicate name when updating
+      if (budget.id) {
+        const existingBudgets = await this.getBudgets();
+        const duplicateBudget = existingBudgets.find(b => 
+          b.nm.toLowerCase() === budget.nm.toLowerCase() && 
+          b.id !== budget.id && 
+          !b.x
+        );
+        if (duplicateBudget) {
+          throw new Error(`A budget named "${budget.nm}" already exists`);
+        }
+      }
+      
       await this.budgetRepository.saveBudget(budget, undefined, select);
     } catch (error) {
       await this.handleError(error as Error, {
@@ -499,6 +512,18 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     try {
       if (!this.budgetId) {
         throw new Error('No budget selected.');
+      }
+
+      // Check for duplicate name when updating
+      if (account.id) {
+        const existingAccounts = await this.getAccounts(account.bgt);
+        const duplicateAccount = existingAccounts.find(a => 
+          a.nm.toLowerCase() === account.nm.toLowerCase() && 
+          a.id !== account.id
+        );
+        if (duplicateAccount) {
+          throw new Error(`An account named "${account.nm}" already exists in this budget`);
+        }
       }
 
       await this.accountRepository.saveAccount(account, select, undefined);
@@ -566,6 +591,19 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
       }
+      
+      // Check for duplicate name when updating
+      if (category.id) {
+        const existingCategories = await this.getCategories(category.bgt);
+        const duplicateCategory = existingCategories.find(c => 
+          c.nm.toLowerCase() === category.nm.toLowerCase() && 
+          c.id !== category.id
+        );
+        if (duplicateCategory) {
+          throw new Error(`A category named "${category.nm}" already exists in this budget`);
+        }
+      }
+      
       await this.categoryRepository.saveCategory(category, undefined, select);
     } catch (error) {
       await this.handleError(error as Error, {
@@ -734,6 +772,24 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
       }
+      
+      // Check for duplicate item name across all items
+      const existingItems = await this.getItems(this.budgetId);
+      console.log('Backend duplicate check:', {
+        itemName: item.nm,
+        itemId: item.id,
+        existingItemsCount: existingItems.length,
+        existingNames: existingItems.map(i => ({ id: i.id, name: i.nm }))
+      });
+      const duplicateItem = existingItems.find(i => 
+        i.nm.toLowerCase() === item.nm.toLowerCase() && 
+        i.id !== item.id // Exclude the current item when updating
+      );
+      if (duplicateItem) {
+        console.log('Duplicate found:', { duplicateId: duplicateItem.id, duplicateName: duplicateItem.nm });
+        throw new Error(`An item named "${item.nm}" already exists`);
+      }
+      
       await this.itemRepository.saveItem(item, undefined, select);
     } catch (error) {
       await this.handleError(error as Error, {
@@ -782,6 +838,23 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     try {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
+      }
+
+      // Check for duplicate item name across all items
+      const existingItems = await this.getItems(this.budgetId);
+      console.log('Backend duplicate check:', {
+        itemName: item.nm,
+        itemId: item.id,
+        existingItemsCount: existingItems.length,
+        existingNames: existingItems.map(i => ({ id: i.id, name: i.nm }))
+      });
+      const duplicateItem = existingItems.find(i => 
+        i.nm.toLowerCase() === item.nm.toLowerCase() && 
+        i.id !== item.id // Exclude the current item when updating
+      );
+      if (duplicateItem) {
+        console.log('Duplicate found:', { duplicateId: duplicateItem.id, duplicateName: duplicateItem.nm });
+        throw new Error(`An item named "${item.nm}" already exists`);
       }
 
       // First clear all changes for this item since positions are no longer valid
@@ -1780,4 +1853,72 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.historyRepository.dispose();
     this.errorRepository.dispose();
   }
+
+  // Helper methods for backup/restore UI components
+  // These methods provide read-only access to data for BackupModal and RestoreModal
+
+  async getBudgets(): Promise<Budget[]> {
+    const budgets = await firstValueFrom(this.budgets$.pipe(
+      filter(budgets => budgets !== null),
+      take(1)
+    ));
+    return budgets || [];
+  }
+
+  async getAccounts(budgetId: string): Promise<Account[]> {
+    const currentBudgetId = this.budgetId;
+    if (currentBudgetId !== budgetId) {
+      await this.selectBudget(budgetId);
+    }
+    
+    const accounts = await firstValueFrom(this.accounts$.pipe(
+      filter(accounts => accounts !== null),
+      take(1)
+    ));
+    
+    if (currentBudgetId !== budgetId) {
+      await this.selectBudget(currentBudgetId || '');
+    }
+    
+    return accounts || [];
+  }
+
+  async getCategories(budgetId: string): Promise<Category[]> {
+    const currentBudgetId = this.budgetId;
+    if (currentBudgetId !== budgetId) {
+      await this.selectBudget(budgetId);
+    }
+    
+    const categories = await firstValueFrom(this.categories$.pipe(
+      filter(categories => categories !== null),
+      take(1)
+    ));
+    
+    if (currentBudgetId !== budgetId) {
+      await this.selectBudget(currentBudgetId || '');
+    }
+    
+    return categories || [];
+  }
+
+  async getItems(budgetId: string): Promise<Item[]> {
+    const currentBudgetId = this.budgetId;
+    if (currentBudgetId !== budgetId) {
+      await this.selectBudget(budgetId);
+    }
+    
+    const items = await firstValueFrom(this.items$.pipe(
+      filter(items => items !== null),
+      take(1)
+    ));
+    
+    if (currentBudgetId !== budgetId) {
+      await this.selectBudget(currentBudgetId || '');
+    }
+    
+    return items || [];
+  }
+
+
+
 }

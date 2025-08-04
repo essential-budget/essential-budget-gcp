@@ -91,6 +91,7 @@ interface ItemEditModalProps {
   item?: Item;
   accounts: Account[];
   categories: Category[];
+  items?: Item[];
 }
 
 const ItemEditModal: React.FC<ItemEditModalProps> = ({
@@ -99,6 +100,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   item,
   accounts,
   categories,
+  items = [],
 }) => {
   const { budgetTrackerService, currency } = useApp();
   const [presentToast] = useIonToast();
@@ -116,6 +118,47 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const [hasAttemptedSave, setHasAttemptedSave] = useState(false);
   const contentRef = useRef<HTMLIonContentElement>(null);
   const accordionGroup = useRef<HTMLIonAccordionGroupElement>(null);
+  const [isDuplicateName, setIsDuplicateName] = useState(false);
+  const [loadedItems, setLoadedItems] = useState<Item[]>([]);
+  const [justSaved, setJustSaved] = useState(false);
+  
+  // Subscribe to items directly from service
+  useEffect(() => {
+    console.log(JSON.stringify({
+      event: 'ItemEditModal:subscription:setup',
+      timestamp: new Date().toISOString()
+    }));
+    const subscription = budgetTrackerService.items$.subscribe((itemList) => {
+      console.log(JSON.stringify({
+        event: 'ItemEditModal:subscription:received',
+        itemsCount: itemList?.length || 0,
+        timestamp: new Date().toISOString()
+      }));
+      setLoadedItems(itemList || []);
+    });
+    return () => {
+      console.log(JSON.stringify({
+        event: 'ItemEditModal:subscription:unsubscribe',
+        timestamp: new Date().toISOString()
+      }));
+      subscription.unsubscribe();
+    };
+  }, [budgetTrackerService]);
+  
+  // Use loadedItems if items prop is empty
+  const itemsToCheck = items.length > 0 ? items : loadedItems;
+  
+  // Log render state
+  console.log(JSON.stringify({
+    event: 'ItemEditModal:render',
+    propsItemsCount: items.length,
+    loadedItemsCount: loadedItems.length,
+    itemsToCheckCount: itemsToCheck.length,
+    categoriesCount: categories.length,
+    accountsCount: accounts.length,
+    isOpen,
+    timestamp: new Date().toISOString()
+  }));
 
   // Schedule change dialog state
   const [showScheduleChangeDialog, setShowScheduleChangeDialog] =
@@ -160,8 +203,54 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       });
       setScheduleValidationErrors({});
       setHasAttemptedSave(false);
+      setIsDuplicateName(false);
+      setJustSaved(false);
+    } else {
+      // Modal is closing
+      if (justSaved) {
+        // Clear the flag when modal closes after a save
+        setJustSaved(false);
+      }
     }
-  }, [item, isOpen]);
+  }, [item, isOpen, justSaved]);
+
+  // Check for duplicate name across all items
+  useEffect(() => {
+    // Don't check for duplicates if we just saved or are currently saving
+    if (justSaved || isSaving) {
+      return;
+    }
+    
+    // Only check for duplicates if we have a name
+    if (!formData.nm?.trim()) {
+      setIsDuplicateName(false);
+      return;
+    }
+
+    console.log(JSON.stringify({
+      event: 'ItemEditModal:duplicateCheck',
+      itemsToCheckCount: itemsToCheck.length,
+      name: formData.nm,
+      allItems: itemsToCheck.map(i => ({ id: i.id, name: i.nm })),
+      timestamp: new Date().toISOString()
+    }));
+    
+    const duplicate = itemsToCheck.some(i => {
+      // Skip if it's the same item we're editing
+      if (isEditing && i.id === item?.id) return false;
+      
+      // Check if name matches (case-insensitive)
+      return i.nm.toLowerCase() === formData.nm.trim().toLowerCase();
+    });
+    
+    console.log(JSON.stringify({
+      event: 'ItemEditModal:duplicateCheck:result',
+      isDuplicate: duplicate,
+      timestamp: new Date().toISOString()
+    }));
+    
+    setIsDuplicateName(duplicate);
+  }, [formData.nm, itemsToCheck, isEditing, item, justSaved, isSaving]);
 
   const scrollToAccordion = (id: string) => {
     setTimeout(() => {
@@ -324,6 +413,14 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     return true;
   };
 
+  // Compute form validity
+  const isFormValid = !!formData.nm?.trim() &&
+    !!formData.act &&
+    !!formData.cat &&
+    formData.sch.length > 0 &&
+    !isDuplicateName &&
+    allSchedulesValid();
+
   // Validate the form before saving
   const validateForm = async (): Promise<boolean> => {
     // Mark that we've attempted to save
@@ -339,13 +436,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     // Wait for validation to complete
     await new Promise((resolve) => setTimeout(resolve, 150));
 
-    const basicValidation =
-      !!formData.nm.trim() &&
-      !!formData.act &&
-      !!formData.cat &&
-      formData.sch.length > 0;
-
-    return basicValidation && allSchedulesValid();
+    return isFormValid;
   };
 
   // Handle save action
@@ -421,12 +512,17 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       await budgetTrackerService.saveItem(itemToSave, true);
     }
 
+    // Mark that we just saved to prevent duplicate check false positives
+    setJustSaved(true);
+    
     onClose();
   };
 
   const handleSave = async () => {
     try {
       setIsSaving(true);
+      // Clear any duplicate error immediately to prevent flash during save
+      setIsDuplicateName(false);
       await handleFormSave();
     } finally {
       setIsSaving(false);
@@ -467,6 +563,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       onSave={handleSave}
       title={`${isEditing ? 'Edit' : 'Add'} Item`}
       isSaving={isSaving}
+      isValid={isFormValid}
     >
       <IonContent ref={contentRef}>
         {/* Item Details Form */}
@@ -479,6 +576,11 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
               className="no-underline"
               value={formData.nm}
               onIonInput={(e) => {
+                console.log(JSON.stringify({
+                  event: 'ItemEditModal:nameInput',
+                  value: e.detail.value,
+                  timestamp: new Date().toISOString()
+                }));
                 setFormData((prev) => ({ ...prev, nm: e.detail.value! }));
                 setTouched((prev) => ({ ...prev, nm: true }));
               }}
@@ -495,8 +597,14 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
               autocapitalize="off"
             />
             <FormError
-              message="Required"
-              show={touched.nm && !formData.nm.trim()}
+              message={
+                !formData.nm.trim() 
+                  ? "Required" 
+                  : isDuplicateName
+                    ? `An item named "${formData.nm.trim()}" already exists`
+                    : ""
+              }
+              show={touched.nm && (!formData.nm.trim() || isDuplicateName)}
             />
           </IonItem>
 
@@ -509,7 +617,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
               value={formData.cat}
               onIonChange={(e) => {
                 setFormData((prev) => ({ ...prev, cat: e.detail.value! }));
-                setTouched((prev) => ({ ...prev, cat: true }));
+                setTouched((prev) => ({ ...prev, cat: true, nm: true }));
               }}
               disabled={isSaving}
               placeholder="Select category"
