@@ -25,8 +25,6 @@ import {
   Account,
   Category,
 } from '@/features/budget-tracker/types';
-import type { PlannerGridData, PlannerRow, ColumnVisibility } from '@/services/ExportService';
-import { format } from 'date-fns';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import { OrderedEntityWithId } from '@/core/types';
@@ -113,73 +111,6 @@ const PlannerPage: React.FC = () => {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [items, setItems] = useState<Item[]>([]);
-
-  // Convert item events to planner grid data for export
-  const plannerGridData = useMemo<PlannerGridData>(() => {
-    const rows: PlannerRow[] = [];
-    const accountBalances: Record<string, number> = {};
-    
-    // Initialize account balances
-    accounts.forEach(account => {
-      accountBalances[account.id] = account.bal || 0;
-    });
-    
-    // Convert events to rows
-    const eventsToUse = searchQuery ? filteredEvents : itemEvents;
-    eventsToUse.forEach(event => {
-      if (!isItemEventHeader(event)) {
-        const itemEvent = event as ItemEvent;
-        const row: PlannerRow = {
-          date: itemEvent.payOn.toDate(),
-          dayOfWeek: format(itemEvent.payOn.toDate(), 'EEEE'),
-          description: itemEvent.displayName,
-          type: itemEvent.item.category.typ === 'I' ? 'Income' : 'Expense',
-          category: itemEvent.item.category.nm,
-          amount: itemEvent.amt,
-          accountBalances: { ...accountBalances },
-          totalBalance: 0
-        };
-        
-        // Update account balance
-        if (itemEvent.item.account?.id) {
-          accountBalances[itemEvent.item.account.id] = (accountBalances[itemEvent.item.account.id] || 0) + itemEvent.amt;
-          row.accountBalances[itemEvent.item.account.id] = accountBalances[itemEvent.item.account.id];
-        }
-        
-        // Calculate total balance
-        row.totalBalance = Object.values(accountBalances).reduce((sum, bal) => sum + bal, 0);
-        
-        rows.push(row);
-      }
-    });
-    
-    const totalBalance = Object.values(accountBalances).reduce((sum, bal) => sum + bal, 0);
-    
-    return {
-      rows,
-      accounts,
-      totalBalance
-    };
-  }, [itemEvents, filteredEvents, searchQuery, accounts]);
-
-  // Convert visible columns to ColumnVisibility format
-  const columnVisibility = useMemo<ColumnVisibility>(() => {
-    const accountVisibility: Record<string, boolean> = {};
-    accounts.forEach(account => {
-      accountVisibility[account.id] = visibleColumns.has(`act_${account.id}`);
-    });
-    
-    return {
-      date: visibleColumns.has('due') || visibleColumns.has('pay'),
-      dayOfWeek: true, // Day of week is derived from date
-      description: visibleColumns.has('nm'),
-      type: visibleColumns.has('sts'),
-      category: visibleColumns.has('catNm'),
-      amount: visibleColumns.has('amt'),
-      accounts: accountVisibility,
-      totalBalance: visibleColumns.has('tot')
-    };
-  }, [visibleColumns, accounts]);
 
   // Create a search function
   const searchEvents = useMemo(() => {
@@ -466,8 +397,9 @@ const PlannerPage: React.FC = () => {
               <PlannerToolbar
                 selectedItemEvent={selectedItemEvent ?? undefined}
                 onEditItem={handleEditItem}
-                plannerData={plannerGridData}
-                visibleColumns={columnVisibility}
+                itemEvents={eventsToDisplay}
+                accounts={accounts}
+                activeColumns={activeColumns}
               />
               <div className="grid-container">
                 <PlannerGrid

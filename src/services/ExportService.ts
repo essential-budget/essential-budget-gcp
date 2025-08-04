@@ -1,90 +1,253 @@
 import ExcelJS from 'exceljs';
+import { saveAs } from 'file-saver';
 import { format } from 'date-fns';
-import { saveFile } from '../utils/fileSaver';
-import type { Account, ItemEvent } from '../features/budget-tracker/types';
+import { 
+  GridItemEvent, 
+  ItemEvent, 
+  ItemEventHeader,
+  Account 
+} from '@/features/budget-tracker/types';
+import { DataGridColumn } from '@/core/components/DataGrid';
+import { NumberUtils } from '@/core/utils/NumberUtils';
 
-export interface PlannerGridData {
-  rows: PlannerRow[];
-  accounts: Account[];
-  totalBalance: number;
-}
+// Type guard to check if an item is a header
+const isItemEventHeader = (event: GridItemEvent): event is ItemEventHeader => {
+  return 'header' in event && event.header === true;
+};
 
-export interface PlannerRow {
-  date: Date;
-  dayOfWeek: string;
-  description: string;
-  type: 'Income' | 'Expense' | 'Transfer';
-  category: string;
-  amount: number;
-  accountBalances: Record<string, number>;
-  totalBalance: number;
-}
-
-export interface ColumnVisibility {
-  date: boolean;
-  dayOfWeek: boolean;
-  description: boolean;
-  type: boolean;
-  category: boolean;
-  amount: boolean;
-  accounts: Record<string, boolean>;
-  totalBalance: boolean;
+async function saveFile(data: Blob | ArrayBuffer, fileName: string, mimeType: string): Promise<void> {
+  if ('showSaveFilePicker' in window) {
+    try {
+      const handle = await (window as any).showSaveFilePicker({
+        suggestedName: fileName,
+        types: [{
+          description: fileName.endsWith('.xlsx') ? 'Excel file' : 'CSV file',
+          accept: { [mimeType]: [fileName.endsWith('.xlsx') ? '.xlsx' : '.csv'] }
+        }]
+      });
+      const writable = await handle.createWritable();
+      await writable.write(data);
+      await writable.close();
+      return;
+    } catch (err) {
+      console.log('Native file save cancelled or failed, falling back to download');
+    }
+  }
+  
+  const blob = data instanceof Blob ? data : new Blob([data], { type: mimeType });
+  saveAs(blob, fileName);
 }
 
 export class ExportService {
+  private static instance: ExportService;
+  
+  private constructor() {}
+  
+  public static getInstance(): ExportService {
+    if (!ExportService.instance) {
+      ExportService.instance = new ExportService();
+    }
+    return ExportService.instance;
+  }
+  
   async exportPlannerToExcel(
-    plannerData: PlannerGridData,
+    itemEvents: GridItemEvent[],
+    accounts: Account[],
     budgetName: string,
-    visibleColumns: ColumnVisibility
+    activeColumns: DataGridColumn[],
+    currency: string = 'USD'
   ): Promise<void> {
     const workbook = new ExcelJS.Workbook();
-    const worksheet = workbook.addWorksheet('Planner');
+    const worksheet = workbook.addWorksheet(budgetName);
     
-    const columns = this.buildExcelColumns(plannerData, visibleColumns);
+    // Build columns based on active columns
+    const columns = this.buildExcelColumnsFromEvents(activeColumns, accounts);
     worksheet.columns = columns;
     
+    // Add header row with column names and styling
     const headerRow = worksheet.getRow(1);
+    headerRow.values = columns.map(col => {
+      const header = col.header;
+      return Array.isArray(header) ? header[0] || '' : header || '';
+    });
     headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-    headerRow.fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: 'FF4472C4' }
-    };
-    headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
+    headerRow.alignment = { horizontal: 'center', vertical: 'middle' };
     headerRow.height = 25;
     
-    plannerData.rows.forEach((row, index) => {
-      const rowData = this.buildRowData(row, visibleColumns, plannerData.accounts);
-      const excelRow = worksheet.addRow(rowData);
+    // Apply steel blue background to header row
+    headerRow.eachCell((cell) => {
+      cell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FF4682B4' } // Steel blue
+      };
+      cell.border = {
+        top: { style: 'thin' },
+        left: { style: 'thin' },
+        bottom: { style: 'thin' },
+        right: { style: 'thin' }
+      };
+    });
+    
+    // Track row metadata for each row we add
+    const rowMetadata: Map<number, { isHeader: boolean }> = new Map();
+    
+    // Process events and add rows
+    let dataRowIndex = 0;
+    
+    itemEvents.forEach((event) => {
+        if (isItemEventHeader(event)) {
+          const headerEvent = event as ItemEventHeader;
+          
+          // Add header row with title
+          const headerRow = worksheet.addRow({
+            nm: headerEvent.nm
+          });
+          
+          // Style header row
+          headerRow.font = { bold: true, color: { argb: 'FF000000' } }; // Black text
+          headerRow.alignment = { horizontal: 'left', vertical: 'middle' };
+          headerRow.height = 15; // Reduced height
+          rowMetadata.set(headerRow.number, { isHeader: true });
+          
+          // Merge cells and add background
+          const lastColIndex = worksheet.columns.length;
+          if (lastColIndex > 1) {
+            worksheet.mergeCells(headerRow.number, 1, headerRow.number, lastColIndex);
+          }
+          
+          headerRow.eachCell((cell) => {
+            cell.fill = {
+              type: 'pattern',
+              pattern: 'solid',
+              fgColor: { argb: 'FFCCCCCC' } // Grey background
+            };
+            cell.border = {
+              top: { style: 'thin' },
+              left: { style: 'thin' },
+              bottom: undefined, // No bottom border
+              right: { style: 'thin' }
+            };
+          });
+          
+          // Add subheader row with Income/Expenses/Difference
+          const subHeaderRow = worksheet.addRow({
+            nm: `Income: ${NumberUtils.formatCurrency(headerEvent.inc, currency)} | Expenses: ${NumberUtils.formatCurrency(headerEvent.exp, currency)} | Difference: ${NumberUtils.formatCurrency(headerEvent.diff, currency)}`
+          });
+          
+          // Style subheader row
+          subHeaderRow.font = { bold: true, color: { argb: 'FF000000' } }; // Black text
+          subHeaderRow.alignment = { horizontal: 'left', vertical: 'middle' };
+          subHeaderRow.height = 15; // Reduced height
+          rowMetadata.set(subHeaderRow.number, { isHeader: true });
+          
+          if (lastColIndex > 1) {
+            worksheet.mergeCells(subHeaderRow.number, 1, subHeaderRow.number, lastColIndex);
+          }
+          
+          subHeaderRow.eachCell((cell) => {
+            cell.fill = {
+              type: 'pattern',
+              pattern: 'solid',
+              fgColor: { argb: 'FFCCCCCC' } // Grey background
+            };
+            cell.border = {
+              top: undefined, // No top border
+              left: { style: 'thin' },
+              bottom: { style: 'thin' },
+              right: { style: 'thin' }
+            };
+          });
+        } else {
+          // Add data row
+          const itemEvent = event as ItemEvent;
+          const rowData = this.buildRowDataFromEvent(itemEvent, activeColumns, accounts, currency);
+          const excelRow = worksheet.addRow(rowData);
+          
+          // Alternate row coloring - only apply to cells with data
+          if (dataRowIndex % 2 === 0) {
+            excelRow.eachCell({ includeEmpty: false }, (cell) => {
+              cell.fill = {
+                type: 'pattern',
+                pattern: 'solid',
+                fgColor: { argb: 'FFF2F2F2' }
+              };
+            });
+          }
+          dataRowIndex++;
+        }
+    });
+    
+    // Auto-fit columns based on content
+    worksheet.columns.forEach((column, colIndex) => {
+      let maxLength = 0;
       
-      this.formatDataRow(excelRow, row, visibleColumns, columns);
+      // Check header length
+      if (column.header) {
+        const headerStr = Array.isArray(column.header) ? column.header[0] : column.header;
+        maxLength = headerStr ? headerStr.toString().length : 0;
+      }
       
-      if (index % 2 === 0) {
-        excelRow.fill = {
-          type: 'pattern',
-          pattern: 'solid',
-          fgColor: { argb: 'FFF2F2F2' }
-        };
+      // Check all cells in the column, starting from row 2 (after headers)
+      worksheet.eachRow((row, rowNumber) => {
+        if (rowNumber > 1) { // Skip the header row
+          const cell = row.getCell(colIndex + 1);
+          if (cell.value !== null && cell.value !== undefined) {
+            const cellValue = cell.value.toString();
+            const cellLength = cellValue.length;
+            
+            if (cellLength > maxLength) {
+              maxLength = cellLength;
+            }
+          }
+        }
+      });
+      
+      // Set column width based on content
+      // Add small padding, with reasonable min/max
+      if (column.key === 'nm') {
+        // Name column typically needs more space
+        column.width = Math.min(Math.max(15, maxLength + 2), 40);
+      } else if (column.key === 'amt' || column.key?.startsWith('tot')) {
+        // Currency columns
+        column.width = Math.min(Math.max(12, maxLength + 1), 18);
+      } else if (column.key === 'due' || column.key === 'pay') {
+        // Date columns
+        column.width = 12;
+      } else if (column.key === 'auto') {
+        // Yes/No column
+        column.width = 8;
+      } else if (column.key === 'sts') {
+        // Status column
+        column.width = Math.min(Math.max(10, maxLength + 1), 15);
+      } else {
+        // Other columns
+        column.width = Math.min(Math.max(10, maxLength + 1), 25);
       }
     });
     
-    this.applyColumnFormatting(worksheet, columns);
-    
-    worksheet.views = [{
-      state: 'frozen',
-      xSplit: visibleColumns.date ? 1 : 0,
-      ySplit: 1
-    }];
-    
-    worksheet.columns.forEach(column => {
-      let maxLength = 0;
-      column.eachCell!({ includeEmpty: true }, (cell) => {
-        const columnLength = cell.value ? cell.value.toString().length : 10;
-        if (columnLength > maxLength) {
-          maxLength = columnLength;
+    // Auto-fit row heights for wrapped text (skip column headers and section headers)
+    worksheet.eachRow((row, rowNumber) => {
+      // Skip the first row (column headers) and any header rows
+      const metadata = rowMetadata.get(rowNumber);
+      if (rowNumber === 1 || metadata?.isHeader) {
+        return;
+      }
+      
+      let hasWrappedText = false;
+      row.eachCell((cell) => {
+        if (cell.alignment?.wrapText) {
+          hasWrappedText = true;
         }
       });
-      column.width = Math.min(maxLength + 2, 50);
+      
+      if (hasWrappedText && row.getCell(1).value) {
+        const text = row.getCell(1).value?.toString() || '';
+        const totalWidth = worksheet.columns.reduce((sum, col) => sum + (col.width || 15), 0);
+        const charsPerLine = totalWidth * 7;
+        const lines = Math.ceil(text.length / charsPerLine);
+        row.height = Math.max(15 * lines, 20);
+      }
     });
     
     const buffer = await workbook.xlsx.writeBuffer();
@@ -94,200 +257,153 @@ export class ExportService {
   }
   
   async exportPlannerToCSV(
-    plannerData: PlannerGridData,
+    itemEvents: GridItemEvent[],
+    accounts: Account[],
     budgetName: string,
-    visibleColumns: ColumnVisibility
+    activeColumns: DataGridColumn[],
+    currency: string = 'USD'
   ): Promise<void> {
-    const csv = this.generateCSV(plannerData, visibleColumns);
+    const csv = this.generateCSVFromEvents(itemEvents, accounts, activeColumns, currency);
     const fileName = `${budgetName}_planner_${format(new Date(), 'yyyy-MM-dd')}.csv`;
     
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     await saveFile(blob, fileName, 'text/csv');
   }
   
-  private buildExcelColumns(data: PlannerGridData, visibility: ColumnVisibility): Partial<ExcelJS.Column>[] {
+  private buildExcelColumnsFromEvents(activeColumns: DataGridColumn[], accounts: Account[]): Partial<ExcelJS.Column>[] {
     const columns: Partial<ExcelJS.Column>[] = [];
     
-    if (visibility.date) {
-      columns.push({ header: 'Date', key: 'date', width: 12 });
-    }
-    if (visibility.dayOfWeek) {
-      columns.push({ header: 'Day', key: 'dayOfWeek', width: 10 });
-    }
-    if (visibility.description) {
-      columns.push({ header: 'Description', key: 'description', width: 30 });
-    }
-    if (visibility.type) {
-      columns.push({ header: 'Type', key: 'type', width: 10 });
-    }
-    if (visibility.category) {
-      columns.push({ header: 'Category', key: 'category', width: 15 });
-    }
-    if (visibility.amount) {
-      columns.push({ header: 'Amount', key: 'amount', width: 12 });
-    }
-    
-    data.accounts.forEach(account => {
-      if (visibility.accounts[account.id]) {
-        columns.push({ 
-          header: account.nm, 
-          key: `account_${account.id}`, 
-          width: 15 
-        });
+    activeColumns.forEach(col => {
+      let header = col.headerName || col.key;
+      let key = col.key;
+      
+      // For tot columns, extract the account name from the field
+      if (col.key === 'tot' && col.field) {
+        const parts = col.field.split('.');
+        if (parts.length > 1) {
+          const index = parseInt(parts[1]);
+          if (index < accounts.length) {
+            header = accounts[index].nm;
+            key = `tot_${index}`;
+          } else {
+            header = 'Total';
+            key = 'tot_total';
+          }
+        }
       }
+      
+      columns.push({
+        header: header,
+        key: key
+      });
     });
-    
-    if (visibility.totalBalance) {
-      columns.push({ header: 'Total Balance', key: 'totalBalance', width: 15 });
-    }
     
     return columns;
   }
   
-  private buildRowData(row: PlannerRow, visibility: ColumnVisibility, accounts: Account[]): any {
+  private buildRowDataFromEvent(
+    itemEvent: ItemEvent,
+    activeColumns: DataGridColumn[],
+    accounts: Account[],
+    currency: string
+  ): any {
     const data: any = {};
     
-    if (visibility.date) data.date = row.date;
-    if (visibility.dayOfWeek) data.dayOfWeek = row.dayOfWeek;
-    if (visibility.description) data.description = row.description;
-    if (visibility.type) data.type = row.type;
-    if (visibility.category) data.category = row.category;
-    if (visibility.amount) data.amount = row.amount;
-    
-    accounts.forEach(account => {
-      if (visibility.accounts[account.id]) {
-        data[`account_${account.id}`] = row.accountBalances[account.id];
+    activeColumns.forEach(col => {
+      switch(col.key) {
+        case 'nm':
+          data[col.key] = itemEvent.displayName;
+          break;
+        case 'catNm':
+          data[col.key] = itemEvent.item.category.nm;
+          break;
+        case 'actNm':
+          data[col.key] = itemEvent.item.account?.nm || 'No Account';
+          break;
+        case 'sts':
+          data[col.key] = itemEvent.stsFormatted || '';
+          break;
+        case 'due':
+          data[col.key] = itemEvent.dueOn ? format(itemEvent.dueOn.toDate(), 'MM/dd/yyyy') : '';
+          break;
+        case 'pay':
+          data[col.key] = format(itemEvent.payOn.toDate(), 'MM/dd/yyyy');
+          break;
+        case 'auto':
+          data[col.key] = itemEvent.item.auto ? 'Yes' : 'No';
+          break;
+        case 'amt':
+          data[col.key] = NumberUtils.currencyToMajorUnits(itemEvent.amt, currency);
+          break;
+        case 'tot':
+          // Handle total columns
+          if (col.field) {
+            const parts = col.field.split('.');
+            if (parts.length > 1) {
+              const index = parseInt(parts[1]);
+              if (index < itemEvent.totals.length) {
+                const key = index < accounts.length ? `tot_${index}` : 'tot_total';
+                data[key] = NumberUtils.currencyToMajorUnits(itemEvent.totals[index].bal, currency);
+              }
+            }
+          }
+          break;
       }
     });
-    
-    if (visibility.totalBalance) data.totalBalance = row.totalBalance;
     
     return data;
   }
   
-  private formatDataRow(
-    row: ExcelJS.Row,
-    data: PlannerRow,
-    visibility: ColumnVisibility,
-    columns: Partial<ExcelJS.Column>[]
-  ): void {
-    let colIndex = 1;
-    
-    if (visibility.date) {
-      row.getCell(colIndex).numFmt = 'yyyy-mm-dd';
-      colIndex++;
-    }
-    
-    if (visibility.dayOfWeek) colIndex++;
-    if (visibility.description) colIndex++;
-    if (visibility.type) colIndex++;
-    if (visibility.category) colIndex++;
-    
-    if (visibility.amount) {
-      const amountCell = row.getCell(colIndex);
-      amountCell.numFmt = '$#,##0.00';
-      if (data.amount < 0) {
-        amountCell.font = { color: { argb: 'FFFF0000' } };
-      }
-      colIndex++;
-    }
-    
-    Object.keys(visibility.accounts).forEach(accountId => {
-      if (visibility.accounts[accountId]) {
-        const balanceCell = row.getCell(colIndex);
-        if (data.accountBalances[accountId] !== undefined) {
-          balanceCell.numFmt = '$#,##0.00';
-          if (data.accountBalances[accountId] < 0) {
-            balanceCell.font = { color: { argb: 'FFFF0000' } };
-          }
-        }
-        colIndex++;
-      }
-    });
-    
-    if (visibility.totalBalance) {
-      const totalCell = row.getCell(colIndex);
-      totalCell.numFmt = '$#,##0.00';
-      if (data.totalBalance < 0) {
-        totalCell.font = { color: { argb: 'FFFF0000' } };
-      }
-    }
-    
-    row.eachCell((cell) => {
-      cell.border = {
-        top: { style: 'thin' },
-        left: { style: 'thin' },
-        bottom: { style: 'thin' },
-        right: { style: 'thin' }
-      };
-    });
-  }
-  
-  private applyColumnFormatting(worksheet: ExcelJS.Worksheet, columns: Partial<ExcelJS.Column>[]): void {
-    columns.forEach((column, index) => {
-      if (column.key === 'date') {
-        worksheet.getColumn(index + 1).numFmt = 'yyyy-mm-dd';
-      } else if (column.key === 'amount' || column.key === 'totalBalance' || column.key?.startsWith('account_')) {
-        worksheet.getColumn(index + 1).numFmt = '$#,##0.00';
-      }
-    });
-  }
-  
-  private generateCSV(data: PlannerGridData, visibility: ColumnVisibility): string {
+  private generateCSVFromEvents(
+    itemEvents: GridItemEvent[],
+    accounts: Account[],
+    activeColumns: DataGridColumn[],
+    currency: string
+  ): string {
     const rows: string[] = [];
     
-    const headers: string[] = [];
-    if (visibility.date) headers.push('Date');
-    if (visibility.dayOfWeek) headers.push('Day');
-    if (visibility.description) headers.push('Description');
-    if (visibility.type) headers.push('Type');
-    if (visibility.category) headers.push('Category');
-    if (visibility.amount) headers.push('Amount');
-    
-    data.accounts.forEach(account => {
-      if (visibility.accounts[account.id]) {
-        headers.push(account.nm);
+    // Build headers
+    const headers = activeColumns.map(col => {
+      if (col.key === 'tot' && col.field) {
+        const parts = col.field.split('.');
+        if (parts.length > 1) {
+          const index = parseInt(parts[1]);
+          if (index < accounts.length) {
+            return this.escapeCSV(accounts[index].nm);
+          } else {
+            return 'Total';
+          }
+        }
       }
+      return this.escapeCSV(col.headerName || col.key);
     });
-    
-    if (visibility.totalBalance) headers.push('Total Balance');
-    
     rows.push(headers.join(','));
     
-    data.rows.forEach(row => {
-      const values: string[] = [];
-      
-      if (visibility.date) {
-        values.push(format(row.date, 'yyyy-MM-dd'));
+    // Add data rows
+    itemEvents.forEach(event => {
+      if (!isItemEventHeader(event)) {
+        const itemEvent = event as ItemEvent;
+        const rowData = this.buildRowDataFromEvent(itemEvent, activeColumns, accounts, currency);
+        
+        const values = activeColumns.map(col => {
+          let value = '';
+          
+          if (col.key === 'tot' && col.field) {
+            const parts = col.field.split('.');
+            if (parts.length > 1) {
+              const index = parseInt(parts[1]);
+              const key = index < accounts.length ? `tot_${index}` : 'tot_total';
+              value = rowData[key] || '';
+            }
+          } else {
+            value = rowData[col.key] || '';
+          }
+          
+          return typeof value === 'string' ? this.escapeCSV(value) : String(value);
+        });
+        
+        rows.push(values.join(','));
       }
-      if (visibility.dayOfWeek) {
-        values.push(row.dayOfWeek);
-      }
-      if (visibility.description) {
-        values.push(this.escapeCSV(row.description));
-      }
-      if (visibility.type) {
-        values.push(row.type);
-      }
-      if (visibility.category) {
-        values.push(this.escapeCSV(row.category));
-      }
-      if (visibility.amount) {
-        values.push(row.amount.toFixed(2));
-      }
-      
-      data.accounts.forEach(account => {
-        if (visibility.accounts[account.id]) {
-          const balance = row.accountBalances[account.id];
-          values.push(balance !== undefined ? balance.toFixed(2) : '');
-        }
-      });
-      
-      if (visibility.totalBalance) {
-        values.push(row.totalBalance.toFixed(2));
-      }
-      
-      rows.push(values.join(','));
     });
     
     return rows.join('\n');
@@ -299,4 +415,46 @@ export class ExportService {
     }
     return value;
   }
+}
+
+// Export interfaces that are no longer needed
+export interface PlannerGridData {
+  rows: PlannerRow[];
+  accounts: Account[];
+  totalBalance: number;
+}
+
+export interface PlannerRow {
+  date: Date;
+  displayName: string;
+  category: string;
+  accountName: string;
+  status: string;
+  dueDate: string;
+  payDate: string;
+  autoPay: boolean;
+  amount: number;
+  accountBalances: Record<string, number>;
+  totalBalance: number;
+}
+
+export interface PlannerHeaderRow {
+  id: string;
+  nm: string;
+  inc: number;
+  exp: number; 
+  diff: number;
+}
+
+export interface ColumnVisibility {
+  nm: boolean;
+  catNm: boolean;
+  actNm: boolean;
+  sts: boolean;
+  due: boolean;
+  pay: boolean;
+  auto: boolean;
+  amt: boolean;
+  tot: boolean;
+  accounts: Record<string, boolean>;
 }

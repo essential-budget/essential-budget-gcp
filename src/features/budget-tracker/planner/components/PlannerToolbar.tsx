@@ -12,34 +12,38 @@ import { FileSpreadsheet, FileText } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
   ItemEvent,
+  GridItemEvent,
   Account,
   Category,
   Item,
 } from '@/features/budget-tracker/types';
 import ItemEventEditModal from './ItemEventEditModal';
-import { ExportService, PlannerGridData, ColumnVisibility } from '@/services/ExportService';
+import { ExportService } from '@/services/ExportService';
+import { DataGridColumn } from '@/core/components/DataGrid';
 import { setToastHandler } from '@/utils/fileSaver';
 
 interface PlannerToolbarProps {
   selectedItemEvent?: ItemEvent;
   onEditItem?: (item: Item) => void;
-  plannerData?: PlannerGridData;
-  visibleColumns?: ColumnVisibility;
+  itemEvents?: GridItemEvent[];
+  accounts?: Account[];
+  activeColumns?: DataGridColumn[];
 }
 
 const PlannerToolbar: React.FC<PlannerToolbarProps> = ({
   selectedItemEvent,
   onEditItem,
-  plannerData,
-  visibleColumns,
+  itemEvents,
+  accounts: propsAccounts,
+  activeColumns,
 }) => {
-  const { budgetTrackerService } = useApp();
+  const { budgetTrackerService, currency } = useApp();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [budget, setBudget] = useState<any>(null);
   const [present] = useIonToast();
-  const exportService = new ExportService();
+  const exportService = ExportService.getInstance();
 
   // Set up toast handler
   useEffect(() => {
@@ -70,15 +74,20 @@ const PlannerToolbar: React.FC<PlannerToolbarProps> = ({
     return () => subscriptions.forEach((sub) => sub.unsubscribe());
   }, [budgetTrackerService]);
 
+  // Use props accounts if provided, otherwise use subscribed accounts
+  const accountsToUse = propsAccounts || accounts;
+
   const handleExcelExport = async () => {
     try {
-      if (!plannerData || !visibleColumns || !budget) {
+      if (!itemEvents || !activeColumns || !budget || !accountsToUse) {
         throw new Error('Missing required data for export');
       }
       await exportService.exportPlannerToExcel(
-        plannerData, 
-        budget.nm || 'Budget', 
-        visibleColumns
+        itemEvents,
+        accountsToUse,
+        budget.nm || 'Budget',
+        activeColumns,
+        currency
       );
     } catch (error: any) {
       present({
@@ -92,13 +101,15 @@ const PlannerToolbar: React.FC<PlannerToolbarProps> = ({
 
   const handleCSVExport = async () => {
     try {
-      if (!plannerData || !visibleColumns || !budget) {
+      if (!itemEvents || !activeColumns || !budget || !accountsToUse) {
         throw new Error('Missing required data for export');
       }
       await exportService.exportPlannerToCSV(
-        plannerData,
+        itemEvents,
+        accountsToUse,
         budget.nm || 'Budget',
-        visibleColumns
+        activeColumns,
+        currency
       );
     } catch (error: any) {
       present({
