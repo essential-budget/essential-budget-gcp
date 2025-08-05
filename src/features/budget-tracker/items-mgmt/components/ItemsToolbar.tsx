@@ -16,12 +16,14 @@ interface ItemsToolbarProps {
   selectedItem?: Item;
   accounts?: Account[];
   categories?: Category[];
+  items?: Item[];
 }
 
 const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
   selectedItem = undefined,
   accounts = [],
   categories = [],
+  items = [],
 }) => {
   const { budgetTrackerService } = useApp();
   const [presentAlert] = useIonAlert();
@@ -29,6 +31,11 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
 
   const handleAdd = () => {
+    console.log(JSON.stringify({
+      event: 'ItemsToolbar:openItemEditModal:add',
+      itemsCount: items.length,
+      timestamp: new Date().toISOString()
+    }));
     budgetTrackerService.selectItem(null);
     setIsModalOpen(true);
   };
@@ -41,6 +48,13 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
       });
       return;
     }
+    console.log(JSON.stringify({
+      event: 'ItemsToolbar:openItemEditModal:edit',
+      itemsCount: items.length,
+      itemId: selectedItem.id,
+      itemName: selectedItem.nm,
+      timestamp: new Date().toISOString()
+    }));
     setIsModalOpen(true);
   };
 
@@ -94,6 +108,7 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
         item={selectedItem}
         accounts={accounts}
         categories={categories}
+        items={items}
       />
 
       {/* Item Delete Confirmation Dialog */}

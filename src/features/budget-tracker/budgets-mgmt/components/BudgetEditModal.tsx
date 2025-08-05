@@ -14,6 +14,8 @@ import { Budget } from '@/features/budget-tracker/types';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { getSupportedCurrencies } from '@/core/utils/IntlUtils';
 import FormError from '@/core/components/FormError';
+import { useApp } from '@/core/features/app/contexts/AppContext';
+
 interface BudgetEditModalProps {
   isOpen: boolean;
   budget?: Budget;
@@ -45,6 +47,9 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     cur: false,
   });
   const [presentToast] = useIonToast();
+  const { budgetTrackerService } = useApp();
+  const [budgets, setBudgets] = useState<Budget[]>([]);
+  const [isDuplicateName, setIsDuplicateName] = useState(false);
 
   const clearForm = useCallback(() => {
     setFormData({
@@ -52,6 +57,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
       cur: budget?.cur ?? '',
     });
     setTouched({ name: false, cur: false });
+    setIsDuplicateName(false);
   }, [budget?.cur, budget?.nm]);
 
   useEffect(() => {
@@ -60,11 +66,35 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     clearForm();
   }, [budget, clearForm]);
 
+  // Subscribe to budgets
+  useEffect(() => {
+    const subscription = budgetTrackerService.budgets$.subscribe((budgetList) => {
+      setBudgets(budgetList || []);
+    });
+    return () => subscription.unsubscribe();
+  }, [budgetTrackerService]);
+
+  // Check for duplicate name
+  useEffect(() => {
+    if (formData.name?.trim()) {
+      const duplicate = budgets.some(b => 
+        b.nm.toLowerCase() === formData.name.trim().toLowerCase() && 
+        b.id !== budget?.id &&
+        !b.x // Only check non-deleted budgets
+      );
+      setIsDuplicateName(duplicate);
+    } else {
+      setIsDuplicateName(false);
+    }
+  }, [formData.name, budgets, budget]);
+
   const handleSave = async () => {
     setTouched({ name: true, cur: true });
 
     const isFormValid =
-      !!formData.name.trim() && (!!formData.cur || !isAddMode);
+      !!formData.name.trim() && 
+      (!!formData.cur || !isAddMode) &&
+      !isDuplicateName;
 
     if (!isFormValid) {
       return;
@@ -120,6 +150,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
       onClose={handleClose}
       saveButtonText="Save"
       isSaving={isSaving}
+      isValid={!!formData.name?.trim() && (!!formData.cur || !isAddMode) && !isDuplicateName}
     >
       <IonContent>
         <IonList inset={true}>
@@ -130,12 +161,13 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
             <IonInput
               className="no-underline"
               value={formData.name}
-              onIonInput={(e) =>
+              onIonInput={(e) => {
                 setFormData((prev) => ({
                   ...prev,
                   name: e.detail.value?.slice(0, 50) ?? '',
-                }))
-              }
+                }));
+                setTouched((prev) => ({ ...prev, name: true }));
+              }}
               onIonBlur={() =>
                 setTouched((prev) => ({
                   ...prev,
@@ -152,8 +184,14 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
             />
 
             <FormError
-              message="Required"
-              show={touched.name && !formData.name.trim()}
+              message={
+                !formData.name.trim() 
+                  ? "Required" 
+                  : isDuplicateName 
+                    ? `A budget named "${formData.name.trim()}" already exists`
+                    : ""
+              }
+              show={touched.name && (!formData.name.trim() || isDuplicateName)}
             />
           </IonItem>
 

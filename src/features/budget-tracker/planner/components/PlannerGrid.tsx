@@ -35,6 +35,14 @@ export const getColumns = (
       width: 150,
     },
     {
+      key: 'typ',
+      field: 'item.category.typ',
+      headerName: 'Type',
+      width: 100,
+      valueFormatter: (params: { value: string }) =>
+        params.value === 'I' ? 'Income' : 'Expense',
+    },
+    {
       key: 'actNm',
       field: 'item.account.nm',
       headerName: 'Account',

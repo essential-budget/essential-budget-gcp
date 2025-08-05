@@ -9,7 +9,7 @@ import {
   IonIcon,
   IonPage,
 } from '@ionic/react';
-import { checkmark, save, documentText } from 'ionicons/icons';
+import { checkmark } from 'ionicons/icons';
 import PlannerGrid, {
   getColumns,
 } from '@/features/budget-tracker/planner/components/PlannerGrid';
@@ -110,6 +110,7 @@ const PlannerPage: React.FC = () => {
   const [selectedItem, setSelectedItem] = useState<Item | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [items, setItems] = useState<Item[]>([]);
 
   // Create a search function
   const searchEvents = useMemo(() => {
@@ -246,13 +247,17 @@ const PlannerPage: React.FC = () => {
         setSelectedItemEvent(itemEvent),
       ),
 
-      // Watch for accounts and categories (needed for ItemEditModal)
+      // Watch for accounts, categories, and items (needed for ItemEditModal)
       budgetTrackerService.accounts$.subscribe((accounts) => {
         setAccounts(accounts || []);
       }),
 
       budgetTrackerService.categories$.subscribe((categories) => {
         setCategories(categories || []);
+      }),
+
+      budgetTrackerService.items$.subscribe((items) => {
+        setItems(items || []);
       }),
 
       // Watch for recalculated events
@@ -344,6 +349,13 @@ const PlannerPage: React.FC = () => {
   };
 
   const handleEditItem = (item: Item) => {
+    console.log(JSON.stringify({
+      event: 'PlannerPage:openItemEditModal',
+      itemsCount: items.length,
+      itemId: item.id,
+      itemName: item.nm,
+      timestamp: new Date().toISOString()
+    }));
     setSelectedItem(item);
     budgetTrackerService.selectItem(item.id);
     setIsItemEditModalOpen(true);
@@ -385,6 +397,9 @@ const PlannerPage: React.FC = () => {
               <PlannerToolbar
                 selectedItemEvent={selectedItemEvent ?? undefined}
                 onEditItem={handleEditItem}
+                itemEvents={eventsToDisplay}
+                accounts={accounts}
+                activeColumns={activeColumns}
               />
               <div className="grid-container">
                 <PlannerGrid
@@ -451,34 +466,6 @@ const PlannerPage: React.FC = () => {
           </IonList>
         </IonContent>
       </IonPopover>
-      <IonPopover
-        trigger="download-select"
-        dismissOnSelect={false}
-        side="bottom"
-        alignment="end"
-        size="auto"
-      >
-        <IonContent>
-          <IonList>
-            <IonItem
-              button
-              detail={false}
-              onClick={() => alert('CSV Download')}
-            >
-              <IonIcon slot="start" icon={documentText} />
-              <IonLabel>Spreadsheet (CSV)</IonLabel>
-            </IonItem>
-            <IonItem
-              button
-              detail={false}
-              onClick={() => alert('JSON Download')}
-            >
-              <IonIcon slot="start" icon={save} />
-              <IonLabel>Backup (JSON)</IonLabel>
-            </IonItem>
-          </IonList>
-        </IonContent>
-      </IonPopover>
 
       <ItemEditModal
         isOpen={isItemEditModalOpen}
@@ -486,6 +473,7 @@ const PlannerPage: React.FC = () => {
         item={selectedItem ?? undefined}
         accounts={accounts}
         categories={categories}
+        items={items}
       />
     </IonPage>
   );

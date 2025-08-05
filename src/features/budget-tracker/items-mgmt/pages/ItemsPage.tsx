@@ -12,7 +12,8 @@ import { useSearch } from '@/core/hooks/useSearch';
 
 const ItemsPage: React.FC = () => {
   const { budgetTrackerService } = useApp();
-  const [items, setItems] = useState<Item[] | null>(null);
+  const [items, setItems] = useState<Item[]>([]);
+  const [itemsLoaded, setItemsLoaded] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedItem, setSelectedItem] = useState<Item | null>(null);
@@ -48,12 +49,12 @@ const ItemsPage: React.FC = () => {
     const subscriptions = [
       budgetTrackerService.items$.subscribe({
         next: (items) => {
-          if (items) {
-            setItems(items);
-          }
+          setItems(items || []);
+          setItemsLoaded(true);
         },
         error: (error) => {
           console.error('Error loading items:', error);
+          setItemsLoaded(true);
         },
       }),
       budgetTrackerService.selectedItem$.subscribe({
@@ -99,7 +100,7 @@ const ItemsPage: React.FC = () => {
     }
   };
 
-  if (!items) {
+  if (!itemsLoaded) {
     return (
       <IonPage>
         <AppHeader />
@@ -126,6 +127,7 @@ const ItemsPage: React.FC = () => {
                   selectedItem={selectedItem ?? undefined}
                   accounts={accounts}
                   categories={categories}
+                  items={items}
                 />
                 <EmptyListMessage
                   listName="Results"
@@ -139,6 +141,7 @@ const ItemsPage: React.FC = () => {
                   selectedItem={selectedItem ?? undefined}
                   accounts={accounts}
                   categories={categories}
+                  items={items}
                 />
                 <EmptyListMessage
                   listName="Items"

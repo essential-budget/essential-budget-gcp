@@ -128,6 +128,8 @@ export class FirestoreItemRepository
     this.userId = userId;
     if (budgetId) {
       this.budgetId = budgetId;
+      // Don't load items immediately - wait for accounts and categories
+      // The refreshItems() method will load items when accounts/categories are ready
     }
   }
 

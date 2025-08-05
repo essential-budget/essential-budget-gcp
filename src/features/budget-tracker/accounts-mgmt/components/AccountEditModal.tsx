@@ -64,10 +64,12 @@ const AccountForm: React.FC<AccountFormProps> = ({
     bal: false,
   });
   const [presentToast] = useIonToast();
-  const { currency, budgetTrackerService } = useApp();
+  const { currency, budgetTrackerService, selectedBudget } = useApp();
 
   // Delete confirmation dialog state
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [isDuplicateName, setIsDuplicateName] = useState(false);
 
   // Reset form when props change
   useEffect(() => {
@@ -95,6 +97,29 @@ const AccountForm: React.FC<AccountFormProps> = ({
     });
   }, [isOpen, isEditing, account, currency]);
 
+  // Subscribe to accounts
+  useEffect(() => {
+    if (!selectedBudget) return;
+    
+    const subscription = budgetTrackerService.accounts$.subscribe((accountList) => {
+      setAccounts(accountList || []);
+    });
+    return () => subscription.unsubscribe();
+  }, [budgetTrackerService, selectedBudget]);
+
+  // Check for duplicate name
+  useEffect(() => {
+    if (formData.nm?.trim()) {
+      const duplicate = accounts.some(a => 
+        a.nm.toLowerCase() === formData.nm.trim().toLowerCase() && 
+        (!isEditing || a.id !== account?.id)
+      );
+      setIsDuplicateName(duplicate);
+    } else {
+      setIsDuplicateName(false);
+    }
+  }, [formData.nm, accounts, isEditing, account]);
+
   // Validate the form before saving
   const validateForm = async (): Promise<boolean> => {
     // Mark all fields as touched when attempting to save
@@ -103,7 +128,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
       bal: true,
     });
 
-    return !!formData.nm.trim() && !!formData.bal.trim();
+    return !!formData.nm.trim() && !!formData.bal.trim() && !isDuplicateName;
   };
 
   // Handle save action
@@ -174,6 +199,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
       onSave={handleFormSave}
       title={`${isEditing ? 'Edit' : 'New'} Account`}
       isSaving={isSaving}
+      isValid={!!formData.nm?.trim() && !!formData.bal?.trim() && !isDuplicateName}
     >
       <IonContent>
         <IonList inset={true}>
@@ -201,8 +227,14 @@ const AccountForm: React.FC<AccountFormProps> = ({
               autocapitalize="off"
             />
             <FormError
-              message="Required"
-              show={touched.nm && !formData.nm.trim()}
+              message={
+                !formData.nm.trim() 
+                  ? "Required" 
+                  : isDuplicateName 
+                    ? `An account named "${formData.nm.trim()}" already exists`
+                    : ""
+              }
+              show={touched.nm && (!formData.nm.trim() || isDuplicateName)}
             />
           </IonItem>
 
