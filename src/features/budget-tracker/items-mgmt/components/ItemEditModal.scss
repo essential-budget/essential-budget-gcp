@@ -1,4 +1,8 @@
 .item-edit-modal {
+  // Keep spacing between accordions
+  ion-accordion {
+    margin-bottom: 8px;
+  }
   ion-list {
     margin-bottom: 16px;
   }
@@ -26,25 +30,6 @@
     --padding-bottom: 8px;
   }
 
-  .schedule-header {
-    transition: background-color 0.3s ease;
-
-    &:hover {
-      background: var(--ion-color-light);
-    }
-
-    &.schedule-header-active {
-      background: var(--ion-color-light-shade);
-    }
-  }
-
-  ion-accordion {
-    transition: max-height 0.3s ease;
-
-    &::part(content) {
-      transition: padding 0.3s ease;
-    }
-  }
 
   .add-schedule-button {
     margin-top: 16px;

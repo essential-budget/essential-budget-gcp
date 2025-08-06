@@ -1,0 +1,56 @@
+// Disable all interactive effects on ion-items in the schedule form
+.eb-form {
+  ion-item {
+    --ripple-color: transparent !important;
+    --background-hover: transparent !important;
+    --background-hover-opacity: 0 !important;
+    --background-focused: transparent !important;
+    --background-focused-opacity: 0 !important;
+    --background-activated: transparent !important;
+    --background-activated-opacity: 0 !important;
+    --highlight-height: 0 !important;
+    --highlight-color-focused: transparent !important;
+    --highlight-color-valid: transparent !important;
+    --highlight-color-invalid: transparent !important;
+    --transition: none !important;
+    
+    // Force no hover effects
+    &:hover {
+      --background: var(--ion-item-background, var(--ion-background-color, #fff)) !important;
+      --background-hover: transparent !important;
+      --background-hover-opacity: 0 !important;
+      background: inherit !important;
+      background-color: inherit !important;
+    }
+    
+    &::part(native) {
+      --ripple-color: transparent !important;
+      cursor: default !important;
+      transition: none !important;
+      
+      &:hover {
+        background: inherit !important;
+        background-color: inherit !important;
+      }
+    }
+  }
+  
+  // Extra specificity for button="false" items
+  ion-item[button="false"] {
+    cursor: default !important;
+    pointer-events: none;
+    
+    // Re-enable pointer events on child elements
+    * {
+      pointer-events: auto;
+    }
+  }
+}
+
+// Override any parent styles from ItemEditModal
+.item-edit-modal .eb-form ion-item {
+  &:hover {
+    background: inherit !important;
+    background-color: inherit !important;
+  }
+}

@@ -28,7 +28,19 @@ export const formatScheduleSummary = (
     if (schedule.weekly) {
       // Weekly schedule
       const interval = schedule.evy || 1;
-      const intervalText = interval === 1 ? 'Weekly' : `Every ${interval} weeks`;
+      
+      // Map common intervals to their names
+      let intervalText: string;
+      switch (interval) {
+        case 1:
+          intervalText = 'Weekly';
+          break;
+        case 2:
+          intervalText = 'Bi-weekly';
+          break;
+        default:
+          intervalText = `Every ${interval} weeks`;
+      }
 
       if (schedule.dys && schedule.dys.length > 0) {
         const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -44,7 +56,25 @@ export const formatScheduleSummary = (
     } else {
       // Monthly schedule
       const interval = schedule.evy || 1;
-      const intervalText = interval === 1 ? 'Monthly' : `Every ${interval} months`;
+      
+      // Map common intervals to their names
+      let intervalText: string;
+      switch (interval) {
+        case 1:
+          intervalText = 'Monthly';
+          break;
+        case 3:
+          intervalText = 'Quarterly';
+          break;
+        case 6:
+          intervalText = 'Semi-annually';
+          break;
+        case 12:
+          intervalText = 'Annually';
+          break;
+        default:
+          intervalText = `Every ${interval} months`;
+      }
 
       if (schedule.dts && schedule.dts.length > 0) {
         const dates = schedule.dts

@@ -31,7 +31,7 @@ body.ion-palette-dark {
   ion-textarea {
     --background: transparent !important;
   }
-  
+
   // Override Material Design and iOS list backgrounds
   ion-list.list-md,
   ion-list.list-ios {
@@ -63,6 +63,7 @@ ion-item {
     margin-right: 16px;
   }
 }
+
 // adds bottom margin below input field error messages
 .item {
   &.centered {
@@ -188,3 +189,4 @@ ion-card .section-header {
     font-weight: 600;
   }
 }
+
