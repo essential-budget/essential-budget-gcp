@@ -11,10 +11,6 @@
         {
           "fieldPath": "nm",
           "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "__name__",
-          "order": "ASCENDING"
         }
       ]
     },
@@ -28,10 +24,6 @@
         },
         {
           "fieldPath": "dt",
-          "order": "DESCENDING"
-        },
-        {
-          "fieldPath": "__name__",
           "order": "DESCENDING"
         }
       ]
@@ -50,10 +42,6 @@
         },
         {
           "fieldPath": "dt",
-          "order": "DESCENDING"
-        },
-        {
-          "fieldPath": "__name__",
           "order": "DESCENDING"
         }
       ]

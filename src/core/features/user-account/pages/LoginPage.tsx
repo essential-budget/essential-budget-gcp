@@ -196,11 +196,19 @@ const LoginPage: React.FC = () => {
                       United States
                     </strong>{' '}
                     and accept the{' '}
-                    <a href="..." target="_blank" rel="noopener noreferrer">
+                    <a
+                      href="https://eb.app/terms-of-service.html"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
                       Terms of Service
                     </a>{' '}
                     and{' '}
-                    <a href="..." target="_blank" rel="noopener noreferrer">
+                    <a
+                      href="https://eb.app/privacy-policy.html"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
                       Privacy Policy
                     </a>
                     .
