@@ -36,4 +36,11 @@ firebase-debug.log
 firestore-debug.log
 service-account.json
 
+# Android Keystore files - NEVER commit these
+android/keystore.properties
+android/app/*.keystore
+android/app/*.jks
+*.keystore
+*.jks
+
 project.txt

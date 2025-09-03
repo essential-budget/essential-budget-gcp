@@ -39,7 +39,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   budget,
   onSave,
 }) => {
-  const [formData, setFormData] = useState<FormData>({ name: '', cur: '' });
+  const [formData, setFormData] = useState<FormData>({ name: '', cur: 'USD' });
   const [isAddMode, setIsAddMode] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [touched, setTouched] = useState<TouchedFields>({
@@ -54,7 +54,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   const clearForm = useCallback(() => {
     setFormData({
       name: budget?.nm ?? '',
-      cur: budget?.cur ?? '',
+      cur: budget?.cur ?? 'USD',
     });
     setTouched({ name: false, cur: false });
     setIsDuplicateName(false);

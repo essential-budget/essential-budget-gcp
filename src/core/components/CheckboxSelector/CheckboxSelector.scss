@@ -2,9 +2,14 @@
   --background: transparent;
   --padding-start: 8px;
   --inner-padding-start: 8px;
+  --padding-top: 12px;
+  --padding-bottom: 12px;
   margin-left: 0;
   cursor: pointer;
-  --min-height: 48px;
+  --min-height: auto;
+  min-height: 60px;
+  height: auto;
+  --transition: none;
 
   // Remove hover effects
   --background-hover: transparent;
@@ -15,18 +20,26 @@
   // Remove the iOS highlight effect
   -webkit-tap-highlight-color: transparent;
 
-  // Container for label + checkbox with exact positioning
+  // For the simple checkbox (without description)
   .checkbox-container {
     display: flex;
     align-items: center;
-    width: fit-content;
+    width: 100%;
+    max-width: 400px; // Limit width on desktop
   }
 
   // Style the label
   .checkbox-label {
     margin: 0;
     padding: 0;
-    flex-shrink: 0;
+    flex: 1;
+  }
+
+  // When used without .checkbox-container (for with description variant)
+  ion-label {
+    flex: 1;
+    min-width: 200px; // Minimum width on mobile
+    margin-right: 16px; // Space between label and checkbox
   }
 
   // Style the checkbox to match radio buttons
@@ -39,11 +52,57 @@
     --border-color-checked: transparent;
     --checkmark-color: var(--ion-color-light);
     --size: 28px;
-    margin-left: 16px;
+    --transition: none;
+    margin-right: 8px;
     flex-shrink: 0;
     width: 28px;
     min-width: 28px;
     max-width: 28px;
+    height: 28px;
+    min-height: 28px;
+    max-height: 28px;
+  }
+}
+
+// Support for disabled state
+.checkbox-selector-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+// Style for descriptions in label
+.checkbox-selector ion-label {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  
+  h3 {
+    margin: 0;
+    padding: 0;
+    font-size: 16px;
+    font-weight: 500;
+    white-space: nowrap; // Prevent label text from wrapping
+    line-height: 1.2;
+  }
+  
+  ion-note {
+    display: block;
+    margin: 0;
+    padding: 0;
+    margin-top: 2px; // Fixed small margin
+    font-size: 14px;
+    line-height: 1.3;
+    white-space: normal; // Allow wrapping for descriptions
+  }
+}
+
+// Ensure proper layout on wider screens
+@media (min-width: 768px) {
+  .checkbox-selector {
+    ion-label {
+      min-width: 300px; // Minimum width to prevent wrapping on desktop
+      max-width: 400px; // Maximum width for readability
+    }
   }
 }
 

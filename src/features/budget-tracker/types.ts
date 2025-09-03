@@ -17,6 +17,11 @@ export interface User {
   up?: Timestamp; // sign up date/time
   x?: boolean; // indicates soft delete
   ddt?: Timestamp; // Deletion date (for soft deletes)
+  emlPref?: {
+    optOut?: boolean; // opt out of all emails
+    svcUpdates?: boolean; // opt out of service updates
+    features?: boolean; // opt out of feature announcements
+  }; // email preferences
 }
 
 export enum ItemEventStatus {

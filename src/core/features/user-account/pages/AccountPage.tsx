@@ -19,6 +19,14 @@ import { SubscriptionManagement } from '@/core/features/user-account/components/
 import { FirestoreUserRepository } from '@/core/features/user-account/repositories/FirestoreUserRepository';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
 import { db } from '@/core/config/firebase-config';
+import {
+  collection,
+  getDocs,
+  deleteDoc,
+  doc,
+  writeBatch,
+  query,
+} from 'firebase/firestore';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { CustomDialog } from '@/core/components/CustomDialog';
 import './AccountPage.scss';
@@ -54,32 +62,142 @@ export const AccountPage: React.FC = () => {
       setIsDeleting(true);
       setShowDeleteAlert(false);
 
-      // Set the Firebase user for the repository
-      if (user) {
-        await userRepository.setUser(user);
-
-        // Perform soft delete by setting 'x' attribute to true
-        await userRepository.softDelete();
-
-        setShowSuccessDialog(true);
-
-        // Automatically logout after 5 seconds and redirect to eb.app
-        setTimeout(async () => {
-          try {
-            await AuthService.logout();
-            // Redirect to https://eb.app after logout
-            window.location.href = 'https://eb.app';
-          } catch (error) {
-            console.error('Logout failed:', error);
-            // Still redirect even if logout fails
-            window.location.href = 'https://eb.app';
-          }
-        }, 5000);
+      if (!user) {
+        throw new Error('No user logged in');
       }
+
+      const userId = user.uid;
+      console.log('Starting complete account deletion for user:', userId);
+
+      // Delete all user data from bottom-up
+      // Structure: users/{userId}/budgets/{budgetId}/{collections}
+      
+      // Step 1: Get all budgets for the user
+      const budgetsRef = collection(db, 'users', userId, 'budgets');
+      const budgetsSnapshot = await getDocs(budgetsRef);
+      
+      let totalDeleted = 0;
+      
+      // Step 2: For each budget, delete all subcollections first
+      for (const budgetDoc of budgetsSnapshot.docs) {
+        const budgetId = budgetDoc.id;
+        let batch = writeBatch(db);
+        let batchCount = 0;
+        const maxBatchSize = 500; // Firestore batch limit
+        
+        console.log(`Deleting budget ${budgetId} and its data...`);
+        
+        // Delete history items
+        const historyRef = collection(db, 'users', userId, 'budgets', budgetId, 'history');
+        const historySnapshot = await getDocs(historyRef);
+        for (const historyDoc of historySnapshot.docs) {
+          batch.delete(historyDoc.ref);
+          batchCount++;
+          totalDeleted++;
+          if (batchCount >= maxBatchSize) {
+            await batch.commit();
+            batch = writeBatch(db);
+            batchCount = 0;
+          }
+        }
+        
+        // Delete item changes
+        const changesRef = collection(db, 'users', userId, 'budgets', budgetId, 'changes');
+        const changesSnapshot = await getDocs(changesRef);
+        for (const changeDoc of changesSnapshot.docs) {
+          batch.delete(changeDoc.ref);
+          batchCount++;
+          totalDeleted++;
+          if (batchCount >= maxBatchSize) {
+            await batch.commit();
+            batch = writeBatch(db);
+            batchCount = 0;
+          }
+        }
+        
+        // Delete items
+        const itemsRef = collection(db, 'users', userId, 'budgets', budgetId, 'items');
+        const itemsSnapshot = await getDocs(itemsRef);
+        for (const itemDoc of itemsSnapshot.docs) {
+          batch.delete(itemDoc.ref);
+          batchCount++;
+          totalDeleted++;
+          if (batchCount >= maxBatchSize) {
+            await batch.commit();
+            batch = writeBatch(db);
+            batchCount = 0;
+          }
+        }
+        
+        // Delete accounts
+        const accountsRef = collection(db, 'users', userId, 'budgets', budgetId, 'accounts');
+        const accountsSnapshot = await getDocs(accountsRef);
+        for (const accountDoc of accountsSnapshot.docs) {
+          batch.delete(accountDoc.ref);
+          batchCount++;
+          totalDeleted++;
+          if (batchCount >= maxBatchSize) {
+            await batch.commit();
+            batch = writeBatch(db);
+            batchCount = 0;
+          }
+        }
+        
+        // Delete categories
+        const categoriesRef = collection(db, 'users', userId, 'budgets', budgetId, 'categories');
+        const categoriesSnapshot = await getDocs(categoriesRef);
+        for (const categoryDoc of categoriesSnapshot.docs) {
+          batch.delete(categoryDoc.ref);
+          batchCount++;
+          totalDeleted++;
+          if (batchCount >= maxBatchSize) {
+            await batch.commit();
+            batch = writeBatch(db);
+            batchCount = 0;
+          }
+        }
+        
+        // Delete the budget itself
+        batch.delete(budgetDoc.ref);
+        batchCount++;
+        totalDeleted++;
+        
+        // Commit remaining batch operations
+        if (batchCount > 0) {
+          await batch.commit();
+        }
+      }
+      
+      // Step 3: Delete any other user subcollections (settings, etc.)
+      const settingsRef = doc(db, 'users', userId, 'settings', userId);
+      try {
+        await deleteDoc(settingsRef);
+        totalDeleted++;
+      } catch (e) {
+        // Settings might not exist
+      }
+      
+      // Step 4: Finally, delete the user document
+      const userDocRef = doc(db, 'users', userId);
+      await deleteDoc(userDocRef);
+      totalDeleted++;
+      
+      console.log(`Account deletion complete. Deleted ${totalDeleted} documents.`);
+      setShowSuccessDialog(true);
+
+      // Automatically logout after 3 seconds and redirect to eb.app
+      setTimeout(async () => {
+        try {
+          await AuthService.logout();
+          window.location.href = 'https://eb.app';
+        } catch (error) {
+          console.error('Logout failed:', error);
+          window.location.href = 'https://eb.app';
+        }
+      }, 3000);
     } catch (error) {
       console.error('Account deletion failed:', error);
       setShowErrorToast(true);
-    } finally {
       setIsDeleting(false);
     }
   };
@@ -169,7 +287,7 @@ export const AccountPage: React.FC = () => {
             <p>
               <strong>
                 This action cannot be undone. All your data will be permanently
-                deleted within 24 hours.
+                deleted immediately.
               </strong>
             </p>
           </div>
@@ -191,16 +309,18 @@ export const AccountPage: React.FC = () => {
       <CustomDialog
         isOpen={showSuccessDialog}
         onDidDismiss={() => setShowSuccessDialog(false)}
-        title="Account Deletion Initiated"
+        title="Account Deleted Successfully"
         dialogType="info"
         body={
           <div>
             <p>
-              Account deletion initiated. Please cancel any active subscriptions
-              through your app store.
+              Your account and all associated data have been permanently deleted.
             </p>
             <p>
-              <strong>You will be logged out in 5 seconds.</strong>
+              <strong>Remember to cancel any active subscriptions through your app store.</strong>
+            </p>
+            <p>
+              You will be redirected in 3 seconds.
             </p>
           </div>
         }
