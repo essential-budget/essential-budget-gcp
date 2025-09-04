@@ -1,6 +1,6 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Category } from '@/features/budget-tracker/types';
-import CategoriesToolbar from '@/features/budget-tracker/categories-mgmt/components/CategoriesToolbar';
+import CategoriesToolbar, { CategoriesToolbarRef } from '@/features/budget-tracker/categories-mgmt/components/CategoriesToolbar';
 import { SortableTree } from '@/core/components/SortableTree/SortableTree';
 import { TreeItem } from '@/core/components/SortableTree/types';
 import { UniqueIdentifier } from '@dnd-kit/core';
@@ -14,11 +14,12 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 const MAX_CATEGORY_LEVEL = 2;
 
 const CategoriesPage: React.FC = () => {
-  const { budgetTrackerService } = useApp();
+  const { budgetTrackerService, preferences } = useApp();
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(
     null,
   );
   const [categories, setCategories] = useState<Category[] | null>(null);
+  const toolbarRef = useRef<CategoriesToolbarRef>(null);
 
   useEffect(() => {
     const subscriptions = [
@@ -57,6 +58,14 @@ const CategoriesPage: React.FC = () => {
 
   const handleSelect = (id: UniqueIdentifier) => {
     budgetTrackerService.selectCategory(id.toString());
+    // If single-tap edit is enabled, also trigger edit action
+    if (preferences.singleTapEdit) {
+      handleRowDoubleClick();
+    }
+  };
+
+  const handleRowDoubleClick = () => {
+    toolbarRef.current?.handleEdit();
   };
 
   const mapCategory = (c: Category): TreeItem => {
@@ -171,6 +180,7 @@ const CategoriesPage: React.FC = () => {
             searchQuery.trim() ? (
               <>
                 <CategoriesToolbar
+                  ref={toolbarRef}
                   categories={categories}
                   selectedCategory={selectedCategory ?? undefined}
                 />
@@ -183,6 +193,7 @@ const CategoriesPage: React.FC = () => {
             ) : (
               <>
                 <CategoriesToolbar
+                  ref={toolbarRef}
                   categories={categories}
                   selectedCategory={selectedCategory ?? undefined}
                 />
@@ -195,6 +206,7 @@ const CategoriesPage: React.FC = () => {
           ) : (
             <>
               <CategoriesToolbar
+                ref={toolbarRef}
                 categories={categories}
                 selectedCategory={selectedCategory ?? undefined}
               />
@@ -203,6 +215,7 @@ const CategoriesPage: React.FC = () => {
                   items={getCategories()}
                   collapsible
                   onSelect={handleSelect}
+                  onDoubleClick={handleRowDoubleClick}
                   maxLevel={MAX_CATEGORY_LEVEL}
                   maxLevelMessage="Only two category levels are supported."
                   onDrop={(activeId, parentId, overId) =>

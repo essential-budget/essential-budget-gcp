@@ -1,5 +1,5 @@
 // src/pages/PlannerPage.tsx
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import {
   IonContent,
   IonPopover,
@@ -13,7 +13,7 @@ import { checkmark } from 'ionicons/icons';
 import PlannerGrid, {
   getColumns,
 } from '@/features/budget-tracker/planner/components/PlannerGrid';
-import PlannerToolbar from '@/features/budget-tracker/planner/components/PlannerToolbar';
+import PlannerToolbar, { PlannerToolbarRef } from '@/features/budget-tracker/planner/components/PlannerToolbar';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import {
@@ -76,7 +76,7 @@ export function findNearestItemEvent(
 }
 
 const PlannerPage: React.FC = () => {
-  const { currency } = useApp();
+  const { currency, preferences } = useApp();
 
   const headerOptions = [
     { type: PlannerHeaderType.None, label: 'No Headers' },
@@ -85,6 +85,7 @@ const PlannerPage: React.FC = () => {
     { type: PlannerHeaderType.Month, label: 'Month Headers' },
   ];
   const { budgetTrackerService } = useApp();
+  const toolbarRef = useRef<PlannerToolbarRef>(null);
   const [selectedItemEvent, setSelectedItemEvent] = useState<ItemEvent | null>(
     null,
   );
@@ -346,6 +347,10 @@ const PlannerPage: React.FC = () => {
 
   const handleSelected = (itemEvent: ItemEvent | null) => {
     budgetTrackerService.selectItemEvent(itemEvent);
+    // If single-tap edit is enabled, also trigger edit action
+    if (itemEvent && preferences.singleTapEdit) {
+      handleRowDoubleClick();
+    }
   };
 
   const handleEditItem = (item: Item) => {
@@ -359,6 +364,10 @@ const PlannerPage: React.FC = () => {
     setSelectedItem(item);
     budgetTrackerService.selectItem(item.id);
     setIsItemEditModalOpen(true);
+  };
+
+  const handleRowDoubleClick = () => {
+    toolbarRef.current?.handleEdit();
   };
 
   if (isLoading) {
@@ -395,6 +404,7 @@ const PlannerPage: React.FC = () => {
           ) : (
             <>
               <PlannerToolbar
+                ref={toolbarRef}
                 selectedItemEvent={selectedItemEvent ?? undefined}
                 onEditItem={handleEditItem}
                 itemEvents={eventsToDisplay}
@@ -409,6 +419,7 @@ const PlannerPage: React.FC = () => {
                   columns={activeColumns}
                   onReorder={handleReorder}
                   onSelect={handleSelected}
+                  onRowDoubleClick={handleRowDoubleClick}
                   disableDragging={filteredCount > 0}
                 />
               </div>

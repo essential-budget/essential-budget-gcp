@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { forwardRef, useImperativeHandle } from 'react';
 import {
   IonToolbar,
   IonButtons,
@@ -20,12 +20,21 @@ interface HistoryToolbarProps {
   canUndo?: boolean;
 }
 
-const HistoryToolbar: React.FC<HistoryToolbarProps> = ({
-  selectedHistoryItem,
-  onViewItem,
-  onUndoItem,
-  canUndo = false,
-}) => {
+export interface HistoryToolbarRef {
+  handleView: () => void;
+}
+
+const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
+  ({ selectedHistoryItem, onViewItem, onUndoItem, canUndo = false }, ref) => {
+    const handleView = () => {
+      if (selectedHistoryItem && onViewItem) {
+        onViewItem(selectedHistoryItem);
+      }
+    };
+
+    useImperativeHandle(ref, () => ({
+      handleView,
+    }));
   return (
     <IonToolbar>
       <IonButtons slot="start">
@@ -51,9 +60,7 @@ const HistoryToolbar: React.FC<HistoryToolbarProps> = ({
         {/* View Button */}
         <IonButton
           disabled={!selectedHistoryItem}
-          onClick={() =>
-            onViewItem && selectedHistoryItem && onViewItem(selectedHistoryItem)
-          }
+          onClick={handleView}
         >
           <IonIcon slot="icon-only" icon={eye} />
         </IonButton>
@@ -72,6 +79,9 @@ const HistoryToolbar: React.FC<HistoryToolbarProps> = ({
       </IonButtons>
     </IonToolbar>
   );
-};
+  }
+);
+
+HistoryToolbar.displayName = 'HistoryToolbar';
 
 export default HistoryToolbar;

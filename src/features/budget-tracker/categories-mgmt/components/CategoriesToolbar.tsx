@@ -1,5 +1,5 @@
 // src/components/Toolbars/CategoriesToolbar.tsx
-import React, { useState } from 'react';
+import React, { useState, useImperativeHandle, forwardRef } from 'react';
 import {
   IonToolbar,
   IonButtons,
@@ -20,10 +20,12 @@ interface CategoriesToolbarProps {
   selectedCategory?: Category;
 }
 
-const CategoriesToolbar: React.FC<CategoriesToolbarProps> = ({
-  categories = [],
-  selectedCategory = undefined,
-}) => {
+export interface CategoriesToolbarRef {
+  handleEdit: () => void;
+}
+
+const CategoriesToolbar = forwardRef<CategoriesToolbarRef, CategoriesToolbarProps>(
+  ({ categories = [], selectedCategory = undefined }, ref) => {
   const { budgetTrackerService } = useApp();
   const [presentAlert] = useIonAlert();
   const [presentToast] = useIonToast();
@@ -51,6 +53,10 @@ const CategoriesToolbar: React.FC<CategoriesToolbarProps> = ({
     setIsEditing(true);
     setIsModalOpen(true);
   };
+
+  useImperativeHandle(ref, () => ({
+    handleEdit,
+  }));
 
   /** Handles category deletion */
   const handleDelete = async () => {
@@ -155,6 +161,9 @@ const CategoriesToolbar: React.FC<CategoriesToolbarProps> = ({
       )}
     </>
   );
-};
+  },
+);
+
+CategoriesToolbar.displayName = 'CategoriesToolbar';
 
 export default CategoriesToolbar;

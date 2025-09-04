@@ -1865,6 +1865,13 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     return budgets || [];
   }
 
+  async getSelectedBudget(): Promise<Budget | null> {
+    const budget = await firstValueFrom(this.selectedBudget$.pipe(
+      take(1)
+    ));
+    return budget || null;
+  }
+
   async getAccounts(budgetId: string): Promise<Account[]> {
     const currentBudgetId = this.budgetId;
     if (currentBudgetId !== budgetId) {

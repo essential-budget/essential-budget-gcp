@@ -5,6 +5,7 @@ import { PlannerHeaderType } from '@/features/budget-tracker/types';
 const PLANNER_COLUMNS_KEY = 'planner-visible-columns';
 const PLANNER_HEADER_TYPE_KEY = 'planner-header-type';
 const PLANNER_COLUMN_STATE_KEY = 'planner-column-state';
+const PLANNER_COLUMN_WIDTHS_KEY = 'planner-column-widths';
 
 export const StorageUtils = {
   /**
@@ -64,12 +65,15 @@ export const StorageUtils = {
   },
 
   /**
-   * Saves column state preferences
+   * Saves column state preferences for a specific grid
+   * @param columnOrder Array of column IDs in order
+   * @param gridId Optional grid identifier (defaults to 'planner' for backwards compatibility)
    */
-  saveColumnState: async (columnOrder: string[]): Promise<void> => {
+  saveColumnState: async (columnOrder: string[], gridId: string = 'planner'): Promise<void> => {
     try {
+      const key = `${gridId}-column-state`;
       await Preferences.set({
-        key: PLANNER_COLUMN_STATE_KEY,
+        key,
         value: JSON.stringify(columnOrder),
       });
     } catch (error) {
@@ -78,17 +82,56 @@ export const StorageUtils = {
   },
 
   /**
-   * Retrieves column state preferences
+   * Retrieves column state preferences for a specific grid
    * Returns null if no preferences are stored
+   * @param gridId Optional grid identifier (defaults to 'planner' for backwards compatibility)
    */
-  getColumnState: async (): Promise<string[] | null> => {
+  getColumnState: async (gridId: string = 'planner'): Promise<string[] | null> => {
     try {
-      const { value } = await Preferences.get({
-        key: PLANNER_COLUMN_STATE_KEY,
-      });
+      const key = `${gridId}-column-state`;
+      const { value } = await Preferences.get({ key });
       return value ? JSON.parse(value) : null;
     } catch (error) {
       console.error('Error retrieving column state:', error);
+      return null;
+    }
+  },
+
+  /**
+   * Saves column widths for a specific grid
+   * @param columnState Array of column state objects with width info
+   * @param gridId Optional grid identifier (defaults to 'planner' for backwards compatibility)
+   */
+  saveColumnWidths: async (columnState: any[], gridId: string = 'planner'): Promise<void> => {
+    try {
+      const widthsMap: Record<string, number> = {};
+      columnState.forEach((col) => {
+        if (col.width) {
+          widthsMap[col.colId] = col.width;
+        }
+      });
+      const key = `${gridId}-column-widths`;
+      await Preferences.set({
+        key,
+        value: JSON.stringify(widthsMap),
+      });
+    } catch (error) {
+      console.error('Error saving column widths:', error);
+    }
+  },
+
+  /**
+   * Retrieves column widths for a specific grid
+   * Returns null if no widths are stored
+   * @param gridId Optional grid identifier (defaults to 'planner' for backwards compatibility)
+   */
+  getColumnWidths: async (gridId: string = 'planner'): Promise<Record<string, number> | null> => {
+    try {
+      const key = `${gridId}-column-widths`;
+      const { value } = await Preferences.get({ key });
+      return value ? JSON.parse(value) : null;
+    } catch (error) {
+      console.error('Error retrieving column widths:', error);
       return null;
     }
   },

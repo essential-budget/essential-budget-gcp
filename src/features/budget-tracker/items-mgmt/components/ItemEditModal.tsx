@@ -17,6 +17,7 @@ import {
   IonText,
 } from '@ionic/react';
 import { trash, add, alertCircle } from 'ionicons/icons';
+import { Icon } from '@/core/components/Icon';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
   Item,
@@ -627,22 +628,34 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
             <IonLabel position="stacked">
               Category <IonText color="danger">*</IonText>
             </IonLabel>
-            <IonSelect
-              interface="popover"
-              value={formData.cat}
-              onIonChange={(e) => {
-                setFormData((prev) => ({ ...prev, cat: e.detail.value! }));
-                setTouched((prev) => ({ ...prev, cat: true, nm: true }));
-              }}
-              disabled={isSaving}
-              placeholder="Select category"
-            >
-              {categories.map((category) => (
-                <IonSelectOption key={category.id} value={category.id}>
-                  {category.nm}
-                </IonSelectOption>
-              ))}
-            </IonSelect>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '8px' }}>
+              {formData.cat && categories.find(c => c.id === formData.cat) && (
+                <Icon
+                  icon={categories.find(c => c.id === formData.cat)?.icn || 'FolderKanban'}
+                  color={categories.find(c => c.id === formData.cat)?.clr || 'white'}
+                  backgroundColor={categories.find(c => c.id === formData.cat)?.bg || 'navy'}
+                  border={true}
+                  useCssBorderColor={true}
+                />
+              )}
+              <IonSelect
+                interface="popover"
+                value={formData.cat}
+                onIonChange={(e) => {
+                  setFormData((prev) => ({ ...prev, cat: e.detail.value! }));
+                  setTouched((prev) => ({ ...prev, cat: true, nm: true }));
+                }}
+                disabled={isSaving}
+                placeholder="Select category"
+                style={{ flex: 1 }}
+              >
+                {categories.map((category) => (
+                  <IonSelectOption key={category.id} value={category.id}>
+                    {category.nm}
+                  </IonSelectOption>
+                ))}
+              </IonSelect>
+            </div>
             <FormError message="Required" show={touched.cat && !formData.cat} />
           </IonItem>
 
@@ -650,22 +663,34 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
             <IonLabel position="stacked">
               Account <IonText color="danger">*</IonText>
             </IonLabel>
-            <IonSelect
-              interface="popover"
-              value={formData.act}
-              onIonChange={(e) => {
-                setFormData((prev) => ({ ...prev, act: e.detail.value! }));
-                setTouched((prev) => ({ ...prev, act: true }));
-              }}
-              disabled={isSaving}
-              placeholder="Select account"
-            >
-              {accounts.map((account) => (
-                <IonSelectOption key={account.id} value={account.id}>
-                  {account.nm}
-                </IonSelectOption>
-              ))}
-            </IonSelect>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '8px' }}>
+              {formData.act && accounts.find(a => a.id === formData.act) && (
+                <Icon
+                  icon={accounts.find(a => a.id === formData.act)?.icn || 'Wallet'}
+                  color={accounts.find(a => a.id === formData.act)?.clr || 'white'}
+                  backgroundColor={accounts.find(a => a.id === formData.act)?.bg || 'green'}
+                  border={true}
+                  useCssBorderColor={true}
+                />
+              )}
+              <IonSelect
+                interface="popover"
+                value={formData.act}
+                onIonChange={(e) => {
+                  setFormData((prev) => ({ ...prev, act: e.detail.value! }));
+                  setTouched((prev) => ({ ...prev, act: true }));
+                }}
+                disabled={isSaving}
+                placeholder="Select account"
+                style={{ flex: 1 }}
+              >
+                {accounts.map((account) => (
+                  <IonSelectOption key={account.id} value={account.id}>
+                    {account.nm}
+                  </IonSelectOption>
+                ))}
+              </IonSelect>
+            </div>
             <FormError message="Required" show={touched.act && !formData.act} />
           </IonItem>
 
@@ -720,12 +745,8 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
               <IonItem 
                 slot="header" 
                 className="schedule-header"
+                color="light"
                 style={{
-                  '--background': preferences.isDark ? '#2d2d2d' : '#f5f5f5',
-                  '--ion-item-background': preferences.isDark ? '#2d2d2d' : '#f5f5f5',
-                  '--background-hover': preferences.isDark ? '#3a3a3a' : '#e8e8e8',
-                  '--ion-background-color': preferences.isDark ? '#2d2d2d' : '#f5f5f5',
-                  '--ion-item-background-hover': preferences.isDark ? '#3a3a3a' : '#e8e8e8',
                   'borderLeft': '4px solid var(--ion-color-primary)',
                   'marginBottom': '2px'
                 }}

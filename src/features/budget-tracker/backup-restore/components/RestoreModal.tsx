@@ -293,7 +293,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onDismiss })
             <IonLabel>Restore Target</IonLabel>
           </IonItemDivider>
           
-          <IonItem>
+          <IonItem button onClick={() => setTargetType('new')}>
             <IonLabel>
               <h3>Create New Budget</h3>
               <p>Create a fresh budget with all backup data</p>
@@ -301,7 +301,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onDismiss })
             <IonRadio slot="start" value="new" />
           </IonItem>
           
-          <IonItem>
+          <IonItem button onClick={() => setTargetType('existing')}>
             <IonLabel>
               <h3>Restore to Existing Budget</h3>
               <p>Add items to an existing budget</p>

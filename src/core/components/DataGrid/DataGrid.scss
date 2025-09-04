@@ -299,6 +299,11 @@
     &.text-left {
       text-align: left;
     }
+
+    // Negative number styling
+    &.negative-value {
+      color: var(--ion-color-danger);
+    }
   }
 
   // =====================================

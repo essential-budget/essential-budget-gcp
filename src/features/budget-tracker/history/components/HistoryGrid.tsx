@@ -4,11 +4,12 @@ import { NumberUtils } from '@/core/utils/NumberUtils';
 import { DateUtils } from '@/core/utils/DateUtils';
 import { GridReadyEvent, IDatasource } from 'ag-grid-community';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { HistoryItem } from '@/features/budget-tracker/types';
 import './HistoryGrid.scss';
 
 export const getHistoryColumns = (
   currency: string,
-  onShowItemInfo?: (historyItem: any) => void,
+  onShowItemInfo?: (historyItem: HistoryItem) => void,
 ): DataGridColumn[] => [
   {
     key: 'sts',
@@ -21,7 +22,7 @@ export const getHistoryColumns = (
       if (status === 'D') return 'Deleted';
       return status || '';
     },
-    cellClass: (params: any) => {
+    cellClass: (params: { value: string }) => {
       const status = params.value;
       if (status === 'R') return 'action-resolved';
       if (status === 'D') return 'action-deleted';
@@ -35,7 +36,7 @@ export const getHistoryColumns = (
     width: 150,
     minWidth: 150,
     flex: 1,
-    valueFormatter: (params: any) =>
+    valueFormatter: (params: { value: string; data?: { pos?: string } }) =>
       `${params.value ?? ''} (${params.data?.pos ?? ''})`,
   },
   {
@@ -67,7 +68,7 @@ export const getHistoryColumns = (
     headerName: 'Action Time',
     width: 200,
     align: 'right',
-    valueFormatter: (params: any) => {
+    valueFormatter: (params: { value: string | Date | number }) => {
       return DateUtils.formatDateTime(params.value);
     },
   },
@@ -78,7 +79,8 @@ interface HistoryItemsGridProps {
   useInfiniteScroll?: boolean;
   datasource?: IDatasource;
   columns?: DataGridColumn[];
-  onRowSelect?: (item: any) => void;
+  onRowSelect?: (item: HistoryItem) => void;
+  onRowDoubleClick?: (item: HistoryItem) => void;
 }
 
 const HistoryItemsGrid: React.FC<HistoryItemsGridProps> = ({
@@ -87,6 +89,7 @@ const HistoryItemsGrid: React.FC<HistoryItemsGridProps> = ({
   datasource,
   columns: providedColumns,
   onRowSelect,
+  onRowDoubleClick,
 }) => {
   const { currency } = useApp();
 
@@ -99,7 +102,9 @@ const HistoryItemsGrid: React.FC<HistoryItemsGridProps> = ({
       onGridReady={onGridReady}
       infiniteScroll={useInfiniteScroll}
       datasource={datasource}
-      onRowClick={onRowSelect}
+      onRowClick={(row) => onRowSelect?.(row as HistoryItem)}
+      onRowDoubleClick={(row) => onRowDoubleClick?.(row as HistoryItem)}
+      gridId="history"
     />
   );
 };

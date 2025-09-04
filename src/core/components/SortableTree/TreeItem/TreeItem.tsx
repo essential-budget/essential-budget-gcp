@@ -22,6 +22,7 @@ export interface Props extends Omit<HTMLAttributes<HTMLLIElement>, 'id'> {
   onCollapse?(): void;
   onRemove?(): void;
   onSelect?(): void;
+  onDoubleClick?(): void;
   selected?: boolean;
   wrapperRef?(node: HTMLLIElement): void;
   grabHandle?: ReactNode;
@@ -44,6 +45,7 @@ export const TreeItem = forwardRef<HTMLDivElement, Props>(
       onCollapse,
       onRemove,
       onSelect,
+      onDoubleClick,
       selected,
       style,
       value,
@@ -76,6 +78,7 @@ export const TreeItem = forwardRef<HTMLDivElement, Props>(
           ref={ref}
           style={style}
           onClick={onSelect}
+          onDoubleClick={onDoubleClick}
         >
           <Handle {...handleProps} grabHandle={grabHandle} />
           {onCollapse && (

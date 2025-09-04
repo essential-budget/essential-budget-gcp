@@ -85,7 +85,9 @@ const ColorPicker: React.FC<ColorPickerProps> = ({
         return shade;
       }
     }
-    return { name: 'black', hex: '#000000', label: 'Black' };
+    // If color not found in groups, return the color itself with a capitalized label
+    const label = selectedColor ? selectedColor.charAt(0).toUpperCase() + selectedColor.slice(1) : 'Black';
+    return { name: selectedColor || 'black', hex: selectedColor || '#000000', label };
   };
 
   const handleColorSelect = (e: React.MouseEvent, color: string) => {

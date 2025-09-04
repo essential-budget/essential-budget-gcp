@@ -54,6 +54,7 @@ interface Props {
   indicator?: boolean;
   removable?: boolean;
   onSelect?: (id: UniqueIdentifier) => void;
+  onDoubleClick?: (id: UniqueIdentifier) => void;
   onDrop?: (
     activeId: string,
     parentId: string | null,
@@ -72,6 +73,7 @@ export function SortableTree({
   indentationWidth = 50,
   removable,
   onSelect,
+  onDoubleClick,
   onDrop,
   onChange,
 }: Props) {
@@ -226,6 +228,7 @@ export function SortableTree({
                   }
                   onRemove={removable ? () => handleRemove(id) : undefined}
                   onSelect={() => handleSelect(id)}
+                  onDoubleClick={onDoubleClick ? () => onDoubleClick(id) : undefined}
                   selected={id === selectedId}
                   grabHandle={
                     <div className="grab-handle">

@@ -7,6 +7,7 @@ import {
   ValueFormatterParams,
   ICellRendererParams,
   RowClickedEvent,
+  RowDoubleClickedEvent,
   CellClassParams,
   RowClassParams,
   RowDragEndEvent,
@@ -58,6 +59,7 @@ export interface DataGridProps {
   rows?: any[];
   onReorder?: (draggedData: OrderedEntityWithId, toIndex: number) => void;
   onRowClick?: (row: Record<string, any> | null) => void;
+  onRowDoubleClick?: (row: Record<string, any>) => void;
   selectedRow?: unknown;
   className?: string;
   rowHeight?: number;
@@ -68,6 +70,7 @@ export interface DataGridProps {
   infiniteScroll?: boolean;
   datasource?: IDatasource;
   onGridReady?: (params: any) => void;
+  gridId?: string; // Unique identifier for this grid instance
 }
 
 const IconCellRenderer: React.FC<ICellRendererParams> = (props) => {
@@ -137,6 +140,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
   rows = [],
   onReorder,
   onRowClick,
+  onRowDoubleClick,
   selectedRow,
   className = '',
   rowHeight = 48,
@@ -145,6 +149,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
   disableDragging = false,
   infiniteScroll = false,
   onGridReady,
+  gridId = 'default',
 }) => {
   const { isDark } = useTheme();
   const [gridApi, setGridApi] = useState<GridApi | null>(null);
@@ -204,14 +209,25 @@ export const DataGrid: React.FC<DataGridProps> = ({
       const isButtonColumn = 'buttonText' in col || 'onClick' in col;
 
       return {
+        // Use key as colId for consistent identification
+        colId: col.key,
         // For button columns without field/headerName, provide defaults
         field: col.field,
         headerName: col.headerName || '',
         ...col,
-        cellClass: (_) => {
+        cellClass: (params) => {
           const classes = [];
           if (col.align) classes.push(`text-${col.align}`);
-          return classes;
+          // If the column has its own cellClass function, call it and merge results
+          if (col.cellClass) {
+            const customClasses = typeof col.cellClass === 'function' 
+              ? col.cellClass(params) 
+              : col.cellClass;
+            if (typeof customClasses === 'string') {
+              return customClasses ? `${classes.join(' ')} ${customClasses}` : classes.join(' ');
+            }
+          }
+          return classes.join(' ');
         },
         headerClass: col.align ? `text-${col.align}` : undefined,
         cellStyle: col.align ? { textAlign: col.align } : undefined,
@@ -348,13 +364,26 @@ export const DataGrid: React.FC<DataGridProps> = ({
           onRowClick(event.data);
         }
       },
+      onRowDoubleClicked: (event: RowDoubleClickedEvent) => {
+        if (onRowDoubleClick && !event.data.header) {
+          onRowDoubleClick(event.data);
+        }
+      },
       allowDragFromHeaderCell: (params: { column: any }) =>
         params.column.getColId() !== 'icon',
       suppressMovableColumns: false,
       onColumnMoved: (event) => {
         const state = event.api.getColumnState();
         const columnOrder = state.map((col) => col.colId);
-        StorageUtils.saveColumnState(columnOrder).catch(console.error);
+        console.log(`[DataGrid ${gridId}] Saving column order:`, columnOrder);
+        StorageUtils.saveColumnState(columnOrder, gridId).catch(console.error);
+      },
+      onColumnResized: (event) => {
+        if (event.finished) {
+          const state = event.api.getColumnState();
+          console.log(`[DataGrid ${gridId}] Saving column widths:`, state.map(s => ({colId: s.colId, width: s.width})));
+          StorageUtils.saveColumnWidths(state, gridId).catch(console.error);
+        }
       },
       // Register components
       components: {
@@ -367,7 +396,9 @@ export const DataGrid: React.FC<DataGridProps> = ({
       getRowClass,
       onReorder,
       onRowClick,
+      onRowDoubleClick,
       infiniteScroll,
+      gridId,
     ],
   );
 
@@ -413,25 +444,56 @@ export const DataGrid: React.FC<DataGridProps> = ({
     }
 
     const loadColumnState = async () => {
-      const savedColumnOrder = await StorageUtils.getColumnState();
+      const savedColumnOrder = await StorageUtils.getColumnState(gridId);
+      const savedWidths = await StorageUtils.getColumnWidths(gridId);
+      
+      console.log(`[DataGrid ${gridId}] Loading saved column order:`, savedColumnOrder);
+      console.log(`[DataGrid ${gridId}] Loading saved widths:`, savedWidths);
+      
       if (savedColumnOrder) {
         const currentState = params.api.getColumnState();
+        console.log(`[DataGrid ${gridId}] Current columns:`, currentState.map(c => c.colId));
+        
         const validColumnOrder = savedColumnOrder.filter((colId) =>
           currentState.some((col) => col.colId === colId),
         );
         const orderedState = validColumnOrder
-          .map((colId) => currentState.find((col) => col.colId === colId))
+          .map((colId) => {
+            const col = currentState.find((col) => col.colId === colId);
+            if (col && savedWidths && savedWidths[colId]) {
+              return { ...col, width: savedWidths[colId] };
+            }
+            return col;
+          })
           .filter((col): col is NonNullable<typeof col> => col !== undefined);
         const newColumns = currentState.filter(
           (col) => !validColumnOrder.includes(col.colId),
         );
 
+        console.log(`[DataGrid ${gridId}] Applying column state with order`);
         params.api.applyColumnState({
           state: [...orderedState, ...newColumns],
           applyOrder: true,
         });
+      } else if (savedWidths) {
+        // Apply saved widths even if no column order is saved
+        const currentState = params.api.getColumnState();
+        const stateWithWidths = currentState.map((col) => {
+          if (savedWidths[col.colId]) {
+            return { ...col, width: savedWidths[col.colId] };
+          }
+          return col;
+        });
+        console.log(`[DataGrid ${gridId}] Applying column widths only`);
+        params.api.applyColumnState({
+          state: stateWithWidths,
+          applyOrder: false,
+        });
+      } else {
+        // Only size columns to fit if we don't have saved widths
+        console.log(`[DataGrid ${gridId}] No saved state, sizing columns to fit`);
+        params.api.sizeColumnsToFit();
       }
-      params.api.sizeColumnsToFit();
       setIsGridReady(true);
     };
 
@@ -445,17 +507,87 @@ export const DataGrid: React.FC<DataGridProps> = ({
     }
   }, [isDark, gridApi]);
 
-  // Window resize handler
+  // Preserve column state when rows change
   useEffect(() => {
-    const handleResize = () => {
-      if (gridApi) {
-        gridApi.sizeColumnsToFit();
-      }
-    };
+    if (gridApi && isGridReady && rows) {
+      // Save current column state before updating
+      const currentState = gridApi.getColumnState();
+      
+      // AG Grid will automatically update rows via the rowData prop
+      // We just need to restore the column state after render
+      setTimeout(() => {
+        gridApi.applyColumnState({
+          state: currentState,
+          applyOrder: true,
+        });
+      }, 0);
+    }
+  }, [rows, gridApi, isGridReady]);
 
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, [gridApi]);
+  // Apply column definitions when they change and restore saved state
+  useEffect(() => {
+    if (gridApi && isGridReady && columnDefs) {
+      console.log(`[DataGrid ${gridId}] Column definitions changed, setting new columnDefs`);
+      gridApi.setGridOption('columnDefs', columnDefs);
+      
+      // Restore saved column state after setting new columns
+      setTimeout(async () => {
+        const savedColumnOrder = await StorageUtils.getColumnState(gridId);
+        const savedWidths = await StorageUtils.getColumnWidths(gridId);
+        
+        console.log(`[DataGrid ${gridId}] In columnDefs effect - saved order:`, savedColumnOrder);
+        console.log(`[DataGrid ${gridId}] In columnDefs effect - saved widths:`, savedWidths);
+        
+        if (savedColumnOrder || savedWidths) {
+          const currentState = gridApi.getColumnState();
+          console.log(`[DataGrid ${gridId}] Current state after new columnDefs:`, currentState.map(c => ({colId: c.colId, width: c.width})));
+          
+          // Build the restored state with saved widths
+          const stateWithWidths = currentState.map(col => {
+            if (savedWidths && savedWidths[col.colId]) {
+              return { ...col, width: savedWidths[col.colId] };
+            }
+            return col;
+          });
+          
+          // Apply saved column order if available
+          if (savedColumnOrder) {
+            const orderedState: any[] = [];
+            // First add columns in their saved order
+            savedColumnOrder.forEach(colId => {
+              const col = stateWithWidths.find(c => c.colId === colId);
+              if (col) {
+                orderedState.push(col);
+              }
+            });
+            
+            // Then add any new columns that weren't in the saved order
+            stateWithWidths.forEach(col => {
+              if (!orderedState.find(c => c.colId === col.colId)) {
+                orderedState.push(col);
+              }
+            });
+            
+            console.log(`[DataGrid ${gridId}] Applying restored state with order:`, orderedState.map(c => ({colId: c.colId, width: c.width})));
+            gridApi.applyColumnState({
+              state: orderedState,
+              applyOrder: true,
+            });
+          } else {
+            // Just apply widths without changing order
+            console.log(`[DataGrid ${gridId}] Applying widths only`);
+            gridApi.applyColumnState({
+              state: stateWithWidths,
+              applyOrder: false,
+            });
+          }
+        }
+      }, 0);
+    }
+  }, [columnDefs, gridApi, isGridReady, gridId]);
+
+  // Window resize handler - removed as it was overriding saved column widths
+  // Users can manually resize columns if needed after window resize
 
   // Cleanup click listener
   useEffect(() => {

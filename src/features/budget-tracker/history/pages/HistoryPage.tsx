@@ -21,7 +21,7 @@ import AppHeader from '@/core/components/AppHeader/AppHeader';
 import HistoryItemsGrid, {
   getHistoryColumns,
 } from '@/features/budget-tracker/history/components/HistoryGrid';
-import HistoryToolbar from '@/features/budget-tracker/history/components/HistoryToolbar';
+import HistoryToolbar, { HistoryToolbarRef } from '@/features/budget-tracker/history/components/HistoryToolbar';
 import HistoryViewModal from '@/features/budget-tracker/history/components/HistoryViewModal';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import EmptyListMessage from '@/core/components/EmptyListMessage/EmptyListMessage';
@@ -39,7 +39,8 @@ enum HistoryHeaderType {
 }
 
 const HistoryPage: React.FC = () => {
-  const { currency, budgetTrackerService } = useApp();
+  const { currency, budgetTrackerService, preferences } = useApp();
+  const toolbarRef = useRef<HistoryToolbarRef>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [selectedHistoryItem, setSelectedHistoryItem] =
@@ -197,6 +198,18 @@ const HistoryPage: React.FC = () => {
     setSelectedHistoryItem(item);
     setIsViewModalOpen(true);
   }, []);
+
+  const handleRowDoubleClick = useCallback(() => {
+    toolbarRef.current?.handleView();
+  }, []);
+
+  const handleRowSelect = useCallback((historyItem: HistoryItem | null) => {
+    setSelectedHistoryItem(historyItem);
+    // If single-tap edit is enabled, also trigger view action
+    if (historyItem && preferences.singleTapEdit) {
+      handleRowDoubleClick();
+    }
+  }, [preferences.singleTapEdit, handleRowDoubleClick]);
 
 
   const allColumns: DataGridColumn[] = useMemo(
@@ -394,6 +407,7 @@ const HistoryPage: React.FC = () => {
       <IonContent>
         <div className="page-layout">
           <HistoryToolbar
+            ref={toolbarRef}
             selectedHistoryItem={selectedHistoryItem || undefined}
             onViewItem={handleViewItem}
             onUndoItem={handleUndoItem}
@@ -409,7 +423,8 @@ const HistoryPage: React.FC = () => {
               useInfiniteScroll={true}
               datasource={datasource}
               columns={activeColumns}
-              onRowSelect={setSelectedHistoryItem}
+              onRowSelect={handleRowSelect}
+              onRowDoubleClick={handleRowDoubleClick}
             />
           </div>
 

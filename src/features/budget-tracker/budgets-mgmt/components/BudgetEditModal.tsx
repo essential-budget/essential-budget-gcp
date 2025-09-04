@@ -54,7 +54,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   const clearForm = useCallback(() => {
     setFormData({
       name: budget?.nm ?? '',
-      cur: budget?.cur ?? 'USD',
+      cur: budget?.cur || 'USD',
     });
     setTouched({ name: false, cur: false });
     setIsDuplicateName(false);
@@ -76,7 +76,8 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
 
   // Check for duplicate name
   useEffect(() => {
-    if (formData.name?.trim()) {
+    // Only check for duplicates if the modal is open and the name field has been touched
+    if (isOpen && touched.name && formData.name?.trim()) {
       const duplicate = budgets.some(b => 
         b.nm.toLowerCase() === formData.name.trim().toLowerCase() && 
         b.id !== budget?.id &&
@@ -86,7 +87,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     } else {
       setIsDuplicateName(false);
     }
-  }, [formData.name, budgets, budget]);
+  }, [formData.name, budgets, budget, touched.name, isOpen]);
 
   const handleSave = async () => {
     setTouched({ name: true, cur: true });

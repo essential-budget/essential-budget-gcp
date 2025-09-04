@@ -409,6 +409,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
       {/* Frequency Type */}
       <IonSegment
         value={formState.frequencyType}
+        color="primary"
         onIonChange={(e) =>
           setFormState((prev) => ({
             ...prev,
@@ -438,7 +439,9 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 width: '100%',
               }}
             >
-              <IonLabel style={{ minWidth: '120px' }}>Amount</IonLabel>
+              <IonLabel style={{ minWidth: '120px' }}>
+                Amount <IonText color="danger">*</IonText>
+              </IonLabel>
               <CurrencyInput
                 value={formState.amount}
                 onIonChange={(e) => {
@@ -508,7 +511,9 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 width: '100%',
               }}
             >
-              <IonLabel style={{ minWidth: '120px' }}>Amount</IonLabel>
+              <IonLabel style={{ minWidth: '120px' }}>
+                Amount <IonText color="danger">*</IonText>
+              </IonLabel>
               <CurrencyInput
                 value={formState.amount}
                 onIonChange={(e) => {
@@ -540,7 +545,9 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 width: '100%',
               }}
             >
-              <IonLabel style={{ minWidth: '120px' }}>Frequency</IonLabel>
+              <IonLabel style={{ minWidth: '120px' }}>
+                Frequency <IonText color="danger">*</IonText>
+              </IonLabel>
               <div
                 style={{
                   display: 'flex',

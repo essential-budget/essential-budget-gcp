@@ -50,6 +50,7 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
       onRowClick={(row) => onSelect?.(row as Budget)}
       selectedRow={selectedBudget}
       rowHeight={54}
+      gridId="budgets"
     />
   );
 };

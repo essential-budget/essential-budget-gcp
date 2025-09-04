@@ -127,6 +127,11 @@ export const getColumns = (
       align: 'right',
       valueFormatter: (params: { value: number }) =>
         NumberUtils.formatCurrency(params.value ?? 0, currency),
+      cellClass: (params: any) => {
+        const classes = [];
+        if (params.value < 0) classes.push('negative-value');
+        return classes.join(' ');
+      },
     },
   ];
 
@@ -140,13 +145,18 @@ export const getColumns = (
   }
 
   const totalColumns = firstEvent.totals.map((total, index) => ({
-    key: 'tot',
+    key: `tot_${index}_${total.nm.replace(/\s+/g, '_')}`,
     field: `totals.${index}.bal`,
     headerName: total.nm,
     width: 120,
     align: 'right' as const,
     valueFormatter: (params: { value: number }) =>
       NumberUtils.formatCurrency(params.value ?? 0, currency),
+    cellClass: (params: any) => {
+      const classes = [];
+      if (params.value < 0) classes.push('negative-value');
+      return classes.join(' ');
+    },
   }));
 
   return [...baseColumns, ...totalColumns];
@@ -169,7 +179,10 @@ const GroupHeader: React.FC<{ data: Record<string, any> }> = ({ data }) => {
           Expenses: {NumberUtils.formatCurrency(headerData.exp, currency)}
         </div>
         <div>
-          Difference: {NumberUtils.formatCurrency(headerData.diff, currency)}
+          Difference:{' '}
+          <span style={{ color: headerData.diff < 0 ? 'var(--ion-color-danger)' : undefined }}>
+            {NumberUtils.formatCurrency(headerData.diff, currency)}
+          </span>
         </div>
       </div>
     </div>
@@ -181,6 +194,7 @@ interface PlannerGridProps {
   selectedItemEvent?: ItemEvent;
   onReorder?: (draggedData: OrderedEntityWithId, toIndex: number) => void;
   onSelect?: (itemEvent: ItemEvent) => void;
+  onRowDoubleClick?: (itemEvent: ItemEvent) => void;
   className?: string;
   columns: DataGridColumn[];
   disableDragging: boolean;
@@ -191,6 +205,7 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
   selectedItemEvent,
   onReorder,
   onSelect,
+  onRowDoubleClick,
   className,
   columns,
   disableDragging = false,
@@ -231,10 +246,12 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
       rows={preparedRows}
       onReorder={onReorder}
       onRowClick={(row) => onSelect?.(row as ItemEvent)}
+      onRowDoubleClick={(row) => onRowDoubleClick?.(row as ItemEvent)}
       className={className}
       groupHeaderRenderer={GroupHeader}
       selectedRow={selectedItemEvent}
       disableDragging={disableDragging}
+      gridId="planner"
     />
   );
 };

@@ -54,6 +54,7 @@ import DelayedSpinner from '../../components/DelayedSpinner';
 import UserSettingsPage from '../user-settings/pages/UserSettingsPage';
 import AboutPage from '../about/pages/AboutPage';
 import AccountPage from '../user-account/pages/AccountPage';
+import { useAppLifecycle } from '@/hooks/useAppLifecycle';
 
 interface ThemeContextType {
   isDark: boolean;
@@ -187,6 +188,9 @@ const AppContent: React.FC = () => {
   const { user, loading } = useAuth();
   const { budgetTrackerService, preferences, budgets, selectedBudget } =
     useApp();
+
+  // Handle app lifecycle events to refresh data when app becomes active
+  useAppLifecycle();
 
   // Load translations when user changes
   useEffect(() => {

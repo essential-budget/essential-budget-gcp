@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useImperativeHandle, forwardRef } from 'react';
 import { IonToolbar, IonButtons, IonButton, IonIcon, IonPopover, IonList, IonItem, IonLabel, useIonToast } from '@ionic/react';
 import {
   pencil,
@@ -30,13 +30,18 @@ interface PlannerToolbarProps {
   activeColumns?: DataGridColumn[];
 }
 
-const PlannerToolbar: React.FC<PlannerToolbarProps> = ({
-  selectedItemEvent,
-  onEditItem,
-  itemEvents,
-  accounts: propsAccounts,
-  activeColumns,
-}) => {
+export interface PlannerToolbarRef {
+  handleEdit: () => void;
+}
+
+const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
+  ({
+    selectedItemEvent,
+    onEditItem,
+    itemEvents,
+    accounts: propsAccounts,
+    activeColumns,
+  }, ref) => {
   const { budgetTrackerService, currency } = useApp();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -121,6 +126,16 @@ const PlannerToolbar: React.FC<PlannerToolbarProps> = ({
     }
   };
 
+  const handleEdit = () => {
+    if (selectedItemEvent) {
+      setIsModalOpen(true);
+    }
+  };
+
+  useImperativeHandle(ref, () => ({
+    handleEdit,
+  }));
+
   return (
     <IonToolbar>
       <IonButtons slot="start">
@@ -166,7 +181,7 @@ const PlannerToolbar: React.FC<PlannerToolbarProps> = ({
         {/* Edit */}
         <IonButton
           disabled={!selectedItemEvent}
-          onClick={() => setIsModalOpen(true)}
+          onClick={handleEdit}
         >
           <IonIcon slot="icon-only" icon={pencil} />
         </IonButton>
@@ -207,6 +222,8 @@ const PlannerToolbar: React.FC<PlannerToolbarProps> = ({
       </IonPopover>
     </IonToolbar>
   );
-};
+});
+
+PlannerToolbar.displayName = 'PlannerToolbar';
 
 export default PlannerToolbar;

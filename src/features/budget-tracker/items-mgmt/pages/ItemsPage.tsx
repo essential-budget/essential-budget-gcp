@@ -9,14 +9,17 @@ import EmptyListMessage from '@/core/components/EmptyListMessage';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { IonContent, IonPage } from '@ionic/react';
 import { useSearch } from '@/core/hooks/useSearch';
+import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 
 const ItemsPage: React.FC = () => {
-  const { budgetTrackerService } = useApp();
+  const { budgetTrackerService, preferences } = useApp();
   const [items, setItems] = useState<Item[]>([]);
   const [itemsLoaded, setItemsLoaded] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedItem, setSelectedItem] = useState<Item | null>(null);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [itemToEdit, setItemToEdit] = useState<Item | undefined>(undefined);
 
   // Track sorted items
   const sortedItems = useMemo(
@@ -95,9 +98,18 @@ const ItemsPage: React.FC = () => {
   const handleSelect = (item: Item | null) => {
     if (item) {
       budgetTrackerService.selectItem(item.id);
+      // If single-tap edit is enabled, also open the edit modal
+      if (preferences.singleTapEdit) {
+        handleEdit(item);
+      }
     } else {
       budgetTrackerService.selectItem(null);
     }
+  };
+
+  const handleEdit = (item: Item) => {
+    setItemToEdit(item);
+    setIsEditModalOpen(true);
   };
 
   if (!itemsLoaded) {
@@ -161,11 +173,23 @@ const ItemsPage: React.FC = () => {
                 selectedItem={selectedItem ?? undefined}
                 onReorder={handleReorder}
                 onSelect={handleSelect}
+                onEdit={handleEdit}
               />
             </>
           )}
         </div>
       </IonContent>
+      <ItemEditModal
+        isOpen={isEditModalOpen}
+        onClose={() => {
+          setIsEditModalOpen(false);
+          setItemToEdit(undefined);
+        }}
+        item={itemToEdit}
+        accounts={accounts}
+        categories={categories}
+        items={items}
+      />
     </IonPage>
   );
 };

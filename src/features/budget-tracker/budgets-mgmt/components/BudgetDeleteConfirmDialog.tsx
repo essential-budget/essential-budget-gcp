@@ -1,5 +1,6 @@
 import React from 'react';
-import { IonContent, IonText } from '@ionic/react';
+import { IonContent, IonText, IonIcon, IonItem, IonLabel, IonList, IonNote, IonChip } from '@ionic/react';
+import { warning, trash, folderOpen, pricetagsOutline, calendarOutline, timeOutline, alertCircle } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import type { Budget } from '@/features/budget-tracker/types';
 
@@ -25,41 +26,103 @@ const BudgetDeleteConfirmDialog: React.FC<BudgetDeleteConfirmDialogProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       onSave={handleConfirm}
-      title="Delete Budget"
-      saveButtonText="Yes"
+      title="Confirm Deletion"
+      saveButtonText="Delete Budget"
       saveButtonColor="danger"
       isSaving={false}
+      cancelButtonText="Cancel"
     >
       <IonContent>
         <div className="ion-padding">
-          {/* Warning Header */}
-          <IonText color="danger">
-            <h3>Are you sure you want to delete budget "{budget.nm}"?</h3>
-          </IonText>
-
-          {/* Impact Summary */}
-          <div className="ion-margin-top">
-            <IonText>
-              <p>
-                This will permanently delete your budget, and all data
-                associated with it:
-              </p>
-              <ul style={{ margin: '8px 0', paddingLeft: '20px' }}>
-                <li>accounts</li>
-                <li>categories</li>
-                <li>items (income and expenses)</li>
-                <li>scheduled events</li>
-                <li>history (resolved and deleted events)</li>
-              </ul>
-            </IonText>
-
-            {/* Final confirmation message */}
-            <div className="ion-margin-top">
+          {/* Warning Header with Icon */}
+          <div style={{ 
+            display: 'flex', 
+            alignItems: 'center', 
+            gap: '12px',
+            marginBottom: '20px',
+            padding: '16px',
+            backgroundColor: 'var(--ion-color-danger-tint)',
+            borderRadius: '8px'
+          }}>
+            <IonIcon 
+              icon={warning} 
+              color="danger" 
+              style={{ fontSize: '32px' }}
+            />
+            <div style={{ flex: 1 }}>
+              <IonText color="danger">
+                <h4 style={{ margin: 0, fontWeight: 600 }}>Delete Budget</h4>
+              </IonText>
               <IonText color="medium">
-                <p>
-                  <strong>This action cannot be undone.</strong> Are you sure
-                  you want to continue?
+                <p style={{ margin: '4px 0 0 0', fontSize: '14px' }}>
+                  You are about to delete budget "{budget.nm}"
                 </p>
+              </IonText>
+            </div>
+          </div>
+
+          {/* What will be deleted */}
+          <div style={{ marginBottom: '20px' }}>
+            <IonText color="dark">
+              <h5 style={{ marginBottom: '12px' }}>The following data will be permanently deleted:</h5>
+            </IonText>
+            
+            <IonList lines="none" style={{ background: 'transparent' }}>
+              <IonItem style={{ '--background': 'transparent', '--padding-start': '0' }}>
+                <IonIcon icon={folderOpen} color="medium" slot="start" />
+                <IonLabel>
+                  <strong>Accounts</strong>
+                  <IonNote>All checking, savings, and credit accounts</IonNote>
+                </IonLabel>
+              </IonItem>
+              
+              <IonItem style={{ '--background': 'transparent', '--padding-start': '0' }}>
+                <IonIcon icon={pricetagsOutline} color="medium" slot="start" />
+                <IonLabel>
+                  <strong>Categories</strong>
+                  <IonNote>Income and expense categories</IonNote>
+                </IonLabel>
+              </IonItem>
+              
+              <IonItem style={{ '--background': 'transparent', '--padding-start': '0' }}>
+                <IonIcon icon={calendarOutline} color="medium" slot="start" />
+                <IonLabel>
+                  <strong>Items & Schedules</strong>
+                  <IonNote>All income, bills, and scheduled events</IonNote>
+                </IonLabel>
+              </IonItem>
+              
+              <IonItem style={{ '--background': 'transparent', '--padding-start': '0' }}>
+                <IonIcon icon={timeOutline} color="medium" slot="start" />
+                <IonLabel>
+                  <strong>History</strong>
+                  <IonNote>Resolved and deleted event records</IonNote>
+                </IonLabel>
+              </IonItem>
+            </IonList>
+          </div>
+
+          {/* Final Warning */}
+          <div style={{ 
+            padding: '12px',
+            backgroundColor: 'var(--ion-color-warning-tint)',
+            borderRadius: '8px',
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: '8px'
+          }}>
+            <IonIcon 
+              icon={alertCircle} 
+              color="warning" 
+              style={{ fontSize: '20px', marginTop: '2px' }}
+            />
+            <div>
+              <IonText color="dark">
+                <strong>This action cannot be undone</strong>
+              </IonText>
+              <br />
+              <IonText color="medium">
+                <small>Once deleted, this budget and all its data cannot be recovered.</small>
               </IonText>
             </div>
           </div>

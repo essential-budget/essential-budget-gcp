@@ -10,6 +10,7 @@ interface AccountsGridProps {
   selectedAccount?: Account;
   onReorder?: (draggedData: EntityWithId, toIndex: number) => void;
   onSelect?: (account: Account) => void;
+  onRowDoubleClick?: (account: Account) => void;
   className?: string;
 }
 
@@ -18,6 +19,7 @@ const AccountsGrid: React.FC<AccountsGridProps> = ({
   selectedAccount,
   onReorder,
   onSelect,
+  onRowDoubleClick,
 }) => {
   const { currency } = useApp();
 
@@ -48,7 +50,9 @@ const AccountsGrid: React.FC<AccountsGridProps> = ({
       rows={accounts}
       onReorder={onReorder}
       onRowClick={(row) => onSelect?.(row as Account)}
+      onRowDoubleClick={(row) => onRowDoubleClick?.(row as Account)}
       selectedRow={selectedAccount}
+      gridId="accounts"
     />
   );
 };

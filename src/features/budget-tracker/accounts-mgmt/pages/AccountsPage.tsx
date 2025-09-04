@@ -1,8 +1,8 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import AccountsGrid from '@/features/budget-tracker/accounts-mgmt/components/AccountsGrid';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Account } from '@/features/budget-tracker/types';
-import AccountsToolbar from '@/features/budget-tracker/accounts-mgmt/components/AccountsToolbar';
+import AccountsToolbar, { AccountsToolbarRef } from '@/features/budget-tracker/accounts-mgmt/components/AccountsToolbar';
 import { EntityWithId } from '@/core/types';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
@@ -15,8 +15,9 @@ interface AccountsPageProps {
 }
 
 const AccountsPage: React.FC<AccountsPageProps> = ({ accounts }) => {
-  const { budgetTrackerService } = useApp();
+  const { budgetTrackerService, preferences } = useApp();
   const [selectedAccount, setSelectedAccount] = useState<Account | null>(null);
+  const toolbarRef = useRef<AccountsToolbarRef>(null);
 
   const sortedAccounts = useMemo(
     () => [...(accounts ?? [])].sort((a, b) => a.sort - b.sort),
@@ -60,9 +61,17 @@ const AccountsPage: React.FC<AccountsPageProps> = ({ accounts }) => {
   const handleSelected = (account: Account | null) => {
     if (account) {
       budgetTrackerService.selectAccount(account.id);
+      // If single-tap edit is enabled, also trigger edit action
+      if (preferences.singleTapEdit) {
+        handleRowDoubleClick();
+      }
     } else {
       budgetTrackerService.selectAccount('');
     }
+  };
+
+  const handleRowDoubleClick = () => {
+    toolbarRef.current?.handleEdit();
   };
 
   if (!accounts) {
@@ -89,6 +98,7 @@ const AccountsPage: React.FC<AccountsPageProps> = ({ accounts }) => {
             searchQuery.trim() ? (
               <>
                 <AccountsToolbar
+                  ref={toolbarRef}
                   selectedAccount={selectedAccount ?? undefined}
                 />
                 <EmptyListMessage
@@ -100,6 +110,7 @@ const AccountsPage: React.FC<AccountsPageProps> = ({ accounts }) => {
             ) : (
               <>
                 <AccountsToolbar
+                  ref={toolbarRef}
                   selectedAccount={selectedAccount ?? undefined}
                 />
                 <EmptyListMessage
@@ -110,13 +121,14 @@ const AccountsPage: React.FC<AccountsPageProps> = ({ accounts }) => {
             )
           ) : (
             <>
-              <AccountsToolbar selectedAccount={selectedAccount ?? undefined} />
+              <AccountsToolbar ref={toolbarRef} selectedAccount={selectedAccount ?? undefined} />
               <div className="grid-container">
                 <AccountsGrid
                   accounts={accountsToDisplay}
                   selectedAccount={selectedAccount ?? undefined}
                   onReorder={handleReorder}
                   onSelect={handleSelected}
+                  onRowDoubleClick={handleRowDoubleClick}
                 />
               </div>
             </>

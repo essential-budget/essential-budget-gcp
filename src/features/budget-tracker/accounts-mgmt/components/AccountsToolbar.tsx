@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useImperativeHandle, forwardRef } from 'react';
 import {
   IonToolbar,
   IonButtons,
@@ -18,9 +18,12 @@ interface AccountsToolbarProps {
   selectedAccount?: Account;
 }
 
-const AccountsToolbar: React.FC<AccountsToolbarProps> = ({
-  selectedAccount = undefined,
-}) => {
+export interface AccountsToolbarRef {
+  handleEdit: () => void;
+}
+
+const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
+  ({ selectedAccount = undefined }, ref) => {
   const { budgetTrackerService } = useApp();
   const [presentAlert] = useIonAlert();
   const [presentToast] = useIonToast();
@@ -46,6 +49,10 @@ const AccountsToolbar: React.FC<AccountsToolbarProps> = ({
     setIsEditing(true);
     setIsModalOpen(true);
   };
+
+  useImperativeHandle(ref, () => ({
+    handleEdit,
+  }));
 
   const handleDelete = async () => {
     if (!selectedAccount) {
@@ -143,6 +150,9 @@ const AccountsToolbar: React.FC<AccountsToolbarProps> = ({
       )}
     </>
   );
-};
+  },
+);
+
+AccountsToolbar.displayName = 'AccountsToolbar';
 
 export default AccountsToolbar;

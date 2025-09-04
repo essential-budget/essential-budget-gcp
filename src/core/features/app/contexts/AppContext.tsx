@@ -34,11 +34,13 @@ import { FirestoreUserRepository } from '../../user-account/repositories/Firesto
 const PREFERENCES_KEYS = {
   THEME: 'budgetAppTheme',
   MENU_OPEN: 'budgetAppMenuOpen',
+  SINGLE_TAP_EDIT: 'budgetAppSingleTapEdit',
 } as const;
 
 interface PreferencesState {
   isDark: boolean;
   isMenuOpen: boolean;
+  singleTapEdit: boolean;
   isLoaded: boolean;
 }
 
@@ -46,6 +48,7 @@ interface PreferencesActions {
   toggleTheme: () => Promise<void>;
   setMenuOpen: (isOpen: boolean) => Promise<void>;
   toggleMenu: () => Promise<void>;
+  setSingleTapEdit: (enabled: boolean) => Promise<void>;
 }
 
 interface AppContextType {
@@ -88,6 +91,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   const [preferences, setPreferences] = useState<PreferencesState>({
     isDark: false,
     isMenuOpen: false,
+    singleTapEdit: false,
     isLoaded: false,
   });
   const [selectedBudget, setSelectedBudget] = useState<Budget | undefined>(
@@ -270,9 +274,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     const initPreferences = async () => {
       try {
-        const [themeValue, menuOpenValue] = await Promise.all([
+        const [themeValue, menuOpenValue, singleTapEditValue] = await Promise.all([
           Preferences.get({ key: PREFERENCES_KEYS.THEME }),
           Preferences.get({ key: PREFERENCES_KEYS.MENU_OPEN }),
+          Preferences.get({ key: PREFERENCES_KEYS.SINGLE_TAP_EDIT }),
         ]);
 
         setPreferences({
@@ -283,6 +288,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
               : menuOpenValue.value
                 ? JSON.parse(menuOpenValue.value)
                 : true,
+          singleTapEdit: singleTapEditValue.value ? JSON.parse(singleTapEditValue.value) : false,
           isLoaded: true,
         });
       } catch (error) {
@@ -290,6 +296,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         setPreferences({
           isDark: false,
           isMenuOpen: !isMobile || !isPortrait,
+          singleTapEdit: false,
           isLoaded: true,
         });
       }
@@ -349,10 +356,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, [preferences.isMenuOpen]);
 
+  const setSingleTapEdit = useCallback(async (enabled: boolean) => {
+    try {
+      await Preferences.set({
+        key: PREFERENCES_KEYS.SINGLE_TAP_EDIT,
+        value: JSON.stringify(enabled),
+      });
+      setPreferences((prev) => ({ ...prev, singleTapEdit: enabled }));
+    } catch (error) {
+      console.error('Error setting single-tap edit:', error);
+    }
+  }, []);
+
   const preferencesActions: PreferencesActions = {
     toggleTheme,
     setMenuOpen,
     toggleMenu,
+    setSingleTapEdit,
   };
 
   const value = {
