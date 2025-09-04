@@ -207,16 +207,6 @@ export interface Schedule {
   rep?: boolean;
   /** Weekly (false means monthly) */
   weekly?: boolean;
-  /* Adjusted Type
-    (O=on, E=early, L=late) */
-  //adjType?: string;
-  /* Adjusted Days 
-    (Number of days ealier or later to pay, relative to due date.
-    Used in combination with the adjType field. The value 0 means pay on due date.) */
-  //adj?: number;
-  //sort?: number;
-  /** Grace Period */
-  //gp?: string;
   /** The weekly or monthly interval when sch = M or W */
   evy?: number;
   /** The date of a one-time occurrence */
@@ -264,8 +254,6 @@ export interface ItemEvent {
   // S=Scheduled; P=Paid; R=Resolved; D=Deleted
   sts: ItemEventStatus;
   stsFormatted?: string;
-  //adjType: string; /* Adjusted Type (O=on, E=early, L=late) */
-  //adj: number,
   dueOn: Timestamp;
   // If there was a change to this event, this would be set with the change's payOn
   // otherwise, it is the same as dueOn

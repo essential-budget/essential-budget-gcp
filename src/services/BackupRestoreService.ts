@@ -7,6 +7,7 @@ import {
   Item, 
   Schedule 
 } from '../features/budget-tracker/types';
+import { validateBackupData } from './BackupValidationSchema';
 import { 
   Timestamp, 
   writeBatch, 
@@ -196,24 +197,45 @@ export class BackupRestoreService {
   async validateBackupFile(file: File): Promise<ValidationResult> {
     try {
       const text = await file.text();
-      const data = JSON.parse(text) as BackupData;
+      let parsedData: any;
       
-      const errors: string[] = [];
+      // First check if it's valid JSON
+      try {
+        parsedData = JSON.parse(text);
+      } catch (jsonError: any) {
+        return {
+          valid: false,
+          version: '',
+          itemCount: 0,
+          accounts: [],
+          categories: [],
+          errors: [`Invalid JSON format: ${jsonError.message}`]
+        };
+      }
       
-      if (!data.version) errors.push('Missing version field');
-      if (!data.budget) errors.push('Missing budget data');
-      if (!data.items || !Array.isArray(data.items)) errors.push('Missing or invalid items data');
-      if (!data.accounts || !Array.isArray(data.accounts)) errors.push('Missing or invalid accounts data');
-      if (!data.categories || !Array.isArray(data.categories)) errors.push('Missing or invalid categories data');
+      // Now validate with Zod schema
+      const validationResult = validateBackupData(parsedData);
       
-      return {
-        valid: errors.length === 0,
-        version: data.version || '',
-        itemCount: data.items?.length || 0,
-        accounts: data.accounts || [],
-        categories: data.categories || [],
-        errors: errors.length > 0 ? errors : undefined
-      };
+      if (validationResult.success && validationResult.data) {
+        const data = validationResult.data;
+        return {
+          valid: true,
+          version: data.version,
+          itemCount: data.items.length,
+          accounts: data.accounts,
+          categories: data.categories,
+          errors: undefined
+        };
+      } else {
+        return {
+          valid: false,
+          version: parsedData.version || '',
+          itemCount: 0,
+          accounts: [],
+          categories: [],
+          errors: validationResult.errors || ['Unknown validation error']
+        };
+      }
     } catch (error: any) {
       return {
         valid: false,
@@ -221,7 +243,7 @@ export class BackupRestoreService {
         itemCount: 0,
         accounts: [],
         categories: [],
-        errors: [`Invalid JSON format: ${error.message}`]
+        errors: [`Validation failed: ${error.message}`]
       };
     }
   }
@@ -229,7 +251,6 @@ export class BackupRestoreService {
   async restoreBackup(file: File, options: RestoreOptions): Promise<RestoreResult> {
     try {
       const text = await file.text();
-      const backupData = JSON.parse(text) as BackupData;
       const validation = await this.validateBackupFile(file);
       
       if (!validation.valid) {
@@ -243,6 +264,23 @@ export class BackupRestoreService {
         };
       }
       
+      // Parse again and use validated data
+      const parsedData = JSON.parse(text);
+      const validatedResult = validateBackupData(parsedData);
+      
+      if (!validatedResult.success || !validatedResult.data) {
+        return {
+          success: false,
+          budgetId: '',
+          itemCount: 0,
+          newAccounts: [],
+          newCategories: [],
+          errors: validatedResult.errors || ['Validation failed']
+        };
+      }
+      
+      // Use the validated and typed data
+      const backupData = validatedResult.data as BackupData;
       return await this.executeRestore(backupData, options);
       
     } catch (error: any) {

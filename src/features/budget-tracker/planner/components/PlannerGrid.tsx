@@ -29,18 +29,18 @@ export const getColumns = (
       flex: 1,
     },
     {
-      key: 'catNm',
-      field: 'item.category.nm',
-      headerName: 'Category',
-      width: 150,
-    },
-    {
       key: 'typ',
       field: 'item.category.typ',
       headerName: 'Type',
       width: 100,
       valueFormatter: (params: { value: string }) =>
         params.value === 'I' ? 'Income' : 'Expense',
+    },
+    {
+      key: 'catNm',
+      field: 'item.category.nm',
+      headerName: 'Category',
+      width: 150,
     },
     {
       key: 'actNm',
