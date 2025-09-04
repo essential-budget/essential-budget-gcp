@@ -9,8 +9,6 @@ const config: CapacitorConfig = {
     FirebaseAuthentication: {
       skipNativeAuth: false,
       providers: ['google.com'],
-      serverClientId:
-        '000000000000-your-oauth-client-id.apps.googleusercontent.com',
     },
 
     // EdgeToEdge plugin configuration - handles Android 15 edge-to-edge

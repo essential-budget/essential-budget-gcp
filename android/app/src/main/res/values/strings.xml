@@ -4,4 +4,5 @@
     <string name="title_activity_main">Easiest Budget</string>
     <string name="package_name">app.eb</string>
     <string name="custom_url_scheme">app.eb</string>
+    <string name="default_web_client_id">000000000000-your-oauth-client-id.apps.googleusercontent.com</string>
 </resources>
