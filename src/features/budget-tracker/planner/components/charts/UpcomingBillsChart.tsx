@@ -121,7 +121,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({ itemEvents, cat
         .map(bill => ({
           ...bill,
           name: `📌 ${bill.name}`,
-          displayName: bill.name.length > 15 ? `${bill.name.substring(0, 15)}...` : bill.name,
+          displayName: bill.name,
         }));
 
       const weeklyData = Array.from(weeklyGroups.values())
@@ -143,7 +143,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({ itemEvents, cat
     // For manageable number of bills, show top 15
     const displayData = allBills.slice(0, 15).map(bill => ({
       ...bill,
-      displayName: bill.name.length > 15 ? `${bill.name.substring(0, 15)}...` : bill.name,
+      displayName: bill.name,
     }));
     
     return { 
@@ -302,14 +302,17 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({ itemEvents, cat
       </div>
 
       <ChartWrapper height={400}>
-        <BarChart data={chartData}>
+        <BarChart 
+          data={chartData}
+          margin={{ top: 20, right: 30, left: 20, bottom: 140 }}
+        >
           <CartesianGrid strokeDasharray="3 3" stroke="var(--ion-color-light)" />
           <XAxis 
             dataKey="displayName"
             tick={{ fontSize: 11 }}
             angle={-45}
             textAnchor="end"
-            height={100}
+            height={140}
             stroke="var(--ion-text-color)"
             interval={0}
           />

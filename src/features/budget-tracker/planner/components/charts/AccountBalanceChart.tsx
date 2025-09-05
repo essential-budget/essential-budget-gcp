@@ -189,7 +189,10 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({ itemEvents, a
       </div>
       
       <ChartWrapper height={400}>
-        <LineChart data={chartData}>
+        <LineChart 
+          data={chartData}
+          margin={{ top: 20, right: 30, left: 20, bottom: chartData.length > 15 ? 90 : 50 }}
+        >
           <CartesianGrid strokeDasharray="3 3" stroke="var(--ion-color-light)" />
           <XAxis 
             dataKey="date" 

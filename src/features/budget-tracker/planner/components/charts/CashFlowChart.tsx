@@ -214,7 +214,10 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({ itemEvents, categories, c
       </div>
       
       <ChartWrapper height={400}>
-        <ComposedChart data={chartData}>
+        <ComposedChart 
+          data={chartData}
+          margin={{ top: 20, right: 30, left: 20, bottom: shouldRotateLabels ? 100 : 60 }}
+        >
           <CartesianGrid strokeDasharray="3 3" stroke="var(--ion-color-light)" />
           <XAxis 
             dataKey="label" 
