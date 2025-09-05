@@ -315,6 +315,14 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     return this.userId;
   };
 
+  /**
+   * Gets the history repository for direct access
+   * Used by charts to query resolved items without affecting the history grid
+   */
+  public getHistoryRepository(): HistoryRepository {
+    return this.historyRepository;
+  }
+
   public clearUser(): void {
     this.userId = null;
     this.budgetId = null;

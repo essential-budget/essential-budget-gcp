@@ -112,6 +112,18 @@ export interface HistoryRepository {
   getLastDocument(): DocumentSnapshot<DocumentData> | null;
 
   /**
+   * Gets resolved history items within a date range
+   * Used by charts to show actual amounts for resolved transactions
+   * @param startDate - Start of date range (inclusive)
+   * @param endDate - End of date range (exclusive)
+   * @returns Promise of history items within the date range
+   */
+  getResolvedItemsForDateRange(
+    startDate: Date,
+    endDate: Date,
+  ): Promise<HistoryItem[]>;
+
+  /**
    * Disposes of resources
    */
   dispose(): void;

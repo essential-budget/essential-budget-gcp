@@ -237,6 +237,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           accounts={accountsToUse}
           categories={categories}
           currency={currency}
+          budgetTrackerService={budgetTrackerService}
         />
       )}
     </IonToolbar>

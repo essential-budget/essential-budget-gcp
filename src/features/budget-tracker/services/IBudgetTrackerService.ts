@@ -14,7 +14,10 @@ import {
 } from '@/features/budget-tracker/types';
 import { User as FirebaseUser } from 'firebase/auth';
 import { ColDef } from 'ag-grid-community';
-import { HistoryOptions } from '@/features/budget-tracker/history/repositories/HistoryRepository';
+import { 
+  HistoryOptions,
+  HistoryRepository 
+} from '@/features/budget-tracker/history/repositories/HistoryRepository';
 import { DocumentData, DocumentSnapshot } from 'firebase/firestore';
 
 export interface IBudgetTrackerService {
@@ -131,6 +134,9 @@ export interface IBudgetTrackerService {
   ): Promise<any>;
 
   clearUser(): void;
+
+  // Repository Access
+  getHistoryRepository(): HistoryRepository;
 
   // Service Lifecycle
   dispose(): void;

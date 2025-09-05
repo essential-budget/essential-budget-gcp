@@ -35,6 +35,7 @@ import {
   QueryConstraint,
   DocumentSnapshot,
   DocumentData,
+  Timestamp,
 } from 'firebase/firestore';
 import { FullTextIndexingUtils } from '@/core/utils/FullTextIndexingUtils';
 import { removeUndefined } from '@/core/utils/ObjectUtils';
@@ -503,6 +504,43 @@ export class FirestoreHistoryRepository
     } else {
       await deleteDoc(historyRef);
     }
+  }
+
+  /**
+   * Gets resolved history items within a date range
+   * Used by charts to show actual amounts for resolved transactions
+   * This method does not affect the subscription-based history grid
+   * @param startDate - Start of date range (inclusive)
+   * @param endDate - End of date range (exclusive)
+   * @returns Promise of resolved history items within the date range
+   */
+  async getResolvedItemsForDateRange(
+    startDate: Date,
+    endDate: Date,
+  ): Promise<HistoryItem[]> {
+    if (!this.budgetId) {
+      throw new Error('Budget ID not set. Call setBudgetId first.');
+    }
+
+    // Convert JavaScript Dates to Firestore Timestamps for the query
+    const startTimestamp = Timestamp.fromDate(startDate);
+    const endTimestamp = Timestamp.fromDate(endDate);
+
+    // Query for resolved items within the date range
+    // Using 'due' field which contains the original scheduled date
+    const historyQuery = query(
+      this.getCollectionRef(),
+      where('sts', '==', ItemEventStatus.Resolved),
+      where('due', '>=', startTimestamp),
+      where('due', '<', endTimestamp),
+      orderBy('due', 'asc'),
+    );
+
+    const snapshot = await getDocs(historyQuery);
+    
+    return snapshot.docs
+      .map((doc) => this.deserializeDoc(doc))
+      .filter((item): item is HistoryItem => item !== null);
   }
 
   /**

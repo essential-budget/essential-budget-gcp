@@ -20,6 +20,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { GridItemEvent, ItemEvent, Account, Category } from '@/features/budget-tracker/types';
+import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import CashFlowChart from './CashFlowChart';
 import CategoryBreakdownChart from './CategoryBreakdownChart';
 import AccountBalanceChart from './AccountBalanceChart';
@@ -64,9 +65,10 @@ interface ChartMenuProps {
   accounts: Account[];
   categories?: Category[];
   currency?: string;
+  budgetTrackerService: IBudgetTrackerService;
 }
 
-const ChartMenu: React.FC<ChartMenuProps> = ({ itemEvents, accounts, categories = [], currency = 'USD' }) => {
+const ChartMenu: React.FC<ChartMenuProps> = ({ itemEvents, accounts, categories = [], currency = 'USD', budgetTrackerService }) => {
   const [selectedChart, setSelectedChart] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -85,13 +87,13 @@ const ChartMenu: React.FC<ChartMenuProps> = ({ itemEvents, accounts, categories 
     
     switch (selectedChart) {
       case 'cashflow':
-        return <CashFlowChart itemEvents={filteredEvents} categories={categories} currency={currency} />;
+        return <CashFlowChart itemEvents={filteredEvents} categories={categories} currency={currency} budgetTrackerService={budgetTrackerService} />;
       case 'category':
-        return <CategoryBreakdownChart itemEvents={filteredEvents} categories={categories} currency={currency} />;
+        return <CategoryBreakdownChart itemEvents={filteredEvents} categories={categories} currency={currency} budgetTrackerService={budgetTrackerService} />;
       case 'account-balance':
-        return <AccountBalanceChart itemEvents={filteredEvents} accounts={accounts} categories={categories} currency={currency} />;
+        return <AccountBalanceChart itemEvents={filteredEvents} accounts={accounts} categories={categories} currency={currency} budgetTrackerService={budgetTrackerService} />;
       case 'upcoming-bills':
-        return <UpcomingBillsChart itemEvents={filteredEvents} categories={categories} currency={currency} />;
+        return <UpcomingBillsChart itemEvents={filteredEvents} categories={categories} currency={currency} budgetTrackerService={budgetTrackerService} />;
       default:
         return null;
     }

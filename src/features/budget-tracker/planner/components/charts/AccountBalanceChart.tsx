@@ -1,23 +1,36 @@
 import React, { useMemo, useState } from 'react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
+import { IonSpinner } from '@ionic/react';
 import ChartWrapper from './ChartWrapper';
 import PeriodSelector, { PeriodType } from './PeriodSelector';
 import DateRangeNavigator from './DateRangeNavigator';
 import { getDateRangeForPeriod, formatDateRange, hasDataInPeriod } from './chartUtils';
 import { getAccountBalanceProjections } from './periodUtils';
 import { ItemEvent, Account, Category } from '@/features/budget-tracker/types';
+import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
+import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
 
 interface AccountBalanceChartProps {
   itemEvents: ItemEvent[];
   accounts: Account[];
   categories: Category[];
   currency: string;
+  budgetTrackerService: IBudgetTrackerService;
 }
 
-const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({ itemEvents, accounts, categories, currency }) => {
+const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({ itemEvents, accounts, categories, currency, budgetTrackerService }) => {
   const [hiddenLines, setHiddenLines] = useState<Set<string>>(new Set());
   const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('weekly');
   const [periodOffset, setPeriodOffset] = useState<number>(0);
+  
+  // Fetch and merge resolved items from history
+  const { events: mergedEvents, isLoadingHistory, error } = useChartDataWithHistory(
+    itemEvents,
+    selectedPeriod,
+    periodOffset,
+    categories,
+    budgetTrackerService
+  );
   
   // Reset offset when period changes
   const handlePeriodChange = (newPeriod: PeriodType) => {
@@ -27,30 +40,30 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({ itemEvents, a
   
   // Calculate date range for display
   const dateRangeText = useMemo(() => {
-    const { startDate, endDate } = getDateRangeForPeriod(selectedPeriod, new Date(), itemEvents, categories, periodOffset);
+    const { startDate, endDate } = getDateRangeForPeriod(selectedPeriod, new Date(), mergedEvents, categories, periodOffset);
     return formatDateRange(startDate, endDate);
-  }, [selectedPeriod, itemEvents, categories, periodOffset]);
+  }, [selectedPeriod, mergedEvents, categories, periodOffset]);
   
   // Check if we can navigate to previous/next periods
   const canNavigatePrevious = useMemo(() => {
-    return hasDataInPeriod(itemEvents, selectedPeriod, periodOffset - 1, categories);
-  }, [itemEvents, selectedPeriod, periodOffset, categories]);
+    return hasDataInPeriod(mergedEvents, selectedPeriod, periodOffset - 1, categories);
+  }, [mergedEvents, selectedPeriod, periodOffset, categories]);
   
   const canNavigateNext = useMemo(() => {
-    return hasDataInPeriod(itemEvents, selectedPeriod, periodOffset + 1, categories);
-  }, [itemEvents, selectedPeriod, periodOffset, categories]);
+    return hasDataInPeriod(mergedEvents, selectedPeriod, periodOffset + 1, categories);
+  }, [mergedEvents, selectedPeriod, periodOffset, categories]);
 
   const chartData = useMemo(() => {
     // Use shared utility to get account balance projections
     return getAccountBalanceProjections(
-      itemEvents,
+      mergedEvents,
       accounts,
       categories,
       currency,
       selectedPeriod,
       periodOffset
     );
-  }, [itemEvents, accounts, categories, currency, selectedPeriod, periodOffset]);
+  }, [mergedEvents, accounts, categories, currency, selectedPeriod, periodOffset]);
 
   const formatCurrency = (value: number) => {
     return new Intl.NumberFormat('en-US', {
@@ -108,6 +121,34 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({ itemEvents, a
   };
 
   const accountColors = ['#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'];
+
+  // Show loading state while fetching history
+  if (isLoadingHistory) {
+    return (
+      <div style={{ 
+        position: 'relative', 
+        height: '400px',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center'
+      }}>
+        <div style={{ 
+          textAlign: 'center'
+        }}>
+          <IonSpinner name="crescent" />
+          <p style={{ marginTop: '16px', color: 'var(--ion-color-medium)' }}>
+            Loading resolved transactions...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // Show error if history fetch failed
+  if (error) {
+    console.error('Chart history error:', error);
+    // Continue showing chart with calculated data only
+  }
 
   if (!chartData.length) {
     return (

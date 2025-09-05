@@ -1,16 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import { PieChart, Pie, Cell, Tooltip, Legend } from 'recharts';
+import { IonSpinner } from '@ionic/react';
 import ChartWrapper from './ChartWrapper';
 import PeriodSelector, { PeriodType } from './PeriodSelector';
 import DateRangeNavigator from './DateRangeNavigator';
 import { getDateRangeForPeriod, formatDateRange } from './chartUtils';
 import { getExpensesByCategory } from './periodUtils';
 import { ItemEvent, ItemEventStatus, Category } from '@/features/budget-tracker/types';
+import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
+import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
 
 interface CategoryBreakdownChartProps {
   itemEvents: ItemEvent[];
   categories: Category[];
   currency: string;
+  budgetTrackerService: IBudgetTrackerService;
 }
 
 const COLORS = [
@@ -24,10 +28,19 @@ const COLORS = [
   '#f97316', // orange
 ];
 
-const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEvents, categories, currency }) => {
+const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEvents, categories, currency, budgetTrackerService }) => {
   const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('monthly');
   const [periodOffset, setPeriodOffset] = useState<number>(0);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  
+  // Fetch and merge resolved items from history
+  const { events: mergedEvents, isLoadingHistory, error } = useChartDataWithHistory(
+    itemEvents,
+    selectedPeriod,
+    periodOffset,
+    categories,
+    budgetTrackerService
+  );
   
   // Reset offset when period changes
   const handlePeriodChange = (newPeriod: PeriodType) => {
@@ -37,36 +50,36 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEve
   
   // Calculate date range for display
   const dateRangeText = useMemo(() => {
-    const { startDate, endDate } = getDateRangeForPeriod(selectedPeriod, new Date(), itemEvents, categories, periodOffset);
+    const { startDate, endDate } = getDateRangeForPeriod(selectedPeriod, new Date(), mergedEvents, categories, periodOffset);
     return formatDateRange(startDate, endDate);
-  }, [selectedPeriod, itemEvents, categories, periodOffset]);
+  }, [selectedPeriod, mergedEvents, categories, periodOffset]);
   
   // Check if we can navigate to previous/next periods (specifically for expense data)
   const canNavigatePrevious = useMemo(() => {
-    const { startDate, endDate } = getDateRangeForPeriod(selectedPeriod, new Date(), itemEvents, categories, periodOffset - 1);
-    return itemEvents.some(event => {
+    const { startDate, endDate } = getDateRangeForPeriod(selectedPeriod, new Date(), mergedEvents, categories, periodOffset - 1);
+    return mergedEvents.some(event => {
       const eventDate = event.dueOn.toDate();
       const category = categories.find(c => c.id === event.item?.cat);
       return eventDate >= startDate && eventDate < endDate && 
              event.sts !== ItemEventStatus.Deleted && 
              category?.typ === 'E'; // Only check for expenses
     });
-  }, [itemEvents, selectedPeriod, periodOffset, categories]);
+  }, [mergedEvents, selectedPeriod, periodOffset, categories]);
   
   const canNavigateNext = useMemo(() => {
-    const { startDate, endDate } = getDateRangeForPeriod(selectedPeriod, new Date(), itemEvents, categories, periodOffset + 1);
-    return itemEvents.some(event => {
+    const { startDate, endDate } = getDateRangeForPeriod(selectedPeriod, new Date(), mergedEvents, categories, periodOffset + 1);
+    return mergedEvents.some(event => {
       const eventDate = event.dueOn.toDate();
       const category = categories.find(c => c.id === event.item?.cat);
       return eventDate >= startDate && eventDate < endDate && 
              event.sts !== ItemEventStatus.Deleted && 
              category?.typ === 'E'; // Only check for expenses
     });
-  }, [itemEvents, selectedPeriod, periodOffset, categories]);
+  }, [mergedEvents, selectedPeriod, periodOffset, categories]);
   const chartData = useMemo(() => {
     // Use shared utility to get expenses by category
     const allCategories = getExpensesByCategory(
-      itemEvents,
+      mergedEvents,
       categories,
       currency,
       selectedPeriod,
@@ -91,7 +104,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEve
     }
     
     return allCategories;
-  }, [itemEvents, categories, currency, selectedPeriod, periodOffset]);
+  }, [mergedEvents, categories, currency, selectedPeriod, periodOffset]);
 
   const totalExpenses = chartData.reduce((sum, item) => sum + item.value, 0);
 
@@ -129,6 +142,34 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEve
     }
     return null;
   };
+
+  // Show loading state while fetching history
+  if (isLoadingHistory) {
+    return (
+      <div style={{ 
+        position: 'relative', 
+        height: '400px',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center'
+      }}>
+        <div style={{ 
+          textAlign: 'center'
+        }}>
+          <IonSpinner name="crescent" />
+          <p style={{ marginTop: '16px', color: 'var(--ion-color-medium)' }}>
+            Loading resolved transactions...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // Show error if history fetch failed
+  if (error) {
+    console.error('Chart history error:', error);
+    // Continue showing chart with calculated data only
+  }
 
   if (!chartData.length) {
     return (
