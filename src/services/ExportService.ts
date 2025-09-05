@@ -63,16 +63,17 @@ export class ExportService {
 
   async exportPlannerToExcel(
     itemEvents: GridItemEvent[],
-    accounts: Account[],
+    accounts: Account[], // Kept for API compatibility
     budgetName: string,
     activeColumns: DataGridColumn[],
     currency: string = 'USD',
   ): Promise<void> {
+    void accounts; // Accounts data is now extracted from activeColumns
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet(budgetName);
 
     // Build columns based on active columns
-    const columns = this.buildExcelColumnsFromEvents(activeColumns, accounts);
+    const columns = this.buildExcelColumnsFromEvents(activeColumns);
     worksheet.columns = columns;
 
     // Add header row with column names and styling
@@ -111,9 +112,11 @@ export class ExportService {
         const headerEvent = event as ItemEventHeader;
 
         // Add header row with title
-        const headerRow = worksheet.addRow({
-          nm: headerEvent.nm,
-        });
+        // Use the first column's key to ensure the text appears
+        const firstColumnKey = columns.length > 0 && columns[0].key ? columns[0].key : 'nm';
+        const headerRowData: any = {};
+        headerRowData[firstColumnKey] = headerEvent.nm;
+        const headerRow = worksheet.addRow(headerRowData);
 
         // Style header row
         headerRow.font = { bold: true, color: { argb: 'FF000000' } }; // Black text
@@ -147,13 +150,32 @@ export class ExportService {
         });
 
         // Add subheader row with Income/Expenses/Difference
-        const subHeaderRow = worksheet.addRow({
-          nm: `Income: ${NumberUtils.formatCurrency(headerEvent.inc, currency)} | Expenses: ${NumberUtils.formatCurrency(headerEvent.exp, currency)} | Difference: ${NumberUtils.formatCurrency(headerEvent.diff, currency)}`,
-        });
-
-        // Style subheader row
-        subHeaderRow.font = { bold: true, color: { argb: 'FF000000' } }; // Black text
-        subHeaderRow.alignment = { horizontal: 'left', vertical: 'middle' };
+        const subHeaderRow = worksheet.addRow({});
+        
+        // Create rich text for the subheader with colored difference
+        const incomeText = `Income: ${NumberUtils.formatCurrency(headerEvent.inc, currency)}`;
+        const expenseText = ` | Expenses: ${NumberUtils.formatCurrency(headerEvent.exp, currency)}`;
+        const differenceLabel = ` | Difference: `;
+        const differenceValue = NumberUtils.formatCurrency(headerEvent.diff, currency);
+        
+        // Build rich text array
+        const richText: any[] = [
+          { text: incomeText, font: { bold: true, color: { argb: 'FF000000' } } },
+          { text: expenseText, font: { bold: true, color: { argb: 'FF000000' } } },
+          { text: differenceLabel, font: { bold: true, color: { argb: 'FF000000' } } },
+          { 
+            text: differenceValue, 
+            font: { 
+              bold: true, 
+              color: { argb: headerEvent.diff < 0 ? 'FFFF0000' : 'FF000000' } // Red if negative, black otherwise
+            } 
+          }
+        ];
+        
+        // Set rich text in the first cell
+        const firstCell = subHeaderRow.getCell(1);
+        firstCell.value = { richText };
+        firstCell.alignment = { horizontal: 'left', vertical: 'middle' };
         subHeaderRow.height = 15; // Reduced height
         rowMetadata.set(subHeaderRow.number, { isHeader: true });
 
@@ -185,21 +207,22 @@ export class ExportService {
         const rowData = this.buildRowDataFromEvent(
           itemEvent,
           activeColumns,
-          accounts,
           currency,
         );
         const excelRow = worksheet.addRow(rowData);
 
-        // Alternate row coloring - only apply to cells with data
-        // if (dataRowIndex % 2 === 0) {
-        //   excelRow.eachCell({ includeEmpty: false }, (cell) => {
-        //     cell.fill = {
-        //       type: 'pattern',
-        //       pattern: 'solid',
-        //       fgColor: { argb: 'FFF2F2F2' },
-        //     };
-        //   });
-        // }
+        // Apply red color to negative numbers
+        activeColumns.forEach((col, colIndex) => {
+          // Check for amount column and total columns with negative values
+          if (col.key === 'amt' || col.key.startsWith('tot_')) {
+            const cell = excelRow.getCell(colIndex + 1);
+            const value = rowData[col.key];
+            if (typeof value === 'number' && value < 0) {
+              cell.font = { color: { argb: 'FFFF0000' } }; // Red color for negative numbers
+            }
+          }
+        });
+
         dataRowIndex++;
       }
     });
@@ -294,14 +317,14 @@ export class ExportService {
 
   async exportPlannerToCSV(
     itemEvents: GridItemEvent[],
-    accounts: Account[],
+    accounts: Account[], // Kept for API compatibility
     budgetName: string,
     activeColumns: DataGridColumn[],
     currency: string = 'USD',
   ): Promise<void> {
+    void accounts; // Accounts data is now extracted from activeColumns
     const csv = this.generateCSVFromEvents(
       itemEvents,
-      accounts,
       activeColumns,
       currency,
     );
@@ -313,7 +336,6 @@ export class ExportService {
 
   private buildExcelColumnsFromEvents(
     activeColumns: DataGridColumn[],
-    accounts: Account[],
   ): Partial<ExcelJS.Column>[] {
     const columns: Partial<ExcelJS.Column>[] = [];
 
@@ -321,18 +343,14 @@ export class ExportService {
       let header = col.headerName || col.key;
       let key = col.key;
 
-      // For tot columns, extract the account name from the field
-      if (col.key === 'tot' && col.field) {
-        const parts = col.field.split('.');
-        if (parts.length > 1) {
-          const index = parseInt(parts[1]);
-          if (index < accounts.length) {
-            header = accounts[index].nm;
-            key = `tot_${index}`;
-          } else {
-            header = 'Total';
-            key = 'tot_total';
-          }
+      // For tot columns that start with tot_, extract account name from key
+      if (col.key.startsWith('tot_')) {
+        // Key format is like: tot_0_AccountName or tot_1_CheckingAccount
+        const parts = col.key.split('_');
+        if (parts.length >= 2) {
+          // Use the headerName which contains the actual account name
+          header = col.headerName || 'Total';
+          key = col.key; // Keep the original key for mapping
         }
       }
 
@@ -348,12 +366,29 @@ export class ExportService {
   private buildRowDataFromEvent(
     itemEvent: ItemEvent,
     activeColumns: DataGridColumn[],
-    accounts: Account[],
     currency: string,
   ): any {
     const data: any = {};
 
     activeColumns.forEach((col) => {
+      // Handle running total columns
+      if (col.key.startsWith('tot_')) {
+        // Extract the field path to get the total index
+        if (col.field) {
+          const parts = col.field.split('.');
+          if (parts.length > 1) {
+            const index = parseInt(parts[1]);
+            if (index < itemEvent.totals.length) {
+              data[col.key] = NumberUtils.currencyToMajorUnits(
+                itemEvent.totals[index].bal,
+                currency,
+              );
+            }
+          }
+        }
+        return;
+      }
+
       switch (col.key) {
         case 'nm':
           data[col.key] = itemEvent.displayName;
@@ -387,23 +422,6 @@ export class ExportService {
             currency,
           );
           break;
-        case 'tot':
-          // Handle total columns
-          if (col.field) {
-            const parts = col.field.split('.');
-            if (parts.length > 1) {
-              const index = parseInt(parts[1]);
-              if (index < itemEvent.totals.length) {
-                const key =
-                  index < accounts.length ? `tot_${index}` : 'tot_total';
-                data[key] = NumberUtils.currencyToMajorUnits(
-                  itemEvent.totals[index].bal,
-                  currency,
-                );
-              }
-            }
-          }
-          break;
       }
     });
 
@@ -412,25 +430,13 @@ export class ExportService {
 
   private generateCSVFromEvents(
     itemEvents: GridItemEvent[],
-    accounts: Account[],
     activeColumns: DataGridColumn[],
     currency: string,
   ): string {
     const rows: string[] = [];
 
-    // Build headers
+    // Build headers - use the headerName from columns which already has account names
     const headers = activeColumns.map((col) => {
-      if (col.key === 'tot' && col.field) {
-        const parts = col.field.split('.');
-        if (parts.length > 1) {
-          const index = parseInt(parts[1]);
-          if (index < accounts.length) {
-            return this.escapeCSV(accounts[index].nm);
-          } else {
-            return 'Total';
-          }
-        }
-      }
       return this.escapeCSV(col.headerName || col.key);
     });
     rows.push(headers.join(','));
@@ -442,25 +448,11 @@ export class ExportService {
         const rowData = this.buildRowDataFromEvent(
           itemEvent,
           activeColumns,
-          accounts,
           currency,
         );
 
         const values = activeColumns.map((col) => {
-          let value = '';
-
-          if (col.key === 'tot' && col.field) {
-            const parts = col.field.split('.');
-            if (parts.length > 1) {
-              const index = parseInt(parts[1]);
-              const key =
-                index < accounts.length ? `tot_${index}` : 'tot_total';
-              value = rowData[key] || '';
-            }
-          } else {
-            value = rowData[col.key] || '';
-          }
-
+          const value = rowData[col.key] || '';
           return typeof value === 'string'
             ? this.escapeCSV(value)
             : String(value);
