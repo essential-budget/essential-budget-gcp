@@ -27,6 +27,7 @@ const COLORS = [
 const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEvents, categories, currency }) => {
   const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('monthly');
   const [periodOffset, setPeriodOffset] = useState<number>(0);
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   
   // Reset offset when period changes
   const handlePeriodChange = (newPeriod: PeriodType) => {
@@ -101,28 +102,8 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEve
     }).format(value);
   };
 
-  const renderCustomizedLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent }: any) => {
-    if (percent < 0.05) return null; // Don't show label for small slices
-    
-    const RADIAN = Math.PI / 180;
-    const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
-    const x = cx + radius * Math.cos(-midAngle * RADIAN);
-    const y = cy + radius * Math.sin(-midAngle * RADIAN);
-
-    return (
-      <text 
-        x={x} 
-        y={y} 
-        fill="white" 
-        textAnchor={x > cx ? 'start' : 'end'} 
-        dominantBaseline="central"
-        fontSize="12"
-        fontWeight="600"
-      >
-        {`${(percent * 100).toFixed(0)}%`}
-      </text>
-    );
-  };
+  // Removed the label function to prevent fly-in animations
+  // Percentages will be shown in tooltip instead
 
   const CustomTooltip = ({ active, payload }: any) => {
     if (active && payload && payload[0]) {
@@ -194,22 +175,61 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEve
             cx="50%"
             cy="50%"
             labelLine={false}
-            label={renderCustomizedLabel}
+            label={false}
             outerRadius={120}
             fill="#8884d8"
             dataKey="value"
+            animationBegin={0}
+            animationDuration={0}
+            isAnimationActive={false}
+            onMouseEnter={(data, index) => setHoveredIndex(index)}
+            onMouseLeave={() => setHoveredIndex(null)}
           >
             {chartData.map((entry, index) => (
-              <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+              <Cell 
+                key={`cell-${index}`} 
+                fill={COLORS[index % COLORS.length]}
+                style={{ 
+                  cursor: 'pointer',
+                  opacity: hoveredIndex === null || hoveredIndex === index ? 1 : 0.3,
+                  transition: 'opacity 0.2s ease'
+                }}
+              />
             ))}
           </Pie>
-          <Tooltip content={<CustomTooltip />} />
+          <Tooltip 
+            content={<CustomTooltip />} 
+            wrapperStyle={{ zIndex: 1000 }}
+            animationDuration={0}
+            isAnimationActive={false}
+          />
           <Legend 
             verticalAlign="bottom" 
             height={36}
-            formatter={(value: string) => (
-              <span style={{ fontSize: '14px' }}>{value}</span>
-            )}
+            wrapperStyle={{
+              paddingTop: '20px',
+            }}
+            onMouseEnter={(o) => {
+              const index = chartData.findIndex(item => item.name === o.value);
+              if (index !== -1) setHoveredIndex(index);
+            }}
+            onMouseLeave={() => setHoveredIndex(null)}
+            formatter={(value: string) => {
+              const index = chartData.findIndex(item => item.name === value);
+              return (
+                <span 
+                  style={{ 
+                    fontSize: '14px',
+                    fontWeight: hoveredIndex === index ? 'bold' : 'normal',
+                    opacity: hoveredIndex === null || hoveredIndex === index ? 1 : 0.3,
+                    cursor: 'pointer',
+                    transition: 'all 0.2s ease'
+                  }}
+                >
+                  {value}
+                </span>
+              );
+            }}
           />
         </PieChart>
       </ChartWrapper>

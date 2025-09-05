@@ -14,16 +14,21 @@ export function getDateRangeForPeriod(
   const startDate = new Date(today);
   const endDate = new Date(today);
   
-  // Apply offset first
+  // Start from logical boundaries based on period type
   switch (period) {
     case 'daily':
+      // Daily starts from today
       startDate.setDate(startDate.getDate() + offset);
       endDate.setDate(endDate.getDate() + offset + 1);
       break;
-    case 'weekly':
-      startDate.setDate(startDate.getDate() + (offset * 7));
-      endDate.setDate(endDate.getDate() + (offset * 7) + 7);
+    case 'weekly': {
+      // Weekly starts from beginning of current week (Sunday)
+      const dayOfWeek = startDate.getDay();
+      startDate.setDate(startDate.getDate() - dayOfWeek + (offset * 7));
+      endDate.setTime(startDate.getTime());
+      endDate.setDate(endDate.getDate() + 7);
       break;
+    }
     case 'payperiod': {
       // Find unique income dates (group same-day incomes)
       if (itemEvents && categories) {
@@ -121,16 +126,27 @@ export function getDateRangeForPeriod(
       break;
     }
     case 'monthly':
+      // Monthly starts from the 1st of the current month
+      startDate.setDate(1);
       startDate.setMonth(startDate.getMonth() + offset);
-      endDate.setMonth(endDate.getMonth() + offset + 1);
+      endDate.setTime(startDate.getTime());
+      endDate.setMonth(endDate.getMonth() + 1);
       break;
-    case 'quarterly':
-      startDate.setMonth(startDate.getMonth() + (offset * 3));
-      endDate.setMonth(endDate.getMonth() + (offset * 3) + 3);
+    case 'quarterly': {
+      // Quarterly starts from the beginning of the current quarter
+      const currentQuarter = Math.floor(startDate.getMonth() / 3);
+      startDate.setDate(1);
+      startDate.setMonth(currentQuarter * 3 + (offset * 3));
+      endDate.setTime(startDate.getTime());
+      endDate.setMonth(endDate.getMonth() + 3);
       break;
+    }
     case 'yearly':
+      // Yearly starts from January 1st of the current year
+      startDate.setMonth(0, 1); // January 1st
       startDate.setFullYear(startDate.getFullYear() + offset);
-      endDate.setFullYear(endDate.getFullYear() + offset + 1);
+      endDate.setTime(startDate.getTime());
+      endDate.setFullYear(endDate.getFullYear() + 1);
       break;
   }
   
