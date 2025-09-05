@@ -1,0 +1,321 @@
+import React, { useMemo } from 'react';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell } from 'recharts';
+import ChartWrapper from './ChartWrapper';
+import { ItemEvent, ItemEventStatus, Category } from '@/features/budget-tracker/types';
+import { NumberUtils } from '@/core/utils/NumberUtils';
+
+interface UpcomingBillsChartProps {
+  itemEvents: ItemEvent[];
+  categories: Category[];
+  currency: string;
+}
+
+const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({ itemEvents, categories, currency }) => {
+  const { chartData, totalBills, isGrouped } = useMemo(() => {
+    const today = new Date();
+    const thirtyDaysFromNow = new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000);
+    
+    const allBills = itemEvents
+      .filter(event => {
+        if (event.sts === ItemEventStatus.Deleted || event.sts === ItemEventStatus.Paid) return false;
+        const category = categories.find(c => c.id === event.item?.cat);
+        if (category?.typ === 'I') return false; // Only show expenses
+        const eventDate = event.dueOn.toDate();
+        return eventDate >= today && eventDate <= thirtyDaysFromNow;
+      })
+      .map(event => {
+        const daysUntil = Math.ceil((event.dueOn.toDate().getTime() - today.getTime()) / (24 * 60 * 60 * 1000));
+        return {
+          name: event.nm,
+          amount: NumberUtils.currencyToMajorUnits(Math.abs(event.amt), currency),
+          daysUntil,
+          dueDate: event.dueOn.toDate().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+          category: categories.find(c => c.id === event.item?.cat)?.nm || 'Uncategorized',
+          urgency: daysUntil <= 3 ? 'critical' : daysUntil <= 7 ? 'warning' : 'normal',
+          week: Math.floor(daysUntil / 7),
+          displayName: '',
+        };
+      })
+      .sort((a, b) => a.daysUntil - b.daysUntil);
+
+    const totalBills = allBills.length;
+
+    // If more than 20 bills, group by week
+    if (totalBills > 20) {
+      const weeklyGroups = new Map<number, { 
+        name: string; 
+        amount: number; 
+        count: number; 
+        urgency: string;
+        daysUntil: number;
+        displayName: string;
+      }>();
+
+      allBills.forEach(bill => {
+        const weekNum = bill.week;
+        const weekName = weekNum === 0 ? 'Week 1 (Due Soon)' 
+                       : weekNum === 1 ? 'Week 2'
+                       : weekNum === 2 ? 'Week 3'
+                       : weekNum === 3 ? 'Week 4'
+                       : 'Week 5+';
+        
+        if (!weeklyGroups.has(weekNum)) {
+          weeklyGroups.set(weekNum, {
+            name: weekName,
+            amount: 0,
+            count: 0,
+            urgency: weekNum === 0 ? 'critical' : weekNum === 1 ? 'warning' : 'normal',
+            daysUntil: weekNum * 7,
+            displayName: '',
+          });
+        }
+
+        const group = weeklyGroups.get(weekNum)!;
+        group.amount += bill.amount;
+        group.count += 1;
+      });
+
+      // Also add top 5 individual urgent bills if space permits
+      const urgentBills = allBills
+        .filter(bill => bill.urgency === 'critical')
+        .slice(0, 5)
+        .map(bill => ({
+          ...bill,
+          name: `📌 ${bill.name}`,
+          displayName: bill.name.length > 15 ? `${bill.name.substring(0, 15)}...` : bill.name,
+        }));
+
+      const weeklyData = Array.from(weeklyGroups.values())
+        .map(group => ({
+          ...group,
+          name: `${group.name} (${group.count} bills)`,
+          displayName: group.name,
+          category: 'Weekly Summary',
+          dueDate: '',
+        }));
+
+      return { 
+        chartData: [...urgentBills, ...weeklyData],
+        totalBills,
+        isGrouped: true
+      };
+    }
+
+    // For manageable number of bills, show top 15
+    const displayData = allBills.slice(0, 15).map(bill => ({
+      ...bill,
+      displayName: bill.name.length > 15 ? `${bill.name.substring(0, 15)}...` : bill.name,
+    }));
+    
+    return { 
+      chartData: displayData,
+      totalBills,
+      isGrouped: false
+    };
+  }, [itemEvents, categories]);
+
+  const formatCurrency = (value: number) => {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: currency,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    }).format(value);
+  };
+
+  const formatTooltipCurrency = (value: number) => {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: currency,
+    }).format(value);
+  };
+
+  const CustomTooltip = ({ active, payload }: any) => {
+    if (active && payload && payload.length) {
+      const data = payload[0].payload;
+      const urgencyText = data.urgency === 'critical' ? ' ⚠️ Due Soon!'
+        : data.urgency === 'warning' ? ' ⏰ This Week'
+        : '';
+      
+      return (
+        <div style={{
+          backgroundColor: 'var(--ion-background-color)',
+          padding: '12px',
+          border: '1px solid var(--ion-color-light)',
+          borderRadius: '4px',
+          boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
+        }}>
+          <p style={{ margin: 0, fontWeight: 600, marginBottom: '8px' }}>
+            {data.name}
+          </p>
+          <p style={{ margin: '4px 0', fontSize: '14px' }}>
+            Amount: {formatTooltipCurrency(data.amount)}
+          </p>
+          {data.dueDate && (
+            <p style={{ margin: '4px 0', fontSize: '14px' }}>
+              Due: {data.dueDate} ({data.daysUntil} days)
+            </p>
+          )}
+          {data.category && data.category !== 'Weekly Summary' && (
+            <p style={{ margin: '4px 0', fontSize: '14px' }}>
+              Category: {data.category}
+            </p>
+          )}
+          {urgencyText && (
+            <p style={{ margin: '4px 0', fontSize: '14px', fontWeight: 600 }}>
+              {urgencyText}
+            </p>
+          )}
+        </div>
+      );
+    }
+    return null;
+  };
+
+  const getBarColor = (urgency: string) => {
+    if (urgency === 'critical') return '#ef4444';
+    if (urgency === 'warning') return '#f59e0b';
+    return '#3b82f6';
+  };
+
+  // Calculate summary statistics for large datasets
+  const summaryStats = useMemo(() => {
+    if (!isGrouped) return null;
+    
+    const allBillsData = itemEvents
+      .filter(event => {
+        if (event.sts === ItemEventStatus.Deleted || event.sts === ItemEventStatus.Paid) return false;
+        const category = categories.find(c => c.id === event.item?.cat);
+        if (category?.typ === 'I') return false;
+        const eventDate = event.dueOn.toDate();
+        const today = new Date();
+        const thirtyDaysFromNow = new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000);
+        return eventDate >= today && eventDate <= thirtyDaysFromNow;
+      });
+
+    const totalAmount = allBillsData.reduce((sum, event) => sum + NumberUtils.currencyToMajorUnits(Math.abs(event.amt), currency), 0);
+    const criticalCount = allBillsData.filter(event => {
+      const daysUntil = Math.ceil((event.dueOn.toDate().getTime() - new Date().getTime()) / (24 * 60 * 60 * 1000));
+      return daysUntil <= 3;
+    }).length;
+    const avgBill = totalAmount / totalBills;
+    const largestBill = Math.max(...allBillsData.map(event => NumberUtils.currencyToMajorUnits(Math.abs(event.amt), currency)));
+
+    return { totalAmount, criticalCount, avgBill, largestBill };
+  }, [isGrouped, itemEvents, categories, totalBills]);
+
+  if (!chartData.length) {
+    return (
+      <div style={{ 
+        display: 'flex', 
+        alignItems: 'center', 
+        justifyContent: 'center', 
+        height: '400px',
+        color: 'var(--ion-color-medium)' 
+      }}>
+        No upcoming bills in the next 30 days
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ width: '100%', height: '100%', minHeight: '450px' }}>
+      <div style={{ marginBottom: '16px' }}>
+        <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>
+          {isGrouped ? `Upcoming Bills (${totalBills} total)` : 'Upcoming Bills'}
+        </h3>
+        <p style={{ margin: '4px 0 0', fontSize: '14px', color: 'var(--ion-color-medium)' }}>
+          {isGrouped 
+            ? `Grouped by week - Top urgent bills shown individually`
+            : totalBills > 15 
+              ? `Showing top 15 of ${totalBills} bills - sorted by urgency`
+              : 'Next 30 days - sorted by urgency'}
+        </p>
+      </div>
+
+      <ChartWrapper height={400}>
+        <BarChart data={chartData}>
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--ion-color-light)" />
+          <XAxis 
+            dataKey="displayName"
+            tick={{ fontSize: 11 }}
+            angle={-45}
+            textAnchor="end"
+            height={100}
+            stroke="var(--ion-text-color)"
+            interval={0}
+          />
+          <YAxis 
+            tickFormatter={formatCurrency}
+            tick={{ fontSize: 12 }}
+            stroke="var(--ion-text-color)"
+          />
+          <Tooltip content={<CustomTooltip />} />
+          <Bar dataKey="amount" radius={[4, 4, 0, 0]}>
+            {chartData.map((entry, index) => (
+              <Cell key={`cell-${index}`} fill={getBarColor(entry.urgency)} />
+            ))}
+          </Bar>
+        </BarChart>
+      </ChartWrapper>
+      
+      {summaryStats && (
+        <div style={{
+          margin: '15px 10px',
+          padding: '12px',
+          backgroundColor: 'var(--ion-color-light)',
+          borderRadius: '8px',
+          fontSize: '13px',
+        }}>
+          <div style={{ 
+            display: 'grid', 
+            gridTemplateColumns: window.innerWidth < 500 ? '1fr 1fr' : 'repeat(4, 1fr)',
+            gap: '10px',
+            textAlign: 'center'
+          }}>
+            <div>
+              <div style={{ fontWeight: 'bold', color: '#ef4444' }}>
+                {summaryStats.criticalCount}
+              </div>
+              <div style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}>Critical Bills</div>
+            </div>
+            <div>
+              <div style={{ fontWeight: 'bold', color: '#3b82f6' }}>
+                {formatCurrency(summaryStats.totalAmount)}
+              </div>
+              <div style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}>Total Due</div>
+            </div>
+            <div>
+              <div style={{ fontWeight: 'bold', color: '#10b981' }}>
+                {formatCurrency(summaryStats.avgBill)}
+              </div>
+              <div style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}>Avg Bill</div>
+            </div>
+            <div>
+              <div style={{ fontWeight: 'bold', color: '#f59e0b' }}>
+                {formatCurrency(summaryStats.largestBill)}
+              </div>
+              <div style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}>Largest Bill</div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div style={{ 
+        marginTop: '10px', 
+        fontSize: '12px', 
+        color: 'var(--ion-color-medium)',
+        display: 'flex',
+        flexWrap: 'wrap',
+        gap: '10px',
+        justifyContent: 'center'
+      }}>
+        <span style={{ color: '#ef4444' }}>● Critical (≤3 days)</span>
+        <span style={{ color: '#f59e0b' }}>● Warning (≤7 days)</span>
+        <span style={{ color: '#3b82f6' }}>● Normal</span>
+      </div>
+    </div>
+  );
+};
+
+export default UpcomingBillsChart;

@@ -7,6 +7,7 @@ import {
   checkmarkCircle,
   download,
   reorderFourSharp,
+  barChart,
 } from 'ionicons/icons';
 import { FileSpreadsheet, FileText } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -18,6 +19,7 @@ import {
   Item,
 } from '@/features/budget-tracker/types';
 import ItemEventEditModal from './ItemEventEditModal';
+import ChartMenu from './charts/ChartMenu';
 import { ExportService } from '@/services/ExportService';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { setToastHandler } from '@/utils/fileSaver';
@@ -159,6 +161,14 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         >
           <IonIcon slot="icon-only" icon={download} />
         </IonButton>
+
+        {/* Charts */}
+        <IonButton
+          id="chart-select"
+          disabled={!itemEvents || itemEvents.length === 0}
+        >
+          <IonIcon slot="icon-only" icon={barChart} />
+        </IonButton>
       </IonButtons>
 
       <IonButtons slot="end">
@@ -220,6 +230,15 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           </IonItem>
         </IonList>
       </IonPopover>
+
+      {itemEvents && itemEvents.length > 0 && (
+        <ChartMenu 
+          itemEvents={itemEvents} 
+          accounts={accountsToUse}
+          categories={categories}
+          currency={currency}
+        />
+      )}
     </IonToolbar>
   );
 });

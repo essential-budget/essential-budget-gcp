@@ -179,8 +179,13 @@ const GroupHeader: React.FC<{ data: Record<string, any> }> = ({ data }) => {
           Expenses: {NumberUtils.formatCurrency(headerData.exp, currency)}
         </div>
         <div>
-          Difference:{' '}
-          <span style={{ color: headerData.diff < 0 ? 'var(--ion-color-danger)' : undefined }}>
+          Net Flow:{' '}
+          <span
+            style={{
+              color:
+                headerData.diff < 0 ? 'var(--ion-color-danger)' : undefined,
+            }}
+          >
             {NumberUtils.formatCurrency(headerData.diff, currency)}
           </span>
         </div>
