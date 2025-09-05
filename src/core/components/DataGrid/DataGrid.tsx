@@ -16,7 +16,7 @@ import {
 } from 'ag-grid-community';
 import { Icon } from '@/core/components/Icon';
 import { DateUtils } from '@/core/utils/DateUtils';
-import { StorageUtils } from '@/core/utils/StorageUtils';
+import { columnStateService } from '@/core/services/ColumnStateService';
 import { Timestamp } from 'firebase/firestore';
 import 'ag-grid-community/styles/ag-grid.min.css';
 // import 'ag-grid-community/styles/ag-theme-alpine.min.css';
@@ -372,19 +372,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
       allowDragFromHeaderCell: (params: { column: any }) =>
         params.column.getColId() !== 'icon',
       suppressMovableColumns: false,
-      onColumnMoved: (event) => {
-        const state = event.api.getColumnState();
-        const columnOrder = state.map((col) => col.colId);
-        console.log(`[DataGrid ${gridId}] Saving column order:`, columnOrder);
-        StorageUtils.saveColumnState(columnOrder, gridId).catch(console.error);
-      },
-      onColumnResized: (event) => {
-        if (event.finished) {
-          const state = event.api.getColumnState();
-          console.log(`[DataGrid ${gridId}] Saving column widths:`, state.map(s => ({colId: s.colId, width: s.width})));
-          StorageUtils.saveColumnWidths(state, gridId).catch(console.error);
-        }
-      },
+      // Column state persistence is handled by ColumnStateService in onGridReady
       // Register components
       components: {
         buttonCellRenderer: ButtonCellRenderer,
@@ -444,56 +432,23 @@ export const DataGrid: React.FC<DataGridProps> = ({
     }
 
     const loadColumnState = async () => {
-      const savedColumnOrder = await StorageUtils.getColumnState(gridId);
-      const savedWidths = await StorageUtils.getColumnWidths(gridId);
+      const restored = await columnStateService.restoreColumnState(gridId, params.api);
       
-      console.log(`[DataGrid ${gridId}] Loading saved column order:`, savedColumnOrder);
-      console.log(`[DataGrid ${gridId}] Loading saved widths:`, savedWidths);
-      
-      if (savedColumnOrder) {
-        const currentState = params.api.getColumnState();
-        console.log(`[DataGrid ${gridId}] Current columns:`, currentState.map(c => c.colId));
-        
-        const validColumnOrder = savedColumnOrder.filter((colId) =>
-          currentState.some((col) => col.colId === colId),
-        );
-        const orderedState = validColumnOrder
-          .map((colId) => {
-            const col = currentState.find((col) => col.colId === colId);
-            if (col && savedWidths && savedWidths[colId]) {
-              return { ...col, width: savedWidths[colId] };
-            }
-            return col;
-          })
-          .filter((col): col is NonNullable<typeof col> => col !== undefined);
-        const newColumns = currentState.filter(
-          (col) => !validColumnOrder.includes(col.colId),
-        );
-
-        console.log(`[DataGrid ${gridId}] Applying column state with order`);
-        params.api.applyColumnState({
-          state: [...orderedState, ...newColumns],
-          applyOrder: true,
-        });
-      } else if (savedWidths) {
-        // Apply saved widths even if no column order is saved
-        const currentState = params.api.getColumnState();
-        const stateWithWidths = currentState.map((col) => {
-          if (savedWidths[col.colId]) {
-            return { ...col, width: savedWidths[col.colId] };
-          }
-          return col;
-        });
-        console.log(`[DataGrid ${gridId}] Applying column widths only`);
-        params.api.applyColumnState({
-          state: stateWithWidths,
-          applyOrder: false,
-        });
-      } else {
-        // Only size columns to fit if we don't have saved widths
-        console.log(`[DataGrid ${gridId}] No saved state, sizing columns to fit`);
+      if (!restored) {
+        // No saved state, size columns to fit on first load
         params.api.sizeColumnsToFit();
       }
+      
+      // Setup auto-save for column state changes
+      const cleanup = columnStateService.setupAutoSave(gridId, params.api);
+      
+      // Update cleanup function to include both column state cleanup and click listener
+      const existingCleanup = clickListenerCleanup.current;
+      clickListenerCleanup.current = () => {
+        cleanup();
+        existingCleanup?.();
+      };
+      
       setIsGridReady(true);
     };
 
@@ -524,65 +479,21 @@ export const DataGrid: React.FC<DataGridProps> = ({
     }
   }, [rows, gridApi, isGridReady]);
 
-  // Apply column definitions when they change and restore saved state
+  // Apply column definitions only when columns actually change (add/remove)
+  const prevColCount = useRef<number>(0);
   useEffect(() => {
     if (gridApi && isGridReady && columnDefs) {
-      console.log(`[DataGrid ${gridId}] Column definitions changed, setting new columnDefs`);
-      gridApi.setGridOption('columnDefs', columnDefs);
-      
-      // Restore saved column state after setting new columns
-      setTimeout(async () => {
-        const savedColumnOrder = await StorageUtils.getColumnState(gridId);
-        const savedWidths = await StorageUtils.getColumnWidths(gridId);
+      const newColCount = columnDefs.length;
+      // Only update if column count changed (columns added/removed)
+      if (prevColCount.current !== newColCount) {
+        prevColCount.current = newColCount;
+        gridApi.setGridOption('columnDefs', columnDefs);
         
-        console.log(`[DataGrid ${gridId}] In columnDefs effect - saved order:`, savedColumnOrder);
-        console.log(`[DataGrid ${gridId}] In columnDefs effect - saved widths:`, savedWidths);
-        
-        if (savedColumnOrder || savedWidths) {
-          const currentState = gridApi.getColumnState();
-          console.log(`[DataGrid ${gridId}] Current state after new columnDefs:`, currentState.map(c => ({colId: c.colId, width: c.width})));
-          
-          // Build the restored state with saved widths
-          const stateWithWidths = currentState.map(col => {
-            if (savedWidths && savedWidths[col.colId]) {
-              return { ...col, width: savedWidths[col.colId] };
-            }
-            return col;
-          });
-          
-          // Apply saved column order if available
-          if (savedColumnOrder) {
-            const orderedState: any[] = [];
-            // First add columns in their saved order
-            savedColumnOrder.forEach(colId => {
-              const col = stateWithWidths.find(c => c.colId === colId);
-              if (col) {
-                orderedState.push(col);
-              }
-            });
-            
-            // Then add any new columns that weren't in the saved order
-            stateWithWidths.forEach(col => {
-              if (!orderedState.find(c => c.colId === col.colId)) {
-                orderedState.push(col);
-              }
-            });
-            
-            console.log(`[DataGrid ${gridId}] Applying restored state with order:`, orderedState.map(c => ({colId: c.colId, width: c.width})));
-            gridApi.applyColumnState({
-              state: orderedState,
-              applyOrder: true,
-            });
-          } else {
-            // Just apply widths without changing order
-            console.log(`[DataGrid ${gridId}] Applying widths only`);
-            gridApi.applyColumnState({
-              state: stateWithWidths,
-              applyOrder: false,
-            });
-          }
-        }
-      }, 0);
+        // Restore state after column structure changes
+        setTimeout(() => {
+          columnStateService.restoreColumnState(gridId, gridApi);
+        }, 0);
+      }
     }
   }, [columnDefs, gridApi, isGridReady, gridId]);
 
