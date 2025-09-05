@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 import ChartWrapper from './ChartWrapper';
-import { ItemEvent, ItemEventStatus, Account, Category } from '@/features/budget-tracker/types';
-import { NumberUtils } from '@/core/utils/NumberUtils';
+import PeriodSelector, { PeriodType } from './PeriodSelector';
+import DateRangeNavigator from './DateRangeNavigator';
+import { getDateRangeForPeriod, formatDateRange, hasDataInPeriod } from './chartUtils';
+import { getAccountBalanceProjections } from './periodUtils';
+import { ItemEvent, Account, Category } from '@/features/budget-tracker/types';
 
 interface AccountBalanceChartProps {
   itemEvents: ItemEvent[];
@@ -13,55 +16,41 @@ interface AccountBalanceChartProps {
 
 const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({ itemEvents, accounts, categories, currency }) => {
   const [hiddenLines, setHiddenLines] = useState<Set<string>>(new Set());
+  const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('weekly');
+  const [periodOffset, setPeriodOffset] = useState<number>(0);
+  
+  // Reset offset when period changes
+  const handlePeriodChange = (newPeriod: PeriodType) => {
+    setSelectedPeriod(newPeriod);
+    setPeriodOffset(0);
+  };
+  
+  // Calculate date range for display
+  const dateRangeText = useMemo(() => {
+    const { startDate, endDate } = getDateRangeForPeriod(selectedPeriod, new Date(), itemEvents, categories, periodOffset);
+    return formatDateRange(startDate, endDate);
+  }, [selectedPeriod, itemEvents, categories, periodOffset]);
+  
+  // Check if we can navigate to previous/next periods
+  const canNavigatePrevious = useMemo(() => {
+    return hasDataInPeriod(itemEvents, selectedPeriod, periodOffset - 1, categories);
+  }, [itemEvents, selectedPeriod, periodOffset, categories]);
+  
+  const canNavigateNext = useMemo(() => {
+    return hasDataInPeriod(itemEvents, selectedPeriod, periodOffset + 1, categories);
+  }, [itemEvents, selectedPeriod, periodOffset, categories]);
 
   const chartData = useMemo(() => {
-    const sortedEvents = [...itemEvents]
-      .filter(event => event.sts !== ItemEventStatus.Deleted)
-      .sort((a, b) => a.dueOn.toDate().getTime() - b.dueOn.toDate().getTime());
-
-    const dailyBalances = new Map<string, any>();
-    const accountBalances = new Map<string, number>();
-
-    // Initialize account balances (convert from minor to major units)
-    accounts.forEach(account => {
-      const balanceInMajorUnits = NumberUtils.currencyToMajorUnits(account.bal || 0, currency);
-      accountBalances.set(account.nm, balanceInMajorUnits);
-    });
-
-    sortedEvents.forEach(event => {
-      const date = event.dueOn.toDate();
-      const dateKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-      
-      // Update account balance
-      const accountName = accounts.find(a => a.id === event.item?.act)?.nm || 'Default';
-      const currentBalance = accountBalances.get(accountName) || 0;
-      const category = categories.find(c => c.id === event.item?.cat);
-      const isIncome = category?.typ === 'I';
-      const amountInMajorUnits = NumberUtils.currencyToMajorUnits(Math.abs(event.amt), currency);
-      const newBalance = isIncome ? currentBalance + amountInMajorUnits : currentBalance - amountInMajorUnits;
-      accountBalances.set(accountName, newBalance);
-
-      // Create daily snapshot
-      if (!dailyBalances.has(dateKey)) {
-        const balanceSnapshot: any = { 
-          date: new Date(dateKey).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-        };
-        accounts.forEach(account => {
-          balanceSnapshot[account.nm] = accountBalances.get(account.nm) || 0;
-        });
-        balanceSnapshot.total = Array.from(accountBalances.values()).reduce((sum, bal) => sum + bal, 0);
-        dailyBalances.set(dateKey, balanceSnapshot);
-      } else {
-        const snapshot = dailyBalances.get(dateKey)!;
-        accounts.forEach(account => {
-          snapshot[account.nm] = accountBalances.get(account.nm) || 0;
-        });
-        snapshot.total = Array.from(accountBalances.values()).reduce((sum, bal) => sum + bal, 0);
-      }
-    });
-
-    return Array.from(dailyBalances.values()).slice(0, 30); // Show next 30 days
-  }, [itemEvents, accounts, categories]);
+    // Use shared utility to get account balance projections
+    return getAccountBalanceProjections(
+      itemEvents,
+      accounts,
+      categories,
+      currency,
+      selectedPeriod,
+      periodOffset
+    );
+  }, [itemEvents, accounts, categories, currency, selectedPeriod, periodOffset]);
 
   const formatCurrency = (value: number) => {
     return new Intl.NumberFormat('en-US', {
@@ -137,10 +126,25 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({ itemEvents, a
   return (
     <div style={{ width: '100%', height: '100%' }}>
       <div style={{ marginBottom: '16px' }}>
-        <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>Account Balance Projections</h3>
-        <p style={{ margin: '4px 0 0', fontSize: '14px', color: 'var(--ion-color-medium)' }}>
-          30-day balance forecast
-        </p>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>Account Balance Projections</h3>
+            <DateRangeNavigator
+              dateRangeText={dateRangeText}
+              onPrevious={() => setPeriodOffset(periodOffset - 1)}
+              onNext={() => setPeriodOffset(periodOffset + 1)}
+              canGoPrevious={canNavigatePrevious}
+              canGoNext={canNavigateNext}
+            />
+          </div>
+          <div style={{ marginLeft: 'auto' }}>
+            <PeriodSelector
+              value={selectedPeriod}
+              onChange={handlePeriodChange}
+              storageKey="accountBalancePeriod"
+            />
+          </div>
+        </div>
       </div>
       
       <ChartWrapper height={400}>

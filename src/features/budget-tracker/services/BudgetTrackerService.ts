@@ -1601,7 +1601,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    */
   public recalculateItemEvents(
     headerType: PlannerHeaderType = PlannerHeaderType.PayPeriod,
-    forecastYears: number = 2,
+    forecastYears: number = 5,
   ): Promise<void> {
     // Class property to track current calculation - add this to your class
     // private currentCalculation?: Subscription;

@@ -19,7 +19,19 @@ const ChartWrapper: React.FC<ChartWrapperProps> = ({
       minHeight: typeof height === 'number' ? `${height}px` : height,
       display: 'flex',
       flexDirection: 'column'
-    }}>
+    }}
+    className="chart-wrapper-no-focus"
+    >
+      <style>{`
+        .chart-wrapper-no-focus svg:focus,
+        .chart-wrapper-no-focus svg *:focus,
+        .chart-wrapper-no-focus .recharts-wrapper:focus,
+        .chart-wrapper-no-focus .recharts-wrapper *:focus,
+        .chart-wrapper-no-focus .recharts-surface:focus {
+          outline: none !important;
+          box-shadow: none !important;
+        }
+      `}</style>
       <ResponsiveContainer width={width} height={height}>
         {children}
       </ResponsiveContainer>

@@ -1,8 +1,11 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Cell } from 'recharts';
 import ChartWrapper from './ChartWrapper';
+import PeriodSelector, { PeriodType } from './PeriodSelector';
+import DateRangeNavigator from './DateRangeNavigator';
+import { getDateRangeForPeriod, formatDateRange } from './chartUtils';
+import { getUpcomingBills } from './periodUtils';
 import { ItemEvent, ItemEventStatus, Category } from '@/features/budget-tracker/types';
-import { NumberUtils } from '@/core/utils/NumberUtils';
 
 interface UpcomingBillsChartProps {
   itemEvents: ItemEvent[];
@@ -11,37 +14,60 @@ interface UpcomingBillsChartProps {
 }
 
 const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({ itemEvents, categories, currency }) => {
+  const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('weekly');
+  const [periodOffset, setPeriodOffset] = useState<number>(0);
+  
+  // Reset offset when period changes
+  const handlePeriodChange = (newPeriod: PeriodType) => {
+    setSelectedPeriod(newPeriod);
+    setPeriodOffset(0);
+  };
+  
+  // Calculate date range for display
+  const dateRangeText = useMemo(() => {
+    const { startDate, endDate } = getDateRangeForPeriod(selectedPeriod, new Date(), itemEvents, categories, periodOffset);
+    return formatDateRange(startDate, endDate);
+  }, [selectedPeriod, itemEvents, categories, periodOffset]);
+  
+  // Check if we can navigate to previous/next periods (specifically for bills/expenses)
+  const canNavigatePrevious = useMemo(() => {
+    const { startDate, endDate } = getDateRangeForPeriod(selectedPeriod, new Date(), itemEvents, categories, periodOffset - 1);
+    return itemEvents.some(event => {
+      if (event.sts === ItemEventStatus.Deleted || event.sts === ItemEventStatus.Paid) return false;
+      const category = categories.find(c => c.id === event.item?.cat);
+      if (category?.typ === 'I') return false; // Only expenses
+      const eventDate = event.dueOn.toDate();
+      return eventDate >= startDate && eventDate < endDate;
+    });
+  }, [itemEvents, selectedPeriod, periodOffset, categories]);
+  
+  const canNavigateNext = useMemo(() => {
+    const { startDate, endDate } = getDateRangeForPeriod(selectedPeriod, new Date(), itemEvents, categories, periodOffset + 1);
+    return itemEvents.some(event => {
+      if (event.sts === ItemEventStatus.Deleted || event.sts === ItemEventStatus.Paid) return false;
+      const category = categories.find(c => c.id === event.item?.cat);
+      if (category?.typ === 'I') return false; // Only expenses
+      const eventDate = event.dueOn.toDate();
+      return eventDate >= startDate && eventDate < endDate;
+    });
+  }, [itemEvents, selectedPeriod, periodOffset, categories]);
+  
   const { chartData, totalBills, isGrouped } = useMemo(() => {
     const today = new Date();
-    const thirtyDaysFromNow = new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000);
     
-    const allBills = itemEvents
-      .filter(event => {
-        if (event.sts === ItemEventStatus.Deleted || event.sts === ItemEventStatus.Paid) return false;
-        const category = categories.find(c => c.id === event.item?.cat);
-        if (category?.typ === 'I') return false; // Only show expenses
-        const eventDate = event.dueOn.toDate();
-        return eventDate >= today && eventDate <= thirtyDaysFromNow;
-      })
-      .map(event => {
-        const daysUntil = Math.ceil((event.dueOn.toDate().getTime() - today.getTime()) / (24 * 60 * 60 * 1000));
-        return {
-          name: event.nm,
-          amount: NumberUtils.currencyToMajorUnits(Math.abs(event.amt), currency),
-          daysUntil,
-          dueDate: event.dueOn.toDate().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-          category: categories.find(c => c.id === event.item?.cat)?.nm || 'Uncategorized',
-          urgency: daysUntil <= 3 ? 'critical' : daysUntil <= 7 ? 'warning' : 'normal',
-          week: Math.floor(daysUntil / 7),
-          displayName: '',
-        };
-      })
-      .sort((a, b) => a.daysUntil - b.daysUntil);
+    // Use shared utility to get upcoming bills
+    const { bills: allBills } = getUpcomingBills(
+      itemEvents,
+      categories,
+      currency,
+      selectedPeriod,
+      periodOffset
+    );
 
     const totalBills = allBills.length;
 
-    // If more than 20 bills, group by week
-    if (totalBills > 20) {
+    // If more than 20 bills and not daily view, group by week
+    if (totalBills > 20 && selectedPeriod !== 'daily') {
       const weeklyGroups = new Map<number, { 
         name: string; 
         amount: number; 
@@ -52,7 +78,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({ itemEvents, cat
       }>();
 
       allBills.forEach(bill => {
-        const weekNum = bill.week;
+        const weekNum = Math.floor(bill.daysUntil / 7);
         const weekName = weekNum === 0 ? 'Week 1 (Due Soon)' 
                        : weekNum === 1 ? 'Week 2'
                        : weekNum === 2 ? 'Week 3'
@@ -112,7 +138,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({ itemEvents, cat
       totalBills,
       isGrouped: false
     };
-  }, [itemEvents, categories]);
+  }, [itemEvents, categories, currency, selectedPeriod]);
 
   const formatCurrency = (value: number) => {
     return new Intl.NumberFormat('en-US', {
@@ -182,27 +208,17 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({ itemEvents, cat
   const summaryStats = useMemo(() => {
     if (!isGrouped) return null;
     
-    const allBillsData = itemEvents
-      .filter(event => {
-        if (event.sts === ItemEventStatus.Deleted || event.sts === ItemEventStatus.Paid) return false;
-        const category = categories.find(c => c.id === event.item?.cat);
-        if (category?.typ === 'I') return false;
-        const eventDate = event.dueOn.toDate();
-        const today = new Date();
-        const thirtyDaysFromNow = new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000);
-        return eventDate >= today && eventDate <= thirtyDaysFromNow;
-      });
+    // Use shared utility to get bill summary
+    const { summary } = getUpcomingBills(
+      itemEvents,
+      categories,
+      currency,
+      selectedPeriod,
+      periodOffset
+    );
 
-    const totalAmount = allBillsData.reduce((sum, event) => sum + NumberUtils.currencyToMajorUnits(Math.abs(event.amt), currency), 0);
-    const criticalCount = allBillsData.filter(event => {
-      const daysUntil = Math.ceil((event.dueOn.toDate().getTime() - new Date().getTime()) / (24 * 60 * 60 * 1000));
-      return daysUntil <= 3;
-    }).length;
-    const avgBill = totalAmount / totalBills;
-    const largestBill = Math.max(...allBillsData.map(event => NumberUtils.currencyToMajorUnits(Math.abs(event.amt), currency)));
-
-    return { totalAmount, criticalCount, avgBill, largestBill };
-  }, [isGrouped, itemEvents, categories, totalBills]);
+    return summary;
+  }, [isGrouped, itemEvents, categories, currency, selectedPeriod, periodOffset]);
 
   if (!chartData.length) {
     return (
@@ -213,7 +229,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({ itemEvents, cat
         height: '400px',
         color: 'var(--ion-color-medium)' 
       }}>
-        No upcoming bills in the next 30 days
+        No upcoming bills in the selected period
       </div>
     );
   }
@@ -221,16 +237,27 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({ itemEvents, cat
   return (
     <div style={{ width: '100%', height: '100%', minHeight: '450px' }}>
       <div style={{ marginBottom: '16px' }}>
-        <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>
-          {isGrouped ? `Upcoming Bills (${totalBills} total)` : 'Upcoming Bills'}
-        </h3>
-        <p style={{ margin: '4px 0 0', fontSize: '14px', color: 'var(--ion-color-medium)' }}>
-          {isGrouped 
-            ? `Grouped by week - Top urgent bills shown individually`
-            : totalBills > 15 
-              ? `Showing top 15 of ${totalBills} bills - sorted by urgency`
-              : 'Next 30 days - sorted by urgency'}
-        </p>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>
+              {isGrouped ? `Upcoming Bills (${totalBills} total)` : 'Upcoming Bills'}
+            </h3>
+            <DateRangeNavigator
+              dateRangeText={dateRangeText}
+              onPrevious={() => setPeriodOffset(periodOffset - 1)}
+              onNext={() => setPeriodOffset(periodOffset + 1)}
+              canGoPrevious={canNavigatePrevious}
+              canGoNext={canNavigateNext}
+            />
+          </div>
+          <div style={{ marginLeft: 'auto' }}>
+            <PeriodSelector
+              value={selectedPeriod}
+              onChange={handlePeriodChange}
+              storageKey="upcomingBillsPeriod"
+            />
+          </div>
+        </div>
       </div>
 
       <ChartWrapper height={400}>

@@ -84,6 +84,8 @@ const PlannerPage: React.FC = () => {
     { type: PlannerHeaderType.PayPeriod, label: 'Pay Period Headers' },
     { type: PlannerHeaderType.Week, label: 'Week Headers' },
     { type: PlannerHeaderType.Month, label: 'Month Headers' },
+    { type: PlannerHeaderType.Quarterly, label: 'Quarterly Headers' },
+    { type: PlannerHeaderType.Yearly, label: 'Yearly Headers' },
   ];
   const { budgetTrackerService } = useApp();
   const toolbarRef = useRef<PlannerToolbarRef>(null);

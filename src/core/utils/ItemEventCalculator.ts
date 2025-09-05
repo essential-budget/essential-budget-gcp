@@ -73,7 +73,7 @@ import {
   formatItemEventStatus,
 } from '@/features/budget-tracker/types';
 import { Timestamp } from 'firebase/firestore';
-import { DateUtils, TimeUnit } from './DateUtils';
+import { DateUtils } from './DateUtils';
 
 // Type Definitions
 type GridItemEvent = ItemEvent | ItemEventHeader;
@@ -110,7 +110,7 @@ export const calculateItemEvents = ({
   accounts,
   categories,
   settings,
-  forecastYears = 1,
+  forecastYears = 5,
 }: CalculateItemEventsParams): GridItemEvent[] => {
   // console.log('>>> changes')
   // console.log(JSON.stringify(changes, null, 2))
@@ -121,12 +121,11 @@ export const calculateItemEvents = ({
 
   let itemEvents: ItemEvent[] = [];
 
-  // Calculate end of forecast period (end of the last day)
-  const endOfForecast = DateUtils.addTime(
-    Timestamp.now(),
-    forecastYears,
-    TimeUnit.Year,
-  );
+  // Calculate end of forecast period - through December 31st of the last year
+  const today = new Date();
+  const targetYear = today.getFullYear() + forecastYears;
+  // Month 11 = December (months are 0-indexed), so this is Dec 31st at 23:59:59.999
+  const endOfForecast = new Date(targetYear, 11, 31, 23, 59, 59, 999);
 
   // Process each item
   items.forEach((item) => {
@@ -179,6 +178,18 @@ export const calculateItemEvents = ({
   const itemEventsWithHeaders: GridItemEvent[] = [];
   let currentHeader: ItemEventHeader | undefined;
 
+  // For pay periods, pre-identify all income event dates
+  let incomeDates: Set<string> | undefined;
+  if (settings?.plnHd === PlannerHeaderType.PayPeriod) {
+    incomeDates = new Set<string>();
+    itemEvents.forEach(event => {
+      if (event.item.category.typ === INCOME_CATEGORY) {
+        const dateKey = event.payOn.toDate().toDateString();
+        incomeDates!.add(dateKey);
+      }
+    });
+  }
+
   itemEvents.forEach((event, index) => {
     // Update running totals (all values already in cents)
     const accountIndex = accounts.findIndex(
@@ -193,7 +204,7 @@ export const calculateItemEvents = ({
 
     // Add headers if enabled
     if (settings?.plnHd) {
-      const headerInfo = getHeaderInfo(event, settings.plnHd);
+      const headerInfo = getHeaderInfo(event, settings.plnHd, incomeDates);
 
       if (
         headerInfo &&
@@ -563,17 +574,17 @@ function sortItemEvents(events: ItemEvent[]): ItemEvent[] {
       return dateComparison;
     }
 
+    // For events on same date, income should ALWAYS come before expenses
+    const aType = a.item.category.typ || '';
+    const bType = b.item.category.typ || '';
+    if (aType === INCOME_CATEGORY && bType !== INCOME_CATEGORY) return -1;
+    if (bType === INCOME_CATEGORY && aType !== INCOME_CATEGORY) return 1;
+
     // Use item sort, which is overriden by item event change sort
     const itemSortComparison = (a.sort ?? 0) - (b.sort ?? 0);
     if (itemSortComparison !== 0) {
       return itemSortComparison;
     }
-
-    // For events on same date, with same sort, income should come before expenses
-    const aType = a.item.category.typ.toLowerCase() || '';
-    const bType = b.item.category.typ.toLowerCase() || '';
-    if (aType === INCOME_CATEGORY && bType !== INCOME_CATEGORY) return -1;
-    if (bType === INCOME_CATEGORY && aType !== INCOME_CATEGORY) return 1;
 
     // If same category type, use category sort order
     const categorySortComparison =
@@ -601,6 +612,7 @@ function sortItemEvents(events: ItemEvent[]): ItemEvent[] {
 function getHeaderInfo(
   event: ItemEvent,
   headerType: number,
+  incomeDates?: Set<string>,
 ): HeaderInfo | null {
   const date = event.payOn.toDate();
   const nm = DateUtils.getGroupHeaderTitle(date, headerType);
@@ -619,7 +631,12 @@ function getHeaderInfo(
       };
     }
     case PlannerHeaderType.PayPeriod: {
-      if (event.item.category.typ === INCOME_CATEGORY) {
+      // For pay periods, create a header when:
+      // 1. The current event is income, OR
+      // 2. The current event date matches an income date (expense on same day as income)
+      const dateKey = date.toDateString();
+      if (event.item.category.typ === INCOME_CATEGORY || 
+          (incomeDates && incomeDates.has(dateKey))) {
         return {
           id: `pay-${date.getTime()}`,
           nm,

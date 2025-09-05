@@ -51,6 +51,8 @@ export enum PlannerHeaderType {
   Month = 1,
   Week = 2,
   PayPeriod = 3,
+  Quarterly = 4,
+  Yearly = 5,
 }
 
 export interface LocalSettings {

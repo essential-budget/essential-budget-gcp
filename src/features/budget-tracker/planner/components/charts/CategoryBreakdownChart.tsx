@@ -1,8 +1,11 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { PieChart, Pie, Cell, Tooltip, Legend } from 'recharts';
 import ChartWrapper from './ChartWrapper';
+import PeriodSelector, { PeriodType } from './PeriodSelector';
+import DateRangeNavigator from './DateRangeNavigator';
+import { getDateRangeForPeriod, formatDateRange } from './chartUtils';
+import { getExpensesByCategory } from './periodUtils';
 import { ItemEvent, ItemEventStatus, Category } from '@/features/budget-tracker/types';
-import { NumberUtils } from '@/core/utils/NumberUtils';
 
 interface CategoryBreakdownChartProps {
   itemEvents: ItemEvent[];
@@ -22,28 +25,52 @@ const COLORS = [
 ];
 
 const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEvents, categories, currency }) => {
+  const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('monthly');
+  const [periodOffset, setPeriodOffset] = useState<number>(0);
+  
+  // Reset offset when period changes
+  const handlePeriodChange = (newPeriod: PeriodType) => {
+    setSelectedPeriod(newPeriod);
+    setPeriodOffset(0);
+  };
+  
+  // Calculate date range for display
+  const dateRangeText = useMemo(() => {
+    const { startDate, endDate } = getDateRangeForPeriod(selectedPeriod, new Date(), itemEvents, categories, periodOffset);
+    return formatDateRange(startDate, endDate);
+  }, [selectedPeriod, itemEvents, categories, periodOffset]);
+  
+  // Check if we can navigate to previous/next periods (specifically for expense data)
+  const canNavigatePrevious = useMemo(() => {
+    const { startDate, endDate } = getDateRangeForPeriod(selectedPeriod, new Date(), itemEvents, categories, periodOffset - 1);
+    return itemEvents.some(event => {
+      const eventDate = event.dueOn.toDate();
+      const category = categories.find(c => c.id === event.item?.cat);
+      return eventDate >= startDate && eventDate < endDate && 
+             event.sts !== ItemEventStatus.Deleted && 
+             category?.typ === 'E'; // Only check for expenses
+    });
+  }, [itemEvents, selectedPeriod, periodOffset, categories]);
+  
+  const canNavigateNext = useMemo(() => {
+    const { startDate, endDate } = getDateRangeForPeriod(selectedPeriod, new Date(), itemEvents, categories, periodOffset + 1);
+    return itemEvents.some(event => {
+      const eventDate = event.dueOn.toDate();
+      const category = categories.find(c => c.id === event.item?.cat);
+      return eventDate >= startDate && eventDate < endDate && 
+             event.sts !== ItemEventStatus.Deleted && 
+             category?.typ === 'E'; // Only check for expenses
+    });
+  }, [itemEvents, selectedPeriod, periodOffset, categories]);
   const chartData = useMemo(() => {
-    const categoryTotals = new Map<string, number>();
-    
-    itemEvents
-      .filter(event => {
-        const category = categories.find(c => c.id === event.item?.cat);
-        return event.sts !== ItemEventStatus.Deleted && category?.typ === 'E';
-      })
-      .forEach(event => {
-        const category = categories.find(c => c.id === event.item?.cat);
-        const categoryName = category?.nm || 'Uncategorized';
-        const current = categoryTotals.get(categoryName) || 0;
-        const amountInMajorUnits = NumberUtils.currencyToMajorUnits(Math.abs(event.amt), currency);
-        categoryTotals.set(categoryName, current + amountInMajorUnits);
-      });
-    
-    const allCategories = Array.from(categoryTotals.entries())
-      .map(([name, value]) => ({
-        name,
-        value,
-      }))
-      .sort((a, b) => b.value - a.value);
+    // Use shared utility to get expenses by category
+    const allCategories = getExpensesByCategory(
+      itemEvents,
+      categories,
+      currency,
+      selectedPeriod,
+      periodOffset
+    );
     
     // If more than 8 categories, group smaller ones as "Other"
     if (allCategories.length > 8) {
@@ -55,6 +82,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEve
         topCategories.push({
           name: `Other (${otherCategories.length} categories)`,
           value: otherTotal,
+          category: undefined,
         });
       }
       
@@ -62,7 +90,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEve
     }
     
     return allCategories;
-  }, [itemEvents, categories]);
+  }, [itemEvents, categories, currency, selectedPeriod, periodOffset]);
 
   const totalExpenses = chartData.reduce((sum, item) => sum + item.value, 0);
 
@@ -138,10 +166,25 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEve
   return (
     <div style={{ width: '100%', height: '100%' }}>
       <div style={{ marginBottom: '16px' }}>
-        <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>Expense Categories</h3>
-        <p style={{ margin: '4px 0 0', fontSize: '14px', color: 'var(--ion-color-medium)' }}>
-          Where your money goes
-        </p>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>Expense Categories</h3>
+            <DateRangeNavigator
+              dateRangeText={dateRangeText}
+              onPrevious={() => setPeriodOffset(periodOffset - 1)}
+              onNext={() => setPeriodOffset(periodOffset + 1)}
+              canGoPrevious={canNavigatePrevious}
+              canGoNext={canNavigateNext}
+            />
+          </div>
+          <div style={{ marginLeft: 'auto' }}>
+            <PeriodSelector
+              value={selectedPeriod}
+              onChange={handlePeriodChange}
+              storageKey="categoryBreakdownPeriod"
+            />
+          </div>
+        </div>
       </div>
       
       <ChartWrapper height={400}>

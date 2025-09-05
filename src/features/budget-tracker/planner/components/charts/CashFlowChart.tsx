@@ -1,8 +1,11 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
 import ChartWrapper from './ChartWrapper';
-import { ItemEvent, ItemEventStatus, Category } from '@/features/budget-tracker/types';
-import { NumberUtils } from '@/core/utils/NumberUtils';
+import PeriodSelector, { PeriodType } from './PeriodSelector';
+import DateRangeNavigator from './DateRangeNavigator';
+import { getDateRangeForPeriod, formatDateRange, hasDataInPeriod } from './chartUtils';
+import { getEventsForPeriod, aggregatePeriodData } from './periodUtils';
+import { ItemEvent, Category } from '@/features/budget-tracker/types';
 
 interface CashFlowChartProps {
   itemEvents: ItemEvent[];
@@ -11,64 +14,51 @@ interface CashFlowChartProps {
 }
 
 const CashFlowChart: React.FC<CashFlowChartProps> = ({ itemEvents, categories, currency }) => {
+  const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('daily');
+  const [periodOffset, setPeriodOffset] = useState<number>(0);
+  
+  // Reset offset when period changes
+  const handlePeriodChange = (newPeriod: PeriodType) => {
+    setSelectedPeriod(newPeriod);
+    setPeriodOffset(0);
+  };
+  
+  // Calculate date range for display
+  const dateRangeText = useMemo(() => {
+    const { startDate, endDate } = getDateRangeForPeriod(selectedPeriod, new Date(), itemEvents, categories, periodOffset);
+    return formatDateRange(startDate, endDate);
+  }, [selectedPeriod, itemEvents, categories, periodOffset]);
+  
+  // Check if we can navigate to previous/next periods
+  const canNavigatePrevious = useMemo(() => {
+    return hasDataInPeriod(itemEvents, selectedPeriod, periodOffset - 1, categories);
+  }, [itemEvents, selectedPeriod, periodOffset, categories]);
+  
+  const canNavigateNext = useMemo(() => {
+    return hasDataInPeriod(itemEvents, selectedPeriod, periodOffset + 1, categories);
+  }, [itemEvents, selectedPeriod, periodOffset, categories]);
+
   const chartData = useMemo(() => {
-    const groupedByDate = new Map<string, { date: string; income: number; expense: number; net: number }>();
+    // Use shared utility to get events for the period
+    const { dailyData, periodStart, periodEnd } = getEventsForPeriod(
+      itemEvents,
+      categories,
+      currency,
+      selectedPeriod,
+      periodOffset
+    );
     
-    itemEvents
-      .filter(event => event.sts !== ItemEventStatus.Deleted)
-      .forEach(event => {
-        const date = event.dueOn.toDate();
-        const dateKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-        
-        if (!groupedByDate.has(dateKey)) {
-          groupedByDate.set(dateKey, { date: dateKey, income: 0, expense: 0, net: 0 });
-        }
-        
-        const dayData = groupedByDate.get(dateKey)!;
-        const category = categories.find(c => c.id === event.item?.cat);
-        const isIncome = category?.typ === 'I';
-        const amountInMajorUnits = NumberUtils.currencyToMajorUnits(Math.abs(event.amt), currency);
-        
-        if (isIncome) {
-          dayData.income += amountInMajorUnits;
-        } else {
-          dayData.expense += amountInMajorUnits;
-        }
-        dayData.net = dayData.income - dayData.expense;
-      });
+    // Use shared aggregation logic
+    const aggregatedData = aggregatePeriodData(dailyData, periodStart, periodEnd, selectedPeriod);
     
-    const dailyData = Array.from(groupedByDate.values())
-      .sort((a, b) => a.date.localeCompare(b.date));
-
-    // If more than 30 days of data, aggregate into weeks
-    if (dailyData.length > 30) {
-      const weeklyData = [];
-      
-      for (let i = 0; i < Math.min(dailyData.length, 90); i += 7) {
-        const weekDays = dailyData.slice(i, i + 7);
-        if (weekDays.length === 0) break;
-        
-        const weekStart = new Date(weekDays[0].date);
-        const weekLabel = weekStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-        
-        weeklyData.push({
-          date: `Week of ${weekLabel}`,
-          income: weekDays.reduce((sum, day) => sum + day.income, 0),
-          expense: weekDays.reduce((sum, day) => sum + day.expense, 0),
-          net: weekDays.reduce((sum, day) => sum + day.net, 0),
-        });
-      }
-      return weeklyData.slice(0, 12); // Show up to 12 weeks
-    }
-
-    // For daily data, format the date for display
-    return dailyData.slice(0, 30).map(item => ({
-      ...item,
-      date: new Date(item.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+    // Transform to chart format
+    return aggregatedData.map(item => ({
+      label: item.label,
+      income: item.income,
+      expense: item.expense,
+      net: item.net
     }));
-  }, [itemEvents, categories]);
-
-  const isWeekly = chartData.length > 0 && chartData[0].date.includes('Week');
+  }, [itemEvents, categories, currency, selectedPeriod, periodOffset]);
 
   const formatCurrency = (value: number) => {
     return new Intl.NumberFormat('en-US', {
@@ -126,6 +116,18 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({ itemEvents, categories, c
     return null;
   };
 
+  const getChartTitle = () => {
+    switch (selectedPeriod) {
+      case 'daily': return '30-Day Cash Flow Forecast';
+      case 'weekly': return '12-Week Cash Flow Analysis';
+      case 'payperiod': return 'Pay Period Cash Flow';
+      case 'monthly': return 'Monthly Cash Flow (12 Months)';
+      case 'quarterly': return 'Quarterly Cash Flow (2 Years)';
+      case 'yearly': return 'Annual Cash Flow (6 Years)';
+      default: return 'Cash Flow Analysis';
+    }
+  };
+
   if (!chartData.length) {
     return (
       <div style={{ 
@@ -135,32 +137,52 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({ itemEvents, categories, c
         height: '400px',
         color: 'var(--ion-color-medium)' 
       }}>
-        No cash flow data available
+        No cash flow data available for the selected period
       </div>
     );
   }
 
+  const shouldRotateLabels = selectedPeriod === 'daily' || 
+    (selectedPeriod === 'weekly' && chartData.length > 8) ||
+    (selectedPeriod === 'monthly' && chartData.length > 10);
+
   return (
     <div style={{ width: '100%', height: '100%' }}>
       <div style={{ marginBottom: '16px' }}>
-        <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>
-          {isWeekly ? 'Cash Flow Forecast (Weekly)' : '30-Day Cash Flow Forecast'}
-        </h3>
-        <p style={{ margin: '4px 0 0', fontSize: '14px', color: 'var(--ion-color-medium)' }}>
-          {isWeekly ? 'Weekly aggregated income vs expenses' : 'Income vs Expenses with Net Flow'}
-        </p>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>
+              {getChartTitle()}
+            </h3>
+            <DateRangeNavigator
+              dateRangeText={dateRangeText}
+              onPrevious={() => setPeriodOffset(periodOffset - 1)}
+              onNext={() => setPeriodOffset(periodOffset + 1)}
+              canGoPrevious={canNavigatePrevious}
+              canGoNext={canNavigateNext}
+            />
+          </div>
+          <div style={{ marginLeft: 'auto' }}>
+            <PeriodSelector
+              value={selectedPeriod}
+              onChange={handlePeriodChange}
+              storageKey="cashFlowPeriod"
+            />
+          </div>
+        </div>
       </div>
       
       <ChartWrapper height={400}>
         <ComposedChart data={chartData}>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--ion-color-light)" />
           <XAxis 
-            dataKey="date" 
+            dataKey="label" 
             tick={{ fontSize: 11 }}
-            angle={chartData.length > 10 ? -45 : 0}
-            textAnchor={chartData.length > 10 ? 'end' : 'middle'}
-            height={chartData.length > 10 ? 70 : 30}
+            angle={shouldRotateLabels ? -45 : 0}
+            textAnchor={shouldRotateLabels ? 'end' : 'middle'}
+            height={shouldRotateLabels ? 80 : 40}
             stroke="var(--ion-text-color)"
+            interval={selectedPeriod === 'yearly' ? 0 : 'preserveStartEnd'}
           />
           <YAxis 
             tickFormatter={formatCurrency}

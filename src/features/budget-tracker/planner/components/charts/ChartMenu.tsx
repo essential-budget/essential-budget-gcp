@@ -21,7 +21,6 @@ import {
 } from 'lucide-react';
 import { GridItemEvent, ItemEvent, Account, Category } from '@/features/budget-tracker/types';
 import CashFlowChart from './CashFlowChart';
-import IncomeVsExpenseChart from './IncomeVsExpenseChart';
 import CategoryBreakdownChart from './CategoryBreakdownChart';
 import AccountBalanceChart from './AccountBalanceChart';
 import UpcomingBillsChart from './UpcomingBillsChart';
@@ -39,12 +38,6 @@ const chartMenuItems: ChartMenuItem[] = [
     name: 'Cash Flow Analysis',
     icon: <Activity size={20} />,
     description: 'Track money in vs out over time',
-  },
-  {
-    id: 'income-expense',
-    name: 'Income vs Expense',
-    icon: <BarChart3 size={20} />,
-    description: 'Compare income and expenses',
   },
   {
     id: 'category',
@@ -93,8 +86,6 @@ const ChartMenu: React.FC<ChartMenuProps> = ({ itemEvents, accounts, categories 
     switch (selectedChart) {
       case 'cashflow':
         return <CashFlowChart itemEvents={filteredEvents} categories={categories} currency={currency} />;
-      case 'income-expense':
-        return <IncomeVsExpenseChart itemEvents={filteredEvents} categories={categories} currency={currency} />;
       case 'category':
         return <CategoryBreakdownChart itemEvents={filteredEvents} categories={categories} currency={currency} />;
       case 'account-balance':
