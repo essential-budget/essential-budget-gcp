@@ -442,7 +442,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
       // Setup auto-save for column state changes
       const cleanup = columnStateService.setupAutoSave(gridId, params.api);
       
-      // Update cleanup function to include both column state cleanup and click listener
+      // Update cleanup function
       const existingCleanup = clickListenerCleanup.current;
       clickListenerCleanup.current = () => {
         cleanup();

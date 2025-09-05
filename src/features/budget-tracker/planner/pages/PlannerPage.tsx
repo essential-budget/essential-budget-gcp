@@ -16,6 +16,7 @@ import PlannerGrid, {
 import PlannerToolbar, { PlannerToolbarRef } from '@/features/budget-tracker/planner/components/PlannerToolbar';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { StorageUtils } from '@/core/utils/StorageUtils';
+import { columnStateService } from '@/core/services/ColumnStateService';
 import {
   GridItemEvent,
   ItemEvent,
@@ -99,6 +100,7 @@ const PlannerPage: React.FC = () => {
     () => getColumns(itemEvents, currency),
     [itemEvents, currency],
   );
+  const [menuColumns, setMenuColumns] = useState<DataGridColumn[]>([]);
 
   // Important: Only call setSelectedHeaderType in subscription
   // to stay in sync with the BudgetTrackerService state
@@ -458,10 +460,37 @@ const PlannerPage: React.FC = () => {
         side="bottom"
         alignment="end"
         size="auto"
+        onWillPresent={() => {
+          // Update column order when popover opens
+          const columnOrder = columnStateService.getColumnOrder('planner');
+          if (columnOrder.length === 0) {
+            setMenuColumns(allColumns);
+            return;
+          }
+          
+          const columnMap = new Map(allColumns.map(col => [col.key, col]));
+          const orderedColumns: DataGridColumn[] = [];
+          
+          columnOrder.forEach(colId => {
+            const column = columnMap.get(colId);
+            if (column) {
+              orderedColumns.push(column);
+            }
+          });
+          
+          // Add any new columns not in saved state
+          allColumns.forEach(col => {
+            if (!orderedColumns.some(orderedCol => orderedCol.key === col.key)) {
+              orderedColumns.push(col);
+            }
+          });
+          
+          setMenuColumns(orderedColumns);
+        }}
       >
         <IonContent>
           <IonList>
-            {allColumns.map((column) => (
+            {(menuColumns.length > 0 ? menuColumns : allColumns).map((column) => (
               <IonItem
                 key={column.key}
                 button

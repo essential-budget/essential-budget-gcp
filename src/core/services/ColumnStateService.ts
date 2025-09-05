@@ -185,6 +185,35 @@ export class ColumnStateService {
       console.error(`Failed to clear column state for grid ${gridId}:`, error);
     }
   }
+
+  /**
+   * Gets the column order for a grid
+   */
+  getColumnOrder(gridId: string): string[] {
+    // First try to get from our in-memory complete state (most up-to-date)
+    const completeState = this.completeColumnState.get(gridId);
+    if (completeState && completeState.length > 0) {
+      return completeState
+        .map((col: any) => col.colId)
+        .filter((id: string) => id !== 'drag-handle');
+    }
+    
+    // Fall back to saved state in localStorage
+    try {
+      const key = `grid-state-${gridId}`;
+      const savedState = localStorage.getItem(key);
+      if (savedState) {
+        const state = JSON.parse(savedState);
+        return state
+          .map((col: any) => col.colId)
+          .filter((id: string) => id !== 'drag-handle');
+      }
+    } catch (error) {
+      console.error(`Failed to get column order for grid ${gridId}:`, error);
+    }
+    
+    return [];
+  }
 }
 
 export const columnStateService = ColumnStateService.getInstance();
