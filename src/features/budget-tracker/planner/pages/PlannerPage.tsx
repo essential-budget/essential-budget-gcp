@@ -296,7 +296,33 @@ const PlannerPage: React.FC = () => {
   }, [itemEvents, searchQuery]);
 
   const activeColumns = useMemo(() => {
-    return allColumns.filter((col) => visibleColumns.has(col.key));
+    // Get visible columns in the correct order
+    const columnOrder = columnStateService.getColumnOrder('planner');
+    const visibleCols = allColumns.filter((col) => visibleColumns.has(col.key));
+    
+    if (columnOrder.length === 0) {
+      return visibleCols;
+    }
+    
+    const columnMap = new Map(visibleCols.map(col => [col.key, col]));
+    const orderedColumns: DataGridColumn[] = [];
+    
+    // Build columns in saved order
+    columnOrder.forEach(colId => {
+      const column = columnMap.get(colId);
+      if (column) {
+        orderedColumns.push(column);
+      }
+    });
+    
+    // Add any new visible columns not in saved state
+    visibleCols.forEach(col => {
+      if (!orderedColumns.some(orderedCol => orderedCol.key === col.key)) {
+        orderedColumns.push(col);
+      }
+    });
+    
+    return orderedColumns;
   }, [allColumns, visibleColumns]);
 
   const toggleColumn = async (key: string) => {
