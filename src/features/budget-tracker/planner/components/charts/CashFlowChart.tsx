@@ -4,7 +4,7 @@ import { IonSpinner } from '@ionic/react';
 import ChartWrapper from './ChartWrapper';
 import PeriodSelector, { PeriodType } from './PeriodSelector';
 import DateRangeNavigator from './DateRangeNavigator';
-import { getDateRangeForPeriod, formatDateRange, hasDataInPeriod } from './chartUtils';
+import { getDateRangeForPeriod, formatDateRange, canNavigateToPreviousPeriod, canNavigateToNextPeriod } from '../../utils/chartUtils';
 import { getEventsForPeriod, aggregatePeriodData } from './periodUtils';
 import { ItemEvent, Category } from '@/features/budget-tracker/types';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
@@ -44,11 +44,23 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({ itemEvents, categories, c
   
   // Check if we can navigate to previous/next periods
   const canNavigatePrevious = useMemo(() => {
-    return hasDataInPeriod(mergedEvents, selectedPeriod, periodOffset - 1, categories);
+    return canNavigateToPreviousPeriod(
+      mergedEvents,
+      selectedPeriod,
+      periodOffset,
+      categories,
+      { dataType: 'all' }
+    );
   }, [mergedEvents, selectedPeriod, periodOffset, categories]);
   
   const canNavigateNext = useMemo(() => {
-    return hasDataInPeriod(mergedEvents, selectedPeriod, periodOffset + 1, categories);
+    return canNavigateToNextPeriod(
+      mergedEvents,
+      selectedPeriod,
+      periodOffset,
+      categories,
+      { dataType: 'all', checkFutureData: true }
+    );
   }, [mergedEvents, selectedPeriod, periodOffset, categories]);
 
   const chartData = useMemo(() => {

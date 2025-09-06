@@ -4,7 +4,7 @@ import { IonSpinner } from '@ionic/react';
 import ChartWrapper from './ChartWrapper';
 import PeriodSelector, { PeriodType } from './PeriodSelector';
 import DateRangeNavigator from './DateRangeNavigator';
-import { getDateRangeForPeriod, formatDateRange } from './chartUtils';
+import { getDateRangeForPeriod, formatDateRange, canNavigateToPreviousPeriod, canNavigateToNextPeriod } from '../../utils/chartUtils';
 import { getUpcomingBills } from './periodUtils';
 import { ItemEvent, ItemEventStatus, Category } from '@/features/budget-tracker/types';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
@@ -44,25 +44,23 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({ itemEvents, cat
   
   // Check if we can navigate to previous/next periods (specifically for bills/expenses)
   const canNavigatePrevious = useMemo(() => {
-    const { startDate, endDate } = getDateRangeForPeriod(selectedPeriod, new Date(), mergedEvents, categories, periodOffset - 1);
-    return mergedEvents.some(event => {
-      if (event.sts === ItemEventStatus.Deleted || event.sts === ItemEventStatus.Paid) return false;
-      const category = categories.find(c => c.id === event.item?.cat);
-      if (category?.typ === 'I') return false; // Only expenses
-      const eventDate = event.dueOn.toDate();
-      return eventDate >= startDate && eventDate < endDate;
-    });
+    return canNavigateToPreviousPeriod(
+      mergedEvents,
+      selectedPeriod,
+      periodOffset,
+      categories,
+      { dataType: 'unpaid-expenses' }
+    );
   }, [mergedEvents, selectedPeriod, periodOffset, categories]);
   
   const canNavigateNext = useMemo(() => {
-    const { startDate, endDate } = getDateRangeForPeriod(selectedPeriod, new Date(), mergedEvents, categories, periodOffset + 1);
-    return mergedEvents.some(event => {
-      if (event.sts === ItemEventStatus.Deleted || event.sts === ItemEventStatus.Paid) return false;
-      const category = categories.find(c => c.id === event.item?.cat);
-      if (category?.typ === 'I') return false; // Only expenses
-      const eventDate = event.dueOn.toDate();
-      return eventDate >= startDate && eventDate < endDate;
-    });
+    return canNavigateToNextPeriod(
+      mergedEvents,
+      selectedPeriod,
+      periodOffset,
+      categories,
+      { dataType: 'unpaid-expenses', checkFutureData: true }
+    );
   }, [mergedEvents, selectedPeriod, periodOffset, categories]);
   
   const { chartData, totalBills, isGrouped } = useMemo(() => {

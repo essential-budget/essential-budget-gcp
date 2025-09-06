@@ -4,7 +4,7 @@ import { IonSpinner } from '@ionic/react';
 import ChartWrapper from './ChartWrapper';
 import PeriodSelector, { PeriodType } from './PeriodSelector';
 import DateRangeNavigator from './DateRangeNavigator';
-import { getDateRangeForPeriod, formatDateRange } from './chartUtils';
+import { getDateRangeForPeriod, formatDateRange, canNavigateToPreviousPeriod, canNavigateToNextPeriod } from '../../utils/chartUtils';
 import { getExpensesByCategory } from './periodUtils';
 import { ItemEvent, ItemEventStatus, Category } from '@/features/budget-tracker/types';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
@@ -56,25 +56,23 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEve
   
   // Check if we can navigate to previous/next periods (specifically for expense data)
   const canNavigatePrevious = useMemo(() => {
-    const { startDate, endDate } = getDateRangeForPeriod(selectedPeriod, new Date(), mergedEvents, categories, periodOffset - 1);
-    return mergedEvents.some(event => {
-      const eventDate = event.dueOn.toDate();
-      const category = categories.find(c => c.id === event.item?.cat);
-      return eventDate >= startDate && eventDate < endDate && 
-             event.sts !== ItemEventStatus.Deleted && 
-             category?.typ === 'E'; // Only check for expenses
-    });
+    return canNavigateToPreviousPeriod(
+      mergedEvents,
+      selectedPeriod,
+      periodOffset,
+      categories,
+      { dataType: 'expenses' }
+    );
   }, [mergedEvents, selectedPeriod, periodOffset, categories]);
   
   const canNavigateNext = useMemo(() => {
-    const { startDate, endDate } = getDateRangeForPeriod(selectedPeriod, new Date(), mergedEvents, categories, periodOffset + 1);
-    return mergedEvents.some(event => {
-      const eventDate = event.dueOn.toDate();
-      const category = categories.find(c => c.id === event.item?.cat);
-      return eventDate >= startDate && eventDate < endDate && 
-             event.sts !== ItemEventStatus.Deleted && 
-             category?.typ === 'E'; // Only check for expenses
-    });
+    return canNavigateToNextPeriod(
+      mergedEvents,
+      selectedPeriod,
+      periodOffset,
+      categories,
+      { dataType: 'expenses', checkFutureData: true }
+    );
   }, [mergedEvents, selectedPeriod, periodOffset, categories]);
   const chartData = useMemo(() => {
     // Use shared utility to get expenses by category
@@ -171,20 +169,6 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEve
     // Continue showing chart with calculated data only
   }
 
-  if (!chartData.length) {
-    return (
-      <div style={{ 
-        display: 'flex', 
-        alignItems: 'center', 
-        justifyContent: 'center', 
-        height: '400px',
-        color: 'var(--ion-color-medium)' 
-      }}>
-        No expense data available
-      </div>
-    );
-  }
-
   return (
     <div style={{ width: '100%', height: '100%' }}>
       <div style={{ marginBottom: '16px' }}>
@@ -209,71 +193,83 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEve
         </div>
       </div>
       
-      <ChartWrapper height={400}>
-        <PieChart>
-          <Pie
-            data={chartData}
-            cx="50%"
-            cy="50%"
-            labelLine={false}
-            label={false}
-            outerRadius={120}
-            fill="#8884d8"
-            dataKey="value"
-            animationBegin={0}
-            animationDuration={0}
-            isAnimationActive={false}
-            onMouseEnter={(data, index) => setHoveredIndex(index)}
-            onMouseLeave={() => setHoveredIndex(null)}
-          >
-            {chartData.map((entry, index) => (
-              <Cell 
-                key={`cell-${index}`} 
-                fill={COLORS[index % COLORS.length]}
-                style={{ 
-                  cursor: 'pointer',
-                  opacity: hoveredIndex === null || hoveredIndex === index ? 1 : 0.3,
-                  transition: 'opacity 0.2s ease'
-                }}
-              />
-            ))}
-          </Pie>
-          <Tooltip 
-            content={<CustomTooltip />} 
-            wrapperStyle={{ zIndex: 1000 }}
-            animationDuration={0}
-            isAnimationActive={false}
-          />
-          <Legend 
-            verticalAlign="bottom" 
-            height={36}
-            wrapperStyle={{
-              paddingTop: '20px',
-            }}
-            onMouseEnter={(o) => {
-              const index = chartData.findIndex(item => item.name === o.value);
-              if (index !== -1) setHoveredIndex(index);
-            }}
-            onMouseLeave={() => setHoveredIndex(null)}
-            formatter={(value: string) => {
-              const index = chartData.findIndex(item => item.name === value);
-              return (
-                <span 
+      {!chartData.length ? (
+        <div style={{ 
+          display: 'flex', 
+          alignItems: 'center', 
+          justifyContent: 'center', 
+          height: '400px',
+          color: 'var(--ion-color-medium)' 
+        }}>
+          No expense data available
+        </div>
+      ) : (
+        <ChartWrapper height={400}>
+          <PieChart>
+            <Pie
+              data={chartData}
+              cx="50%"
+              cy="50%"
+              labelLine={false}
+              label={false}
+              outerRadius={120}
+              fill="#8884d8"
+              dataKey="value"
+              animationBegin={0}
+              animationDuration={0}
+              isAnimationActive={false}
+              onMouseEnter={(data, index) => setHoveredIndex(index)}
+              onMouseLeave={() => setHoveredIndex(null)}
+            >
+              {chartData.map((entry, index) => (
+                <Cell 
+                  key={`cell-${index}`} 
+                  fill={COLORS[index % COLORS.length]}
                   style={{ 
-                    fontSize: '14px',
-                    fontWeight: hoveredIndex === index ? 'bold' : 'normal',
-                    opacity: hoveredIndex === null || hoveredIndex === index ? 1 : 0.3,
                     cursor: 'pointer',
-                    transition: 'all 0.2s ease'
+                    opacity: hoveredIndex === null || hoveredIndex === index ? 1 : 0.3,
+                    transition: 'opacity 0.2s ease'
                   }}
-                >
-                  {value}
-                </span>
-              );
-            }}
-          />
-        </PieChart>
-      </ChartWrapper>
+                />
+              ))}
+            </Pie>
+            <Tooltip 
+              content={<CustomTooltip />} 
+              wrapperStyle={{ zIndex: 1000 }}
+              animationDuration={0}
+              isAnimationActive={false}
+            />
+            <Legend 
+              verticalAlign="bottom" 
+              height={36}
+              wrapperStyle={{
+                paddingTop: '20px',
+              }}
+              onMouseEnter={(o) => {
+                const index = chartData.findIndex(item => item.name === o.value);
+                if (index !== -1) setHoveredIndex(index);
+              }}
+              onMouseLeave={() => setHoveredIndex(null)}
+              formatter={(value: string) => {
+                const index = chartData.findIndex(item => item.name === value);
+                return (
+                  <span 
+                    style={{ 
+                      fontSize: '14px',
+                      fontWeight: hoveredIndex === index ? 'bold' : 'normal',
+                      opacity: hoveredIndex === null || hoveredIndex === index ? 1 : 0.3,
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease'
+                    }}
+                  >
+                    {value}
+                  </span>
+                );
+              }}
+            />
+          </PieChart>
+        </ChartWrapper>
+      )}
     </div>
   );
 };

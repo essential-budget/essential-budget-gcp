@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { ItemEvent, Category, HistoryItem } from '@/features/budget-tracker/types';
 import { PeriodType } from '../components/charts/PeriodSelector';
-import { getDateRangeForPeriod } from '../components/charts/chartUtils';
+import { getDateRangeForPeriod } from '../utils/chartUtils';
 import { 
   mergeResolvedItemsIntoEvents, 
   shouldQueryHistory,
@@ -22,8 +22,9 @@ interface UseChartDataWithHistoryResult {
  * @param itemEvents - Calculated item events from ItemEventCalculator
  * @param period - Selected time period for the chart
  * @param offset - Period offset (0 for current, negative for past, positive for future)
- * @param categories - Categories for determining pay periods
+ * @param categories - Categories for determining pay periods and validation
  * @param budgetTrackerService - Service to access history repository
+ * @param accounts - Current accounts for validation (optional)
  * @returns Object with merged events, loading state, and error state
  */
 export function useChartDataWithHistory(
@@ -31,7 +32,8 @@ export function useChartDataWithHistory(
   period: PeriodType,
   offset: number,
   categories: Category[],
-  budgetTrackerService: IBudgetTrackerService | null
+  budgetTrackerService: IBudgetTrackerService | null,
+  accounts?: any[]
 ): UseChartDataWithHistoryResult {
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
@@ -108,8 +110,8 @@ export function useChartDataWithHistory(
     if (!shouldFetchHistory || historyItems.length === 0) {
       return itemEvents;
     }
-    return mergeResolvedItemsIntoEvents(itemEvents, historyItems);
-  }, [itemEvents, historyItems, shouldFetchHistory]);
+    return mergeResolvedItemsIntoEvents(itemEvents, historyItems, accounts, categories);
+  }, [itemEvents, historyItems, shouldFetchHistory, accounts, categories]);
 
   return {
     events: mergedEvents,

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "web": "vite",
+    "dev": "vite",
     "emulate": "firebase emulators:start --ui --project=demo-eb --import ./seed --only firestore,auth --export-on-exit",
     "emulate:export": "firebase emulators:export --project=demo-eb seed",
     "build": "npm run lint && tsc && vite build",
@@ -21,6 +22,7 @@
     "test.e2e": "cypress run",
     "test": "cross-env NODE_ICU_DATA=node_modules/full-icu vitest run",
     "test:watch": "cross-env NODE_ICU_DATA=node_modules/full-icu vitest",
+    "type-check": "tsc --noEmit",
     "lint": "eslint src --ext ts,tsx --report-unused-disable-directives --max-warnings 100",
     "gen-icons": "tsx scripts/gen-icons.ts",
     "gen-app-icons": "npx capacitor-assets generate && cd android && ./gradlew clean && cd .. && npx cap sync",

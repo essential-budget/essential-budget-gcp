@@ -1,5 +1,5 @@
-import { ItemEvent, Category } from '@/features/budget-tracker/types';
-import { PeriodType } from './PeriodSelector';
+import { ItemEvent, Category, ItemEventStatus } from '@/features/budget-tracker/types';
+import { PeriodType } from '../components/charts/PeriodSelector';
 
 export function getDateRangeForPeriod(
   period: PeriodType, 
@@ -36,7 +36,7 @@ export function getDateRangeForPeriod(
         
         itemEvents
           .filter(event => {
-            const category = categories.find(c => c.id === event.item?.cat);
+            const category = event.item?.category || categories.find(c => c.id === event.item?.cat);
             return category?.typ === 'I';
           })
           .forEach(event => {
@@ -134,11 +134,30 @@ export function getDateRangeForPeriod(
       break;
     case 'quarterly': {
       // Quarterly starts from the beginning of the current quarter
-      const currentQuarter = Math.floor(startDate.getMonth() / 3);
-      startDate.setDate(1);
-      startDate.setMonth(currentQuarter * 3 + (offset * 3));
-      endDate.setTime(startDate.getTime());
-      endDate.setMonth(endDate.getMonth() + 3);
+      const currentQuarter = Math.floor(today.getMonth() / 3);
+      const currentYear = today.getFullYear();
+      
+      // Calculate the target quarter considering both year and quarter offsets
+      let targetQuarter = currentQuarter + offset;
+      let targetYear = currentYear;
+      
+      // Handle year boundaries
+      while (targetQuarter < 0) {
+        targetQuarter += 4;
+        targetYear--;
+      }
+      while (targetQuarter >= 4) {
+        targetQuarter -= 4;
+        targetYear++;
+      }
+      
+      startDate.setFullYear(targetYear);
+      startDate.setMonth(targetQuarter * 3, 1);
+      startDate.setHours(0, 0, 0, 0);
+      
+      endDate.setFullYear(targetYear);
+      endDate.setMonth(targetQuarter * 3 + 3, 1);
+      endDate.setHours(0, 0, 0, 0);
       break;
     }
     case 'yearly':
@@ -198,5 +217,108 @@ export function hasDataInPeriod(
   return events.some(event => {
     const eventDate = event.dueOn.toDate();
     return eventDate >= startDate && eventDate < endDate;
+  });
+}
+
+export interface NavigationCheckOptions {
+  dataType?: 'all' | 'expenses' | 'unpaid-expenses';
+  checkFutureData?: boolean;
+}
+
+export function canNavigateToPreviousPeriod(
+  events: ItemEvent[],
+  period: PeriodType,
+  offset: number,
+  categories?: Category[],
+  options: NavigationCheckOptions = {}
+): boolean {
+  const { dataType = 'all' } = options;
+  
+  // Allow navigation backwards within reasonable limits regardless of data
+  // These limits ensure UI remains navigable even without historical data
+  if (period === 'daily' && offset > -365) return true;
+  if (period === 'weekly' && offset > -52) return true;
+  if (period === 'monthly' && offset > -24) return true;
+  if (period === 'quarterly' && offset > -20) return true;  // 5 years of quarters
+  if (period === 'yearly' && offset > -10) return true;     // 10 years back
+  
+  // For pay periods, always check for actual data since they depend on income events
+  if (period === 'payperiod') {
+    const { startDate, endDate } = getDateRangeForPeriod(period, new Date(), events, categories, offset - 1);
+    
+    return events.some(event => {
+      const eventDate = event.dueOn.toDate();
+      if (!(eventDate >= startDate && eventDate < endDate)) return false;
+      if (event.sts === ItemEventStatus.Deleted) return false;
+      
+      // Apply data type filter
+      if (dataType === 'expenses' || dataType === 'unpaid-expenses') {
+        const category = event.item?.category || categories?.find(c => c.id === event.item?.cat);
+        if (category?.typ !== 'E') return false;
+        
+        if (dataType === 'unpaid-expenses' && event.sts === ItemEventStatus.Paid) {
+          return false;
+        }
+      }
+      
+      return true;
+    });
+  }
+  
+  // Beyond the limits, don't allow navigation
+  return false;
+}
+
+export function canNavigateToNextPeriod(
+  events: ItemEvent[],
+  period: PeriodType,
+  offset: number,
+  categories?: Category[],
+  options: NavigationCheckOptions = {}
+): boolean {
+  const { dataType = 'all', checkFutureData = true } = options;
+  
+  // For checking future data, look for any data on or after the next period's start
+  if (checkFutureData) {
+    const { startDate } = getDateRangeForPeriod(period, new Date(), events, categories, offset + 1);
+    
+    return events.some(event => {
+      const eventDate = event.dueOn.toDate();
+      if (eventDate < startDate) return false;
+      if (event.sts === ItemEventStatus.Deleted) return false;
+      
+      // Apply data type filter
+      if (dataType === 'expenses' || dataType === 'unpaid-expenses') {
+        const category = event.item?.category || categories?.find(c => c.id === event.item?.cat);
+        if (category?.typ !== 'E') return false;
+        
+        if (dataType === 'unpaid-expenses' && event.sts === ItemEventStatus.Paid) {
+          return false;
+        }
+      }
+      
+      return true;
+    });
+  }
+  
+  // Otherwise check only within the specific period
+  const { startDate, endDate } = getDateRangeForPeriod(period, new Date(), events, categories, offset + 1);
+  
+  return events.some(event => {
+    const eventDate = event.dueOn.toDate();
+    if (!(eventDate >= startDate && eventDate < endDate)) return false;
+    if (event.sts === ItemEventStatus.Deleted) return false;
+    
+    // Apply data type filter
+    if (dataType === 'expenses' || dataType === 'unpaid-expenses') {
+      const category = event.item?.category || categories?.find(c => c.id === event.item?.cat);
+      if (category?.typ !== 'E') return false;
+      
+      if (dataType === 'unpaid-expenses' && event.sts === ItemEventStatus.Paid) {
+        return false;
+      }
+    }
+    
+    return true;
   });
 }

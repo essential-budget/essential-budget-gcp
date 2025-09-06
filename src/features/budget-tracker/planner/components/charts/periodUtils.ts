@@ -1,6 +1,6 @@
 import { ItemEvent, ItemEventStatus, Category } from '@/features/budget-tracker/types';
 import { PeriodType } from './PeriodSelector';
-import { getDateRangeForPeriod } from './chartUtils';
+import { getDateRangeForPeriod } from '../../utils/chartUtils';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 
 export interface PeriodEventData {
@@ -63,7 +63,7 @@ export function getEventsForPeriod(
       }
       
       const dayData = dataMap.get(dateKey)!;
-      const category = categories.find(c => c.id === event.item?.cat);
+      const category = event.item?.category || categories.find(c => c.id === event.item?.cat);
       const isIncome = category?.typ === 'I';
       const amountInMajorUnits = NumberUtils.currencyToMajorUnits(Math.abs(event.amt), currency);
       
@@ -131,14 +131,8 @@ export function aggregatePeriodData(
     }
 
     case 'payperiod': {
-      // For pay period, return the entire period as one aggregate
-      const totalIncome = sortedData.reduce((sum, item) => sum + item.income, 0);
-      const totalExpense = sortedData.reduce((sum, item) => sum + item.expense, 0);
-      const totalEvents = sortedData.reduce((sum, item) => sum + item.events.length, 0);
-      
       // If too many days, break into weeks
       if (sortedData.length > 15) {
-        const weeks: AggregatedPeriodData[] = [];
         const weekMap = new Map<number, AggregatedPeriodData>();
         
         sortedData.forEach(item => {
@@ -313,14 +307,18 @@ export function getExpensesByCategory(
   itemEvents
     .filter(event => {
       const eventDate = event.dueOn.toDate();
-      const category = categories.find(c => c.id === event.item?.cat);
+      // First check if category is embedded in the event (from resolved history)
+      // Otherwise look it up in the current categories array
+      const category = event.item?.category || categories.find(c => c.id === event.item?.cat);
       return event.sts !== ItemEventStatus.Deleted &&
              category?.typ === 'E' &&
              eventDate >= startDate &&
              eventDate < endDate;
     })
     .forEach(event => {
-      const category = categories.find(c => c.id === event.item?.cat);
+      // Use embedded category first (for resolved items with deleted categories)
+      // Otherwise look it up in the current categories array
+      const category = event.item?.category || categories.find(c => c.id === event.item?.cat);
       const categoryName = category?.nm || 'Uncategorized';
       
       if (!categoryTotals.has(categoryName)) {
@@ -384,7 +382,7 @@ export function getAccountBalanceProjections(
     // Update account balance
     const accountName = accounts.find(a => a.id === event.item?.act)?.nm || 'Default';
     const currentBalance = accountBalances.get(accountName) || 0;
-    const category = categories.find(c => c.id === event.item?.cat);
+    const category = event.item?.category || categories.find(c => c.id === event.item?.cat);
     const isIncome = category?.typ === 'I';
     const amountInMajorUnits = NumberUtils.currencyToMajorUnits(Math.abs(event.amt), currency);
     const newBalance = isIncome ? currentBalance + amountInMajorUnits : currentBalance - amountInMajorUnits;
@@ -452,7 +450,7 @@ export function getUpcomingBills(
   const bills = itemEvents
     .filter(event => {
       if (event.sts === ItemEventStatus.Deleted || event.sts === ItemEventStatus.Paid) return false;
-      const category = categories.find(c => c.id === event.item?.cat);
+      const category = event.item?.category || categories.find(c => c.id === event.item?.cat);
       if (category?.typ === 'I') return false; // Only expenses
       const eventDate = event.dueOn.toDate();
       return eventDate >= startDate && eventDate < endDate;
@@ -464,7 +462,7 @@ export function getUpcomingBills(
         amount: NumberUtils.currencyToMajorUnits(Math.abs(event.amt), currency),
         daysUntil,
         dueDate: event.dueOn.toDate().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-        category: categories.find(c => c.id === event.item?.cat)?.nm || 'Uncategorized',
+        category: (event.item?.category || categories.find(c => c.id === event.item?.cat))?.nm || 'Uncategorized',
         urgency: daysUntil <= 3 ? 'critical' : daysUntil <= 7 ? 'warning' : 'normal',
         event
       };

@@ -536,11 +536,37 @@ export class FirestoreHistoryRepository
       orderBy('due', 'asc'),
     );
 
-    const snapshot = await getDocs(historyQuery);
-    
-    return snapshot.docs
-      .map((doc) => this.deserializeDoc(doc))
+    let snapshot;
+    try {
+      snapshot = await getDocs(historyQuery);
+    } catch (queryError) {
+      // If compound index is missing, try simpler query and filter manually
+      const simpleQuery = query(
+        this.getCollectionRef(),
+        where('sts', '==', ItemEventStatus.Resolved)
+      );
+      
+      snapshot = await getDocs(simpleQuery);
+    }
+
+    const items = snapshot.docs
+      .map((doc) => {
+        const item = this.deserializeDoc(doc);
+        if (item) {
+          // Check if we need to manually filter by date (in case of fallback query)
+          const itemDueDate = item.due?.toDate ? item.due.toDate() : null;
+          if (itemDueDate) {
+            const inRange = itemDueDate >= startDate && itemDueDate < endDate;
+            if (!inRange) {
+              return null;
+            }
+          }
+        }
+        return item;
+      })
       .filter((item): item is HistoryItem => item !== null);
+    
+    return items;
   }
 
   /**
