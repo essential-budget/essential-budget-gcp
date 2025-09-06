@@ -1,4 +1,4 @@
-import React, { useMemo, useCallback } from 'react';
+import React, { useMemo, useCallback, useRef, useImperativeHandle, forwardRef } from 'react';
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import listPlugin from '@fullcalendar/list';
@@ -19,6 +19,10 @@ interface PlannerCalendarProps {
   currency: string;
 }
 
+export interface PlannerCalendarRef {
+  gotoDate: (date: Date) => void;
+}
+
 interface CalendarEvent {
   id: string;
   title: string;
@@ -37,13 +41,24 @@ interface CalendarEvent {
   };
 }
 
-const PlannerCalendar: React.FC<PlannerCalendarProps> = ({
+const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
   events,
   selectedItemEvent,
   onSelect,
   onDoubleClick,
   currency,
-}) => {
+}, ref) => {
+  const calendarRef = useRef<FullCalendar>(null);
+  
+  // Expose methods to parent component
+  useImperativeHandle(ref, () => ({
+    gotoDate: (date: Date) => {
+      if (calendarRef.current) {
+        const calendarApi = calendarRef.current.getApi();
+        calendarApi.gotoDate(date);
+      }
+    }
+  }), []);
   // Convert GridItemEvents to FullCalendar events
   const calendarEvents = useMemo((): CalendarEvent[] => {
     const filteredEvents = events.filter((event): event is ItemEvent => {
@@ -172,6 +187,7 @@ const PlannerCalendar: React.FC<PlannerCalendarProps> = ({
   return (
     <div className="planner-calendar">
       <FullCalendar
+        ref={calendarRef}
         plugins={[dayGridPlugin, listPlugin, interactionPlugin]}
         initialView="dayGridMonth"
         headerToolbar={{
@@ -218,6 +234,8 @@ const PlannerCalendar: React.FC<PlannerCalendarProps> = ({
       />
     </div>
   );
-};
+});
+
+PlannerCalendar.displayName = 'PlannerCalendar';
 
 export default PlannerCalendar;

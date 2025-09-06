@@ -13,7 +13,7 @@ import { checkmark } from 'ionicons/icons';
 import PlannerGrid, {
   getColumns,
 } from '@/features/budget-tracker/planner/components/PlannerGrid';
-import PlannerCalendar from '@/features/budget-tracker/planner/components/PlannerCalendar';
+import PlannerCalendar, { PlannerCalendarRef } from '@/features/budget-tracker/planner/components/PlannerCalendar';
 import PlannerToolbar, { PlannerToolbarRef } from '@/features/budget-tracker/planner/components/PlannerToolbar';
 import '@/features/budget-tracker/planner/styles/PlannerCalendar.scss';
 import { DataGridColumn } from '@/core/components/DataGrid';
@@ -91,6 +91,7 @@ const PlannerPage: React.FC = () => {
   ];
   const { budgetTrackerService } = useApp();
   const toolbarRef = useRef<PlannerToolbarRef>(null);
+  const calendarRef = useRef<PlannerCalendarRef>(null);
   const [selectedItemEvent, setSelectedItemEvent] = useState<ItemEvent | null>(
     null,
   );
@@ -411,6 +412,37 @@ const PlannerPage: React.FC = () => {
   const handleViewModeChange = async (mode: 'grid' | 'calendar') => {
     setViewMode(mode);
     await StorageUtils.set('plannerViewMode', mode);
+    
+    // If switching to grid view and there's a selected item, the DataGrid
+    // will automatically scroll to it via its useEffect
+    
+    // If switching to calendar view and there's a selected item, navigate to its date
+    if (mode === 'calendar' && selectedItemEvent && calendarRef.current) {
+      // Convert the payOn timestamp to a Date
+      let eventDate: Date;
+      const payOn = selectedItemEvent.payOn;
+      
+      if (payOn && typeof payOn === 'object') {
+        if ('toDate' in payOn && typeof (payOn as any).toDate === 'function') {
+          // Firebase Timestamp object
+          eventDate = (payOn as any).toDate();
+        } else if ('seconds' in payOn) {
+          // Plain object with seconds/nanoseconds (serialized Timestamp)
+          eventDate = new Date((payOn as any).seconds * 1000);
+        } else if ((payOn as any) instanceof Date) {
+          eventDate = payOn as any;
+        } else {
+          eventDate = new Date();
+        }
+      } else {
+        eventDate = new Date();
+      }
+      
+      // Small delay to ensure calendar is rendered before navigating
+      setTimeout(() => {
+        calendarRef.current?.gotoDate(eventDate);
+      }, 100);
+    }
   };
 
   if (isLoading) {
@@ -469,6 +501,7 @@ const PlannerPage: React.FC = () => {
                   />
                 ) : (
                   <PlannerCalendar
+                    ref={calendarRef}
                     events={eventsToDisplay}
                     selectedItemEvent={selectedItemEvent ?? undefined}
                     onSelect={handleSelected}

@@ -168,6 +168,8 @@ export const DataGrid: React.FC<DataGridProps> = ({
       const node = gridApi.getRowNode(selectedId);
       if (node) {
         node.setSelected(true);
+        // Ensure the selected row is visible
+        gridApi.ensureNodeVisible(node, 'middle');
       }
     } else {
       gridApi.deselectAll();
