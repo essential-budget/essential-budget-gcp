@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
   BarChart,
   Bar,
@@ -8,7 +8,8 @@ import {
   Tooltip,
   Cell,
 } from 'recharts';
-import { IonSpinner } from '@ionic/react';
+import { IonSpinner, IonIcon } from '@ionic/react';
+import { checkmarkCircle, informationCircleOutline } from 'ionicons/icons';
 import ChartWrapper from './ChartWrapper';
 import PeriodSelector, { PeriodType } from './PeriodSelector';
 import DateRangeNavigator from './DateRangeNavigator';
@@ -18,7 +19,7 @@ import {
   canNavigateToPreviousPeriod,
   canNavigateToNextPeriod,
 } from '../../utils/chartUtils';
-import { getUpcomingBills } from './periodUtils';
+import { getUpcomingBills, getPeriodDisplayName } from './periodUtils';
 import {
   ItemEvent,
   ItemEventStatus,
@@ -42,6 +43,19 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 }) => {
   const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('weekly');
   const [periodOffset, setPeriodOffset] = useState<number>(0); // Only allow 0 or positive for future periods
+  const [isMobile, setIsMobile] = useState(
+    typeof window !== 'undefined' && window.innerWidth < 768
+  );
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    const handleResize = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   // Fetch and merge resolved items from history
   const {
@@ -74,7 +88,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     return formatDateRange(startDate, endDate);
   }, [selectedPeriod, mergedEvents, categories, periodOffset]);
 
-  // For upcoming bills, never allow navigation to past periods
+  // For upcoming expenses, never allow navigation to past periods
   const canNavigatePrevious = useMemo(() => {
     // Only allow going back if we're in a future period (offset > 0)
     return periodOffset > 0;
@@ -91,6 +105,15 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   }, [mergedEvents, selectedPeriod, periodOffset, categories]);
 
   const { chartData, totalBills, isGrouped } = useMemo(() => {
+    // Get date range for the period
+    const { startDate } = getDateRangeForPeriod(
+      selectedPeriod,
+      new Date(),
+      mergedEvents,
+      categories,
+      periodOffset,
+    );
+
     // Use shared utility to get upcoming bills
     const { bills: allBills } = getUpcomingBills(
       mergedEvents,
@@ -102,10 +125,12 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
     const totalBills = allBills.length;
 
-    // If more than 20 bills and not daily view, group by week
+    // If more than 20 bills, group them appropriately
     if (totalBills > 20 && selectedPeriod !== 'daily') {
-      const weeklyGroups = new Map<
-        number,
+      // For weekly view, group by day. For other views, group by week
+      const isWeeklyView = selectedPeriod === 'weekly';
+      const groups = new Map<
+        string,
         {
           name: string;
           amount: number;
@@ -113,72 +138,138 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
           urgency: string;
           daysUntil: number;
           displayName: string;
+          dueDate: string;
         }
       >();
 
       allBills.forEach((bill) => {
-        const weekNum = Math.floor(bill.daysUntil / 7);
-        const weekName =
-          weekNum === 0
-            ? 'Week 1 (Due Soon)'
-            : weekNum === 1
-              ? 'Week 2'
-              : weekNum === 2
-                ? 'Week 3'
-                : weekNum === 3
-                  ? 'Week 4'
-                  : 'Week 5+';
+        let groupKey: string;
+        let groupName: string;
 
-        if (!weeklyGroups.has(weekNum)) {
-          weeklyGroups.set(weekNum, {
-            name: weekName,
+        if (isWeeklyView) {
+          // For weekly view, group by day of week
+          const billDate = new Date(bill.event.dueOn.toDate());
+          const dayName = billDate.toLocaleDateString('en-US', {
+            weekday: 'short',
+          });
+          groupKey = bill.dueDate; // Use the date as key to ensure uniqueness
+          groupName = `${dayName} ${bill.dueDate}`;
+        } else {
+          // For monthly/quarterly/yearly views, group by week within the period
+          const periodStartDate = new Date(startDate);
+          const billDate = new Date(bill.event.dueOn.toDate());
+          const daysFromPeriodStart = Math.floor(
+            (billDate.getTime() - periodStartDate.getTime()) /
+              (24 * 60 * 60 * 1000),
+          );
+          const weekNum = Math.floor(daysFromPeriodStart / 7);
+          groupKey = `week_${weekNum}`;
+          groupName = `Week ${weekNum + 1}`;
+        }
+
+        if (!groups.has(groupKey)) {
+          groups.set(groupKey, {
+            name: groupName,
             amount: 0,
             count: 0,
-            urgency:
-              weekNum === 0 ? 'critical' : weekNum === 1 ? 'warning' : 'normal',
-            daysUntil: weekNum * 7,
-            displayName: '',
+            urgency: 'normal',
+            daysUntil: bill.daysUntil,
+            displayName: groupName,
+            dueDate: isWeeklyView ? groupKey : '',
           });
         }
 
-        const group = weeklyGroups.get(weekNum)!;
+        const group = groups.get(groupKey)!;
         group.amount += bill.amount;
         group.count += 1;
+        
+        // Use the minimum daysUntil (soonest bill in the group)
+        if (bill.daysUntil < group.daysUntil) {
+          group.daysUntil = bill.daysUntil;
+        }
+
+        // Update group urgency to the most urgent bill in the group
+        if (bill.urgency === 'critical' || group.urgency === 'critical') {
+          group.urgency = 'critical';
+        } else if (bill.urgency === 'warning' || group.urgency === 'warning') {
+          group.urgency = 'warning';
+        }
       });
 
-      // Also add top 5 individual urgent bills if space permits
-      const urgentBills = allBills
-        .filter((bill) => bill.urgency === 'critical')
-        .slice(0, 5)
-        .map((bill) => ({
-          ...bill,
-          name: `📌 ${bill.name}`,
-          displayName: bill.name,
+      // Sort groups by their minimum daysUntil value
+      const groupedData = Array.from(groups.values())
+        .sort((a, b) => a.daysUntil - b.daysUntil)
+        .map((group) => ({
+          ...group,
+          name: `${group.name} (${group.count} bills)`,
+          displayName: group.displayName,
+          category: isWeeklyView ? 'Daily Summary' : 'Weekly Summary',
         }));
 
-      const weeklyData = Array.from(weeklyGroups.values()).map((group) => ({
-        ...group,
-        name: `${group.name} (${group.count} bills)`,
-        displayName: group.name,
-        category: 'Weekly Summary',
-        dueDate: '',
-      }));
-
       return {
-        chartData: [...urgentBills, ...weeklyData],
+        chartData: groupedData,
         totalBills,
         isGrouped: true,
       };
     }
 
-    // For manageable number of bills, show top 15
-    const displayData = allBills.slice(0, 15).map((bill) => ({
-      ...bill,
-      displayName: bill.name,
-    }));
+    // For manageable number of bills, ensure they're sorted and show top 15
+    const sortedBills = [...allBills].sort((a, b) => {
+      // Sort by eventDate to ensure chronological order
+      // Use the eventDate field if available, otherwise fall back to event.dueOn
+      const aDate = (a as any).eventDate ? (a as any).eventDate.getTime() : a.event.dueOn.toDate().getTime();
+      const bDate = (b as any).eventDate ? (b as any).eventDate.getTime() : b.event.dueOn.toDate().getTime();
+      return aDate - bDate;
+    });
+    
+    // Track duplicate names to make them unique
+    const nameCount = new Map<string, number>();
+    
+    const displayData = sortedBills
+      .slice(0, 15)
+      .map((bill, index) => {
+        // Make display names unique by adding a counter for duplicates
+        const count = nameCount.get(bill.name) || 0;
+        nameCount.set(bill.name, count + 1);
+        const uniqueDisplayName = count > 0 ? `${bill.name} (${count + 1})` : bill.name;
+        
+        return {
+          ...bill,
+          displayName: uniqueDisplayName,
+          originalName: bill.name,  // Keep original for tooltip
+          sortIndex: index,  // Add explicit sort index
+        };
+      });
+
+    // Final sort to ensure chronological order is maintained
+    const finalData = [...displayData].sort((a, b) => {
+      // Use sortIndex if available, otherwise sort by days
+      if (a.sortIndex !== undefined && b.sortIndex !== undefined) {
+        return a.sortIndex - b.sortIndex;
+      }
+      // Sort by actual event date if available
+      const aDate = (a as any).eventDate?.getTime() || 0;
+      const bDate = (b as any).eventDate?.getTime() || 0;
+      if (aDate && bDate) {
+        return aDate - bDate;
+      }
+      // Fall back to daysUntil
+      return a.daysUntil - b.daysUntil;
+    });
+
+    // Debug logging to trace sorting issue
+    console.log('=== UPCOMING EXPENSES SORTING DEBUG ===');
+    console.log('Total bills from getUpcomingBills:', allBills.length);
+    console.log('Bills after sorting and slicing (top 15):');
+    finalData.forEach((bill, index) => {
+      const eventDate = (bill as any).eventDate;
+      console.log(`${index + 1}. ${bill.name} - Due: ${bill.dueDate} - Days until: ${bill.daysUntil} - Amount: ${bill.amount} - EventDate: ${eventDate ? eventDate.toISOString() : 'N/A'}`);
+    });
+    console.log('Chart data being returned:', finalData.map(b => b.displayName));
+    console.log('========================================');
 
     return {
-      chartData: displayData,
+      chartData: finalData,
       totalBills,
       isGrouped: false,
     };
@@ -221,7 +312,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
           }}
         >
           <p style={{ margin: 0, fontWeight: 600, marginBottom: '8px' }}>
-            {data.name}
+            {data.originalName || data.name}
           </p>
           <p style={{ margin: '4px 0', fontSize: '14px' }}>
             Amount: {formatTooltipCurrency(data.amount)}
@@ -294,6 +385,18 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
   const hasData = chartData.length > 0;
 
+  // Check if we're viewing the current period (includes today)
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const { startDate, endDate } = getDateRangeForPeriod(
+    selectedPeriod,
+    new Date(),
+    mergedEvents,
+    categories,
+    periodOffset,
+  );
+  const isCurrentPeriod = today >= startDate && today < endDate;
+
   // Don't show full-screen loading state - keep navigation controls visible
   // Loading state will be shown inline with the chart
 
@@ -307,7 +410,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     <div
       style={{
         width: '100%',
-        height: '100%',
+        // height: '100%',
         display: 'flex',
         flexDirection: 'column',
       }}
@@ -323,7 +426,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
         >
           <div>
             <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>
-              Upcoming Bills
+              Upcoming Expenses
               {isGrouped
                 ? ` (${totalBills} total)`
                 : totalBills > 0
@@ -377,7 +480,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                   color: 'var(--ion-color-medium)',
                 }}
               >
-                Critical Bills
+                Within 3 Days
               </div>
             </div>
             <div>
@@ -403,7 +506,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                   color: 'var(--ion-color-medium)',
                 }}
               >
-                Avg Bill
+                Avg Expense
               </div>
             </div>
             <div>
@@ -416,7 +519,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                   color: 'var(--ion-color-medium)',
                 }}
               >
-                Largest Bill
+                Largest Expense
               </div>
             </div>
           </div>
@@ -429,13 +532,14 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            height: '400px',
+            height: 'fit-content',
+            minHeight: '200px',
             color: 'var(--ion-color-medium)',
           }}
         >
           <div style={{ textAlign: 'center' }}>
             <IonSpinner name="crescent" />
-            <p style={{ marginTop: '16px' }}>Loading bills...</p>
+            <p style={{ marginTop: '16px' }}>Loading expenses...</p>
           </div>
         </div>
       ) : !hasData ? (
@@ -444,31 +548,77 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            height: '400px',
+            // height: 'fit-content',
+            minHeight: '200px',
             color: 'var(--ion-color-medium)',
-            border: '1px dashed var(--ion-color-light)',
+            border: '1px solid var(--ion-color-light)',
             borderRadius: '8px',
             backgroundColor: 'var(--ion-color-light-tint)',
           }}
         >
           <div style={{ textAlign: 'center' }}>
-            <p style={{ margin: 0, fontSize: '16px', fontWeight: 500 }}>
-              No bills found in{' '}
-              {selectedPeriod === 'daily' ? 'this day' : 'the selected period'}
-            </p>
-            <p style={{ margin: '8px 0 0 0', fontSize: '14px' }}>
-              Try navigating to a different{' '}
-              {selectedPeriod === 'daily' ? 'day' : 'date range'} or changing
-              the period
-            </p>
+            {isCurrentPeriod ? (
+              <>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '8px',
+                  }}
+                >
+                  <IonIcon
+                    icon={checkmarkCircle}
+                    style={{
+                      fontSize: '32px',
+                      color: 'var(--ion-color-success)',
+                    }}
+                  />
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: '18px',
+                      fontWeight: 600,
+                      color: 'var(--ion-color-success)',
+                    }}
+                  >
+                    You're all caught up!
+                  </p>
+                </div>
+                <p style={{ margin: '8px 0 0 0', fontSize: '14px' }}>
+                  No upcoming expenses for{' '}
+                  {getPeriodDisplayName(
+                    selectedPeriod,
+                    startDate,
+                    endDate,
+                    isCurrentPeriod,
+                  )}
+                </p>
+              </>
+            ) : (
+              <>
+                <p style={{ margin: 0, fontSize: '16px', fontWeight: 500 }}>
+                  No expenses scheduled for{' '}
+                  {getPeriodDisplayName(
+                    selectedPeriod,
+                    startDate,
+                    endDate,
+                    isCurrentPeriod,
+                  )}
+                </p>
+                <p style={{ margin: '8px 0 0 0', fontSize: '14px' }}>
+                  Try navigating to a different period or changing the view
+                </p>
+              </>
+            )}
           </div>
         </div>
       ) : (
         <>
-          <ChartWrapper height={400}>
+          <ChartWrapper>
             <BarChart
               data={chartData}
-              margin={{ top: 20, right: 30, left: 20, bottom: 140 }}
+              margin={{ top: 5, right: isMobile ? 10 : 20, left: isMobile ? 5 : 10, bottom: isMobile ? -30 : -20 }}
             >
               <CartesianGrid
                 strokeDasharray="3 3"
@@ -482,18 +632,30 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                 height={140}
                 stroke="var(--ion-text-color)"
                 interval={0}
+                allowDuplicatedCategory={false}
               />
               <YAxis
                 tickFormatter={formatCurrency}
                 tick={{ fontSize: 12 }}
                 stroke="var(--ion-text-color)"
               />
-              <Tooltip content={<CustomTooltip />} />
-              <Bar dataKey="amount" radius={[4, 4, 0, 0]}>
+              <Tooltip 
+                content={<CustomTooltip />}
+                cursor={{ fill: 'transparent' }}
+              />
+              <Bar 
+                dataKey="amount" 
+                radius={[4, 4, 0, 0]}
+                onMouseEnter={(_data, index) => setHoveredIndex(index)}
+                onMouseLeave={() => setHoveredIndex(null)}
+              >
                 {chartData.map((entry, index) => (
                   <Cell
                     key={`cell-${index}`}
                     fill={getBarColor(entry.urgency)}
+                    fillOpacity={hoveredIndex === null || hoveredIndex === index ? 1 : 0.5}
+                    stroke={hoveredIndex === index ? getBarColor(entry.urgency) : 'none'}
+                    strokeWidth={hoveredIndex === index ? 2 : 0}
                   />
                 ))}
               </Bar>
@@ -502,7 +664,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
           <div
             style={{
-              marginTop: '10px',
+              marginTop: isGrouped ? '2px' : '8px',
               fontSize: '12px',
               color: 'var(--ion-color-medium)',
               display: 'flex',
@@ -511,14 +673,42 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
               justifyContent: 'center',
             }}
           >
-            <span style={{ color: '#ef4444' }}>
-              ● Due within 3 days (≤3 days)
-            </span>
-            <span style={{ color: '#f59e0b' }}>
-              ● Due within 7 days (≤7 days)
-            </span>
-            <span style={{ color: '#3b82f6' }}>● Normal</span>
+            <span style={{ color: '#ef4444' }}>● Due within 3 days</span>
+            <span style={{ color: '#f59e0b' }}>● Due within 7 days</span>
+            <span style={{ color: '#3b82f6' }}>● Due later</span>
           </div>
+
+          {isGrouped && (
+            <div
+              style={{
+                marginTop: '8px',
+                marginBottom: '6px',
+                padding: '10px 14px',
+                border: '1px solid var(--ion-color-warning)',
+                borderRadius: '6px',
+                fontSize: '13px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                width: 'fit-content',
+                margin: '10px auto 0 auto',
+              }}
+            >
+              <IonIcon
+                icon={informationCircleOutline}
+                style={{
+                  fontSize: '18px',
+                  color: 'var(--ion-color-warning-shade)',
+                  flexShrink: 0,
+                }}
+              />
+              <span>
+                <strong>{totalBills} expenses</strong> were found. They have
+                been grouped by {selectedPeriod === 'weekly' ? 'day' : 'week'}{' '}
+                for better visualization.
+              </span>
+            </div>
+          )}
         </>
       )}
     </div>

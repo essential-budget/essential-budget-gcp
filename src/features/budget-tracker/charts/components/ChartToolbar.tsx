@@ -40,9 +40,9 @@ export const chartTypes: ChartType[] = [
   },
   {
     id: 'upcoming-bills',
-    name: 'Upcoming Bills',
+    name: 'Upcoming Expenses',
     icon: <Calendar size={20} />,
-    description: 'Next 30 days of bills',
+    description: 'Expenses that are coming due',
   },
 ];
 
@@ -70,7 +70,11 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
         <IonButton id="chart-select" disabled={disabled}>
           <IonIcon slot="icon-only" icon={barChart} />
         </IonButton>
-        <IonPopover ref={popoverRef} trigger="chart-select" triggerAction="click">
+        <IonPopover
+          ref={popoverRef}
+          trigger="chart-select"
+          triggerAction="click"
+        >
           <IonList>
             {chartTypes.map((chart) => (
               <IonItem

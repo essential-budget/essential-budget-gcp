@@ -19,7 +19,12 @@ import {
   DollarSign,
   Calendar,
 } from 'lucide-react';
-import { GridItemEvent, ItemEvent, Account, Category } from '@/features/budget-tracker/types';
+import {
+  GridItemEvent,
+  ItemEvent,
+  Account,
+  Category,
+} from '@/features/budget-tracker/types';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import CashFlowChart from './CashFlowChart';
 import CategoryBreakdownChart from './CategoryBreakdownChart';
@@ -54,9 +59,9 @@ const chartMenuItems: ChartMenuItem[] = [
   },
   {
     id: 'upcoming-bills',
-    name: 'Upcoming Bills',
+    name: 'Upcoming Expenses',
     icon: <Calendar size={20} />,
-    description: 'Next 30 days of bills',
+    description: 'Expenses that are coming due',
   },
 ];
 
@@ -68,7 +73,13 @@ interface ChartMenuProps {
   budgetTrackerService: IBudgetTrackerService;
 }
 
-const ChartMenu: React.FC<ChartMenuProps> = ({ itemEvents, accounts, categories = [], currency = 'USD', budgetTrackerService }) => {
+const ChartMenu: React.FC<ChartMenuProps> = ({
+  itemEvents,
+  accounts,
+  categories = [],
+  currency = 'USD',
+  budgetTrackerService,
+}) => {
   const [selectedChart, setSelectedChart] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -83,31 +94,73 @@ const ChartMenu: React.FC<ChartMenuProps> = ({ itemEvents, accounts, categories 
   };
 
   const renderChart = () => {
-    const filteredEvents = itemEvents.filter((event): event is ItemEvent => !event.header);
-    
+    const filteredEvents = itemEvents.filter(
+      (event): event is ItemEvent => !event.header,
+    );
+
     switch (selectedChart) {
       case 'cashflow':
-        return <CashFlowChart itemEvents={filteredEvents} categories={categories} currency={currency} budgetTrackerService={budgetTrackerService} />;
+        return (
+          <CashFlowChart
+            itemEvents={filteredEvents}
+            categories={categories}
+            currency={currency}
+            budgetTrackerService={budgetTrackerService}
+          />
+        );
       case 'category':
-        return <CategoryBreakdownChart itemEvents={filteredEvents} categories={categories} currency={currency} budgetTrackerService={budgetTrackerService} />;
+        return (
+          <CategoryBreakdownChart
+            itemEvents={filteredEvents}
+            categories={categories}
+            currency={currency}
+            budgetTrackerService={budgetTrackerService}
+          />
+        );
       case 'account-balance':
-        return <AccountBalanceChart itemEvents={filteredEvents} accounts={accounts} categories={categories} currency={currency} budgetTrackerService={budgetTrackerService} />;
+        return (
+          <AccountBalanceChart
+            itemEvents={filteredEvents}
+            accounts={accounts}
+            categories={categories}
+            currency={currency}
+            budgetTrackerService={budgetTrackerService}
+          />
+        );
       case 'upcoming-bills':
-        return <UpcomingBillsChart itemEvents={filteredEvents} categories={categories} currency={currency} budgetTrackerService={budgetTrackerService} />;
+        return (
+          <UpcomingBillsChart
+            itemEvents={filteredEvents}
+            categories={categories}
+            currency={currency}
+            budgetTrackerService={budgetTrackerService}
+          />
+        );
       default:
         return null;
     }
   };
 
-  const selectedChartItem = chartMenuItems.find(item => item.id === selectedChart);
+  const selectedChartItem = chartMenuItems.find(
+    (item) => item.id === selectedChart,
+  );
 
   return (
     <>
       <IonPopover trigger="chart-select">
         <IonList>
           {chartMenuItems.map((item) => (
-            <IonItem key={item.id} button onClick={() => handleChartSelect(item.id)}>
-              <div style={{ marginRight: '12px', color: 'var(--ion-color-primary)' }}>
+            <IonItem
+              key={item.id}
+              button
+              onClick={() => handleChartSelect(item.id)}
+            >
+              <div
+                style={{
+                  marginRight: '12px',
+                  color: 'var(--ion-color-primary)',
+                }}
+              >
                 {item.icon}
               </div>
               <IonLabel>
@@ -129,13 +182,15 @@ const ChartMenu: React.FC<ChartMenuProps> = ({ itemEvents, accounts, categories 
           </IonToolbar>
         </IonHeader>
         <IonContent>
-          <div style={{ 
-            padding: '16px', 
-            height: '100%',
-            display: 'flex',
-            flexDirection: 'column',
-            minHeight: '500px'
-          }}>
+          <div
+            style={{
+              padding: '16px',
+              height: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              minHeight: '500px',
+            }}
+          >
             {renderChart()}
           </div>
         </IonContent>
