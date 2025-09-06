@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { PieChart, Pie, Cell, Tooltip, Legend } from 'recharts';
-import { IonSpinner, IonIcon, IonToggle, IonLabel } from '@ionic/react';
-import { checkmarkCircle } from 'ionicons/icons';
+import { IonSpinner, IonIcon, IonToggle, IonLabel, IonButton } from '@ionic/react';
+import { checkmarkCircle, arrowBack } from 'ionicons/icons';
 import ChartWrapper from './ChartWrapper';
 import { PeriodType } from './PeriodSelector';
 import {
@@ -18,6 +18,7 @@ import {
 } from '@/features/budget-tracker/types';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
+import { NumberUtils } from '@/core/utils/NumberUtils';
 
 interface CategoryBreakdownChartProps {
   itemEvents: ItemEvent[];
@@ -60,6 +61,17 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
     typeof window !== 'undefined' && window.innerWidth < 768
   );
   const [groupByParent, setGroupByParent] = useState(false);
+  const [viewLevel, setViewLevel] = useState<'main' | 'subcategories' | 'items'>('main');
+  const [selectedParentCategory, setSelectedParentCategory] = useState<{
+    name: string;
+    categoryId?: string;
+    total: number;
+  } | null>(null);
+  const [selectedSubcategory, setSelectedSubcategory] = useState<{
+    name: string;
+    categoryId?: string;
+    total: number;
+  } | null>(null);
 
   useEffect(() => {
     const handleResize = () => {
@@ -126,7 +138,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
   useEffect(() => {
     onNavigationStateChange?.(canNavigatePrevious, canNavigateNext);
   }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
-  const { chartData, summaryStats } = useMemo(() => {
+  const { chartData, summaryStats, categoryMap } = useMemo(() => {
     // Use shared utility to get expenses by category
     let allCategories = getExpensesByCategory(
       mergedEvents,
@@ -136,15 +148,20 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
       periodOffset,
     );
 
+    // Store original categories for drill-down
+    const originalCategories = [...allCategories];
+    
     // Group by parent categories if toggle is on
+    const parentCategoryIds = new Set<string>();
     if (groupByParent) {
-      const parentTotals = new Map<string, { value: number; category: Category | undefined }>();
+      const parentTotals = new Map<string, { value: number; category: Category | undefined; categoryId: string }>();
       
       // First, identify all parent categories and initialize their totals
       categories.forEach(cat => {
         if (!cat.par && cat.typ === 'E') {
           // This is a parent category (no parent field)
-          parentTotals.set(cat.id, { value: 0, category: cat });
+          parentTotals.set(cat.id, { value: 0, category: cat, categoryId: cat.id });
+          parentCategoryIds.add(cat.id);
         }
       });
 
@@ -157,9 +174,10 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
             const parentData = parentTotals.get(item.category.par);
             if (parentData) {
               parentData.value += item.value;
+              parentCategoryIds.add(item.category.par);
             } else {
               // Parent not found in current categories, treat as standalone
-              parentTotals.set(item.category.id, { value: item.value, category: item.category });
+              parentTotals.set(item.category.id, { value: item.value, category: item.category, categoryId: item.category.id });
             }
           } else {
             // This is already a parent category or standalone category
@@ -167,12 +185,15 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
             if (existingData) {
               existingData.value += item.value;
             } else {
-              parentTotals.set(item.category.id, { value: item.value, category: item.category });
+              parentTotals.set(item.category.id, { value: item.value, category: item.category, categoryId: item.category.id });
+              if (!item.category.par) {
+                parentCategoryIds.add(item.category.id);
+              }
             }
           }
         } else {
           // No category object (e.g., "Uncategorized"), add as is
-          parentTotals.set(item.name, { value: item.value, category: undefined });
+          parentTotals.set(item.name, { value: item.value, category: undefined, categoryId: item.name });
         }
       });
 
@@ -182,6 +203,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
           name: data.category?.nm || 'Uncategorized',
           value: data.value,
           category: data.category,
+          categoryId: data.categoryId,
         }))
         .filter(item => item.value > 0) // Only include categories with expenses
         .sort((a, b) => b.value - a.value);
@@ -226,6 +248,11 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
         topCategory,
         categoryCount,
       },
+      categoryMap: {
+        originalCategories,
+        parentCategoryIds,
+        categories,
+      },
     };
   }, [mergedEvents, categories, currency, selectedPeriod, periodOffset, groupByParent]);
 
@@ -238,6 +265,146 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
     }).format(value);
   };
 
+  // Calculate drill-down data for selected parent category
+  const drillDownData = useMemo(() => {
+    if (!selectedParentCategory || !categoryMap) return [];
+    
+    const parentId = selectedParentCategory.categoryId;
+    if (!parentId) return [];
+    
+    // Find all subcategories and direct expenses for this parent
+    const subcategoryData: { name: string; value: number; categoryId?: string }[] = [];
+    let directExpenses = 0;
+    let directCategoryId: string | undefined;
+    
+    categoryMap.originalCategories.forEach(item => {
+      if (item.category) {
+        if (item.category.par === parentId) {
+          // This is a subcategory
+          subcategoryData.push({
+            name: item.category.nm,
+            value: item.value,
+            categoryId: item.category.id,
+          });
+        } else if (item.category.id === parentId) {
+          // This is the parent category itself (direct expenses)
+          directExpenses = item.value;
+          directCategoryId = item.category.id;
+        }
+      }
+    });
+    
+    // Add direct expenses if any
+    if (directExpenses > 0) {
+      subcategoryData.push({
+        name: `${selectedParentCategory.name} (Direct)`,
+        value: directExpenses,
+        categoryId: directCategoryId,
+      });
+    }
+    
+    // Sort by value
+    return subcategoryData.sort((a, b) => b.value - a.value);
+  }, [selectedParentCategory, categoryMap]);
+
+  // Calculate items data for the selected category or subcategory
+  const itemsData = useMemo(() => {
+    if (!mergedEvents) return [];
+    
+    const targetCategoryId = selectedSubcategory?.categoryId || selectedParentCategory?.categoryId;
+    if (!targetCategoryId) return [];
+    
+    const { startDate, endDate } = getDateRangeForPeriod(
+      selectedPeriod,
+      new Date(),
+      mergedEvents,
+      categories,
+      periodOffset,
+    );
+    
+    // Aggregate expenses by item name
+    const itemTotals = new Map<string, number>();
+    
+    mergedEvents
+      .filter((event) => {
+        const eventDate = event.dueOn.toDate();
+        const category = event.item?.category || categories.find((c) => c.id === event.item?.cat);
+        
+        // Check if this event belongs to the selected category or its parent
+        const belongsToCategory = category?.id === targetCategoryId || 
+                                 (selectedSubcategory && category?.par === selectedParentCategory?.categoryId && category?.id === targetCategoryId);
+        
+        return (
+          event.sts !== ItemEventStatus.Deleted &&
+          belongsToCategory &&
+          eventDate >= startDate &&
+          eventDate < endDate
+        );
+      })
+      .forEach((event) => {
+        const itemName = event.item?.nm || event.displayName || 'Unknown Item';
+        const currentTotal = itemTotals.get(itemName) || 0;
+        itemTotals.set(itemName, currentTotal + NumberUtils.currencyToMajorUnits(Math.abs(event.amt), currency));
+      });
+    
+    // Convert to array and sort
+    return Array.from(itemTotals.entries())
+      .map(([name, value]) => ({ name, value }))
+      .sort((a, b) => b.value - a.value);
+  }, [selectedParentCategory, selectedSubcategory, mergedEvents, categories, selectedPeriod, periodOffset, currency]);
+
+  const handleCategoryClick = (_data: any, index: number) => {
+    if (groupByParent && categoryMap) {
+      const clickedCategory = chartData[index];
+      console.log('Category clicked:', clickedCategory);
+      
+      // Check if this is a parent category with subcategories
+      const hasSubcategories = categoryMap.categories.some(
+        cat => cat.par === clickedCategory.categoryId
+      );
+      
+      if (clickedCategory.categoryId) {
+        setSelectedParentCategory({
+          name: clickedCategory.name,
+          categoryId: clickedCategory.categoryId,
+          total: clickedCategory.value,
+        });
+        setSelectedSubcategory(null);
+        // If no subcategories, go directly to items view
+        setViewLevel(hasSubcategories ? 'subcategories' : 'items');
+        console.log('View level set to:', hasSubcategories ? 'subcategories' : 'items');
+      }
+    }
+  };
+
+  const handleSubcategoryClick = (_data: any, index: number) => {
+    // The drillDownData has the subcategory info
+    const subcategory = drillDownData[index];
+    console.log('Subcategory clicked:', index, subcategory);
+    if (subcategory && subcategory.value > 0) {
+      setSelectedSubcategory({
+        name: subcategory.name,
+        categoryId: subcategory.categoryId || selectedParentCategory?.categoryId,
+        total: subcategory.value,
+      });
+      setViewLevel('items');
+      console.log('Moving to items view for:', subcategory.name);
+    }
+  };
+
+  const handleBackClick = () => {
+    if (viewLevel === 'items' && drillDownData.length > 0) {
+      // Go back to subcategories
+      setViewLevel('subcategories');
+      setSelectedSubcategory(null);
+    } else {
+      // Go back to main
+      setViewLevel('main');
+      setSelectedParentCategory(null);
+      setSelectedSubcategory(null);
+    }
+  };
+
   // Removed the label function to prevent fly-in animations
   // Percentages will be shown in tooltip instead
 
@@ -245,6 +412,47 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
     if (active && payload && payload[0]) {
       const data = payload[0];
       const percentage = ((data.value / totalExpenses) * 100).toFixed(1);
+      
+      // Count subcategories or expenses if in grouped mode
+      let subcategoryCount = 0;
+      let hasRealSubcategories = false;
+      if (groupByParent && categoryMap && data.payload.categoryId) {
+        // Count actual subcategories for this parent
+        categoryMap.categories.forEach(cat => {
+          if (cat.par === data.payload.categoryId) {
+            subcategoryCount++;
+            hasRealSubcategories = true;
+          }
+        });
+        
+        // Check if there are direct expenses on the parent category
+        const hasDirectExpenses = categoryMap.originalCategories.some(
+          item => item.category?.id === data.payload.categoryId && !item.category?.par
+        );
+        if (hasDirectExpenses && subcategoryCount > 0) {
+          subcategoryCount++; // Count direct expenses as an additional "subcategory"
+        } else if (hasDirectExpenses && subcategoryCount === 0) {
+          // No subcategories, just count expense items
+          const expenseCount = mergedEvents.filter((event) => {
+            const eventDate = event.dueOn.toDate();
+            const category = event.item?.category || categories.find((c) => c.id === event.item?.cat);
+            const { startDate, endDate } = getDateRangeForPeriod(
+              selectedPeriod,
+              new Date(),
+              mergedEvents,
+              categories,
+              periodOffset,
+            );
+            return (
+              event.sts !== ItemEventStatus.Deleted &&
+              category?.id === data.payload.categoryId &&
+              eventDate >= startDate &&
+              eventDate < endDate
+            );
+          }).length;
+          subcategoryCount = expenseCount;
+        }
+      }
 
       return (
         <div
@@ -262,6 +470,13 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
           <p style={{ margin: 0, fontSize: '14px' }}>
             {formatCurrency(data.value)} ({percentage}%)
           </p>
+          {groupByParent && subcategoryCount > 0 && (
+            <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: 'var(--ion-color-medium)' }}>
+              {subcategoryCount} {hasRealSubcategories 
+                ? (subcategoryCount === 1 ? 'subcategory' : 'subcategories')
+                : (subcategoryCount === 1 ? 'expense' : 'expenses')}
+            </p>
+          )}
         </div>
       );
     }
@@ -493,14 +708,47 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
         </div>
       ) : (
         <>
+          {/* Back button for drill-down views */}
+          {viewLevel !== 'main' && (
+            <div style={{ marginBottom: '12px' }}>
+              <IonButton 
+                fill="clear" 
+                size="small" 
+                onClick={handleBackClick}
+                style={{ marginLeft: '-8px' }}
+              >
+                <IonIcon slot="start" icon={arrowBack} />
+                {viewLevel === 'items' && drillDownData.length > 0 ? 'Back to Subcategories' : 'Back to Categories'}
+              </IonButton>
+            </div>
+          )}
+
+          {/* Chart container with sliding animation */}
           <div
             style={{
               flex: 1,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
+              position: 'relative',
+              overflow: 'hidden',
+              minHeight: '400px',
             }}
           >
+            {/* Main chart */}
+            <div
+              style={{
+                position: 'absolute',
+                width: '100%',
+                height: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                transform: viewLevel === 'main' ? 'translateX(0)' : 'translateX(-100%)',
+                transition: 'transform 0.3s ease-in-out',
+                opacity: viewLevel === 'main' ? 1 : 0,
+              }}
+            >
             <ChartWrapper>
               <PieChart>
                 <Pie
@@ -517,6 +765,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                   isAnimationActive={false}
                   onMouseEnter={(_data, index) => setHoveredIndex(index)}
                   onMouseLeave={() => setHoveredIndex(null)}
+                  onClick={handleCategoryClick}
                 >
                   {chartData.map((_entry, index) => (
                     <Cell
@@ -541,9 +790,177 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                 />
               </PieChart>
             </ChartWrapper>
+            </div>
+
+            {/* Subcategories chart */}
+            <div
+              style={{
+                position: 'absolute',
+                width: '100%',
+                height: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                transform: viewLevel === 'subcategories' ? 'translateX(0)' : viewLevel === 'main' ? 'translateX(100%)' : 'translateX(-100%)',
+                transition: 'transform 0.3s ease-in-out',
+                opacity: viewLevel === 'subcategories' ? 1 : 0,
+              }}
+            >
+              {drillDownData.length > 0 && (
+                <ChartWrapper>
+                  <PieChart>
+                    <Pie
+                      data={drillDownData}
+                      cx="50%"
+                      cy="50%"
+                      labelLine={false}
+                      label={false}
+                      outerRadius={isMobile ? 120 : 180}
+                      fill="#8884d8"
+                      dataKey="value"
+                      animationBegin={0}
+                      animationDuration={0}
+                      isAnimationActive={false}
+                    >
+                      {drillDownData.map((entry, index) => (
+                        <Cell
+                          key={`subcategory-cell-${index}`}
+                          fill={COLORS[index % COLORS.length]}
+                          style={{ cursor: 'pointer' }}
+                          onClick={() => {
+                            console.log('Cell clicked directly:', index, entry);
+                            handleSubcategoryClick(entry, index);
+                          }}
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      content={({ active, payload }) => {
+                        if (active && payload && payload[0]) {
+                          const data = payload[0];
+                          const percentage = selectedParentCategory 
+                            ? ((data.value / selectedParentCategory.total) * 100).toFixed(1)
+                            : '0';
+                          
+                          // Count items for this subcategory/expense group
+                          let itemCount = 0;
+                          if (data.payload.categoryId) {
+                            itemCount = mergedEvents.filter((event) => {
+                              const category = event.item?.category || categories.find((c) => c.id === event.item?.cat);
+                              return event.sts !== ItemEventStatus.Deleted && category?.id === data.payload.categoryId;
+                            }).length;
+                          }
+                          
+                          return (
+                            <div
+                              style={{
+                                backgroundColor: 'var(--ion-background-color)',
+                                padding: '8px 12px',
+                                border: '1px solid var(--ion-color-light)',
+                                borderRadius: '4px',
+                                boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
+                              }}
+                            >
+                              <p style={{ margin: 0, fontWeight: 600, marginBottom: '4px' }}>
+                                {data.name}
+                              </p>
+                              <p style={{ margin: 0, fontSize: '14px' }}>
+                                {formatCurrency(data.value)} ({percentage}%)
+                              </p>
+                              {itemCount > 0 && (
+                                <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: 'var(--ion-color-medium)' }}>
+                                  {itemCount} {itemCount === 1 ? 'expense' : 'expenses'}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        }
+                        return null;
+                      }}
+                      wrapperStyle={{ zIndex: 1000 }}
+                      animationDuration={0}
+                      isAnimationActive={false}
+                    />
+                  </PieChart>
+                </ChartWrapper>
+              )}
+            </div>
+
+            {/* Items chart */}
+            <div
+              style={{
+                position: 'absolute',
+                width: '100%',
+                height: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                transform: viewLevel === 'items' ? 'translateX(0)' : 'translateX(100%)',
+                transition: 'transform 0.3s ease-in-out',
+                opacity: viewLevel === 'items' ? 1 : 0,
+              }}
+            >
+              {itemsData.length > 0 && (
+                <ChartWrapper>
+                  <PieChart>
+                    <Pie
+                      data={itemsData}
+                      cx="50%"
+                      cy="50%"
+                      labelLine={false}
+                      label={false}
+                      outerRadius={isMobile ? 120 : 180}
+                      fill="#8884d8"
+                      dataKey="value"
+                      animationBegin={0}
+                      animationDuration={0}
+                      isAnimationActive={false}
+                    >
+                      {itemsData.map((_entry, index) => (
+                        <Cell
+                          key={`item-cell-${index}`}
+                          fill={COLORS[index % COLORS.length]}
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      content={({ active, payload }) => {
+                        if (active && payload && payload[0]) {
+                          const data = payload[0];
+                          const total = selectedSubcategory?.total || selectedParentCategory?.total || 0;
+                          const percentage = total > 0 ? ((data.value / total) * 100).toFixed(1) : '0';
+                          return (
+                            <div
+                              style={{
+                                backgroundColor: 'var(--ion-background-color)',
+                                padding: '8px 12px',
+                                border: '1px solid var(--ion-color-light)',
+                                borderRadius: '4px',
+                                boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
+                              }}
+                            >
+                              <p style={{ margin: 0, fontWeight: 600, marginBottom: '4px' }}>
+                                {data.name}
+                              </p>
+                              <p style={{ margin: 0, fontSize: '14px' }}>
+                                {formatCurrency(data.value)} ({percentage}%)
+                              </p>
+                            </div>
+                          );
+                        }
+                        return null;
+                      }}
+                      wrapperStyle={{ zIndex: 1000 }}
+                      animationDuration={0}
+                      isAnimationActive={false}
+                    />
+                  </PieChart>
+                </ChartWrapper>
+              )}
+            </div>
           </div>
 
-          {chartData.length > 0 && (
+          {chartData.length > 0 && viewLevel === 'main' && (
             <div
               style={{
                 display: 'flex',
@@ -581,6 +998,99 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                   {item.name}
                 </span>
               ))}
+            </div>
+          )}
+
+          {/* Legend for subcategories view */}
+          {drillDownData.length > 0 && viewLevel === 'subcategories' && (
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '10px',
+                justifyContent: 'center',
+                marginTop: '4px',
+                fontSize: '12px',
+              }}
+            >
+              {drillDownData.map((item, index) => {
+                const percentage = selectedParentCategory 
+                  ? ((item.value / selectedParentCategory.total) * 100).toFixed(1)
+                  : '0';
+                // Check if this represents actual subcategories or just expense groupings
+                const hasRealSubcategories = selectedParentCategory?.categoryId && 
+                  categoryMap?.categories.some(cat => cat.par === selectedParentCategory.categoryId);
+                const labelText = hasRealSubcategories ? item.name : `${item.name}`;
+                
+                return (
+                  <span
+                    key={item.name}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      cursor: 'pointer',
+                    }}
+                    onClick={() => handleSubcategoryClick(item, index)}
+                  >
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        width: '12px',
+                        height: '12px',
+                        backgroundColor: COLORS[index % COLORS.length],
+                        borderRadius: '2px',
+                      }}
+                    />
+                    {labelText} ({percentage}%)
+                  </span>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Legend for items view */}
+          {itemsData.length > 0 && viewLevel === 'items' && (
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '10px',
+                justifyContent: 'center',
+                marginTop: '4px',
+                fontSize: '12px',
+              }}
+            >
+              {itemsData.slice(0, 10).map((item, index) => {
+                const total = selectedSubcategory?.total || selectedParentCategory?.total || 0;
+                const percentage = total > 0 ? ((item.value / total) * 100).toFixed(1) : '0';
+                return (
+                  <span
+                    key={item.name}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                    }}
+                  >
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        width: '12px',
+                        height: '12px',
+                        backgroundColor: COLORS[index % COLORS.length],
+                        borderRadius: '2px',
+                      }}
+                    />
+                    {item.name} ({percentage}%)
+                  </span>
+                );
+              })}
+              {itemsData.length > 10 && (
+                <span style={{ fontStyle: 'italic', color: 'var(--ion-color-medium)' }}>
+                  +{itemsData.length - 10} more
+                </span>
+              )}
             </div>
           )}
         </>
