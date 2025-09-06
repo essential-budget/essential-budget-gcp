@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   IonPage,
   IonContent,
@@ -14,16 +14,22 @@ import CategoryBreakdownChart from '@/features/budget-tracker/planner/components
 import AccountBalanceChart from '@/features/budget-tracker/planner/components/charts/AccountBalanceChart';
 import UpcomingBillsChart from '@/features/budget-tracker/planner/components/charts/UpcomingBillsChart';
 import ChartToolbar from '../components/ChartToolbar';
+import { PeriodType } from '@/features/budget-tracker/planner/components/charts/PeriodSelector';
 import './ChartsPage.scss';
 
 const ChartsPage: React.FC = () => {
   const { budgetTrackerService } = useApp();
   const [selectedChart, setSelectedChart] = useState<string>('cashflow');
+  const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('monthly');
+  const [periodOffset, setPeriodOffset] = useState<number>(0);
   const [itemEvents, setItemEvents] = useState<GridItemEvent[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedBudget, setSelectedBudget] = useState<Budget | null>(null);
   const [currency, setCurrency] = useState<string>('USD');
+  const [dateRangeText, setDateRangeText] = useState<string>('');
+  const [canGoPrevious, setCanGoPrevious] = useState<boolean>(false);
+  const [canGoNext, setCanGoNext] = useState<boolean>(false);
 
   useEffect(() => {
     const subscriptions = [
@@ -67,6 +73,20 @@ const ChartsPage: React.FC = () => {
 
   const filteredEvents = itemEvents.filter((event): event is ItemEvent => !event.header);
 
+  // Reset period offset when period type changes
+  useEffect(() => {
+    setPeriodOffset(0);
+  }, [selectedPeriod]);
+
+  // Handle period navigation
+  const handlePreviousPeriod = () => {
+    setPeriodOffset(periodOffset - 1);
+  };
+
+  const handleNextPeriod = () => {
+    setPeriodOffset(periodOffset + 1);
+  };
+
   const renderChart = () => {
     switch (selectedChart) {
       case 'cashflow':
@@ -76,6 +96,15 @@ const ChartsPage: React.FC = () => {
             categories={categories}
             currency={currency}
             budgetTrackerService={budgetTrackerService}
+            selectedPeriod={selectedPeriod}
+            onPeriodChange={setSelectedPeriod}
+            periodOffset={periodOffset}
+            onPeriodOffsetChange={setPeriodOffset}
+            onDateRangeChange={setDateRangeText}
+            onNavigationStateChange={(canPrev, canNext) => {
+              setCanGoPrevious(canPrev);
+              setCanGoNext(canNext);
+            }}
           />
         );
       case 'category':
@@ -85,6 +114,15 @@ const ChartsPage: React.FC = () => {
             categories={categories}
             currency={currency}
             budgetTrackerService={budgetTrackerService}
+            selectedPeriod={selectedPeriod}
+            onPeriodChange={setSelectedPeriod}
+            periodOffset={periodOffset}
+            onPeriodOffsetChange={setPeriodOffset}
+            onDateRangeChange={setDateRangeText}
+            onNavigationStateChange={(canPrev, canNext) => {
+              setCanGoPrevious(canPrev);
+              setCanGoNext(canNext);
+            }}
           />
         );
       case 'account-balance':
@@ -95,6 +133,15 @@ const ChartsPage: React.FC = () => {
             categories={categories}
             currency={currency}
             budgetTrackerService={budgetTrackerService}
+            selectedPeriod={selectedPeriod}
+            onPeriodChange={setSelectedPeriod}
+            periodOffset={periodOffset}
+            onPeriodOffsetChange={setPeriodOffset}
+            onDateRangeChange={setDateRangeText}
+            onNavigationStateChange={(canPrev, canNext) => {
+              setCanGoPrevious(canPrev);
+              setCanGoNext(canNext);
+            }}
           />
         );
       case 'upcoming-bills':
@@ -104,6 +151,15 @@ const ChartsPage: React.FC = () => {
             categories={categories}
             currency={currency}
             budgetTrackerService={budgetTrackerService}
+            selectedPeriod={selectedPeriod}
+            onPeriodChange={setSelectedPeriod}
+            periodOffset={periodOffset}
+            onPeriodOffsetChange={setPeriodOffset}
+            onDateRangeChange={setDateRangeText}
+            onNavigationStateChange={(canPrev, canNext) => {
+              setCanGoPrevious(canPrev);
+              setCanGoNext(canNext);
+            }}
           />
         );
       default:
@@ -152,6 +208,13 @@ const ChartsPage: React.FC = () => {
         <ChartToolbar
           selectedChart={selectedChart}
           onChartSelect={setSelectedChart}
+          selectedPeriod={selectedPeriod}
+          onPeriodChange={setSelectedPeriod}
+          dateRangeText={dateRangeText}
+          onPreviousPeriod={handlePreviousPeriod}
+          onNextPeriod={handleNextPeriod}
+          canGoPrevious={canGoPrevious}
+          canGoNext={canGoNext}
           disabled={filteredEvents.length === 0}
         />
         <div className="chart-full-container">

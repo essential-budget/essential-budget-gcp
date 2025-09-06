@@ -234,7 +234,7 @@ export const AccountPage: React.FC = () => {
             <IonCardContent>
               <IonButton
                 expand="block"
-                fill="outline"
+                fill="clear"
                 color="danger"
                 onClick={handleDeleteAccount}
                 disabled={isDeleting}

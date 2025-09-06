@@ -13,7 +13,9 @@ import { checkmark } from 'ionicons/icons';
 import PlannerGrid, {
   getColumns,
 } from '@/features/budget-tracker/planner/components/PlannerGrid';
+import PlannerCalendar from '@/features/budget-tracker/planner/components/PlannerCalendar';
 import PlannerToolbar, { PlannerToolbarRef } from '@/features/budget-tracker/planner/components/PlannerToolbar';
+import '@/features/budget-tracker/planner/styles/PlannerCalendar.scss';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import { columnStateService } from '@/core/services/ColumnStateService';
@@ -98,6 +100,7 @@ const PlannerPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filteredEvents, setFilteredEvents] = useState<GridItemEvent[]>([]);
   const [filteredCount, setFilteredCount] = useState(0);
+  const [viewMode, setViewMode] = useState<'grid' | 'calendar'>('grid');
   const allColumns: DataGridColumn[] = useMemo(
     () => getColumns(itemEvents, currency),
     [itemEvents, currency],
@@ -211,8 +214,9 @@ const PlannerPage: React.FC = () => {
       }
 
       try {
-        const [savedColumns] = await Promise.all([
+        const [savedColumns, savedViewMode] = await Promise.all([
           StorageUtils.getVisibleColumns(),
+          StorageUtils.get('plannerViewMode'),
         ]);
 
         if (savedColumns) {
@@ -220,6 +224,10 @@ const PlannerPage: React.FC = () => {
         } else {
           // Use column field or a fallback id when field is undefined
           setVisibleColumns(new Set(allColumns.map((col) => col.key)));
+        }
+
+        if (savedViewMode === 'calendar' || savedViewMode === 'grid') {
+          setViewMode(savedViewMode);
         }
       } catch (error) {
         console.error('Error loading preferences:', error);
@@ -400,6 +408,11 @@ const PlannerPage: React.FC = () => {
     toolbarRef.current?.handleEdit();
   };
 
+  const handleViewModeChange = async (mode: 'grid' | 'calendar') => {
+    setViewMode(mode);
+    await StorageUtils.set('plannerViewMode', mode);
+  };
+
   if (isLoading) {
     return <DelayedSpinner delay={500} />;
   }
@@ -440,18 +453,29 @@ const PlannerPage: React.FC = () => {
                 itemEvents={eventsToDisplay}
                 accounts={accounts}
                 activeColumns={activeColumns}
+                viewMode={viewMode}
+                onViewModeChange={handleViewModeChange}
               />
               <div className="grid-container">
-                <PlannerGrid
-                  key={`grid-${itemEvents.length}`}
-                  events={eventsToDisplay}
-                  selectedItemEvent={selectedItemEvent ?? undefined}
-                  columns={activeColumns}
-                  onReorder={handleReorder}
-                  onSelect={handleSelected}
-                  onRowDoubleClick={handleRowDoubleClick}
-                  disableDragging={filteredCount > 0}
-                />
+                {viewMode === 'grid' ? (
+                  <PlannerGrid
+                    events={eventsToDisplay}
+                    selectedItemEvent={selectedItemEvent ?? undefined}
+                    columns={activeColumns}
+                    onReorder={handleReorder}
+                    onSelect={handleSelected}
+                    onRowDoubleClick={handleRowDoubleClick}
+                    disableDragging={filteredCount > 0}
+                  />
+                ) : (
+                  <PlannerCalendar
+                    events={eventsToDisplay}
+                    selectedItemEvent={selectedItemEvent ?? undefined}
+                    onSelect={handleSelected}
+                    onDoubleClick={handleRowDoubleClick}
+                    currency={currency}
+                  />
+                )}
               </div>
             </>
           )}

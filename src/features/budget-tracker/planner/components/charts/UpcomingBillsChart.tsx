@@ -11,8 +11,7 @@ import {
 import { IonSpinner, IonIcon } from '@ionic/react';
 import { checkmarkCircle, informationCircleOutline } from 'ionicons/icons';
 import ChartWrapper from './ChartWrapper';
-import PeriodSelector, { PeriodType } from './PeriodSelector';
-import DateRangeNavigator from './DateRangeNavigator';
+import { PeriodType } from './PeriodSelector';
 import {
   getDateRangeForPeriod,
   formatDateRange,
@@ -33,6 +32,12 @@ interface UpcomingBillsChartProps {
   categories: Category[];
   currency: string;
   budgetTrackerService: IBudgetTrackerService;
+  selectedPeriod?: PeriodType;
+  onPeriodChange?: (period: PeriodType) => void;
+  periodOffset?: number;
+  onPeriodOffsetChange?: (offset: number) => void;
+  onDateRangeChange?: (text: string) => void;
+  onNavigationStateChange?: (canPrev: boolean, canNext: boolean) => void;
 }
 
 const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
@@ -40,9 +45,13 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   categories,
   currency,
   budgetTrackerService,
+  selectedPeriod = 'weekly',
+  onPeriodChange,
+  periodOffset = 0,
+  onPeriodOffsetChange,
+  onDateRangeChange,
+  onNavigationStateChange,
 }) => {
-  const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('weekly');
-  const [periodOffset, setPeriodOffset] = useState<number>(0); // Only allow 0 or positive for future periods
   const [isMobile, setIsMobile] = useState(
     typeof window !== 'undefined' && window.innerWidth < 768
   );
@@ -71,10 +80,6 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   );
 
   // Reset offset when period changes
-  const handlePeriodChange = (newPeriod: PeriodType) => {
-    setSelectedPeriod(newPeriod);
-    setPeriodOffset(0); // Always reset to current period
-  };
 
   // Calculate date range for display
   const dateRangeText = useMemo(() => {
@@ -433,20 +438,6 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                   ? ` (${totalBills})`
                   : ''}
             </h3>
-            <DateRangeNavigator
-              dateRangeText={dateRangeText}
-              onPrevious={() => setPeriodOffset(Math.max(0, periodOffset - 1))}
-              onNext={() => setPeriodOffset(periodOffset + 1)}
-              canGoPrevious={canNavigatePrevious}
-              canGoNext={canNavigateNext}
-            />
-          </div>
-          <div style={{ marginLeft: 'auto' }}>
-            <PeriodSelector
-              value={selectedPeriod}
-              onChange={handlePeriodChange}
-              storageKey="upcomingBillsPeriod"
-            />
           </div>
         </div>
       </div>

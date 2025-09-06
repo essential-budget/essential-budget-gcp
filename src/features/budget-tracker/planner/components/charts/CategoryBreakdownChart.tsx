@@ -3,8 +3,7 @@ import { PieChart, Pie, Cell, Tooltip, Legend } from 'recharts';
 import { IonSpinner, IonIcon } from '@ionic/react';
 import { checkmarkCircle } from 'ionicons/icons';
 import ChartWrapper from './ChartWrapper';
-import PeriodSelector, { PeriodType } from './PeriodSelector';
-import DateRangeNavigator from './DateRangeNavigator';
+import { PeriodType } from './PeriodSelector';
 import {
   getDateRangeForPeriod,
   formatDateRange,
@@ -25,6 +24,12 @@ interface CategoryBreakdownChartProps {
   categories: Category[];
   currency: string;
   budgetTrackerService: IBudgetTrackerService;
+  selectedPeriod?: PeriodType;
+  onPeriodChange?: (period: PeriodType) => void;
+  periodOffset?: number;
+  onPeriodOffsetChange?: (offset: number) => void;
+  onDateRangeChange?: (text: string) => void;
+  onNavigationStateChange?: (canPrev: boolean, canNext: boolean) => void;
 }
 
 const COLORS = [
@@ -43,9 +48,13 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
   categories,
   currency,
   budgetTrackerService,
+  selectedPeriod = 'monthly',
+  onPeriodChange,
+  periodOffset = 0,
+  onPeriodOffsetChange,
+  onDateRangeChange,
+  onNavigationStateChange,
 }) => {
-  const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('monthly');
-  const [periodOffset, setPeriodOffset] = useState<number>(0);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [isMobile, setIsMobile] = useState(
     typeof window !== 'undefined' && window.innerWidth < 768
@@ -74,12 +83,8 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
   );
 
   // Reset offset when period changes
-  const handlePeriodChange = (newPeriod: PeriodType) => {
-    setSelectedPeriod(newPeriod);
-    setPeriodOffset(0);
-  };
 
-  // Calculate date range for display
+  // Calculate date range for display and update parent
   const dateRangeText = useMemo(() => {
     const { startDate, endDate } = getDateRangeForPeriod(
       selectedPeriod,
@@ -88,29 +93,38 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
       categories,
       periodOffset,
     );
-    return formatDateRange(startDate, endDate);
-  }, [selectedPeriod, mergedEvents, categories, periodOffset]);
+    const text = formatDateRange(startDate, endDate);
+    onDateRangeChange?.(text);
+    return text;
+  }, [selectedPeriod, mergedEvents, categories, periodOffset, onDateRangeChange]);
 
   // Check if we can navigate to previous/next periods (specifically for expense data)
   const canNavigatePrevious = useMemo(() => {
-    return canNavigateToPreviousPeriod(
+    const canPrev = canNavigateToPreviousPeriod(
       mergedEvents,
       selectedPeriod,
       periodOffset,
       categories,
       { dataType: 'expenses' },
     );
+    return canPrev;
   }, [mergedEvents, selectedPeriod, periodOffset, categories]);
 
   const canNavigateNext = useMemo(() => {
-    return canNavigateToNextPeriod(
+    const canNext = canNavigateToNextPeriod(
       mergedEvents,
       selectedPeriod,
       periodOffset,
       categories,
       { dataType: 'expenses', checkFutureData: true },
     );
+    return canNext;
   }, [mergedEvents, selectedPeriod, periodOffset, categories]);
+
+  // Update navigation state in parent
+  useEffect(() => {
+    onNavigationStateChange?.(canNavigatePrevious, canNavigateNext);
+  }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
   const { chartData, summaryStats } = useMemo(() => {
     // Use shared utility to get expenses by category
     const allCategories = getExpensesByCategory(
@@ -269,20 +283,6 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
               {periodOffset < 0 ? 'Past ' : periodOffset > 0 ? 'Future ' : ''}
               Expense Categories
             </h3>
-            <DateRangeNavigator
-              dateRangeText={dateRangeText}
-              onPrevious={() => setPeriodOffset(periodOffset - 1)}
-              onNext={() => setPeriodOffset(periodOffset + 1)}
-              canGoPrevious={canNavigatePrevious}
-              canGoNext={canNavigateNext}
-            />
-          </div>
-          <div style={{ marginLeft: 'auto' }}>
-            <PeriodSelector
-              value={selectedPeriod}
-              onChange={handlePeriodChange}
-              storageKey="categoryBreakdownPeriod"
-            />
           </div>
         </div>
       </div>

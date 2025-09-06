@@ -321,7 +321,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
           <div className="ion-padding">
             <IonButton
               expand="block"
-              fill="outline"
+              fill="clear"
               color="danger"
               onClick={handleDeleteAccount}
               disabled={isSaving}

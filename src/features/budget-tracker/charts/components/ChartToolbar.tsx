@@ -11,6 +11,8 @@ import {
 } from '@ionic/react';
 import { barChart } from 'ionicons/icons';
 import { Activity, PieChart, DollarSign, Calendar } from 'lucide-react';
+import PeriodSelector, { PeriodType } from '@/features/budget-tracker/planner/components/charts/PeriodSelector';
+import DateRangeNavigator from '@/features/budget-tracker/planner/components/charts/DateRangeNavigator';
 
 export interface ChartType {
   id: string;
@@ -49,15 +51,40 @@ export const chartTypes: ChartType[] = [
 interface ChartToolbarProps {
   selectedChart: string;
   onChartSelect: (chartId: string) => void;
+  selectedPeriod: PeriodType;
+  onPeriodChange: (period: PeriodType) => void;
+  dateRangeText: string;
+  onPreviousPeriod: () => void;
+  onNextPeriod: () => void;
+  canGoPrevious?: boolean;
+  canGoNext?: boolean;
   disabled?: boolean;
 }
 
 const ChartToolbar: React.FC<ChartToolbarProps> = ({
   selectedChart,
   onChartSelect,
+  selectedPeriod,
+  onPeriodChange,
+  dateRangeText,
+  onPreviousPeriod,
+  onNextPeriod,
+  canGoPrevious = true,
+  canGoNext = true,
   disabled = false,
 }) => {
   const popoverRef = useRef<any>(null);
+  const [isMobile, setIsMobile] = React.useState(
+    typeof window !== 'undefined' && window.innerWidth < 768
+  );
+
+  React.useEffect(() => {
+    const handleResize = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   const handleChartSelect = (chartId: string) => {
     onChartSelect(chartId);
@@ -66,7 +93,12 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
 
   return (
     <IonToolbar>
-      <IonButtons slot="start">
+      <IonButtons slot="start" style={{ 
+        width: '100%',
+        display: 'flex',
+        alignItems: 'center',
+        overflow: 'hidden'
+      }}>
         <IonButton id="chart-select" disabled={disabled}>
           <IonIcon slot="icon-only" icon={barChart} />
         </IonButton>
@@ -99,6 +131,24 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
             ))}
           </IonList>
         </IonPopover>
+        <div style={{ 
+          marginLeft: isMobile ? '4px' : '8px',
+          flexShrink: 0
+        }}>
+          <PeriodSelector
+            value={selectedPeriod}
+            onChange={onPeriodChange}
+            storageKey="chartPeriod"
+            excludePeriods={['daily']}
+          />
+        </div>
+        <DateRangeNavigator
+          dateRangeText={dateRangeText}
+          onPrevious={onPreviousPeriod}
+          onNext={onNextPeriod}
+          canGoPrevious={canGoPrevious}
+          canGoNext={canGoNext}
+        />
       </IonButtons>
     </IonToolbar>
   );

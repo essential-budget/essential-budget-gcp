@@ -1,7 +1,13 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { IonSelect, IonSelectOption } from '@ionic/react';
 
-export type PeriodType = 'daily' | 'weekly' | 'payperiod' | 'monthly' | 'quarterly' | 'yearly';
+export type PeriodType =
+  | 'daily'
+  | 'weekly'
+  | 'payperiod'
+  | 'monthly'
+  | 'quarterly'
+  | 'yearly';
 
 interface PeriodSelectorProps {
   value: PeriodType;
@@ -10,14 +16,40 @@ interface PeriodSelectorProps {
   excludePeriods?: PeriodType[];
 }
 
-const PeriodSelector: React.FC<PeriodSelectorProps> = ({ value, onChange, storageKey, excludePeriods = [] }) => {
+const PeriodSelector: React.FC<PeriodSelectorProps> = ({
+  value,
+  onChange,
+  storageKey,
+  excludePeriods = [],
+}) => {
   // Load saved period preference only once when storageKey is first set
   const [hasLoaded, setHasLoaded] = React.useState(false);
-  
+  const [isMobile, setIsMobile] = useState(
+    typeof window !== 'undefined' && window.innerWidth < 768,
+  );
+
+  useEffect(() => {
+    const handleResize = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
   useEffect(() => {
     if (!hasLoaded) {
       const saved = localStorage.getItem(storageKey);
-      if (saved && ['daily', 'weekly', 'payperiod', 'monthly', 'quarterly', 'yearly'].includes(saved)) {
+      if (
+        saved &&
+        [
+          'daily',
+          'weekly',
+          'payperiod',
+          'monthly',
+          'quarterly',
+          'yearly',
+        ].includes(saved)
+      ) {
         // Only call onChange if the saved value is different from current value
         if (saved !== value) {
           onChange(saved as PeriodType);
@@ -34,22 +66,40 @@ const PeriodSelector: React.FC<PeriodSelectorProps> = ({ value, onChange, storag
   };
 
   return (
-    <IonSelect 
+    <IonSelect
       value={value}
       onIonChange={(e) => handleChange(e.detail.value)}
       interface="popover"
-      style={{ 
-        minWidth: '140px',
-        '--padding-start': '8px',
-        '--padding-end': '8px',
+      style={{
+        minWidth: '115px',
+        '--padding-start': '20px',
+        '--padding-end': '20px',
+        fontSize: isMobile ? '12px' : '14px',
+        '--border-style': 'none',
+        '--highlight-height': '0px',
+        '--ripple-color': 'transparent',
+        '--padding-top': '4px',
+        '--padding-bottom': '4px',
       }}
     >
-      {!excludePeriods.includes('daily') && <IonSelectOption value="daily">Daily</IonSelectOption>}
-      {!excludePeriods.includes('weekly') && <IonSelectOption value="weekly">Weekly</IonSelectOption>}
-      {!excludePeriods.includes('payperiod') && <IonSelectOption value="payperiod">Pay Period</IonSelectOption>}
-      {!excludePeriods.includes('monthly') && <IonSelectOption value="monthly">Monthly</IonSelectOption>}
-      {!excludePeriods.includes('quarterly') && <IonSelectOption value="quarterly">Quarterly</IonSelectOption>}
-      {!excludePeriods.includes('yearly') && <IonSelectOption value="yearly">Yearly</IonSelectOption>}
+      {!excludePeriods.includes('daily') && (
+        <IonSelectOption value="daily">Daily</IonSelectOption>
+      )}
+      {!excludePeriods.includes('weekly') && (
+        <IonSelectOption value="weekly">Weekly</IonSelectOption>
+      )}
+      {!excludePeriods.includes('payperiod') && (
+        <IonSelectOption value="payperiod">Pay Period</IonSelectOption>
+      )}
+      {!excludePeriods.includes('monthly') && (
+        <IonSelectOption value="monthly">Monthly</IonSelectOption>
+      )}
+      {!excludePeriods.includes('quarterly') && (
+        <IonSelectOption value="quarterly">Quarterly</IonSelectOption>
+      )}
+      {!excludePeriods.includes('yearly') && (
+        <IonSelectOption value="yearly">Yearly</IonSelectOption>
+      )}
     </IonSelect>
   );
 };

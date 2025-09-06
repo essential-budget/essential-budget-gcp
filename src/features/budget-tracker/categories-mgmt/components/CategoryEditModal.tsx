@@ -330,7 +330,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
           <div className="ion-padding">
             <IonButton
               expand="block"
-              fill="outline"
+              fill="clear"
               color="danger"
               onClick={handleDeleteCategory}
               disabled={isSaving}

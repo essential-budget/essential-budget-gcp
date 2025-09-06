@@ -7,6 +7,8 @@ import {
   checkmarkCircle,
   download,
   reorderFourSharp,
+  calendarOutline,
+  grid,
 } from 'ionicons/icons';
 import { FileSpreadsheet, FileText } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -28,6 +30,8 @@ interface PlannerToolbarProps {
   itemEvents?: GridItemEvent[];
   accounts?: Account[];
   activeColumns?: DataGridColumn[];
+  viewMode?: 'grid' | 'calendar';
+  onViewModeChange?: (mode: 'grid' | 'calendar') => void;
 }
 
 export interface PlannerToolbarRef {
@@ -41,6 +45,8 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     itemEvents,
     accounts: propsAccounts,
     activeColumns,
+    viewMode = 'grid',
+    onViewModeChange,
   }, ref) => {
   const { budgetTrackerService, currency } = useApp();
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -139,13 +145,24 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
   return (
     <IonToolbar>
       <IonButtons slot="start">
-        {/* Select Header Type */}
-        <IonButton id="header-select">
+        {/* View Mode Toggle */}
+        <IonButton id="view-mode-select">
+          <IonIcon slot="icon-only" icon={viewMode === 'grid' ? grid : calendarOutline} />
+        </IonButton>
+
+        {/* Select Header Type - Hidden in calendar view */}
+        <IonButton 
+          id="header-select"
+          style={{ display: viewMode === 'calendar' ? 'none' : undefined }}
+        >
           <IonIcon slot="icon-only" icon={reorderFourSharp} />
         </IonButton>
 
-        {/* Select Columns */}
-        <IonButton id="column-select">
+        {/* Select Columns - Hidden in calendar view */}
+        <IonButton 
+          id="column-select"
+          style={{ display: viewMode === 'calendar' ? 'none' : undefined }}
+        >
           <IonIcon
             slot="icon-only"
             icon={reorderFourSharp}
@@ -153,9 +170,10 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           />
         </IonButton>
 
-        {/* Download */}
+        {/* Download - Hidden in calendar view */}
         <IonButton 
           id="download-select"
+          style={{ display: viewMode === 'calendar' ? 'none' : undefined }}
         >
           <IonIcon slot="icon-only" icon={download} />
         </IonButton>
@@ -205,6 +223,28 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         categories={categories}
         onEditItem={onEditItem}
       />
+
+      <IonPopover
+        trigger="view-mode-select"
+        dismissOnSelect={true}
+      >
+        <IonList>
+          <IonItem button onClick={() => onViewModeChange?.('grid')}>
+            <IonIcon icon={grid} style={{ marginRight: '12px' }} />
+            <IonLabel>Grid View</IonLabel>
+            {viewMode === 'grid' && (
+              <IonIcon slot="end" icon={checkmark} />
+            )}
+          </IonItem>
+          <IonItem button onClick={() => onViewModeChange?.('calendar')}>
+            <IonIcon icon={calendarOutline} style={{ marginRight: '12px' }} />
+            <IonLabel>Calendar View</IonLabel>
+            {viewMode === 'calendar' && (
+              <IonIcon slot="end" icon={checkmark} />
+            )}
+          </IonItem>
+        </IonList>
+      </IonPopover>
 
       <IonPopover
         trigger="download-select"

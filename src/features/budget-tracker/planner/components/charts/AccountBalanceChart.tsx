@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
   LineChart,
   Line,
@@ -11,12 +11,10 @@ import {
 import { IonSpinner, IonIcon } from '@ionic/react';
 import { checkmarkCircle } from 'ionicons/icons';
 import ChartWrapper from './ChartWrapper';
-import PeriodSelector, { PeriodType } from './PeriodSelector';
-import DateRangeNavigator from './DateRangeNavigator';
+import { PeriodType } from './PeriodSelector';
 import {
   getDateRangeForPeriod,
   formatDateRange,
-  canNavigateToPreviousPeriod,
   canNavigateToNextPeriod,
 } from '../../utils/chartUtils';
 import {
@@ -33,6 +31,12 @@ interface AccountBalanceChartProps {
   categories: Category[];
   currency: string;
   budgetTrackerService: IBudgetTrackerService;
+  selectedPeriod?: PeriodType;
+  onPeriodChange?: (period: PeriodType) => void;
+  periodOffset?: number;
+  onPeriodOffsetChange?: (offset: number) => void;
+  onDateRangeChange?: (text: string) => void;
+  onNavigationStateChange?: (canPrev: boolean, canNext: boolean) => void;
 }
 
 const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
@@ -41,10 +45,14 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   categories,
   currency,
   budgetTrackerService,
+  selectedPeriod = 'weekly',
+  onPeriodChange,
+  periodOffset = 0,
+  onPeriodOffsetChange,
+  onDateRangeChange,
+  onNavigationStateChange,
 }) => {
   const [hiddenLines, setHiddenLines] = useState<Set<string>>(new Set());
-  const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('weekly');
-  const [periodOffset, setPeriodOffset] = useState<number>(0);
 
   // Fetch and merge resolved items from history
   const {
@@ -61,10 +69,6 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   );
 
   // Reset offset when period changes
-  const handlePeriodChange = (newPeriod: PeriodType) => {
-    setSelectedPeriod(newPeriod);
-    setPeriodOffset(0);
-  };
 
   // Calculate date range for display
   const dateRangeText = useMemo(() => {
@@ -80,14 +84,10 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
   // Check if we can navigate to previous/next periods
   const canNavigatePrevious = useMemo(() => {
-    return canNavigateToPreviousPeriod(
-      mergedEvents,
-      selectedPeriod,
-      periodOffset,
-      categories,
-      { dataType: 'all' },
-    );
-  }, [mergedEvents, selectedPeriod, periodOffset, categories]);
+    // Don't allow going to past periods since we don't have historical balance data
+    // Only allow going back if we're in a future period (offset > 0)
+    return periodOffset > 0;
+  }, [periodOffset]);
 
   const canNavigateNext = useMemo(() => {
     return canNavigateToNextPeriod(
@@ -281,20 +281,6 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                 {periodOffset < 0 ? 'Past ' : periodOffset > 0 ? 'Future ' : ''}
                 Account Balances
               </h3>
-              <DateRangeNavigator
-                dateRangeText={dateRangeText}
-                onPrevious={() => setPeriodOffset(periodOffset - 1)}
-                onNext={() => setPeriodOffset(periodOffset + 1)}
-                canGoPrevious={canNavigatePrevious}
-                canGoNext={canNavigateNext}
-              />
-            </div>
-            <div style={{ marginLeft: 'auto' }}>
-              <PeriodSelector
-                value={selectedPeriod}
-                onChange={handlePeriodChange}
-                storageKey="accountBalancePeriod"
-              />
             </div>
           </div>
         </div>
@@ -395,20 +381,6 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
               {periodOffset < 0 ? 'Past ' : periodOffset > 0 ? 'Future ' : ''}
               Account Balances
             </h3>
-            <DateRangeNavigator
-              dateRangeText={dateRangeText}
-              onPrevious={() => setPeriodOffset(periodOffset - 1)}
-              onNext={() => setPeriodOffset(periodOffset + 1)}
-              canGoPrevious={canNavigatePrevious}
-              canGoNext={canNavigateNext}
-            />
-          </div>
-          <div style={{ marginLeft: 'auto' }}>
-            <PeriodSelector
-              value={selectedPeriod}
-              onChange={handlePeriodChange}
-              storageKey="accountBalancePeriod"
-            />
           </div>
         </div>
       </div>

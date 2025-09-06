@@ -337,7 +337,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                 {!isValidating && undoValidation?.canUndo && !isUndoing && (
                   <IonButton
                     expand="block"
-                    fill="outline"
+                    fill="clear"
                     color="danger"
                     onClick={() => setShowUndoAlert(true)}
                     disabled={isUndoing}

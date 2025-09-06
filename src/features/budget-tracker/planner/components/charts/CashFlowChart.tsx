@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
   ComposedChart,
   Bar,
@@ -12,12 +12,10 @@ import {
 import { IonSpinner, IonIcon } from '@ionic/react';
 import { checkmarkCircle } from 'ionicons/icons';
 import ChartWrapper from './ChartWrapper';
-import PeriodSelector, { PeriodType } from './PeriodSelector';
-import DateRangeNavigator from './DateRangeNavigator';
+import { PeriodType } from './PeriodSelector';
 import {
   getDateRangeForPeriod,
   formatDateRange,
-  canNavigateToPreviousPeriod,
   canNavigateToNextPeriod,
 } from '../../utils/chartUtils';
 import {
@@ -34,6 +32,12 @@ interface CashFlowChartProps {
   categories: Category[];
   currency: string;
   budgetTrackerService: IBudgetTrackerService;
+  selectedPeriod?: PeriodType;
+  onPeriodChange?: (period: PeriodType) => void;
+  periodOffset?: number;
+  onPeriodOffsetChange?: (offset: number) => void;
+  onDateRangeChange?: (text: string) => void;
+  onNavigationStateChange?: (canPrev: boolean, canNext: boolean) => void;
 }
 
 const CashFlowChart: React.FC<CashFlowChartProps> = ({
@@ -41,9 +45,13 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
   categories,
   currency,
   budgetTrackerService,
+  selectedPeriod = 'monthly',
+  onPeriodChange,
+  periodOffset = 0,
+  onPeriodOffsetChange,
+  onDateRangeChange,
+  onNavigationStateChange,
 }) => {
-  const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('monthly');
-  const [periodOffset, setPeriodOffset] = useState<number>(0);
   const [hoveredBar, setHoveredBar] = useState<string | null>(null);
 
   // Fetch and merge resolved items from history
@@ -59,13 +67,8 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
     budgetTrackerService,
   );
 
-  // Reset offset when period changes
-  const handlePeriodChange = (newPeriod: PeriodType) => {
-    setSelectedPeriod(newPeriod);
-    setPeriodOffset(0);
-  };
 
-  // Calculate date range for display
+  // Calculate date range for display and update parent
   const dateRangeText = useMemo(() => {
     const { startDate, endDate } = getDateRangeForPeriod(
       selectedPeriod,
@@ -74,29 +77,34 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
       categories,
       periodOffset,
     );
-    return formatDateRange(startDate, endDate);
-  }, [selectedPeriod, mergedEvents, categories, periodOffset]);
+    const text = formatDateRange(startDate, endDate);
+    onDateRangeChange?.(text);
+    return text;
+  }, [selectedPeriod, mergedEvents, categories, periodOffset, onDateRangeChange]);
 
-  // Check if we can navigate to previous/next periods
+  // Check if we can navigate to previous/next periods and update parent
   const canNavigatePrevious = useMemo(() => {
-    return canNavigateToPreviousPeriod(
-      mergedEvents,
-      selectedPeriod,
-      periodOffset,
-      categories,
-      { dataType: 'all' },
-    );
-  }, [mergedEvents, selectedPeriod, periodOffset, categories]);
+    // Don't allow going to past periods since we don't have historical balance data
+    // Only allow going back if we're in a future period (offset > 0)
+    const canPrev = periodOffset > 0;
+    return canPrev;
+  }, [periodOffset]);
 
   const canNavigateNext = useMemo(() => {
-    return canNavigateToNextPeriod(
+    const canNext = canNavigateToNextPeriod(
       mergedEvents,
       selectedPeriod,
       periodOffset,
       categories,
       { dataType: 'all', checkFutureData: true },
     );
+    return canNext;
   }, [mergedEvents, selectedPeriod, periodOffset, categories]);
+
+  // Update navigation state in parent
+  useEffect(() => {
+    onNavigationStateChange?.(canNavigatePrevious, canNavigateNext);
+  }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
 
   const { chartData, summaryStats } = useMemo(() => {
     // Use shared utility to get events for the period
@@ -283,21 +291,6 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
             <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>
               {getChartTitle()}
             </h3>
-            <DateRangeNavigator
-              dateRangeText={dateRangeText}
-              onPrevious={() => setPeriodOffset(periodOffset - 1)}
-              onNext={() => setPeriodOffset(periodOffset + 1)}
-              canGoPrevious={canNavigatePrevious}
-              canGoNext={canNavigateNext}
-            />
-          </div>
-          <div style={{ marginLeft: 'auto' }}>
-            <PeriodSelector
-              value={selectedPeriod}
-              onChange={handlePeriodChange}
-              storageKey="cashFlowPeriod"
-              excludePeriods={['daily']}
-            />
           </div>
         </div>
       </div>

@@ -9,6 +9,30 @@ const PLANNER_COLUMN_WIDTHS_KEY = 'planner-column-widths';
 
 export const StorageUtils = {
   /**
+   * Generic get method for retrieving values from preferences
+   */
+  get: async (key: string): Promise<string | null> => {
+    try {
+      const { value } = await Preferences.get({ key });
+      return value;
+    } catch (error) {
+      console.error(`Error retrieving preference ${key}:`, error);
+      return null;
+    }
+  },
+
+  /**
+   * Generic set method for saving values to preferences
+   */
+  set: async (key: string, value: string): Promise<void> => {
+    try {
+      await Preferences.set({ key, value });
+    } catch (error) {
+      console.error(`Error saving preference ${key}:`, error);
+    }
+  },
+
+  /**
    * Saves visible column preferences
    */
   saveVisibleColumns: async (columnFields: string[]): Promise<void> => {

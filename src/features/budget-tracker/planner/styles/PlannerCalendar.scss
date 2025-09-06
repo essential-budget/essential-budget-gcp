@@ -1,0 +1,449 @@
+// PlannerCalendar.scss
+// Styles for the FullCalendar component integrated with Ionic theme
+
+.planner-calendar {
+  padding: 16px;
+  padding-bottom: 16px; // Match top padding for consistency
+  background: var(--ion-background-color);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden; // Prevent any overflow
+
+  // FullCalendar overrides to match Ionic theme
+  .fc {
+    font-family: var(--ion-font-family);
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    
+    // Toolbar styling
+    .fc-toolbar {
+      margin-bottom: 1.5em;
+      flex-wrap: wrap;
+      gap: 8px;
+
+      .fc-toolbar-chunk {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .fc-toolbar-title {
+        font-size: 1.2em;
+        font-weight: 600;
+        color: var(--ion-text-color);
+      }
+    }
+
+    // Button styling to match Ionic buttons
+    .fc-button {
+      background-color: var(--ion-color-primary);
+      border-color: var(--ion-color-primary);
+      color: var(--ion-color-primary-contrast);
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 4px;
+      transition: all 0.2s;
+
+      &:hover:not(:disabled) {
+        background-color: var(--ion-color-primary-shade);
+        border-color: var(--ion-color-primary-shade);
+      }
+
+      &:focus {
+        box-shadow: 0 0 0 2px var(--ion-color-primary-tint);
+      }
+
+      &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      &.fc-button-active {
+        background-color: var(--ion-color-primary-shade);
+        border-color: var(--ion-color-primary-shade);
+      }
+    }
+
+    // Calendar grid styling - fits available space
+    .fc-scrollgrid {
+      border-color: var(--ion-border-color);
+      flex: 1;
+      min-height: 0;
+    }
+    
+    // View container - fits parent without scrolling for month view
+    .fc-view-harness {
+      height: 100%;
+      position: relative;
+    }
+    
+    // Specific view adjustments
+    .fc-dayGridMonth-view {
+      height: 100%;
+      
+      .fc-scrollgrid {
+        height: 100%;
+      }
+    }
+    
+    .fc-dayGridWeek-view {
+      height: 100%;
+      
+      .fc-scrollgrid {
+        height: 100%;
+      }
+    }
+    
+    // Day view specific styling
+    .fc-dayGridDay-view {
+      height: 100%;
+      
+      .fc-scrollgrid {
+        height: 100%;
+      }
+      
+      // Make day view events stack nicely
+      .fc-daygrid-day-events {
+        margin-top: 8px;
+      }
+      
+      .fc-event {
+        margin-bottom: 4px;
+      }
+      
+      // Larger font for single day view
+      .fc-daygrid-day-number {
+        font-size: 1.2em;
+        font-weight: 600;
+      }
+    }
+    
+    // List views can scroll
+    .fc-list {
+      overflow-y: auto;
+      height: 100%;
+    }
+    
+    .fc-list-view {
+      overflow-y: auto;
+      height: 100%;
+    }
+
+    .fc-scrollgrid-section-header {
+      .fc-col-header-cell {
+        background-color: var(--ion-color-light);
+        border-color: var(--ion-border-color);
+        padding: 8px 4px;
+
+        .fc-col-header-cell-cushion {
+          color: var(--ion-text-color);
+          font-weight: 600;
+          text-transform: uppercase;
+          font-size: 0.85em;
+        }
+      }
+    }
+
+    // Day cells
+    .fc-daygrid-day {
+      border-color: var(--ion-border-color);
+
+      &.fc-day-today {
+        background-color: var(--ion-color-primary-tint);
+        background-color: rgba(var(--ion-color-primary-rgb), 0.1);
+      }
+
+      &.fc-day-other {
+        .fc-daygrid-day-number {
+          color: var(--ion-color-medium);
+        }
+      }
+
+      .fc-daygrid-day-number {
+        color: var(--ion-text-color);
+        padding: 4px;
+        font-weight: 500;
+      }
+    }
+
+    // Event styling
+    .fc-event {
+      border-radius: 4px;
+      border-width: 2px;
+      cursor: pointer;
+      transition: all 0.2s;
+      font-size: 0.9em;
+      padding: 2px 4px;
+
+      &:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+      }
+
+      .fc-event-content {
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+      }
+
+      .fc-event-amount {
+        font-weight: 600;
+        font-size: 0.95em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .fc-event-title {
+        font-size: 0.85em;
+        opacity: 0.9;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+    }
+
+    // More link styling
+    .fc-more-link {
+      color: var(--ion-color-primary);
+      font-weight: 500;
+      cursor: pointer;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+
+    // Popover styling with scrolling support and centered positioning
+    .fc-popover {
+      background-color: var(--ion-background-color);
+      border-color: var(--ion-border-color);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+      max-height: 60vh;
+      max-width: 90vw;
+      width: 400px;
+      display: flex;
+      flex-direction: column;
+      
+      // Center the popover on screen
+      position: fixed !important;
+      top: 50% !important;
+      left: 50% !important;
+      transform: translate(-50%, -50%) !important;
+      z-index: 1000;
+
+      .fc-popover-header {
+        background-color: var(--ion-color-light);
+        color: var(--ion-text-color);
+        padding: 12px;
+        font-weight: 600;
+        flex-shrink: 0;
+        border-bottom: 1px solid var(--ion-border-color);
+      }
+
+      .fc-popover-body {
+        padding: 8px;
+        overflow-y: auto;
+        flex: 1;
+        max-height: calc(60vh - 60px);
+        
+        .fc-daygrid-event-harness {
+          margin-bottom: 4px;
+        }
+        
+        .fc-event {
+          margin: 2px 0;
+        }
+      }
+
+      .fc-popover-close {
+        color: var(--ion-text-color);
+        opacity: 0.7;
+        font-size: 1.2em;
+        padding: 4px;
+
+        &:hover {
+          opacity: 1;
+          background-color: var(--ion-color-light);
+        }
+      }
+    }
+
+    // List view styling
+    .fc-list {
+      border-color: var(--ion-border-color);
+
+      .fc-list-day {
+        background-color: var(--ion-color-light);
+        border-color: var(--ion-border-color);
+
+        .fc-list-day-cushion {
+          color: var(--ion-text-color);
+          font-weight: 600;
+          padding: 8px 12px;
+        }
+      }
+
+      .fc-list-event {
+        cursor: pointer;
+        transition: background-color 0.2s;
+
+        &:hover {
+          background-color: var(--ion-color-light);
+        }
+
+        .fc-list-event-dot {
+          border-width: 2px;
+        }
+
+        .fc-list-event-time {
+          color: var(--ion-color-medium);
+        }
+
+        .fc-list-event-title {
+          color: var(--ion-text-color);
+        }
+      }
+
+      .fc-list-empty {
+        background-color: var(--ion-background-color);
+        color: var(--ion-color-medium);
+        padding: 32px;
+        text-align: center;
+      }
+    }
+
+    // Time grid styling
+    .fc-timegrid {
+      .fc-timegrid-slot {
+        border-color: var(--ion-border-color);
+        height: 2.5em;
+      }
+
+      .fc-timegrid-slot-label {
+        color: var(--ion-color-medium);
+        font-size: 0.85em;
+      }
+
+      .fc-timegrid-axis {
+        border-color: var(--ion-border-color);
+      }
+
+      .fc-timegrid-now-indicator-line {
+        border-color: var(--ion-color-danger);
+        border-width: 2px;
+      }
+    }
+  }
+
+  // Mobile responsive adjustments
+  @media (max-width: 768px) {
+    padding: 8px;
+    padding-bottom: 8px; // Ensure consistent padding on mobile
+
+    .fc {
+      .fc-toolbar {
+        .fc-toolbar-title {
+          font-size: 1em;
+        }
+
+        .fc-button {
+          padding: 4px 8px;
+          font-size: 0.9em;
+        }
+      }
+
+      .fc-event {
+        font-size: 0.8em;
+        padding: 1px 2px;
+
+        .fc-event-amount {
+          font-size: 0.9em;
+        }
+
+        .fc-event-title {
+          display: none; // Hide title on mobile to save space
+        }
+      }
+
+      // Stack toolbar elements on mobile
+      .fc-toolbar {
+        flex-direction: column;
+
+        .fc-toolbar-chunk {
+          width: 100%;
+          justify-content: center;
+
+          &:first-child {
+            order: 2;
+          }
+
+          &:nth-child(2) {
+            order: 1;
+          }
+
+          &:last-child {
+            order: 3;
+          }
+        }
+      }
+    }
+  }
+
+  // Dark mode support
+  @media (prefers-color-scheme: dark) {
+    .fc {
+      .fc-button {
+        &:not(.fc-button-active):not(:hover) {
+          background-color: var(--ion-color-primary);
+          border-color: var(--ion-color-primary);
+        }
+      }
+
+      .fc-daygrid-day {
+        &.fc-day-today {
+          background-color: rgba(var(--ion-color-primary-rgb), 0.2);
+        }
+      }
+
+      .fc-event {
+        &:hover {
+          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+        }
+      }
+    }
+  }
+}
+
+// Income event color (green)
+.fc-event[style*="rgb(16, 185, 129)"] {
+  background-color: #10b981 !important;
+  border-color: #10b981 !important;
+
+  &:hover {
+    background-color: #059669 !important;
+  }
+}
+
+// Expense event color (blue)
+.fc-event[style*="rgb(59, 130, 246)"] {
+  background-color: #3b82f6 !important;
+  border-color: #3b82f6 !important;
+
+  &:hover {
+    background-color: #2563eb !important;
+  }
+}
+
+// Selected event highlight (yellow/amber)
+.fc-event[style*="rgb(251, 191, 36)"] {
+  border-color: #fbbf24 !important;
+  border-width: 3px !important;
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.3);
+}

@@ -795,7 +795,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           <div className="ion-padding" style={{ marginTop: '16px' }}>
             <IonButton
               expand="block"
-              fill="outline"
+              fill="clear"
               color="danger"
               onClick={handleDeleteItem}
               disabled={isSaving}

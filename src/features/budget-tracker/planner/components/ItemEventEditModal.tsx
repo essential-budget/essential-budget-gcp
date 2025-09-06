@@ -743,7 +743,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         <IonList inset={true} className="ion-padding">
           <IonButton
             expand="block"
-            fill="outline"
+            fill="clear"
             color="danger"
             onClick={handleDeleteEvent}
             disabled={isSaving}

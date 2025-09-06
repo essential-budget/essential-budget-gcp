@@ -188,22 +188,55 @@ export function filterEventsByPeriod(
 }
 
 export function formatDateRange(startDate: Date, endDate: Date): string {
-  const formatOptions: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' };
-  const start = startDate.toLocaleDateString('en-US', formatOptions);
-  const end = new Date(endDate.getTime() - 1).toLocaleDateString('en-US', formatOptions); // Subtract 1ms to show inclusive end date
+  // Check if this is a full year (Jan 1 to Dec 31)
+  const isFullYear = startDate.getMonth() === 0 && 
+                     startDate.getDate() === 1 &&
+                     endDate.getMonth() === 0 && 
+                     endDate.getDate() === 1 &&
+                     (endDate.getFullYear() - startDate.getFullYear() === 1);
   
-  // If same day, just show one date
-  if (start === end) {
-    return start;
+  if (isFullYear) {
+    // For full year periods, just show the year
+    return startDate.getFullYear().toString();
   }
   
-  // If same year, omit year from start date
-  if (startDate.getFullYear() === endDate.getFullYear()) {
-    const startNoYear = startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-    return `${startNoYear} - ${end}`;
+  // Check if this is a full quarter (Q1, Q2, Q3, or Q4)
+  const isQuarter = startDate.getDate() === 1 && endDate.getDate() === 1;
+  const monthDiff = (endDate.getFullYear() - startDate.getFullYear()) * 12 + endDate.getMonth() - startDate.getMonth();
+  
+  if (isQuarter && monthDiff === 3) {
+    const quarterMap: { [key: number]: string } = {
+      0: 'Q1',   // Jan
+      3: 'Q2',   // Apr
+      6: 'Q3',   // Jul
+      9: 'Q4'    // Oct
+    };
+    const quarter = quarterMap[startDate.getMonth()];
+    if (quarter) {
+      return `${quarter} ${startDate.getFullYear()}`;
+    }
   }
   
-  return `${start} - ${end}`;
+  // Check if this is a full month
+  if (startDate.getDate() === 1 && endDate.getDate() === 1 && monthDiff === 1) {
+    const monthName = startDate.toLocaleDateString('en-US', { month: 'short' });
+    return `${monthName} ${startDate.getFullYear()}`;
+  }
+  
+  // Adjust end date for display (subtract 1ms to show inclusive end date)
+  const adjustedEndDate = new Date(endDate.getTime() - 1);
+  
+  // Check if it's a single day
+  if (startDate.toDateString() === adjustedEndDate.toDateString()) {
+    // Single day - show full date with year
+    return startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+  
+  // For date ranges, always show year only at the end
+  const startNoYear = startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const endWithYear = adjustedEndDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  
+  return `${startNoYear} - ${endWithYear}`;
 }
 
 export function hasDataInPeriod(
