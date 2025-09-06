@@ -342,7 +342,7 @@ const backupItemSchema = z.object({
  * Main backup data schema
  */
 export const backupDataSchema = z.object({
-  version: z.string().regex(/^\d+\.\d+\.\d+$/, 'Version must be in format X.Y.Z'),
+  version: z.string().regex(/^\d+(\.\d+)?(\.\d+)?$/, 'Version must be in format X, X.Y, or X.Y.Z'),
   backupDate: dateStringSchema,
   backupType: z.enum(['partial', 'complete']),
   budget: backupBudgetSchema,
