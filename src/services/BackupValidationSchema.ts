@@ -48,6 +48,8 @@ import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
  * ACCOUNT VALIDATIONS:
  * --------------------
  * • Balance (bal):
+ *   - Stored in minor units (e.g., cents for USD) to prevent overflow in calculations
+ *   - Must be an integer (no decimals allowed)
  *   - Must be a finite number (no Infinity or NaN)
  *   - Can be positive or negative
  *   - Optional field
@@ -73,6 +75,8 @@ import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
  * SCHEDULE VALIDATIONS:
  * --------------------
  * • Amount (amt):
+ *   - Stored in minor units (e.g., cents for USD) to prevent overflow in calculations
+ *   - Must be an integer (no decimals allowed)
  *   - Must be positive (greater than zero)
  *   - Always stored as positive value
  *   - Note: Category type determines if added (Income) or subtracted (Expense) from totals
@@ -195,8 +199,9 @@ const backupAccountSchema = z.object({
   nm: nameSchema,
   des: descriptionSchema.default(''),
   bal: z.number()
+    .int('Balance must be an integer (stored in minor units, e.g., cents)')
     .finite('Balance must be a finite number')
-    .optional(), // Balance can be positive or negative
+    .optional(), // Balance in minor units (e.g., cents for USD) - can be positive or negative
   clr: hexColorSchema,
   bg: hexColorSchema,
   icn: iconNameSchema,
@@ -219,12 +224,14 @@ const backupCategorySchema = z.object({
 
 /**
  * Schedule schema - recurring payment schedules
- * Note: Amount (amt) is always positive. The associated category type determines behavior:
+ * Note: Amount (amt) is always positive and stored in minor units (e.g., cents for USD).
+ * The associated category type determines behavior:
  * - Category type 'I' (Income): amount is added to running totals
  * - Category type 'E' (Expense): amount is subtracted from running totals
  */
 const backupScheduleSchema = z.object({
-  amt: z.number()
+  amt: z.number() // Amount in minor units (e.g., cents for USD) to prevent overflow
+    .int('Amount must be an integer (stored in minor units, e.g., cents)')
     .positive('Amount must be positive')
     .refine(val => val > 0, 'Amount must be greater than zero'),
   
