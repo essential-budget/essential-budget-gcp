@@ -15,6 +15,7 @@
     "android": "npx cap sync android && npx vite build && npx cap copy android && npx cap run android --target=Pixel_7_API_33_ARM",
     "android:dev": "npx vite build && npx cap copy android && npx cap run android --target=Pixel_7_API_33_ARM --live-reload --no-sync --port=4000 --host=localhost & npx vite --no-open --host=localhost --port=4000",
     "android:tab-s8": "npx cap sync android && npx vite build && npx cap copy android && npx cap run android --target=Galaxy_Tab_S8_Ultra",
+    "android:phone-s25": "npx cap sync android && npx vite build && npx cap copy android && npx cap run android --target=Galaxy_S25",
     "android:rebuild": "bash scripts/rebuild-android.sh",
     "android:logs": "adb logcat",
     "android:logs:auth": "adb logcat -c && adb logcat | grep -E \"(FirebaseAuth|GoogleSignIn|Authentication|WebView|Intent|ERROR)\"",
