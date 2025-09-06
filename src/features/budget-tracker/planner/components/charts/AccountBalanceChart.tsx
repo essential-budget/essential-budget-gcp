@@ -66,9 +66,9 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({ itemEvents, a
     );
   }, [mergedEvents, selectedPeriod, periodOffset, categories]);
 
-  const chartData = useMemo(() => {
+  const { chartData, summaryStats } = useMemo(() => {
     // Use shared utility to get account balance projections
-    return getAccountBalanceProjections(
+    const data = getAccountBalanceProjections(
       mergedEvents,
       accounts,
       categories,
@@ -76,6 +76,34 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({ itemEvents, a
       selectedPeriod,
       periodOffset
     );
+    
+    // Calculate summary statistics
+    const finalBalances = data.length > 0 ? data[data.length - 1] : null;
+    let totalBalance = 0;
+    let highestBalance = 0;
+    let lowestBalance = Number.MAX_VALUE;
+    let accountCount = accounts.length;
+    
+    if (finalBalances) {
+      totalBalance = finalBalances.total || 0;
+      
+      // Calculate highest and lowest individual account balances
+      accounts.forEach(account => {
+        const balance = finalBalances[account.nm] as number || 0;
+        if (balance > highestBalance) highestBalance = balance;
+        if (balance < lowestBalance) lowestBalance = balance;
+      });
+    }
+    
+    return {
+      chartData: data,
+      summaryStats: data.length > 0 ? {
+        totalBalance,
+        highestBalance,
+        lowestBalance,
+        accountCount
+      } : null
+    };
   }, [mergedEvents, accounts, categories, currency, selectedPeriod, periodOffset]);
 
   const formatCurrency = (value: number) => {
@@ -178,11 +206,13 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({ itemEvents, a
   }
 
   return (
-    <div style={{ width: '100%', height: '100%' }}>
+    <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column' }}>
       <div style={{ marginBottom: '16px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>Account Balance Projections</h3>
+            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>
+              {periodOffset < 0 ? 'Past ' : periodOffset > 0 ? 'Future ' : ''}Account Balances
+            </h3>
             <DateRangeNavigator
               dateRangeText={dateRangeText}
               onPrevious={() => setPeriodOffset(periodOffset - 1)}
@@ -201,7 +231,50 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({ itemEvents, a
         </div>
       </div>
       
-      <ChartWrapper height={400}>
+      {summaryStats && chartData.length > 0 && (
+        <div style={{
+          margin: '10px 10px 15px 10px',
+          padding: '12px',
+          backgroundColor: 'var(--ion-color-light)',
+          borderRadius: '8px',
+          fontSize: '13px',
+        }}>
+          <div style={{ 
+            display: 'grid', 
+            gridTemplateColumns: window.innerWidth < 500 ? '1fr 1fr' : 'repeat(4, 1fr)',
+            gap: '10px',
+            textAlign: 'center'
+          }}>
+            <div>
+              <div style={{ fontWeight: 'bold', color: summaryStats.totalBalance >= 0 ? '#10b981' : '#ef4444' }}>
+                {formatCurrency(summaryStats.totalBalance)}
+              </div>
+              <div style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}>Total Balance</div>
+            </div>
+            <div>
+              <div style={{ fontWeight: 'bold', color: '#3b82f6' }}>
+                {summaryStats.accountCount}
+              </div>
+              <div style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}>Accounts</div>
+            </div>
+            <div>
+              <div style={{ fontWeight: 'bold', color: '#10b981' }}>
+                {formatCurrency(summaryStats.highestBalance)}
+              </div>
+              <div style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}>Highest Account</div>
+            </div>
+            <div>
+              <div style={{ fontWeight: 'bold', color: summaryStats.lowestBalance < 0 ? '#ef4444' : '#f59e0b' }}>
+                {formatCurrency(summaryStats.lowestBalance)}
+              </div>
+              <div style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}>Lowest Account</div>
+            </div>
+          </div>
+        </div>
+      )}
+      
+      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <ChartWrapper height={300}>
         <LineChart 
           data={chartData}
           margin={{ top: 20, right: 30, left: 20, bottom: chartData.length > 15 ? 90 : 50 }}
@@ -262,6 +335,7 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({ itemEvents, a
           ))}
         </LineChart>
       </ChartWrapper>
+      </div>
     </div>
   );
 };

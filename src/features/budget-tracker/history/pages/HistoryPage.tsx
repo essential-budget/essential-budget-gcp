@@ -17,6 +17,7 @@ import {
 } from '@ionic/react';
 import { checkmark } from 'ionicons/icons';
 import { GridApi, GridReadyEvent } from 'ag-grid-community';
+import { ROUTES } from '@/core/features/app/Routes';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import HistoryItemsGrid, {
   getHistoryColumns,
@@ -402,7 +403,7 @@ const HistoryPage: React.FC = () => {
       <AppHeader
         onSearch={handleSearch}
         searchQuery={searchQuery}
-        filteredCount={0} // optional or remove if unused
+        filteredCount={0}
       />
       <IonContent>
         <div className="page-layout">

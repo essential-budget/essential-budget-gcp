@@ -8,7 +8,7 @@ import {
   IonTabButton,
   IonTabs,
 } from '@ionic/react';
-import { wallet, list, fileTray, calendar, time } from 'ionicons/icons';
+import { wallet, list, fileTray, calendar, ellipsisHorizontal } from 'ionicons/icons';
 import { Account, Category, Item } from '@/features/budget-tracker/types';
 import { ROUTES } from '@/core/features/app/Routes';
 import BudgetRequiredRoute from '@/features/budget-tracker/budgets-mgmt/route-guards/BudgetRequiredRoute';
@@ -16,7 +16,9 @@ import AccountsPage from '@/features/budget-tracker/accounts-mgmt/pages/Accounts
 import CategoriesPage from '@/features/budget-tracker/categories-mgmt/pages/CategoriesPage';
 import ItemsPage from '@/features/budget-tracker/items-mgmt/pages/ItemsPage';
 import PlannerPage from '@/features/budget-tracker/planner/pages/PlannerPage';
+import MorePage from '@/features/budget-tracker/more/pages/MorePage';
 import HistoryPage from '@/features/budget-tracker/history/pages/HistoryPage';
+import ChartsPage from '@/features/budget-tracker/charts/pages/ChartsPage';
 import './TabsContainer.scss';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 
@@ -151,7 +153,8 @@ const TabsContainer: React.FC = () => {
   const isCategoriesTabEnabled = hasAccounts;
   const isItemsTabEnabled = hasAccounts && hasCategories;
   const isPlannerTabEnabled = hasAccounts && hasCategories && hasItems;
-  const isHistoryTabEnabled = hasHistoryItems;
+  const isMoreTabEnabled = true; // More tab is always enabled
+
 
   return (
     <DataContext.Provider value={contextValue}>
@@ -175,8 +178,17 @@ const TabsContainer: React.FC = () => {
               component={PlannerPage}
             />
             <BudgetRequiredRoute
+              exact
+              path={ROUTES.BUDGET_TRACKER_MORE}
+              component={MorePage}
+            />
+            <BudgetRequiredRoute
               path={ROUTES.BUDGET_TRACKER_HISTORY}
               component={HistoryPage}
+            />
+            <BudgetRequiredRoute
+              path={ROUTES.BUDGET_TRACKER_CHARTS}
+              component={ChartsPage}
             />
             <Redirect
               from={ROUTES.BUDGET_TRACKER_TABS}
@@ -223,15 +235,13 @@ const TabsContainer: React.FC = () => {
             <IonLabel>Planner</IonLabel>
           </IonTabButton>
           <IonTabButton
-            tab="history"
-            href={
-              isHistoryTabEnabled ? ROUTES.BUDGET_TRACKER_HISTORY : undefined
-            }
-            disabled={!isHistoryTabEnabled}
-            className={!isHistoryTabEnabled ? 'tab-disabled' : ''}
+            tab="more"
+            href={ROUTES.BUDGET_TRACKER_MORE}
+            disabled={!isMoreTabEnabled}
+            className={!isMoreTabEnabled ? 'tab-disabled' : ''}
           >
-            <IonIcon icon={time} />
-            <IonLabel>History</IonLabel>
+            <IonIcon icon={ellipsisHorizontal} />
+            <IonLabel>More</IonLabel>
           </IonTabButton>
         </IonTabBar>
       </IonTabs>

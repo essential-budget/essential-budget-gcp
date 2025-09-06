@@ -92,42 +92,68 @@ export function aggregatePeriodData(
     .sort((a, b) => a.date.getTime() - b.date.getTime());
 
   switch (period) {
-    case 'daily':
-      // Return each day as is
-      return sortedData.map(item => ({
-        label: item.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-        income: item.income,
-        expense: item.expense,
-        net: item.net,
-        startDate: item.date,
-        endDate: item.date,
-        eventCount: item.events.length
-      }));
+    case 'daily': {
+      // For daily view, show the single day even if it has no data
+      const dailyResult: AggregatedPeriodData[] = [];
+      
+      // Create an entry for the day
+      const dayDate = new Date(periodStart);
+      dayDate.setHours(0, 0, 0, 0);
+      
+      // Find events for this specific day
+      const dayEvents = sortedData.filter(item => {
+        const itemDate = new Date(item.date);
+        itemDate.setHours(0, 0, 0, 0);
+        return itemDate.getTime() === dayDate.getTime();
+      });
+      
+      const dayLabel = dayDate.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+      
+      dailyResult.push({
+        label: dayLabel,
+        income: dayEvents.reduce((sum, item) => sum + item.income, 0),
+        expense: dayEvents.reduce((sum, item) => sum + item.expense, 0),
+        net: dayEvents.reduce((sum, item) => sum + item.net, 0),
+        startDate: new Date(dayDate),
+        endDate: new Date(dayDate),
+        eventCount: dayEvents.reduce((sum, item) => sum + item.events.length, 0)
+      });
+      
+      return dailyResult;
+    }
 
     case 'weekly': {
-      // Group by week
-      const weeklyData: AggregatedPeriodData[] = [];
-      for (let weekStart = new Date(periodStart); weekStart < periodEnd; weekStart.setDate(weekStart.getDate() + 7)) {
-        const weekEnd = new Date(weekStart);
-        weekEnd.setDate(weekEnd.getDate() + 6);
+      // For weekly view, show daily breakdown for the week
+      // Include all days even if they have no data (show as zero)
+      const dailyData: AggregatedPeriodData[] = [];
+      
+      // Create an entry for each day in the week
+      for (let currentDate = new Date(periodStart); currentDate < periodEnd; currentDate.setDate(currentDate.getDate() + 1)) {
+        const dayDate = new Date(currentDate);
+        dayDate.setHours(0, 0, 0, 0);
         
-        const weekEvents = sortedData.filter(item => 
-          item.date >= weekStart && item.date <= weekEnd
-        );
+        // Find events for this specific day
+        const dayEvents = sortedData.filter(item => {
+          const itemDate = new Date(item.date);
+          itemDate.setHours(0, 0, 0, 0);
+          return itemDate.getTime() === dayDate.getTime();
+        });
         
-        if (weekEvents.length > 0) {
-          weeklyData.push({
-            label: `Week of ${weekStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`,
-            income: weekEvents.reduce((sum, item) => sum + item.income, 0),
-            expense: weekEvents.reduce((sum, item) => sum + item.expense, 0),
-            net: weekEvents.reduce((sum, item) => sum + item.net, 0),
-            startDate: new Date(weekStart),
-            endDate: new Date(weekEnd),
-            eventCount: weekEvents.reduce((sum, item) => sum + item.events.length, 0)
-          });
-        }
+        const dayLabel = dayDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+        
+        // Always add the day, even if it has no events (will show as zero)
+        dailyData.push({
+          label: dayLabel,
+          income: dayEvents.reduce((sum, item) => sum + item.income, 0),
+          expense: dayEvents.reduce((sum, item) => sum + item.expense, 0),
+          net: dayEvents.reduce((sum, item) => sum + item.net, 0),
+          startDate: new Date(dayDate),
+          endDate: new Date(dayDate),
+          eventCount: dayEvents.reduce((sum, item) => sum + item.events.length, 0)
+        });
       }
-      return weeklyData;
+      
+      return dailyData;
     }
 
     case 'payperiod': {
@@ -176,15 +202,95 @@ export function aggregatePeriodData(
     }
 
     case 'monthly': {
-      // Group by month
-      const monthlyData = new Map<string, AggregatedPeriodData>();
-      sortedData.forEach(item => {
-        const monthKey = `${item.date.getFullYear()}-${String(item.date.getMonth() + 1).padStart(2, '0')}`;
-        const monthLabel = item.date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+      // For monthly view, show weekly breakdown
+      const weeklyData: AggregatedPeriodData[] = [];
+      
+      // Create weekly buckets for the entire month
+      for (let weekStart = new Date(periodStart); weekStart < periodEnd; weekStart.setDate(weekStart.getDate() + 7)) {
+        const weekEnd = new Date(weekStart);
+        weekEnd.setDate(weekEnd.getDate() + 6);
         
-        if (!monthlyData.has(monthKey)) {
-          const monthStart = new Date(item.date.getFullYear(), item.date.getMonth(), 1);
-          const monthEnd = new Date(item.date.getFullYear(), item.date.getMonth() + 1, 0);
+        // Adjust the last week to not exceed the period end
+        if (weekEnd > periodEnd) {
+          weekEnd.setTime(periodEnd.getTime());
+          weekEnd.setDate(weekEnd.getDate() - 1);
+        }
+        
+        const weekLabel = `Week of ${weekStart.getDate()}`;
+        
+        // Find events in this week
+        const weekEvents = sortedData.filter(item => 
+          item.date >= weekStart && item.date <= weekEnd
+        );
+        
+        // Add the week even if it has no events (will show as zero)
+        weeklyData.push({
+          label: weekLabel,
+          income: weekEvents.reduce((sum, item) => sum + item.income, 0),
+          expense: weekEvents.reduce((sum, item) => sum + item.expense, 0),
+          net: weekEvents.reduce((sum, item) => sum + item.net, 0),
+          startDate: new Date(weekStart),
+          endDate: new Date(weekEnd),
+          eventCount: weekEvents.reduce((sum, item) => sum + item.events.length, 0)
+        });
+      }
+      
+      return weeklyData;
+    }
+
+    case 'quarterly': {
+      // For quarterly view, show weekly breakdown for better granularity
+      // Include all weeks even if they have no data (show as zero)
+      const weeklyData: AggregatedPeriodData[] = [];
+      
+      for (let weekStart = new Date(periodStart); weekStart < periodEnd; weekStart.setDate(weekStart.getDate() + 7)) {
+        const weekEnd = new Date(weekStart);
+        weekEnd.setDate(weekEnd.getDate() + 6);
+        
+        // Ensure we don't go past the period end
+        if (weekEnd > periodEnd) {
+          weekEnd.setTime(periodEnd.getTime());
+          weekEnd.setDate(weekEnd.getDate() - 1);
+        }
+        
+        const weekEvents = sortedData.filter(item => 
+          item.date >= weekStart && item.date <= weekEnd
+        );
+        
+        const weekLabel = weekStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        
+        // Always add the week, even if it has no events (will show as zero)
+        weeklyData.push({
+          label: weekLabel,
+          income: weekEvents.reduce((sum, item) => sum + item.income, 0),
+          expense: weekEvents.reduce((sum, item) => sum + item.expense, 0),
+          net: weekEvents.reduce((sum, item) => sum + item.net, 0),
+          startDate: new Date(weekStart),
+          endDate: new Date(weekEnd),
+          eventCount: weekEvents.reduce((sum, item) => sum + item.events.length, 0)
+        });
+      }
+      
+      return weeklyData;
+    }
+
+    case 'yearly': {
+      // For yearly view, show monthly breakdown for the entire year
+      // Include all months even if they have no data (show as zero)
+      const monthlyData = new Map<string, AggregatedPeriodData>();
+      
+      // Get the year from the period range
+      const year = periodStart.getFullYear();
+      
+      // First, create entries for all 12 months with zero values
+      for (let month = 0; month < 12; month++) {
+        const monthStart = new Date(year, month, 1);
+        const monthEnd = new Date(year, month + 1, 0);
+        
+        // Only include months within the period range
+        if (monthStart >= periodStart && monthStart < periodEnd) {
+          const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
+          const monthLabel = monthStart.toLocaleDateString('en-US', { month: 'short' });
           
           monthlyData.set(monthKey, { 
             label: monthLabel, 
@@ -196,85 +302,22 @@ export function aggregatePeriodData(
             eventCount: 0
           });
         }
+      }
+      
+      // Then, add the actual data for months that have transactions
+      sortedData.forEach(item => {
+        const monthKey = `${item.date.getFullYear()}-${String(item.date.getMonth() + 1).padStart(2, '0')}`;
         
-        const monthData = monthlyData.get(monthKey)!;
-        monthData.income += item.income;
-        monthData.expense += item.expense;
-        monthData.net += item.net;
-        monthData.eventCount += item.events.length;
+        const mData = monthlyData.get(monthKey);
+        if (mData) {
+          mData.income += item.income;
+          mData.expense += item.expense;
+          mData.net += item.net;
+          mData.eventCount += item.events.length;
+        }
       });
       
       return Array.from(monthlyData.entries())
-        .sort((a, b) => a[0].localeCompare(b[0]))
-        .map(([_, data]) => data);
-    }
-
-    case 'quarterly': {
-      // Group by quarter
-      const quarterlyData = new Map<string, AggregatedPeriodData>();
-      sortedData.forEach(item => {
-        const year = item.date.getFullYear();
-        const quarter = Math.floor(item.date.getMonth() / 3) + 1;
-        const quarterKey = `${year}-Q${quarter}`;
-        const quarterLabel = `Q${quarter} ${year}`;
-        
-        if (!quarterlyData.has(quarterKey)) {
-          const quarterStart = new Date(year, (quarter - 1) * 3, 1);
-          const quarterEnd = new Date(year, quarter * 3, 0);
-          
-          quarterlyData.set(quarterKey, { 
-            label: quarterLabel, 
-            income: 0, 
-            expense: 0, 
-            net: 0,
-            startDate: quarterStart,
-            endDate: quarterEnd,
-            eventCount: 0
-          });
-        }
-        
-        const qData = quarterlyData.get(quarterKey)!;
-        qData.income += item.income;
-        qData.expense += item.expense;
-        qData.net += item.net;
-        qData.eventCount += item.events.length;
-      });
-      
-      return Array.from(quarterlyData.entries())
-        .sort((a, b) => a[0].localeCompare(b[0]))
-        .map(([_, data]) => data);
-    }
-
-    case 'yearly': {
-      // Group by year
-      const yearlyData = new Map<string, AggregatedPeriodData>();
-      sortedData.forEach(item => {
-        const year = item.date.getFullYear();
-        const yearKey = String(year);
-        
-        if (!yearlyData.has(yearKey)) {
-          const yearStart = new Date(year, 0, 1);
-          const yearEnd = new Date(year, 11, 31);
-          
-          yearlyData.set(yearKey, { 
-            label: yearKey, 
-            income: 0, 
-            expense: 0, 
-            net: 0,
-            startDate: yearStart,
-            endDate: yearEnd,
-            eventCount: 0
-          });
-        }
-        
-        const yData = yearlyData.get(yearKey)!;
-        yData.income += item.income;
-        yData.expense += item.expense;
-        yData.net += item.net;
-        yData.eventCount += item.events.length;
-      });
-      
-      return Array.from(yearlyData.entries())
         .sort((a, b) => a[0].localeCompare(b[0]))
         .map(([_, data]) => data);
     }
@@ -447,23 +490,50 @@ export function getUpcomingBills(
   );
 
   const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  // Use the start date as reference when looking at past/future periods
+  const referenceDate = offset !== 0 ? startDate : today;
+  
   const bills = itemEvents
     .filter(event => {
-      if (event.sts === ItemEventStatus.Deleted || event.sts === ItemEventStatus.Paid) return false;
+      if (event.sts === ItemEventStatus.Deleted) return false;
+      // Include resolved items (merged from history) and scheduled items
+      // Exclude paid items (marked as paid but not yet resolved with actual amount)
+      if (event.sts === ItemEventStatus.Paid) return false;
       const category = event.item?.category || categories.find(c => c.id === event.item?.cat);
       if (category?.typ === 'I') return false; // Only expenses
       const eventDate = event.dueOn.toDate();
+      
+      // For current period (offset === 0), only show future bills from today onwards
+      // But if the entire period is in the future, show all bills in the period
+      if (offset === 0) {
+        // If the period start is in the future, show all bills in the period
+        if (startDate >= today) {
+          return eventDate >= startDate && eventDate < endDate;
+        }
+        // Otherwise only show bills from today onwards
+        return eventDate >= today && eventDate < endDate;
+      }
+      
+      // For other periods, show all bills in the period
       return eventDate >= startDate && eventDate < endDate;
     })
     .map(event => {
-      const daysUntil = Math.ceil((event.dueOn.toDate().getTime() - today.getTime()) / (24 * 60 * 60 * 1000));
+      const eventDate = event.dueOn.toDate();
+      const daysFromStart = Math.ceil((eventDate.getTime() - startDate.getTime()) / (24 * 60 * 60 * 1000));
+      const daysUntil = Math.ceil((eventDate.getTime() - referenceDate.getTime()) / (24 * 60 * 60 * 1000));
+      
+      // For display purposes, use days from start of period when not current period
+      const displayDays = offset !== 0 ? daysFromStart : daysUntil;
+      
       return {
         name: event.nm,
         amount: NumberUtils.currencyToMajorUnits(Math.abs(event.amt), currency),
-        daysUntil,
+        daysUntil: displayDays,
         dueDate: event.dueOn.toDate().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
         category: (event.item?.category || categories.find(c => c.id === event.item?.cat))?.nm || 'Uncategorized',
-        urgency: daysUntil <= 3 ? 'critical' : daysUntil <= 7 ? 'warning' : 'normal',
+        urgency: displayDays <= 3 ? 'critical' : displayDays <= 7 ? 'warning' : 'normal',
+        isPaid: event.sts === ItemEventStatus.Paid || event.sts === ItemEventStatus.Resolved,
         event
       };
     })

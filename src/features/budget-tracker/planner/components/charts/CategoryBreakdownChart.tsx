@@ -74,7 +74,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEve
       { dataType: 'expenses', checkFutureData: true }
     );
   }, [mergedEvents, selectedPeriod, periodOffset, categories]);
-  const chartData = useMemo(() => {
+  const { chartData, summaryStats } = useMemo(() => {
     // Use shared utility to get expenses by category
     const allCategories = getExpensesByCategory(
       mergedEvents,
@@ -84,7 +84,14 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEve
       periodOffset
     );
     
+    // Calculate summary statistics before grouping
+    const totalExpenses = allCategories.reduce((sum, item) => sum + item.value, 0);
+    const avgCategory = allCategories.length > 0 ? totalExpenses / allCategories.length : 0;
+    const topCategory = allCategories.length > 0 ? allCategories[0] : null;
+    const categoryCount = allCategories.length;
+    
     // If more than 8 categories, group smaller ones as "Other"
+    let displayData = allCategories;
     if (allCategories.length > 8) {
       const topCategories = allCategories.slice(0, 7);
       const otherCategories = allCategories.slice(7);
@@ -98,10 +105,18 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEve
         });
       }
       
-      return topCategories;
+      displayData = topCategories;
     }
     
-    return allCategories;
+    return {
+      chartData: displayData,
+      summaryStats: {
+        totalExpenses,
+        avgCategory,
+        topCategory,
+        categoryCount
+      }
+    };
   }, [mergedEvents, categories, currency, selectedPeriod, periodOffset]);
 
   const totalExpenses = chartData.reduce((sum, item) => sum + item.value, 0);
@@ -170,11 +185,13 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEve
   }
 
   return (
-    <div style={{ width: '100%', height: '100%' }}>
+    <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column' }}>
       <div style={{ marginBottom: '16px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>Expense Categories</h3>
+            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>
+              {periodOffset < 0 ? 'Past ' : periodOffset > 0 ? 'Future ' : ''}Expense Categories
+            </h3>
             <DateRangeNavigator
               dateRangeText={dateRangeText}
               onPrevious={() => setPeriodOffset(periodOffset - 1)}
@@ -193,6 +210,50 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEve
         </div>
       </div>
       
+      {summaryStats && chartData.length > 0 && (
+        <div style={{
+          margin: '10px 10px 15px 10px',
+          padding: '12px',
+          backgroundColor: 'var(--ion-color-light)',
+          borderRadius: '8px',
+          fontSize: '13px',
+        }}>
+          <div style={{ 
+            display: 'grid', 
+            gridTemplateColumns: window.innerWidth < 500 ? '1fr 1fr' : 'repeat(4, 1fr)',
+            gap: '10px',
+            textAlign: 'center'
+          }}>
+            <div>
+              <div style={{ fontWeight: 'bold', color: '#ef4444' }}>
+                {formatCurrency(summaryStats.totalExpenses)}
+              </div>
+              <div style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}>Total Expenses</div>
+            </div>
+            <div>
+              <div style={{ fontWeight: 'bold', color: '#3b82f6' }}>
+                {summaryStats.categoryCount}
+              </div>
+              <div style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}>Categories</div>
+            </div>
+            <div>
+              <div style={{ fontWeight: 'bold', color: '#10b981' }}>
+                {formatCurrency(summaryStats.avgCategory)}
+              </div>
+              <div style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}>Avg per Category</div>
+            </div>
+            {summaryStats.topCategory && (
+              <div>
+                <div style={{ fontWeight: 'bold', color: '#f59e0b' }}>
+                  {summaryStats.topCategory.name}
+                </div>
+                <div style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}>Top Category</div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      
       {!chartData.length ? (
         <div style={{ 
           display: 'flex', 
@@ -204,7 +265,9 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEve
           No expense data available
         </div>
       ) : (
-        <ChartWrapper height={400}>
+        <>
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <ChartWrapper height={300}>
           <PieChart>
             <Pie
               data={chartData}
@@ -239,36 +302,46 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({ itemEve
               animationDuration={0}
               isAnimationActive={false}
             />
-            <Legend 
-              verticalAlign="bottom" 
-              height={36}
-              wrapperStyle={{
-                paddingTop: '20px',
-              }}
-              onMouseEnter={(o) => {
-                const index = chartData.findIndex(item => item.name === o.value);
-                if (index !== -1) setHoveredIndex(index);
-              }}
-              onMouseLeave={() => setHoveredIndex(null)}
-              formatter={(value: string) => {
-                const index = chartData.findIndex(item => item.name === value);
-                return (
-                  <span 
-                    style={{ 
-                      fontSize: '14px',
-                      fontWeight: hoveredIndex === index ? 'bold' : 'normal',
-                      opacity: hoveredIndex === null || hoveredIndex === index ? 1 : 0.3,
-                      cursor: 'pointer',
-                      transition: 'all 0.2s ease'
-                    }}
-                  >
-                    {value}
-                  </span>
-                );
-              }}
-            />
           </PieChart>
         </ChartWrapper>
+        </div>
+      
+      {chartData.length > 0 && (
+        <div style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '10px',
+          justifyContent: 'center',
+          marginTop: '10px',
+          fontSize: '12px'
+        }}>
+          {chartData.map((item, index) => (
+            <span 
+              key={item.name}
+              style={{ 
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+                cursor: 'pointer',
+                opacity: hoveredIndex === null || hoveredIndex === index ? 1 : 0.3,
+                transition: 'opacity 0.2s ease'
+              }}
+              onMouseEnter={() => setHoveredIndex(index)}
+              onMouseLeave={() => setHoveredIndex(null)}
+            >
+              <span style={{
+                display: 'inline-block',
+                width: '12px',
+                height: '12px',
+                backgroundColor: COLORS[index % COLORS.length],
+                borderRadius: '2px'
+              }}></span>
+              {item.name}
+            </span>
+          ))}
+        </div>
+      )}
+      </>
       )}
     </div>
   );

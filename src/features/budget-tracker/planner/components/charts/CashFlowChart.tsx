@@ -18,7 +18,7 @@ interface CashFlowChartProps {
 }
 
 const CashFlowChart: React.FC<CashFlowChartProps> = ({ itemEvents, categories, currency, budgetTrackerService }) => {
-  const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('daily');
+  const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('monthly');
   const [periodOffset, setPeriodOffset] = useState<number>(0);
   
   // Fetch and merge resolved items from history
@@ -63,7 +63,7 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({ itemEvents, categories, c
     );
   }, [mergedEvents, selectedPeriod, periodOffset, categories]);
 
-  const chartData = useMemo(() => {
+  const { chartData, summaryStats } = useMemo(() => {
     // Use shared utility to get events for the period
     const { dailyData, periodStart, periodEnd } = getEventsForPeriod(
       mergedEvents,
@@ -77,12 +77,31 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({ itemEvents, categories, c
     const aggregatedData = aggregatePeriodData(dailyData, periodStart, periodEnd, selectedPeriod);
     
     // Transform to chart format
-    return aggregatedData.map(item => ({
+    const data = aggregatedData.map(item => ({
       label: item.label,
       income: item.income,
       expense: item.expense,
       net: item.net
     }));
+    
+    // Calculate summary statistics
+    const totalIncome = aggregatedData.reduce((sum, item) => sum + item.income, 0);
+    const totalExpense = aggregatedData.reduce((sum, item) => sum + item.expense, 0);
+    const netFlow = totalIncome - totalExpense;
+    const avgIncome = aggregatedData.length > 0 ? totalIncome / aggregatedData.length : 0;
+    const avgExpense = aggregatedData.length > 0 ? totalExpense / aggregatedData.length : 0;
+    
+    return {
+      chartData: data,
+      summaryStats: {
+        totalIncome,
+        totalExpense,
+        netFlow,
+        avgIncome,
+        avgExpense,
+        periodCount: aggregatedData.length
+      }
+    };
   }, [mergedEvents, categories, currency, selectedPeriod, periodOffset]);
 
   const formatCurrency = (value: number) => {
@@ -142,38 +161,19 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({ itemEvents, categories, c
   };
 
   const getChartTitle = () => {
+    const baseTitle = periodOffset < 0 ? 'Past' : periodOffset > 0 ? 'Future' : '';
     switch (selectedPeriod) {
-      case 'daily': return '30-Day Cash Flow Forecast';
-      case 'weekly': return '12-Week Cash Flow Analysis';
-      case 'payperiod': return 'Pay Period Cash Flow';
-      case 'monthly': return 'Monthly Cash Flow (12 Months)';
-      case 'quarterly': return 'Quarterly Cash Flow (2 Years)';
-      case 'yearly': return 'Annual Cash Flow (6 Years)';
+      case 'weekly': return `${baseTitle} Weekly Cash Flow`.trim();
+      case 'payperiod': return `${baseTitle} Pay Period Cash Flow`.trim();
+      case 'monthly': return `${baseTitle} Monthly Cash Flow`.trim();
+      case 'quarterly': return `${baseTitle} Quarterly Cash Flow`.trim();
+      case 'yearly': return `${baseTitle} Annual Cash Flow`.trim();
       default: return 'Cash Flow Analysis';
     }
   };
 
-  // Show loading state while fetching history
-  if (isLoadingHistory) {
-    return (
-      <div style={{ 
-        position: 'relative', 
-        height: '400px',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center'
-      }}>
-        <div style={{ 
-          textAlign: 'center'
-        }}>
-          <IonSpinner name="crescent" />
-          <p style={{ marginTop: '16px', color: 'var(--ion-color-medium)' }}>
-            Loading resolved transactions...
-          </p>
-        </div>
-      </div>
-    );
-  }
+  // Don't show full-screen loading state - keep navigation controls visible
+  // Loading state will be shown inline with the chart
 
   // Show error if history fetch failed
   if (error) {
@@ -181,26 +181,14 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({ itemEvents, categories, c
     // Continue showing chart with calculated data only
   }
 
-  if (!chartData.length) {
-    return (
-      <div style={{ 
-        display: 'flex', 
-        alignItems: 'center', 
-        justifyContent: 'center', 
-        height: '400px',
-        color: 'var(--ion-color-medium)' 
-      }}>
-        No cash flow data available for the selected period
-      </div>
-    );
-  }
+  const hasData = chartData.length > 0;
 
   const shouldRotateLabels = selectedPeriod === 'daily' || 
     (selectedPeriod === 'weekly' && chartData.length > 8) ||
     (selectedPeriod === 'monthly' && chartData.length > 10);
 
   return (
-    <div style={{ width: '100%', height: '100%' }}>
+    <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column' }}>
       <div style={{ marginBottom: '16px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
           <div>
@@ -220,12 +208,87 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({ itemEvents, categories, c
               value={selectedPeriod}
               onChange={handlePeriodChange}
               storageKey="cashFlowPeriod"
+              excludePeriods={['daily']}
             />
           </div>
         </div>
       </div>
       
-      <ChartWrapper height={400}>
+      {summaryStats && chartData.length > 0 && (
+        <div style={{
+          margin: '10px 10px 15px 10px',
+          padding: '12px',
+          backgroundColor: 'var(--ion-color-light)',
+          borderRadius: '8px',
+          fontSize: '13px',
+        }}>
+          <div style={{ 
+            display: 'grid', 
+            gridTemplateColumns: window.innerWidth < 500 ? '1fr 1fr' : 'repeat(3, 1fr)',
+            gap: '10px',
+            textAlign: 'center'
+          }}>
+            <div>
+              <div style={{ fontWeight: 'bold', color: '#10b981' }}>
+                {formatCurrency(summaryStats.totalIncome)}
+              </div>
+              <div style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}>Total Income</div>
+            </div>
+            <div>
+              <div style={{ fontWeight: 'bold', color: '#ef4444' }}>
+                {formatCurrency(summaryStats.totalExpense)}
+              </div>
+              <div style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}>Total Expenses</div>
+            </div>
+            <div>
+              <div style={{ fontWeight: 'bold', color: summaryStats.netFlow >= 0 ? '#3b82f6' : '#ef4444' }}>
+                {formatCurrency(summaryStats.netFlow)}
+              </div>
+              <div style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}>Net Flow</div>
+            </div>
+          </div>
+        </div>
+      )}
+      
+      {isLoadingHistory ? (
+        <div style={{ 
+          display: 'flex', 
+          alignItems: 'center', 
+          justifyContent: 'center', 
+          height: '400px',
+          color: 'var(--ion-color-medium)'
+        }}>
+          <div style={{ textAlign: 'center' }}>
+            <IonSpinner name="crescent" />
+            <p style={{ marginTop: '16px' }}>
+              Loading resolved transactions...
+            </p>
+          </div>
+        </div>
+      ) : !hasData ? (
+        <div style={{ 
+          display: 'flex', 
+          alignItems: 'center', 
+          justifyContent: 'center', 
+          height: '400px',
+          color: 'var(--ion-color-medium)',
+          border: '1px dashed var(--ion-color-light)',
+          borderRadius: '8px',
+          backgroundColor: 'var(--ion-color-light-tint)'
+        }}>
+          <div style={{ textAlign: 'center' }}>
+            <p style={{ margin: 0, fontSize: '16px', fontWeight: 500 }}>
+              No cash flow data available for the selected period
+            </p>
+            <p style={{ margin: '8px 0 0 0', fontSize: '14px' }}>
+              Try selecting a different date range or period
+            </p>
+          </div>
+        </div>
+      ) : (
+      <>
+      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <ChartWrapper height={300}>
         <ComposedChart 
           data={chartData}
           margin={{ top: 20, right: 30, left: 20, bottom: shouldRotateLabels ? 100 : 60 }}
@@ -274,6 +337,9 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({ itemEvents, categories, c
           />
         </ComposedChart>
       </ChartWrapper>
+      </div>
+      </>
+      )}
     </div>
   );
 };

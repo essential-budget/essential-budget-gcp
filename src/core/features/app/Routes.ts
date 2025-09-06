@@ -8,7 +8,9 @@ export const ROUTES = {
   BUDGET_TRACKER_CATEGORIES: '/tracker/budget/categories',
   BUDGET_TRACKER_ITEMS: '/tracker/budget/items',
   BUDGET_TRACKER_PLANNER: '/tracker/budget/planner',
+  BUDGET_TRACKER_MORE: '/tracker/budget/more',
   BUDGET_TRACKER_HISTORY: '/tracker/budget/history',
+  BUDGET_TRACKER_CHARTS: '/tracker/budget/charts',
   ABOUT: '/about',
   // User Pages
   USER: '/user',

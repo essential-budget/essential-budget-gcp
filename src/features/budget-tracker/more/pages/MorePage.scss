@@ -1,0 +1,36 @@
+ion-content {
+  --background: var(--ion-background-color);
+
+  ion-list {
+    background: transparent;
+  }
+
+  ion-item {
+    --padding-start: 16px;
+    --padding-end: 16px;
+    --inner-padding-end: 8px;
+
+    ion-icon[slot="start"] {
+      margin-right: 16px;
+      font-size: 24px;
+      color: var(--ion-color-primary);
+    }
+
+    ion-icon[slot="end"] {
+      font-size: 20px;
+      color: var(--ion-color-medium);
+    }
+
+    ion-label {
+      h2 {
+        font-weight: 500;
+        margin-bottom: 4px;
+      }
+
+      p {
+        font-size: 14px;
+        color: var(--ion-color-medium);
+      }
+    }
+  }
+}

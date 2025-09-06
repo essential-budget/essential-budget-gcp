@@ -241,9 +241,10 @@ export function canNavigateToPreviousPeriod(
   if (period === 'monthly' && offset > -24) return true;
   if (period === 'quarterly' && offset > -20) return true;  // 5 years of quarters
   if (period === 'yearly' && offset > -10) return true;     // 10 years back
+  if (period === 'payperiod' && offset > -26) return true;  // ~1 year of biweekly pay periods
   
-  // For pay periods, always check for actual data since they depend on income events
-  if (period === 'payperiod') {
+  // For pay periods beyond the limit, check for actual data since they depend on income events
+  if (period === 'payperiod' && offset <= -26) {
     const { startDate, endDate } = getDateRangeForPeriod(period, new Date(), events, categories, offset - 1);
     
     return events.some(event => {
