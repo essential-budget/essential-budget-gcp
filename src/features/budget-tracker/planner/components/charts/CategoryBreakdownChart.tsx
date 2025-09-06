@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { PieChart, Pie, Cell, Tooltip, Legend } from 'recharts';
-import { IonSpinner, IonIcon } from '@ionic/react';
+import { IonSpinner, IonIcon, IonToggle, IonLabel } from '@ionic/react';
 import { checkmarkCircle } from 'ionicons/icons';
 import ChartWrapper from './ChartWrapper';
 import { PeriodType } from './PeriodSelector';
@@ -59,6 +59,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
   const [isMobile, setIsMobile] = useState(
     typeof window !== 'undefined' && window.innerWidth < 768
   );
+  const [groupByParent, setGroupByParent] = useState(false);
 
   useEffect(() => {
     const handleResize = () => {
@@ -127,7 +128,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
   }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
   const { chartData, summaryStats } = useMemo(() => {
     // Use shared utility to get expenses by category
-    const allCategories = getExpensesByCategory(
+    let allCategories = getExpensesByCategory(
       mergedEvents,
       categories,
       currency,
@@ -135,7 +136,58 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
       periodOffset,
     );
 
-    // Calculate summary statistics before grouping
+    // Group by parent categories if toggle is on
+    if (groupByParent) {
+      const parentTotals = new Map<string, { value: number; category: Category | undefined }>();
+      
+      // First, identify all parent categories and initialize their totals
+      categories.forEach(cat => {
+        if (!cat.par && cat.typ === 'E') {
+          // This is a parent category (no parent field)
+          parentTotals.set(cat.id, { value: 0, category: cat });
+        }
+      });
+
+      // Process each expense category
+      allCategories.forEach(item => {
+        if (item.category) {
+          // Check if this category has a parent
+          if (item.category.par) {
+            // Add to parent's total
+            const parentData = parentTotals.get(item.category.par);
+            if (parentData) {
+              parentData.value += item.value;
+            } else {
+              // Parent not found in current categories, treat as standalone
+              parentTotals.set(item.category.id, { value: item.value, category: item.category });
+            }
+          } else {
+            // This is already a parent category or standalone category
+            const existingData = parentTotals.get(item.category.id);
+            if (existingData) {
+              existingData.value += item.value;
+            } else {
+              parentTotals.set(item.category.id, { value: item.value, category: item.category });
+            }
+          }
+        } else {
+          // No category object (e.g., "Uncategorized"), add as is
+          parentTotals.set(item.name, { value: item.value, category: undefined });
+        }
+      });
+
+      // Convert map to array and sort by value
+      allCategories = Array.from(parentTotals.values())
+        .map(data => ({
+          name: data.category?.nm || 'Uncategorized',
+          value: data.value,
+          category: data.category,
+        }))
+        .filter(item => item.value > 0) // Only include categories with expenses
+        .sort((a, b) => b.value - a.value);
+    }
+
+    // Calculate summary statistics after grouping
     const totalExpenses = allCategories.reduce(
       (sum, item) => sum + item.value,
       0,
@@ -175,7 +227,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
         categoryCount,
       },
     };
-  }, [mergedEvents, categories, currency, selectedPeriod, periodOffset]);
+  }, [mergedEvents, categories, currency, selectedPeriod, periodOffset, groupByParent]);
 
   const totalExpenses = chartData.reduce((sum, item) => sum + item.value, 0);
 
@@ -283,6 +335,23 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
               {periodOffset < 0 ? 'Past ' : periodOffset > 0 ? 'Future ' : ''}
               Expense Categories
             </h3>
+          </div>
+          <div style={{ 
+            display: 'flex', 
+            alignItems: 'center', 
+            gap: '8px',
+            fontSize: '14px'
+          }}>
+            <IonLabel style={{ margin: 0 }}>Group</IonLabel>
+            <IonToggle
+              checked={groupByParent}
+              onIonChange={(e) => setGroupByParent(e.detail.checked)}
+              style={{ 
+                '--handle-height': '18px',
+                '--handle-width': '18px',
+                height: '24px'
+              }}
+            />
           </div>
         </div>
       </div>
