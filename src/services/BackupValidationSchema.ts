@@ -1,30 +1,182 @@
 import { z } from 'zod';
+import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 
 /**
  * Comprehensive Zod schema for validating backup JSON data
  * Ensures all imported data conforms to expected structure and constraints
+ * 
+ * VALIDATION RULES ENFORCED BY THIS SCHEMA:
+ * ==========================================
+ * 
+ * GENERAL FIELD VALIDATIONS:
+ * ---------------------------
+ * • Names (nm): 
+ *   - Required, non-empty string
+ *   - Maximum 50 characters
+ *   - Automatically trimmed
+ *   - Cannot be only whitespace
+ *   - Must be unique within accounts
+ *   - Must be unique within categories of the same type (Income/Expense)
+ * 
+ * • Descriptions (des):
+ *   - Optional string
+ *   - Maximum 100 characters
+ *   - Automatically trimmed
+ * 
+ * • Sort Order (sort):
+ *   - Non-negative integer (0-999999)
+ *   - Used for UI ordering
+ * 
+ * • Colors (clr, bg):
+ *   - Must be 6-digit hex format (#RRGGBB) or empty string
+ *   - Optional fields
+ * 
+ * • Icon Names (icn):
+ *   - Must match one of the 87 valid BudgetingIcons enum values
+ *   - Optional field
+ *   - Validated icons: Armchair, Baby, Badge, BedDouble, Beer, Bike, etc.
+ * 
+ * BUDGET VALIDATIONS:
+ * -------------------
+ * • Currency (cur):
+ *   - Exactly 3 uppercase letters (e.g., USD, EUR, GBP)
+ *   - Follows ISO currency code format
+ * 
+ * • Soft Delete (x):
+ *   - Boolean flag for soft deletion
+ * 
+ * ACCOUNT VALIDATIONS:
+ * --------------------
+ * • Balance (bal):
+ *   - Must be a finite number (no Infinity or NaN)
+ *   - Can be positive or negative
+ *   - Optional field
+ * 
+ * • At least one account required
+ * • No duplicate account names allowed
+ * 
+ * CATEGORY VALIDATIONS:
+ * ---------------------
+ * • Type (typ):
+ *   - Must be either 'I' (Income) or 'E' (Expense)
+ *   - Required field
+ * 
+ * • Parent Category (par):
+ *   - Optional reference to parent category
+ *   - Parent must exist in the categories list
+ *   - Category cannot be its own parent
+ *   - No circular parent references allowed
+ * 
+ * • At least one category required
+ * • No duplicate names within same type (Income/Expense)
+ * 
+ * SCHEDULE VALIDATIONS:
+ * --------------------
+ * • Amount (amt):
+ *   - Must be positive (greater than zero)
+ *   - Always stored as positive value
+ *   - Note: Category type determines if added (Income) or subtracted (Expense) from totals
+ * 
+ * • Frequency Interval (evy):
+ *   - Integer between 1-99
+ *   - Represents "every N weeks/months"
+ *   - Optional field
+ * 
+ * • Weekly Days (dys):
+ *   - Array of integers 1-7 (1=Sunday, 2=Monday, ..., 7=Saturday)
+ *   - No duplicate days allowed
+ *   - At least one day required if specified
+ *   - Maximum 7 days
+ * 
+ * • Monthly Dates (dts):
+ *   - Array of integers 1-31
+ *   - No duplicate dates allowed
+ *   - At least one date required if specified
+ *   - Maximum 31 dates
+ * 
+ * • Date Validations:
+ *   - ISO date format (YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS.sssZ)
+ *   - End date must be after start date (if both provided)
+ *   - If hasEnd is true, end date is required
+ * 
+ * • Schedule Type Validations:
+ *   - Repeating schedules must have valid weekly OR monthly configuration
+ *   - Weekly schedules require days (dys) array
+ *   - Monthly schedules require dates (dts) array
+ *   - Non-repeating schedules must have 'on' date
+ * 
+ * ITEM VALIDATIONS:
+ * ----------------
+ * • All items must reference existing accounts (by name)
+ * • All items must reference existing categories (by name)
+ * • Auto-pay (auto): Boolean flag
+ * • Schedule: Optional, follows all schedule validations above
+ * 
+ * BACKUP METADATA:
+ * ---------------
+ * • Version: Must follow semantic versioning (X.Y.Z format)
+ * • Backup Date: Valid ISO date string
+ * • Backup Type: Either 'partial' or 'complete'
+ * 
+ * CROSS-ENTITY VALIDATIONS:
+ * ------------------------
+ * • All item account references must exist in accounts list
+ * • All item category references must exist in categories list
+ * • All category parent references must exist in categories list
+ * • No orphaned references allowed
+ * 
+ * ERROR HANDLING:
+ * --------------
+ * • Provides detailed error messages for each validation failure
+ * • Supports both parse and safeParse methods
+ * • Returns structured error information with field paths
  */
 
-// Color validation - hex color or empty string
-const hexColorSchema = z.string().regex(/^#[0-9A-Fa-f]{6}$|^$/, 'Invalid hex color format').optional();
+// Color validation - must be 6-digit hex color (e.g., #FF5733) or empty string
+// Matches the Account and Category color fields (clr, bg)
+const hexColorSchema = z.string()
+  .regex(/^#[0-9A-Fa-f]{6}$|^$/, 'Invalid hex color format. Must be a 6-digit hex color (e.g., #FF5733) or empty')
+  .optional();
 
-// Icon name validation - should match available icons
-const iconNameSchema = z.string().optional();
+// Icon name validation - must match available BudgetingIcons or be empty
+const validIconNames = Object.values(BudgetingIcons) as string[];
+const iconNameSchema = z.string()
+  .refine(
+    (val) => !val || validIconNames.includes(val),
+    { message: `Invalid icon name. Must be one of: ${validIconNames.join(', ')}` }
+  )
+  .optional();
 
-// Currency code validation - 3 letter ISO code
-const currencySchema = z.string().regex(/^[A-Z]{3}$/, 'Currency must be 3-letter ISO code');
+// Currency code validation - 3 uppercase letter ISO code (e.g., USD, EUR, GBP)
+// Matches Budget.cur field requirement
+const currencySchema = z.string()
+  .length(3, 'Currency code must be exactly 3 characters')
+  .regex(/^[A-Z]{3}$/, 'Currency must be 3 uppercase letters (e.g., USD, EUR, GBP)');
 
 // Date string validation - ISO format
 const dateStringSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d{3})?Z)?$/, 'Invalid date format');
 
-// Sort order validation - positive integer
-const sortOrderSchema = z.number().int().min(0).max(999999);
+// Sort order validation - non-negative integer
+// Used for ordering accounts, categories, and items in UI
+const sortOrderSchema = z.number()
+  .int('Sort order must be an integer')
+  .min(0, 'Sort order must be non-negative')
+  .max(999999, 'Sort order too large');
 
-// Name validation - non-empty string with reasonable length
-const nameSchema = z.string().min(1, 'Name cannot be empty').max(100, 'Name too long');
+// Name validation - non-empty string with max length of 50 characters
+// Based on form validation: maxlength={50} in all edit modals
+const nameSchema = z.string()
+  .min(1, 'Name cannot be empty')
+  .max(50, 'Name cannot exceed 50 characters')
+  .transform(val => val.trim())
+  .refine(val => val.length > 0, 'Name cannot be only whitespace');
 
-// Description validation - optional string with max length
-const descriptionSchema = z.string().max(500, 'Description too long').optional();
+// Description validation - optional string with max length of 100 characters
+// Based on form validation: maxlength={100} in all edit modals
+const descriptionSchema = z.string()
+  .max(100, 'Description cannot exceed 100 characters')
+  .transform(val => val?.trim() || '')
+  .optional();
 
 /**
  * Budget schema - main budget container
@@ -41,8 +193,10 @@ const backupBudgetSchema = z.object({
  */
 const backupAccountSchema = z.object({
   nm: nameSchema,
-  des: z.string().max(500).default(''),
-  bal: z.number().optional(), // Balance can be negative
+  des: descriptionSchema.default(''),
+  bal: z.number()
+    .finite('Balance must be a finite number')
+    .optional(), // Balance can be positive or negative
   clr: hexColorSchema,
   bg: hexColorSchema,
   icn: iconNameSchema,
@@ -65,31 +219,66 @@ const backupCategorySchema = z.object({
 
 /**
  * Schedule schema - recurring payment schedules
+ * Note: Amount (amt) is always positive. The associated category type determines behavior:
+ * - Category type 'I' (Income): amount is added to running totals
+ * - Category type 'E' (Expense): amount is subtracted from running totals
  */
 const backupScheduleSchema = z.object({
   amt: z.number()
-    .refine(val => val !== 0, 'Amount cannot be zero'),
+    .positive('Amount must be positive')
+    .refine(val => val > 0, 'Amount must be greater than zero'),
   
   // Repeat configuration
   rep: z.boolean().optional(),
   weekly: z.boolean().optional(),
   
-  // Frequency (every N weeks/months)
-  evy: z.number().int().min(1).max(365).optional(),
+  // Frequency interval - every N weeks/months (e.g., 1 = every week/month, 2 = bi-weekly/bi-monthly)
+  // Constrained to 1-99 based on ScheduleForm validation
+  evy: z.number()
+    .int('Frequency interval must be an integer')
+    .min(1, 'Frequency interval must be at least 1')
+    .max(99, 'Frequency interval cannot exceed 99')
+    .optional(),
   
   // One-time date (ISO string format for JSON)
   on: dateStringSchema.optional(),
   
   // Monthly dates (1-31)
-  dts: z.array(z.number().int().min(1).max(31)).optional(),
+  // Matches Schedule.dts field requirement
+  dts: z.array(
+    z.number()
+      .int('Date must be an integer')
+      .min(1, 'Date must be between 1 and 31')
+      .max(31, 'Date must be between 1 and 31')
+  )
+  .min(1, 'At least one date must be selected for monthly schedules')
+  .max(31, 'Maximum 31 days in a month')
+  .optional()
+  .refine(
+    (dates) => !dates || dates.length === new Set(dates).size,
+    'Duplicate dates are not allowed'
+  ),
   
   // Date range
   beg: dateStringSchema.optional(),
   hasEnd: z.boolean().optional(),
   end: dateStringSchema.optional(),
   
-  // Weekly days (1=Sunday, 7=Saturday)
-  dys: z.array(z.number().int().min(1).max(7)).optional()
+  // Weekly days (1=Sunday, 2=Monday, ..., 7=Saturday)
+  // Matches Schedule.dys field requirement
+  dys: z.array(
+    z.number()
+      .int('Day must be an integer')
+      .min(1, 'Day must be between 1 (Sunday) and 7 (Saturday)')
+      .max(7, 'Day must be between 1 (Sunday) and 7 (Saturday)')
+  )
+  .min(1, 'At least one day must be selected for weekly schedules')
+  .max(7, 'Maximum 7 days in a week')
+  .optional()
+  .refine(
+    (days) => !days || days.length === new Set(days).size,
+    'Duplicate days are not allowed'
+  )
 }).strict()
   .refine(data => {
     // Validation: If hasEnd is true, end date must be provided
@@ -98,6 +287,15 @@ const backupScheduleSchema = z.object({
     }
     return true;
   }, 'End date required when hasEnd is true')
+  .refine(data => {
+    // Validation: End date must be after begin date if both are provided
+    if (data.beg && data.end) {
+      const beginDate = new Date(data.beg);
+      const endDate = new Date(data.end);
+      return endDate > beginDate;
+    }
+    return true;
+  }, 'End date must be after start date')
   .refine(data => {
     // Validation: If rep is true, must have valid repeat config
     if (data.rep) {
@@ -121,6 +319,7 @@ const backupScheduleSchema = z.object({
 const backupItemSchema = z.object({
   nm: nameSchema,
   des: descriptionSchema,
+  // Account and category references use the same name validation
   accountName: nameSchema, // References account by name
   categoryName: nameSchema, // References category by name
   auto: z.boolean(),
@@ -160,7 +359,22 @@ export const backupDataSchema = z.object({
       // Validate parent references exist
       const categoryNames = categories.map(c => c.nm);
       return categories.every(c => !c.par || categoryNames.includes(c.par));
-    }, 'Invalid parent category reference'),
+    }, 'Invalid parent category reference')
+    .refine(categories => {
+      // Validate no category is its own parent (self-reference)
+      return categories.every(c => !c.par || c.par !== c.nm);
+    }, 'A category cannot be its own parent')
+    .refine(categories => {
+      // Validate no circular parent references
+      const checkCircular = (catName: string, visited: Set<string> = new Set()): boolean => {
+        if (visited.has(catName)) return false; // Circular reference detected
+        visited.add(catName);
+        const cat = categories.find(c => c.nm === catName);
+        if (!cat || !cat.par) return true; // No parent or category not found
+        return checkCircular(cat.par, visited);
+      };
+      return categories.every(c => checkCircular(c.nm));
+    }, 'Circular parent reference detected'),
   items: z.array(backupItemSchema)
 }).strict()
   .refine(data => {
