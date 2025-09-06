@@ -1,7 +1,18 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { PieChart, Pie, Cell, Tooltip, Legend } from 'recharts';
-import { IonSpinner, IonIcon, IonToggle, IonLabel, IonButton } from '@ionic/react';
-import { checkmarkCircle, arrowBack } from 'ionicons/icons';
+import {
+  IonSpinner,
+  IonIcon,
+  IonToggle,
+  IonLabel,
+  IonButton,
+  IonPopover,
+} from '@ionic/react';
+import {
+  checkmarkCircle,
+  arrowBack,
+  informationCircleOutline,
+} from 'ionicons/icons';
 import ChartWrapper from './ChartWrapper';
 import { PeriodType } from './PeriodSelector';
 import {
@@ -58,10 +69,13 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
 }) => {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const [isMobile, setIsMobile] = useState(
-    typeof window !== 'undefined' && window.innerWidth < 768
+    typeof window !== 'undefined' && window.innerWidth < 768,
   );
   const [groupByParent, setGroupByParent] = useState(false);
-  const [viewLevel, setViewLevel] = useState<'main' | 'subcategories' | 'items'>('main');
+  const [viewLevel, setViewLevel] = useState<
+    'main' | 'subcategories' | 'items'
+  >('main');
+  const [skippedSubcategories, setSkippedSubcategories] = useState(false);
   const [selectedParentCategory, setSelectedParentCategory] = useState<{
     name: string;
     categoryId?: string;
@@ -97,7 +111,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
 
   // Reset offset when period changes
 
-  // Calculate date range for display and update parent
+  // Calculate date range for display
   const dateRangeText = useMemo(() => {
     const { startDate, endDate } = getDateRangeForPeriod(
       selectedPeriod,
@@ -106,10 +120,13 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
       categories,
       periodOffset,
     );
-    const text = formatDateRange(startDate, endDate);
-    onDateRangeChange?.(text);
-    return text;
-  }, [selectedPeriod, mergedEvents, categories, periodOffset, onDateRangeChange]);
+    return formatDateRange(startDate, endDate);
+  }, [selectedPeriod, mergedEvents, categories, periodOffset]);
+
+  // Update parent with date range change
+  useEffect(() => {
+    onDateRangeChange?.(dateRangeText);
+  }, [dateRangeText, onDateRangeChange]);
 
   // Check if we can navigate to previous/next periods (specifically for expense data)
   const canNavigatePrevious = useMemo(() => {
@@ -138,6 +155,15 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
   useEffect(() => {
     onNavigationStateChange?.(canNavigatePrevious, canNavigateNext);
   }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
+
+  // Reset view when period or date range changes
+  useEffect(() => {
+    setViewLevel('main');
+    setSelectedParentCategory(null);
+    setSelectedSubcategory(null);
+    setSkippedSubcategories(false);
+  }, [selectedPeriod, periodOffset]);
+
   const { chartData, summaryStats, categoryMap } = useMemo(() => {
     // Use shared utility to get expenses by category
     let allCategories = getExpensesByCategory(
@@ -150,23 +176,36 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
 
     // Store original categories for drill-down
     const originalCategories = [...allCategories];
-    
+
     // Group by parent categories if toggle is on
     const parentCategoryIds = new Set<string>();
     if (groupByParent) {
-      const parentTotals = new Map<string, { value: number; category: Category | undefined; categoryId: string }>();
-      
+      const parentTotals = new Map<
+        string,
+        {
+          value: number;
+          category: Category | undefined;
+          categoryId: string;
+          eventCount: number;
+        }
+      >();
+
       // First, identify all parent categories and initialize their totals
-      categories.forEach(cat => {
+      categories.forEach((cat) => {
         if (!cat.par && cat.typ === 'E') {
           // This is a parent category (no parent field)
-          parentTotals.set(cat.id, { value: 0, category: cat, categoryId: cat.id });
+          parentTotals.set(cat.id, {
+            value: 0,
+            category: cat,
+            categoryId: cat.id,
+            eventCount: 0,
+          });
           parentCategoryIds.add(cat.id);
         }
       });
 
       // Process each expense category
-      allCategories.forEach(item => {
+      allCategories.forEach((item) => {
         if (item.category) {
           // Check if this category has a parent
           if (item.category.par) {
@@ -174,18 +213,30 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
             const parentData = parentTotals.get(item.category.par);
             if (parentData) {
               parentData.value += item.value;
+              parentData.eventCount += item.eventCount;
               parentCategoryIds.add(item.category.par);
             } else {
               // Parent not found in current categories, treat as standalone
-              parentTotals.set(item.category.id, { value: item.value, category: item.category, categoryId: item.category.id });
+              parentTotals.set(item.category.id, {
+                value: item.value,
+                category: item.category,
+                categoryId: item.category.id,
+                eventCount: item.eventCount,
+              });
             }
           } else {
             // This is already a parent category or standalone category
             const existingData = parentTotals.get(item.category.id);
             if (existingData) {
               existingData.value += item.value;
+              existingData.eventCount += item.eventCount;
             } else {
-              parentTotals.set(item.category.id, { value: item.value, category: item.category, categoryId: item.category.id });
+              parentTotals.set(item.category.id, {
+                value: item.value,
+                category: item.category,
+                categoryId: item.category.id,
+                eventCount: item.eventCount,
+              });
               if (!item.category.par) {
                 parentCategoryIds.add(item.category.id);
               }
@@ -193,19 +244,25 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
           }
         } else {
           // No category object (e.g., "Uncategorized"), add as is
-          parentTotals.set(item.name, { value: item.value, category: undefined, categoryId: item.name });
+          parentTotals.set(item.name, {
+            value: item.value,
+            category: undefined,
+            categoryId: item.name,
+            eventCount: item.eventCount,
+          });
         }
       });
 
       // Convert map to array and sort by value
       allCategories = Array.from(parentTotals.values())
-        .map(data => ({
+        .map((data) => ({
           name: data.category?.nm || 'Uncategorized',
           value: data.value,
           category: data.category,
           categoryId: data.categoryId,
+          eventCount: data.eventCount,
         }))
-        .filter(item => item.value > 0) // Only include categories with expenses
+        .filter((item) => item.value > 0) // Only include categories with expenses
         .sort((a, b) => b.value - a.value);
     }
 
@@ -228,12 +285,17 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
         (sum, cat) => sum + cat.value,
         0,
       );
+      const otherEventCount = otherCategories.reduce(
+        (sum, cat) => sum + cat.eventCount,
+        0,
+      );
 
       if (otherTotal > 0) {
         topCategories.push({
           name: `Other (${otherCategories.length} categories)`,
           value: otherTotal,
           category: undefined,
+          eventCount: otherEventCount,
         });
       }
 
@@ -254,7 +316,14 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
         categories,
       },
     };
-  }, [mergedEvents, categories, currency, selectedPeriod, periodOffset, groupByParent]);
+  }, [
+    mergedEvents,
+    categories,
+    currency,
+    selectedPeriod,
+    periodOffset,
+    groupByParent,
+  ]);
 
   const totalExpenses = chartData.reduce((sum, item) => sum + item.value, 0);
 
@@ -268,16 +337,22 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
   // Calculate drill-down data for selected parent category
   const drillDownData = useMemo(() => {
     if (!selectedParentCategory || !categoryMap) return [];
-    
+
     const parentId = selectedParentCategory.categoryId;
     if (!parentId) return [];
-    
+
     // Find all subcategories and direct expenses for this parent
-    const subcategoryData: { name: string; value: number; categoryId?: string }[] = [];
+    const subcategoryData: {
+      name: string;
+      value: number;
+      categoryId?: string;
+      eventCount: number;
+    }[] = [];
     let directExpenses = 0;
+    let directEventCount = 0;
     let directCategoryId: string | undefined;
-    
-    categoryMap.originalCategories.forEach(item => {
+
+    categoryMap.originalCategories.forEach((item) => {
       if (item.category) {
         if (item.category.par === parentId) {
           // This is a subcategory
@@ -285,24 +360,27 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
             name: item.category.nm,
             value: item.value,
             categoryId: item.category.id,
+            eventCount: item.eventCount,
           });
         } else if (item.category.id === parentId) {
           // This is the parent category itself (direct expenses)
           directExpenses = item.value;
+          directEventCount = item.eventCount;
           directCategoryId = item.category.id;
         }
       }
     });
-    
+
     // Add direct expenses if any
     if (directExpenses > 0) {
       subcategoryData.push({
         name: `${selectedParentCategory.name} (Direct)`,
         value: directExpenses,
         categoryId: directCategoryId,
+        eventCount: directEventCount,
       });
     }
-    
+
     // Sort by value
     return subcategoryData.sort((a, b) => b.value - a.value);
   }, [selectedParentCategory, categoryMap]);
@@ -310,10 +388,11 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
   // Calculate items data for the selected category or subcategory
   const itemsData = useMemo(() => {
     if (!mergedEvents) return [];
-    
-    const targetCategoryId = selectedSubcategory?.categoryId || selectedParentCategory?.categoryId;
+
+    const targetCategoryId =
+      selectedSubcategory?.categoryId || selectedParentCategory?.categoryId;
     if (!targetCategoryId) return [];
-    
+
     const { startDate, endDate } = getDateRangeForPeriod(
       selectedPeriod,
       new Date(),
@@ -321,19 +400,24 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
       categories,
       periodOffset,
     );
-    
-    // Aggregate expenses by item name
-    const itemTotals = new Map<string, number>();
-    
+
+    // Aggregate expenses by item name and count events
+    const itemTotals = new Map<string, { value: number; eventCount: number }>();
+
     mergedEvents
       .filter((event) => {
         const eventDate = event.dueOn.toDate();
-        const category = event.item?.category || categories.find((c) => c.id === event.item?.cat);
-        
+        const category =
+          event.item?.category ||
+          categories.find((c) => c.id === event.item?.cat);
+
         // Check if this event belongs to the selected category or its parent
-        const belongsToCategory = category?.id === targetCategoryId || 
-                                 (selectedSubcategory && category?.par === selectedParentCategory?.categoryId && category?.id === targetCategoryId);
-        
+        const belongsToCategory =
+          category?.id === targetCategoryId ||
+          (selectedSubcategory &&
+            category?.par === selectedParentCategory?.categoryId &&
+            category?.id === targetCategoryId);
+
         return (
           event.sts !== ItemEventStatus.Deleted &&
           belongsToCategory &&
@@ -343,65 +427,96 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
       })
       .forEach((event) => {
         const itemName = event.item?.nm || event.displayName || 'Unknown Item';
-        const currentTotal = itemTotals.get(itemName) || 0;
-        itemTotals.set(itemName, currentTotal + NumberUtils.currencyToMajorUnits(Math.abs(event.amt), currency));
+        const current = itemTotals.get(itemName) || { value: 0, eventCount: 0 };
+        itemTotals.set(itemName, {
+          value: current.value +
+            NumberUtils.currencyToMajorUnits(Math.abs(event.amt), currency),
+          eventCount: current.eventCount + 1,
+        });
       });
-    
+
     // Convert to array and sort
     return Array.from(itemTotals.entries())
-      .map(([name, value]) => ({ name, value }))
+      .map(([name, data]) => ({ name, value: data.value, eventCount: data.eventCount }))
       .sort((a, b) => b.value - a.value);
-  }, [selectedParentCategory, selectedSubcategory, mergedEvents, categories, selectedPeriod, periodOffset, currency]);
+  }, [
+    selectedParentCategory,
+    selectedSubcategory,
+    mergedEvents,
+    categories,
+    selectedPeriod,
+    periodOffset,
+    currency,
+  ]);
 
   const handleCategoryClick = (_data: any, index: number) => {
-    if (groupByParent && categoryMap) {
-      const clickedCategory = chartData[index];
-      console.log('Category clicked:', clickedCategory);
-      
-      // Check if this is a parent category with subcategories
-      const hasSubcategories = categoryMap.categories.some(
-        cat => cat.par === clickedCategory.categoryId
-      );
-      
-      if (clickedCategory.categoryId) {
-        setSelectedParentCategory({
-          name: clickedCategory.name,
-          categoryId: clickedCategory.categoryId,
-          total: clickedCategory.value,
-        });
-        setSelectedSubcategory(null);
-        // If no subcategories, go directly to items view
-        setViewLevel(hasSubcategories ? 'subcategories' : 'items');
-        console.log('View level set to:', hasSubcategories ? 'subcategories' : 'items');
-      }
+    const clickedCategory = chartData[index];
+
+    if (clickedCategory.category?.id) {
+      // Check if this category has subcategories (only relevant when grouped)
+      const hasSubcategories =
+        groupByParent && categoryMap
+          ? categoryMap.categories.some(
+              (cat) => cat.par === clickedCategory.category?.id,
+            )
+          : false;
+
+      setSelectedParentCategory({
+        name: clickedCategory.name,
+        categoryId: clickedCategory.category.id,
+        total: clickedCategory.value,
+      });
+      setSelectedSubcategory(null);
+
+      // Track if we're skipping subcategories view
+      setSkippedSubcategories(!hasSubcategories);
+
+      // If grouped and has subcategories, show subcategories view
+      // Otherwise, go directly to items view
+      setViewLevel(hasSubcategories ? 'subcategories' : 'items');
     }
   };
 
   const handleSubcategoryClick = (_data: any, index: number) => {
     // The drillDownData has the subcategory info
     const subcategory = drillDownData[index];
-    console.log('Subcategory clicked:', index, subcategory);
     if (subcategory && subcategory.value > 0) {
       setSelectedSubcategory({
         name: subcategory.name,
-        categoryId: subcategory.categoryId || selectedParentCategory?.categoryId,
+        categoryId:
+          subcategory.categoryId || selectedParentCategory?.categoryId,
         total: subcategory.value,
       });
+      // Clear the flag since we're coming from subcategories
+      setSkippedSubcategories(false);
       setViewLevel('items');
-      console.log('Moving to items view for:', subcategory.name);
     }
   };
 
   const handleBackClick = () => {
-    if (viewLevel === 'items' && drillDownData.length > 0) {
-      // Go back to subcategories
-      setViewLevel('subcategories');
-      setSelectedSubcategory(null);
+    if (viewLevel === 'items') {
+      if (skippedSubcategories) {
+        // Go directly back to main if we skipped subcategories
+        setViewLevel('main');
+        setSelectedParentCategory(null);
+        setSelectedSubcategory(null);
+        setSkippedSubcategories(false);
+      } else if (drillDownData.length > 0) {
+        // Go back to subcategories
+        setViewLevel('subcategories');
+        setSelectedSubcategory(null);
+      } else {
+        // Fallback to main
+        setViewLevel('main');
+        setSelectedParentCategory(null);
+        setSelectedSubcategory(null);
+      }
     } else {
       // Go back to main
       setViewLevel('main');
       setSelectedParentCategory(null);
       setSelectedSubcategory(null);
+      setSkippedSubcategories(false);
     }
   };
 
@@ -412,46 +527,66 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
     if (active && payload && payload[0]) {
       const data = payload[0];
       const percentage = ((data.value / totalExpenses) * 100).toFixed(1);
-      
-      // Count subcategories or expenses if in grouped mode
+
+      // Count subcategories or expenses
       let subcategoryCount = 0;
       let hasRealSubcategories = false;
-      if (groupByParent && categoryMap && data.payload.categoryId) {
+      const eventCount = data.payload.eventCount || 0;
+
+      // If not grouped by parent, use the eventCount directly
+      if (!groupByParent && data.payload.eventCount !== undefined) {
+        subcategoryCount = data.payload.eventCount;
+      } else if (groupByParent && categoryMap && data.payload.categoryId) {
         // Count actual subcategories for this parent
-        categoryMap.categories.forEach(cat => {
+        categoryMap.categories.forEach((cat) => {
           if (cat.par === data.payload.categoryId) {
             subcategoryCount++;
             hasRealSubcategories = true;
           }
         });
-        
+
         // Check if there are direct expenses on the parent category
         const hasDirectExpenses = categoryMap.originalCategories.some(
-          item => item.category?.id === data.payload.categoryId && !item.category?.par
+          (item) =>
+            item.category?.id === data.payload.categoryId &&
+            !item.category?.par,
         );
         if (hasDirectExpenses && subcategoryCount > 0) {
           subcategoryCount++; // Count direct expenses as an additional "subcategory"
         } else if (hasDirectExpenses && subcategoryCount === 0) {
-          // No subcategories, just count expense items
-          const expenseCount = mergedEvents.filter((event) => {
+          // No subcategories, use pre-calculated event count
+          subcategoryCount = data.payload.eventCount || 0;
+        }
+      }
+
+      // Calculate unique items count for better clarity
+      let uniqueItemsEstimate = 0;
+      if (eventCount > 0 && mergedEvents && data.payload.categoryId) {
+        const { startDate, endDate } = getDateRangeForPeriod(
+          selectedPeriod,
+          new Date(),
+          mergedEvents,
+          categories,
+          periodOffset,
+        );
+        
+        const uniqueItems = new Set<string>();
+        mergedEvents
+          .filter((event) => {
             const eventDate = event.dueOn.toDate();
-            const category = event.item?.category || categories.find((c) => c.id === event.item?.cat);
-            const { startDate, endDate } = getDateRangeForPeriod(
-              selectedPeriod,
-              new Date(),
-              mergedEvents,
-              categories,
-              periodOffset,
-            );
+            const category = event.item?.category || categories.find(c => c.id === event.item?.cat);
             return (
               event.sts !== ItemEventStatus.Deleted &&
-              category?.id === data.payload.categoryId &&
+              (category?.id === data.payload.categoryId || category?.par === data.payload.categoryId) &&
               eventDate >= startDate &&
               eventDate < endDate
             );
-          }).length;
-          subcategoryCount = expenseCount;
-        }
+          })
+          .forEach((event) => {
+            const itemName = event.item?.nm || event.displayName || 'Unknown Item';
+            uniqueItems.add(itemName);
+          });
+        uniqueItemsEstimate = uniqueItems.size;
       }
 
       return (
@@ -470,13 +605,33 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
           <p style={{ margin: 0, fontSize: '14px' }}>
             {formatCurrency(data.value)} ({percentage}%)
           </p>
-          {groupByParent && subcategoryCount > 0 && (
-            <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: 'var(--ion-color-medium)' }}>
-              {subcategoryCount} {hasRealSubcategories 
-                ? (subcategoryCount === 1 ? 'subcategory' : 'subcategories')
-                : (subcategoryCount === 1 ? 'expense' : 'expenses')}
+          {groupByParent && hasRealSubcategories ? (
+            <p
+              style={{
+                margin: '4px 0 0 0',
+                fontSize: '12px',
+                color: 'var(--ion-color-medium)',
+              }}
+            >
+              {subcategoryCount}{' '}
+              {subcategoryCount === 1 ? 'subcategory' : 'subcategories'}
             </p>
-          )}
+          ) : eventCount > 0 ? (
+            <>
+              <p
+                style={{
+                  margin: '4px 0 0 0',
+                  fontSize: '12px',
+                  color: 'var(--ion-color-medium)',
+                }}
+              >
+                {eventCount} {eventCount === 1 ? 'event' : 'events'}
+                {uniqueItemsEstimate > 0 && uniqueItemsEstimate !== eventCount && (
+                  <span> from {uniqueItemsEstimate} {uniqueItemsEstimate === 1 ? 'item' : 'items'}</span>
+                )}
+              </p>
+            </>
+          ) : null}
         </div>
       );
     }
@@ -551,22 +706,99 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
               Expense Categories
             </h3>
           </div>
-          <div style={{ 
-            display: 'flex', 
-            alignItems: 'center', 
-            gap: '8px',
-            fontSize: '14px'
-          }}>
-            <IonLabel style={{ margin: 0 }}>Group</IonLabel>
-            <IonToggle
-              checked={groupByParent}
-              onIonChange={(e) => setGroupByParent(e.detail.checked)}
-              style={{ 
-                '--handle-height': '18px',
-                '--handle-width': '18px',
-                height: '24px'
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '12px',
+              fontSize: '13px',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'flex-end',
+                gap: '2px',
               }}
-            />
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
+                <IonIcon
+                  id="group-info-trigger"
+                  icon={informationCircleOutline}
+                  style={{
+                    fontSize: '18px',
+                    color: 'var(--ion-color-medium)',
+                    cursor: 'pointer',
+                  }}
+                />
+                <IonPopover
+                  trigger="group-info-trigger"
+                  triggerAction="click"
+                  side="bottom"
+                  alignment="end"
+                  showBackdrop={false}
+                >
+                  <div
+                    style={{
+                      padding: '12px 16px',
+                      maxWidth: '280px',
+                      fontSize: '13px',
+                      lineHeight: '1.5',
+                    }}
+                  >
+                    <div style={{ fontWeight: 600, marginBottom: '8px' }}>
+                      Category Grouping
+                    </div>
+                    <div style={{ marginBottom: '8px' }}>
+                      <strong>All Categories:</strong> Shows every category and
+                      subcategory as separate slices
+                    </div>
+                    <div>
+                      <strong>Grouped View:</strong> Combines subcategories
+                      under their parent category. Click on a parent to see its
+                      subcategories.
+                    </div>
+                  </div>
+                </IonPopover>
+                <IonLabel
+                  style={{
+                    margin: 0,
+                    fontSize: '13px',
+                    fontWeight: 500,
+                  }}
+                >
+                  {groupByParent ? 'Grouped' : 'All'}
+                </IonLabel>
+                <IonToggle
+                  checked={groupByParent}
+                  onIonChange={(e) => setGroupByParent(e.detail.checked)}
+                  style={{
+                    '--handle-height': '18px',
+                    '--handle-width': '18px',
+                    height: '24px',
+                  }}
+                />
+              </div>
+              <div
+                style={{
+                  fontSize: '11px',
+                  color: 'var(--ion-color-medium)',
+                  textAlign: 'right',
+                  maxWidth: '150px',
+                }}
+              >
+                {groupByParent
+                  ? 'Combining subcategories'
+                  : 'Showing all separately'}
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -710,15 +942,21 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
         <>
           {/* Back button for drill-down views */}
           {viewLevel !== 'main' && (
-            <div style={{ marginBottom: '12px' }}>
-              <IonButton 
-                fill="clear" 
-                size="small" 
-                onClick={handleBackClick}
-                style={{ marginLeft: '-8px' }}
-              >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'center',
+                marginBottom: '8px',
+                marginTop: '8px',
+              }}
+            >
+              <IonButton fill="clear" size="small" onClick={handleBackClick}>
                 <IonIcon slot="start" icon={arrowBack} />
-                {viewLevel === 'items' && drillDownData.length > 0 ? 'Back to Subcategories' : 'Back to Categories'}
+                {viewLevel === 'items'
+                  ? skippedSubcategories
+                    ? 'Back to Categories'
+                    : 'Back to Subcategories'
+                  : 'Back to Categories'}
               </IonButton>
             </div>
           )}
@@ -744,52 +982,56 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                transform: viewLevel === 'main' ? 'translateX(0)' : 'translateX(-100%)',
-                transition: 'transform 0.3s ease-in-out',
+                transform:
+                  viewLevel === 'main' ? 'translateX(0)' : 'translateX(-20%)',
+                transition:
+                  'transform 0.3s ease-in-out, opacity 0.3s ease-in-out',
                 opacity: viewLevel === 'main' ? 1 : 0,
+                pointerEvents: viewLevel === 'main' ? 'auto' : 'none',
               }}
             >
-            <ChartWrapper>
-              <PieChart>
-                <Pie
-                  data={chartData}
-                  cx="50%"
-                  cy="50%"
-                  labelLine={false}
-                  label={false}
-                  outerRadius={isMobile ? 120 : 180}
-                  fill="#8884d8"
-                  dataKey="value"
-                  animationBegin={0}
-                  animationDuration={0}
-                  isAnimationActive={false}
-                  onMouseEnter={(_data, index) => setHoveredIndex(index)}
-                  onMouseLeave={() => setHoveredIndex(null)}
-                  onClick={handleCategoryClick}
-                >
-                  {chartData.map((_entry, index) => (
-                    <Cell
-                      key={`cell-${index}`}
-                      fill={COLORS[index % COLORS.length]}
-                      style={{
-                        cursor: 'pointer',
-                        opacity:
-                          hoveredIndex === null || hoveredIndex === index
-                            ? 1
-                            : 0.3,
-                        transition: 'opacity 0.2s ease',
-                      }}
-                    />
-                  ))}
-                </Pie>
-                <Tooltip
-                  content={<CustomTooltip />}
-                  wrapperStyle={{ zIndex: 1000 }}
-                  animationDuration={0}
-                  isAnimationActive={false}
-                />
-              </PieChart>
-            </ChartWrapper>
+              <ChartWrapper>
+                <PieChart>
+                  <Pie
+                    data={chartData}
+                    cx="50%"
+                    cy="50%"
+                    labelLine={false}
+                    label={false}
+                    outerRadius={isMobile ? 120 : 180}
+                    fill="#8884d8"
+                    dataKey="value"
+                    animationBegin={0}
+                    animationDuration={0}
+                    isAnimationActive={false}
+                    onMouseEnter={(_data, index) => setHoveredIndex(index)}
+                    onMouseLeave={() => setHoveredIndex(null)}
+                    onClick={handleCategoryClick}
+                  >
+                    {chartData.map((_entry, index) => (
+                      <Cell
+                        key={`cell-${index}`}
+                        fill={COLORS[index % COLORS.length]}
+                        style={{
+                          cursor: 'pointer',
+                          opacity:
+                            hoveredIndex === null || hoveredIndex === index
+                              ? 1
+                              : 0.3,
+                          transition: 'opacity 0.2s ease',
+                        }}
+                        onClick={() => handleCategoryClick(null, index)}
+                      />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    content={<CustomTooltip />}
+                    wrapperStyle={{ zIndex: 1000 }}
+                    animationDuration={0}
+                    isAnimationActive={false}
+                  />
+                </PieChart>
+              </ChartWrapper>
             </div>
 
             {/* Subcategories chart */}
@@ -801,9 +1043,16 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                transform: viewLevel === 'subcategories' ? 'translateX(0)' : viewLevel === 'main' ? 'translateX(100%)' : 'translateX(-100%)',
-                transition: 'transform 0.3s ease-in-out',
+                transform:
+                  viewLevel === 'subcategories'
+                    ? 'translateX(0)'
+                    : viewLevel === 'main'
+                      ? 'translateX(20%)'
+                      : 'translateX(-20%)',
+                transition:
+                  'transform 0.3s ease-in-out, opacity 0.3s ease-in-out',
                 opacity: viewLevel === 'subcategories' ? 1 : 0,
+                pointerEvents: viewLevel === 'subcategories' ? 'auto' : 'none',
               }}
             >
               {drillDownData.length > 0 && (
@@ -838,19 +1087,16 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                       content={({ active, payload }) => {
                         if (active && payload && payload[0]) {
                           const data = payload[0];
-                          const percentage = selectedParentCategory 
-                            ? ((data.value / selectedParentCategory.total) * 100).toFixed(1)
+                          const percentage = selectedParentCategory
+                            ? (
+                                (data.value / selectedParentCategory.total) *
+                                100
+                              ).toFixed(1)
                             : '0';
-                          
-                          // Count items for this subcategory/expense group
-                          let itemCount = 0;
-                          if (data.payload.categoryId) {
-                            itemCount = mergedEvents.filter((event) => {
-                              const category = event.item?.category || categories.find((c) => c.id === event.item?.cat);
-                              return event.sts !== ItemEventStatus.Deleted && category?.id === data.payload.categoryId;
-                            }).length;
-                          }
-                          
+
+                          // Use pre-calculated event count from the data
+                          const itemCount = data.payload.eventCount || 0;
+
                           return (
                             <div
                               style={{
@@ -861,15 +1107,28 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                                 boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
                               }}
                             >
-                              <p style={{ margin: 0, fontWeight: 600, marginBottom: '4px' }}>
+                              <p
+                                style={{
+                                  margin: 0,
+                                  fontWeight: 600,
+                                  marginBottom: '4px',
+                                }}
+                              >
                                 {data.name}
                               </p>
                               <p style={{ margin: 0, fontSize: '14px' }}>
                                 {formatCurrency(data.value)} ({percentage}%)
                               </p>
                               {itemCount > 0 && (
-                                <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: 'var(--ion-color-medium)' }}>
-                                  {itemCount} {itemCount === 1 ? 'expense' : 'expenses'}
+                                <p
+                                  style={{
+                                    margin: '4px 0 0 0',
+                                    fontSize: '12px',
+                                    color: 'var(--ion-color-medium)',
+                                  }}
+                                >
+                                  {itemCount}{' '}
+                                  {itemCount === 1 ? 'event' : 'events'}
                                 </p>
                               )}
                             </div>
@@ -895,9 +1154,12 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                transform: viewLevel === 'items' ? 'translateX(0)' : 'translateX(100%)',
-                transition: 'transform 0.3s ease-in-out',
+                transform:
+                  viewLevel === 'items' ? 'translateX(0)' : 'translateX(20%)',
+                transition:
+                  'transform 0.3s ease-in-out, opacity 0.3s ease-in-out',
                 opacity: viewLevel === 'items' ? 1 : 0,
+                pointerEvents: viewLevel === 'items' ? 'auto' : 'none',
               }}
             >
               {itemsData.length > 0 && (
@@ -927,8 +1189,16 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                       content={({ active, payload }) => {
                         if (active && payload && payload[0]) {
                           const data = payload[0];
-                          const total = selectedSubcategory?.total || selectedParentCategory?.total || 0;
-                          const percentage = total > 0 ? ((data.value / total) * 100).toFixed(1) : '0';
+                          const total =
+                            selectedSubcategory?.total ||
+                            selectedParentCategory?.total ||
+                            0;
+                          const percentage =
+                            total > 0
+                              ? ((data.value / total) * 100).toFixed(1)
+                              : '0';
+                          const eventCount = data.payload.eventCount || 0;
+                          
                           return (
                             <div
                               style={{
@@ -939,12 +1209,30 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                                 boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
                               }}
                             >
-                              <p style={{ margin: 0, fontWeight: 600, marginBottom: '4px' }}>
+                              <p
+                                style={{
+                                  margin: 0,
+                                  fontWeight: 600,
+                                  marginBottom: '4px',
+                                }}
+                              >
                                 {data.name}
                               </p>
                               <p style={{ margin: 0, fontSize: '14px' }}>
                                 {formatCurrency(data.value)} ({percentage}%)
                               </p>
+                              {eventCount > 0 && (
+                                <p
+                                  style={{
+                                    margin: '4px 0 0 0',
+                                    fontSize: '12px',
+                                    color: 'var(--ion-color-medium)',
+                                  }}
+                                >
+                                  {eventCount}{' '}
+                                  {eventCount === 1 ? 'event' : 'events'}
+                                </p>
+                              )}
                             </div>
                           );
                         }
@@ -1014,14 +1302,21 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
               }}
             >
               {drillDownData.map((item, index) => {
-                const percentage = selectedParentCategory 
-                  ? ((item.value / selectedParentCategory.total) * 100).toFixed(1)
+                const percentage = selectedParentCategory
+                  ? ((item.value / selectedParentCategory.total) * 100).toFixed(
+                      1,
+                    )
                   : '0';
                 // Check if this represents actual subcategories or just expense groupings
-                const hasRealSubcategories = selectedParentCategory?.categoryId && 
-                  categoryMap?.categories.some(cat => cat.par === selectedParentCategory.categoryId);
-                const labelText = hasRealSubcategories ? item.name : `${item.name}`;
-                
+                const hasRealSubcategories =
+                  selectedParentCategory?.categoryId &&
+                  categoryMap?.categories.some(
+                    (cat) => cat.par === selectedParentCategory.categoryId,
+                  );
+                const labelText = hasRealSubcategories
+                  ? item.name
+                  : `${item.name}`;
+
                 return (
                   <span
                     key={item.name}
@@ -1062,8 +1357,12 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
               }}
             >
               {itemsData.slice(0, 10).map((item, index) => {
-                const total = selectedSubcategory?.total || selectedParentCategory?.total || 0;
-                const percentage = total > 0 ? ((item.value / total) * 100).toFixed(1) : '0';
+                const total =
+                  selectedSubcategory?.total ||
+                  selectedParentCategory?.total ||
+                  0;
+                const percentage =
+                  total > 0 ? ((item.value / total) * 100).toFixed(1) : '0';
                 return (
                   <span
                     key={item.name}
@@ -1087,7 +1386,12 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                 );
               })}
               {itemsData.length > 10 && (
-                <span style={{ fontStyle: 'italic', color: 'var(--ion-color-medium)' }}>
+                <span
+                  style={{
+                    fontStyle: 'italic',
+                    color: 'var(--ion-color-medium)',
+                  }}
+                >
                   +{itemsData.length - 10} more
                 </span>
               )}

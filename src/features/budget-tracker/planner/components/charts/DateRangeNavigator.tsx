@@ -33,7 +33,7 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
   const formatDateText = (text: string) => {
     // Check if this looks like a date range (contains a dash)
     const isDateRange = text.includes(' - ');
-    
+
     // Check if this is a quarterly format (starts with Q)
     const isQuarterly = text.startsWith('Q');
 
@@ -61,9 +61,8 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
         color: 'var(--ion-color-medium)',
         // marginLeft: isMobile ? '8px' : '16px',
         flex: 1,
-        width: '230px',
-        maxWidth: '230px',
-        minWidth: '230px',
+        width: '250px',
+        maxWidth: '250px',
       }}
     >
       <IonButton

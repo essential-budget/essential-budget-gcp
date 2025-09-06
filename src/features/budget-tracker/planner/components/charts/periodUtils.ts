@@ -395,7 +395,7 @@ export function getExpensesByCategory(
   currency: string,
   period: PeriodType,
   offset: number = 0,
-): { name: string; value: number; category: Category | undefined }[] {
+): { name: string; value: number; category: Category | undefined; eventCount: number }[] {
   const { startDate, endDate } = getDateRangeForPeriod(
     period,
     new Date(),
@@ -406,7 +406,7 @@ export function getExpensesByCategory(
 
   const categoryTotals = new Map<
     string,
-    { value: number; category: Category | undefined }
+    { value: number; category: Category | undefined; eventCount: number }
   >();
 
   itemEvents
@@ -433,7 +433,7 @@ export function getExpensesByCategory(
       const categoryName = category?.nm || 'Uncategorized';
 
       if (!categoryTotals.has(categoryName)) {
-        categoryTotals.set(categoryName, { value: 0, category });
+        categoryTotals.set(categoryName, { value: 0, category, eventCount: 0 });
       }
 
       const catData = categoryTotals.get(categoryName)!;
@@ -441,6 +441,7 @@ export function getExpensesByCategory(
         Math.abs(event.amt),
         currency,
       );
+      catData.eventCount += 1;
     });
 
   return Array.from(categoryTotals.entries())

@@ -68,7 +68,7 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
   );
 
 
-  // Calculate date range for display and update parent
+  // Calculate date range for display
   const dateRangeText = useMemo(() => {
     const { startDate, endDate } = getDateRangeForPeriod(
       selectedPeriod,
@@ -77,10 +77,13 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
       categories,
       periodOffset,
     );
-    const text = formatDateRange(startDate, endDate);
-    onDateRangeChange?.(text);
-    return text;
-  }, [selectedPeriod, mergedEvents, categories, periodOffset, onDateRangeChange]);
+    return formatDateRange(startDate, endDate);
+  }, [selectedPeriod, mergedEvents, categories, periodOffset]);
+
+  // Update parent with date range change
+  useEffect(() => {
+    onDateRangeChange?.(dateRangeText);
+  }, [dateRangeText, onDateRangeChange]);
 
   // Check if we can navigate to previous/next periods and update parent
   const canNavigatePrevious = useMemo(() => {
