@@ -3,10 +3,9 @@ import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import listPlugin from '@fullcalendar/list';
 import interactionPlugin from '@fullcalendar/interaction';
-import type { EventClickArg, EventContentArg, DatesSetArg } from '@fullcalendar/core';
+import type { EventClickArg, EventContentArg, DatesSetArg, EventDropArg } from '@fullcalendar/core';
 import { GridItemEvent, ItemEvent, ItemEventStatus } from '@/features/budget-tracker/types';
 import { NumberUtils } from '@/core/utils/NumberUtils';
-import { DateUtils } from '@/core/utils/DateUtils';
 import { Timestamp } from 'firebase/firestore';
 import { IonIcon } from '@ionic/react';
 import { checkmark } from 'ionicons/icons';
@@ -16,6 +15,7 @@ interface PlannerCalendarProps {
   selectedItemEvent?: ItemEvent;
   onSelect: (event: ItemEvent | null) => void;
   onDoubleClick: () => void;
+  onReorder?: (eventId: string, targetDate: Date) => void;
   currency: string;
 }
 
@@ -33,6 +33,7 @@ interface CalendarEvent {
   textColor: string;
   extendedProps: {
     originalEvent: ItemEvent;
+    originalIndex: number;
     amount: number;
     isIncome: boolean;
     isPaid: boolean;
@@ -46,9 +47,11 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
   selectedItemEvent,
   onSelect,
   onDoubleClick,
+  onReorder,
   currency,
 }, ref) => {
   const calendarRef = useRef<FullCalendar>(null);
+  const draggedEventRef = useRef<ItemEvent | null>(null);
   
   // Expose methods to parent component
   useImperativeHandle(ref, () => ({
@@ -61,16 +64,16 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
   }), []);
   // Convert GridItemEvents to FullCalendar events
   const calendarEvents = useMemo((): CalendarEvent[] => {
-    const filteredEvents = events.filter((event): event is ItemEvent => {
-      // Check if it's a header event (ItemEventHeader has header: true)
-      if ('header' in event && event.header === true) {
-        return false;
-      }
-      // It's an ItemEvent, but ItemEvent also has header: false
-      return !event.header;
-    });
+    // Keep track of the original index in the events array
+    const calEvents: CalendarEvent[] = [];
     
-    const calEvents = filteredEvents.map((itemEvent) => {
+    events.forEach((event, originalIndex) => {
+      // Skip header events
+      if ('header' in event && event.header === true) {
+        return;
+      }
+      
+      const itemEvent = event as ItemEvent;
         // Check if this is income based on category type
         const isIncome = itemEvent.item?.category?.typ === 'I';
         const amount = Math.abs(itemEvent.amt);
@@ -101,26 +104,27 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
           eventDate = new Date();
         }
         
-        const event = {
-          id: itemEvent.id,
-          title: `${NumberUtils.formatCurrency(itemEvent.amt, currency)} - ${itemEvent.displayName}`,
-          start: eventDate,
-          allDay: true,  // Treat as all-day events since we don't have specific times
-          color: color,
-          borderColor: borderColor,
-          textColor: '#ffffff',
-          extendedProps: {
-            originalEvent: itemEvent,
-            amount: amount,
-            isIncome: isIncome,
-            isPaid: itemEvent.sts === ItemEventStatus.Paid,
-            categoryName: itemEvent.item?.category?.nm,
-            accountName: itemEvent.item?.account?.nm,
-          },
-        };
-        
-        return event;
-      });
+      const calEvent: CalendarEvent = {
+        id: itemEvent.id,
+        title: `${NumberUtils.formatCurrency(itemEvent.amt, currency)} - ${itemEvent.displayName}`,
+        start: eventDate,
+        allDay: true,  // Treat as all-day events since we don't have specific times
+        color: color,
+        borderColor: borderColor,
+        textColor: '#ffffff',
+        extendedProps: {
+          originalEvent: itemEvent,
+          originalIndex: originalIndex,  // Store the index from the events array
+          amount: amount,
+          isIncome: isIncome,
+          isPaid: itemEvent.sts === ItemEventStatus.Paid,
+          categoryName: itemEvent.item?.category?.nm,
+          accountName: itemEvent.item?.account?.nm,
+        },
+      };
+      
+      calEvents.push(calEvent);
+    });
     
     return calEvents;
   }, [events, currency, selectedItemEvent]);
@@ -184,6 +188,118 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
     console.log('Calendar view changed:', dateInfo.view.type, dateInfo.start, dateInfo.end);
   };
 
+  // Handle drag start - store the dragged event and fix mirror position
+  const handleEventDragStart = useCallback((info: any) => {
+    const originalEvent = info.event.extendedProps.originalEvent as ItemEvent;
+    draggedEventRef.current = originalEvent;
+    console.log('Drag started:', originalEvent.displayName, originalEvent.id);
+    
+    // Try to fix the drag mirror position
+    // FullCalendar creates a mirror element when dragging
+    setTimeout(() => {
+      const mirror = document.querySelector('.fc-event-dragging.fc-event-mirror') as HTMLElement;
+      if (mirror) {
+        // Store original position style
+        const originalTransform = mirror.style.transform;
+        
+        // Add mouse move listener to update position
+        const handleMouseMove = (e: MouseEvent) => {
+          // Center the mirror on the cursor
+          mirror.style.left = `${e.clientX}px`;
+          mirror.style.top = `${e.clientY}px`;
+          mirror.style.transform = 'translate(-50%, -50%)';
+          mirror.style.position = 'fixed';
+        };
+        
+        document.addEventListener('mousemove', handleMouseMove);
+        
+        // Store cleanup function for drag stop
+        (info as any).cleanupMouseMove = () => {
+          document.removeEventListener('mousemove', handleMouseMove);
+        };
+      }
+    }, 0);
+  }, []);
+
+  // Handle event drop - reorder the event
+  const handleEventDrop = useCallback((info: EventDropArg) => {
+    console.log('Event drop triggered:', info);
+    
+    if (!onReorder) {
+      console.error('No onReorder handler provided');
+      info.revert();
+      return;
+    }
+
+    // Get the event from the drop info
+    const originalEvent = info.event.extendedProps.originalEvent as ItemEvent;
+    
+    if (!originalEvent) {
+      console.error('No original event found in drop info');
+      info.revert();
+      return;
+    }
+
+    const newDate = info.event.start;
+    
+    if (!newDate) {
+      console.error('No new date found in drop info');
+      info.revert();
+      return;
+    }
+
+    // Debug: Log what FullCalendar is giving us
+    console.log('Raw drop date from FullCalendar:', newDate);
+    console.log('ISO String:', newDate.toISOString());
+    console.log('Local String:', newDate.toString());
+    
+    // Get the date in local timezone (what the user sees in the calendar)
+    const year = newDate.getFullYear();
+    const month = newDate.getMonth();
+    const day = newDate.getDate();
+    const normalizedDate = new Date(year, month, day, 0, 0, 0, 0);
+    
+    console.log('Dragging event:', originalEvent.displayName);
+    console.log('Target date normalized:', normalizedDate.toLocaleDateString());
+    
+    try {
+      // Call the reorder handler with the target date directly
+      // The calendar passes the date, not an index like the grid does
+      onReorder(originalEvent.id, normalizedDate);
+      
+      // Clear the dragged event reference
+      draggedEventRef.current = null;
+      
+      console.log('Drop successful');
+    } catch (error) {
+      console.error('Error during reorder:', error);
+      info.revert();
+    }
+  }, [onReorder]);
+
+  // Handle drag stop - cleanup
+  const handleEventDragStop = useCallback((info: any) => {
+    console.log('Drag stopped');
+    draggedEventRef.current = null;
+    
+    // Clean up mouse move listener if it exists
+    if ((info as any).cleanupMouseMove) {
+      (info as any).cleanupMouseMove();
+    }
+  }, []);
+
+  // Handle more link click - attempt to make popover events draggable
+  const handleMoreLinkClick = useCallback((info: any) => {
+    console.log('More link clicked:', info);
+    
+    // Use default popover behavior but try to enhance it
+    // Note: This is where we'd need to hook into the popover to make events draggable
+    // Unfortunately, FullCalendar doesn't expose the popover DOM easily
+    
+    // For now, use the default popover
+    return 'popover';
+  }, []);
+
   return (
     <div className="planner-calendar">
       <FullCalendar
@@ -199,9 +315,17 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
         eventClick={handleEventClick}
         eventContent={renderEventContent}
         datesSet={handleDatesSet}
+        editable={true}
+        droppable={true}
+        eventDragStart={handleEventDragStart}
+        eventDrop={handleEventDrop}
+        eventDragStop={handleEventDragStop}
+        dragRevertDuration={0}
+        dragScroll={false}
+        fixedMirrorParent={document.body}
         height="100%"
         dayMaxEvents={3}
-        moreLinkClick="popover"
+        moreLinkClick={handleMoreLinkClick}
         moreLinkClassNames="fc-more-link-custom"
         moreLinkContent={(args) => `+${args.num} more`}
         moreLinkHint={(eventCnt) => `Show ${eventCnt} more event${eventCnt === 1 ? '' : 's'}`}
@@ -216,11 +340,11 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
         views={{
           dayGridMonth: {
             dayMaxEvents: 3,
-            moreLinkClick: 'popover'
+            moreLinkClick: handleMoreLinkClick
           },
           dayGridWeek: {
             dayMaxEvents: 5,
-            moreLinkClick: 'popover'
+            moreLinkClick: handleMoreLinkClick
           },
           dayGridDay: {
             dayMaxEvents: false

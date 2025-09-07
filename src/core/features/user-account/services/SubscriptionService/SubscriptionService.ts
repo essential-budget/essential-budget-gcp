@@ -441,7 +441,7 @@ Thank you,`);
 
     try {
       // Try mailto first, but with a timeout
-      const mailtoUrl = `mailto:support@eb.app?subject=${subject}&body=${body}`;
+      const mailtoUrl = `mailto:team@eb.app?subject=${subject}&body=${body}`;
       console.log('Opening mailto URL:', mailtoUrl);
 
       await Browser.open({

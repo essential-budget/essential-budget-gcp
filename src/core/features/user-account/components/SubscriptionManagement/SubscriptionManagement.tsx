@@ -352,7 +352,7 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
               <IonIcon icon={mail} slot="start" />
               <IonLabel>
                 <h3>Contact Support</h3>
-                <p>support@eb.app</p>
+                <p>team@eb.app</p>
               </IonLabel>
             </IonItem>
 

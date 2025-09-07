@@ -506,6 +506,11 @@ const PlannerPage: React.FC = () => {
                     selectedItemEvent={selectedItemEvent ?? undefined}
                     onSelect={handleSelected}
                     onDoubleClick={handleRowDoubleClick}
+                    onReorder={(eventId, targetDate) => {
+                      // For calendar drops, we need to directly update the date
+                      // This is different from grid drops which calculate date from position
+                      budgetTrackerService.moveItemEventToDate(eventId, targetDate);
+                    }}
                     currency={currency}
                   />
                 )}

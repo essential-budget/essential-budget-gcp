@@ -136,7 +136,7 @@ export const AboutPage: React.FC = () => {
                   <IonIcon icon={mail} slot="start" />
                   <IonLabel>
                     <h3>Email</h3>
-                    <p>support@eb.app</p>
+                    <p>team@eb.app</p>
                   </IonLabel>
                 </IonItem>
               </IonList>

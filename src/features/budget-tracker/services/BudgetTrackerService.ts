@@ -924,6 +924,47 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
+  /**
+   * Moves an item event to a specific date.
+   * Used by the calendar view for drag-and-drop operations.
+   * 
+   * @param eventId ID of the event being moved (format: 'itemId-position')
+   * @param targetDate The date to move the event to
+   * @returns Promise that resolves when the move is complete
+   */
+  async moveItemEventToDate(eventId: string, targetDate: Date): Promise<void> {
+    try {
+      // Parse the eventId to get itemId and position
+      const [itemId, positionStr] = eventId.split('-');
+      const position = parseInt(positionStr, 10);
+      
+      if (!itemId || isNaN(position)) {
+        throw new Error(`Invalid eventId format: ${eventId}`);
+      }
+
+      // Find the event in our current events
+      const currentEvents = this.getCurrentItemEvents();
+      const event = currentEvents.find(e => e.id === eventId);
+      
+      if (!event || 'header' in event) {
+        throw new Error(`Event with ID ${eventId} not found or is a header`);
+      }
+
+      const itemEvent = event as ItemEvent;
+
+      // Convert the target date to a Firestore Timestamp
+      const newPayOn = DateUtils.toTimestamp(targetDate);
+
+      // Create or update the change for this event
+      await this.saveItemEventChange(itemEvent, { payOn: newPayOn });
+
+      console.log(`Moved event ${eventId} to ${targetDate.toLocaleDateString()}`);
+    } catch (error) {
+      console.error('Error moving item event to date:', error);
+      throw error;
+    }
+  }
+
   getChangesCountForItem(itemId: string): number {
     return this.itemChangeRepository.getChangeCount(itemId);
   }
