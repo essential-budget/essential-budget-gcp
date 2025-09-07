@@ -80,6 +80,11 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   );
 
   // Reset offset when period changes
+  useEffect(() => {
+    if (onPeriodOffsetChange) {
+      onPeriodOffsetChange(0);
+    }
+  }, [selectedPeriod, onPeriodOffsetChange]);
 
   // Calculate date range for display
   const dateRangeText = useMemo(() => {
@@ -92,6 +97,13 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     );
     return formatDateRange(startDate, endDate);
   }, [selectedPeriod, mergedEvents, categories, periodOffset]);
+
+  // Update parent with date range text
+  useEffect(() => {
+    if (onDateRangeChange) {
+      onDateRangeChange(dateRangeText);
+    }
+  }, [dateRangeText, onDateRangeChange]);
 
   // For upcoming expenses, never allow navigation to past periods
   const canNavigatePrevious = useMemo(() => {
@@ -108,6 +120,13 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       { dataType: 'unpaid-expenses', checkFutureData: true },
     );
   }, [mergedEvents, selectedPeriod, periodOffset, categories]);
+
+  // Update parent with navigation state
+  useEffect(() => {
+    if (onNavigationStateChange) {
+      onNavigationStateChange(canNavigatePrevious, canNavigateNext);
+    }
+  }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
 
   const { chartData, totalBills, isGrouped } = useMemo(() => {
     // Get date range for the period
