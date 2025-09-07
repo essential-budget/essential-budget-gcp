@@ -84,7 +84,26 @@ const ChartsPage: React.FC = () => {
   };
 
   const handleNextPeriod = () => {
-    setPeriodOffset(periodOffset + 1);
+    // Use callback pattern to prevent race conditions with rapid clicks
+    setPeriodOffset(currentOffset => {
+      // Add 5-year limit check for Account Balances chart
+      if (selectedChart === 'account-balance') {
+        const maxFutureOffset = {
+          'daily': 365 * 5,
+          'weekly': 52 * 5,
+          'monthly': 12 * 5,
+          'quarterly': 4 * 5,
+          'yearly': 5,
+          'payperiod': 26 * 5, // Approximately biweekly for 5 years
+        };
+        
+        if (currentOffset >= maxFutureOffset[selectedPeriod as keyof typeof maxFutureOffset]) {
+          return currentOffset; // Don't allow navigation beyond 5 years
+        }
+      }
+      
+      return currentOffset + 1;
+    });
   };
 
   const renderChart = () => {
