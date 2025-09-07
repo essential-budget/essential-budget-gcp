@@ -12,27 +12,9 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
   if (match) {
     const [, name, number] = match;
     return (
-      <div style={{ 
-        display: 'flex', 
-        alignItems: 'center', 
-        gap: '8px',
-        width: '100%'
-      }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
         <span>{name.trim()}</span>
-        <IonBadge 
-          color="medium"
-          style={{ 
-            minWidth: '20px',
-            height: '20px',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            fontSize: '0.75rem',
-            padding: '0 6px'
-          }}
-        >
-          {number}
-        </IonBadge>
+        <IonBadge color="medium">{number}</IonBadge>
       </div>
     );
   }

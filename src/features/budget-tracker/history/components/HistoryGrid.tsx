@@ -36,8 +36,7 @@ export const getHistoryColumns = (
     width: 150,
     minWidth: 150,
     flex: 1,
-    valueFormatter: (params: { value: string; data?: { pos?: string } }) =>
-      `${params.value ?? ''} (${params.data?.pos ?? ''})`,
+    cellRenderer: 'HistoryNameWithBadgeCellRenderer',
   },
   {
     key: 'amt',
