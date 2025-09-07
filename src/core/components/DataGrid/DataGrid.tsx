@@ -158,6 +158,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const draggedData = useRef<OrderedEntityWithId | null>(null);
   const lastValidRowIndex = useRef<number | null>(null);
   const clickListenerCleanup = useRef<(() => void) | null>(null);
+  
+  // Track if this is the initial mount or view switch
+  const isInitialMount = useRef(true);
+  const prevSelectedId = useRef<string | null>(null);
 
   // sync selectedRow data with the grid's selected row
   useEffect(() => {
@@ -168,12 +172,18 @@ export const DataGrid: React.FC<DataGridProps> = ({
       const node = gridApi.getRowNode(selectedId);
       if (node) {
         node.setSelected(true);
-        // Ensure the selected row is visible
-        gridApi.ensureNodeVisible(node, 'middle');
+        // Only scroll to the selected row on initial mount or when the selection changed from null
+        // This prevents scrolling when clicking on rows within the same view
+        if (isInitialMount.current || prevSelectedId.current === null) {
+          gridApi.ensureNodeVisible(node, 'middle');
+        }
+        prevSelectedId.current = selectedId;
       }
     } else {
       gridApi.deselectAll();
+      prevSelectedId.current = null;
     }
+    isInitialMount.current = false;
   }, [gridApi, selectedRow]);
 
   // Configure column definitions
