@@ -1,9 +1,10 @@
 // PlannerCalendar.scss
 // Styles for the FullCalendar component integrated with Ionic theme
 
+@import '@/theme/variables.scss';
+
 .planner-calendar {
-  padding: 8px; // Reduced from 16px for more calendar space
-  padding-bottom: 8px; // Match top padding for consistency
+  padding: 0; // Remove all padding
   background: var(--ion-background-color);
   height: 100%;
   display: flex;
@@ -18,13 +19,15 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
+    
+    // Remove all outer borders from the main calendar container
+    border: none !important;
 
     // Toolbar styling - minimized for more calendar space
     .fc-toolbar {
-      margin-bottom: 0.5em; // Reduced from 1.5em
+      margin-bottom: 0;
       flex-wrap: wrap;
-      gap: 8px;
-      padding: 0; // Remove any padding
+      padding: 0;
 
       .fc-toolbar-chunk {
         display: flex;
@@ -33,12 +36,29 @@
       }
 
       .fc-toolbar-title {
-        font-size: 1.1em; // Slightly smaller
+        font-size: 18px; // Match PlannerToolbar font size
         font-weight: 600;
         color: var(--ion-text-color);
-        line-height: 1.2; // Tighter line height
+        line-height: 1; // Single line height for better vertical centering
         margin: 0; // Remove any default margins
-        padding: 4px 0; // Minimal vertical padding
+        padding: 0; // Remove padding for better centering
+        display: flex;
+        align-items: center; // Center text vertically
+      }
+
+      // When toolbar has content (title is present), add margin
+      &:not(:empty) {
+        margin-bottom: 10px; // 10px margin when title is present
+      }
+
+      // When toolbar only has empty chunks (no title), remove margin
+      &:has(.fc-toolbar-chunk:empty) {
+        margin-bottom: 0;
+      }
+      
+      // Special case: ensure margin when title has content
+      &:has(.fc-toolbar-title:not(:empty)) {
+        margin-bottom: 10px;
       }
     }
 
@@ -74,15 +94,48 @@
 
     // Calendar grid styling - fits available space
     .fc-scrollgrid {
-      border-color: var(--ion-border-color);
+      border: none; // Remove outer border
       flex: 1;
       min-height: 0;
+      
+      // Set inner borders to match DataGrid
+      table {
+        border: none;
+      }
+      
+      td, th {
+        // Light theme border color
+        border-color: $medium-gray;
+      }
+      
+      // Remove outer borders from first/last cells (except top)
+      // Remove left border from leftmost cells
+      td:first-child,
+      th:first-child {
+        border-left: none;
+      }
+      
+      // Remove right border from rightmost cells
+      td:last-child,
+      th:last-child {
+        border-right: none;
+      }
+      
+      // Remove bottom border from bottom row
+      tbody tr:last-child td {
+        border-bottom: none;
+      }
     }
 
     // View container - fits parent without scrolling for month view
     .fc-view-harness {
       height: 100%;
       position: relative;
+      
+      // Remove outer borders from view container
+      & > div {
+        border: none !important;
+      }
     }
 
     // Specific view adjustments
@@ -140,7 +193,7 @@
     .fc-scrollgrid-section-header {
       .fc-col-header-cell {
         background-color: var(--ion-color-light);
-        border-color: var(--ion-border-color);
+        border-color: $medium-gray; // Match DataGrid border color
         padding: 8px 4px;
 
         .fc-col-header-cell-cushion {
@@ -154,7 +207,7 @@
 
     // Day cells
     .fc-daygrid-day {
-      border-color: var(--ion-border-color);
+      border-color: $medium-gray; // Match DataGrid border color
 
       &.fc-day-today {
         background-color: var(--ion-color-primary-tint);
@@ -235,7 +288,7 @@
     // Popover styling with scrolling support and centered positioning
     .fc-popover {
       background-color: var(--ion-background-color);
-      border-color: var(--ion-border-color);
+      border-color: $medium-gray;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
       max-height: 60vh;
       max-width: 90vw;
@@ -256,7 +309,7 @@
         padding: 12px;
         font-weight: 600;
         flex-shrink: 0;
-        border-bottom: 1px solid var(--ion-border-color);
+        border-bottom: 1px solid $medium-gray;
       }
 
       .fc-popover-body {
@@ -289,12 +342,12 @@
 
     // List view styling
     .fc-list {
-      border-color: var(--ion-border-color);
+      border: none; // Remove outer borders
       background-color: var(--ion-background-color);
 
       .fc-list-day {
         background-color: var(--ion-color-light);
-        border-color: var(--ion-border-color);
+        border-color: $medium-gray;
 
         th {
           background-color: inherit !important;
@@ -323,7 +376,7 @@
 
         td {
           background-color: inherit;
-          border-color: var(--ion-border-color);
+          border-color: $medium-gray;
         }
 
         .fc-list-event-dot {
@@ -356,7 +409,7 @@
         background-color: var(--ion-background-color);
 
         tbody {
-          border-color: var(--ion-border-color);
+          border-color: $medium-gray;
         }
       }
     }
@@ -386,8 +439,7 @@
 
   // Mobile responsive adjustments
   @media (max-width: 768px) {
-    padding: 8px;
-    padding-bottom: 8px; // Ensure consistent padding on mobile
+    padding: 0; // Remove all padding on mobile too
 
     .fc {
       .fc-toolbar {
@@ -441,6 +493,43 @@
   // Dark mode support
   @media (prefers-color-scheme: dark) {
     .fc {
+      // Dark theme borders to match DataGrid
+      .fc-scrollgrid {
+        td, th {
+          border-color: $light-slate; // Dark theme border color
+        }
+      }
+      
+      .fc-scrollgrid-section-header {
+        .fc-col-header-cell {
+          border-color: $light-slate;
+        }
+      }
+      
+      .fc-daygrid-day {
+        border-color: $light-slate;
+      }
+      
+      .fc-popover {
+        border-color: $light-slate;
+        
+        .fc-popover-header {
+          border-bottom-color: $light-slate;
+        }
+      }
+      
+      .fc-list {
+        border-color: $light-slate;
+        
+        .fc-list-day {
+          border-color: $light-slate;
+        }
+        
+        .fc-list-event td {
+          border-color: $light-slate;
+        }
+      }
+      
       .fc-button {
         &:not(.fc-button-active):not(:hover) {
           background-color: var(--ion-color-primary);

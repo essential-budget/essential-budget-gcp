@@ -180,7 +180,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const [isMobile, setIsMobile] = useState(
       typeof window !== 'undefined' && window.innerWidth < 768,
     );
-    
+
     const [isLargeScreen, setIsLargeScreen] = useState(
       typeof window !== 'undefined' && window.innerWidth >= 1080,
     );
@@ -200,8 +200,10 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         viewMode,
         isLargeScreen,
         calendarTitle,
-        windowWidth: typeof window !== 'undefined' ? window.innerWidth : 'undefined',
-        shouldShowTitle: viewMode === 'calendar' && isLargeScreen && calendarTitle
+        windowWidth:
+          typeof window !== 'undefined' ? window.innerWidth : 'undefined',
+        shouldShowTitle:
+          viewMode === 'calendar' && isLargeScreen && calendarTitle,
       });
     }, [viewMode, isLargeScreen, calendarTitle]);
 
@@ -287,18 +289,18 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           )}
         </IonButtons>
 
-        {/* Calendar Title - Centered, only shown in calendar view on large screens */}
+        {/* Calendar Title - Centered on screen width */}
         {viewMode === 'calendar' && isLargeScreen && calendarTitle && (
           <div
             style={{
               position: 'absolute',
               left: '50%',
-              transform: 'translateX(-50%)',
+              top: '50%',
+              transform: 'translate(-50%, -50%)',
               fontSize: '18px',
               fontWeight: '600',
               color: 'var(--ion-text-color)',
               pointerEvents: 'none',
-              whiteSpace: 'nowrap',
               zIndex: 1,
             }}
           >
