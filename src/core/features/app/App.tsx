@@ -55,6 +55,8 @@ import UserSettingsPage from '../user-settings/pages/UserSettingsPage';
 import AboutPage from '../about/pages/AboutPage';
 import AccountPage from '../user-account/pages/AccountPage';
 import { useAppLifecycle } from '@/hooks/useAppLifecycle';
+import CopyPromptOnboarding from '@/features/budget-tracker/onboarding/pages/CopyPromptOnboarding';
+import '@/features/budget-tracker/onboarding/styles/CopyPromptOnboarding.scss';
 
 interface ThemeContextType {
   isDark: boolean;
@@ -253,6 +255,11 @@ const AppContent: React.FC = () => {
             exact
             path={ROUTES.BUDGET_TRACKER_BUDGETS}
             render={renderBudgetsPage}
+          />
+          <PrivateRoute
+            exact
+            path={ROUTES.BUDGET_TRACKER_ONBOARDING_AI}
+            component={CopyPromptOnboarding}
           />
           <Route
             path={ROUTES.BUDGET_TRACKER_TABS}

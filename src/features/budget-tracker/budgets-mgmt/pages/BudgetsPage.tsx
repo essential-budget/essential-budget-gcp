@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { IonPage, IonContent } from '@ionic/react';
 import BudgetsGrid from '@/features/budget-tracker/budgets-mgmt/components/BudgetsGrid';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -37,6 +37,18 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
     items: budgets || [],
     searchFields: [{ field: 'nm' }],
   });
+
+  // Redirect new users to AI onboarding if they have no budgets
+  useEffect(() => {
+    if (
+      budgets &&
+      budgets.length === 0 &&
+      !localStorage.getItem('skipAIOnboarding') &&
+      !searchQuery // Don't redirect if user is searching
+    ) {
+      history.push(ROUTES.BUDGET_TRACKER_ONBOARDING_AI);
+    }
+  }, [budgets, history, searchQuery]);
 
   const handleReorder = async (draggedData: EntityWithId, toIndex: number) => {
     const budget = draggedData as Budget;
