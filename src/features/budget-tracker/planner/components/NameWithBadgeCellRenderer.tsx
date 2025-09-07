@@ -14,7 +14,15 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
     return (
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
         <span>{name.trim()}</span>
-        <IonBadge color="medium">{number}</IonBadge>
+        <IonBadge 
+          className="planner-badge"
+          style={{ 
+            fontSize: '0.75em',
+            padding: '2px 6px'
+          }}
+        >
+          {number}
+        </IonBadge>
       </div>
     );
   }

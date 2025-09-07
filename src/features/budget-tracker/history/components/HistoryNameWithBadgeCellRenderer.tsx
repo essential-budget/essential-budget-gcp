@@ -12,7 +12,15 @@ const HistoryNameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params)
     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
       <span>{name}</span>
       {position && (
-        <IonBadge color="medium">{position}</IonBadge>
+        <IonBadge 
+          className="planner-badge"
+          style={{ 
+            fontSize: '0.75em',
+            padding: '2px 6px'
+          }}
+        >
+          {position}
+        </IonBadge>
       )}
     </div>
   );

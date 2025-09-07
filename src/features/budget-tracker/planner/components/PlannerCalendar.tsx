@@ -248,7 +248,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
             <span>{name}</span>
             {number && (
               <IonBadge 
-                className="calendar-event-badge"
+                className="planner-badge"
                 style={{ 
                   marginLeft: '6px',
                   fontSize: '0.75em',

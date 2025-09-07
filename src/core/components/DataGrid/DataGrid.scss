@@ -478,3 +478,10 @@ body:has(.custom-grid-theme) {
     }
   }
 }
+
+// Custom badge styling - consistent across light and dark modes
+.planner-badge {
+  background-color: #92949c !important;  // Lighter gray to match dark mode appearance
+  color: #ffffff !important;
+  border: none !important;
+}
