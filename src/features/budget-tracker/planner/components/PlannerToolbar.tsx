@@ -57,6 +57,7 @@ interface PlannerToolbarProps {
   onCalendarToday?: () => void;
   onCalendarViewChange?: (view: string) => void;
   currentCalendarView?: string;
+  calendarTitle?: string;
 }
 
 export interface PlannerToolbarRef {
@@ -78,6 +79,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       onCalendarToday,
       onCalendarViewChange,
       currentCalendarView = 'dayGridMonth',
+      calendarTitle,
     },
     ref,
   ) => {
@@ -178,14 +180,30 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const [isMobile, setIsMobile] = useState(
       typeof window !== 'undefined' && window.innerWidth < 768,
     );
+    
+    const [isLargeScreen, setIsLargeScreen] = useState(
+      typeof window !== 'undefined' && window.innerWidth >= 1080,
+    );
 
     useEffect(() => {
       const handleResize = () => {
         setIsMobile(window.innerWidth < 768);
+        setIsLargeScreen(window.innerWidth >= 1080);
       };
       window.addEventListener('resize', handleResize);
       return () => window.removeEventListener('resize', handleResize);
     }, []);
+
+    // Debug logging
+    useEffect(() => {
+      console.log('PlannerToolbar - Calendar title display conditions:', {
+        viewMode,
+        isLargeScreen,
+        calendarTitle,
+        windowWidth: typeof window !== 'undefined' ? window.innerWidth : 'undefined',
+        shouldShowTitle: viewMode === 'calendar' && isLargeScreen && calendarTitle
+      });
+    }, [viewMode, isLargeScreen, calendarTitle]);
 
     return (
       <IonToolbar>
@@ -211,7 +229,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 onIonChange={(e) => onCalendarViewChange?.(e.detail.value)}
                 interface="popover"
                 style={{
-                  minWidth: '100px',
                   '--padding-start': '12px',
                   '--padding-end': '12px',
                   fontSize: isMobile ? '12px' : '14px',
@@ -220,7 +237,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                   '--ripple-color': 'transparent',
                   '--padding-top': '4px',
                   '--padding-bottom': '4px',
-                  marginLeft: '20px',
+                  marginLeft: '0',
                   marginRight: '0',
                 }}
               >
@@ -269,6 +286,25 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
             </>
           )}
         </IonButtons>
+
+        {/* Calendar Title - Centered, only shown in calendar view on large screens */}
+        {viewMode === 'calendar' && isLargeScreen && calendarTitle && (
+          <div
+            style={{
+              position: 'absolute',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              fontSize: '18px',
+              fontWeight: '600',
+              color: 'var(--ion-text-color)',
+              pointerEvents: 'none',
+              whiteSpace: 'nowrap',
+              zIndex: 1,
+            }}
+          >
+            {calendarTitle}
+          </div>
+        )}
 
         <IonButtons slot="end">
           {/* Pay Item */}

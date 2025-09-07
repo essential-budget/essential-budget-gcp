@@ -103,6 +103,10 @@ const PlannerPage: React.FC = () => {
   const [filteredCount, setFilteredCount] = useState(0);
   const [viewMode, setViewMode] = useState<'grid' | 'calendar'>('grid');
   const [currentCalendarView, setCurrentCalendarView] = useState<string>('dayGridMonth');
+  const [calendarTitle, setCalendarTitle] = useState<string>('');
+  const [isLargeScreen, setIsLargeScreen] = useState(
+    typeof window !== 'undefined' && window.innerWidth >= 1080
+  );
   const allColumns: DataGridColumn[] = useMemo(
     () => getColumns(itemEvents, currency),
     [itemEvents, currency],
@@ -207,6 +211,16 @@ const PlannerPage: React.FC = () => {
       }
     }, 300);
   }, [itemEvents, searchEvents, selectedHeaderType]);
+
+  // Handle window resize for large screen detection
+  useEffect(() => {
+    const handleResize = () => {
+      setIsLargeScreen(window.innerWidth >= 1080);
+    };
+    
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   // First load preferences
   useEffect(() => {
@@ -496,6 +510,7 @@ const PlannerPage: React.FC = () => {
                   setCurrentCalendarView(view);
                 }}
                 currentCalendarView={currentCalendarView}
+                calendarTitle={calendarTitle}
               />
               <div className="grid-container">
                 {viewMode === 'grid' ? (
@@ -521,6 +536,8 @@ const PlannerPage: React.FC = () => {
                       budgetTrackerService.moveItemEventToDate(eventId, targetDate);
                     }}
                     currency={currency}
+                    onTitleChange={setCalendarTitle}
+                    hideTitle={isLargeScreen}
                   />
                 )}
               </div>

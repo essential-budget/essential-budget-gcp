@@ -4,6 +4,83 @@ import { DateUtils } from '@/core/utils/DateUtils';
 import { getOrdinal } from '@/core/utils/IntlUtils';
 
 /**
+ * Calculates the actual number of events for a schedule
+ */
+const calculateScheduleEventCount = (schedule: Schedule): number => {
+  if (!schedule.rep || !schedule.beg) return 0;
+  
+  const start = schedule.beg.toDate();
+  const end = schedule.end ? schedule.end.toDate() : null;
+  const everyCount = schedule.evy || 1;
+  
+  // If no end date, return 0 (will show events/year instead)
+  if (!end) return 0;
+  
+  if (schedule.weekly) {
+    // For weekly schedules
+    const selectedDays = schedule.dys || [];
+    if (selectedDays.length === 0) return 0;
+    
+    let count = 0;
+    const currentDate = new Date(start);
+    let weekCounter = 0;
+    
+    while (currentDate <= end) {
+      // getDay() returns 0 for Sunday, 1-6 for Mon-Sat
+      // We need 1-7 where 1 is Sunday, 2 is Monday, etc.
+      const dayOfWeek = currentDate.getDay() + 1;
+      
+      // Check if we're in an active week (based on everyCount)
+      if (weekCounter % everyCount === 0) {
+        // Check if this day is selected
+        if (selectedDays.includes(dayOfWeek)) {
+          count++;
+        }
+      }
+      
+      // Move to next day
+      currentDate.setDate(currentDate.getDate() + 1);
+      
+      // Check if we've moved to a new week (Sunday)
+      if (currentDate.getDay() === 0) {
+        weekCounter++;
+      }
+    }
+    
+    return count;
+  } else {
+    // For monthly schedules
+    const selectedDates = schedule.dts || [];
+    if (selectedDates.length === 0) return 0;
+    
+    let count = 0;
+    const currentDate = new Date(start);
+    
+    while (currentDate <= end) {
+      const year = currentDate.getFullYear();
+      const month = currentDate.getMonth();
+      
+      // Check each selected date in this month
+      for (const dayOfMonth of selectedDates) {
+        const eventDate = new Date(year, month, dayOfMonth);
+        
+        // Check if this date is valid (e.g., Feb 31 doesn't exist)
+        if (eventDate.getMonth() === month && 
+            eventDate >= start && 
+            eventDate <= end) {
+          count++;
+        }
+      }
+      
+      // Move to next occurrence period
+      currentDate.setMonth(currentDate.getMonth() + everyCount);
+    }
+    
+    return count;
+  }
+};
+
+/**
  * Formats a schedule into a human-readable summary string with currency and event estimates
  */
 export const formatScheduleSummary = (
@@ -19,12 +96,23 @@ export const formatScheduleSummary = (
   // One-time occurrence
   if (schedule.on) {
     const date = DateUtils.formatDate(schedule.on.toDate());
-    const eventText = ' (1 event)';
-    return `One-time on ${date}: ${amount}${eventText}`;
+    return `${amount} on ${date}`;
   }
 
   // Recurring schedules
   if (schedule.rep) {
+    // Format date range
+    let dateRange = '';
+    if (schedule.beg) {
+      const startDate = DateUtils.formatDate(schedule.beg.toDate());
+      if (schedule.hasEnd && schedule.end) {
+        const endDate = DateUtils.formatDate(schedule.end.toDate());
+        dateRange = ` from ${startDate} to ${endDate}`;
+      } else {
+        dateRange = ` starting ${startDate}`;
+      }
+    }
+    
     if (schedule.weekly) {
       // Weekly schedule
       const interval = schedule.evy || 1;
@@ -45,14 +133,31 @@ export const formatScheduleSummary = (
       if (schedule.dys && schedule.dys.length > 0) {
         const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
         const days = schedule.dys.map((day) => dayNames[day - 1]).join(', ');
-        const eventsPerYear = Math.round((52 / interval) * schedule.dys.length);
-        const eventEstimate = ` (${eventsPerYear} events/year)`;
-        return `${intervalText} on ${days}: ${amount}${eventEstimate}`;
+        
+        // Calculate events
+        let eventInfo = '';
+        if (schedule.hasEnd && schedule.end) {
+          const actualEvents = calculateScheduleEventCount(schedule);
+          eventInfo = ` (${actualEvents} ${actualEvents === 1 ? 'event' : 'events'})`;
+        } else {
+          const eventsPerYear = Math.round((52 / interval) * schedule.dys.length);
+          eventInfo = ` (${eventsPerYear}/year)`;
+        }
+        
+        return `${amount} ${intervalText} on ${days}${dateRange}${eventInfo}`;
       }
       
-      const eventsPerYear = Math.round(52 / interval);
-      const eventEstimate = ` (${eventsPerYear} events/year)`;
-      return `${intervalText}: ${amount}${eventEstimate}`;
+      // Calculate events for generic weekly
+      let eventInfo = '';
+      if (schedule.hasEnd && schedule.end) {
+        const actualEvents = calculateScheduleEventCount(schedule);
+        eventInfo = ` (${actualEvents} ${actualEvents === 1 ? 'event' : 'events'})`;
+      } else {
+        const eventsPerYear = Math.round(52 / interval);
+        eventInfo = ` (${eventsPerYear}/year)`;
+      }
+      
+      return `${amount} ${intervalText}${dateRange}${eventInfo}`;
     } else {
       // Monthly schedule
       const interval = schedule.evy || 1;
@@ -80,17 +185,34 @@ export const formatScheduleSummary = (
         const dates = schedule.dts
           .map((date) => {
             if (date === 31) return 'last day';
-            return `the ${getOrdinal(date)}`;
+            return getOrdinal(date);
           })
           .join(', ');
-        const eventsPerYear = Math.round((12 / interval) * schedule.dts.length);
-        const eventEstimate = ` (${eventsPerYear} events/year)`;
-        return `${intervalText} on ${dates}: ${amount}${eventEstimate}`;
+        
+        // Calculate events
+        let eventInfo = '';
+        if (schedule.hasEnd && schedule.end) {
+          const actualEvents = calculateScheduleEventCount(schedule);
+          eventInfo = ` (${actualEvents} ${actualEvents === 1 ? 'event' : 'events'})`;
+        } else {
+          const eventsPerYear = Math.round((12 / interval) * schedule.dts.length);
+          eventInfo = ` (${eventsPerYear}/year)`;
+        }
+        
+        return `${amount} ${intervalText} on ${dates}${dateRange}${eventInfo}`;
       }
       
-      const eventsPerYear = Math.round(12 / interval);
-      const eventEstimate = ` (${eventsPerYear} events/year)`;
-      return `${intervalText}: ${amount}${eventEstimate}`;
+      // Calculate events for generic monthly
+      let eventInfo = '';
+      if (schedule.hasEnd && schedule.end) {
+        const actualEvents = calculateScheduleEventCount(schedule);
+        eventInfo = ` (${actualEvents} ${actualEvents === 1 ? 'event' : 'events'})`;
+      } else {
+        const eventsPerYear = Math.round(12 / interval);
+        eventInfo = ` (${eventsPerYear}/year)`;
+      }
+      
+      return `${amount} ${intervalText}${dateRange}${eventInfo}`;
     }
   }
 

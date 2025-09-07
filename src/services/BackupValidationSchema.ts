@@ -100,8 +100,12 @@ import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
  * 
  * • Date Validations:
  *   - ISO date format (YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS.sssZ)
- *   - End date must be after start date (if both provided)
+ *   - End date must be strictly after start date (not equal)
+ *   - End date must result in at least one event occurrence
  *   - If hasEnd is true, end date is required
+ *   - Start date must match selected days/dates for recurring schedules:
+ *     * For weekly: start date's day of week must be in selected days (dys)
+ *     * For monthly: start date's day of month must be in selected dates (dts)
  * 
  * • Schedule Type Validations:
  *   - Repeating schedules must have valid weekly OR monthly configuration
@@ -299,10 +303,43 @@ const backupScheduleSchema = z.object({
     if (data.beg && data.end) {
       const beginDate = new Date(data.beg);
       const endDate = new Date(data.end);
-      return endDate > beginDate;
+      // End date must be strictly after start date (not equal)
+      if (endDate <= beginDate) {
+        return false;
+      }
     }
     return true;
   }, 'End date must be after start date')
+  .refine(data => {
+    // Validation: End date must result in at least one event
+    if (data.rep && data.beg && data.end) {
+      const beginDate = new Date(data.beg);
+      const endDate = new Date(data.end);
+      const everyCount = data.evy || 1;
+      
+      if (data.weekly) {
+        // For weekly schedules, calculate days between dates
+        const daysDiff = Math.floor((endDate.getTime() - beginDate.getTime()) / (1000 * 60 * 60 * 24));
+        // At minimum, end date should allow for at least the start date occurrence
+        return daysDiff >= 0;
+      } else {
+        // For monthly schedules
+        const monthsDiff = (endDate.getFullYear() - beginDate.getFullYear()) * 12 + 
+                          (endDate.getMonth() - beginDate.getMonth());
+        
+        // Need to check if the range allows for at least one occurrence
+        if (monthsDiff < 0) return false;
+        
+        // If the end date is in the same month as start, check the day
+        if (monthsDiff === 0) {
+          return endDate.getDate() >= beginDate.getDate();
+        }
+        
+        return true;
+      }
+    }
+    return true;
+  }, 'End date would not result in any events')
   .refine(data => {
     // Validation: If rep is true, must have valid repeat config
     if (data.rep) {
@@ -318,7 +355,24 @@ const backupScheduleSchema = z.object({
       return false;
     }
     return true;
-  }, 'Non-repeating schedule must have an "on" date');
+  }, 'Non-repeating schedule must have an "on" date')
+  .refine(data => {
+    // Validation: Start date must match selected dates/days for recurring schedules
+    if (data.rep && data.beg) {
+      const startDate = new Date(data.beg);
+      
+      if (data.weekly && data.dys && data.dys.length > 0) {
+        // For weekly schedules, check if start date's day of week matches selected days
+        const dayOfWeek = startDate.getDay() + 1; // getDay() returns 0-6, we need 1-7
+        return data.dys.includes(dayOfWeek);
+      } else if (!data.weekly && data.dts && data.dts.length > 0) {
+        // For monthly schedules, check if start date's day of month matches selected dates
+        const dayOfMonth = startDate.getDate();
+        return data.dts.includes(dayOfMonth);
+      }
+    }
+    return true;
+  }, 'Start date must match one of the selected days/dates for recurring schedules');
 
 /**
  * Item schema - income/expense items

@@ -11,6 +11,18 @@
   min-height: 32px !important;
   display: inline-block !important;
 
+  // Wider variant for weekly schedules
+  &.date-picker-button-wide {
+    width: 170px !important;
+    min-width: 170px !important;
+
+    &::part(native) {
+      width: 170px !important;
+      min-width: 170px !important;
+      max-width: 170px !important;
+    }
+  }
+
   // Target the shadow DOM button using CSS parts to match IonButton outline style
   &::part(native) {
     width: 130px !important;

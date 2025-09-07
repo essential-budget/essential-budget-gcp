@@ -18,6 +18,8 @@ interface PlannerCalendarProps {
   onDoubleClick: () => void;
   onReorder?: (eventId: string, targetDate: Date) => void;
   currency: string;
+  onTitleChange?: (title: string) => void;
+  hideTitle?: boolean;
 }
 
 export interface PlannerCalendarRef {
@@ -55,9 +57,28 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
   onDoubleClick,
   onReorder,
   currency,
+  onTitleChange,
+  hideTitle = false,
 }, ref) => {
   const calendarRef = useRef<FullCalendar>(null);
   const draggedEventRef = useRef<ItemEvent | null>(null);
+  
+  // Set initial title when calendar mounts or view changes
+  React.useEffect(() => {
+    if (onTitleChange && calendarRef.current) {
+      // Small delay to ensure calendar is fully rendered
+      setTimeout(() => {
+        if (calendarRef.current) {
+          const calendarApi = calendarRef.current.getApi();
+          const title = calendarApi.view.title;
+          console.log('PlannerCalendar - Initial title:', title);
+          if (title) {
+            onTitleChange(title);
+          }
+        }
+      }, 100);
+    }
+  }, [onTitleChange]);
   
   // Expose methods to parent component
   useImperativeHandle(ref, () => ({
@@ -71,24 +92,46 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
       if (calendarRef.current) {
         const calendarApi = calendarRef.current.getApi();
         calendarApi.next();
+        // Update title after navigation
+        if (onTitleChange) {
+          const title = calendarApi.view.title;
+          onTitleChange(title);
+        }
       }
     },
     prev: () => {
       if (calendarRef.current) {
         const calendarApi = calendarRef.current.getApi();
         calendarApi.prev();
+        // Update title after navigation
+        if (onTitleChange) {
+          const title = calendarApi.view.title;
+          onTitleChange(title);
+        }
       }
     },
     today: () => {
       if (calendarRef.current) {
         const calendarApi = calendarRef.current.getApi();
         calendarApi.today();
+        // Update title after navigation
+        if (onTitleChange) {
+          const title = calendarApi.view.title;
+          onTitleChange(title);
+        }
       }
     },
     changeView: (viewName: string) => {
       if (calendarRef.current) {
         const calendarApi = calendarRef.current.getApi();
         calendarApi.changeView(viewName);
+        // Update title after view change
+        setTimeout(() => {
+          if (calendarRef.current && onTitleChange) {
+            const title = calendarRef.current.getApi().view.title;
+            onTitleChange(title);
+          }
+        }, 50);
       }
     },
     getCurrentView: () => {
@@ -98,7 +141,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
       }
       return 'dayGridMonth';
     }
-  }), []);
+  }), [onTitleChange]);
   // Convert GridItemEvents to FullCalendar events
   const calendarEvents = useMemo((): CalendarEvent[] => {
     // Keep track of the original index in the events array
@@ -234,10 +277,17 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
   };
 
   // Handle date navigation
-  const handleDatesSet = (dateInfo: DatesSetArg) => {
+  const handleDatesSet = useCallback((dateInfo: DatesSetArg) => {
+    // Extract and emit the calendar title
+    if (onTitleChange && calendarRef.current) {
+      const calendarApi = calendarRef.current.getApi();
+      const title = calendarApi.view.title;
+      console.log('PlannerCalendar - handleDatesSet title:', title);
+      onTitleChange(title);
+    }
     // Could be used to store view preferences
     console.log('Calendar view changed:', dateInfo.view.type, dateInfo.start, dateInfo.end);
-  };
+  }, [onTitleChange]);
 
   // Handle drag start - store the dragged event and fix mirror position
   const handleEventDragStart = useCallback((info: any) => {
@@ -359,7 +409,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
         initialView="dayGridMonth"
         headerToolbar={{
           left: '',
-          center: 'title',
+          center: hideTitle ? '' : 'title',
           right: ''
         }}
         events={calendarEvents}
