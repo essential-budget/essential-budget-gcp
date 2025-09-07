@@ -12,7 +12,10 @@
     "build:mobile": "turbo run build --filter=@my-eb-app/mobile",
     "lint:mobile": "turbo run lint --filter=@my-eb-app/mobile",
     "type-check:mobile": "turbo run type-check --filter=@my-eb-app/mobile",
-    "test:mobile": "turbo run test --filter=@my-eb-app/mobile"
+    "test:mobile": "turbo run test --filter=@my-eb-app/mobile",
+    "dev:backend": "turbo run dev --filter=@my-eb-app/backend",
+    "build:backend": "turbo run build --filter=@my-eb-app/backend",
+    "dev:all": "turbo run dev"
   },
   "devDependencies": {
     "turbo": "^2.5.6"
