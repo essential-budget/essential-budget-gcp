@@ -18,7 +18,7 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
-    
+
     // Toolbar styling - minimized for more calendar space
     .fc-toolbar {
       margin-bottom: 0.5em; // Reduced from 1.5em
@@ -78,60 +78,60 @@
       flex: 1;
       min-height: 0;
     }
-    
+
     // View container - fits parent without scrolling for month view
     .fc-view-harness {
       height: 100%;
       position: relative;
     }
-    
+
     // Specific view adjustments
     .fc-dayGridMonth-view {
       height: 100%;
-      
+
       .fc-scrollgrid {
         height: 100%;
       }
     }
-    
+
     .fc-dayGridWeek-view {
       height: 100%;
-      
+
       .fc-scrollgrid {
         height: 100%;
       }
     }
-    
+
     // Day view specific styling
     .fc-dayGridDay-view {
       height: 100%;
-      
+
       .fc-scrollgrid {
         height: 100%;
       }
-      
+
       // Make day view events stack nicely
       .fc-daygrid-day-events {
         margin-top: 8px;
       }
-      
+
       .fc-event {
         margin-bottom: 4px;
       }
-      
+
       // Larger font for single day view
       .fc-daygrid-day-number {
         font-size: 1.2em;
         font-weight: 600;
       }
     }
-    
+
     // List views can scroll
     .fc-list {
       overflow-y: auto;
       height: 100%;
     }
-    
+
     .fc-list-view {
       overflow-y: auto;
       height: 100%;
@@ -210,6 +210,14 @@
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+
+        ion-badge {
+          flex-shrink: 0;
+          line-height: 1;
+        }
       }
     }
 
@@ -234,7 +242,7 @@
       width: 400px;
       display: flex;
       flex-direction: column;
-      
+
       // Center the popover on screen
       position: fixed !important;
       top: 50% !important;
@@ -256,11 +264,11 @@
         overflow-y: auto;
         flex: 1;
         max-height: calc(60vh - 60px);
-        
+
         .fc-daygrid-event-harness {
           margin-bottom: 4px;
         }
-        
+
         .fc-event {
           margin: 2px 0;
         }
@@ -328,7 +336,7 @@
 
         .fc-list-event-title {
           color: var(--ion-text-color);
-          
+
           a {
             color: var(--ion-text-color);
             text-decoration: none;
@@ -346,7 +354,7 @@
       // Table styling
       .fc-list-table {
         background-color: var(--ion-background-color);
-        
+
         tbody {
           border-color: var(--ion-border-color);
         }
@@ -455,24 +463,26 @@
       // List view dark mode fixes with consistent styling
       .fc-list {
         background-color: var(--ion-background-color) !important;
-        
+
         .fc-list-table {
           background-color: var(--ion-background-color) !important;
         }
-        
+
         .fc-list-day {
-          background-color: var(--ion-color-light) !important; // Use same as other views
-          
+          background-color: var(
+            --ion-color-light
+          ) !important; // Use same as other views
+
           th {
             background-color: var(--ion-color-light) !important;
             border-color: var(--ion-border-color) !important;
           }
-          
+
           .fc-list-day-cushion {
             color: var(--ion-text-color) !important;
             background-color: transparent !important;
           }
-          
+
           .fc-list-day-text,
           .fc-list-day-side-text {
             color: var(--ion-text-color) !important;
@@ -481,9 +491,11 @@
 
         .fc-list-event {
           background-color: var(--ion-background-color) !important;
-          
+
           &:hover {
-            background-color: var(--ion-color-light-shade) !important; // Use Ionic variable
+            background-color: var(
+              --ion-color-light-shade
+            ) !important; // Use Ionic variable
           }
 
           td {
@@ -498,20 +510,20 @@
 
           .fc-list-event-title {
             color: var(--ion-text-color) !important;
-            
+
             a {
               color: var(--ion-text-color) !important;
               text-decoration: none !important;
             }
           }
-          
+
           .fc-list-event-graphic {
             td {
               background-color: inherit !important;
             }
           }
         }
-        
+
         // Fix for striped rows if any
         tbody tr {
           background-color: var(--ion-background-color) !important;
@@ -519,10 +531,15 @@
       }
     }
   }
+
+  .calendar-event-badge {
+    background-color: #0054e9 !important;
+    color: #ffffff !important;
+  }
 }
 
 // Income event color (green)
-.fc-event[style*="rgb(16, 185, 129)"] {
+.fc-event[style*='rgb(16, 185, 129)'] {
   background-color: #10b981 !important;
   border-color: #10b981 !important;
 
@@ -532,7 +549,7 @@
 }
 
 // Expense event color (blue)
-.fc-event[style*="rgb(59, 130, 246)"] {
+.fc-event[style*='rgb(59, 130, 246)'] {
   background-color: #3b82f6 !important;
   border-color: #3b82f6 !important;
 
@@ -542,7 +559,7 @@
 }
 
 // Selected event highlight (yellow/amber)
-.fc-event[style*="rgb(251, 191, 36)"] {
+.fc-event[style*='rgb(251, 191, 36)'] {
   border-color: #fbbf24 !important;
   border-width: 3px !important;
   box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.3);
@@ -556,26 +573,26 @@
         background-color: var(--ion-color-light) !important;
         border-color: var(--ion-border-color) !important;
       }
-      
+
       .fc-list-day-cushion {
         color: var(--ion-text-color) !important;
         background-color: transparent !important;
       }
     }
-    
+
     .fc-list-event {
       td {
         background-color: var(--ion-background-color) !important;
         color: var(--ion-text-color) !important;
         border-color: var(--ion-border-color) !important;
       }
-      
+
       .fc-list-event-title,
       .fc-list-event-title a {
         color: var(--ion-text-color) !important;
       }
     }
-    
+
     .fc-list-table {
       background-color: var(--ion-background-color) !important;
     }
@@ -603,12 +620,12 @@
 .fc-popover {
   .fc-event {
     cursor: move !important;
-    
+
     &:active {
       cursor: grabbing !important;
     }
   }
-  
+
   // Ensure popover events use same dragging style
   .fc-event.fc-event-dragging {
     position: fixed !important;

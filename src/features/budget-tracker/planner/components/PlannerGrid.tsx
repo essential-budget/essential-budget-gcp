@@ -27,6 +27,7 @@ export const getColumns = (
       width: 150,
       minWidth: 150,
       flex: 1,
+      cellRenderer: 'NameWithBadgeCellRenderer',
     },
     {
       key: 'typ',

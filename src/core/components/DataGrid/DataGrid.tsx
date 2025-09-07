@@ -26,6 +26,7 @@ import ButtonCellRenderer from './ButtonCellRenderer';
 import StatusCellRenderer from '@/features/budget-tracker/planner/components/StatusCellRenderer';
 import AutoPayCellRenderer from '@/features/budget-tracker/items-mgmt/components/AutoPayCellRenderer';
 import PlannerAutoPayCellRenderer from '@/features/budget-tracker/planner/components/PlannerAutoPayCellRenderer';
+import NameWithBadgeCellRenderer from '@/features/budget-tracker/planner/components/NameWithBadgeCellRenderer';
 import { useTheme } from '@/core/features/app/App';
 
 import 'ag-grid-community/styles/ag-grid.css';
@@ -232,11 +233,14 @@ export const DataGrid: React.FC<DataGridProps> = ({
           if (col.align) classes.push(`text-${col.align}`);
           // If the column has its own cellClass function, call it and merge results
           if (col.cellClass) {
-            const customClasses = typeof col.cellClass === 'function' 
-              ? col.cellClass(params) 
-              : col.cellClass;
+            const customClasses =
+              typeof col.cellClass === 'function'
+                ? col.cellClass(params)
+                : col.cellClass;
             if (typeof customClasses === 'string') {
-              return customClasses ? `${classes.join(' ')} ${customClasses}` : classes.join(' ');
+              return customClasses
+                ? `${classes.join(' ')} ${customClasses}`
+                : classes.join(' ');
             }
           }
           return classes.join(' ');
@@ -271,6 +275,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
           cellRenderer: PlannerAutoPayCellRenderer,
           cellRendererParams: col.cellRendererParams || {},
         }),
+        ...(col.cellRenderer === 'NameWithBadgeCellRenderer' && {
+          cellRenderer: NameWithBadgeCellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
       };
     });
 
@@ -292,6 +300,15 @@ export const DataGrid: React.FC<DataGridProps> = ({
       theme: 'legacy',
       headerHeight: 48,
       rowHeight,
+      getRowHeight: (params) => {
+        // Check if this is a header row and if we're on a larger screen
+        if (params.data?.header) {
+          // Return a larger height for header rows on tablet/desktop
+          return 60; // Increased height to accommodate padding
+        }
+        // Use default row height for all other rows
+        return rowHeight;
+      },
       rowSelection: 'single',
       suppressTouch: false,
       enableBrowserTooltips: false,
@@ -444,23 +461,26 @@ export const DataGrid: React.FC<DataGridProps> = ({
     }
 
     const loadColumnState = async () => {
-      const restored = await columnStateService.restoreColumnState(gridId, params.api);
-      
+      const restored = await columnStateService.restoreColumnState(
+        gridId,
+        params.api,
+      );
+
       if (!restored) {
         // No saved state, size columns to fit on first load
         params.api.sizeColumnsToFit();
       }
-      
+
       // Setup auto-save for column state changes
       const cleanup = columnStateService.setupAutoSave(gridId, params.api);
-      
+
       // Update cleanup function
       const existingCleanup = clickListenerCleanup.current;
       clickListenerCleanup.current = () => {
         cleanup();
         existingCleanup?.();
       };
-      
+
       setIsGridReady(true);
     };
 
@@ -479,7 +499,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
     if (gridApi && isGridReady && rows) {
       // Save current column state before updating
       const currentState = gridApi.getColumnState();
-      
+
       // AG Grid will automatically update rows via the rowData prop
       // We just need to restore the column state after render
       setTimeout(() => {
@@ -500,7 +520,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
       if (prevColCount.current !== newColCount) {
         prevColCount.current = newColCount;
         gridApi.setGridOption('columnDefs', columnDefs);
-        
+
         // Restore state after column structure changes
         setTimeout(() => {
           columnStateService.restoreColumnState(gridId, gridApi);

@@ -7,8 +7,9 @@ import type { EventClickArg, EventContentArg, DatesSetArg, EventDropArg } from '
 import { GridItemEvent, ItemEvent, ItemEventStatus } from '@/features/budget-tracker/types';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { Timestamp } from 'firebase/firestore';
-import { IonIcon } from '@ionic/react';
+import { IonIcon, IonBadge } from '@ionic/react';
 import { checkmark } from 'ionicons/icons';
+import { parseItemName } from '@/utils/itemNameUtils';
 
 interface PlannerCalendarProps {
   events: GridItemEvent[];
@@ -186,6 +187,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
   const renderEventContent = (eventInfo: EventContentArg) => {
     const { isIncome, amount, originalEvent, isPaid } = eventInfo.event.extendedProps;
     const formattedAmount = NumberUtils.formatCurrency(amount, currency);
+    const { name, number } = parseItemName(originalEvent.displayName);
     
     return (
       <div className="fc-event-content" style={{ 
@@ -200,7 +202,20 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
             {isIncome ? '+' : ''}{formattedAmount}
           </div>
           <div className="fc-event-title">
-            {originalEvent.displayName}
+            <span>{name}</span>
+            {number && (
+              <IonBadge 
+                className="calendar-event-badge"
+                style={{ 
+                  marginLeft: '6px',
+                  fontSize: '0.75em',
+                  padding: '2px 6px',
+                  verticalAlign: 'middle'
+                }}
+              >
+                {number}
+              </IonBadge>
+            )}
           </div>
         </div>
         {isPaid && (
