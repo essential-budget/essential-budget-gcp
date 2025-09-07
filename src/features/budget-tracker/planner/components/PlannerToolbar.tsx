@@ -1,5 +1,22 @@
-import React, { useState, useEffect, useImperativeHandle, forwardRef } from 'react';
-import { IonToolbar, IonButtons, IonButton, IonIcon, IonPopover, IonList, IonItem, IonLabel, useIonToast } from '@ionic/react';
+import React, {
+  useState,
+  useEffect,
+  useImperativeHandle,
+  forwardRef,
+} from 'react';
+import {
+  IonToolbar,
+  IonButtons,
+  IonButton,
+  IonIcon,
+  IonPopover,
+  IonList,
+  IonItem,
+  IonLabel,
+  IonSelect,
+  IonSelectOption,
+  useIonToast,
+} from '@ionic/react';
 import {
   pencil,
   trash,
@@ -9,6 +26,9 @@ import {
   reorderFourSharp,
   calendarOutline,
   grid,
+  chevronBack,
+  chevronForward,
+  today,
 } from 'ionicons/icons';
 import { FileSpreadsheet, FileText } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -32,6 +52,11 @@ interface PlannerToolbarProps {
   activeColumns?: DataGridColumn[];
   viewMode?: 'grid' | 'calendar';
   onViewModeChange?: (mode: 'grid' | 'calendar') => void;
+  onCalendarPrev?: () => void;
+  onCalendarNext?: () => void;
+  onCalendarToday?: () => void;
+  onCalendarViewChange?: (view: string) => void;
+  currentCalendarView?: string;
 }
 
 export interface PlannerToolbarRef {
@@ -39,208 +64,270 @@ export interface PlannerToolbarRef {
 }
 
 const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
-  ({
-    selectedItemEvent,
-    onEditItem,
-    itemEvents,
-    accounts: propsAccounts,
-    activeColumns,
-    viewMode = 'grid',
-    onViewModeChange,
-  }, ref) => {
-  const { budgetTrackerService, currency } = useApp();
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [budget, setBudget] = useState<any>(null);
-  const [present] = useIonToast();
-  const exportService = ExportService.getInstance();
+  (
+    {
+      selectedItemEvent,
+      onEditItem,
+      itemEvents,
+      accounts: propsAccounts,
+      activeColumns,
+      viewMode = 'grid',
+      onViewModeChange,
+      onCalendarPrev,
+      onCalendarNext,
+      onCalendarToday,
+      onCalendarViewChange,
+      currentCalendarView = 'dayGridMonth',
+    },
+    ref,
+  ) => {
+    const { budgetTrackerService, currency } = useApp();
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [accounts, setAccounts] = useState<Account[]>([]);
+    const [categories, setCategories] = useState<Category[]>([]);
+    const [budget, setBudget] = useState<any>(null);
+    const [present] = useIonToast();
+    const exportService = ExportService.getInstance();
 
-  // Set up toast handler
-  useEffect(() => {
-    setToastHandler((message: string, color?: string) => {
-      present({
-        message,
-        duration: 3000,
-        color: color || 'success',
-        position: 'bottom'
+    // Set up toast handler
+    useEffect(() => {
+      setToastHandler((message: string, color?: string) => {
+        present({
+          message,
+          duration: 3000,
+          color: color || 'success',
+          position: 'bottom',
+        });
       });
-    });
-  }, [present]);
+    }, [present]);
 
-  // Subscribe to accounts and categories
-  useEffect(() => {
-    const subscriptions = [
-      budgetTrackerService.accounts$.subscribe((accounts) => {
-        setAccounts(accounts || []);
-      }),
-      budgetTrackerService.categories$.subscribe((categories) => {
-        setCategories(categories || []);
-      }),
-      budgetTrackerService.selectedBudget$.subscribe((budget) => {
-        setBudget(budget);
-      }),
-    ];
+    // Subscribe to accounts and categories
+    useEffect(() => {
+      const subscriptions = [
+        budgetTrackerService.accounts$.subscribe((accounts) => {
+          setAccounts(accounts || []);
+        }),
+        budgetTrackerService.categories$.subscribe((categories) => {
+          setCategories(categories || []);
+        }),
+        budgetTrackerService.selectedBudget$.subscribe((budget) => {
+          setBudget(budget);
+        }),
+      ];
 
-    return () => subscriptions.forEach((sub) => sub.unsubscribe());
-  }, [budgetTrackerService]);
+      return () => subscriptions.forEach((sub) => sub.unsubscribe());
+    }, [budgetTrackerService]);
 
-  // Use props accounts if provided, otherwise use subscribed accounts
-  const accountsToUse = propsAccounts || accounts;
+    // Use props accounts if provided, otherwise use subscribed accounts
+    const accountsToUse = propsAccounts || accounts;
 
-  const handleExcelExport = async () => {
-    try {
-      if (!itemEvents || !activeColumns || !budget || !accountsToUse) {
-        throw new Error('Missing required data for export');
+    const handleExcelExport = async () => {
+      try {
+        if (!itemEvents || !activeColumns || !budget || !accountsToUse) {
+          throw new Error('Missing required data for export');
+        }
+        await exportService.exportPlannerToExcel(
+          itemEvents,
+          accountsToUse,
+          budget.nm || 'Budget',
+          activeColumns,
+          currency,
+        );
+      } catch (error: any) {
+        present({
+          message: `Export failed: ${error.message}`,
+          duration: 3000,
+          color: 'danger',
+          position: 'bottom',
+        });
       }
-      await exportService.exportPlannerToExcel(
-        itemEvents,
-        accountsToUse,
-        budget.nm || 'Budget',
-        activeColumns,
-        currency
-      );
-    } catch (error: any) {
-      present({
-        message: `Export failed: ${error.message}`,
-        duration: 3000,
-        color: 'danger',
-        position: 'bottom'
-      });
-    }
-  };
+    };
 
-  const handleCSVExport = async () => {
-    try {
-      if (!itemEvents || !activeColumns || !budget || !accountsToUse) {
-        throw new Error('Missing required data for export');
+    const handleCSVExport = async () => {
+      try {
+        if (!itemEvents || !activeColumns || !budget || !accountsToUse) {
+          throw new Error('Missing required data for export');
+        }
+        await exportService.exportPlannerToCSV(
+          itemEvents,
+          accountsToUse,
+          budget.nm || 'Budget',
+          activeColumns,
+          currency,
+        );
+      } catch (error: any) {
+        present({
+          message: `Export failed: ${error.message}`,
+          duration: 3000,
+          color: 'danger',
+          position: 'bottom',
+        });
       }
-      await exportService.exportPlannerToCSV(
-        itemEvents,
-        accountsToUse,
-        budget.nm || 'Budget',
-        activeColumns,
-        currency
-      );
-    } catch (error: any) {
-      present({
-        message: `Export failed: ${error.message}`,
-        duration: 3000,
-        color: 'danger',
-        position: 'bottom'
-      });
-    }
-  };
+    };
 
-  const handleEdit = () => {
-    if (selectedItemEvent) {
-      setIsModalOpen(true);
-    }
-  };
+    const handleEdit = () => {
+      if (selectedItemEvent) {
+        setIsModalOpen(true);
+      }
+    };
 
-  useImperativeHandle(ref, () => ({
-    handleEdit,
-  }));
+    useImperativeHandle(ref, () => ({
+      handleEdit,
+    }));
 
-  return (
-    <IonToolbar>
-      <IonButtons slot="start">
-        {/* View Mode Toggle - Single icon that switches between grid and calendar */}
-        <IonButton onClick={() => onViewModeChange?.(viewMode === 'grid' ? 'calendar' : 'grid')}>
-          <IonIcon slot="icon-only" icon={viewMode === 'grid' ? calendarOutline : grid} />
-        </IonButton>
+    const [isMobile, setIsMobile] = useState(
+      typeof window !== 'undefined' && window.innerWidth < 768,
+    );
 
-        {/* Select Header Type - Hidden in calendar view */}
-        <IonButton 
-          id="header-select"
-          style={{ display: viewMode === 'calendar' ? 'none' : undefined }}
-        >
-          <IonIcon slot="icon-only" icon={reorderFourSharp} />
-        </IonButton>
+    useEffect(() => {
+      const handleResize = () => {
+        setIsMobile(window.innerWidth < 768);
+      };
+      window.addEventListener('resize', handleResize);
+      return () => window.removeEventListener('resize', handleResize);
+    }, []);
 
-        {/* Select Columns - Hidden in calendar view */}
-        <IonButton 
-          id="column-select"
-          style={{ display: viewMode === 'calendar' ? 'none' : undefined }}
-        >
-          <IonIcon
-            slot="icon-only"
-            icon={reorderFourSharp}
-            style={{ transform: 'rotate(90deg)' }}
-          />
-        </IonButton>
+    return (
+      <IonToolbar>
+        <IonButtons slot="start">
+          {/* View Mode Toggle - Single icon that switches between grid and calendar */}
+          <IonButton
+            onClick={() =>
+              onViewModeChange?.(viewMode === 'grid' ? 'calendar' : 'grid')
+            }
+          >
+            <IonIcon
+              slot="icon-only"
+              icon={viewMode === 'grid' ? calendarOutline : grid}
+            />
+          </IonButton>
 
-        {/* Download - Hidden in calendar view */}
-        <IonButton 
-          id="download-select"
-          style={{ display: viewMode === 'calendar' ? 'none' : undefined }}
-        >
-          <IonIcon slot="icon-only" icon={download} />
-        </IonButton>
-      </IonButtons>
+          {/* Calendar View Selection - Only visible in calendar view */}
+          {viewMode === 'calendar' && (
+            <>
+              {/* Calendar View Dropdown - Similar to PeriodSelector */}
+              <IonSelect
+                value={currentCalendarView}
+                onIonChange={(e) => onCalendarViewChange?.(e.detail.value)}
+                interface="popover"
+                style={{
+                  minWidth: '100px',
+                  '--padding-start': '12px',
+                  '--padding-end': '12px',
+                  fontSize: isMobile ? '12px' : '14px',
+                  '--border-style': 'none',
+                  '--highlight-height': '0px',
+                  '--ripple-color': 'transparent',
+                  '--padding-top': '4px',
+                  '--padding-bottom': '4px',
+                  marginLeft: '20px',
+                  marginRight: '0',
+                }}
+              >
+                <IonSelectOption value="dayGridMonth">Month</IonSelectOption>
+                <IonSelectOption value="dayGridWeek">Week</IonSelectOption>
+                <IonSelectOption value="dayGridDay">Day</IonSelectOption>
+                <IonSelectOption value="listMonth">List</IonSelectOption>
+              </IonSelect>
 
-      <IonButtons slot="end">
-        {/* Pay Item */}
-        <IonButton
-          disabled={!selectedItemEvent}
-          onClick={() => budgetTrackerService.payItemEvent()}
-        >
-          <IonIcon slot="icon-only" icon={checkmark} />
-        </IonButton>
+              {/* Calendar Navigation - Only in calendar view */}
+              <IonButton onClick={onCalendarPrev}>
+                <IonIcon slot="icon-only" icon={chevronBack} />
+              </IonButton>
 
-        {/* Resolve Item */}
-        <IonButton
-          disabled={!selectedItemEvent}
-          onClick={() => budgetTrackerService.resolveItemEvent()}
-        >
-          <IonIcon slot="icon-only" icon={checkmarkCircle} />
-        </IonButton>
+              <IonButton onClick={onCalendarToday}>
+                <IonIcon slot="icon-only" icon={today} />
+              </IonButton>
 
-        {/* Edit */}
-        <IonButton
-          disabled={!selectedItemEvent}
-          onClick={handleEdit}
-        >
-          <IonIcon slot="icon-only" icon={pencil} />
-        </IonButton>
+              <IonButton onClick={onCalendarNext}>
+                <IonIcon slot="icon-only" icon={chevronForward} />
+              </IonButton>
+            </>
+          )}
 
-        {/* Delete */}
-        <IonButton
-          disabled={!selectedItemEvent}
-          onClick={() =>
-            budgetTrackerService.deleteItemEvent(selectedItemEvent!)
-          }
-        >
-          <IonIcon slot="icon-only" icon={trash} />
-        </IonButton>
-      </IonButtons>
+          {/* Grid View Controls - Only visible in grid view */}
+          {viewMode === 'grid' && (
+            <>
+              {/* Select Header Type */}
+              <IonButton id="header-select">
+                <IonIcon slot="icon-only" icon={reorderFourSharp} />
+              </IonButton>
 
-      <ItemEventEditModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        itemEvent={selectedItemEvent}
-        accounts={accounts}
-        categories={categories}
-        onEditItem={onEditItem}
-      />
+              {/* Select Columns */}
+              <IonButton id="column-select">
+                <IonIcon
+                  slot="icon-only"
+                  icon={reorderFourSharp}
+                  style={{ transform: 'rotate(90deg)' }}
+                />
+              </IonButton>
 
-      <IonPopover
-        trigger="download-select"
-      >
-        <IonList>
-          <IonItem button onClick={handleExcelExport}>
-            <FileSpreadsheet size={20} style={{ marginRight: '12px' }} />
-            <IonLabel>Export to Excel</IonLabel>
-          </IonItem>
-          <IonItem button onClick={handleCSVExport}>
-            <FileText size={20} style={{ marginRight: '12px' }} />
-            <IonLabel>Export to CSV</IonLabel>
-          </IonItem>
-        </IonList>
-      </IonPopover>
-    </IonToolbar>
-  );
-});
+              {/* Download */}
+              <IonButton id="download-select">
+                <IonIcon slot="icon-only" icon={download} />
+              </IonButton>
+            </>
+          )}
+        </IonButtons>
+
+        <IonButtons slot="end">
+          {/* Pay Item */}
+          <IonButton
+            disabled={!selectedItemEvent}
+            onClick={() => budgetTrackerService.payItemEvent()}
+          >
+            <IonIcon slot="icon-only" icon={checkmark} />
+          </IonButton>
+
+          {/* Resolve Item */}
+          <IonButton
+            disabled={!selectedItemEvent}
+            onClick={() => budgetTrackerService.resolveItemEvent()}
+          >
+            <IonIcon slot="icon-only" icon={checkmarkCircle} />
+          </IonButton>
+
+          {/* Edit */}
+          <IonButton disabled={!selectedItemEvent} onClick={handleEdit}>
+            <IonIcon slot="icon-only" icon={pencil} />
+          </IonButton>
+
+          {/* Delete */}
+          <IonButton
+            disabled={!selectedItemEvent}
+            onClick={() =>
+              budgetTrackerService.deleteItemEvent(selectedItemEvent!)
+            }
+          >
+            <IonIcon slot="icon-only" icon={trash} />
+          </IonButton>
+        </IonButtons>
+
+        <ItemEventEditModal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          itemEvent={selectedItemEvent}
+          accounts={accounts}
+          categories={categories}
+          onEditItem={onEditItem}
+        />
+
+        <IonPopover trigger="download-select">
+          <IonList>
+            <IonItem button onClick={handleExcelExport}>
+              <FileSpreadsheet size={20} style={{ marginRight: '12px' }} />
+              <IonLabel>Export to Excel</IonLabel>
+            </IonItem>
+            <IonItem button onClick={handleCSVExport}>
+              <FileText size={20} style={{ marginRight: '12px' }} />
+              <IonLabel>Export to CSV</IonLabel>
+            </IonItem>
+          </IonList>
+        </IonPopover>
+      </IonToolbar>
+    );
+  },
+);
 
 PlannerToolbar.displayName = 'PlannerToolbar';
 

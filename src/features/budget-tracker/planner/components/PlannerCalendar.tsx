@@ -21,6 +21,11 @@ interface PlannerCalendarProps {
 
 export interface PlannerCalendarRef {
   gotoDate: (date: Date) => void;
+  next: () => void;
+  prev: () => void;
+  today: () => void;
+  changeView: (viewName: string) => void;
+  getCurrentView: () => string;
 }
 
 interface CalendarEvent {
@@ -60,6 +65,37 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
         const calendarApi = calendarRef.current.getApi();
         calendarApi.gotoDate(date);
       }
+    },
+    next: () => {
+      if (calendarRef.current) {
+        const calendarApi = calendarRef.current.getApi();
+        calendarApi.next();
+      }
+    },
+    prev: () => {
+      if (calendarRef.current) {
+        const calendarApi = calendarRef.current.getApi();
+        calendarApi.prev();
+      }
+    },
+    today: () => {
+      if (calendarRef.current) {
+        const calendarApi = calendarRef.current.getApi();
+        calendarApi.today();
+      }
+    },
+    changeView: (viewName: string) => {
+      if (calendarRef.current) {
+        const calendarApi = calendarRef.current.getApi();
+        calendarApi.changeView(viewName);
+      }
+    },
+    getCurrentView: () => {
+      if (calendarRef.current) {
+        const calendarApi = calendarRef.current.getApi();
+        return calendarApi.view.type;
+      }
+      return 'dayGridMonth';
     }
   }), []);
   // Convert GridItemEvents to FullCalendar events
@@ -307,9 +343,9 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
         plugins={[dayGridPlugin, listPlugin, interactionPlugin]}
         initialView="dayGridMonth"
         headerToolbar={{
-          left: 'prev,next today',
+          left: '',
           center: 'title',
-          right: 'dayGridMonth,dayGridWeek,dayGridDay,listMonth'
+          right: ''
         }}
         events={calendarEvents}
         eventClick={handleEventClick}

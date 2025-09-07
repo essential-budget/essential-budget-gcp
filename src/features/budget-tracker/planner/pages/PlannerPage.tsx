@@ -102,6 +102,7 @@ const PlannerPage: React.FC = () => {
   const [filteredEvents, setFilteredEvents] = useState<GridItemEvent[]>([]);
   const [filteredCount, setFilteredCount] = useState(0);
   const [viewMode, setViewMode] = useState<'grid' | 'calendar'>('grid');
+  const [currentCalendarView, setCurrentCalendarView] = useState<string>('dayGridMonth');
   const allColumns: DataGridColumn[] = useMemo(
     () => getColumns(itemEvents, currency),
     [itemEvents, currency],
@@ -487,6 +488,14 @@ const PlannerPage: React.FC = () => {
                 activeColumns={activeColumns}
                 viewMode={viewMode}
                 onViewModeChange={handleViewModeChange}
+                onCalendarPrev={() => calendarRef.current?.prev()}
+                onCalendarNext={() => calendarRef.current?.next()}
+                onCalendarToday={() => calendarRef.current?.today()}
+                onCalendarViewChange={(view) => {
+                  calendarRef.current?.changeView(view);
+                  setCurrentCalendarView(view);
+                }}
+                currentCalendarView={currentCalendarView}
               />
               <div className="grid-container">
                 {viewMode === 'grid' ? (
