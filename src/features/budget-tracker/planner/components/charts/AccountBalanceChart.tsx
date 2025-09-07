@@ -82,6 +82,13 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     return formatDateRange(startDate, endDate);
   }, [selectedPeriod, mergedEvents, categories, periodOffset]);
 
+  // Update parent component with date range text
+  useEffect(() => {
+    if (onDateRangeChange) {
+      onDateRangeChange(dateRangeText);
+    }
+  }, [dateRangeText, onDateRangeChange]);
+
   // Check if we can navigate to previous/next periods
   const canNavigatePrevious = useMemo(() => {
     // Don't allow going to past periods since we don't have historical balance data
@@ -90,6 +97,20 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   }, [periodOffset]);
 
   const canNavigateNext = useMemo(() => {
+    // Limit to 5 years in the future
+    const maxFutureOffset = {
+      'daily': 365 * 5,
+      'weekly': 52 * 5,
+      'monthly': 12 * 5,
+      'quarterly': 4 * 5,
+      'yearly': 5,
+      'payperiod': 26 * 5, // Approximately biweekly for 5 years
+    };
+    
+    if (periodOffset >= maxFutureOffset[selectedPeriod]) {
+      return false;
+    }
+    
     return canNavigateToNextPeriod(
       mergedEvents,
       selectedPeriod,
@@ -98,6 +119,13 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       { dataType: 'all', checkFutureData: true },
     );
   }, [mergedEvents, selectedPeriod, periodOffset, categories]);
+
+  // Update parent component with navigation state
+  useEffect(() => {
+    if (onNavigationStateChange) {
+      onNavigationStateChange(canNavigatePrevious, canNavigateNext);
+    }
+  }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
 
   const { chartData, summaryStats } = useMemo(() => {
     // Use shared utility to get account balance projections
