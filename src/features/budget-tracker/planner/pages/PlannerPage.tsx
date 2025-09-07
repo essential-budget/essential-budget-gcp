@@ -1,5 +1,11 @@
 // src/pages/PlannerPage.tsx
-import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import React, {
+  useState,
+  useMemo,
+  useEffect,
+  useCallback,
+  useRef,
+} from 'react';
 import {
   IonContent,
   IonPopover,
@@ -13,8 +19,12 @@ import { checkmark } from 'ionicons/icons';
 import PlannerGrid, {
   getColumns,
 } from '@/features/budget-tracker/planner/components/PlannerGrid';
-import PlannerCalendar, { PlannerCalendarRef } from '@/features/budget-tracker/planner/components/PlannerCalendar';
-import PlannerToolbar, { PlannerToolbarRef } from '@/features/budget-tracker/planner/components/PlannerToolbar';
+import PlannerCalendar, {
+  PlannerCalendarRef,
+} from '@/features/budget-tracker/planner/components/PlannerCalendar';
+import PlannerToolbar, {
+  PlannerToolbarRef,
+} from '@/features/budget-tracker/planner/components/PlannerToolbar';
 import '@/features/budget-tracker/planner/styles/PlannerCalendar.scss';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { StorageUtils } from '@/core/utils/StorageUtils';
@@ -102,11 +112,10 @@ const PlannerPage: React.FC = () => {
   const [filteredEvents, setFilteredEvents] = useState<GridItemEvent[]>([]);
   const [filteredCount, setFilteredCount] = useState(0);
   const [viewMode, setViewMode] = useState<'grid' | 'calendar'>('grid');
-  const [currentCalendarView, setCurrentCalendarView] = useState<string>('dayGridMonth');
+  const [currentCalendarView, setCurrentCalendarView] =
+    useState<string>('dayGridMonth');
   const [calendarTitle, setCalendarTitle] = useState<string>('');
-  const [isLargeScreen, setIsLargeScreen] = useState(
-    typeof window !== 'undefined' && window.innerWidth >= 1080
-  );
+
   const allColumns: DataGridColumn[] = useMemo(
     () => getColumns(itemEvents, currency),
     [itemEvents, currency],
@@ -118,6 +127,10 @@ const PlannerPage: React.FC = () => {
   const [selectedHeaderType, setSelectedHeaderType] = useState<
     PlannerHeaderType | undefined
   >();
+
+  const [isMobile, setIsMobile] = useState(
+    typeof window !== 'undefined' && window.innerWidth < 768,
+  );
 
   // State for ItemEditModal
   const [isItemEditModalOpen, setIsItemEditModalOpen] = useState(false);
@@ -215,9 +228,8 @@ const PlannerPage: React.FC = () => {
   // Handle window resize for large screen detection
   useEffect(() => {
     const handleResize = () => {
-      setIsLargeScreen(window.innerWidth >= 1080);
+      setIsMobile(window.innerWidth < 768);
     };
-    
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
@@ -325,29 +337,29 @@ const PlannerPage: React.FC = () => {
     // Get visible columns in the correct order
     const columnOrder = columnStateService.getColumnOrder('planner');
     const visibleCols = allColumns.filter((col) => visibleColumns.has(col.key));
-    
+
     if (columnOrder.length === 0) {
       return visibleCols;
     }
-    
-    const columnMap = new Map(visibleCols.map(col => [col.key, col]));
+
+    const columnMap = new Map(visibleCols.map((col) => [col.key, col]));
     const orderedColumns: DataGridColumn[] = [];
-    
+
     // Build columns in saved order
-    columnOrder.forEach(colId => {
+    columnOrder.forEach((colId) => {
       const column = columnMap.get(colId);
       if (column) {
         orderedColumns.push(column);
       }
     });
-    
+
     // Add any new visible columns not in saved state
-    visibleCols.forEach(col => {
-      if (!orderedColumns.some(orderedCol => orderedCol.key === col.key)) {
+    visibleCols.forEach((col) => {
+      if (!orderedColumns.some((orderedCol) => orderedCol.key === col.key)) {
         orderedColumns.push(col);
       }
     });
-    
+
     return orderedColumns;
   }, [allColumns, visibleColumns]);
 
@@ -408,13 +420,15 @@ const PlannerPage: React.FC = () => {
   };
 
   const handleEditItem = (item: Item) => {
-    console.log(JSON.stringify({
-      event: 'PlannerPage:openItemEditModal',
-      itemsCount: items.length,
-      itemId: item.id,
-      itemName: item.nm,
-      timestamp: new Date().toISOString()
-    }));
+    console.log(
+      JSON.stringify({
+        event: 'PlannerPage:openItemEditModal',
+        itemsCount: items.length,
+        itemId: item.id,
+        itemName: item.nm,
+        timestamp: new Date().toISOString(),
+      }),
+    );
     setSelectedItem(item);
     budgetTrackerService.selectItem(item.id);
     setIsItemEditModalOpen(true);
@@ -427,16 +441,16 @@ const PlannerPage: React.FC = () => {
   const handleViewModeChange = async (mode: 'grid' | 'calendar') => {
     setViewMode(mode);
     await StorageUtils.set('plannerViewMode', mode);
-    
+
     // If switching to grid view and there's a selected item, the DataGrid
     // will automatically scroll to it via its useEffect
-    
+
     // If switching to calendar view and there's a selected item, navigate to its date
     if (mode === 'calendar' && selectedItemEvent && calendarRef.current) {
       // Convert the payOn timestamp to a Date
       let eventDate: Date;
       const payOn = selectedItemEvent.payOn;
-      
+
       if (payOn && typeof payOn === 'object') {
         if ('toDate' in payOn && typeof (payOn as any).toDate === 'function') {
           // Firebase Timestamp object
@@ -452,7 +466,7 @@ const PlannerPage: React.FC = () => {
       } else {
         eventDate = new Date();
       }
-      
+
       // Small delay to ensure calendar is rendered before navigating
       setTimeout(() => {
         calendarRef.current?.gotoDate(eventDate);
@@ -533,11 +547,14 @@ const PlannerPage: React.FC = () => {
                     onReorder={(eventId, targetDate) => {
                       // For calendar drops, we need to directly update the date
                       // This is different from grid drops which calculate date from position
-                      budgetTrackerService.moveItemEventToDate(eventId, targetDate);
+                      budgetTrackerService.moveItemEventToDate(
+                        eventId,
+                        targetDate,
+                      );
                     }}
                     currency={currency}
                     onTitleChange={setCalendarTitle}
-                    hideTitle={isLargeScreen}
+                    hideTitle={!isMobile}
                   />
                 )}
               </div>
@@ -583,42 +600,46 @@ const PlannerPage: React.FC = () => {
             setMenuColumns(allColumns);
             return;
           }
-          
-          const columnMap = new Map(allColumns.map(col => [col.key, col]));
+
+          const columnMap = new Map(allColumns.map((col) => [col.key, col]));
           const orderedColumns: DataGridColumn[] = [];
-          
-          columnOrder.forEach(colId => {
+
+          columnOrder.forEach((colId) => {
             const column = columnMap.get(colId);
             if (column) {
               orderedColumns.push(column);
             }
           });
-          
+
           // Add any new columns not in saved state
-          allColumns.forEach(col => {
-            if (!orderedColumns.some(orderedCol => orderedCol.key === col.key)) {
+          allColumns.forEach((col) => {
+            if (
+              !orderedColumns.some((orderedCol) => orderedCol.key === col.key)
+            ) {
               orderedColumns.push(col);
             }
           });
-          
+
           setMenuColumns(orderedColumns);
         }}
       >
         <IonContent>
           <IonList>
-            {(menuColumns.length > 0 ? menuColumns : allColumns).map((column) => (
-              <IonItem
-                key={column.key}
-                button
-                detail={false}
-                onClick={() => toggleColumn(column.key)}
-              >
-                <IonLabel>{column.headerName || ''}</IonLabel>
-                {visibleColumns.has(column.key) && (
-                  <IonIcon slot="end" icon={checkmark} />
-                )}
-              </IonItem>
-            ))}
+            {(menuColumns.length > 0 ? menuColumns : allColumns).map(
+              (column) => (
+                <IonItem
+                  key={column.key}
+                  button
+                  detail={false}
+                  onClick={() => toggleColumn(column.key)}
+                >
+                  <IonLabel>{column.headerName || ''}</IonLabel>
+                  {visibleColumns.has(column.key) && (
+                    <IonIcon slot="end" icon={checkmark} />
+                  )}
+                </IonItem>
+              ),
+            )}
           </IonList>
         </IonContent>
       </IonPopover>

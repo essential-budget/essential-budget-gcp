@@ -181,14 +181,9 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       typeof window !== 'undefined' && window.innerWidth < 768,
     );
 
-    const [isLargeScreen, setIsLargeScreen] = useState(
-      typeof window !== 'undefined' && window.innerWidth >= 1080,
-    );
-
     useEffect(() => {
       const handleResize = () => {
         setIsMobile(window.innerWidth < 768);
-        setIsLargeScreen(window.innerWidth >= 1080);
       };
       window.addEventListener('resize', handleResize);
       return () => window.removeEventListener('resize', handleResize);
@@ -198,14 +193,12 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     useEffect(() => {
       console.log('PlannerToolbar - Calendar title display conditions:', {
         viewMode,
-        isLargeScreen,
         calendarTitle,
         windowWidth:
           typeof window !== 'undefined' ? window.innerWidth : 'undefined',
-        shouldShowTitle:
-          viewMode === 'calendar' && isLargeScreen && calendarTitle,
+        shouldShowTitle: viewMode === 'calendar' && !isMobile && calendarTitle,
       });
-    }, [viewMode, isLargeScreen, calendarTitle]);
+    }, [viewMode, isMobile, calendarTitle]);
 
     return (
       <IonToolbar>
@@ -290,7 +283,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         </IonButtons>
 
         {/* Calendar Title - Centered on screen width */}
-        {viewMode === 'calendar' && isLargeScreen && calendarTitle && (
+        {viewMode === 'calendar' && !isMobile && calendarTitle && (
           <div
             style={{
               position: 'absolute',
