@@ -2,6 +2,8 @@
 
 # dependencies
 /node_modules
+apps/*/node_modules
+packages/*/node_modules
 /.pnp
 .pnp.js
 
@@ -43,4 +45,12 @@ android/app/*.jks
 *.keystore
 *.jks
 
-project.txt
+# Turborepo
+.turbo
+**/.turbo
+
+# Build outputs
+apps/*/dist
+apps/*/.next
+packages/*/dist
+packages/*/lib
