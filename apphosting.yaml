@@ -3,7 +3,7 @@ runConfig:
   runtime: nodejs20
   
 buildConfig:
-  buildCommand: npm install && npx turbo run build --filter=@my-eb-app/backend
+  buildCommand: npm install && cd apps/backend && npm run build
   outputDirectory: apps/backend/.next
   
 env:
