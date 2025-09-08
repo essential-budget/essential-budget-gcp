@@ -8,7 +8,7 @@
     "build": "next build",
     "postbuild": "if [ -d .next/standalone/apps/backend ]; then cp -r .next/standalone/apps/backend/. .next/standalone/ && rm -rf .next/standalone/apps; fi",
     "start": "next start",
-    "type-check": "tsc --noEmit",
+    "type-check": "echo '🔍 TypeScript: Checking backend types...' && tsc --noEmit --pretty && echo '✅ TypeScript: No type errors found in backend!'",
     "lint": "next lint"
   },
   "dependencies": {

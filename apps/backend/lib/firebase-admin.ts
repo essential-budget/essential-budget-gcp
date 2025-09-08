@@ -8,7 +8,7 @@ if (!getApps().length) {
 }
 
 export const adminAuth = getAuth();
-export const db = getFirestore();
+export const adminDb = getFirestore();
 export { Timestamp, FieldValue };
 
 export async function verifyIdToken(token: string) {
@@ -17,5 +17,14 @@ export async function verifyIdToken(token: string) {
   } catch (error) {
     console.error('Token verification failed:', error);
     return null;
+  }
+}
+
+export async function verifyAuth(token: string) {
+  try {
+    return await adminAuth.verifyIdToken(token, true);
+  } catch (error) {
+    console.error('Token verification failed:', error);
+    throw error;
   }
 }

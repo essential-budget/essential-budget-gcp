@@ -1,7 +1,10 @@
 {
   "name": "my-eb-app",
   "private": true,
-  "workspaces": ["apps/*", "packages/*"],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
     "dev": "echo 'Use npm run dev:mobile or dev:backend'",
     "build": "cd apps/backend && npm run build",
@@ -10,13 +13,16 @@
     "test": "cd apps/mobile && npm run test",
     "start": "cd apps/backend && npm start",
     "dev:mobile": "cd apps/mobile && npm run dev",
+    "web": "npm run dev:mobile",
     "build:mobile": "cd apps/mobile && npm run build",
     "lint:mobile": "cd apps/mobile && npm run lint",
     "type-check:mobile": "cd apps/mobile && npm run type-check",
     "test:mobile": "cd apps/mobile && npm run test",
     "dev:backend": "cd apps/backend && npm run dev",
     "build:backend": "cd apps/backend && npm run build",
-    "dev:all": "echo 'Run dev:mobile and dev:backend in separate terminals'"
+    "dev:all": "echo 'Run dev:mobile and dev:backend in separate terminals'",
+    "deploy:all": "unset npm_config_prefix && source ~/.nvm/nvm.sh && nvm use && npm run build && firebase deploy",
+    "deploy:backend": "unset npm_config_prefix && source ~/.nvm/nvm.sh && nvm use && npm run build && firebase deploy --only apphosting"
   },
   "devDependencies": {
     "turbo": "^2.5.6"

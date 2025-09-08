@@ -32,5 +32,17 @@ ion-content {
         color: var(--ion-color-medium);
       }
     }
+    
+    &.feature-locked {
+      opacity: 0.7;
+      
+      ion-icon[slot="start"] {
+        color: var(--ion-color-medium);
+      }
+      
+      ion-label h2 {
+        color: var(--ion-color-medium-shade);
+      }
+    }
   }
 }

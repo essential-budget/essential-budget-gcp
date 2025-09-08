@@ -22,6 +22,17 @@ export interface User {
     svcUpdates?: boolean; // opt out of service updates
     features?: boolean; // opt out of feature announcements
   }; // email preferences
+  subscription?: {
+    status: 'free' | 'premium';
+    source?: 'stripe' | 'google_play' | 'app_store';
+    expiresAt?: Timestamp;
+    stripeCustomerId?: string;
+    stripeSubscriptionId?: string;
+  };
+  aiPreferences?: {
+    provider: 'openai' | 'gemini';
+    reasoningLevel: 'minimal' | 'low' | 'medium' | 'high';
+  };
 }
 
 export enum ItemEventStatus {

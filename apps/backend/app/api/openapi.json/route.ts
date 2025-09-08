@@ -105,6 +105,218 @@ const openApiSpec = {
           }
         }
       }
+    },
+    '/api/chat': {
+      post: {
+        summary: 'AI Chat Completion',
+        description: 'Send messages to AI and receive a complete response with session management',
+        tags: ['AI Chat'],
+        security: [
+          {
+            firebaseAuth: []
+          }
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['messages'],
+                properties: {
+                  messages: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        role: {
+                          type: 'string',
+                          enum: ['user', 'assistant', 'system']
+                        },
+                        content: {
+                          type: 'string'
+                        }
+                      }
+                    }
+                  },
+                  reasoningLevel: {
+                    type: 'string',
+                    enum: ['basic', 'standard', 'advanced'],
+                    default: 'standard'
+                  },
+                  sessionId: {
+                    type: 'string',
+                    description: 'Optional session ID to continue existing conversation'
+                  }
+                }
+              }
+            }
+          }
+        },
+        responses: {
+          '200': {
+            description: 'Successful response',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    content: {
+                      type: 'string'
+                    },
+                    sessionId: {
+                      type: 'string'
+                    },
+                    tokens: {
+                      type: 'object',
+                      properties: {
+                        prompt: { type: 'number' },
+                        completion: { type: 'number' },
+                        total: { type: 'number' }
+                      }
+                    },
+                    provider: {
+                      type: 'string',
+                      enum: ['gemini', 'openai']
+                    },
+                    model: {
+                      type: 'string'
+                    },
+                    usage: {
+                      type: 'object',
+                      properties: {
+                        dailyLimit: { type: 'number' },
+                        used: { type: 'number' },
+                        remaining: { type: 'number' }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          '401': {
+            description: 'Unauthorized'
+          },
+          '429': {
+            description: 'Daily token limit exceeded'
+          }
+        }
+      },
+      get: {
+        summary: 'Get User Sessions',
+        description: 'Retrieve user chat sessions and token usage information',
+        tags: ['AI Chat'],
+        security: [
+          {
+            firebaseAuth: []
+          }
+        ],
+        responses: {
+          '200': {
+            description: 'List of user sessions',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    sessions: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          id: { type: 'string' },
+                          status: { type: 'string' },
+                          messagesCount: { type: 'number' },
+                          tokensUsed: { type: 'number' },
+                          createdAt: { type: 'string' },
+                          updatedAt: { type: 'string' }
+                        }
+                      }
+                    },
+                    usage: {
+                      type: 'object',
+                      properties: {
+                        dailyLimit: { type: 'number' },
+                        used: { type: 'number' },
+                        remaining: { type: 'number' }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    '/api/chat/stream': {
+      post: {
+        summary: 'AI Chat Streaming',
+        description: 'Stream AI responses in real-time using Server-Sent Events',
+        tags: ['AI Chat'],
+        security: [
+          {
+            firebaseAuth: []
+          }
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['messages'],
+                properties: {
+                  messages: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        role: {
+                          type: 'string',
+                          enum: ['user', 'assistant', 'system']
+                        },
+                        content: {
+                          type: 'string'
+                        }
+                      }
+                    }
+                  },
+                  reasoningLevel: {
+                    type: 'string',
+                    enum: ['basic', 'standard', 'advanced'],
+                    default: 'standard'
+                  },
+                  sessionId: {
+                    type: 'string',
+                    description: 'Optional session ID to continue existing conversation'
+                  }
+                }
+              }
+            }
+          }
+        },
+        responses: {
+          '200': {
+            description: 'Server-Sent Events stream',
+            content: {
+              'text/event-stream': {
+                schema: {
+                  type: 'string',
+                  description: 'SSE stream with session info, content chunks, and token usage'
+                }
+              }
+            }
+          },
+          '401': {
+            description: 'Unauthorized'
+          },
+          '429': {
+            description: 'Daily token limit exceeded'
+          }
+        }
+      }
     }
   },
   components: {
@@ -125,6 +337,10 @@ const openApiSpec = {
     {
       name: 'Authentication',
       description: 'Authentication test endpoints'
+    },
+    {
+      name: 'AI Chat',
+      description: 'AI-powered chat endpoints with Gemini and OpenAI integration'
     }
   ]
 };

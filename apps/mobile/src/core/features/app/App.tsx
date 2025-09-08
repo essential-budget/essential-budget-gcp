@@ -57,6 +57,8 @@ import AccountPage from '../user-account/pages/AccountPage';
 import { useAppLifecycle } from '@/hooks/useAppLifecycle';
 import CopyPromptOnboarding from '@/features/budget-tracker/onboarding/pages/CopyPromptOnboarding';
 import '@/features/budget-tracker/onboarding/styles/CopyPromptOnboarding.scss';
+import AIChatPage from '@/features/ai-chat/pages/AIChatPage';
+import SubscriptionPage from '@/core/features/subscription/pages/SubscriptionPage';
 
 interface ThemeContextType {
   isDark: boolean;
@@ -277,6 +279,16 @@ const AppContent: React.FC = () => {
             exact
             path={ROUTES.USER_SETTINGS}
             component={UserSettingsPage}
+          />
+          <PrivateRoute
+            exact
+            path={ROUTES.AI_CHAT}
+            component={AIChatPage}
+          />
+          <PrivateRoute
+            exact
+            path={ROUTES.USER_SUBSCRIPTION}
+            component={SubscriptionPage}
           />
           <Route path="*">
             <Redirect to="/" />
