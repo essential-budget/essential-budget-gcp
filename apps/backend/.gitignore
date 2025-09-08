@@ -39,3 +39,5 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Note: package-lock.json is committed for Firebase App Hosting monorepo support
