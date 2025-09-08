@@ -1,0 +1,13 @@
+# Firebase App Hosting configuration for monorepo
+runConfig:
+  runtime: nodejs20
+  entrypoint: cd apps/backend && npm start
+  
+buildConfig:
+  buildCommand: npm install && npm run build:backend
+  
+env:
+  - variable: GEMINI_API_KEY
+    secret: GEMINI_API_KEY
+  - variable: OPENAI_API_KEY
+    secret: OPENAI_API_KEY
