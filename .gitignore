@@ -54,3 +54,9 @@ apps/*/dist
 apps/*/.next
 packages/*/dist
 packages/*/lib
+
+# Root build artifacts (shouldn't be here, but just in case)
+/.next
+/server.js
+/app
+/public

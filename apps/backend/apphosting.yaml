@@ -1,10 +1,6 @@
-# Firebase App Hosting configuration for monorepo
+# Firebase App Hosting configuration
 runConfig:
   runtime: nodejs20
-  
-buildConfig:
-  buildCommand: bash build-firebase.sh
-  outputDirectory: .
   
 env:
   - variable: GEMINI_API_KEY

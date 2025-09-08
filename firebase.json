@@ -51,14 +51,12 @@
   },
   "apphosting": {
     "backendId": "my-eb-app-backend",
-    "rootDir": ".",
+    "rootDir": "apps/backend",
     "ignore": [
       "node_modules",
       ".git",
       "firebase-debug.log",
-      "firebase-debug.*.log",
-      "functions",
-      "apps/mobile"
+      "firebase-debug.*.log"
     ]
   }
 }
