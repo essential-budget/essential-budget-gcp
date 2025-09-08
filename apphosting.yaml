@@ -4,7 +4,7 @@ runConfig:
   
 buildConfig:
   buildCommand: npm install && cd apps/backend && npm run build
-  outputDirectory: apps/backend/.next
+  outputDirectory: apps/backend
   
 env:
   - variable: GEMINI_API_KEY
