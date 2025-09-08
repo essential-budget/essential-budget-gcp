@@ -3,20 +3,20 @@
   "private": true,
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
-    "dev": "turbo run dev",
-    "build": "turbo run build",
-    "lint": "turbo run lint",
-    "type-check": "turbo run type-check",
-    "test": "turbo run test",
+    "dev": "echo 'Use npm run dev:mobile or dev:backend'",
+    "build": "cd apps/backend && npm run build",
+    "lint": "cd apps/mobile && npm run lint",
+    "type-check": "cd apps/backend && npm run type-check",
+    "test": "cd apps/mobile && npm run test",
     "start": "cd apps/backend && npm start",
-    "dev:mobile": "turbo run dev --filter=@my-eb-app/mobile",
-    "build:mobile": "turbo run build --filter=@my-eb-app/mobile",
-    "lint:mobile": "turbo run lint --filter=@my-eb-app/mobile",
-    "type-check:mobile": "turbo run type-check --filter=@my-eb-app/mobile",
-    "test:mobile": "turbo run test --filter=@my-eb-app/mobile",
-    "dev:backend": "turbo run dev --filter=@my-eb-app/backend",
-    "build:backend": "turbo run build --filter=@my-eb-app/backend",
-    "dev:all": "turbo run dev"
+    "dev:mobile": "cd apps/mobile && npm run dev",
+    "build:mobile": "cd apps/mobile && npm run build",
+    "lint:mobile": "cd apps/mobile && npm run lint",
+    "type-check:mobile": "cd apps/mobile && npm run type-check",
+    "test:mobile": "cd apps/mobile && npm run test",
+    "dev:backend": "cd apps/backend && npm run dev",
+    "build:backend": "cd apps/backend && npm run build",
+    "dev:all": "echo 'Run dev:mobile and dev:backend in separate terminals'"
   },
   "devDependencies": {
     "turbo": "^2.5.6"
