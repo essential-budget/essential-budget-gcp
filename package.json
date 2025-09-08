@@ -8,6 +8,7 @@
     "lint": "turbo run lint",
     "type-check": "turbo run type-check",
     "test": "turbo run test",
+    "start": "cd apps/backend && npm start",
     "dev:mobile": "turbo run dev --filter=@my-eb-app/mobile",
     "build:mobile": "turbo run build --filter=@my-eb-app/mobile",
     "lint:mobile": "turbo run lint --filter=@my-eb-app/mobile",
