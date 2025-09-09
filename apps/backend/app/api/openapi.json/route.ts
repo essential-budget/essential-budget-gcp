@@ -141,8 +141,9 @@ const openApiSpec = {
                   },
                   reasoningLevel: {
                     type: 'string',
-                    enum: ['basic', 'standard', 'advanced'],
-                    default: 'standard'
+                    enum: ['minimal', 'low', 'medium', 'high'],
+                    default: 'medium',
+                    description: 'AI reasoning level - minimal (fastest), low, medium (balanced), high (most thorough)'
                   },
                   sessionId: {
                     type: 'string',
@@ -285,8 +286,9 @@ const openApiSpec = {
                   },
                   reasoningLevel: {
                     type: 'string',
-                    enum: ['basic', 'standard', 'advanced'],
-                    default: 'standard'
+                    enum: ['minimal', 'low', 'medium', 'high'],
+                    default: 'medium',
+                    description: 'AI reasoning level - minimal (fastest), low, medium (balanced), high (most thorough)'
                   },
                   sessionId: {
                     type: 'string',

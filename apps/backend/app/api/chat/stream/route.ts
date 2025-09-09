@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
   
   try {
     const body: ChatRequest = await request.json();
-    const { messages, reasoningLevel = 'standard', sessionId } = body;
+    const { messages, reasoningLevel = 'medium', sessionId } = body;
     
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
       return new Response(

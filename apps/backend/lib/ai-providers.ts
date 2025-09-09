@@ -2,7 +2,7 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import OpenAI from 'openai';
 
 export type AIProvider = 'gemini' | 'openai';
-export type ReasoningLevel = 'basic' | 'standard' | 'advanced';
+export type ReasoningLevel = 'minimal' | 'low' | 'medium' | 'high';
 
 export interface AIMessage {
   role: 'user' | 'assistant' | 'system';
@@ -47,28 +47,40 @@ class AIProviderService {
 
   getProviderForReasoningLevel(level: ReasoningLevel): { provider: AIProvider; model: string } {
     switch (level) {
-      case 'basic':
+      case 'minimal':
+        // Fastest, cheapest models for simple tasks
         if (this.gemini) {
-          return { provider: 'gemini', model: 'gemini-1.5-flash' };
+          return { provider: 'gemini', model: 'gemini-2.5-flash' };
         }
         if (this.openai) {
-          return { provider: 'openai', model: 'gpt-4o-mini' };
+          return { provider: 'openai', model: 'gpt-5-nano-2025-08-07' };
         }
         break;
-      case 'standard':
-        if (this.gemini) {
-          return { provider: 'gemini', model: 'gemini-1.5-pro' };
-        }
+      case 'low':
+        // Basic reasoning for straightforward tasks
         if (this.openai) {
-          return { provider: 'openai', model: 'gpt-4o' };
+          return { provider: 'openai', model: 'gpt-5-mini-2025-08-07' };
+        }
+        if (this.gemini) {
+          return { provider: 'gemini', model: 'gemini-2.5-flash' };
         }
         break;
-      case 'advanced':
+      case 'medium':
+        // Balanced reasoning for most tasks
         if (this.openai) {
-          return { provider: 'openai', model: 'o1-preview' };
+          return { provider: 'openai', model: 'gpt-5-mini-2025-08-07' };
         }
         if (this.gemini) {
-          return { provider: 'gemini', model: 'gemini-1.5-pro' };
+          return { provider: 'gemini', model: 'gemini-2.5-pro' };
+        }
+        break;
+      case 'high':
+        // Maximum reasoning for complex tasks
+        if (this.openai) {
+          return { provider: 'openai', model: 'gpt-5-2025-08-07' };
+        }
+        if (this.gemini) {
+          return { provider: 'gemini', model: 'gemini-2.5-pro' };
         }
         break;
     }
@@ -78,7 +90,7 @@ class AIProviderService {
 
   async *streamCompletion(
     messages: AIMessage[],
-    level: ReasoningLevel = 'standard'
+    level: ReasoningLevel = 'medium'
   ): AsyncGenerator<StreamChunk> {
     const { provider, model } = this.getProviderForReasoningLevel(level);
     
@@ -177,7 +189,7 @@ class AIProviderService {
 
   async getCompletion(
     messages: AIMessage[],
-    level: ReasoningLevel = 'standard'
+    level: ReasoningLevel = 'medium'
   ): Promise<AIResponse> {
     const { provider, model } = this.getProviderForReasoningLevel(level);
     

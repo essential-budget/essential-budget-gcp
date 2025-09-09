@@ -2,7 +2,7 @@
 
 ## Overview
 
-The AI Chat API provides access to advanced AI models (Gemini and OpenAI) with support for both streaming and non-streaming responses. The API includes session management, token usage tracking, and rate limiting.
+The AI Chat API provides access to advanced AI models (Gemini 2.5 and OpenAI GPT-5) with support for both streaming and non-streaming responses. The API includes session management, token usage tracking, and rate limiting.
 
 ## Authentication
 
@@ -35,7 +35,7 @@ Send messages and receive a complete response.
       "content": "string"
     }
   ],
-  "reasoningLevel": "basic" | "standard" | "advanced",  // optional, default: "standard"
+  "reasoningLevel": "minimal" | "low" | "medium" | "high",  // optional, default: "medium"
   "sessionId": "string"  // optional, continues existing session
 }
 ```
@@ -111,9 +111,9 @@ Retrieve user's chat sessions and usage information.
       "createdAt": "2024-01-01T00:00:00Z",
       "updatedAt": "2024-01-01T00:30:00Z",
       "metadata": {
-        "reasoningLevel": "standard",
+        "reasoningLevel": "medium",
         "provider": "gemini",
-        "model": "gemini-1.5-pro"
+        "model": "gemini-2.5-pro"
       }
     }
   ],
@@ -131,9 +131,10 @@ The API automatically selects the best model based on the reasoning level:
 
 | Level | Description | Gemini Model | OpenAI Model |
 |-------|------------|--------------|--------------|
-| `basic` | Fast responses for simple tasks | gemini-1.5-flash | gpt-4o-mini |
-| `standard` | Balanced performance (default) | gemini-1.5-pro | gpt-4o |
-| `advanced` | Complex reasoning and analysis | gemini-1.5-pro | o1-preview |
+| `minimal` | Fastest responses for simple tasks (no reasoning) | gemini-2.5-flash | gpt-5-nano-2025-08-07 |
+| `low` | Basic reasoning for straightforward tasks | gemini-2.5-flash | gpt-5-mini-2025-08-07 |
+| `medium` | Balanced performance (default) | gemini-2.5-pro | gpt-5-mini-2025-08-07 |
+| `high` | Maximum reasoning for complex analysis | gemini-2.5-pro | gpt-5-2025-08-07 |
 
 ## Error Codes
 
@@ -161,7 +162,7 @@ const response = await fetch('https://api.example.com/api/chat', {
     messages: [
       { role: 'user', content: 'Help me create a budget' }
     ],
-    reasoningLevel: 'standard'
+    reasoningLevel: 'medium'
   })
 });
 
@@ -207,7 +208,7 @@ curl -X POST https://api.example.com/api/chat \
   -H "Authorization: Bearer YOUR_ID_TOKEN" \
   -d '{
     "messages": [{"role": "user", "content": "Hello"}],
-    "reasoningLevel": "basic"
+    "reasoningLevel": "minimal"
   }'
 
 # Streaming
