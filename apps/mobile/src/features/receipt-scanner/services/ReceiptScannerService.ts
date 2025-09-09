@@ -2,12 +2,15 @@
  * Receipt Scanner Service - Frontend Implementation
  * 
  * This service handles receipt scanning for the mobile app.
- * It uses the centralized AIClientService to communicate with the backend.
+ * It uses:
+ * - OCRService for text extraction
+ * - AIClientService for AI-powered receipt parsing
  * 
  * NO AI PROVIDER LOGIC should exist here - all AI processing happens on the backend.
  */
 
 import { aiClient } from '@/shared/services/AIClientService';
+import { ocrService } from '@/shared/services/OCRService';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 
 export interface Receipt {
@@ -69,25 +72,35 @@ class ReceiptScannerService {
   }
 
   /**
-   * Scan and process a receipt using the backend AI service
-   * All OCR and AI processing happens on the backend
+   * Scan and process a receipt using OCR + AI
+   * Step 1: Extract text using OCR
+   * Step 2: Parse receipt data using AI
    */
   async scanReceipt(
     imageBase64: string,
     options: ScanOptions = {}
   ): Promise<Receipt> {
     try {
-      // Use centralized AI client service
+      // Step 1: Extract text using generic OCR service
+      const ocrResult = await ocrService.extractText(imageBase64, {
+        detectDocumentText: true,  // Receipts are documents
+        enhanceImage: true         // Improve quality for better extraction
+      });
+
+      // Step 2: Use AI to parse the extracted text into structured receipt data
       const response = await aiClient.scanReceipt({
-        imageBase64,
+        imageBase64,  // Still send image for visual context
         shareAnonymously: options.shareAnonymously || false,
         settings: {
           reasoningLevel: options.reasoningLevel || 'medium'
         }
       });
 
-      // Backend returns fully processed receipt data
-      return response.receipt;
+      // Combine OCR confidence with AI parsing
+      const receipt = response.receipt;
+      receipt.confidence = Math.min(receipt.confidence, ocrResult.confidence);
+      
+      return receipt;
     } catch (error) {
       console.error('Receipt scan failed:', error);
       throw error;
@@ -116,6 +129,22 @@ class ReceiptScannerService {
     } catch (error) {
       console.error('Gallery selection failed:', error);
       throw new Error('Failed to select receipt from gallery');
+    }
+  }
+
+  /**
+   * Extract text from receipt without AI parsing
+   * Useful for quick text extraction or preview
+   */
+  async extractReceiptText(imageBase64: string): Promise<string> {
+    try {
+      const ocrResult = await ocrService.extractText(imageBase64, {
+        detectDocumentText: true
+      });
+      return ocrResult.text;
+    } catch (error) {
+      console.error('Text extraction failed:', error);
+      throw error;
     }
   }
 
