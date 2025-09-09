@@ -1,3 +1,4 @@
+import React from 'react';
 import {
   IonRadio,
   IonRadioGroup,
@@ -28,7 +29,7 @@ const RadioSelector = <T extends string = string>({
   onSelectionChange,
   direction = 'vertical',
   align = 'center',
-}: RadioSelectorProps<T>): JSX.Element => {
+}: RadioSelectorProps<T>): React.ReactElement => {
   // Handle click on the entire item to select the radio
   const handleItemClick = (value: T) => {
     onSelectionChange(value);

@@ -26,12 +26,14 @@ import { ThemeToggle } from '@/core/components/ThemeToggle';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
 import { PlatformService } from '@/core/features/platform/services/PlatformService';
 import { ROUTES } from '@/core/features/app/Routes';
+import { ConsentManager } from '@/features/legal-compliance';
 import GoogleSignInButton from '@/core/features/user-account/components/GoogleSignInButton';
 // import AppleSignInButton from '@/core/features/user-account/components/AppleSignInButton';
 
 const LoginPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
+  const [isOver18, setIsOver18] = useState(false);
   const history = useHistory();
   const [present] = useIonToast();
 
@@ -57,7 +59,26 @@ const LoginPage: React.FC = () => {
     const handleRedirectResult = async () => {
       try {
         const result = await getRedirectResult(auth);
-        if (result) {
+        if (result && result.user) {
+          // Record consent for redirect flow
+          // Note: We need to retrieve the consent state from session storage
+          // since the component state is lost during redirect
+          const storedTermsAccepted = sessionStorage.getItem('termsAccepted') === 'true';
+          const storedIsOver18 = sessionStorage.getItem('isOver18') === 'true';
+          
+          if (storedTermsAccepted && storedIsOver18) {
+            await ConsentManager.recordInitialConsent(
+              result.user.uid,
+              storedTermsAccepted,
+              storedTermsAccepted,
+              storedIsOver18
+            );
+          }
+          
+          // Clear session storage
+          sessionStorage.removeItem('termsAccepted');
+          sessionStorage.removeItem('isOver18');
+          
           history.push(ROUTES.BUDGET_TRACKER_PLANNER);
         }
       } catch (error: any) {
@@ -94,6 +115,14 @@ const LoginPage: React.FC = () => {
       return;
     }
 
+    // Check if age verification is confirmed
+    if (!isOver18) {
+      showToast(
+        'You must be 18 years or older to use this service',
+      );
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -102,7 +131,14 @@ const LoginPage: React.FC = () => {
         console.log('Using AuthService for native platform');
         const result = await AuthService.signInWithGoogle();
 
-        if (result.success) {
+        if (result.success && auth.currentUser) {
+          // Record consent
+          await ConsentManager.recordInitialConsent(
+            auth.currentUser.uid,
+            termsAccepted,
+            termsAccepted, // Using same value for privacy since they're combined
+            isOver18
+          );
           history.push(ROUTES.BUDGET_TRACKER_PLANNER);
         } else {
           showToast(result.error || 'Google sign-in failed', true);
@@ -112,8 +148,19 @@ const LoginPage: React.FC = () => {
         console.log('Using Firebase Auth for web platform');
         try {
           // Try popup first
-          await signInWithPopup(auth, provider);
+          const result = await signInWithPopup(auth, provider);
           console.log('Popup signin successful');
+          
+          // Record consent
+          if (result.user) {
+            await ConsentManager.recordInitialConsent(
+              result.user.uid,
+              termsAccepted,
+              termsAccepted, // Using same value for privacy since they're combined
+              isOver18
+            );
+          }
+          
           history.push(ROUTES.BUDGET_TRACKER_PLANNER);
         } catch (error) {
           const authError = error as AuthError;
@@ -121,6 +168,9 @@ const LoginPage: React.FC = () => {
 
           if (authError.code === 'auth/popup-blocked') {
             console.log('Popup blocked, trying redirect');
+            // Store consent state for redirect flow
+            sessionStorage.setItem('termsAccepted', termsAccepted.toString());
+            sessionStorage.setItem('isOver18', isOver18.toString());
             await signInWithRedirect(auth, provider);
             // Don't navigate here - redirect will handle it
           } else {
@@ -145,11 +195,26 @@ const LoginPage: React.FC = () => {
       return;
     }
 
+    // Check if age verification is confirmed
+    if (!isOver18) {
+      showToast(
+        'You must be 18 years or older to use this service',
+      );
+      return;
+    }
+
     setLoading(true);
     try {
       const result = await AuthService.signInWithApple();
 
-      if (result.success) {
+      if (result.success && auth.currentUser) {
+        // Record consent
+        await ConsentManager.recordInitialConsent(
+          auth.currentUser.uid,
+          termsAccepted,
+          termsAccepted, // Using same value for privacy since they're combined
+          isOver18
+        );
         history.push(ROUTES.BUDGET_TRACKER_PLANNER);
       } else {
         showToast(result.error || 'Apple sign-in failed', true);
@@ -212,6 +277,20 @@ const LoginPage: React.FC = () => {
                       Privacy Policy
                     </a>
                     .
+                  </IonText>
+                </IonLabel>
+              </IonItem>
+
+              {/* Age Verification */}
+              <IonItem lines="none" className="ion-margin-bottom">
+                <IonCheckbox
+                  slot="start"
+                  checked={isOver18}
+                  onIonChange={(e) => setIsOver18(e.detail.checked)}
+                />
+                <IonLabel className="ion-text-wrap">
+                  <IonText style={{ fontSize: '14px' }}>
+                    <strong>I confirm that I am 18 years or older</strong>
                   </IonText>
                 </IonLabel>
               </IonItem>

@@ -30,7 +30,7 @@ const ColorPicker: React.FC<ColorPickerProps> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [expandedGroup, setExpandedGroup] = useState<string | null>(null);
-  const triggerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLIonListElement>(null);
 
   const triggerId =
@@ -112,7 +112,7 @@ const ColorPicker: React.FC<ColorPickerProps> = ({
 
       <div
         id={triggerId}
-        ref={triggerRef}
+        ref={triggerRef as React.RefObject<HTMLDivElement>}
         className={clsx('color-picker-select', disabled && 'disabled')}
         onClick={() => !disabled && setIsOpen(!isOpen)}
         style={{ position: 'relative' }}
