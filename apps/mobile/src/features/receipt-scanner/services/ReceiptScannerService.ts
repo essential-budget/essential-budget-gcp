@@ -56,8 +56,7 @@ class ReceiptScannerService {
         allowEditing: false,
         resultType: CameraResultType.Base64,
         source: CameraSource.Camera,
-        width: 1024, // Optimize for OCR
-        preserveAspectRatio: true
+        width: 1024 // Optimize for OCR
       });
 
       if (!image.base64String) {
@@ -117,8 +116,7 @@ class ReceiptScannerService {
         allowEditing: false,
         resultType: CameraResultType.Base64,
         source: CameraSource.Photos,
-        width: 1024,
-        preserveAspectRatio: true
+        width: 1024
       });
 
       if (!image.base64String) {
