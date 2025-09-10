@@ -18,6 +18,10 @@ export const ROUTES = {
   ABOUT: '/about',
   // AI Features
   AI_CHAT: '/ai-chat',
+  // Receipt Scanner
+  RECEIPT_SCANNER: '/receipt-scanner',
+  RECEIPT_DETAILS: '/receipt/:id',
+  RECEIPT_LIST: '/receipts',
   // User Pages
   USER: '/user',
   USER_ACCOUNT: '/user/account',
