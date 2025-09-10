@@ -16,14 +16,16 @@ CREATE INDEX IF NOT EXISTS idx_receipts_search
 CREATE INDEX IF NOT EXISTS idx_receipts_location 
   ON receipts(state, city, transaction_date DESC);
 
-CREATE INDEX IF NOT EXISTS idx_receipts_geo 
-  ON receipts USING GIST(ll_to_earth(latitude, longitude))
-  WHERE latitude IS NOT NULL AND longitude IS NOT NULL;
+-- Geographic GIST index disabled (requires earthdistance extension)
+-- CREATE INDEX IF NOT EXISTS idx_receipts_geo 
+--   ON receipts USING GIST(ll_to_earth(latitude, longitude))
+--   WHERE latitude IS NOT NULL AND longitude IS NOT NULL;
 
 -- Recent data optimization (most queries are for recent data)
+-- Note: Partial index with CURRENT_DATE disabled (not immutable)
 CREATE INDEX IF NOT EXISTS idx_receipts_recent 
   ON receipts(user_id, transaction_date DESC) 
-  WHERE transaction_date > CURRENT_DATE - INTERVAL '1 year';
+  WHERE transaction_date > '2024-01-01';
 
 -- Receipt items indexes
 CREATE INDEX IF NOT EXISTS idx_items_receipt 
@@ -40,9 +42,10 @@ CREATE INDEX IF NOT EXISTS idx_items_brand_price
 CREATE INDEX IF NOT EXISTS idx_store_locations_merchant 
   ON store_locations(merchant_normalized);
 
-CREATE INDEX IF NOT EXISTS idx_store_locations_geo 
-  ON store_locations USING GIST(ll_to_earth(latitude, longitude))
-  WHERE latitude IS NOT NULL AND longitude IS NOT NULL;
+-- Geographic GIST index disabled (requires earthdistance extension)
+-- CREATE INDEX IF NOT EXISTS idx_store_locations_geo 
+--   ON store_locations USING GIST(ll_to_earth(latitude, longitude))
+--   WHERE latitude IS NOT NULL AND longitude IS NOT NULL;
 
 -- Partial indexes for common queries
 CREATE INDEX IF NOT EXISTS idx_receipts_high_value 

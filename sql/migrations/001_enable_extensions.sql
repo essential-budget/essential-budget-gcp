@@ -8,13 +8,10 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "pg_trgm";  -- For fuzzy text search
 CREATE EXTENSION IF NOT EXISTS "unaccent"; -- For accent-insensitive search
 
--- Advanced data types
-CREATE EXTENSION IF NOT EXISTS "cube";     -- For multi-dimensional indexing
-CREATE EXTENSION IF NOT EXISTS "earthdistance"; -- For geographic calculations
+-- Advanced data types (optional - comment out if not available)
+-- CREATE EXTENSION IF NOT EXISTS "cube";     -- For multi-dimensional indexing
+-- CREATE EXTENSION IF NOT EXISTS "earthdistance"; -- For geographic calculations
 
--- JSON processing
-CREATE EXTENSION IF NOT EXISTS "jsonb_plperl"; -- Advanced JSONB operations
-
--- Statistics
-CREATE EXTENSION IF NOT EXISTS "tablefunc"; -- For crosstab queries
-CREATE EXTENSION IF NOT EXISTS "pg_stat_statements"; -- Query performance monitoring
+-- Statistics (optional - comment out if not available)
+-- CREATE EXTENSION IF NOT EXISTS "tablefunc"; -- For crosstab queries
+-- CREATE EXTENSION IF NOT EXISTS "pg_stat_statements"; -- Query performance monitoring

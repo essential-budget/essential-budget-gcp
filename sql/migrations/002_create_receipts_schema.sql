@@ -1,7 +1,7 @@
--- Create receipts table with partitioning for indefinite storage (20+ years)
+-- Create receipts table for long-term storage (20+ years)
 -- Includes full-text search support and geographic data
 
--- Main receipts table with partitioning for indefinite storage
+-- Main receipts table
 CREATE TABLE IF NOT EXISTS receipts (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   user_id VARCHAR(128) NOT NULL, -- Firebase Auth UID
@@ -47,17 +47,8 @@ CREATE TABLE IF NOT EXISTS receipts (
     setweight(to_tsvector('english', coalesce(merchant, '')), 'A') ||
     setweight(to_tsvector('english', coalesce(ocr_text, '')), 'B')
   ) STORED
-) PARTITION BY RANGE (transaction_date);
+);
 
--- Create partitions for current and next few years
-CREATE TABLE IF NOT EXISTS receipts_2024 PARTITION OF receipts 
-  FOR VALUES FROM ('2024-01-01') TO ('2025-01-01');
-CREATE TABLE IF NOT EXISTS receipts_2025 PARTITION OF receipts 
-  FOR VALUES FROM ('2025-01-01') TO ('2026-01-01');
-CREATE TABLE IF NOT EXISTS receipts_2026 PARTITION OF receipts 
-  FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
-CREATE TABLE IF NOT EXISTS receipts_2027 PARTITION OF receipts 
-  FOR VALUES FROM ('2027-01-01') TO ('2028-01-01');
 
 -- Receipt items table (also partitioned)
 CREATE TABLE IF NOT EXISTS receipt_items (
@@ -86,17 +77,7 @@ CREATE TABLE IF NOT EXISTS receipt_items (
   
   CONSTRAINT fk_receipt_items_receipt 
     FOREIGN KEY (receipt_id) REFERENCES receipts(id) ON DELETE CASCADE
-) PARTITION BY RANGE (created_at);
-
--- Create partitions for receipt_items
-CREATE TABLE IF NOT EXISTS receipt_items_2024 PARTITION OF receipt_items 
-  FOR VALUES FROM ('2024-01-01') TO ('2025-01-01');
-CREATE TABLE IF NOT EXISTS receipt_items_2025 PARTITION OF receipt_items 
-  FOR VALUES FROM ('2025-01-01') TO ('2026-01-01');
-CREATE TABLE IF NOT EXISTS receipt_items_2026 PARTITION OF receipt_items 
-  FOR VALUES FROM ('2026-01-01') TO ('2027-01-01');
-CREATE TABLE IF NOT EXISTS receipt_items_2027 PARTITION OF receipt_items 
-  FOR VALUES FROM ('2027-01-01') TO ('2028-01-01');
+);
 
 -- Store locations table
 CREATE TABLE IF NOT EXISTS store_locations (
