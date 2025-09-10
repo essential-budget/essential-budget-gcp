@@ -58,5 +58,8 @@
       "firebase-debug.log",
       "firebase-debug.*.log"
     ]
+  },
+  "dataconnect": {
+    "source": "dataconnect"
   }
 }

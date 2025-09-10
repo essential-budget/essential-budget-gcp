@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyAuth } from '@/lib/firebase-admin';
+import { withPremiumAuth } from '@/lib/auth/route-protection';
 import { aiProvider, type AIMessage, type ReasoningLevel } from '@/lib/ai-providers';
 import { sessionManager } from '@/lib/session-manager';
 
@@ -11,30 +11,89 @@ interface ChatRequest {
   sessionId?: string;
 }
 
+/**
+ * @swagger
+ * /api/chat:
+ *   post:
+ *     summary: AI Chat Completion
+ *     description: Send messages to AI and receive a complete response with session management. **Requires premium subscription.**
+ *     tags: [AI Chat]
+ *     security:
+ *       - firebaseAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - messages
+ *             properties:
+ *               messages:
+ *                 type: array
+ *                 items:
+ *                   type: object
+ *                   properties:
+ *                     role:
+ *                       type: string
+ *                       enum: [user, assistant, system]
+ *                     content:
+ *                       type: string
+ *               reasoningLevel:
+ *                 type: string
+ *                 enum: [minimal, low, medium, high]
+ *                 default: medium
+ *                 description: AI reasoning level - minimal (fastest), low, medium (balanced), high (most thorough)
+ *               sessionId:
+ *                 type: string
+ *                 description: Optional session ID to continue existing conversation
+ *     responses:
+ *       200:
+ *         description: Successful response
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 content:
+ *                   type: string
+ *                 sessionId:
+ *                   type: string
+ *                 tokens:
+ *                   type: object
+ *                   properties:
+ *                     prompt:
+ *                       type: number
+ *                     completion:
+ *                       type: number
+ *                     total:
+ *                       type: number
+ *                 provider:
+ *                   type: string
+ *                   enum: [gemini, openai]
+ *                 model:
+ *                   type: string
+ *                 usage:
+ *                   type: object
+ *                   properties:
+ *                     dailyLimit:
+ *                       type: number
+ *                     used:
+ *                       type: number
+ *                     remaining:
+ *                       type: number
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Premium subscription required
+ *       429:
+ *         description: Daily token limit exceeded
+ */
 export async function POST(request: NextRequest) {
-  let userId: string;
-  
-  try {
-    const authHeader = request.headers.get('Authorization');
-    if (!authHeader?.startsWith('Bearer ')) {
-      return NextResponse.json(
-        { error: 'Missing or invalid authorization header' },
-        { status: 401 }
-      );
-    }
+  return withPremiumAuth(request, async (user) => {
+    const userId = user.uid;
     
-    const token = authHeader.substring(7);
-    const decodedToken = await verifyAuth(token);
-    userId = decodedToken.uid;
-  } catch (error) {
-    console.error('Auth verification error:', error);
-    return NextResponse.json(
-      { error: 'Invalid authentication token' },
-      { status: 401 }
-    );
-  }
-  
-  try {
+    try {
     const body: ChatRequest = await request.json();
     const { messages, reasoningLevel = 'medium', sessionId } = body;
     
@@ -113,28 +172,69 @@ export async function POST(request: NextRequest) {
       }
     });
     
-  } catch (error) {
-    console.error('Chat error:', error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Internal server error' },
-      { status: 500 }
-    );
-  }
-}
-
-export async function GET(request: NextRequest) {
-  try {
-    const authHeader = request.headers.get('Authorization');
-    if (!authHeader?.startsWith('Bearer ')) {
+    } catch (error) {
+      console.error('Chat error:', error);
       return NextResponse.json(
-        { error: 'Missing or invalid authorization header' },
-        { status: 401 }
+        { error: error instanceof Error ? error.message : 'Internal server error' },
+        { status: 500 }
       );
     }
+  });
+}
+
+/**
+ * @swagger
+ * /api/chat:
+ *   get:
+ *     summary: Get User Sessions
+ *     description: Retrieve user chat sessions and token usage information. **Requires premium subscription.**
+ *     tags: [AI Chat]
+ *     security:
+ *       - firebaseAuth: []
+ *     responses:
+ *       200:
+ *         description: List of user sessions
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 sessions:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       id:
+ *                         type: string
+ *                       status:
+ *                         type: string
+ *                       messagesCount:
+ *                         type: number
+ *                       tokensUsed:
+ *                         type: number
+ *                       createdAt:
+ *                         type: string
+ *                       updatedAt:
+ *                         type: string
+ *                 usage:
+ *                   type: object
+ *                   properties:
+ *                     dailyLimit:
+ *                       type: number
+ *                     used:
+ *                       type: number
+ *                     remaining:
+ *                       type: number
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Premium subscription required
+ */
+export async function GET(request: NextRequest) {
+  return withPremiumAuth(request, async (user) => {
+    const userId = user.uid;
     
-    const token = authHeader.substring(7);
-    const decodedToken = await verifyAuth(token);
-    const userId = decodedToken.uid;
+    try {
     
     const sessions = await sessionManager.getUserSessions(userId, 20);
     const tokenCheck = await sessionManager.checkTokenLimit(userId);
@@ -154,13 +254,14 @@ export async function GET(request: NextRequest) {
         used: tokenCheck.used,
         remaining: tokenCheck.remaining
       }
-    });
-    
-  } catch (error) {
-    console.error('Get sessions error:', error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Internal server error' },
-      { status: 500 }
-    );
-  }
+      });
+      
+    } catch (error) {
+      console.error('Get sessions error:', error);
+      return NextResponse.json(
+        { error: error instanceof Error ? error.message : 'Internal server error' },
+        { status: 500 }
+      );
+    }
+  });
 }

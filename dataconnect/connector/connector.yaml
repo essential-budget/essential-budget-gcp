@@ -1,0 +1,6 @@
+connectorId: "default"
+authMode: "PUBLIC"
+generate:
+  javascriptSdk:
+    outputDir: "../../apps/backend/lib/dataconnect-sdk"
+    package: "@dataconnect/eb-app"

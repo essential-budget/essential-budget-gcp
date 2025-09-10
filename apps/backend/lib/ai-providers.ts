@@ -121,10 +121,8 @@ class AIProviderService {
     
     const result = await chat.sendMessageStream(lastMessage.content);
     
-    let totalContent = '';
     for await (const chunk of result.stream) {
       const text = chunk.text();
-      totalContent += text;
       yield {
         content: text,
         done: false
@@ -163,10 +161,8 @@ class AIProviderService {
       }
     });
     
-    let totalContent = '';
     for await (const chunk of stream) {
       const content = chunk.choices[0]?.delta?.content || '';
-      totalContent += content;
       
       if (chunk.usage) {
         yield {

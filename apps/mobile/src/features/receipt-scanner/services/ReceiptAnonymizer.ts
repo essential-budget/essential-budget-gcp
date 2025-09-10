@@ -195,7 +195,7 @@ class ReceiptAnonymizer {
       case 'zipcode':
         if (location.zipcode) {
           // Only share first 3 digits of zipcode for privacy
-          const truncatedZip = location.zipcode.substring(0, 3) + 'XX';
+          const truncatedZip = `${location.zipcode.substring(0, 3)}XX`;
           return {
             level: 'zipcode',
             value: truncatedZip

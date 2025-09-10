@@ -1,5 +1,5 @@
-import { verifyIdToken } from '@/lib/firebase-admin';
 import { NextRequest, NextResponse } from 'next/server';
+import { withPremiumAuth } from '@/lib/auth/route-protection';
 
 /**
  * @swagger
@@ -40,21 +40,13 @@ import { NextRequest, NextResponse } from 'next/server';
  *                   example: "No token provided"
  */
 export async function GET(request: NextRequest) {
-  const token = request.headers.get('Authorization')?.replace('Bearer ', '');
-
-  if (!token) {
-    return NextResponse.json({ error: 'No token provided' }, { status: 401 });
-  }
-
-  const decodedToken = await verifyIdToken(token);
-
-  if (!decodedToken) {
-    return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
-  }
-
-  return NextResponse.json({
-    authenticated: true,
-    uid: decodedToken.uid,
-    email: decodedToken.email,
+  return withPremiumAuth(request, async (user) => {
+    return NextResponse.json({
+      authenticated: true,
+      uid: user.uid,
+      email: user.email,
+      isPremium: user.isPremium,
+      subscriptionTier: user.subscriptionTier,
+    });
   });
 }

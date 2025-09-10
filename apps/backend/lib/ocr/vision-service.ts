@@ -7,6 +7,56 @@
 
 import * as vision from '@google-cloud/vision';
 
+// Google Cloud Vision API response types
+interface VisionAnnotation {
+  description?: string | null;
+  boundingPoly?: {
+    vertices: Array<{ x?: number; y?: number }>;
+  } | null;
+  confidence?: number | null;
+}
+
+interface VisionPage {
+  confidence?: number;
+  blocks?: VisionBlock[];
+}
+
+interface VisionBlock {
+  blockType?: string;
+  confidence?: number;
+  boundingBox?: {
+    vertices: Array<{ x?: number; y?: number }>;
+  };
+  paragraphs?: Array<{
+    confidence?: number;
+    boundingBox?: {
+      vertices: Array<{ x?: number; y?: number }>;
+    };
+    words?: Array<{
+      confidence?: number;
+      boundingBox?: {
+        vertices: Array<{ x?: number; y?: number }>;
+      };
+      symbols?: Array<{
+        text?: string;
+        confidence?: number;
+      }>;
+    }>;
+  }>;
+}
+
+interface VisionResult {
+  textAnnotations?: VisionAnnotation[] | null;
+  fullTextAnnotation?: {
+    text?: string;
+    pages?: VisionPage[];
+  } | null;
+  error?: {
+    message: string;
+    code: number;
+  };
+}
+
 export interface OCRResult {
   text: string;
   confidence: number;
@@ -27,12 +77,12 @@ export interface TextBlock {
 export interface BoundingBox {
   text: string;
   vertices: Point[];
-  confidence?: number;
+  confidence?: number | null;
 }
 
 export interface Point {
-  x: number;
-  y: number;
+  x?: number;
+  y?: number;
 }
 
 export interface OCROptions {
@@ -43,7 +93,7 @@ export interface OCROptions {
 }
 
 export class OCRExtractionError extends Error {
-  constructor(message: string, public cause?: any) {
+  constructor(message: string, public cause?: unknown) {
     super(message);
     this.name = 'OCRExtractionError';
   }
@@ -144,10 +194,10 @@ class VisionService {
       }
 
       // Calculate overall confidence
-      const confidence = this.calculateConfidence(result);
+      const confidence = this.calculateConfidence(result as VisionResult);
       
       // Extract structured blocks for better parsing
-      const blocks = this.extractTextBlocks(result);
+      const blocks = this.extractTextBlocks(result as VisionResult);
       
       // Get the full text
       let text = '';
@@ -162,7 +212,7 @@ class VisionService {
         confidence,
         blocks,
         language: result.textAnnotations?.[0]?.locale || options.language || 'en',
-        boundingBoxes: this.extractBoundingBoxes(result)
+        boundingBoxes: this.extractBoundingBoxes(result as VisionResult)
       };
     } catch (error) {
       console.error('OCR extraction failed:', error);
@@ -202,7 +252,7 @@ class VisionService {
   /**
    * Calculate confidence score from Vision API result
    */
-  private calculateConfidence(result: any): number {
+  private calculateConfidence(result: VisionResult): number {
     const annotations = result.textAnnotations || [];
     if (annotations.length === 0) return 0;
     
@@ -213,8 +263,8 @@ class VisionService {
     
     // Otherwise calculate from individual annotations
     const confidences = annotations
-      .filter((a: any) => a.confidence !== undefined)
-      .map((a: any) => a.confidence);
+      .filter((a: VisionAnnotation) => a.confidence !== undefined)
+      .map((a: VisionAnnotation) => a.confidence as number);
     
     if (confidences.length === 0) return 0.75; // Default confidence
     
@@ -226,7 +276,7 @@ class VisionService {
   /**
    * Extract text blocks from Vision API result
    */
-  private extractTextBlocks(result: any): TextBlock[] {
+  private extractTextBlocks(result: VisionResult): TextBlock[]{
     const blocks: TextBlock[] = [];
     
     // If we have structured document text
@@ -238,7 +288,10 @@ class VisionService {
             text: blockText,
             confidence: block.confidence || 0.75,
             boundingBox: {
-              vertices: block.boundingBox?.vertices || []
+              vertices: (block.boundingBox?.vertices || []).map(v => ({ 
+                x: v.x, 
+                y: v.y 
+              }))
             },
             blockType: this.detectBlockType(blockText)
           });
@@ -252,7 +305,10 @@ class VisionService {
           text: annotation.description || '',
           confidence: annotation.confidence || 0.75,
           boundingBox: {
-            vertices: annotation.boundingPoly?.vertices || []
+            vertices: (annotation.boundingPoly?.vertices || []).map(v => ({ 
+              x: v.x, 
+              y: v.y 
+            }))
           },
           blockType: 'TEXT'
         });
@@ -265,13 +321,13 @@ class VisionService {
   /**
    * Extract text from a block structure
    */
-  private extractBlockText(block: any): string {
+  private extractBlockText(block: VisionBlock): string {
     const words: string[] = [];
     
     for (const paragraph of block.paragraphs || []) {
       for (const word of paragraph.words || []) {
         const wordText = word.symbols
-          ?.map((s: any) => s.text || '')
+          ?.map((s) => s.text || '')
           .join('') || '';
         if (wordText) {
           words.push(wordText);
@@ -299,7 +355,7 @@ class VisionService {
   /**
    * Extract bounding boxes for UI overlay
    */
-  private extractBoundingBoxes(result: any): BoundingBox[] {
+  private extractBoundingBoxes(result: VisionResult): BoundingBox[] {
     const boxes: BoundingBox[] = [];
     
     if (result.textAnnotations) {
@@ -309,7 +365,10 @@ class VisionService {
         if (annotation.boundingPoly?.vertices) {
           boxes.push({
             text: annotation.description || '',
-            vertices: annotation.boundingPoly.vertices,
+            vertices: annotation.boundingPoly.vertices.map(v => ({ 
+              x: v.x, 
+              y: v.y 
+            })),
             confidence: annotation.confidence
           });
         }
@@ -381,7 +440,7 @@ Thank you for shopping!`;
   async detectContent(
     imageBase64: string,
     contentTypes: ('barcode' | 'qrcode' | 'logo' | 'face')[]
-  ): Promise<any> {
+  ): Promise<{ detected: unknown[]; message?: string }> {
     await this.initialize();
     
     if (!this.client) {
@@ -405,10 +464,10 @@ Thank you for shopping!`;
     try {
       const [result] = await this.client.annotateImage({
         image: { content: imageBase64 },
-        features: features as any
+        features: features as Array<{ type: string }>
       });
       
-      return result;
+      return { detected: [result], message: 'Content detection completed' };
     } catch (error) {
       console.error('Content detection failed:', error);
       throw new OCRExtractionError('Failed to detect content', error);

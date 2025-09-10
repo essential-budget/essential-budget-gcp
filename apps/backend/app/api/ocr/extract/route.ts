@@ -1,25 +1,85 @@
-/**
- * OCR Text Extraction API Endpoint
- * 
- * POST /api/ocr/extract
- * Extracts text from images using Google Cloud Vision
- */
-
 import { NextRequest, NextResponse } from 'next/server';
+import { withPremiumAuth } from '@/lib/auth/route-protection';
 import { visionService } from '@/lib/ocr/vision-service';
-import { verifyAuthToken } from '@/lib/auth/verify-token';
 import { rateLimiter } from '@/lib/security/rate-limiter';
 
+/**
+ * @swagger
+ * /api/ocr/extract:
+ *   post:
+ *     summary: Extract text from image
+ *     description: Extract text from receipt images using OCR. **Requires premium subscription.**
+ *     tags: [OCR]
+ *     security:
+ *       - firebaseAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - image
+ *             properties:
+ *               image:
+ *                 type: string
+ *                 description: Base64 encoded image data
+ *                 maxLength: 13981014
+ *               options:
+ *                 type: object
+ *                 properties:
+ *                   language:
+ *                     type: string
+ *                     default: en
+ *                     description: Language hint for OCR
+ *                   detectHandwriting:
+ *                     type: boolean
+ *                     default: false
+ *                   detectDocumentText:
+ *                     type: boolean
+ *                     default: true
+ *                   enhanceImage:
+ *                     type: boolean
+ *                     default: false
+ *     responses:
+ *       200:
+ *         description: Successfully extracted text
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 text:
+ *                   type: string
+ *                 confidence:
+ *                   type: number
+ *                 language:
+ *                   type: string
+ *                 blocks:
+ *                   type: array
+ *                   items:
+ *                     type: object
+ *                     properties:
+ *                       text:
+ *                         type: string
+ *                       confidence:
+ *                         type: number
+ *                       blockType:
+ *                         type: string
+ *       400:
+ *         description: Invalid request - image too large or missing
+ *       401:
+ *         description: Authentication required
+ *       403:
+ *         description: Premium subscription required
+ *       429:
+ *         description: Rate limit exceeded
+ */
 export async function POST(request: NextRequest) {
-  try {
-    // Verify authentication
-    const userId = await verifyAuthToken(request);
-    if (!userId) {
-      return NextResponse.json(
-        { error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
+  return withPremiumAuth(request, async (user) => {
+    const userId = user.uid;
+    
+    try {
 
     // Check rate limits
     const allowed = await rateLimiter.checkLimit(userId, 'ocr', {
@@ -64,22 +124,23 @@ export async function POST(request: NextRequest) {
       language: result.language
     });
 
-    return NextResponse.json(result);
-  } catch (error) {
-    console.error('OCR extraction error:', error);
-    
-    return NextResponse.json(
-      { 
-        error: 'Failed to extract text from image',
-        message: error instanceof Error ? error.message : 'Unknown error'
-      },
-      { status: 500 }
-    );
-  }
+      return NextResponse.json(result);
+    } catch (error) {
+      console.error('OCR extraction error:', error);
+      
+      return NextResponse.json(
+        { 
+          error: 'Failed to extract text from image',
+          message: error instanceof Error ? error.message : 'Unknown error'
+        },
+        { status: 500 }
+      );
+    }
+  });
 }
 
 // OPTIONS request for CORS
-export async function OPTIONS(request: NextRequest) {
+export async function OPTIONS() {
   return new NextResponse(null, {
     status: 200,
     headers: {

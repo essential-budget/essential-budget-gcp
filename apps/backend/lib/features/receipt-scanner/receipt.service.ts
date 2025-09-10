@@ -8,7 +8,6 @@ import {
   ValidationError,
   eventBus,
   RECEIPT_EVENTS,
-  ReceiptSchema,
   ReceiptCreateSchema,
   ReceiptUpdateSchema
 } from '@my-eb-app/shared';
@@ -120,7 +119,8 @@ export class ReceiptService {
   }
 
   async matchReceiptToBudget(receiptId: string, budgetId: string): Promise<Receipt> {
-    const receipt = await this.getReceipt(receiptId);
+    // Fetch receipt to ensure it exists
+    await this.getReceipt(receiptId);
 
     // TODO: Verify budget exists and belongs to user
     // For now, we'll just update the receipt

@@ -3,8 +3,6 @@
  * 
  * Verifies Firebase ID tokens from client requests
  */
-
-import { auth } from 'firebase-admin';
 import { NextRequest } from 'next/server';
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';

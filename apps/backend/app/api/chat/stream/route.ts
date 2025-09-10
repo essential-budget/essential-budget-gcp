@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { verifyAuth } from '@/lib/firebase-admin';
+import { withPremiumAuth } from '@/lib/auth/route-protection';
 import { aiProvider, type AIMessage, type ReasoningLevel } from '@/lib/ai-providers';
 import { sessionManager } from '@/lib/session-manager';
 
@@ -22,30 +22,64 @@ function createSSEResponse(stream: ReadableStream): Response {
   });
 }
 
+/**
+ * @swagger
+ * /api/chat/stream:
+ *   post:
+ *     summary: AI Chat Streaming
+ *     description: Stream AI responses in real-time using Server-Sent Events. **Requires premium subscription.**
+ *     tags: [AI Chat]
+ *     security:
+ *       - firebaseAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - messages
+ *             properties:
+ *               messages:
+ *                 type: array
+ *                 items:
+ *                   type: object
+ *                   properties:
+ *                     role:
+ *                       type: string
+ *                       enum: [user, assistant, system]
+ *                     content:
+ *                       type: string
+ *               reasoningLevel:
+ *                 type: string
+ *                 enum: [minimal, low, medium, high]
+ *                 default: medium
+ *                 description: AI reasoning level - minimal (fastest), low, medium (balanced), high (most thorough)
+ *               sessionId:
+ *                 type: string
+ *                 description: Optional session ID to continue existing conversation
+ *     responses:
+ *       200:
+ *         description: Server-Sent Events stream
+ *         content:
+ *           text/event-stream:
+ *             schema:
+ *               type: string
+ *               description: SSE stream with session info, content chunks, and token usage
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Premium subscription required
+ *       429:
+ *         description: Daily token limit exceeded
+ */
 export async function POST(request: NextRequest) {
-  let userId: string;
-  
-  try {
-    const authHeader = request.headers.get('Authorization');
-    if (!authHeader?.startsWith('Bearer ')) {
-      return new Response(
-        JSON.stringify({ error: 'Missing or invalid authorization header' }),
-        { status: 401, headers: { 'Content-Type': 'application/json' } }
-      );
-    }
+  // Note: We need to handle the streaming response differently
+  // withPremiumAuth returns NextResponse, but we need Response for streaming
+  return withPremiumAuth<Response>(request, async (user) => {
+    const userId = user.uid;
     
-    const token = authHeader.substring(7);
-    const decodedToken = await verifyAuth(token);
-    userId = decodedToken.uid;
-  } catch (error) {
-    console.error('Auth verification error:', error);
-    return new Response(
-      JSON.stringify({ error: 'Invalid authentication token' }),
-      { status: 401, headers: { 'Content-Type': 'application/json' } }
-    );
-  }
-  
-  try {
+    try {
     const body: ChatRequest = await request.json();
     const { messages, reasoningLevel = 'medium', sessionId } = body;
     
@@ -165,20 +199,21 @@ export async function POST(request: NextRequest) {
       },
     });
     
-    return createSSEResponse(stream);
-    
-  } catch (error) {
-    console.error('Chat stream error:', error);
-    return new Response(
-      JSON.stringify({ 
-        error: error instanceof Error ? error.message : 'Internal server error' 
-      }),
-      { status: 500, headers: { 'Content-Type': 'application/json' } }
-    );
-  }
+      return createSSEResponse(stream);
+      
+    } catch (error) {
+      console.error('Chat stream error:', error);
+      return new Response(
+        JSON.stringify({ 
+          error: error instanceof Error ? error.message : 'Internal server error' 
+        }),
+        { status: 500, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+  });
 }
 
-export async function OPTIONS(request: NextRequest) {
+export async function OPTIONS() {
   return new Response(null, {
     status: 200,
     headers: {

@@ -1,90 +1,34 @@
-import { adminDb } from './firebase-admin';
+import { firestoreService, type AISession } from './services/firestore.service';
 import type { AIMessage } from './ai-providers';
 
 const DAILY_TOKEN_LIMIT = 100000;
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
 
-export interface AISession {
-  id: string;
-  userId: string;
-  messages: AIMessage[];
-  tokensUsed: number;
-  createdAt: Date;
-  updatedAt: Date;
-  status: 'active' | 'completed' | 'expired';
-  metadata?: {
-    reasoningLevel?: string;
-    provider?: string;
-    model?: string;
-  };
-}
-
-export interface UserTokenUsage {
-  userId: string;
-  date: string;
-  tokensUsed: number;
-  sessionsCount: number;
-  lastUpdated: Date;
-}
+// Re-export types from FirestoreService for backward compatibility
+export type { AISession } from './services/firestore.service';
 
 class SessionManager {
-  private sessionsCollection = 'ai-sessions';
-  private tokenUsageCollection = 'user-token-usage';
 
   async createSession(userId: string): Promise<AISession> {
-    const sessionRef = adminDb.collection(this.sessionsCollection).doc();
-    const now = new Date();
-    
-    const session: AISession = {
-      id: sessionRef.id,
+    return await firestoreService.createAISession({
       userId,
       messages: [],
-      tokensUsed: 0,
-      createdAt: now,
-      updatedAt: now,
-      status: 'active'
-    };
-    
-    await sessionRef.set({
-      ...session,
-      createdAt: now.toISOString(),
-      updatedAt: now.toISOString()
+      tokensUsed: 0
     });
-    
-    return session;
   }
 
   async getSession(sessionId: string, userId: string): Promise<AISession | null> {
-    const sessionDoc = await adminDb
-      .collection(this.sessionsCollection)
-      .doc(sessionId)
-      .get();
+    const session = await firestoreService.getAISession(sessionId, userId);
     
-    if (!sessionDoc.exists) {
+    if (!session) {
       return null;
     }
     
-    const data = sessionDoc.data()!;
-    
-    if (data.userId !== userId) {
-      throw new Error('Unauthorized access to session');
-    }
-    
-    const session: AISession = {
-      id: sessionDoc.id,
-      userId: data.userId,
-      messages: data.messages || [],
-      tokensUsed: data.tokensUsed || 0,
-      createdAt: new Date(data.createdAt),
-      updatedAt: new Date(data.updatedAt),
-      status: data.status,
-      metadata: data.metadata
-    };
-    
+    // Check if session has expired
     const sessionAge = Date.now() - session.updatedAt.getTime();
     if (session.status === 'active' && sessionAge > SESSION_TIMEOUT_MS) {
-      session.status = 'expired';
       await this.updateSessionStatus(sessionId, 'expired');
+      session.status = 'expired';
     }
     
     return session;
@@ -106,20 +50,16 @@ class SessionManager {
       throw new Error(`Session is ${session.status}`);
     }
     
-    const now = new Date();
-    const updates: any = {
+    const updates: Partial<AISession> = {
       messages: [...session.messages, message],
-      updatedAt: now.toISOString()
+      updatedAt: new Date()
     };
     
     if (tokensUsed) {
       updates.tokensUsed = (session.tokensUsed || 0) + tokensUsed;
     }
     
-    await adminDb
-      .collection(this.sessionsCollection)
-      .doc(sessionId)
-      .update(updates);
+    await firestoreService.updateAISession(sessionId, updates);
     
     if (tokensUsed) {
       await this.updateTokenUsage(userId, tokensUsed);
@@ -137,13 +77,10 @@ class SessionManager {
       throw new Error('Session not found');
     }
     
-    await adminDb
-      .collection(this.sessionsCollection)
-      .doc(sessionId)
-      .update({
-        metadata,
-        updatedAt: new Date().toISOString()
-      });
+    await firestoreService.updateAISession(sessionId, {
+      metadata,
+      updatedAt: new Date()
+    });
   }
 
   async completeSession(sessionId: string, userId: string): Promise<void> {
@@ -157,23 +94,17 @@ class SessionManager {
   }
 
   private async updateSessionStatus(sessionId: string, status: AISession['status']): Promise<void> {
-    await adminDb
-      .collection(this.sessionsCollection)
-      .doc(sessionId)
-      .update({
-        status,
-        updatedAt: new Date().toISOString()
-      });
+    await firestoreService.updateAISession(sessionId, {
+      status,
+      updatedAt: new Date()
+    });
   }
 
   async checkTokenLimit(userId: string): Promise<{ allowed: boolean; remaining: number; used: number }> {
     const today = new Date().toISOString().split('T')[0];
-    const usageDoc = await adminDb
-      .collection(this.tokenUsageCollection)
-      .doc(`${userId}_${today}`)
-      .get();
+    const usage = await firestoreService.getTokenUsage(userId, today);
     
-    const used = usageDoc.exists ? (usageDoc.data()?.tokensUsed || 0) : 0;
+    const used = usage?.tokensUsed || 0;
     const remaining = DAILY_TOKEN_LIMIT - used;
     
     return {
@@ -185,32 +116,7 @@ class SessionManager {
 
   private async updateTokenUsage(userId: string, tokensToAdd: number): Promise<void> {
     const today = new Date().toISOString().split('T')[0];
-    const docId = `${userId}_${today}`;
-    const usageRef = adminDb.collection(this.tokenUsageCollection).doc(docId);
-    
-    const doc = await usageRef.get();
-    
-    if (doc.exists) {
-      const currentUsage = doc.data()!;
-      await usageRef.update({
-        tokensUsed: (currentUsage.tokensUsed || 0) + tokensToAdd,
-        sessionsCount: (currentUsage.sessionsCount || 0) + 1,
-        lastUpdated: new Date().toISOString()
-      });
-    } else {
-      const usage: UserTokenUsage = {
-        userId,
-        date: today,
-        tokensUsed: tokensToAdd,
-        sessionsCount: 1,
-        lastUpdated: new Date()
-      };
-      
-      await usageRef.set({
-        ...usage,
-        lastUpdated: usage.lastUpdated.toISOString()
-      });
-    }
+    await firestoreService.updateTokenUsage(userId, today, tokensToAdd);
   }
 
   async getUserSessions(
@@ -218,55 +124,12 @@ class SessionManager {
     limit: number = 10,
     status?: AISession['status']
   ): Promise<AISession[]> {
-    let query = adminDb
-      .collection(this.sessionsCollection)
-      .where('userId', '==', userId)
-      .orderBy('createdAt', 'desc')
-      .limit(limit);
-    
-    if (status) {
-      query = query.where('status', '==', status);
-    }
-    
-    const snapshot = await query.get();
-    
-    return snapshot.docs.map((doc: any) => {
-      const data = doc.data();
-      return {
-        id: doc.id,
-        userId: data.userId,
-        messages: data.messages || [],
-        tokensUsed: data.tokensUsed || 0,
-        createdAt: new Date(data.createdAt),
-        updatedAt: new Date(data.updatedAt),
-        status: data.status,
-        metadata: data.metadata
-      };
-    });
+    return await firestoreService.listUserSessions(userId, limit, status);
   }
 
   async cleanupExpiredSessions(): Promise<number> {
     const cutoffTime = new Date(Date.now() - SESSION_TIMEOUT_MS);
-    
-    const snapshot = await adminDb
-      .collection(this.sessionsCollection)
-      .where('status', '==', 'active')
-      .where('updatedAt', '<', cutoffTime.toISOString())
-      .limit(100)
-      .get();
-    
-    const batch = adminDb.batch();
-    
-    snapshot.docs.forEach((doc: any) => {
-      batch.update(doc.ref, {
-        status: 'expired',
-        updatedAt: new Date().toISOString()
-      });
-    });
-    
-    await batch.commit();
-    
-    return snapshot.size;
+    return await firestoreService.expireOldSessions(cutoffTime);
   }
 }
 
