@@ -1,9 +1,10 @@
 import type { NextConfig } from "next";
+import path from "path";
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  // Remove outputFileTracingRoot for Firebase deployment
-  // This ensures the standalone output has the correct structure
+  outputFileTracingRoot: path.join(__dirname, "../../"),
+  // Points to the monorepo root where the main package-lock.json resides
 };
 
 export default nextConfig;
