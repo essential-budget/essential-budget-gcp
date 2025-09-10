@@ -50,6 +50,7 @@ import '../../../theme/variables.scss';
 import { createContext, useContext } from 'react';
 import { loadLocaleTranslations } from '../../../translations';
 import BudgetsPage from '@/features/budget-tracker/budgets-mgmt/pages/BudgetsPage';
+import { AIBudgetCreation } from '@/features/budget-tracker/budgets-mgmt/pages/AIBudgetCreation';
 import DelayedSpinner from '../../components/DelayedSpinner';
 import UserSettingsPage from '../user-settings/pages/UserSettingsPage';
 import AboutPage from '../about/pages/AboutPage';
@@ -253,6 +254,11 @@ const AppContent: React.FC = () => {
       <div id="main-content">
         <Switch>
           <Route exact path={ROUTES.LOGIN} component={LoginPage} />
+          <PrivateRoute
+            exact
+            path={ROUTES.BUDGET_TRACKER_CREATE_WITH_AI}
+            component={AIBudgetCreation}
+          />
           <PrivateRoute
             exact
             path={ROUTES.BUDGET_TRACKER_BUDGETS}
