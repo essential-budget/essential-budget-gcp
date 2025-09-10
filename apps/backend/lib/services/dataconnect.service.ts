@@ -204,7 +204,12 @@ class DataConnectService {
   }
 
   private async initializeDataConnect() {
-    console.log('Data Connect will be initialized after PostgreSQL deployment');
+    try {
+      const { connectorConfig } = await import('../dataconnect-sdk');
+      console.log('Data Connect initialized with config:', connectorConfig);
+    } catch (error) {
+      console.error('Failed to initialize Data Connect:', error);
+    }
   }
 
   private ensureClient(): DataConnectClient {
