@@ -151,6 +151,7 @@ ion-popover ion-item ion-icon[slot='start'] {
   min-height: 0; // This is crucial - prevents flex items from overflowing
   width: 100%;
   position: relative;
+  overflow-y: auto; // Enable vertical scrolling when content exceeds container height
 }
 
 /* ====================================
