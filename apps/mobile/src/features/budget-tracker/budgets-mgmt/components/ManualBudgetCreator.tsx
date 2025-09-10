@@ -262,7 +262,7 @@ const ManualBudgetCreator: React.FC = () => {
       <IonHeader>
         <IonToolbar>
           <IonButtons slot="start">
-            <IonBackButton defaultHref={ROUTES.BUDGET_TRACKER_CREATE} />
+            <IonBackButton defaultHref={ROUTES.BUDGET_TRACKER_BUDGETS} />
           </IonButtons>
           <IonTitle>Manual Budget Creation</IonTitle>
         </IonToolbar>

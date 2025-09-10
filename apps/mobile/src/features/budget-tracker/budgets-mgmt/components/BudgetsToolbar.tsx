@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   IonToolbar,
   IonButtons,
@@ -6,8 +6,12 @@ import {
   IonIcon,
   useIonAlert,
   useIonToast,
+  IonPopover,
+  IonList,
+  IonItem,
+  IonLabel,
 } from '@ionic/react';
-import { add, pencil, trash, downloadOutline, cloudUploadOutline } from 'ionicons/icons';
+import { add, pencil, trash, downloadOutline, cloudUploadOutline, sparkles, chatbubbles, create } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@/features/budget-tracker/types';
 import { BudgetEditModal } from '@/features/budget-tracker/budgets-mgmt/components/BudgetEditModal';
@@ -15,14 +19,21 @@ import BudgetDeleteConfirmDialog from '@/features/budget-tracker/budgets-mgmt/co
 import { BackupModal, RestoreModal } from '@/features/budget-tracker/backup-restore/components';
 import { useHistory } from 'react-router-dom';
 import { ROUTES } from '@/core/features/app/Routes';
+import type { BudgetCreationMethod } from './BudgetMethodSelector';
 
 interface BudgetsToolbarProps {
   budgets?: Budget[];
   selectedBudget?: Budget;
+  autoOpenModal?: boolean;
+  onModalOpened?: () => void;
+  onMethodSelected?: (method: BudgetCreationMethod) => void;
 }
 
 const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   selectedBudget = undefined,
+  autoOpenModal = false,
+  onModalOpened,
+  onMethodSelected,
 }) => {
   const { budgetTrackerService } = useApp();
   const history = useHistory();
@@ -35,9 +46,41 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [showBackupModal, setShowBackupModal] = useState(false);
   const [showRestoreModal, setShowRestoreModal] = useState(false);
+  const [showCreateMenu, setShowCreateMenu] = useState<any>(null);
+
+  // Auto-open modal for first-time users
+  useEffect(() => {
+    if (autoOpenModal && !isModalOpen) {
+      setBudgetToEdit(undefined);
+      setIsModalOpen(true);
+      if (onModalOpened) {
+        onModalOpened();
+      }
+    }
+  }, [autoOpenModal, isModalOpen, onModalOpened]);
 
   const handleAdd = () => {
-    history.push(ROUTES.BUDGET_TRACKER_CREATE);
+    // Close menu and open modal for creating a new budget (manual entry)
+    setShowCreateMenu(null);
+    setBudgetToEdit(undefined);
+    setIsModalOpen(true);
+    if (onMethodSelected) {
+      onMethodSelected('easy');
+    }
+  };
+
+  const handleEasierCreate = () => {
+    setShowCreateMenu(null);
+    if (onMethodSelected) {
+      onMethodSelected('easier');
+    }
+  };
+
+  const handleEasiestCreate = () => {
+    setShowCreateMenu(null);
+    if (onMethodSelected) {
+      onMethodSelected('easiest');
+    }
   };
 
   const handleEdit = async () => {
@@ -138,8 +181,12 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
           </IonButton>
         </IonButtons>
         <IonButtons slot="end">
-          <IonButton onClick={handleAdd}>
-            <IonIcon data-testid="add-budget" slot="icon-only" icon={add} />
+          <IonButton 
+            id="create-menu-trigger"
+            onClick={(e) => setShowCreateMenu(e.nativeEvent)}
+            title="Create Budget"
+          >
+            <IonIcon slot="icon-only" icon={sparkles} data-testid="add-budget" />
           </IonButton>
           <IonButton onClick={handleEdit}>
             <IonIcon data-testid="edit-budget" slot="icon-only" icon={pencil} />
@@ -153,6 +200,40 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
           </IonButton>
         </IonButtons>
       </IonToolbar>
+
+      <IonPopover
+        isOpen={!!showCreateMenu}
+        event={showCreateMenu}
+        onDidDismiss={() => setShowCreateMenu(null)}
+        showBackdrop={true}
+        side="bottom"
+        dismissOnSelect={true}
+        style={{ '--width': '280px', '--offset-x': '-50px' }}
+      >
+        <IonList style={{ minWidth: '280px' }}>
+          <IonItem button onClick={handleAdd} lines="none">
+            <IonIcon icon={create} slot="start" />
+            <IonLabel>
+              <h3>Easy - Manual Entry</h3>
+              <p>Create budget step by step</p>
+            </IonLabel>
+          </IonItem>
+          <IonItem button onClick={handleEasierCreate} lines="none">
+            <IonIcon icon={chatbubbles} slot="start" color="primary" />
+            <IonLabel>
+              <h3>Easier - Your Own AI</h3>
+              <p>Use ChatGPT, Claude, or Gemini</p>
+            </IonLabel>
+          </IonItem>
+          <IonItem button onClick={handleEasiestCreate} lines="none">
+            <IonIcon icon={sparkles} slot="start" color="warning" />
+            <IonLabel>
+              <h3>Easiest - Integrated AI</h3>
+              <p>Premium: Built-in AI assistant</p>
+            </IonLabel>
+          </IonItem>
+        </IonList>
+      </IonPopover>
 
       <BudgetEditModal
         isOpen={isModalOpen}

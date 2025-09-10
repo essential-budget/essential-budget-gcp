@@ -54,14 +54,14 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
       subtitle: 'Manual Entry',
       description: 'Create your budget by adding items one by one',
       icon: create,
-      timeEstimate: '10-15 minutes',
+      timeEstimate: '30+ minutes',
       features: [
         'Full control over every item',
         'No AI assistance required',
         'Works offline'
       ],
       badge: 'Free',
-      badgeColor: 'success',
+      badgeColor: 'primary',
       available: true
     },
     {
@@ -70,14 +70,14 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
       subtitle: 'Bring Your Own AI',
       description: 'Use ChatGPT, Claude, or Gemini to generate your budget',
       icon: chatbubbles,
-      timeEstimate: '5-8 minutes',
+      timeEstimate: '10+ minutes',
       features: [
         'AI-powered budget generation',
         'Upload bank transactions',
         'Copy prompt to any AI service'
       ],
       badge: 'Free',
-      badgeColor: 'success',
+      badgeColor: 'primary',
       available: true
     },
     {
@@ -86,21 +86,24 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
       subtitle: 'Integrated AI Assistant',
       description: 'Chat directly with our AI for personalized budgets',
       icon: sparkles,
-      timeEstimate: '2-5 minutes',
+      timeEstimate: '5+ minutes',
       features: [
         'Integrated AI chat',
         'Smart transaction analysis',
         'Real-time suggestions'
       ],
       badge: 'Premium',
-      badgeColor: 'warning',
+      badgeColor: 'success',
       available: isPremium
     }
   ];
 
-  const handleMethodClick = (method: BudgetCreationMethod, available: boolean) => {
-    if (available) {
-      onMethodSelected(method);
+  const handleMethodClick = (methodId: BudgetCreationMethod, available: boolean) => {
+    // For the Easiest option when not available, always go to premium upgrade
+    if (methodId === 'easiest' && !available) {
+      onMethodSelected('premium-upgrade');
+    } else if (available) {
+      onMethodSelected(methodId);
     } else {
       onMethodSelected('premium-upgrade');
     }
@@ -111,9 +114,9 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
       <IonGrid>
         <IonRow>
           {methods.map((method) => (
-            <IonCol size="12" sizeMd="4" key={method.id}>
+            <IonCol size="12" sizeMd="6" sizeLg="4" key={method.id}>
               <IonCard 
-                className={`method-card ${!method.available ? 'locked' : ''}`}
+                className={`method-card ${!method.available && method.id !== 'easiest' ? 'locked' : ''} ${method.id === 'easiest' ? (method.available ? 'premium-highlight' : 'premium-upsell') : ''}`}
                 button
                 onClick={() => handleMethodClick(method.id, method.available)}
               >
@@ -123,9 +126,9 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
                       <IonIcon 
                         icon={method.icon} 
                         size="large" 
-                        color={method.available ? 'primary' : 'medium'}
+                        color={method.available || method.id === 'easiest' ? 'primary' : 'medium'}
                       />
-                      {!method.available && (
+                      {!method.available && method.id !== 'easiest' && (
                         <IonIcon 
                           icon={lockClosed} 
                           className="lock-overlay"
@@ -164,12 +167,30 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
 
                   <IonButton
                     expand="block"
-                    fill={method.available ? 'solid' : 'outline'}
-                    color={method.available ? 'primary' : 'medium'}
-                    disabled={!method.available}
-                    className="select-method-button"
+                    fill="solid"
+                    color={method.id === 'easiest' && !method.available ? undefined : (method.available ? 'primary' : 'medium')}
+                    disabled={method.id !== 'easiest' && !method.available}
+                    className={`select-method-button ${method.id === 'easiest' && !method.available ? 'premium-upgrade-btn' : ''}`}
+                    style={method.id === 'easiest' && !method.available ? {
+                      '--background': 'var(--ion-color-success)',
+                      '--background-hover': 'var(--ion-color-success-shade)',
+                      '--background-activated': 'var(--ion-color-success-shade)',
+                      '--background-focused': 'var(--ion-color-success-shade)',
+                      '--color': 'white',
+                      '--color-hover': 'white',
+                      '--color-activated': 'white',
+                      '--color-focused': 'white',
+                      '--border-radius': '12px',
+                      'backgroundColor': 'var(--ion-color-success)',
+                      'color': 'white',
+                      'borderRadius': '12px'
+                    } as React.CSSProperties : undefined}
                   >
-                    {method.available ? `Choose ${method.title}` : 'Upgrade Required'}
+                    {method.available 
+                      ? `Choose ${method.title}` 
+                      : method.id === 'easiest' 
+                        ? 'Upgrade to Premium' 
+                        : 'Upgrade Required'}
                   </IonButton>
                 </IonCardContent>
               </IonCard>

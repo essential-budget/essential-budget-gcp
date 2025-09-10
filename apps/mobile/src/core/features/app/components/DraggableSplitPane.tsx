@@ -45,7 +45,7 @@ const DraggableSplitPane: React.FC<DraggableSplitPaneProps> = ({
   minWidth = MIN_MENU_WIDTH,
   maxWidth = MAX_MENU_WIDTH,
 }) => {
-  const { preferences } = useApp();
+  const { preferences, isMobile } = useApp();
   const [menuWidth, setMenuWidth] = useState(() => DEFAULT_MENU_WIDTH);
   const [isDragging, setIsDragging] = useState(false);
   const [handlePosition, setHandlePosition] = useState(
@@ -123,7 +123,8 @@ const DraggableSplitPane: React.FC<DraggableSplitPaneProps> = ({
     }
   };
 
-  if (!preferences.isMenuOpen || location.pathname === ROUTES.LOGIN) {
+  // Never show split pane on mobile devices or login page
+  if (!preferences.isMenuOpen || location.pathname === ROUTES.LOGIN || isMobile) {
     return <>{children}</>;
   }
 
@@ -131,7 +132,7 @@ const DraggableSplitPane: React.FC<DraggableSplitPaneProps> = ({
     <IonPage>
       <IonSplitPane
         contentId={contentId}
-        when={preferences.isMenuOpen}
+        when={preferences.isMenuOpen && !isMobile}
         style={{
           '--side-width': `${menuWidth}px`,
           '--side-max-width': `${menuWidth}px`,

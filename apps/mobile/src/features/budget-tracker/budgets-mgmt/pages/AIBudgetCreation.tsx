@@ -1,15 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import {
   IonPage,
-  IonHeader,
-  IonToolbar,
-  IonTitle,
   IonContent,
-  IonButtons,
-  IonBackButton,
   IonLoading,
   IonToast,
-  IonButton
+  IonButton,
+  IonButtons,
+  IonBackButton,
+  IonToolbar
 } from '@ionic/react';
 import { useHistory, useLocation } from 'react-router-dom';
 import { TransactionImport } from '../components/TransactionImport';
@@ -20,6 +18,7 @@ import { INCOME_CATEGORY, EXPENSE_CATEGORY } from '../../types';
 import { Timestamp } from 'firebase/firestore';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import AppHeader from '@/core/components/AppHeader/AppHeader';
 import type { User } from '@/features/budget-tracker/types';
 
 export const AIBudgetCreation: React.FC = () => {
@@ -43,11 +42,8 @@ export const AIBudgetCreation: React.FC = () => {
   
   const isPremium = budgetUser?.subscription?.status === 'premium';
 
-  useEffect(() => {
-    if (method === 'easiest' && !isPremium) {
-      history.push('/account/subscription');
-    }
-  }, [method, isPremium, history]);
+  // Premium users should be able to access easiest method
+  // Non-premium users should be redirected before getting here
 
   const handleTransactionsAnalyzed = (items: SuggestedBudgetItem[]) => {
     setSuggestions(items);
@@ -200,16 +196,18 @@ export const AIBudgetCreation: React.FC = () => {
 
   return (
     <IonPage>
-      <IonHeader>
-        <IonToolbar>
-          <IonButtons slot="start">
-            <IonBackButton defaultHref="/tracker/budgets" />
-          </IonButtons>
-          <IonTitle>
-            {method === 'easier' ? 'AI-Assisted Budget' : 'Integrated AI Budget'}
-          </IonTitle>
-        </IonToolbar>
-      </IonHeader>
+      <AppHeader 
+        additionalToolbar={
+          <IonToolbar>
+            <IonButtons slot="start">
+              <IonBackButton defaultHref="/tracker/budgets" />
+            </IonButtons>
+            <div className="ion-text-center ion-padding-vertical">
+              <h3>{method === 'easier' ? 'AI-Assisted Budget' : 'Integrated AI Budget'}</h3>
+            </div>
+          </IonToolbar>
+        }
+      />
       <IonContent className="ion-padding">
         {step === 'import' && method === 'easier' && (
           <TransactionImport

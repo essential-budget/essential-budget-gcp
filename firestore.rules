@@ -14,6 +14,19 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == userId;
     }
 
+    // Legal consents collection - users can only access their own consent records
+    match /legal_consents/{userId} {
+      allow read, write: if isAuthenticated(userId);
+    }
+    
+    // Audit logs collection - users can only read their own audit logs
+    match /audit_logs/{logId} {
+      allow read: if request.auth != null && 
+                     request.auth.uid == resource.data.userId;
+      allow write: if request.auth != null && 
+                      request.auth.uid == request.resource.data.userId;
+    }
+    
     // Allow users to access their own user document (always allowed for subscription management)
     match /users/{userId} {
       allow read, write: if isAuthenticated(userId);

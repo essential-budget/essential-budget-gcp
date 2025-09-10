@@ -27,7 +27,9 @@ const BudgetCreatePage: React.FC = () => {
 
     switch (method) {
       case 'easy':
-        history.push(ROUTES.BUDGET_TRACKER_CREATE_MANUAL);
+        // Go to budgets page and set flag to open modal
+        localStorage.setItem('openBudgetModal', 'true');
+        history.push(ROUTES.BUDGET_TRACKER_BUDGETS);
         break;
       case 'easier':
         history.push(`${ROUTES.BUDGET_TRACKER_CREATE_WITH_AI}?method=easier`);

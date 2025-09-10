@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   IonCard,
   IonCardHeader,
@@ -9,8 +9,13 @@ import {
   IonList,
   IonItem,
   IonLabel,
+  IonBadge,
 } from '@ionic/react';
-import { sparkles, copy, create, checkmark } from 'ionicons/icons';
+import { sparkles, copy, create, checkmark, chatbubbles, lockClosed } from 'ionicons/icons';
+import { useApp } from '@/core/features/app/contexts/AppContext';
+import { useHistory } from 'react-router-dom';
+import { ROUTES } from '@/core/features/app/Routes';
+import type { User } from '@/features/budget-tracker/types';
 
 interface WelcomeStepProps {
   onContinue: () => void;
@@ -18,6 +23,21 @@ interface WelcomeStepProps {
 }
 
 const WelcomeStep: React.FC<WelcomeStepProps> = ({ onContinue, onSkip }) => {
+  const history = useHistory();
+  const { budgetTrackerService } = useApp();
+  const [user, setUser] = useState<User | null>(null);
+  
+  useEffect(() => {
+    const subscription = budgetTrackerService.user$.subscribe(setUser);
+    return () => subscription.unsubscribe();
+  }, [budgetTrackerService]);
+  
+  const isPremium = user?.subscription?.status === 'premium';
+
+  const handleUpgrade = () => {
+    history.push(ROUTES.USER_SUBSCRIPTION);
+  };
+
   return (
     <div className="welcome-step">
       <IonCard>
@@ -34,42 +54,88 @@ const WelcomeStep: React.FC<WelcomeStepProps> = ({ onContinue, onSkip }) => {
 
           <h3>How it works:</h3>
           <IonList>
-            <IonItem lines="none">
-              <IonIcon icon={create} slot="start" color="primary" />
-              <IonLabel>
-                <h3>1. Tell us about your finances</h3>
-                <p>Share your income, expenses, and goals</p>
-              </IonLabel>
-            </IonItem>
-            <IonItem lines="none">
-              <IonIcon icon={copy} slot="start" color="primary" />
-              <IonLabel>
-                <h3>2. Copy the AI prompt</h3>
-                <p>We'll generate a prompt for ChatGPT, Claude, or Gemini</p>
-              </IonLabel>
-            </IonItem>
-            <IonItem lines="none">
-              <IonIcon icon={checkmark} slot="start" color="primary" />
-              <IonLabel>
-                <h3>3. Import your budget</h3>
-                <p>Paste the AI response and we'll create your budget</p>
-              </IonLabel>
-            </IonItem>
+            {isPremium ? (
+              <>
+                <IonItem lines="none">
+                  <IonIcon icon={chatbubbles} slot="start" color="primary" />
+                  <IonLabel>
+                    <h3>1. Chat with integrated AI</h3>
+                    <p>Our AI will ask about your finances and help create your budget</p>
+                    <IonBadge color="warning">Premium</IonBadge>
+                  </IonLabel>
+                </IonItem>
+                <IonItem lines="none">
+                  <IonIcon icon={checkmark} slot="start" color="primary" />
+                  <IonLabel>
+                    <h3>2. Review and save</h3>
+                    <p>Review the AI-generated budget and save it</p>
+                  </IonLabel>
+                </IonItem>
+              </>
+            ) : (
+              <>
+                <IonItem lines="none">
+                  <IonIcon icon={copy} slot="start" color="primary" />
+                  <IonLabel>
+                    <h3>1. Copy our AI prompt</h3>
+                    <p>Get a prompt that tells the AI to ask about your finances</p>
+                    <IonBadge color="success">Free</IonBadge>
+                  </IonLabel>
+                </IonItem>
+                <IonItem lines="none">
+                  <IonIcon icon={chatbubbles} slot="start" color="primary" />
+                  <IonLabel>
+                    <h3>2. Chat with your AI</h3>
+                    <p>Paste into ChatGPT, Claude, or Gemini and answer its questions</p>
+                  </IonLabel>
+                </IonItem>
+                <IonItem lines="none">
+                  <IonIcon icon={checkmark} slot="start" color="primary" />
+                  <IonLabel>
+                    <h3>3. Import your budget</h3>
+                    <p>Copy the AI's response and paste it here to create your budget</p>
+                  </IonLabel>
+                </IonItem>
+              </>
+            )}
           </IonList>
 
-          <div className="benefits">
-            <h3>Benefits:</h3>
-            <ul>
-              <li>Free - use your own AI assistant</li>
-              <li>Private - your data stays with you</li>
-              <li>Customized - tailored to your needs</li>
-              <li>Quick - setup in under 5 minutes</li>
-            </ul>
-          </div>
+          {isPremium ? (
+            <div className="benefits">
+              <h3>Benefits:</h3>
+              <ul>
+                <li><strong>Integrated AI</strong> - No copy/paste needed</li>
+                <li><strong>Instant</strong> - Get results in seconds</li>
+                <li><strong>Smart analysis</strong> - Advanced transaction categorization</li>
+                <li><strong>Private</strong> - Your data stays secure</li>
+                <li><strong>Premium support</strong> - Priority assistance</li>
+              </ul>
+            </div>
+          ) : (
+            <IonCard className="upgrade-card" style={{ marginTop: '1rem', backgroundColor: 'var(--ion-color-light)' }}>
+              <IonCardContent>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
+                  <IonIcon icon={sparkles} color="warning" />
+                  <strong>Want integrated AI?</strong>
+                </div>
+                <p style={{ fontSize: '0.9rem', margin: '0.5rem 0' }}>
+                  Upgrade to Premium for instant AI budget creation without copy/paste
+                </p>
+                <IonButton 
+                  size="small" 
+                  color="warning" 
+                  onClick={handleUpgrade}
+                >
+                  <IonIcon icon={lockClosed} slot="start" />
+                  Upgrade to Premium
+                </IonButton>
+              </IonCardContent>
+            </IonCard>
+          )}
 
           <div className="button-group">
             <IonButton expand="block" onClick={onContinue} color="primary">
-              Get Started
+              Get Started {isPremium && '(Premium)'}
             </IonButton>
             <IonButton expand="block" fill="clear" onClick={onSkip}>
               Set up manually instead

@@ -11,6 +11,9 @@ import EmptyListMessage from '@/core/components/EmptyListMessage';
 import { EntityWithId } from '@/core/types';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { useSearch } from '@/core/hooks/useSearch';
+import BudgetMethodSelector, { BudgetCreationMethod } from '../components/BudgetMethodSelector';
+import '../components/BudgetMethodSelector.scss';
+import './BudgetsPage.scss';
 
 interface BudgetsPageProps {
   budgets?: Budget[] | null;
@@ -23,6 +26,7 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
 }) => {
   const { budgetTrackerService } = useApp();
   const history = useHistory();
+  const [shouldOpenModal, setShouldOpenModal] = React.useState(false);
 
   // when budgets is no longer null, the data is loaded
   console.log('>>> budgets in BudgetsPage', budgets);
@@ -38,17 +42,30 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
     searchFields: [{ field: 'nm' }],
   });
 
-  // Redirect new users to AI onboarding if they have no budgets
-  useEffect(() => {
-    if (
-      budgets &&
-      budgets.length === 0 &&
-      !localStorage.getItem('skipAIOnboarding') &&
-      !searchQuery // Don't redirect if user is searching
-    ) {
-      history.push(ROUTES.BUDGET_TRACKER_ONBOARDING_AI);
+  // Handle method selection
+  const handleMethodSelection = (method: BudgetCreationMethod) => {
+    switch (method) {
+      case 'easy':
+        // Open the modal for manual entry
+        setShouldOpenModal(true);
+        break;
+      case 'easier':
+        history.push(`${ROUTES.BUDGET_TRACKER_CREATE_WITH_AI}?method=easier`);
+        break;
+      case 'easiest':
+        // Check if user is premium before navigating
+        const currentUser = budgetTrackerService.getUser();
+        if (currentUser?.subscription?.status === 'premium') {
+          history.push(`${ROUTES.BUDGET_TRACKER_CREATE_WITH_AI}?method=easiest`);
+        } else {
+          history.push(ROUTES.USER_SUBSCRIPTION);
+        }
+        break;
+      case 'premium-upgrade':
+        history.push(ROUTES.USER_SUBSCRIPTION);
+        break;
     }
-  }, [budgets, history, searchQuery]);
+  };
 
   const handleReorder = async (draggedData: EntityWithId, toIndex: number) => {
     const budget = draggedData as Budget;
@@ -102,19 +119,33 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
         searchQuery={searchQuery}
         filteredCount={filteredCount}
       />
-      <IonContent>
+      <IonContent scrollY={true}>
         <div className="page-layout">
-          <BudgetsToolbar selectedBudget={selectedBudget ?? undefined} />
+          <BudgetsToolbar 
+            selectedBudget={selectedBudget ?? undefined} 
+            autoOpenModal={shouldOpenModal}
+            onModalOpened={() => setShouldOpenModal(false)}
+            onMethodSelected={handleMethodSelection}
+          />
 
           {budgetsToDisplay.length === 0 ? (
-            <EmptyListMessage
-              listName={searchQuery.trim() ? 'Results' : 'Budgets'}
-              description={
-                searchQuery.trim()
-                  ? 'No budgets match your search query.'
-                  : 'You may only need a single budget, but you may create more budgets for different scenarios or purposes.'
-              }
-            />
+            searchQuery.trim() ? (
+              <EmptyListMessage
+                listName="Results"
+                description="No budgets match your search query."
+              />
+            ) : (
+              <div className="budget-creation-options">
+                <div className="page-header ion-padding">
+                  <h1>Create Your First Budget</h1>
+                  <p>Choose how you'd like to get started:</p>
+                </div>
+                <BudgetMethodSelector
+                  onMethodSelected={handleMethodSelection}
+                  showTimeEstimates={true}
+                />
+              </div>
+            )
           ) : (
             <>
               <div className="grid-container">

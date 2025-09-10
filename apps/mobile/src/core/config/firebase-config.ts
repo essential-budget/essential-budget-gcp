@@ -6,12 +6,13 @@ import {
   // persistentLocalCache,
   // persistentMultipleTabManager,
 } from 'firebase/firestore';
+import { getStorage } from 'firebase/storage';
 
 const firebaseConfig = {
   apiKey: 'REMOVED_API_KEY',
   // Custom domain configuration for production
   authDomain:
-    process.env.NODE_ENV === 'production'
+    import.meta.env.PROD
       ? 'my.eb.app'
       : 'your-firebase-app.firebaseapp.com',
   projectId: 'your-firebase-app',
@@ -36,6 +37,9 @@ provider.setCustomParameters({
 // Using simple getFirestore for now - you can enable persistent cache later if needed
 const db = getFirestore(app, 'my-eb-app-db');
 
+// Initialize Storage
+const storage = getStorage(app);
+
 // Alternative with persistent cache (uncomment if you want offline support):
 // const db = initializeFirestore(app, {
 //   localCache: persistentLocalCache({
@@ -49,4 +53,4 @@ const db = getFirestore(app, 'my-eb-app-db');
 //   connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true });
 // }
 
-export { auth, provider, db };
+export { auth, provider, db, storage };

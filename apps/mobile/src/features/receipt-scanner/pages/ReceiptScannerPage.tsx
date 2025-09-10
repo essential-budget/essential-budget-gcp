@@ -46,7 +46,8 @@ import { ReceiptCapture } from '../components/ReceiptCapture';
 import { receiptScanner, Receipt } from '../services/ReceiptScannerService';
 import { CaptureResult } from '../services/CameraService';
 import { featureGate } from '@/features/legal-compliance/services/FeatureGate';
-import { consentManager } from '@/features/legal-compliance/services/ConsentManager';
+import { ConsentManager } from '@/features/legal-compliance/services/ConsentManager';
+import { auth } from '@/core/config/firebase-config';
 import { AIDisclaimer } from '@/features/legal-compliance/components/AIDisclaimer';
 
 type ScanStep = 'capture' | 'processing' | 'review' | 'complete';
@@ -71,7 +72,8 @@ export const ReceiptScannerPage: React.FC = () => {
     setCaptureMetadata(metadata || null);
     
     // Check if user has premium features
-    const isPremium = await featureGate.checkFeature('receipt-ai-parsing');
+    const user = auth.currentUser;
+    const isPremium = user ? await featureGate.canAccess(user.uid, 'receipt-ai-parsing') : false;
     
     if (!isPremium) {
       setShowAIDisclaimer(true);
@@ -92,15 +94,14 @@ export const ReceiptScannerPage: React.FC = () => {
     setError(null);
     
     try {
-      // Record consent for AI processing
-      await consentManager.recordConsent(
-        'receipt-ocr',
-        'Receipt OCR Processing',
-        true
-      );
-      
       // Check if premium user for AI parsing
-      const isPremium = await featureGate.checkFeature('receipt-ai-parsing');
+      const user = auth.currentUser;
+      const isPremium = user ? await featureGate.canAccess(user.uid, 'receipt-ai-parsing') : false;
+      
+      // Record consent for AI processing if user is authenticated and premium
+      if (user && isPremium) {
+        await ConsentManager.recordAIFeatureConsent(user.uid);
+      }
       
       if (isPremium) {
         // Full AI-powered receipt scanning
@@ -409,12 +410,7 @@ export const ReceiptScannerPage: React.FC = () => {
         </div>
 
         {showAIDisclaimer && (
-          <AIDisclaimer
-            isOpen={showAIDisclaimer}
-            onDismiss={() => setShowAIDisclaimer(false)}
-            featureName="AI Receipt Parsing"
-            disclaimer="This feature uses AI to automatically extract and categorize receipt information."
-          />
+          <AIDisclaimer type="info" />
         )}
 
         <IonToast

@@ -49,7 +49,7 @@ class OCRService {
   private baseUrl: string;
 
   constructor() {
-    this.baseUrl = process.env.REACT_APP_API_URL || '/api';
+    this.baseUrl = import.meta.env.VITE_API_URL || '/api';
   }
 
   /**

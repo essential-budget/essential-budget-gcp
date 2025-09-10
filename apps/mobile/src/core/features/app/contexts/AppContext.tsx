@@ -282,12 +282,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 
         setPreferences({
           isDark: themeValue.value ? JSON.parse(themeValue.value) : false,
-          isMenuOpen:
-            isMobile && isPortrait
-              ? false
-              : menuOpenValue.value
-                ? JSON.parse(menuOpenValue.value)
-                : true,
+          isMenuOpen: false, // Always start with menu closed
           singleTapEdit: singleTapEditValue.value ? JSON.parse(singleTapEditValue.value) : false,
           isLoaded: true,
         });
@@ -295,7 +290,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         console.error('Error initializing preferences:', error);
         setPreferences({
           isDark: false,
-          isMenuOpen: !isMobile || !isPortrait,
+          isMenuOpen: false, // Always default to closed
           singleTapEdit: false,
           isLoaded: true,
         });

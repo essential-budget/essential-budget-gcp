@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { IonText, IonContent, IonIcon } from '@ionic/react';
-import { add } from 'ionicons/icons';
+import { sparkles } from 'ionicons/icons';
 import './EmptyListMessage.scss';
 
 interface DelayedEmptyListMessageProps {
@@ -40,8 +40,8 @@ const DelayedEmptyListMessage: React.FC<DelayedEmptyListMessageProps> = ({
         {showToolbarTip && (
           <p>
             Click the
-            <IonIcon icon={add} className="icon-sample" />
-            above to create one.
+            <IonIcon icon={sparkles} className="icon-sample" />
+            button above to create one.
           </p>
         )}
         <p className="description">{description}</p>

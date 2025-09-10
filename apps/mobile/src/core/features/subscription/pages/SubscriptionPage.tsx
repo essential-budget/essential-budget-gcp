@@ -1,9 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
   IonPage,
-  IonHeader,
-  IonToolbar,
-  IonTitle,
   IonContent,
   IonList,
   IonItem,
@@ -17,9 +14,11 @@ import {
   IonButtons,
   IonBackButton,
   IonBadge,
+  IonToolbar,
 } from '@ionic/react';
 import { checkmarkCircleOutline, sparklesOutline, barChartOutline, timeOutline } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { User } from '@/features/budget-tracker/types';
 import './SubscriptionPage.scss';
 
@@ -63,14 +62,18 @@ const SubscriptionPage: React.FC = () => {
 
   return (
     <IonPage className="subscription-page">
-      <IonHeader>
-        <IonToolbar>
-          <IonButtons slot="start">
-            <IonBackButton defaultHref="/user/account" />
-          </IonButtons>
-          <IonTitle>Subscription</IonTitle>
-        </IonToolbar>
-      </IonHeader>
+      <AppHeader 
+        additionalToolbar={
+          <IonToolbar>
+            <IonButtons slot="start">
+              <IonBackButton defaultHref="/tracker/budgets" />
+            </IonButtons>
+            <div className="ion-text-center ion-padding-vertical">
+              <h3>Subscription</h3>
+            </div>
+          </IonToolbar>
+        }
+      />
 
       <IonContent>
         <div className="subscription-content">

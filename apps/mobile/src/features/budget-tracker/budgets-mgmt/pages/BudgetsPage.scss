@@ -1,0 +1,54 @@
+.budget-creation-options {
+  overflow-y: auto; // Enable vertical scrolling
+  height: 100%; // Take full height of container
+  
+  .page-header {
+    text-align: center;
+    
+    h1 {
+      margin: 0.5rem 0;
+      font-size: 1.5rem;
+      font-weight: 600;
+    }
+    
+    p {
+      margin: 0.5rem 0 1rem;
+      color: var(--ion-color-medium);
+      font-size: 0.95rem;
+    }
+  }
+  
+  // Mobile styles - ultra compact header
+  @media (max-width: 768px) {
+    .page-header {
+      padding: 8px 12px 4px !important;
+      
+      h1 {
+        font-size: 1.1rem;
+        margin: 0.15rem 0;
+      }
+      
+      p {
+        font-size: 0.85rem;
+        margin: 0.15rem 0 0.25rem;
+      }
+    }
+  }
+  
+  // Very small screens
+  @media (max-width: 375px) {
+    .page-header {
+      padding: 6px 10px 2px !important;
+      
+      h1 {
+        font-size: 1rem;
+        margin: 0.1rem 0;
+      }
+      
+      p {
+        font-size: 0.8rem;
+        margin: 0.1rem 0;
+      }
+    }
+  }
+}

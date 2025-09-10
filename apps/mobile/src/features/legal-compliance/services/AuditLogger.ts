@@ -86,7 +86,7 @@ class AuditLoggerService {
       });
       
       // Also log to console in development
-      if (process.env.NODE_ENV === 'development') {
+      if (import.meta.env.DEV) {
         console.log('[AUDIT]', sanitizedEvent.action, sanitizedEvent);
       }
     } catch (error) {

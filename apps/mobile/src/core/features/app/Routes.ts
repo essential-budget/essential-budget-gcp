@@ -3,8 +3,6 @@ export const ROUTES = {
   // App Pages
   BUDGET_TRACKER: '/tracker',
   BUDGET_TRACKER_BUDGETS: '/tracker/budgets',
-  BUDGET_TRACKER_CREATE: '/tracker/budgets/create',
-  BUDGET_TRACKER_CREATE_MANUAL: '/tracker/budgets/create-manual',
   BUDGET_TRACKER_CREATE_WITH_AI: '/tracker/budgets/create-with-ai',
   BUDGET_TRACKER_ONBOARDING_AI: '/tracker/onboarding/ai',
   BUDGET_TRACKER_TABS: '/tracker/budget',

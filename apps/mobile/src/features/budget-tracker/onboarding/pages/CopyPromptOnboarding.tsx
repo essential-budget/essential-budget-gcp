@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   IonContent,
   IonPage,
@@ -19,15 +19,26 @@ import type { AIResponse } from '../services/AIResponseValidator';
 import BudgetMethodSelector, { BudgetCreationMethod } from '../../budgets-mgmt/components/BudgetMethodSelector';
 import '../../budgets-mgmt/components/BudgetMethodSelector.scss';
 import { ROUTES } from '@/core/features/app/Routes';
+import { useApp } from '@/core/features/app/contexts/AppContext';
+import type { User } from '@/features/budget-tracker/types';
 
 type OnboardingStep = 'welcome' | 'method-selection' | 'context' | 'paste' | 'import' | 'complete';
 
 const CopyPromptOnboarding: React.FC = () => {
   const history = useHistory();
+  const { budgetTrackerService } = useApp();
   const [currentStep, setCurrentStep] = useState<OnboardingStep>('welcome');
   const [userContext, setUserContext] = useState<UserContext>({});
   const [generatedPrompt, setGeneratedPrompt] = useState<string>('');
   const [aiResponse, setAiResponse] = useState<AIResponse | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  
+  useEffect(() => {
+    const subscription = budgetTrackerService.user$.subscribe(setUser);
+    return () => subscription.unsubscribe();
+  }, [budgetTrackerService]);
+  
+  const isPremium = user?.subscription?.status === 'premium';
 
   const handleSkip = () => {
     localStorage.setItem('skipAIOnboarding', 'true');
@@ -35,7 +46,12 @@ const CopyPromptOnboarding: React.FC = () => {
   };
 
   const handleWelcomeComplete = () => {
-    setCurrentStep('method-selection');
+    // If premium user, redirect to integrated AI
+    if (isPremium) {
+      history.push(`${ROUTES.BUDGET_TRACKER_CREATE_WITH_AI}?method=easiest`);
+    } else {
+      setCurrentStep('method-selection');
+    }
   };
 
   const handleMethodSelected = (method: BudgetCreationMethod) => {
@@ -46,12 +62,14 @@ const CopyPromptOnboarding: React.FC = () => {
 
     switch (method) {
       case 'easy':
-        history.push(ROUTES.BUDGET_TRACKER_CREATE_MANUAL);
+        localStorage.setItem('budgetMethodChosen', 'true');
+        history.push(ROUTES.BUDGET_TRACKER_BUDGETS);
         break;
       case 'easier':
         setCurrentStep('context');
         break;
       case 'easiest':
+        localStorage.setItem('budgetMethodChosen', 'true');
         history.push(`${ROUTES.BUDGET_TRACKER_CREATE_WITH_AI}?method=easiest`);
         break;
     }

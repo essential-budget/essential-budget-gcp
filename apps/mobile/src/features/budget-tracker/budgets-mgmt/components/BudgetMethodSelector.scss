@@ -1,8 +1,10 @@
 .budget-method-selector {
   padding: 16px;
+  min-height: 0; // Allow container to shrink if needed
+  overflow-y: auto; // Enable scrolling if content overflows
 
   .method-card {
-    height: 100%;
+    height: auto; // Change from 100% to auto to allow natural height
     transition: transform 0.2s ease, box-shadow 0.2s ease;
 
     &:hover:not(.locked) {
@@ -13,6 +15,53 @@
     &.locked {
       opacity: 0.6;
       cursor: not-allowed;
+    }
+
+    &.premium-highlight {
+      border: 2px solid var(--ion-color-primary);
+      box-shadow: 0 0 20px rgba(var(--ion-color-primary-rgb), 0.2);
+      
+      .method-badge {
+        animation: pulse 2s infinite;
+      }
+    }
+
+    &.premium-upsell {
+      border: 2px solid var(--ion-color-success); // Use Ionic's success green
+      
+      ion-card-title,
+      ion-card-subtitle,
+      .method-description {
+        color: var(--ion-text-color); // Ensure text is not grayed out
+        opacity: 1; // Full opacity
+      }
+      
+      .method-badge {
+        animation: pulse 2s infinite;
+      }
+    }
+    
+    .select-method-button.premium-upgrade-btn {
+      --background: #5a8c5a !important;
+      --background-hover: #4a7c4a !important;
+      --background-activated: #4a7c4a !important;
+      --background-focused: #4a7c4a !important;
+      --color: white !important;
+      --color-hover: white !important;
+      --color-activated: white !important;
+      --color-focused: white !important;
+    }
+
+    @keyframes pulse {
+      0% {
+        transform: scale(1);
+      }
+      50% {
+        transform: scale(1.05);
+      }
+      100% {
+        transform: scale(1);
+      }
     }
 
     .card-header-content {
@@ -89,9 +138,87 @@
     }
   }
 
+  // Mobile styles - ultra compact to fit all 3 cards on screen
   @media (max-width: 768px) {
+    padding: 4px;
+    
     .method-card {
-      margin-bottom: 16px;
+      margin-bottom: 8px;
+      
+      ion-card-header {
+        padding: 8px 12px 4px;
+      }
+      
+      ion-card-content {
+        padding: 0 12px 8px;
+      }
+      
+      ion-card-title {
+        font-size: 1rem;
+        margin-bottom: 2px;
+      }
+      
+      ion-card-subtitle {
+        font-size: 0.75rem;
+        margin-bottom: 4px;
+      }
+      
+      .card-header-content {
+        margin-bottom: 2px;
+        
+        ion-icon {
+          font-size: 20px;
+        }
+      }
+      
+      .method-badge {
+        font-size: 0.6em;
+        padding: 1px 4px;
+      }
+      
+      .method-description {
+        font-size: 0.75em;
+        margin-bottom: 6px;
+        line-height: 1.2;
+      }
+      
+      .time-estimate {
+        display: none; // Hide on mobile to save space
+      }
+      
+      .feature-list {
+        display: none; // Hide on mobile to ensure all cards fit
+      }
+      
+      .select-method-button {
+        margin-top: 4px;
+        height: 32px;
+        font-size: 0.85rem;
+        --padding-top: 0;
+        --padding-bottom: 0;
+      }
+    }
+  }
+  
+  // Even smaller screens (iPhone SE, etc)
+  @media (max-width: 375px) {
+    padding: 2px;
+    
+    .method-card {
+      margin-bottom: 6px;
+      
+      ion-card-header {
+        padding: 6px 10px 2px;
+      }
+      
+      ion-card-content {
+        padding: 0 10px 6px;
+      }
+      
+      .select-method-button {
+        height: 28px;
+        font-size: 0.8rem;
+      }
     }
   }
 }

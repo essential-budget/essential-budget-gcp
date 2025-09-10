@@ -28,7 +28,7 @@ import {
 import { db, storage, auth } from '@/core/config/firebase-config';
 import { Receipt, ReceiptItem } from './ReceiptScannerService';
 
-export interface StoredReceipt extends Receipt {
+export interface StoredReceipt extends Omit<Receipt, 'createdAt'> {
   userId: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
