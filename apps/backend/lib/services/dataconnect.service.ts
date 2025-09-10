@@ -165,39 +165,11 @@ export interface PriceData {
 }
 
 // ============================================
-// DATA CONNECT CLIENT INTERFACE
-// ============================================
-
-/**
- * Interface for the Data Connect client that will be generated
- * after Firebase Data Connect setup with PostgreSQL
- */
-interface DataConnectClient {
-  // Receipt operations
-  createReceipt: (userId: string, data: ReceiptData) => Promise<Receipt>;
-  getReceipt: (id: string, userId: string) => Promise<Receipt | null>;
-  getUserReceipts: (userId: string, limit: number, offset: number) => Promise<Receipt[]>;
-  searchReceipts: (userId: string, query: string, options?: SearchOptions) => Promise<SearchResult[]>;
-  updateReceipt: (id: string, userId: string, updates: Partial<Receipt>) => Promise<void>;
-  deleteReceipt: (id: string, userId: string) => Promise<void>;
-  
-  // Grocery list operations
-  createGroceryList: (userId: string, data: GroceryListData) => Promise<GroceryList>;
-  generateSmartList: (userId: string, threshold: number) => Promise<SmartListResult>;
-  analyzePurchasePatterns: (userId: string) => Promise<PurchasePatterns>;
-  optimizeListByStore: (listId: string, storeIds: string[]) => Promise<StoreOptimization[]>;
-  
-  // Community prices
-  submitCommunityPrice: (data: AnonymousPriceData) => Promise<void>;
-  getCommunityPrices: (product: string, state: string, city?: string) => Promise<PriceData[]>;
-}
-
-// ============================================
 // DATA CONNECT SERVICE
 // ============================================
 
 class DataConnectService {
-  private dataConnectClient: DataConnectClient | null = null;
+  private dataConnectSDK: typeof import('../dataconnect-sdk') | null = null;
 
   constructor() {
     this.initializeDataConnect();
@@ -205,19 +177,14 @@ class DataConnectService {
 
   private async initializeDataConnect() {
     try {
-      const { connectorConfig } = await import('../dataconnect-sdk');
-      console.log('Data Connect initialized with config:', connectorConfig);
+      const sdk = await import('../dataconnect-sdk');
+      this.dataConnectSDK = sdk;
+      console.log('Data Connect initialized with SDK functions');
     } catch (error) {
       console.error('Failed to initialize Data Connect:', error);
     }
   }
 
-  private ensureClient(): DataConnectClient {
-    if (!this.dataConnectClient) {
-      throw new Error('Data Connect not initialized. PostgreSQL setup required.');
-    }
-    return this.dataConnectClient;
-  }
 
   // ============================================
   // RECEIPT OPERATIONS
@@ -227,8 +194,30 @@ class DataConnectService {
    * Create a new receipt
    */
   async createReceipt(userId: string, data: ReceiptData): Promise<Receipt> {
-    const client = this.ensureClient();
-    return await client.createReceipt(userId, data);
+    if (!this.dataConnectSDK) {
+      throw new Error('Data Connect SDK not initialized');
+    }
+    
+    const result = await this.dataConnectSDK.createReceipt({
+      userId,
+      merchant: data.merchant,
+      transactionDate: data.transactionDate.toISOString().split('T')[0],
+      total: data.total,
+      imageUrl: data.imageUrl,
+      ocrText: data.ocrText || null
+    });
+    
+    return {
+      id: result.data.receipt_insert.id,
+      userId,
+      merchant: data.merchant,
+      transactionDate: data.transactionDate,
+      total: data.total,
+      imageUrl: data.imageUrl,
+      ocrText: data.ocrText,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    };
   }
 
   /**
@@ -236,16 +225,30 @@ class DataConnectService {
    * Includes user verification for security
    */
   async getReceipt(id: string, userId: string): Promise<Receipt | null> {
-    const client = this.ensureClient();
-    return await client.getReceipt(id, userId);
+    // TODO: Implement when query is added to Data Connect schema
+    throw new Error('getReceipt not yet implemented - requires Data Connect query');
   }
 
   /**
    * Get user's receipts with pagination
    */
   async getUserReceipts(userId: string, limit: number = 20, offset: number = 0): Promise<Receipt[]> {
-    const client = this.ensureClient();
-    return await client.getUserReceipts(userId, limit, offset);
+    if (!this.dataConnectSDK) {
+      throw new Error('Data Connect SDK not initialized');
+    }
+    
+    const result = await this.dataConnectSDK.getUserReceipts({ userId });
+    
+    return result.data.receipts.map(r => ({
+      id: r.id,
+      userId,
+      merchant: r.merchant,
+      transactionDate: new Date(r.transactionDate),
+      total: r.total,
+      imageUrl: r.imageUrl,
+      createdAt: new Date(),
+      updatedAt: new Date()
+    }));
   }
 
   /**
@@ -257,24 +260,25 @@ class DataConnectService {
     query: string,
     options?: SearchOptions
   ): Promise<SearchResult[]> {
-    const client = this.ensureClient();
-    return await client.searchReceipts(userId, query, options);
+    // TODO: This requires the search_receipts SQL function to be called
+    // Will be implemented after SQL migrations are run
+    throw new Error('searchReceipts requires PostgreSQL functions - run SQL migrations first');
   }
 
   /**
    * Update a receipt
    */
   async updateReceipt(id: string, userId: string, updates: Partial<Receipt>): Promise<void> {
-    const client = this.ensureClient();
-    await client.updateReceipt(id, userId, updates);
+    // TODO: Implement when mutation is added to Data Connect schema
+    throw new Error('updateReceipt not yet implemented - requires Data Connect mutation');
   }
 
   /**
    * Delete a receipt
    */
   async deleteReceipt(id: string, userId: string): Promise<void> {
-    const client = this.ensureClient();
-    await client.deleteReceipt(id, userId);
+    // TODO: Implement when mutation is added to Data Connect schema
+    throw new Error('deleteReceipt not yet implemented - requires Data Connect mutation');
   }
 
   // ============================================
@@ -285,32 +289,53 @@ class DataConnectService {
    * Create a new grocery list
    */
   async createGroceryList(userId: string, data: GroceryListData): Promise<GroceryList> {
-    const client = this.ensureClient();
-    return await client.createGroceryList(userId, data);
+    if (!this.dataConnectSDK) {
+      throw new Error('Data Connect SDK not initialized');
+    }
+    
+    const result = await this.dataConnectSDK.createGroceryList({
+      userId,
+      name: data.name
+    });
+    
+    return {
+      id: result.data.groceryList_insert.id,
+      userId,
+      name: data.name,
+      items: data.items.map((item, index) => ({
+        id: `${result.data.groceryList_insert.id}-${index}`,
+        ...item,
+        checked: false
+      })),
+      createdAt: new Date(),
+      updatedAt: new Date()
+    };
   }
 
   /**
    * Generate smart grocery list using AI and purchase patterns
    */
   async generateSmartList(userId: string, threshold: number = 0.5): Promise<SmartListResult> {
-    const client = this.ensureClient();
-    return await client.generateSmartList(userId, threshold);
+    // TODO: This requires the generate_smart_suggestions SQL function
+    // Will be implemented after SQL migrations are run
+    throw new Error('generateSmartList requires PostgreSQL functions - run SQL migrations first');
   }
 
   /**
    * Analyze user's purchase patterns
    */
   async analyzePurchasePatterns(userId: string): Promise<PurchasePatterns> {
-    const client = this.ensureClient();
-    return await client.analyzePurchasePatterns(userId);
+    // TODO: This requires the analyze_purchase_patterns SQL function
+    // Will be implemented after SQL migrations are run
+    throw new Error('analyzePurchasePatterns requires PostgreSQL functions - run SQL migrations first');
   }
 
   /**
    * Optimize grocery list by store availability and prices
    */
   async optimizeListByStore(listId: string, storeIds: string[]): Promise<StoreOptimization[]> {
-    const client = this.ensureClient();
-    return await client.optimizeListByStore(listId, storeIds);
+    // TODO: Implement when store optimization logic is added
+    throw new Error('optimizeListByStore not yet implemented');
   }
 
   // ============================================
@@ -322,21 +347,17 @@ class DataConnectService {
    * IMPORTANT: No userId is stored in community_prices table for privacy
    */
   async submitCommunityPrice(data: AnonymousPriceData): Promise<void> {
-    const client = this.ensureClient();
+    if (!this.dataConnectSDK) {
+      throw new Error('Data Connect SDK not initialized');
+    }
     
-    // Ensure no user information is included
-    const anonymizedData: AnonymousPriceData = {
+    await this.dataConnectSDK.submitCommunityPrice({
       productNormalized: data.productNormalized,
       price: data.price,
-      unit: data.unit,
       merchant: data.merchant,
       state: data.state,
-      city: data.city, // Optional - user can choose to share
-      zipPrefix: data.zipPrefix?.substring(0, 3), // Only first 3 digits
-      scannedDate: data.scannedDate
-    };
-    
-    await client.submitCommunityPrice(anonymizedData);
+      scannedDate: data.scannedDate.toISOString().split('T')[0]
+    });
   }
 
   /**
@@ -348,8 +369,40 @@ class DataConnectService {
     state: string,
     city?: string
   ): Promise<PriceData[]> {
-    const client = this.ensureClient();
-    return await client.getCommunityPrices(product, state, city);
+    if (!this.dataConnectSDK) {
+      throw new Error('Data Connect SDK not initialized');
+    }
+    
+    const result = await this.dataConnectSDK.getCommunityPrices({
+      product,
+      state
+    });
+    
+    // Group prices by product and calculate aggregates
+    const priceMap = new Map<string, PriceData>();
+    
+    result.data.communityPrices.forEach(price => {
+      const key = price.productNormalized;
+      if (!priceMap.has(key)) {
+        priceMap.set(key, {
+          productNormalized: price.productNormalized,
+          avgPrice: price.price,
+          minPrice: price.price,
+          maxPrice: price.price,
+          sampleCount: 1,
+          lastUpdated: new Date(price.scannedDate)
+        });
+      } else {
+        const existing = priceMap.get(key)!;
+        existing.sampleCount++;
+        existing.minPrice = Math.min(existing.minPrice, price.price);
+        existing.maxPrice = Math.max(existing.maxPrice, price.price);
+        existing.avgPrice = ((existing.avgPrice * (existing.sampleCount - 1)) + price.price) / existing.sampleCount;
+        existing.lastUpdated = new Date(Math.max(existing.lastUpdated.getTime(), new Date(price.scannedDate).getTime()));
+      }
+    });
+    
+    return Array.from(priceMap.values());
   }
 
   // ============================================
