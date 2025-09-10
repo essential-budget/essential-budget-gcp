@@ -1,6 +1,8 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { Category } from '@/features/budget-tracker/types';
-import CategoriesToolbar, { CategoriesToolbarRef } from '@/features/budget-tracker/categories-mgmt/components/CategoriesToolbar';
+import CategoriesToolbar, {
+  CategoriesToolbarRef,
+} from '@/features/budget-tracker/categories-mgmt/components/CategoriesToolbar';
 import { SortableTree } from '@/core/components/SortableTree/SortableTree';
 import { TreeItem } from '@/core/components/SortableTree/types';
 import { UniqueIdentifier } from '@dnd-kit/core';
@@ -26,6 +28,17 @@ const CategoriesPage: React.FC = () => {
       budgetTrackerService.categories$.subscribe({
         next: (newCategories) => {
           setCategories(newCategories);
+
+          // Log the root categories after update
+          if (newCategories) {
+            const rootCats = newCategories
+              .filter((c) => !c.par)
+              .sort((a, b) => (a.sort || 0) - (b.sort || 0));
+            console.log('*** CATEGORIES UPDATED - Root categories in order:');
+            rootCats.forEach((c, i) => {
+              console.log(`***   ${i}: ${c.nm} (sort: ${c.sort})`);
+            });
+          }
         },
         error: (error) => {
           console.error('Error loading categories:', error);
@@ -39,19 +52,23 @@ const CategoriesPage: React.FC = () => {
     return () => subscriptions.forEach((sub) => sub.unsubscribe());
   }, [budgetTrackerService]);
 
-  // Function to get children for a category
+  // Function to get children for a category - ensure they're sorted
   const getChildren = useCallback((category: Category) => {
-    return category.children || [];
+    const children = category.children || [];
+    return children.sort((a, b) => (a.sort || 0) - (b.sort || 0));
   }, []);
 
-  // Use the tree search hook
+  // Use the tree search hook - pass sorted root categories
   const {
     searchQuery,
     filteredCount,
     handleSearch,
     itemsToDisplay: filteredCategories,
   } = useTreeSearch({
-    items: categories?.filter((c) => !c.par) || [],
+    items:
+      categories
+        ?.filter((c) => !c.par)
+        .sort((a, b) => (a.sort || 0) - (b.sort || 0)) || [],
     searchFields: [{ field: 'nm' }],
     getChildren,
   });
@@ -87,70 +104,118 @@ const CategoriesPage: React.FC = () => {
     return treeItems;
   };
 
-  /**
-   * Updates the database when a category item is dropped.
-   * Sets par (parent) if different.
-   * Set sort only on the categories affected.
-   */
   const handleDrop = async (
     activeId: string,
     parentId: string | null,
     overId: string | null,
   ) => {
     try {
-      // Find the active category
-      const activeCategory = (categories ?? []).find((c) => c.id === activeId);
+      const allCats = categories ?? [];
+      const activeCategory = allCats.find((c) => c.id === activeId);
       if (!activeCategory) return;
 
-      // Get categories that will share the same parent after the drop
-      const siblingCategories = (categories ?? [])
-        .filter((c) => {
-          const hasSameParent = c.par === (parentId ?? '');
-          const isMovingCategory = c.id === activeId;
-          return hasSameParent || isMovingCategory;
-        })
+      // If there's no drop target and item hasn't changed parent, it's likely a click
+      // Don't process this as a drop
+      if (!overId && parentId === (activeCategory.par || null)) {
+        return;
+      }
+
+      // Get siblings at target level (excluding dragged item)
+      const siblings = allCats
+        .filter((c) => c.par === (parentId ?? '') && c.id !== activeId)
         .sort((a, b) => (a.sort || 0) - (b.sort || 0));
 
-      // Find the insert position based on overId
-      let insertIndex = siblingCategories.length;
-      if (overId) {
-        const overIndex = siblingCategories.findIndex((c) => c.id === overId);
-        if (overIndex !== -1) {
-          insertIndex = overIndex;
+      let newSort: number;
+
+      if (siblings.length === 0) {
+        // First item at this level
+        newSort = 1;
+      } else if (overId === activeId && activeCategory.par && !parentId) {
+        // Un-nesting: place after former parent
+        const parentIndex = siblings.findIndex(
+          (c) => c.id === activeCategory.par,
+        );
+        if (parentIndex >= 0) {
+          newSort =
+            parentIndex === siblings.length - 1
+              ? (siblings[parentIndex].sort || 0) + 1
+              : ((siblings[parentIndex].sort || 0) +
+                  (siblings[parentIndex + 1].sort || 0)) /
+                2;
+        } else {
+          // Fallback: find natural position
+          const insertIdx = siblings.findIndex(
+            (c) => (c.sort || 0) > (activeCategory.sort || 0),
+          );
+          if (insertIdx === -1) {
+            newSort = (siblings[siblings.length - 1].sort || 0) + 1;
+          } else if (insertIdx === 0) {
+            newSort = (siblings[0].sort || 1) / 2;
+          } else {
+            newSort =
+              ((siblings[insertIdx - 1].sort || 0) +
+                (siblings[insertIdx].sort || 0)) /
+              2;
+          }
         }
+      } else if (overId && overId !== activeId) {
+        // Standard reordering
+        let overIndex = siblings.findIndex((c) => c.id === overId);
+        let effectiveOverId = overId;
+
+        // If overId not found in siblings, it might be a nested child
+        if (overIndex === -1) {
+          const overCategory = allCats.find((c) => c.id === overId);
+          if (overCategory && overCategory.par) {
+            // overId is a nested item, use its parent instead
+            effectiveOverId = overCategory.par;
+            overIndex = siblings.findIndex((c) => c.id === effectiveOverId);
+          }
+        }
+
+        if (overIndex !== -1) {
+          // Determine drag direction
+          const currentItems = allCats
+            .filter((c) => c.par === (parentId ?? ''))
+            .sort((a, b) => (a.sort || 0) - (b.sort || 0));
+          const activeIdx = currentItems.findIndex((c) => c.id === activeId);
+          const overIdx = currentItems.findIndex((c) => c.id === effectiveOverId);
+          const isDraggingUp = activeIdx > overIdx;
+
+          if (isDraggingUp) {
+            // Insert BEFORE target
+            newSort =
+              overIndex === 0
+                ? (siblings[0].sort || 1) / 2
+                : ((siblings[overIndex - 1].sort || 0) +
+                    (siblings[overIndex].sort || 0)) /
+                  2;
+          } else {
+            // Insert AFTER target
+            newSort =
+              overIndex === siblings.length - 1
+                ? (siblings[overIndex].sort || 0) + 1
+                : ((siblings[overIndex].sort || 0) +
+                    (siblings[overIndex + 1].sort || 0)) /
+                  2;
+          }
+        } else {
+          // Over item not a direct sibling - place at end
+          newSort = (siblings[siblings.length - 1]?.sort || 0) + 1;
+        }
+      } else {
+        // No target - place at end
+        newSort = (siblings[siblings.length - 1]?.sort || 0) + 1;
       }
 
-      // Remove the active category from its current position
-      const filteredCategories = siblingCategories.filter(
-        (c) => c.id !== activeId,
-      );
-
-      // Insert the active category at the new position
-      filteredCategories.splice(insertIndex, 0, activeCategory);
-
-      // Create updates array only for categories whose sort or parent changes
-      const changes = filteredCategories.map((category, index) => {
-        const newSort = index + 1;
-        const needsUpdate =
-          category.id === activeId || // Always update moved category
-          category.sort !== newSort; // Only update if sort changed
-
-        if (!needsUpdate) return null;
-
-        return {
-          ...category,
-          par: category.id === activeId ? parentId || '' : category.par,
+      // Update only the moved category
+      await budgetTrackerService.updateCategories([
+        {
+          ...activeCategory,
+          par: parentId || '',
           sort: newSort,
-        };
-      });
-
-      const updates = changes.filter(
-        (item): item is Exclude<typeof item, null> => item !== null,
-      );
-
-      if (updates.length > 0) {
-        await budgetTrackerService.updateCategories(updates);
-      }
+        },
+      ]);
     } catch (error) {
       console.error('Error updating categories:', error);
     }

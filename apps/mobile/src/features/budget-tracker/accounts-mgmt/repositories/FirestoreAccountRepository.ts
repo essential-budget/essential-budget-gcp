@@ -158,46 +158,43 @@ export class FirestoreAccountRepository
     const oldPosition = sortedAccounts.findIndex((a) => a.id === accountId);
     if (oldPosition === newPosition) return;
 
-    // Remove account from current position
-    sortedAccounts.splice(oldPosition, 1);
-    // Insert at new position
-    sortedAccounts.splice(newPosition, 0, draggedAccount);
-
-    const batch = writeBatch(this.firestore);
-    const accountsToUpdate: Account[] = [];
-
-    // Start with the first affected account
-    const startIndex = Math.min(oldPosition, newPosition);
-    let currentSort =
-      startIndex === 0 ? 1 : sortedAccounts[startIndex - 1].sort + 1;
-
-    // Update sort values until we find an account that already has the correct sort
-    for (let i = startIndex; i < sortedAccounts.length; i++) {
-      const account = sortedAccounts[i];
-
-      if (account.sort === currentSort) {
-        // Found an account with the expected sort value,
-        // remaining accounts will be correct
-        break;
-      }
-
-      account.sort = currentSort;
-      accountsToUpdate.push(account);
-      batch.set(this.getDocRef(account.id), this.serialize(account), {
-        merge: true,
-      });
-
-      currentSort++;
+    // Calculate new sort value using decimal approach
+    let newSort: number;
+    
+    // Remove the dragged account to get the list without it
+    const accountsWithoutDragged = sortedAccounts.filter(a => a.id !== accountId);
+    
+    if (accountsWithoutDragged.length === 0) {
+      // Only account in the list
+      newSort = 1;
+    } else if (newPosition === 0) {
+      // Insert at beginning
+      const firstSort = accountsWithoutDragged[0].sort || 1;
+      newSort = firstSort / 2;
+    } else if (newPosition >= accountsWithoutDragged.length) {
+      // Insert at end
+      const lastSort = accountsWithoutDragged[accountsWithoutDragged.length - 1].sort || 0;
+      newSort = lastSort + 1;
+    } else {
+      // Insert between two accounts
+      const prevSort = accountsWithoutDragged[newPosition - 1].sort || 0;
+      const nextSort = accountsWithoutDragged[newPosition].sort || prevSort + 2;
+      newSort = (prevSort + nextSort) / 2;
     }
 
-    // Only commit if there are changes
-    if (accountsToUpdate.length > 0) {
-      try {
-        await batch.commit();
-      } catch (error) {
-        console.error('Error updating account sort order:', error);
-        throw error;
-      }
+    // Update only the moved account
+    draggedAccount.sort = newSort;
+    
+    const batch = writeBatch(this.firestore);
+    batch.set(this.getDocRef(accountId), this.serialize(draggedAccount), {
+      merge: true,
+    });
+
+    try {
+      await batch.commit();
+    } catch (error) {
+      console.error('Error updating account sort order:', error);
+      throw error;
     }
   }
 
