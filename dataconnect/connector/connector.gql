@@ -1,1 +1,69 @@
-# Placeholder
+# Firebase Data Connect Operations
+
+# Create a receipt
+mutation CreateReceipt($userId: String!, $merchant: String!, $transactionDate: Date!, $total: Float!, $imageUrl: String!, $ocrText: String) @auth(level: USER) {
+  receipt_insert(data: {
+    userId: $userId
+    merchant: $merchant
+    transactionDate: $transactionDate
+    total: $total
+    imageUrl: $imageUrl
+    ocrText: $ocrText
+  })
+}
+
+# Get user receipts
+query GetUserReceipts($userId: String!) @auth(level: USER) {
+  receipts(where: { userId: { eq: $userId } }) {
+    id
+    merchant
+    transactionDate
+    total
+    imageUrl
+  }
+}
+
+# Create grocery list
+mutation CreateGroceryList($userId: String!, $name: String!) @auth(level: USER) {
+  groceryList_insert(data: {
+    userId: $userId
+    name: $name
+    listType: "manual"
+    status: "active"
+  })
+}
+
+# Get active grocery lists
+query GetActiveGroceryLists($userId: String!) @auth(level: USER) {
+  groceryLists(where: { userId: { eq: $userId } }) {
+    id
+    name
+    status
+  }
+}
+
+# Submit community price
+mutation SubmitCommunityPrice($productNormalized: String!, $price: Float!, $merchant: String!, $state: String!, $scannedDate: Date!) @auth(level: USER) {
+  communityPrice_insert(data: {
+    productNormalized: $productNormalized
+    price: $price
+    merchant: $merchant
+    merchantNormalized: $merchant
+    state: $state
+    scannedDate: $scannedDate
+  })
+}
+
+# Get community prices
+query GetCommunityPrices($product: String!, $state: String!) @auth(level: PUBLIC) {
+  communityPrices(where: {
+    productNormalized: { eq: $product }
+    state: { eq: $state }
+  }) {
+    productNormalized
+    price
+    merchant
+    state
+    scannedDate
+  }
+}

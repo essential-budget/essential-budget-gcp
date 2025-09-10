@@ -1,5 +1,5 @@
 {
-  "name": "@dataconnect/eb-app",
+  "name": "@my-eb-app/dataconnect-sdk",
   "version": "1.0.0",
   "author": "Firebase <firebase-support@google.com> (https://firebase.google.com/)",
   "description": "Generated SDK For default",
