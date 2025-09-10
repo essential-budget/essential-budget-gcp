@@ -1,16 +1,16 @@
-import { firestoreService, type AISession } from './services/firestore.service';
+import { aiSessionService, type AISession } from './services/ai-session.service';
 import type { AIMessage } from './ai-providers';
 
 const DAILY_TOKEN_LIMIT = 100000;
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
 
-// Re-export types from FirestoreService for backward compatibility
-export type { AISession } from './services/firestore.service';
+// Re-export types from AISessionService for backward compatibility
+export type { AISession } from './services/ai-session.service';
 
 class SessionManager {
 
   async createSession(userId: string): Promise<AISession> {
-    return await firestoreService.createAISession({
+    return await aiSessionService.createAISession({
       userId,
       messages: [],
       tokensUsed: 0
@@ -18,7 +18,7 @@ class SessionManager {
   }
 
   async getSession(sessionId: string, userId: string): Promise<AISession | null> {
-    const session = await firestoreService.getAISession(sessionId, userId);
+    const session = await aiSessionService.getAISession(sessionId, userId);
     
     if (!session) {
       return null;
@@ -59,7 +59,7 @@ class SessionManager {
       updates.tokensUsed = (session.tokensUsed || 0) + tokensUsed;
     }
     
-    await firestoreService.updateAISession(sessionId, updates);
+    await aiSessionService.updateAISession(sessionId, updates);
     
     if (tokensUsed) {
       await this.updateTokenUsage(userId, tokensUsed);
@@ -77,7 +77,7 @@ class SessionManager {
       throw new Error('Session not found');
     }
     
-    await firestoreService.updateAISession(sessionId, {
+    await aiSessionService.updateAISession(sessionId, {
       metadata,
       updatedAt: new Date()
     });
@@ -94,7 +94,7 @@ class SessionManager {
   }
 
   private async updateSessionStatus(sessionId: string, status: AISession['status']): Promise<void> {
-    await firestoreService.updateAISession(sessionId, {
+    await aiSessionService.updateAISession(sessionId, {
       status,
       updatedAt: new Date()
     });
@@ -102,7 +102,7 @@ class SessionManager {
 
   async checkTokenLimit(userId: string): Promise<{ allowed: boolean; remaining: number; used: number }> {
     const today = new Date().toISOString().split('T')[0];
-    const usage = await firestoreService.getTokenUsage(userId, today);
+    const usage = await aiSessionService.getTokenUsage(userId, today);
     
     const used = usage?.tokensUsed || 0;
     const remaining = DAILY_TOKEN_LIMIT - used;
@@ -116,7 +116,7 @@ class SessionManager {
 
   private async updateTokenUsage(userId: string, tokensToAdd: number): Promise<void> {
     const today = new Date().toISOString().split('T')[0];
-    await firestoreService.updateTokenUsage(userId, today, tokensToAdd);
+    await aiSessionService.updateTokenUsage(userId, today, tokensToAdd);
   }
 
   async getUserSessions(
@@ -124,12 +124,12 @@ class SessionManager {
     limit: number = 10,
     status?: AISession['status']
   ): Promise<AISession[]> {
-    return await firestoreService.listUserSessions(userId, limit, status);
+    return await aiSessionService.listUserSessions(userId, limit, status);
   }
 
   async cleanupExpiredSessions(): Promise<number> {
     const cutoffTime = new Date(Date.now() - SESSION_TIMEOUT_MS);
-    return await firestoreService.expireOldSessions(cutoffTime);
+    return await aiSessionService.expireOldSessions(cutoffTime);
   }
 }
 

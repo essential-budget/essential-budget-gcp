@@ -204,11 +204,6 @@ class DataConnectService {
   }
 
   private async initializeDataConnect() {
-    // TODO: Initialize Data Connect client after PostgreSQL setup
-    // This will be replaced with:
-    // import { getDataConnect } from '../dataconnect-sdk';
-    // this.dataConnectClient = getDataConnect();
-    
     console.log('Data Connect will be initialized after PostgreSQL deployment');
   }
 
@@ -356,10 +351,6 @@ class DataConnectService {
   // PLACEHOLDER IMPLEMENTATIONS
   // ============================================
 
-  /**
-   * Temporary placeholder implementation for testing
-   * Will be removed once Data Connect is set up
-   */
   async getPlaceholderData(): Promise<{ message: string; status: string }> {
     return {
       message: 'Data Connect service is ready but PostgreSQL is not yet configured',

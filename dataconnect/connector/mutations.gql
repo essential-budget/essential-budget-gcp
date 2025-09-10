@@ -1,0 +1,246 @@
+# Receipt Mutations
+
+mutation CreateReceipt($userId: String!, $data: ReceiptInput!) @auth(level: USER) {
+  insert_receipt_one(
+    object: {
+      userId: $userId
+      merchant: $data.merchant
+      transactionDate: $data.transactionDate
+      total: $data.total
+      imageUrl: $data.imageUrl
+      ocrText: $data.ocrText
+      latitude: $data.latitude
+      longitude: $data.longitude
+      city: $data.city
+      state: $data.state
+      zip: $data.zip
+      subtotal: $data.subtotal
+      tax: $data.tax
+      tip: $data.tip
+      paymentMethod: $data.paymentMethod
+      ocrConfidence: $data.ocrConfidence
+      aiConfidence: $data.aiConfidence
+    }
+  ) @where(expr: "userId == auth.uid") {
+    id
+    merchant
+    transactionDate
+    total
+  }
+}
+
+mutation UpdateReceipt($id: UUID!, $userId: String!, $updates: ReceiptUpdateInput!) @auth(level: USER) {
+  update_receipt_by_pk(
+    pk_columns: { id: $id }
+    _set: {
+      merchant: $updates.merchant
+      transactionDate: $updates.transactionDate
+      total: $updates.total
+      ocrText: $updates.ocrText
+      updatedAt: "now()"
+    }
+  ) @where(expr: "userId == auth.uid") {
+    id
+    updatedAt
+  }
+}
+
+mutation DeleteReceipt($id: UUID!, $userId: String!) @auth(level: USER) {
+  delete_receipt_by_pk(id: $id) @where(expr: "userId == auth.uid") {
+    id
+  }
+}
+
+mutation CreateReceiptItems($receiptId: UUID!, $items: [ReceiptItemInput!]!) @auth(level: USER) {
+  insert_receiptItem(
+    objects: $items
+  ) {
+    affected_rows
+  }
+}
+
+# Grocery List Mutations
+
+mutation CreateGroceryList($userId: String!, $data: GroceryListInput!) @auth(level: USER) {
+  insert_groceryList_one(
+    object: {
+      userId: $userId
+      name: $data.name
+      listType: $data.listType
+      status: "active"
+      estimatedTotal: $data.estimatedTotal
+      items: {
+        data: $data.items
+      }
+    }
+  ) @where(expr: "userId == auth.uid") {
+    id
+    name
+    items {
+      id
+      productName
+    }
+  }
+}
+
+mutation UpdateGroceryItem($itemId: UUID!, $userId: String!, $updates: GroceryItemUpdateInput!) @auth(level: USER) {
+  update_groceryListItem_by_pk(
+    pk_columns: { id: $itemId }
+    _set: {
+      checked: $updates.checked
+      checkedAt: $updates.checkedAt
+      actualPrice: $updates.actualPrice
+      actualQuantity: $updates.actualQuantity
+      updatedAt: "now()"
+    }
+  ) @where(expr: "list.userId == auth.uid") {
+    id
+    checked
+    updatedAt
+  }
+}
+
+mutation CompleteGroceryList($listId: UUID!, $userId: String!) @auth(level: USER) {
+  update_groceryList_by_pk(
+    pk_columns: { id: $listId }
+    _set: {
+      status: "completed"
+      completedAt: "now()"
+      updatedAt: "now()"
+    }
+  ) @where(expr: "userId == auth.uid") {
+    id
+    status
+    completedAt
+  }
+}
+
+mutation DeleteGroceryList($listId: UUID!, $userId: String!) @auth(level: USER) {
+  delete_groceryList_by_pk(id: $listId) @where(expr: "userId == auth.uid") {
+    id
+  }
+}
+
+# Community Price Mutations
+
+mutation SubmitCommunityPrice($data: CommunityPriceInput!) @auth(level: USER) {
+  insert_communityPrice_one(
+    object: {
+      productNormalized: $data.productNormalized
+      price: $data.price
+      unitPrice: $data.unitPrice
+      quantity: $data.quantity
+      unitType: $data.unitType
+      brand: $data.brand
+      category: $data.category
+      merchant: $data.merchant
+      merchantNormalized: $data.merchantNormalized
+      state: $data.state
+      city: $data.city
+      zipPrefix: $data.zipPrefix
+      scannedDate: $data.scannedDate
+      confidenceScore: $data.confidenceScore
+    }
+  ) {
+    id
+    submittedAt
+  }
+}
+
+mutation BatchSubmitCommunityPrices($prices: [CommunityPriceInput!]!) @auth(level: USER) {
+  insert_communityPrice(
+    objects: $prices
+  ) {
+    affected_rows
+  }
+}
+
+# Input Types
+
+input ReceiptInput {
+  merchant: String!
+  transactionDate: Date!
+  total: Float!
+  imageUrl: String!
+  ocrText: String
+  latitude: Float
+  longitude: Float
+  city: String
+  state: String
+  zip: String
+  subtotal: Float
+  tax: Float
+  tip: Float
+  paymentMethod: String
+  ocrConfidence: Float
+  aiConfidence: Float
+}
+
+input ReceiptUpdateInput {
+  merchant: String
+  transactionDate: Date
+  total: Float
+  ocrText: String
+}
+
+input ReceiptItemInput {
+  receiptId: UUID!
+  productName: String!
+  productNormalized: String
+  brand: String
+  category: String
+  quantity: Float
+  unit: String
+  price: Float
+  totalPrice: Float
+  discount: Float
+  taxable: Boolean
+  confidenceScore: Float
+}
+
+input GroceryListInput {
+  name: String!
+  listType: String
+  estimatedTotal: Float
+  items: [GroceryListItemInput!]
+}
+
+input GroceryListItemInput {
+  productName: String!
+  productNormalized: String!
+  quantity: Float!
+  unit: String
+  category: String
+  brand: String
+  notes: String
+  priority: Int
+  aiSuggested: Boolean
+  aiReason: String
+  userHistoricalPrice: Float
+  communityAvgPrice: Float
+  currentBestPrice: Float
+}
+
+input GroceryItemUpdateInput {
+  checked: Boolean
+  checkedAt: Timestamp
+  actualPrice: Float
+  actualQuantity: Float
+}
+
+input CommunityPriceInput {
+  productNormalized: String!
+  price: Float!
+  unitPrice: Float
+  quantity: Float
+  unitType: String
+  brand: String
+  category: String
+  merchant: String!
+  merchantNormalized: String!
+  state: String!
+  city: String
+  zipPrefix: String
+  scannedDate: Date!
+  confidenceScore: Float
+}

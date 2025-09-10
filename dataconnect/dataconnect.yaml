@@ -5,7 +5,7 @@ schema:
   source: "./schema"
   datasource:
     postgresql:
-      database: "my-eb-app"
+      database: "receipt_tracking"
       cloudSql:
-        instanceId: "my-eb-app-postgres"
+        instanceId: "my-eb-app-postgresql"
 connectorDirs: ["./connector"]

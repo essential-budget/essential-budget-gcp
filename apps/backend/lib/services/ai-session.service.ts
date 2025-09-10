@@ -1,17 +1,8 @@
 /**
- * Firestore Service (Backend-Only Operations)
+ * AI Session Service
  * 
- * IMPORTANT: This service ONLY implements what the backend actually needs.
- * - AI session management ✅
- * - Token usage tracking ✅
- * 
- * What this does NOT include (stays client-side):
- * - Budget operations ❌
- * - Profile operations ❌
- * - Settings/preferences ❌
- * 
- * Following separation of concerns - this service has ONE responsibility:
- * Managing AI sessions and token usage in Firestore.
+ * Single responsibility: Managing AI chat sessions and token usage.
+ * Uses Firestore as the persistence layer for session data.
  */
 
 import { adminDb } from '../firebase-admin';
@@ -47,7 +38,7 @@ export interface UserTokenUsage {
   lastUpdated: Date;
 }
 
-class FirestoreService {
+class AISessionService {
   private readonly sessionsCollection = 'ai-sessions';
   private readonly tokenUsageCollection = 'user-token-usage';
 
@@ -266,4 +257,4 @@ class FirestoreService {
 }
 
 // Export singleton instance
-export const firestoreService = new FirestoreService();
+export const aiSessionService = new AISessionService();

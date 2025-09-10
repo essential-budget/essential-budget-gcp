@@ -3,4 +3,4 @@ authMode: "PUBLIC"
 generate:
   javascriptSdk:
     outputDir: "../../apps/backend/lib/dataconnect-sdk"
-    package: "@dataconnect/eb-app"
+    package: "@my-eb-app/dataconnect-sdk"
