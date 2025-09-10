@@ -224,6 +224,7 @@ class DataConnectService {
    * Get a single receipt by ID
    * Includes user verification for security
    */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   async getReceipt(id: string, userId: string): Promise<Receipt | null> {
     // TODO: Implement when query is added to Data Connect schema
     throw new Error('getReceipt not yet implemented - requires Data Connect query');
@@ -232,6 +233,7 @@ class DataConnectService {
   /**
    * Get user's receipts with pagination
    */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   async getUserReceipts(userId: string, limit: number = 20, offset: number = 0): Promise<Receipt[]> {
     if (!this.dataConnectSDK) {
       throw new Error('Data Connect SDK not initialized');
@@ -255,11 +257,13 @@ class DataConnectService {
    * Search receipts using PostgreSQL full-text search
    * This is THE KEY FEATURE that requires PostgreSQL
    */
+  /* eslint-disable @typescript-eslint/no-unused-vars */
   async searchReceipts(
     userId: string,
     query: string,
     options?: SearchOptions
   ): Promise<SearchResult[]> {
+    /* eslint-enable @typescript-eslint/no-unused-vars */
     // TODO: This requires the search_receipts SQL function to be called
     // Will be implemented after SQL migrations are run
     throw new Error('searchReceipts requires PostgreSQL functions - run SQL migrations first');
@@ -268,6 +272,7 @@ class DataConnectService {
   /**
    * Update a receipt
    */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   async updateReceipt(id: string, userId: string, updates: Partial<Receipt>): Promise<void> {
     // TODO: Implement when mutation is added to Data Connect schema
     throw new Error('updateReceipt not yet implemented - requires Data Connect mutation');
@@ -276,6 +281,7 @@ class DataConnectService {
   /**
    * Delete a receipt
    */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   async deleteReceipt(id: string, userId: string): Promise<void> {
     // TODO: Implement when mutation is added to Data Connect schema
     throw new Error('deleteReceipt not yet implemented - requires Data Connect mutation');
@@ -315,6 +321,7 @@ class DataConnectService {
   /**
    * Generate smart grocery list using AI and purchase patterns
    */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   async generateSmartList(userId: string, threshold: number = 0.5): Promise<SmartListResult> {
     // TODO: This requires the generate_smart_suggestions SQL function
     // Will be implemented after SQL migrations are run
@@ -324,6 +331,7 @@ class DataConnectService {
   /**
    * Analyze user's purchase patterns
    */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   async analyzePurchasePatterns(userId: string): Promise<PurchasePatterns> {
     // TODO: This requires the analyze_purchase_patterns SQL function
     // Will be implemented after SQL migrations are run
@@ -333,6 +341,7 @@ class DataConnectService {
   /**
    * Optimize grocery list by store availability and prices
    */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   async optimizeListByStore(listId: string, storeIds: string[]): Promise<StoreOptimization[]> {
     // TODO: Implement when store optimization logic is added
     throw new Error('optimizeListByStore not yet implemented');
@@ -364,11 +373,13 @@ class DataConnectService {
    * Get community price data for a product
    * Returns aggregated anonymous price information
    */
+  /* eslint-disable @typescript-eslint/no-unused-vars */
   async getCommunityPrices(
     product: string,
     state: string,
     city?: string
   ): Promise<PriceData[]> {
+    /* eslint-enable @typescript-eslint/no-unused-vars */
     if (!this.dataConnectSDK) {
       throw new Error('Data Connect SDK not initialized');
     }

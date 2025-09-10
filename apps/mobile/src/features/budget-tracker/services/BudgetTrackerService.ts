@@ -464,16 +464,17 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Check for duplicate name when updating
       if (budget.id) {
         const existingBudgets = await this.getBudgets();
-        const duplicateBudget = existingBudgets.find(b => 
-          b.nm.toLowerCase() === budget.nm.toLowerCase() && 
-          b.id !== budget.id && 
-          !b.x
+        const duplicateBudget = existingBudgets.find(
+          (b) =>
+            b.nm.toLowerCase() === budget.nm.toLowerCase() &&
+            b.id !== budget.id &&
+            !b.x,
         );
         if (duplicateBudget) {
           throw new Error(`A budget named "${budget.nm}" already exists`);
         }
       }
-      
+
       await this.budgetRepository.saveBudget(budget, undefined, select);
     } catch (error) {
       await this.handleError(error as Error, {
@@ -525,12 +526,15 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Check for duplicate name when updating
       if (account.id) {
         const existingAccounts = await this.getAccounts(account.bgt);
-        const duplicateAccount = existingAccounts.find(a => 
-          a.nm.toLowerCase() === account.nm.toLowerCase() && 
-          a.id !== account.id
+        const duplicateAccount = existingAccounts.find(
+          (a) =>
+            a.nm.toLowerCase() === account.nm.toLowerCase() &&
+            a.id !== account.id,
         );
         if (duplicateAccount) {
-          throw new Error(`An account named "${account.nm}" already exists in this budget`);
+          throw new Error(
+            `An account named "${account.nm}" already exists in this budget`,
+          );
         }
       }
 
@@ -599,19 +603,22 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
       }
-      
+
       // Check for duplicate name when updating
       if (category.id) {
         const existingCategories = await this.getCategories(category.bgt);
-        const duplicateCategory = existingCategories.find(c => 
-          c.nm.toLowerCase() === category.nm.toLowerCase() && 
-          c.id !== category.id
+        const duplicateCategory = existingCategories.find(
+          (c) =>
+            c.nm.toLowerCase() === category.nm.toLowerCase() &&
+            c.id !== category.id,
         );
         if (duplicateCategory) {
-          throw new Error(`A category named "${category.nm}" already exists in this budget`);
+          throw new Error(
+            `A category named "${category.nm}" already exists in this budget`,
+          );
         }
       }
-      
+
       await this.categoryRepository.saveCategory(category, undefined, select);
     } catch (error) {
       await this.handleError(error as Error, {
@@ -780,24 +787,26 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
       }
-      
+
       // Check for duplicate item name across all items
       const existingItems = await this.getItems(this.budgetId);
       console.log('Backend duplicate check:', {
         itemName: item.nm,
         itemId: item.id,
         existingItemsCount: existingItems.length,
-        existingNames: existingItems.map(i => ({ id: i.id, name: i.nm }))
+        existingNames: existingItems.map((i) => ({ id: i.id, name: i.nm })),
       });
-      const duplicateItem = existingItems.find(i => 
-        i.nm.toLowerCase() === item.nm.toLowerCase() && 
-        i.id !== item.id // Exclude the current item when updating
+      const duplicateItem = existingItems.find(
+        (i) => i.nm.toLowerCase() === item.nm.toLowerCase() && i.id !== item.id, // Exclude the current item when updating
       );
       if (duplicateItem) {
-        console.log('Duplicate found:', { duplicateId: duplicateItem.id, duplicateName: duplicateItem.nm });
+        console.log('Duplicate found:', {
+          duplicateId: duplicateItem.id,
+          duplicateName: duplicateItem.nm,
+        });
         throw new Error(`An item named "${item.nm}" already exists`);
       }
-      
+
       await this.itemRepository.saveItem(item, undefined, select);
     } catch (error) {
       await this.handleError(error as Error, {
@@ -854,14 +863,16 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         itemName: item.nm,
         itemId: item.id,
         existingItemsCount: existingItems.length,
-        existingNames: existingItems.map(i => ({ id: i.id, name: i.nm }))
+        existingNames: existingItems.map((i) => ({ id: i.id, name: i.nm })),
       });
-      const duplicateItem = existingItems.find(i => 
-        i.nm.toLowerCase() === item.nm.toLowerCase() && 
-        i.id !== item.id // Exclude the current item when updating
+      const duplicateItem = existingItems.find(
+        (i) => i.nm.toLowerCase() === item.nm.toLowerCase() && i.id !== item.id, // Exclude the current item when updating
       );
       if (duplicateItem) {
-        console.log('Duplicate found:', { duplicateId: duplicateItem.id, duplicateName: duplicateItem.nm });
+        console.log('Duplicate found:', {
+          duplicateId: duplicateItem.id,
+          duplicateName: duplicateItem.nm,
+        });
         throw new Error(`An item named "${item.nm}" already exists`);
       }
 
@@ -927,7 +938,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   /**
    * Moves an item event to a specific date.
    * Used by the calendar view for drag-and-drop operations.
-   * 
+   *
    * @param eventId ID of the event being moved (format: 'itemId-position')
    * @param targetDate The date to move the event to
    * @returns Promise that resolves when the move is complete
@@ -937,15 +948,15 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Parse the eventId to get itemId and position
       const [itemId, positionStr] = eventId.split('-');
       const position = parseInt(positionStr, 10);
-      
+
       if (!itemId || isNaN(position)) {
         throw new Error(`Invalid eventId format: ${eventId}`);
       }
 
       // Find the event in our current events
       const currentEvents = this.getCurrentItemEvents();
-      const event = currentEvents.find(e => e.id === eventId);
-      
+      const event = currentEvents.find((e) => e.id === eventId);
+
       if (!event || 'header' in event) {
         throw new Error(`Event with ID ${eventId} not found or is a header`);
       }
@@ -958,7 +969,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Create or update the change for this event
       await this.saveItemEventChange(itemEvent, { payOn: newPayOn });
 
-      console.log(`Moved event ${eventId} to ${targetDate.toLocaleDateString()}`);
+      console.log(
+        `Moved event ${eventId} to ${targetDate.toLocaleDateString()}`,
+      );
     } catch (error) {
       console.error('Error moving item event to date:', error);
       throw error;
@@ -1009,39 +1022,70 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
-  async resolveItemEvent(): Promise<void> {
-    // Prevent duplicate operations
-    if (this.isOperationInProgress) {
-      return;
-    }
+  /**
+   * Gets an ItemEvent from the current itemEvents by itemId and position
+   */
+  private getItemEventByIdAndPosition(
+    itemId: string,
+    position: number,
+  ): ItemEvent | null {
+    const events = this.itemEventsSubject.value;
+    const itemEvent = events.find(
+      (event) =>
+        !('header' in event) && // Skip headers
+        (event as ItemEvent).item?.id === itemId &&
+        (event as ItemEvent).pos === position,
+    ) as ItemEvent | undefined;
 
-    const itemEvent = this.selectedItemEventSubject.value;
+    return itemEvent || null;
+  }
 
+  /**
+   * Resolves a specific item event by itemId and position
+   * This is the core resolution logic used by both resolveItemEvent and transaction matching
+   */
+  async resolveItemByIdAndPosition(
+    itemId: string,
+    position: number,
+    updateBalance: boolean = true,
+  ): Promise<void> {
     try {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
       }
+
+      // Get the actual ItemEvent from the planner grid data
+      const itemEvent = this.getItemEventByIdAndPosition(itemId, position);
+
       if (!itemEvent) {
-        throw new Error('No item event selected.');
+        throw new Error(
+          `ItemEvent not found for itemId: ${itemId}, position: ${position}`,
+        );
       }
 
-      // Set operation in progress
-      this.isOperationInProgress = true;
+      // Check if already resolved
+      if (itemEvent.item.res && itemEvent.item.res.includes(position)) {
+        // Already resolved, skip
+        return;
+      }
 
       const batch = writeBatch(this.firestore);
 
-      // Update account balance
-      const newBalance =
-        itemEvent.item.account.bal +
-        (itemEvent.item.category.typ === INCOME_CATEGORY
-          ? itemEvent.amt
-          : -itemEvent.amt);
+      // Update account balance if requested
+      // Use the actual event amount which may include changes
+      if (updateBalance) {
+        const newBalance =
+          itemEvent.item.account.bal +
+          (itemEvent.item.category.typ === INCOME_CATEGORY
+            ? itemEvent.amt
+            : -itemEvent.amt);
 
-      await this.accountRepository.updateBalance(
-        itemEvent.item.account.id,
-        newBalance,
-        batch,
-      );
+        await this.accountRepository.updateBalance(
+          itemEvent.item.account.id,
+          newBalance,
+          batch,
+        );
+      }
 
       // Add to item's resolved array
       if (!itemEvent.item.res) {
@@ -1050,7 +1094,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       itemEvent.item.res.push(itemEvent.pos);
       await this.itemRepository.saveItem(itemEvent.item, batch, false);
 
-      // Create history record
+      // Create history record using the actual event
       await this.historyRepository.createHistoryItem(
         await this.createHistoryItemFromEvent(itemEvent),
         batch,
@@ -1065,6 +1109,38 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }
 
       await batch.commit();
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'resolveItemByIdAndPosition',
+        entity: 'Item',
+        data: { itemId, position },
+      });
+      throw error; // Re-throw so caller knows it failed
+    }
+  }
+
+  async resolveItemEvent(): Promise<void> {
+    // Prevent duplicate operations
+    if (this.isOperationInProgress) {
+      return;
+    }
+
+    const itemEvent = this.selectedItemEventSubject.value;
+
+    try {
+      if (!itemEvent) {
+        return;
+      }
+
+      // Set operation in progress
+      this.isOperationInProgress = true;
+
+      // Use the shared resolution method
+      await this.resolveItemByIdAndPosition(
+        itemEvent.item.id,
+        itemEvent.pos,
+        true, // Update balance for manual resolution
+      );
 
       // Clear the selected item event to prevent duplicate operations
       this.selectedItemEventSubject.next(null);
@@ -1907,17 +1983,17 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   // These methods provide read-only access to data for BackupModal and RestoreModal
 
   async getBudgets(): Promise<Budget[]> {
-    const budgets = await firstValueFrom(this.budgets$.pipe(
-      filter(budgets => budgets !== null),
-      take(1)
-    ));
+    const budgets = await firstValueFrom(
+      this.budgets$.pipe(
+        filter((budgets) => budgets !== null),
+        take(1),
+      ),
+    );
     return budgets || [];
   }
 
   async getSelectedBudget(): Promise<Budget | null> {
-    const budget = await firstValueFrom(this.selectedBudget$.pipe(
-      take(1)
-    ));
+    const budget = await firstValueFrom(this.selectedBudget$.pipe(take(1)));
     return budget || null;
   }
 
@@ -1926,16 +2002,18 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     if (currentBudgetId !== budgetId) {
       await this.selectBudget(budgetId);
     }
-    
-    const accounts = await firstValueFrom(this.accounts$.pipe(
-      filter(accounts => accounts !== null),
-      take(1)
-    ));
-    
+
+    const accounts = await firstValueFrom(
+      this.accounts$.pipe(
+        filter((accounts) => accounts !== null),
+        take(1),
+      ),
+    );
+
     if (currentBudgetId !== budgetId) {
       await this.selectBudget(currentBudgetId || '');
     }
-    
+
     return accounts || [];
   }
 
@@ -1944,16 +2022,18 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     if (currentBudgetId !== budgetId) {
       await this.selectBudget(budgetId);
     }
-    
-    const categories = await firstValueFrom(this.categories$.pipe(
-      filter(categories => categories !== null),
-      take(1)
-    ));
-    
+
+    const categories = await firstValueFrom(
+      this.categories$.pipe(
+        filter((categories) => categories !== null),
+        take(1),
+      ),
+    );
+
     if (currentBudgetId !== budgetId) {
       await this.selectBudget(currentBudgetId || '');
     }
-    
+
     return categories || [];
   }
 
@@ -1962,19 +2042,18 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     if (currentBudgetId !== budgetId) {
       await this.selectBudget(budgetId);
     }
-    
-    const items = await firstValueFrom(this.items$.pipe(
-      filter(items => items !== null),
-      take(1)
-    ));
-    
+
+    const items = await firstValueFrom(
+      this.items$.pipe(
+        filter((items) => items !== null),
+        take(1),
+      ),
+    );
+
     if (currentBudgetId !== budgetId) {
       await this.selectBudget(currentBudgetId || '');
     }
-    
+
     return items || [];
   }
-
-
-
 }

@@ -45,6 +45,10 @@ import EmptyListMessage from '@/core/components/EmptyListMessage';
 import { SearchUtils } from '@/core/utils/SearchUtils';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
+import TransactionImporter from '../components/TransactionImporter';
+import TransactionMatcher, { type ItemResolution } from '../components/TransactionMatcher';
+import { useTransactionResolver } from '../hooks/useTransactionResolver';
+import type { Transaction, PlannerItemEvent } from '@/../../backend/lib/transaction-analyzer';
 
 // Type guard to check if an item is a header
 const isItemEventHeader = (event: GridItemEvent): event is ItemEventHeader => {
@@ -89,7 +93,7 @@ export function findNearestItemEvent(
 }
 
 const PlannerPage: React.FC = () => {
-  const { currency, preferences } = useApp();
+  const { currency, preferences, canAccessPremiumFeatures } = useApp();
 
   const headerOptions = [
     { type: PlannerHeaderType.None, label: 'No Headers' },
@@ -138,6 +142,13 @@ const PlannerPage: React.FC = () => {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [items, setItems] = useState<Item[]>([]);
+
+  // State for Transaction Import (Premium feature)
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isMatcherModalOpen, setIsMatcherModalOpen] = useState(false);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [aiMatches, setAiMatches] = useState<ItemResolution[]>([]);
+  const { resolveItems } = useTransactionResolver();
 
   // Create a search function
   const searchEvents = useMemo(() => {
@@ -474,6 +485,52 @@ const PlannerPage: React.FC = () => {
     }
   };
 
+  // Transaction Import Handlers (Premium feature)
+  const handleImportTransactions = () => {
+    if (canAccessPremiumFeatures) {
+      setIsImportModalOpen(true);
+    }
+  };
+
+  const handleTransactionsAnalyzed = (
+    transactions: Transaction[],
+    matches: ItemResolution[]
+  ) => {
+    setTransactions(transactions);
+    setAiMatches(matches);
+    setIsImportModalOpen(false);
+    setIsMatcherModalOpen(true);
+  };
+
+  const handleConfirmMatches = async (resolutions: ItemResolution[]) => {
+    // Build the planner events array for the resolver
+    const plannerEvents: PlannerItemEvent[] = itemEvents
+      .filter((event): event is ItemEvent => !isItemEventHeader(event))
+      .map((event, index) => ({
+        pos: index,
+        itemId: event.item?.id || '',
+        itemName: event.displayName,
+        bnk: event.item?.bnk,
+        amount: event.item?.sch?.[0]?.amt || 0,
+        date: event.payOn instanceof Date 
+          ? event.payOn.toISOString()
+          : typeof event.payOn === 'object' && 'seconds' in event.payOn
+          ? new Date((event.payOn as any).seconds * 1000).toISOString()
+          : new Date().toISOString(),
+        frequency: event.item?.sch?.[0]?.weekly ? 
+          (event.item.sch[0].evy === 2 ? 'bi-weekly' : 'weekly') : 
+          'monthly',
+        isResolved: event.item?.res?.includes(index) || false
+      }));
+
+    await resolveItems(resolutions, plannerEvents);
+    setIsMatcherModalOpen(false);
+    
+    // Clear state
+    setTransactions([]);
+    setAiMatches([]);
+  };
+
   if (isLoading) {
     return <DelayedSpinner delay={500} />;
   }
@@ -525,6 +582,7 @@ const PlannerPage: React.FC = () => {
                 }}
                 currentCalendarView={currentCalendarView}
                 calendarTitle={calendarTitle}
+                onImportTransactions={canAccessPremiumFeatures ? handleImportTransactions : undefined}
               />
               <div className="grid-container">
                 {viewMode === 'grid' ? (
@@ -652,6 +710,44 @@ const PlannerPage: React.FC = () => {
         categories={categories}
         items={items}
       />
+
+      {/* Transaction Import Modals (Premium feature) */}
+      {canAccessPremiumFeatures && (
+        <>
+          <TransactionImporter
+            isOpen={isImportModalOpen}
+            onClose={() => setIsImportModalOpen(false)}
+            onTransactionsAnalyzed={handleTransactionsAnalyzed}
+            budgetItems={items}
+            plannerEvents={itemEvents
+              .filter((event): event is ItemEvent => !isItemEventHeader(event))
+              .map((event, index) => ({
+                pos: index,
+                itemId: event.item?.id || '',
+                itemName: event.displayName,
+                bnk: event.item?.bnk,
+                amount: event.item?.sch?.[0]?.amt || 0,
+                date: event.payOn instanceof Date 
+                  ? event.payOn.toISOString()
+                  : typeof event.payOn === 'object' && 'seconds' in event.payOn
+                  ? new Date((event.payOn as any).seconds * 1000).toISOString()
+                  : new Date().toISOString(),
+                frequency: event.item?.sch?.[0]?.weekly ? 
+                  (event.item.sch[0].evy === 2 ? 'bi-weekly' : 'weekly') : 
+                  'monthly',
+                isResolved: event.item?.res?.includes(index) || false
+              }))}
+          />
+
+          <TransactionMatcher
+            isOpen={isMatcherModalOpen}
+            onClose={() => setIsMatcherModalOpen(false)}
+            transactions={transactions}
+            matches={aiMatches}
+            onConfirm={handleConfirmMatches}
+          />
+        </>
+      )}
     </IonPage>
   );
 };

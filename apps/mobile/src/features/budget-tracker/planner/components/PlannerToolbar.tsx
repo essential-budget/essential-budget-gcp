@@ -23,6 +23,7 @@ import {
   checkmark,
   checkmarkCircle,
   download,
+  cloudUpload,
   reorderFourSharp,
   calendarOutline,
   grid,
@@ -58,6 +59,7 @@ interface PlannerToolbarProps {
   onCalendarViewChange?: (view: string) => void;
   currentCalendarView?: string;
   calendarTitle?: string;
+  onImportTransactions?: () => void;
 }
 
 export interface PlannerToolbarRef {
@@ -80,6 +82,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       onCalendarViewChange,
       currentCalendarView = 'dayGridMonth',
       calendarTitle,
+      onImportTransactions,
     },
     ref,
   ) => {
@@ -278,6 +281,13 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
               <IonButton id="download-select">
                 <IonIcon slot="icon-only" icon={download} />
               </IonButton>
+
+              {/* Import Transactions (Premium feature) */}
+              {onImportTransactions && (
+                <IonButton onClick={onImportTransactions} title="Import Bank Transactions">
+                  <IonIcon slot="icon-only" icon={cloudUpload} />
+                </IonButton>
+              )}
             </>
           )}
         </IonButtons>

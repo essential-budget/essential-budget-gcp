@@ -43,6 +43,7 @@ interface FormData {
   cat: string;
   auto: boolean;
   sort: number;
+  bnk?: string; // Premium feature - bank statement name
   sch: Schedule[];
   res?: number[];
   del?: number[];
@@ -104,6 +105,8 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   items = [],
 }) => {
   const { budgetTrackerService, currency, preferences } = useApp();
+  const [user, setUser] = useState<any>(null);
+  const isPremium = user?.subscription?.status === 'premium';
   const [presentToast] = useIonToast();
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -152,6 +155,14 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     };
   }, [budgetTrackerService]);
 
+  // Subscribe to user for premium check
+  useEffect(() => {
+    const subscription = budgetTrackerService.user$.subscribe((u) => {
+      setUser(u);
+    });
+    return () => subscription.unsubscribe();
+  }, [budgetTrackerService]);
+
   // Use loadedItems if items prop is empty
   const itemsToCheck = items.length > 0 ? items : loadedItems;
 
@@ -190,6 +201,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           cat: item.cat,
           auto: item.auto,
           sort: item.sort,
+          bnk: item.bnk || '',
           sch: item.sch || [],
           res: item.res || [],
           del: item.del || [],
@@ -498,6 +510,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       cat: formData.cat,
       auto: formData.auto,
       sort: isEditing ? item!.sort : 0,
+      bnk: formData.bnk?.trim() || undefined, // Premium feature - bank statement name
       sch: formData.sch,
       account,
       category,
@@ -716,6 +729,28 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
               autocapitalize="off"
             />
           </IonItem>
+          {isPremium && (
+            <IonItem>
+              <IonLabel position="stacked">
+                Bank Statement Name (Optional)
+                <IonText color="medium">
+                  <p style={{ fontSize: '0.875rem', marginTop: '4px' }}>
+                    How this appears on your bank statement (e.g., "NETFLIX.COM" for Netflix)
+                  </p>
+                </IonText>
+              </IonLabel>
+              <IonInput
+                type="text"
+                value={formData.bnk || ''}
+                onIonInput={(e) =>
+                  setFormData((prev) => ({ ...prev, bnk: e.detail.value || undefined }))
+                }
+                placeholder="e.g., AMZN MKTP, SPOTIFY USA"
+                maxlength={50}
+                disabled={isSaving}
+              />
+            </IonItem>
+          )}
         </IonList>
 
         {/* Schedule validation error */}
