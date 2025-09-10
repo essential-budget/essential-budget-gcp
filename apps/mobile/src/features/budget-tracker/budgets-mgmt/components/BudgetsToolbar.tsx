@@ -6,9 +6,8 @@ import {
   IonIcon,
   useIonAlert,
   useIonToast,
-  IonActionSheet,
 } from '@ionic/react';
-import { add, pencil, trash, downloadOutline, cloudUploadOutline, sparkles, create } from 'ionicons/icons';
+import { add, pencil, trash, downloadOutline, cloudUploadOutline } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@/features/budget-tracker/types';
 import { BudgetEditModal } from '@/features/budget-tracker/budgets-mgmt/components/BudgetEditModal';
@@ -36,21 +35,9 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [showBackupModal, setShowBackupModal] = useState(false);
   const [showRestoreModal, setShowRestoreModal] = useState(false);
-  const [showCreateOptions, setShowCreateOptions] = useState(false);
 
   const handleAdd = () => {
-    setShowCreateOptions(true);
-  };
-
-  const handleManualCreate = () => {
-    setBudgetToEdit(undefined);
-    setIsModalOpen(true);
-    setShowCreateOptions(false);
-  };
-
-  const handleAICreate = () => {
-    history.push(ROUTES.BUDGET_TRACKER_CREATE_WITH_AI);
-    setShowCreateOptions(false);
+    history.push(ROUTES.BUDGET_TRACKER_CREATE);
   };
 
   const handleEdit = async () => {
@@ -193,28 +180,6 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
       <RestoreModal
         isOpen={showRestoreModal}
         onDismiss={() => setShowRestoreModal(false)}
-      />
-
-      <IonActionSheet
-        isOpen={showCreateOptions}
-        onDidDismiss={() => setShowCreateOptions(false)}
-        header="Create Budget"
-        buttons={[
-          {
-            text: 'Create with AI (From Transactions)',
-            icon: sparkles,
-            handler: handleAICreate,
-          },
-          {
-            text: 'Create Manually',
-            icon: create,
-            handler: handleManualCreate,
-          },
-          {
-            text: 'Cancel',
-            role: 'cancel',
-          },
-        ]}
       />
     </>
   );

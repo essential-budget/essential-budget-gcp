@@ -16,8 +16,11 @@ import JsonDropZone from '../components/JsonDropZone';
 import ImportStep from '../components/ImportStep';
 import type { UserContext } from '../services/PromptService';
 import type { AIResponse } from '../services/AIResponseValidator';
+import BudgetMethodSelector, { BudgetCreationMethod } from '../../budgets-mgmt/components/BudgetMethodSelector';
+import '../../budgets-mgmt/components/BudgetMethodSelector.scss';
+import { ROUTES } from '@/core/features/app/Routes';
 
-type OnboardingStep = 'welcome' | 'context' | 'paste' | 'import' | 'complete';
+type OnboardingStep = 'welcome' | 'method-selection' | 'context' | 'paste' | 'import' | 'complete';
 
 const CopyPromptOnboarding: React.FC = () => {
   const history = useHistory();
@@ -32,7 +35,26 @@ const CopyPromptOnboarding: React.FC = () => {
   };
 
   const handleWelcomeComplete = () => {
-    setCurrentStep('context');
+    setCurrentStep('method-selection');
+  };
+
+  const handleMethodSelected = (method: BudgetCreationMethod) => {
+    if (method === 'premium-upgrade') {
+      history.push(ROUTES.USER_SUBSCRIPTION);
+      return;
+    }
+
+    switch (method) {
+      case 'easy':
+        history.push(ROUTES.BUDGET_TRACKER_CREATE_MANUAL);
+        break;
+      case 'easier':
+        setCurrentStep('context');
+        break;
+      case 'easiest':
+        history.push(`${ROUTES.BUDGET_TRACKER_CREATE_WITH_AI}?method=easiest`);
+        break;
+    }
   };
 
   const handleContextComplete = (context: UserContext, prompt: string) => {
@@ -56,8 +78,11 @@ const CopyPromptOnboarding: React.FC = () => {
 
   const handleBack = () => {
     switch (currentStep) {
-      case 'context':
+      case 'method-selection':
         setCurrentStep('welcome');
+        break;
+      case 'context':
+        setCurrentStep('method-selection');
         break;
       case 'paste':
         setCurrentStep('context');
@@ -71,7 +96,7 @@ const CopyPromptOnboarding: React.FC = () => {
   };
 
   const getProgress = () => {
-    const steps: OnboardingStep[] = ['welcome', 'context', 'paste', 'import', 'complete'];
+    const steps: OnboardingStep[] = ['welcome', 'method-selection', 'context', 'paste', 'import', 'complete'];
     const currentIndex = steps.indexOf(currentStep);
     return (currentIndex + 1) / steps.length;
   };
@@ -92,6 +117,24 @@ const CopyPromptOnboarding: React.FC = () => {
       <IonContent className="copy-prompt-onboarding">
         {currentStep === 'welcome' && (
           <WelcomeStep onContinue={handleWelcomeComplete} onSkip={handleSkip} />
+        )}
+
+        {currentStep === 'method-selection' && (
+          <div className="method-selection-step">
+            <div className="step-header ion-padding">
+              <h2>Choose Your Budget Creation Method</h2>
+              <p>Pick the approach that works best for you:</p>
+            </div>
+            <BudgetMethodSelector
+              onMethodSelected={handleMethodSelected}
+              showTimeEstimates={true}
+            />
+            <div className="ion-padding">
+              <IonButton fill="clear" onClick={() => setCurrentStep('welcome')}>
+                Back
+              </IonButton>
+            </div>
+          </div>
         )}
 
         {currentStep === 'context' && (

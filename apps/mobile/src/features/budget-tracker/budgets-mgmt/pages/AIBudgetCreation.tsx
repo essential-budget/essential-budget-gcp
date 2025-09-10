@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   IonPage,
   IonHeader,
@@ -8,28 +8,46 @@ import {
   IonButtons,
   IonBackButton,
   IonLoading,
-  IonToast
+  IonToast,
+  IonButton
 } from '@ionic/react';
-import { useHistory } from 'react-router-dom';
+import { useHistory, useLocation } from 'react-router-dom';
 import { TransactionImport } from '../components/TransactionImport';
 import { BudgetItemReview } from '../components/BudgetItemReview';
 import type { SuggestedBudgetItem } from '../../services/TransactionAnalysisService';
 import type { Budget, Item, Schedule, Account, Category } from '../../types';
 import { INCOME_CATEGORY, EXPENSE_CATEGORY } from '../../types';
-import { BudgetRepository } from '../repositories/BudgetRepository';
-import { ItemRepository } from '../../items-mgmt/repositories/ItemRepository';
-import { AccountRepository } from '../../accounts-mgmt/repositories/AccountRepository';
-import { CategoryRepository } from '../../categories-mgmt/repositories/CategoryRepository';
 import { Timestamp } from 'firebase/firestore';
-import { useAuth } from '@/core/contexts/auth';
+import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
+import { useApp } from '@/core/features/app/contexts/AppContext';
+import type { User } from '@/features/budget-tracker/types';
 
 export const AIBudgetCreation: React.FC = () => {
   const history = useHistory();
+  const location = useLocation();
   const { user } = useAuth();
+  const { budgetTrackerService } = useApp();
   const [step, setStep] = useState<'import' | 'review'>('import');
   const [suggestions, setSuggestions] = useState<SuggestedBudgetItem[]>([]);
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState('');
+  
+  const searchParams = new URLSearchParams(location.search);
+  const method = searchParams.get('method') || 'easier';
+  const [budgetUser, setBudgetUser] = useState<User | null>(null);
+  
+  useEffect(() => {
+    const subscription = budgetTrackerService.user$.subscribe(setBudgetUser);
+    return () => subscription.unsubscribe();
+  }, [budgetTrackerService]);
+  
+  const isPremium = budgetUser?.subscription?.status === 'premium';
+
+  useEffect(() => {
+    if (method === 'easiest' && !isPremium) {
+      history.push('/account/subscription');
+    }
+  }, [method, isPremium, history]);
 
   const handleTransactionsAnalyzed = (items: SuggestedBudgetItem[]) => {
     setSuggestions(items);
@@ -54,57 +72,64 @@ export const AIBudgetCreation: React.FC = () => {
     setIsCreating(true);
     
     try {
-      const budgetRepo = new BudgetRepository();
-      const itemRepo = new ItemRepository();
-      const accountRepo = new AccountRepository();
-      const categoryRepo = new CategoryRepository();
-
       const budgetName = `Budget ${new Date().toLocaleDateString()}`;
-      const newBudget: Partial<Budget> = {
+      const newBudget: Budget = {
+        id: '',
         usr: user.uid,
         nm: budgetName,
         cur: 'USD',
-        sort: 0,
-        x: false
-      };
+        sort: 0
+      } as Budget;
 
-      const savedBudget = await budgetRepo.save(newBudget);
+      await budgetTrackerService.saveBudget(newBudget, true);
+      const budgets = await budgetTrackerService.getBudgets();
+      const savedBudget = budgets.find(b => b.nm === budgetName);
+      
       if (!savedBudget?.id) {
         throw new Error('Failed to create budget');
       }
 
-      const defaultAccount: Partial<Account> = {
+      await budgetTrackerService.selectBudget(savedBudget.id);
+
+      const defaultAccount: Account = {
+        id: '',
         bgt: savedBudget.id,
         nm: 'Main Account',
         des: 'Default checking account',
         bal: 0,
-        sort: 0,
-        x: false
-      };
+        sort: 0
+      } as Account;
 
-      const savedAccount = await accountRepo.save(defaultAccount);
+      await budgetTrackerService.saveAccount(defaultAccount);
+      const accounts = await budgetTrackerService.getAccounts(savedBudget.id);
+      const savedAccount = accounts.find(a => a.nm === 'Main Account');
+
       if (!savedAccount?.id) {
         throw new Error('Failed to create account');
       }
 
-      const incomeCategory: Partial<Category> = {
+      const incomeCategory: Category = {
+        id: '',
         bgt: savedBudget.id,
         nm: 'Income',
         typ: INCOME_CATEGORY,
-        sort: 0,
-        x: false
-      };
+        sort: 0
+      } as Category;
 
-      const expenseCategory: Partial<Category> = {
+      const expenseCategory: Category = {
+        id: '',
         bgt: savedBudget.id,
         nm: 'Expenses', 
         typ: EXPENSE_CATEGORY,
-        sort: 1,
-        x: false
-      };
+        sort: 1
+      } as Category;
 
-      const savedIncomeCategory = await categoryRepo.save(incomeCategory);
-      const savedExpenseCategory = await categoryRepo.save(expenseCategory);
+      await budgetTrackerService.saveCategory(incomeCategory);
+      await budgetTrackerService.saveCategory(expenseCategory);
+      
+      const categories = await budgetTrackerService.getCategories(savedBudget.id);
+      const savedIncomeCategory = categories.find(c => c.nm === 'Income');
+      const savedExpenseCategory = categories.find(c => c.nm === 'Expenses');
 
       if (!savedIncomeCategory?.id || !savedExpenseCategory?.id) {
         throw new Error('Failed to create categories');
@@ -149,7 +174,8 @@ export const AIBudgetCreation: React.FC = () => {
           schedule.on = Timestamp.fromDate(new Date(suggestion.startDate));
         }
 
-        const newItem: Partial<Item> = {
+        const newItem: Item = {
+          id: '',
           bgt: savedBudget.id,
           nm: suggestion.name,
           des: `Bank: ${suggestion.bankStatementName}`,
@@ -158,12 +184,12 @@ export const AIBudgetCreation: React.FC = () => {
           auto: false,
           sort: itemSort++,
           sch: [schedule]
-        };
+        } as Item;
 
-        await itemRepo.save(newItem);
+        await budgetTrackerService.saveItem(newItem);
       }
 
-      history.push(`/tracker/budgets/${savedBudget.id}`);
+      history.push(`/tracker/budget/${savedBudget.id}/items`);
     } catch (err) {
       console.error('Error creating budget:', err);
       setError('Failed to create budget. Please try again.');
@@ -179,15 +205,28 @@ export const AIBudgetCreation: React.FC = () => {
           <IonButtons slot="start">
             <IonBackButton defaultHref="/tracker/budgets" />
           </IonButtons>
-          <IonTitle>Create Budget with AI</IonTitle>
+          <IonTitle>
+            {method === 'easier' ? 'AI-Assisted Budget' : 'Integrated AI Budget'}
+          </IonTitle>
         </IonToolbar>
       </IonHeader>
       <IonContent className="ion-padding">
-        {step === 'import' && (
+        {step === 'import' && method === 'easier' && (
           <TransactionImport
             onTransactionsAnalyzed={handleTransactionsAnalyzed}
             onSkip={handleSkip}
           />
+        )}
+
+        {step === 'import' && method === 'easiest' && isPremium && (
+          <div className="ion-padding ion-text-center">
+            <h2>Integrated AI Assistant</h2>
+            <p>This feature is coming soon!</p>
+            <p>The integrated AI assistant will help you create personalized budgets through natural conversation.</p>
+            <IonButton onClick={() => history.push('/tracker/budgets/create')}>
+              Back to Budget Creation
+            </IonButton>
+          </div>
         )}
 
         {step === 'review' && (
