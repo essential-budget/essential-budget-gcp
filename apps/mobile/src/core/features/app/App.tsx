@@ -61,6 +61,7 @@ import '@/features/budget-tracker/onboarding/styles/CopyPromptOnboarding.scss';
 import AIChatPage from '@/features/ai-chat/pages/AIChatPage';
 import SubscriptionPage from '@/core/features/subscription/pages/SubscriptionPage';
 import { ReceiptScannerPage } from '@/features/receipt-scanner/pages/ReceiptScannerPage';
+import { PriceInsightsPage } from '@/features/price-intelligence';
 
 interface ThemeContextType {
   isDark: boolean;
@@ -296,6 +297,11 @@ const AppContent: React.FC = () => {
             exact
             path={ROUTES.RECEIPT_SCANNER}
             component={ReceiptScannerPage}
+          />
+          <PrivateRoute
+            exact
+            path={ROUTES.PRICE_INSIGHTS}
+            component={PriceInsightsPage}
           />
           <PrivateRoute
             exact

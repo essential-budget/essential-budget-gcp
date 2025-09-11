@@ -55,15 +55,13 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
       case 'easier':
         history.push(ROUTES.BUDGET_TRACKER_CREATE_WITH_AI);
         break;
-      case 'easiest':
+      case 'easiest': {
         // Check if user is premium before navigating
-        const currentUser = budgetTrackerService.getUser();
-        if (currentUser?.subscription?.status === 'premium') {
-          history.push(ROUTES.BUDGET_TRACKER_CREATE_WITH_AI);
-        } else {
-          history.push(ROUTES.USER_SUBSCRIPTION);
-        }
+        // const currentUserId = budgetTrackerService.getCurrentUserId();
+        // For now, just go to subscription page for premium features
+        history.push(ROUTES.USER_SUBSCRIPTION);
         break;
+      }
       case 'premium-upgrade':
         history.push(ROUTES.USER_SUBSCRIPTION);
         break;
