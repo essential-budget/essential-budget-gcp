@@ -3,9 +3,6 @@ $focused-outline-color: #4c9ffe;
 
 .Action {
   display: flex;
-  width: 12px;
-  // padding: 0 10px;
-  margin: 0 15px;
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
@@ -18,12 +15,6 @@ $focused-outline-color: #4c9ffe;
   background-color: transparent;
   -webkit-tap-highlight-color: transparent;
 
-  @media (hover: hover) {
-    &:hover {
-      background-color: var(--action-background, rgba(0, 0, 0, 0.05));
-    }
-  }
-
   svg {
     flex: 0 0 auto;
     margin: auto;
@@ -31,7 +22,8 @@ $focused-outline-color: #4c9ffe;
     overflow: visible;
   }
 
+  // Remove the active state background that was causing the visual artifact
   &:active {
-    background-color: var(--background, rgba(0, 0, 0, 0.05));
+    background-color: transparent;
   }
 }
