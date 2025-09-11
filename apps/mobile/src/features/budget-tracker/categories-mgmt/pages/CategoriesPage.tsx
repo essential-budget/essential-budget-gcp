@@ -28,17 +28,6 @@ const CategoriesPage: React.FC = () => {
       budgetTrackerService.categories$.subscribe({
         next: (newCategories) => {
           setCategories(newCategories);
-
-          // Log the root categories after update
-          if (newCategories) {
-            const rootCats = newCategories
-              .filter((c) => !c.par)
-              .sort((a, b) => (a.sort || 0) - (b.sort || 0));
-            console.log('*** CATEGORIES UPDATED - Root categories in order:');
-            rootCats.forEach((c, i) => {
-              console.log(`***   ${i}: ${c.nm} (sort: ${c.sort})`);
-            });
-          }
         },
         error: (error) => {
           console.error('Error loading categories:', error);
@@ -114,6 +103,11 @@ const CategoriesPage: React.FC = () => {
       const activeCategory = allCats.find((c) => c.id === activeId);
       if (!activeCategory) return;
 
+      // If the item is dropped on itself and hasn't changed parent, don't update
+      if (overId === activeId && parentId === (activeCategory.par || null)) {
+        return;
+      }
+      
       // If there's no drop target and item hasn't changed parent, it's likely a click
       // Don't process this as a drop
       if (!overId && parentId === (activeCategory.par || null)) {

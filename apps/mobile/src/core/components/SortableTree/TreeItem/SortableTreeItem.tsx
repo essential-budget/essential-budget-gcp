@@ -30,6 +30,8 @@ export function SortableTreeItem({ id, depth, ...props }: Props) {
     id,
     animateLayoutChanges,
   });
+  
+  
   const style: CSSProperties = {
     transform: CSS.Translate.toString(transform),
     transition,

@@ -7,6 +7,7 @@ import {
   closestCenter,
   KeyboardSensor,
   PointerSensor,
+  TouchSensor,
   useSensor,
   useSensors,
   DragStartEvent,
@@ -33,10 +34,10 @@ import {
 import type { FlattenedItem, SensorContext, TreeItem } from './types';
 import { sortableTreeKeyboardCoordinates } from './keyboardCoordinates';
 import { SortableTreeItem } from '.';
-import { Icon } from '../Icon';
 import { useIonToast } from '@ionic/react';
 import './SortableTree.scss';
 import { useTheme } from '@/core/features/app/App';
+import { Icon } from '../Icon';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 
 const measuring = {
@@ -145,6 +146,12 @@ export function SortableTree({
         distance: 8,
       },
     }),
+    useSensor(TouchSensor, {
+      activationConstraint: {
+        delay: 150,
+        tolerance: 5,
+      },
+    }),
     useSensor(KeyboardSensor, {
       coordinateGetter,
     }),
@@ -235,7 +242,7 @@ export function SortableTree({
                   onDoubleClick={onDoubleClick ? () => onDoubleClick(id) : undefined}
                   selected={id === selectedId}
                   grabHandle={
-                    <div className="grab-handle">
+                    <span style={{ display: 'inline-flex', alignItems: 'center' }}>
                       <Icon
                         icon={icon as BudgetingIcons}
                         color={iconColor}
@@ -243,28 +250,37 @@ export function SortableTree({
                         border={isCustomIcon || undefined}
                         useCssBorderColor={isCustomIcon || undefined}
                       />
-                    </div>
+                    </span>
                   }
                 />
               );
             },
           )}
 
-          {/* The drag overlay has display none, but it's needed or dnd kit will
-          create an overlay causing duplicate rendered items */}
+          {/* The drag overlay shows the dragged item */}
           {createPortal(
             <DragOverlay>
               {activeId && activeItem ? (
-                <SortableTreeItem
-                  id={activeId}
-                  depth={activeItem.depth}
-                  clone
-                  value={activeId.toString()}
-                  indentationWidth={indentationWidth}
-                  // remove this if you want to display the drag overlay
-                  // which is a clone/ghost of the item
-                  style={{ display: 'none' }}
-                />
+                <div style={{ opacity: 0.8 }}>
+                  <SortableTreeItem
+                    id={activeId}
+                    depth={activeItem.depth}
+                    clone
+                    value={activeItem.text}
+                    indentationWidth={indentationWidth}
+                    grabHandle={
+                      <span style={{ display: 'inline-flex', alignItems: 'center' }}>
+                        <Icon
+                          icon={activeItem.icon as BudgetingIcons}
+                          color={activeItem.iconColor}
+                          backgroundColor={activeItem.iconBackgroundColor}
+                          border={activeItem.icon && activeItem.icon !== 'GripHorizontal'}
+                          useCssBorderColor={activeItem.icon && activeItem.icon !== 'GripHorizontal'}
+                        />
+                      </span>
+                    }
+                  />
+                </div>
               ) : null}
             </DragOverlay>,
             document.body,
@@ -279,7 +295,6 @@ export function SortableTree({
     setOverId(activeId);
 
     const activeItem = flattenedItems.find(({ id }) => id === activeId);
-
     if (activeItem) {
       setCurrentPosition({
         parentId: activeItem.parentId,
@@ -287,7 +302,10 @@ export function SortableTree({
       });
     }
 
+    // Prevent scrolling during drag
     document.body.style.setProperty('cursor', 'grabbing');
+    document.body.style.overflow = 'hidden';
+    document.body.style.touchAction = 'none';
   }
 
   function handleDragMove({ delta }: DragMoveEvent) {
@@ -355,7 +373,11 @@ export function SortableTree({
     setActiveId(null);
     setOffsetLeft(0);
     setCurrentPosition(null);
+    
+    // Restore body styles
     document.body.style.setProperty('cursor', '');
+    document.body.style.overflow = '';
+    document.body.style.touchAction = '';
   }
 
   function handleRemove(id: UniqueIdentifier) {
