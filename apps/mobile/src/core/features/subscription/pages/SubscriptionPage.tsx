@@ -15,23 +15,59 @@ import {
   IonBackButton,
   IonBadge,
   IonToolbar,
+  IonLoading,
+  IonText,
 } from '@ionic/react';
-import { checkmarkCircleOutline, barChartOutline, timeOutline } from 'ionicons/icons';
+import { checkmarkCircleOutline, barChartOutline, timeOutline, sparkles, card, pricetag, camera, wallet } from 'ionicons/icons';
 import { Bot } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { User } from '@/features/budget-tracker/types';
+import { stripeService } from '@/features/subscription/services/StripeService';
+import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
+import { useObservable } from '@/hooks/useObservable';
+import { useHistory, useLocation } from 'react-router-dom';
 import './SubscriptionPage.scss';
 
 const SubscriptionPage: React.FC = () => {
   const { budgetTrackerService } = useApp();
+  const history = useHistory();
+  const location = useLocation();
   const [user, setUser] = useState<User | null>(null);
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [portalLoading, setPortalLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  
+  // Get subscription status from service
+  const subscriptionStatus = useObservable(subscriptionService.getSubscriptionStatus());
+  const subscriptionLoading = useObservable(subscriptionService.isLoading());
   
   useEffect(() => {
     const subscription = budgetTrackerService.user$.subscribe(setUser);
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
-  const isPremium = user?.subscription?.status === 'premium';
+  
+  // Check for checkout success/cancel in URL params
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const success = params.get('success');
+    const canceled = params.get('canceled');
+    const sessionId = params.get('session_id');
+
+    if (success === 'true') {
+      // Handle successful checkout
+      subscriptionService.handleCheckoutSuccess(sessionId || undefined);
+      // Clear URL params
+      history.replace('/account/subscription');
+    } else if (canceled === 'true') {
+      // Handle canceled checkout
+      subscriptionService.handleCheckoutCanceled();
+      // Clear URL params
+      history.replace('/account/subscription');
+    }
+  }, [location, history]);
+  
+  const isPremium = subscriptionStatus?.tier === 'premium' || user?.subscription?.status === 'premium';
 
   const premiumFeatures = [
     {
@@ -49,16 +85,54 @@ const SubscriptionPage: React.FC = () => {
       title: 'Advanced Charts',
       description: 'Visualize your spending with detailed analytics',
     },
+    {
+      icon: camera,
+      title: 'Receipt Scanning',
+      description: 'Scan and track receipts automatically',
+    },
+    {
+      icon: pricetag,
+      title: 'Price Intelligence',
+      description: 'Get smart shopping recommendations',
+    },
+    {
+      icon: wallet,
+      title: 'Unlimited Budgets',
+      description: 'Create as many budgets as you need',
+    },
   ];
 
-  const handleUpgrade = () => {
-    // This will be implemented in Phase 7 with Stripe integration
-    console.log('Upgrade to premium - coming soon!');
+  const handleUpgrade = async () => {
+    setCheckoutLoading(true);
+    setError(null);
+    
+    try {
+      // Get price ID from environment
+      const priceId = process.env.REACT_APP_STRIPE_PRICE_ID;
+      if (!priceId) {
+        throw new Error('Stripe price ID not configured');
+      }
+      
+      // Redirect to Stripe checkout
+      await stripeService.redirectToCheckout(priceId);
+    } catch (err) {
+      console.error('Upgrade failed:', err);
+      setError(err instanceof Error ? err.message : 'Failed to start upgrade');
+      setCheckoutLoading(false);
+    }
   };
 
-  const handleManageSubscription = () => {
-    // This will open Stripe customer portal in Phase 7
-    console.log('Manage subscription - coming soon!');
+  const handleManageSubscription = async () => {
+    setPortalLoading(true);
+    setError(null);
+    
+    try {
+      await stripeService.redirectToPortal();
+    } catch (err) {
+      console.error('Failed to open customer portal:', err);
+      setError(err instanceof Error ? err.message : 'Failed to open customer portal');
+      setPortalLoading(false);
+    }
   };
 
   return (
@@ -100,20 +174,30 @@ const SubscriptionPage: React.FC = () => {
                   color="success"
                   onClick={handleManageSubscription}
                   className="ion-margin-top"
+                  disabled={portalLoading}
                 >
+                  <IonIcon icon={card} slot="start" />
                   Manage Subscription
                 </IonButton>
+                {error && (
+                  <IonText color="danger">
+                    <p style={{ marginTop: '10px', fontSize: '14px' }}>{error}</p>
+                  </IonText>
+                )}
               </IonCardContent>
             </IonCard>
           ) : (
             <>
               <IonCard className="upgrade-card">
                 <IonCardHeader>
-                  <IonCardTitle>Upgrade to Premium</IonCardTitle>
+                  <IonCardTitle>
+                    <IonIcon icon={sparkles} style={{ marginRight: '8px' }} />
+                    Upgrade to Premium
+                  </IonCardTitle>
                 </IonCardHeader>
                 <IonCardContent>
                   <p className="price" style={{ color: 'var(--ion-color-success)' }}>
-                    <strong>$4.99</strong> / month
+                    <strong>$5.99</strong> / month
                   </p>
                   <p>Unlock all premium features and take control of your budget with AI-powered insights.</p>
                   <IonButton 
@@ -121,9 +205,16 @@ const SubscriptionPage: React.FC = () => {
                     color="success"
                     onClick={handleUpgrade}
                     className="ion-margin-top"
+                    disabled={checkoutLoading}
                   >
+                    <IonIcon icon={sparkles} slot="start" />
                     Upgrade Now
                   </IonButton>
+                  {error && (
+                    <IonText color="danger">
+                      <p style={{ marginTop: '10px', fontSize: '14px' }}>{error}</p>
+                    </IonText>
+                  )}
                 </IonCardContent>
               </IonCard>
 
@@ -152,6 +243,15 @@ const SubscriptionPage: React.FC = () => {
             </>
           )}
         </div>
+        
+        <IonLoading 
+          isOpen={checkoutLoading || portalLoading || subscriptionLoading} 
+          message={
+            checkoutLoading ? "Starting checkout..." : 
+            portalLoading ? "Opening customer portal..." : 
+            "Loading subscription..."
+          } 
+        />
       </IonContent>
     </IonPage>
   );

@@ -1,4 +1,5 @@
 import { User } from '@/features/budget-tracker/types';
+import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
 
 export interface Feature {
   id: string;
@@ -32,11 +33,23 @@ export const FEATURES = {
     description: 'Export your budget data to CSV or PDF',
     isPremium: true,
   },
+  RECEIPT_SCANNING: {
+    id: 'receipt_scanning',
+    name: 'Receipt Scanning',
+    description: 'Scan and track receipts automatically',
+    isPremium: true,
+  },
+  PRICE_INTELLIGENCE: {
+    id: 'price_intelligence',
+    name: 'Price Intelligence',
+    description: 'Get smart shopping recommendations',
+    isPremium: true,
+  },
   UNLIMITED_BUDGETS: {
     id: 'unlimited_budgets',
     name: 'Unlimited Budgets',
     description: 'Create unlimited budgets',
-    isPremium: false,
+    isPremium: true,
   },
   PLANNER: {
     id: 'planner',
@@ -66,6 +79,13 @@ export class FeatureGates {
   }
 
   isPremium(): boolean {
+    // Check subscription service first for real-time status
+    const subscriptionStatus = subscriptionService.getCurrentStatus();
+    if (subscriptionStatus) {
+      return subscriptionStatus.tier === 'premium';
+    }
+    
+    // Fallback to user object
     return this.user?.subscription?.status === 'premium';
   }
 

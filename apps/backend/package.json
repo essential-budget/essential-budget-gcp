@@ -21,6 +21,7 @@
     "openai": "^5.19.1",
     "react": "19.1.0",
     "react-dom": "19.1.0",
+    "stripe": "^18.5.0",
     "swagger-jsdoc": "^6.2.8",
     "swagger-ui-react": "^5.29.0"
   },
