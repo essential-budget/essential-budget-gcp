@@ -35,7 +35,7 @@ export function SortableTreeItem({ id, depth, ...props }: Props) {
   const style: CSSProperties = {
     transform: CSS.Translate.toString(transform),
     transition,
-    opacity: isDragging ? 0.5 : 1,
+    opacity: isDragging ? 0.85 : 1,
   };
 
   return (

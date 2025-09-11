@@ -257,31 +257,10 @@ export function SortableTree({
             },
           )}
 
-          {/* The drag overlay shows the dragged item */}
+          {/* The drag overlay is disabled to prevent ghost image */}
           {createPortal(
             <DragOverlay>
-              {activeId && activeItem ? (
-                <div style={{ opacity: 0.8 }}>
-                  <SortableTreeItem
-                    id={activeId}
-                    depth={activeItem.depth}
-                    clone
-                    value={activeItem.text}
-                    indentationWidth={indentationWidth}
-                    grabHandle={
-                      <span style={{ display: 'inline-flex', alignItems: 'center' }}>
-                        <Icon
-                          icon={activeItem.icon as BudgetingIcons}
-                          color={activeItem.iconColor}
-                          backgroundColor={activeItem.iconBackgroundColor}
-                          border={activeItem.icon && activeItem.icon !== 'GripHorizontal'}
-                          useCssBorderColor={activeItem.icon && activeItem.icon !== 'GripHorizontal'}
-                        />
-                      </span>
-                    }
-                  />
-                </div>
-              ) : null}
+              {/* Overlay content removed to eliminate ghost icon */}
             </DragOverlay>,
             document.body,
           )}
