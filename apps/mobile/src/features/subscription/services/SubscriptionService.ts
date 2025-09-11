@@ -3,11 +3,12 @@
  * Manages subscription state and feature access
  */
 
-import { auth } from '@/services/firebase';
+import { auth } from '@/core/config/firebase-config';
+import type { User } from 'firebase/auth';
 import { BehaviorSubject, Observable } from 'rxjs';
 import type { SubscriptionData, SubscriptionTier, PremiumFeature } from '../types';
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:3000';
+const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3000';
 
 interface SubscriptionStatus {
   tier: SubscriptionTier;
@@ -36,7 +37,7 @@ export class SubscriptionService {
 
   constructor() {
     // Listen for auth state changes
-    auth.onAuthStateChanged(user => {
+    auth.onAuthStateChanged((user: User | null) => {
       if (user) {
         this.refreshSubscriptionStatus();
       } else {

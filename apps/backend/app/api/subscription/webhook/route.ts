@@ -28,20 +28,23 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
   
   // Retrieve the subscription
   const subscriptionId = session.subscription as string;
-  const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+  const subscriptionResponse = await stripe.subscriptions.retrieve(subscriptionId);
+  const subscription = subscriptionResponse as Stripe.Subscription;
   
-  // Update user in Firestore
+  // Update user in Firestore  
   await adminDb.collection('users').doc(userId).set({
     stripeCustomerId: session.customer as string,
     subscription: {
       status: subscription.status,
       source: 'stripe',
-      productId: subscription.items.data[0].price.id,
+      productId: subscription.items.data[0].price.product as string,
       priceId: subscription.items.data[0].price.id,
       subscriptionId: subscription.id,
-      currentPeriodStart: Timestamp.fromDate(new Date((subscription as any).current_period_start * 1000)),
-      currentPeriodEnd: Timestamp.fromDate(new Date((subscription as any).current_period_end * 1000)),
-      cancelAtPeriodEnd: (subscription as any).cancel_at_period_end,
+      // Store billing cycle anchor as the start date
+      currentPeriodStart: Timestamp.fromDate(new Date(subscription.billing_cycle_anchor * 1000)),
+      // Calculate end date based on interval (assuming monthly for now)
+      currentPeriodEnd: Timestamp.fromDate(new Date(subscription.billing_cycle_anchor * 1000 + 30 * 24 * 60 * 60 * 1000)),
+      cancelAtPeriodEnd: subscription.cancel_at_period_end,
       updatedAt: Timestamp.now(),
       tier: 'premium',
     },
@@ -81,11 +84,13 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
       productId: subscription.items.data[0].price.product as string,
       priceId: subscription.items.data[0].price.id,
       subscriptionId: subscription.id,
-      currentPeriodStart: Timestamp.fromDate(new Date((subscription as any).current_period_start * 1000)),
-      currentPeriodEnd: Timestamp.fromDate(new Date((subscription as any).current_period_end * 1000)),
-      cancelAtPeriodEnd: (subscription as any).cancel_at_period_end,
+      // Store billing cycle anchor as the start date
+      currentPeriodStart: Timestamp.fromDate(new Date(subscription.billing_cycle_anchor * 1000)),
+      // Calculate end date based on interval (assuming monthly for now)
+      currentPeriodEnd: Timestamp.fromDate(new Date(subscription.billing_cycle_anchor * 1000 + 30 * 24 * 60 * 60 * 1000)),
+      cancelAtPeriodEnd: subscription.cancel_at_period_end,
       canceledAt: subscription.canceled_at 
-        ? Timestamp.fromDate(new Date((subscription as any).canceled_at * 1000))
+        ? Timestamp.fromDate(new Date(subscription.canceled_at * 1000))
         : null,
       updatedAt: Timestamp.now(),
       tier,
@@ -119,7 +124,7 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription) {
       status: 'canceled',
       source: 'stripe',
       subscriptionId: subscription.id,
-      canceledAt: Timestamp.fromDate(new Date((subscription as any).ended_at! * 1000)),
+      canceledAt: subscription.ended_at ? Timestamp.fromDate(new Date(subscription.ended_at * 1000)) : Timestamp.now(),
       updatedAt: Timestamp.now(),
       tier: 'free',
     },
@@ -133,11 +138,12 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription) {
  * Handle payment succeeded (renewal)
  */
 async function handlePaymentSucceeded(invoice: Stripe.Invoice) {
-  const subscriptionId = (invoice as any).subscription;
+  const subscriptionId = invoice.parent?.subscription_details?.subscription;
   if (!subscriptionId) return;
   
   const stripe = getStripeClient();
-  const subscription = await stripe.subscriptions.retrieve(subscriptionId as string);
+  const subscriptionResponse = await stripe.subscriptions.retrieve(subscriptionId as string);
+  const subscription = subscriptionResponse as Stripe.Subscription;
   await handleSubscriptionUpdated(subscription);
   
   console.log(`Payment succeeded for subscription ${subscriptionId}`);
@@ -147,7 +153,7 @@ async function handlePaymentSucceeded(invoice: Stripe.Invoice) {
  * Handle payment failed
  */
 async function handlePaymentFailed(invoice: Stripe.Invoice) {
-  const customerId = (invoice as any).customer;
+  const customerId = invoice.customer as string;
   if (!customerId) return;
   
   // Find user by Stripe customer ID

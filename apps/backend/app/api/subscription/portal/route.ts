@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getStripeClient } from '@/lib/services/stripe-client';
 import { verifyIdToken, adminDb } from '@/lib/firebase-admin';
+import type Stripe from 'stripe';
 
 export async function POST(request: NextRequest) {
   try {
@@ -75,7 +76,7 @@ export async function POST(request: NextRequest) {
     
     // Handle Stripe errors
     if (error instanceof Error && 'type' in error) {
-      const stripeError = error as any;
+      const stripeError = error as Stripe.errors.StripeError;
       return NextResponse.json(
         { 
           error: 'Stripe error',

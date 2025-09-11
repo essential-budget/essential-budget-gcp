@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getStripeClient, getOrCreateCustomer } from '@/lib/services/stripe-client';
 import { verifyIdToken } from '@/lib/firebase-admin';
 import { z } from 'zod';
+import type Stripe from 'stripe';
 
 // Request validation schema
 const CheckoutRequestSchema = z.object({
@@ -121,7 +122,7 @@ export async function POST(request: NextRequest) {
     
     // Handle Stripe errors
     if (error instanceof Error && 'type' in error) {
-      const stripeError = error as any;
+      const stripeError = error as Stripe.errors.StripeError;
       return NextResponse.json(
         { 
           error: 'Stripe error',

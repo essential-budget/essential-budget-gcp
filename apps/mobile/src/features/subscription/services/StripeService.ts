@@ -3,14 +3,14 @@
  * Handles Stripe checkout and portal operations
  */
 
-import { auth } from '@/services/firebase';
+import { auth } from '@/core/config/firebase-config';
 import type { 
   CheckoutSessionRequest, 
   CheckoutSessionResponse, 
   PortalSessionResponse 
 } from '../types';
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:3000';
+const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3000';
 
 export class StripeService {
   /**

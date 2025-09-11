@@ -41,7 +41,7 @@ export const UpgradePrompt: React.FC<UpgradePromptProps> = ({
     
     try {
       // Get price ID from environment
-      const priceId = process.env.REACT_APP_STRIPE_PRICE_ID;
+      const priceId = import.meta.env.VITE_STRIPE_PRICE_ID;
       if (!priceId) {
         throw new Error('Stripe price ID not configured');
       }
