@@ -34,6 +34,7 @@ import CurrencyInput from '@/core/components/CurrencyInput';
 import RadioSelector from '@/core/components/RadioSelector';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { DateUtils } from '@/core/utils/DateUtils';
+import ItemEventDeleteConfirmDialog from './ItemEventDeleteConfirmDialog';
 import './ItemEventEditModal.scss';
 
 interface FormData {
@@ -126,6 +127,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
     act: false,
     cat: false,
   });
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   // Reset form when modal opens
   useEffect(() => {
@@ -440,6 +442,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
     try {
       setIsSaving(true);
       await budgetTrackerService.deleteItemEvent(itemEvent);
+      setShowDeleteConfirm(false);
       onClose();
     } catch (error) {
       console.error('Error deleting item event:', error);
@@ -498,6 +501,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
   }
 
   return (
+    <>
     <StandardModalLayout
       isOpen={isOpen}
       onClose={onClose}
@@ -745,7 +749,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
             expand="block"
             fill="clear"
             color="danger"
-            onClick={handleDeleteEvent}
+            onClick={() => setShowDeleteConfirm(true)}
             disabled={isSaving}
           >
             <IonIcon icon={trash} slot="start" />
@@ -754,6 +758,15 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         </IonList>
       </IonContent>
     </StandardModalLayout>
+
+    {/* Delete Confirmation Dialog */}
+    <ItemEventDeleteConfirmDialog
+      isOpen={showDeleteConfirm}
+      onClose={() => setShowDeleteConfirm(false)}
+      onConfirm={handleDeleteEvent}
+      itemEvent={itemEvent}
+    />
+    </>
   );
 };
 

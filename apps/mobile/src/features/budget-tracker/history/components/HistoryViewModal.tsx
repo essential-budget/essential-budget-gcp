@@ -7,7 +7,6 @@ import {
   IonText,
   IonButton,
   IonIcon,
-  IonAlert,
   IonSpinner,
   IonSegment,
   IonSegmentButton,
@@ -23,6 +22,7 @@ import { Icon } from '@/core/components/Icon';
 import { useTheme } from '@/core/features/app/App';
 import { formatScheduleSummary } from '@/features/budget-tracker/utils/ScheduleUtils';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import HistoryUndoConfirmDialog from './HistoryUndoConfirmDialog';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { format } from 'date-fns';
@@ -494,27 +494,13 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
         )}
       </IonContent>
 
-      {/* Undo Confirmation Alert */}
-      <IonAlert
+      {/* Undo Confirmation Dialog */}
+      <HistoryUndoConfirmDialog
         isOpen={showUndoAlert}
-        onDidDismiss={() => setShowUndoAlert(false)}
-        header="Confirm Undo"
-        message={
-          historyItem.sts === 'D'
-            ? `Are you sure you want to undo the deletion of "${historyItem.nm}"? This will restore the item to the planner.`
-            : `Are you sure you want to undo the resolution of "${historyItem.nm}"? This will reverse the account balance change and restore the item to the planner.`
-        }
-        buttons={[
-          {
-            text: 'Cancel',
-            role: 'cancel',
-          },
-          {
-            text: 'Undo',
-            role: 'confirm',
-            handler: handleUndoConfirm,
-          },
-        ]}
+        onClose={() => setShowUndoAlert(false)}
+        onConfirm={handleUndoConfirm}
+        historyItem={historyItem}
+        isUndoing={isUndoing}
       />
     </StandardModalLayout>
   );

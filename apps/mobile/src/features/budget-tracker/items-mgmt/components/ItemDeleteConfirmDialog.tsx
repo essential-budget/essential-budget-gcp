@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { IonContent, IonText } from '@ionic/react';
+import { IonContent, IonText, IonIcon, IonItem, IonLabel, IonList, IonNote } from '@ionic/react';
+import { warning, calendarOutline, timeOutline, alertCircle, swapHorizontalOutline } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import type { Item, ItemEventChange } from '@/features/budget-tracker/types';
@@ -130,20 +131,16 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
         isOpen={isOpen}
         onClose={onClose}
         onSave={handleConfirm}
-        title="Delete Item"
+        title="Confirm Deletion"
         saveButtonText="Delete"
         saveButtonColor="danger"
         isSaving={false}
+        cancelButtonText="Cancel"
       >
         <IonContent>
           <div className="ion-padding">
-            <IonText color="danger">
-              <h3>Analyzing item...</h3>
-            </IonText>
-            <IonText>
-              <p>
-                Please wait while we analyze the impact of deleting this item.
-              </p>
+            <IonText color="medium">
+              <p>Analyzing item...</p>
             </IonText>
           </div>
         </IonContent>
@@ -156,76 +153,113 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       onSave={handleConfirm}
-      title="Delete Item"
+      title="Confirm Deletion"
       saveButtonText="Delete"
       saveButtonColor="danger"
       isSaving={false}
+      cancelButtonText="Cancel"
     >
       <IonContent>
         <div className="ion-padding">
-          {/* Warning Header */}
-          <IonText color="danger">
-            <h3>Are you sure you want to delete "{item.nm}"?</h3>
-          </IonText>
-
-          {/* Impact Summary */}
-          <div className="ion-margin-top">
-            <IonText>
-              <p>
-                Deleting this item will remove {analysis.scheduleCount} schedule
-                {analysis.scheduleCount !== 1 ? 's' : ''} and all related events
-                from your planner.
-              </p>
-            </IonText>
-
-            {/* What will be preserved */}
-            {analysis.hasPaymentHistory ? (
-              <div className="ion-margin-top">
-                <IonText color="success">
-                  <strong>Preserves:</strong>
-                </IonText>
-                <ul style={{ margin: '4px 0', paddingLeft: '20px' }}>
-                  <li>
-                    All payment history ({analysis.resolvedCount} resolved,{' '}
-                    {analysis.deletedCount} deleted)
-                  </li>
-                </ul>
-              </div>
-            ) : (
-              <div className="ion-margin-top">
-                <IonText color="medium">
-                  <p>
-                    This item has no payment history, so nothing will be
-                    preserved.
-                  </p>
-                </IonText>
-              </div>
-            )}
-
-            {/* What will be removed */}
-            <div className="ion-margin-top">
+          {/* Warning Header with Icon */}
+          <div style={{ 
+            display: 'flex', 
+            alignItems: 'center', 
+            gap: '12px',
+            marginBottom: '20px',
+            padding: '16px',
+            backgroundColor: 'rgba(235, 68, 90, 0.1)',
+            borderRadius: '8px',
+            border: '1px solid rgba(235, 68, 90, 0.2)'
+          }}>
+            <IonIcon 
+              icon={warning} 
+              color="danger" 
+              style={{ fontSize: '32px' }}
+            />
+            <div style={{ flex: 1 }}>
               <IonText color="danger">
-                <strong>Removes:</strong>
+                <h4 style={{ margin: 0, fontWeight: 600 }}>Delete Item</h4>
               </IonText>
-              <ul style={{ margin: '4px 0', paddingLeft: '20px' }}>
-                <li>
-                  All events in the planner from this item's{' '}
-                  {analysis.scheduleCount} schedule
-                  {analysis.scheduleCount !== 1 ? 's' : ''}
-                </li>
-                {analysis.hasEventChanges && (
-                  <li>{formatChangedAttributes()}</li>
-                )}
-              </ul>
-            </div>
-
-            {/* Final confirmation message */}
-            <div className="ion-margin-top">
               <IonText color="medium">
-                <p>
-                  <strong>This action cannot be undone.</strong> Are you sure
-                  you want to continue?
+                <p style={{ margin: '4px 0 0 0', fontSize: '14px' }}>
+                  You are about to delete item "{item.nm}"
                 </p>
+              </IonText>
+            </div>
+          </div>
+
+          {/* What will be deleted */}
+          <div style={{ marginBottom: '20px' }}>
+            <IonText color="dark">
+              <h5 style={{ marginBottom: '12px' }}>The following data will be permanently deleted:</h5>
+            </IonText>
+            
+            <IonList lines="none" style={{ background: 'transparent' }}>
+              <IonItem style={{ '--background': 'transparent', '--padding-start': '0' }}>
+                <IonIcon icon={calendarOutline} color="medium" slot="start" />
+                <IonLabel>
+                  <strong>Planner Events</strong>
+                  <br />
+                  <IonNote>{analysis.scheduleCount} schedule{analysis.scheduleCount !== 1 ? 's' : ''} and all future events</IonNote>
+                </IonLabel>
+              </IonItem>
+              
+              {analysis.hasEventChanges && (
+                <IonItem style={{ '--background': 'transparent', '--padding-start': '0' }}>
+                  <IonIcon icon={swapHorizontalOutline} color="medium" slot="start" />
+                  <IonLabel>
+                    <strong>Event Changes</strong>
+                    <br />
+                    <IonNote>{formatChangedAttributes()}</IonNote>
+                  </IonLabel>
+                </IonItem>
+              )}
+            </IonList>
+          </div>
+
+          {/* What will be preserved (if applicable) */}
+          {analysis.hasPaymentHistory && (
+            <div style={{ marginBottom: '20px' }}>
+              <IonText color="dark">
+                <h5 style={{ marginBottom: '12px' }}>The following data will be preserved:</h5>
+              </IonText>
+              
+              <IonList lines="none" style={{ background: 'transparent' }}>
+                <IonItem style={{ '--background': 'transparent', '--padding-start': '0' }}>
+                  <IonIcon icon={timeOutline} color="success" slot="start" />
+                  <IonLabel>
+                    <strong>Payment History</strong>
+                    <br />
+                    <IonNote>{analysis.resolvedCount} resolved, {analysis.deletedCount} deleted events</IonNote>
+                  </IonLabel>
+                </IonItem>
+              </IonList>
+            </div>
+          )}
+
+          {/* Final Warning */}
+          <div style={{ 
+            padding: '12px',
+            backgroundColor: 'rgba(255, 193, 7, 0.1)',
+            borderRadius: '8px',
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: '8px',
+            border: '1px solid rgba(255, 193, 7, 0.2)'
+          }}>
+            <IonIcon 
+              icon={alertCircle} 
+              color="warning" 
+              style={{ fontSize: '20px', marginTop: '2px' }}
+            />
+            <div>
+              <IonText color="dark">
+                <strong>This action cannot be undone</strong>
+              </IonText>
+              <br />
+              <IonText color="medium">
+                <small>Once deleted, this item and its schedules cannot be recovered.</small>
               </IonText>
             </div>
           </div>
