@@ -42,6 +42,80 @@ body.ion-palette-dark {
 }
 
 /* ====================================
+       Input Field Visibility
+==================================== */
+ion-input,
+ion-textarea {
+  border: 1px solid var(--ion-color-step-200) !important;
+  border-radius: 8px !important;
+  --padding-start: 12px;
+  --padding-end: 12px;
+  --padding-top: 8px;
+  --padding-bottom: 8px;
+  transition: border-color 0.2s ease;
+
+  &:hover {
+    border-color: var(--ion-color-step-400) !important;
+  }
+
+  &.has-focus,
+  &:focus-within {
+    border-color: var(--ion-color-primary) !important;
+    border-width: 2px !important;
+    box-shadow: 0 0 0 2px rgba(var(--ion-color-primary-rgb), 0.1);
+  }
+}
+
+// Modal specific overrides to maintain transparency
+.ion-palette-dark ion-modal {
+  ion-input,
+  ion-textarea {
+    --background: transparent !important;
+  }
+}
+
+/* ====================================
+       Responsive Button Styles
+==================================== */
+// Buttons should only be full-width on mobile devices
+@media (min-width: 768px) {
+  ion-button.responsive-button {
+    --width: auto;
+    min-width: 120px;
+    display: inline-block;
+  }
+  
+  .action-buttons {
+    display: flex;
+    justify-content: center;
+    gap: 1rem;
+    
+    ion-button {
+      flex: initial !important;
+      min-width: 150px;
+    }
+  }
+}
+
+// Mobile styles (default)
+@media (max-width: 767px) {
+  ion-button.responsive-button {
+    display: block;
+    width: 100%;
+  }
+  
+  .action-buttons {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    
+    ion-button {
+      width: 100%;
+    }
+  }
+}
+
+/* ====================================
        General Styles
 ==================================== */
 .text-right {

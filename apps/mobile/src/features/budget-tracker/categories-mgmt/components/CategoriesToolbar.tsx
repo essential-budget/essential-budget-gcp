@@ -8,7 +8,7 @@ import {
   useIonAlert,
   useIonToast,
 } from '@ionic/react';
-import { add, pencil, trash } from 'ionicons/icons';
+import { sparkles, pencil, trash } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Category } from '@/features/budget-tracker/types';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
@@ -123,7 +123,7 @@ const CategoriesToolbar = forwardRef<CategoriesToolbarRef, CategoriesToolbarProp
       <IonToolbar data-testid="categories-toolbar">
         <IonButtons slot="end">
           <IonButton onClick={handleAdd}>
-            <IonIcon data-testid="add-category" slot="icon-only" icon={add} />
+            <IonIcon data-testid="add-category" slot="icon-only" icon={sparkles} />
           </IonButton>
           <IonButton onClick={handleEdit}>
             <IonIcon

@@ -7,12 +7,16 @@ import {
   IonButton,
   IonButtons,
   IonBackButton,
-  IonToolbar
+  IonToolbar,
+  IonIcon
 } from '@ionic/react';
-import { useHistory, useLocation } from 'react-router-dom';
+import { useHistory } from 'react-router-dom';
+import { Bot } from 'lucide-react';
+import { checkmarkCircle, sparkles, arrowBack } from 'ionicons/icons';
 import { TransactionImport } from '../components/TransactionImport';
 import { BudgetItemReview } from '../components/BudgetItemReview';
 import type { SuggestedBudgetItem } from '../../services/TransactionAnalysisService';
+import './AIBudgetCreation.scss';
 import type { Budget, Item, Schedule, Account, Category } from '../../types';
 import { INCOME_CATEGORY, EXPENSE_CATEGORY } from '../../types';
 import { Timestamp } from 'firebase/firestore';
@@ -23,7 +27,6 @@ import type { User } from '@/features/budget-tracker/types';
 
 export const AIBudgetCreation: React.FC = () => {
   const history = useHistory();
-  const location = useLocation();
   const { user } = useAuth();
   const { budgetTrackerService } = useApp();
   const [step, setStep] = useState<'import' | 'review'>('import');
@@ -31,8 +34,6 @@ export const AIBudgetCreation: React.FC = () => {
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState('');
   
-  const searchParams = new URLSearchParams(location.search);
-  const method = searchParams.get('method') || 'easier';
   const [budgetUser, setBudgetUser] = useState<User | null>(null);
   
   useEffect(() => {
@@ -41,6 +42,8 @@ export const AIBudgetCreation: React.FC = () => {
   }, [budgetTrackerService]);
   
   const isPremium = budgetUser?.subscription?.status === 'premium';
+  // Determine method based on premium status
+  const method = isPremium ? 'easiest' : 'easier';
 
   // Premium users should be able to access easiest method
   // Non-premium users should be redirected before getting here
@@ -195,7 +198,7 @@ export const AIBudgetCreation: React.FC = () => {
   };
 
   return (
-    <IonPage>
+    <IonPage className="ai-budget-creation-page">
       <AppHeader 
         additionalToolbar={
           <IonToolbar>
@@ -208,32 +211,75 @@ export const AIBudgetCreation: React.FC = () => {
           </IonToolbar>
         }
       />
-      <IonContent className="ion-padding">
-        {step === 'import' && method === 'easier' && (
-          <TransactionImport
-            onTransactionsAnalyzed={handleTransactionsAnalyzed}
-            onSkip={handleSkip}
-          />
-        )}
+      <IonContent>
+        <div className="page-header">
+          <Bot size={48} className="header-icon" />
+          <h1>{method === 'easier' ? 'AI-Assisted Budget Creation' : 'Premium AI Assistant'}</h1>
+          <p>
+            {method === 'easier' 
+              ? 'Use your own AI tool to analyze transactions'
+              : 'Chat with our integrated AI for personalized budgets'}
+          </p>
+        </div>
 
-        {step === 'import' && method === 'easiest' && isPremium && (
-          <div className="ion-padding ion-text-center">
-            <h2>Integrated AI Assistant</h2>
-            <p>This feature is coming soon!</p>
-            <p>The integrated AI assistant will help you create personalized budgets through natural conversation.</p>
-            <IonButton onClick={() => history.push('/tracker/budgets/create')}>
-              Back to Budget Creation
-            </IonButton>
-          </div>
-        )}
+        <div className="ion-padding">
+          {step === 'import' && method === 'easier' && (
+            <TransactionImport
+              onTransactionsAnalyzed={handleTransactionsAnalyzed}
+              onSkip={handleSkip}
+            />
+          )}
 
-        {step === 'review' && (
-          <BudgetItemReview
-            suggestions={suggestions}
-            onConfirm={createBudgetFromSuggestions}
-            onCancel={handleCancel}
-          />
-        )}
+          {step === 'import' && method === 'easiest' && isPremium && (
+            <div className="premium-feature">
+              <Bot size={64} className="premium-icon" />
+              <h2>Integrated AI Assistant</h2>
+              <p className="description">
+                This premium feature is coming soon! Our integrated AI will help you create 
+                personalized budgets through natural conversation.
+              </p>
+              <ul className="feature-list">
+                <li>
+                  <IonIcon icon={checkmarkCircle} />
+                  <span>Smart transaction analysis</span>
+                </li>
+                <li>
+                  <IonIcon icon={checkmarkCircle} />
+                  <span>Real-time budget recommendations</span>
+                </li>
+                <li>
+                  <IonIcon icon={checkmarkCircle} />
+                  <span>Natural language interaction</span>
+                </li>
+              </ul>
+              <div className="action-buttons">
+                <IonButton 
+                  fill="outline" 
+                  color="medium"
+                  onClick={() => history.push('/tracker/budgets/create')}
+                >
+                  <IonIcon icon={arrowBack} slot="start" />
+                  Back
+                </IonButton>
+                <IonButton 
+                  color="success"
+                  onClick={() => history.push('/tracker/budgets')}
+                >
+                  <IonIcon icon={sparkles} slot="start" />
+                  Explore Budgets
+                </IonButton>
+              </div>
+            </div>
+          )}
+
+          {step === 'review' && (
+            <BudgetItemReview
+              suggestions={suggestions}
+              onConfirm={createBudgetFromSuggestions}
+              onCancel={handleCancel}
+            />
+          )}
+        </div>
 
         <IonLoading
           isOpen={isCreating}

@@ -63,6 +63,14 @@
       }
     }
   }
+
+  .delete-account-section {
+    margin-top: 24px;
+    
+    ion-button {
+      margin: 0;
+    }
+  }
 }
 
 // Dark theme support

@@ -48,10 +48,10 @@
           justify-content: flex-start;
           
           .message-bubble {
-            background: white;
-            color: var(--ion-color-dark);
+            background: var(--ion-item-background);
+            color: var(--ion-text-color);
             margin-right: 60px;
-            border: 1px solid var(--ion-color-light-shade);
+            border: 1px solid var(--ion-color-step-150);
             
             .message-header {
               ion-icon {
@@ -145,8 +145,8 @@
   }
   
   .chat-footer {
-    background: white;
-    border-top: 1px solid var(--ion-color-light-shade);
+    background: var(--ion-toolbar-background);
+    border-top: 1px solid var(--ion-color-step-150);
     padding: 8px;
     
     .input-container {
@@ -156,10 +156,21 @@
       
       .message-input {
         flex: 1;
-        --background: var(--ion-color-light);
+        --background: var(--ion-item-background);
         --padding-start: 16px;
         --padding-end: 16px;
+        border: 2px solid var(--ion-color-step-200);
         border-radius: 24px;
+        transition: border-color 0.2s ease;
+        
+        &:hover {
+          border-color: var(--ion-color-step-400);
+        }
+
+        &:focus-within {
+          border-color: var(--ion-color-primary);
+          box-shadow: 0 0 0 3px rgba(var(--ion-color-primary-rgb), 0.1);
+        }
         
         ion-textarea {
           min-height: 40px;

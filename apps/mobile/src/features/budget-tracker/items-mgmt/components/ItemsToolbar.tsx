@@ -6,7 +6,7 @@ import {
   IonIcon,
   useIonAlert,
 } from '@ionic/react';
-import { add, pencil, trash } from 'ionicons/icons';
+import { sparkles, pencil, trash } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Item, Account, Category } from '@/features/budget-tracker/types';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
@@ -91,7 +91,7 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
       <IonToolbar data-testid="items-toolbar">
         <IonButtons slot="end">
           <IonButton onClick={handleAdd}>
-            <IonIcon data-testid="add-item" slot="icon-only" icon={add} />
+            <IonIcon data-testid="add-item" slot="icon-only" icon={sparkles} />
           </IonButton>
           <IonButton onClick={handleEdit}>
             <IonIcon data-testid="edit-item" slot="icon-only" icon={pencil} />

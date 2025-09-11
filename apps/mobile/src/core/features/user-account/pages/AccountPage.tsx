@@ -230,20 +230,18 @@ export const AccountPage: React.FC = () => {
 
           <SubscriptionManagement />
 
-          <IonCard>
-            <IonCardContent>
-              <IonButton
-                expand="block"
-                fill="clear"
-                color="danger"
-                onClick={handleDeleteAccount}
-                disabled={isDeleting}
-              >
-                <IonIcon icon={trash} slot="start" />
-                {isDeleting ? 'Deleting Account...' : 'Delete Account'}
-              </IonButton>
-            </IonCardContent>
-          </IonCard>
+          <div className="delete-account-section">
+            <IonButton
+              expand="block"
+              fill="clear"
+              color="danger"
+              onClick={handleDeleteAccount}
+              disabled={isDeleting}
+            >
+              <IonIcon icon={trash} slot="start" />
+              {isDeleting ? 'Deleting Account...' : 'Delete Account'}
+            </IonButton>
+          </div>
         </div>
       </IonContent>
 

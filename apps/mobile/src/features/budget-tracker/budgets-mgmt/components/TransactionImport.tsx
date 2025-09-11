@@ -9,20 +9,21 @@ import {
   IonTextarea,
   IonText,
   IonSpinner,
-  IonAlert
+  IonAlert,
 } from '@ionic/react';
 import { clipboard, copy, checkmarkCircle } from 'ionicons/icons';
 import type { SuggestedBudgetItem } from '../../services/TransactionAnalysisService';
 import { TransactionAnalysisService } from '../../services/TransactionAnalysisService';
+import './TransactionImport.scss';
 
 interface TransactionImportProps {
   onTransactionsAnalyzed: (suggestions: SuggestedBudgetItem[]) => void;
   onSkip: () => void;
 }
 
-export const TransactionImport: React.FC<TransactionImportProps> = ({ 
+export const TransactionImport: React.FC<TransactionImportProps> = ({
   onTransactionsAnalyzed,
-  onSkip 
+  onSkip,
 }) => {
   const [step, setStep] = useState<'input' | 'prompt' | 'paste'>('input');
   const [transactionText, setTransactionText] = useState('');
@@ -60,9 +61,11 @@ export const TransactionImport: React.FC<TransactionImportProps> = ({
 
   const handleProcessResponse = () => {
     const suggestions = service.validateAIResponse(aiResponse);
-    
+
     if (!suggestions) {
-      setError('Invalid AI response format. Please ensure the AI returned a valid JSON array.');
+      setError(
+        'Invalid AI response format. Please ensure the AI returned a valid JSON array.',
+      );
       setShowAlert(true);
       return;
     }
@@ -77,50 +80,58 @@ export const TransactionImport: React.FC<TransactionImportProps> = ({
   };
 
   return (
-    <>
+    <div
+      className={`transaction-import ${step === 'input' ? 'input-step' : ''}`}
+    >
       {step === 'input' && (
         <IonCard>
           <IonCardHeader>
             <IonCardTitle>Import Bank Transactions</IonCardTitle>
           </IonCardHeader>
           <IonCardContent>
-            <IonText>
-              <p>Paste your bank transactions below to automatically create a budget with AI assistance.</p>
-              <p className="ion-padding-top">You can copy transactions from:</p>
-              <ul>
-                <li>Your online banking transaction history</li>
-                <li>Downloaded bank statements (CSV format)</li>
-                <li>Any text format with dates and amounts</li>
-              </ul>
-            </IonText>
+            <div className="left-column">
+              <IonText className="intro-text">
+                <p>
+                  Paste your bank transactions below to automatically create a
+                  budget with AI assistance.
+                </p>
+              </IonText>
+              <div className="source-list">
+                <IonText>
+                  <p>You can copy transactions from:</p>
+                  <ul>
+                    <li>Your online banking transaction history</li>
+                    <li>Downloaded bank statements (CSV format)</li>
+                    <li>Any text format with dates and amounts</li>
+                  </ul>
+                </IonText>
+              </div>
+            </div>
 
-            <IonTextarea
-              className="ion-margin-top"
-              placeholder="Paste your transactions here...
+            <div className="right-column">
+              <IonTextarea
+                shape="round"
+                className="transaction-textarea"
+                placeholder="Paste your transactions here...
 
 Example:
 10/15/2024  NETFLIX.COM  -15.99
 10/14/2024  PAYROLL DEPOSIT  +2500.00
 10/10/2024  WALMART  -127.43"
-              value={transactionText}
-              onIonChange={(e) => setTransactionText(e.detail.value || '')}
-              rows={10}
-              style={{ minHeight: '200px' }}
-            />
+                value={transactionText}
+                onIonChange={(e) => setTransactionText(e.detail.value || '')}
+                rows={10}
+              />
+            </div>
 
-            <div className="ion-margin-top">
-              <IonButton 
-                expand="block" 
+            <div className="action-buttons">
+              <IonButton
                 onClick={handleGeneratePrompt}
                 disabled={!transactionText.trim()}
               >
                 Generate AI Prompt
               </IonButton>
-              <IonButton 
-                expand="block" 
-                fill="clear" 
-                onClick={onSkip}
-              >
+              <IonButton fill="clear" onClick={onSkip}>
                 Skip Transaction Import
               </IonButton>
             </div>
@@ -135,28 +146,35 @@ Example:
           </IonCardHeader>
           <IonCardContent>
             <IonText>
-              <p>Copy the prompt below and paste it into your AI assistant (ChatGPT, Claude, etc.):</p>
+              <p>
+                Copy the prompt below and paste it into your AI assistant
+                (ChatGPT, etc.):
+              </p>
             </IonText>
 
-            <div className="ion-margin-vertical ion-padding" 
-                 style={{ 
-                   background: 'var(--ion-color-light)', 
-                   borderRadius: '8px',
-                   position: 'relative' 
-                 }}>
-              <pre style={{ 
-                whiteSpace: 'pre-wrap', 
-                wordBreak: 'break-word',
-                fontSize: '0.9em',
-                maxHeight: '300px',
-                overflow: 'auto'
-              }}>
+            <div
+              className="ion-margin-vertical ion-padding"
+              style={{
+                background: 'var(--ion-color-light)',
+                borderRadius: '8px',
+                position: 'relative',
+              }}
+            >
+              <pre
+                style={{
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                  fontSize: '0.9em',
+                  maxHeight: '300px',
+                  overflow: 'auto',
+                }}
+              >
                 {generatedPrompt}
               </pre>
             </div>
 
-            <IonButton 
-              expand="block" 
+            <IonButton
+              className="responsive-button"
               onClick={handleCopyPrompt}
               color={copied ? 'success' : 'primary'}
             >
@@ -178,37 +196,31 @@ Example:
             </IonText>
 
             <IonTextarea
-              className="ion-margin-top"
+              className="ai-response-textarea"
               placeholder='Paste the AI response here (should be a JSON array starting with "[" and ending with "]")'
               value={aiResponse}
               onIonChange={(e) => setAiResponse(e.detail.value || '')}
               rows={10}
-              style={{ 
-                minHeight: '200px',
-                fontFamily: 'monospace',
-                fontSize: '0.9em'
-              }}
             />
 
-            <IonButton 
-              expand="block" 
-              className="ion-margin-top"
-              onClick={handleProcessResponse}
-              disabled={!aiResponse.trim()}
-            >
-              Process AI Response
-            </IonButton>
+            <div className="action-buttons">
+              <IonButton
+                onClick={handleProcessResponse}
+                disabled={!aiResponse.trim()}
+              >
+                Process AI Response
+              </IonButton>
 
-            <IonButton 
-              expand="block" 
-              fill="clear"
-              onClick={() => {
-                setStep('input');
-                setAiResponse('');
-              }}
-            >
-              Start Over
-            </IonButton>
+              <IonButton
+                fill="clear"
+                onClick={() => {
+                  setStep('input');
+                  setAiResponse('');
+                }}
+              >
+                Start Over
+              </IonButton>
+            </div>
           </IonCardContent>
         </IonCard>
       )}
@@ -220,6 +232,6 @@ Example:
         message={error}
         buttons={['OK']}
       />
-    </>
+    </div>
   );
 };

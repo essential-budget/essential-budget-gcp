@@ -12,7 +12,7 @@ import { useSearch } from '@/core/hooks/useSearch';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 
 const ItemsPage: React.FC = () => {
-  const { budgetTrackerService, preferences } = useApp();
+  const { budgetTrackerService } = useApp();
   const [items, setItems] = useState<Item[]>([]);
   const [itemsLoaded, setItemsLoaded] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -98,10 +98,6 @@ const ItemsPage: React.FC = () => {
   const handleSelect = (item: Item | null) => {
     if (item) {
       budgetTrackerService.selectItem(item.id);
-      // If single-tap edit is enabled, also open the edit modal
-      if (preferences.singleTapEdit) {
-        handleEdit(item);
-      }
     } else {
       budgetTrackerService.selectItem(null);
     }

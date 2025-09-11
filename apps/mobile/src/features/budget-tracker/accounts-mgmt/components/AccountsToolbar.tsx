@@ -7,7 +7,7 @@ import {
   useIonAlert,
   useIonToast,
 } from '@ionic/react';
-import { add, pencil, trash } from 'ionicons/icons';
+import { sparkles, pencil, trash } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Account } from '@/features/budget-tracker/types';
 import AccountForm from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
@@ -112,7 +112,7 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
       <IonToolbar data-testid="accounts-toolbar" style={{ width: '100%' }}>
         <IonButtons slot="end">
           <IonButton onClick={handleAdd}>
-            <IonIcon data-testid="add-account" slot="icon-only" icon={add} />
+            <IonIcon data-testid="add-account" slot="icon-only" icon={sparkles} />
           </IonButton>
           <IonButton onClick={handleEdit}>
             <IonIcon

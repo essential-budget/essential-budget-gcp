@@ -13,18 +13,15 @@ import {
 import { settings, mail } from 'ionicons/icons';
 import { useTheme } from '@/core/features/app/App';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
-import { useApp } from '@/core/features/app/contexts/AppContext';
 import { FirestoreUserRepository } from '@/core/features/user-account/repositories/FirestoreUserRepository';
 import { db } from '@/core/config/firebase-config';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
-import CheckboxSelector from '@/core/components/CheckboxSelector';
 import CheckboxSelectorWithDescription from '@/core/components/CheckboxSelector/CheckboxSelectorWithDescription';
 import './UserSettingsPage.scss';
 
 export const UserSettingsPage: React.FC = () => {
   const { isDark, toggleTheme } = useTheme();
   const { user } = useAuth();
-  const { preferences, preferencesActions } = useApp();
   const [emailPreferences, setEmailPreferences] = React.useState({
     optOut: false,
     svcUpdates: false,
@@ -110,19 +107,12 @@ export const UserSettingsPage: React.FC = () => {
             </IonCardHeader>
             <IonCardContent>
               <IonList lines="none">
-                <CheckboxSelector
-                  label="Dark Mode"
-                  checked={isDark}
-                  onToggle={() => {
-                    toggleTheme();
-                  }}
-                />
                 <CheckboxSelectorWithDescription
-                  label="Single Tap to Edit"
-                  description="Open edit dialogs with a single tap on grid items"
-                  checked={preferences.singleTapEdit}
+                  label="Dark Mode"
+                  description="Switch between light and dark themes"
+                  checked={isDark}
                   onToggle={(checked) => {
-                    preferencesActions.setSingleTapEdit(checked);
+                    toggleTheme();
                   }}
                 />
               </IonList>

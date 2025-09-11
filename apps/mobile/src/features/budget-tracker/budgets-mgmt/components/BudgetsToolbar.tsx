@@ -11,14 +11,23 @@ import {
   IonItem,
   IonLabel,
 } from '@ionic/react';
-import { add, pencil, trash, downloadOutline, cloudUploadOutline, sparkles, chatbubbles, create } from 'ionicons/icons';
+import {
+  pencil,
+  trash,
+  downloadOutline,
+  cloudUploadOutline,
+  sparkles,
+  create,
+} from 'ionicons/icons';
+import { Bot } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@/features/budget-tracker/types';
 import { BudgetEditModal } from '@/features/budget-tracker/budgets-mgmt/components/BudgetEditModal';
 import BudgetDeleteConfirmDialog from '@/features/budget-tracker/budgets-mgmt/components/BudgetDeleteConfirmDialog';
-import { BackupModal, RestoreModal } from '@/features/budget-tracker/backup-restore/components';
-import { useHistory } from 'react-router-dom';
-import { ROUTES } from '@/core/features/app/Routes';
+import {
+  BackupModal,
+  RestoreModal,
+} from '@/features/budget-tracker/backup-restore/components';
 import type { BudgetCreationMethod } from './BudgetMethodSelector';
 
 interface BudgetsToolbarProps {
@@ -36,7 +45,6 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   onMethodSelected,
 }) => {
   const { budgetTrackerService } = useApp();
-  const history = useHistory();
   const [presentAlert] = useIonAlert();
   const [presentToast] = useIonToast();
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -64,9 +72,8 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
     setShowCreateMenu(null);
     setBudgetToEdit(undefined);
     setIsModalOpen(true);
-    if (onMethodSelected) {
-      onMethodSelected('easy');
-    }
+    // Don't call onMethodSelected here since we're already opening the modal directly
+    // This prevents the page from also trying to open the modal
   };
 
   const handleEasierCreate = () => {
@@ -157,7 +164,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
     <>
       <IonToolbar data-testid="budgets-toolbar">
         <IonButtons slot="start">
-          <IonButton 
+          <IonButton
             onClick={() => {
               if (selectedBudget) {
                 setShowBackupModal(true);
@@ -173,7 +180,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
           >
             <IonIcon slot="icon-only" icon={downloadOutline} />
           </IonButton>
-          <IonButton 
+          <IonButton
             onClick={() => setShowRestoreModal(true)}
             title="Restore from Backup"
           >
@@ -181,12 +188,16 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
           </IonButton>
         </IonButtons>
         <IonButtons slot="end">
-          <IonButton 
+          <IonButton
             id="create-menu-trigger"
             onClick={(e) => setShowCreateMenu(e.nativeEvent)}
             title="Create Budget"
           >
-            <IonIcon slot="icon-only" icon={sparkles} data-testid="add-budget" />
+            <IonIcon
+              slot="icon-only"
+              icon={sparkles}
+              data-testid="add-budget"
+            />
           </IonButton>
           <IonButton onClick={handleEdit}>
             <IonIcon data-testid="edit-budget" slot="icon-only" icon={pencil} />
@@ -212,21 +223,30 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
       >
         <IonList style={{ minWidth: '280px' }}>
           <IonItem button onClick={handleAdd} lines="none">
-            <IonIcon icon={create} slot="start" />
+            <IonIcon 
+              icon={create} 
+              style={{ fontSize: '20px', marginRight: '12px', color: 'var(--ion-color-medium)' }}
+            />
             <IonLabel>
               <h3>Easy - Manual Entry</h3>
               <p>Create budget step by step</p>
             </IonLabel>
           </IonItem>
           <IonItem button onClick={handleEasierCreate} lines="none">
-            <IonIcon icon={chatbubbles} slot="start" color="primary" />
+            <Bot
+              size={20}
+              style={{ marginRight: '12px', color: 'var(--ion-color-primary)' }}
+            />
             <IonLabel>
               <h3>Easier - Your Own AI</h3>
-              <p>Use ChatGPT, Claude, or Gemini</p>
+              <p>Use ChatGPT or Gemini</p>
             </IonLabel>
           </IonItem>
           <IonItem button onClick={handleEasiestCreate} lines="none">
-            <IonIcon icon={sparkles} slot="start" color="warning" />
+            <Bot
+              size={20}
+              style={{ marginRight: '12px', color: 'var(--ion-color-success)' }}
+            />
             <IonLabel>
               <h3>Easiest - Integrated AI</h3>
               <p>Premium: Built-in AI assistant</p>
@@ -251,13 +271,12 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
         />
       )}
 
-
       <BackupModal
         isOpen={showBackupModal}
         onDismiss={() => setShowBackupModal(false)}
         budgetId={selectedBudget?.id}
       />
-      
+
       <RestoreModal
         isOpen={showRestoreModal}
         onDismiss={() => setShowRestoreModal(false)}

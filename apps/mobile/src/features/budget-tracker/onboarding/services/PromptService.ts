@@ -11,7 +11,7 @@ export class PromptService {
   static generatePrompt(context: UserContext): string {
     const icons = this.getAvailableIcons();
     const colors = this.getAvailableColors();
-    
+
     const prompt = `You are a financial planning assistant. Based on the following information, create a comprehensive budget plan in JSON format.
 
 User Information:
@@ -71,10 +71,9 @@ Return ONLY the JSON object, no other text.`;
 
   static getAvailableIcons(): string[] {
     // Return commonly used budget icons
-    return BudgetIcons
-      .filter(icon => !icon.systemOnly)
+    return BudgetIcons.filter((icon) => !icon.systemOnly)
       .slice(0, 30) // Limit to prevent prompt from being too long
-      .map(icon => icon.name);
+      .map((icon) => icon.name);
   }
 
   static getAvailableColors(): string[] {
@@ -88,7 +87,7 @@ Return ONLY the JSON object, no other text.`;
       'danger',
       'dark',
       'medium',
-      'light'
+      'light',
     ];
   }
 
@@ -100,7 +99,7 @@ Return ONLY the JSON object, no other text.`;
 ${prompt}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📝 After copying, paste this into ChatGPT, Claude, or Gemini`;
+📝 After copying, paste this into ChatGPT, Gemini or other AI`;
 
     return instructions;
   }
@@ -108,7 +107,7 @@ ${prompt}
   static extractJsonFromResponse(response: string): string | null {
     // Try to find JSON in the response
     const trimmed = response.trim();
-    
+
     // Check if the response starts with { and ends with }
     if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
       return trimmed;

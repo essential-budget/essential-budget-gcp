@@ -32,10 +32,10 @@ const BudgetCreatePage: React.FC = () => {
         history.push(ROUTES.BUDGET_TRACKER_BUDGETS);
         break;
       case 'easier':
-        history.push(`${ROUTES.BUDGET_TRACKER_CREATE_WITH_AI}?method=easier`);
+        history.push(ROUTES.BUDGET_TRACKER_CREATE_WITH_AI);
         break;
       case 'easiest':
-        history.push(`${ROUTES.BUDGET_TRACKER_CREATE_WITH_AI}?method=easiest`);
+        history.push(ROUTES.BUDGET_TRACKER_CREATE_WITH_AI);
         break;
     }
   };

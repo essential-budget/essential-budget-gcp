@@ -40,7 +40,7 @@ enum HistoryHeaderType {
 }
 
 const HistoryPage: React.FC = () => {
-  const { currency, budgetTrackerService, preferences } = useApp();
+  const { currency, budgetTrackerService } = useApp();
   const toolbarRef = useRef<HistoryToolbarRef>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
@@ -206,11 +206,7 @@ const HistoryPage: React.FC = () => {
 
   const handleRowSelect = useCallback((historyItem: HistoryItem | null) => {
     setSelectedHistoryItem(historyItem);
-    // If single-tap edit is enabled, also trigger view action
-    if (historyItem && preferences.singleTapEdit) {
-      handleRowDoubleClick();
-    }
-  }, [preferences.singleTapEdit, handleRowDoubleClick]);
+  }, []);
 
 
   const allColumns: DataGridColumn[] = useMemo(

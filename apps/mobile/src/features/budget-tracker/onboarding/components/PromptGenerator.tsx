@@ -22,9 +22,12 @@ interface PromptGeneratorProps {
   onBack: () => void;
 }
 
-const PromptGenerator: React.FC<PromptGeneratorProps> = ({ onComplete, onBack }) => {
+const PromptGenerator: React.FC<PromptGeneratorProps> = ({
+  onComplete,
+  onBack,
+}) => {
   const [context, setContext] = useState<UserContext>({
-    currency: 'USD'
+    currency: 'USD',
   });
   const [generatedPrompt, setGeneratedPrompt] = useState<string>('');
   const [showToast, setShowToast] = useState(false);
@@ -51,9 +54,9 @@ const PromptGenerator: React.FC<PromptGeneratorProps> = ({ onComplete, onBack })
   };
 
   const handleInputChange = (field: keyof UserContext, value: string) => {
-    setContext(prev => ({
+    setContext((prev) => ({
       ...prev,
-      [field]: value
+      [field]: value,
     }));
     // Reset generated prompt when context changes
     setGeneratedPrompt('');
@@ -79,11 +82,15 @@ const PromptGenerator: React.FC<PromptGeneratorProps> = ({ onComplete, onBack })
             </IonItem>
 
             <IonItem>
-              <IonLabel position="stacked">Typical Monthly Expenses (optional)</IonLabel>
+              <IonLabel position="stacked">
+                Typical Monthly Expenses (optional)
+              </IonLabel>
               <IonTextarea
                 placeholder="e.g., Rent $1,500, groceries $400, utilities $200..."
                 value={context.expenses}
-                onIonInput={(e) => handleInputChange('expenses', e.detail.value!)}
+                onIonInput={(e) =>
+                  handleInputChange('expenses', e.detail.value!)
+                }
                 rows={3}
               />
             </IonItem>
@@ -102,7 +109,9 @@ const PromptGenerator: React.FC<PromptGeneratorProps> = ({ onComplete, onBack })
               <IonLabel position="stacked">Currency</IonLabel>
               <IonSelect
                 value={context.currency}
-                onIonChange={(e) => handleInputChange('currency', e.detail.value)}
+                onIonChange={(e) =>
+                  handleInputChange('currency', e.detail.value)
+                }
               >
                 <IonSelectOption value="USD">USD ($)</IonSelectOption>
                 <IonSelectOption value="EUR">EUR (€)</IonSelectOption>
@@ -141,7 +150,7 @@ const PromptGenerator: React.FC<PromptGeneratorProps> = ({ onComplete, onBack })
                 {copied ? 'Copied! Continuing...' : 'Copy Prompt & Continue'}
               </IonButton>
               <p className="helper-text">
-                After copying, paste this into ChatGPT, Claude, or Gemini
+                After copying, paste this into ChatGPT, Gemini or other AI.
               </p>
             </div>
           )}

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { IonContent, IonText, IonSelect, IonSelectOption, IonItem, IonLabel } from '@ionic/react';
+import { firstValueFrom, timeout } from 'rxjs';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import type { Account } from '@/features/budget-tracker/types';
@@ -34,57 +35,58 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
 
   // Analyze impact when dialog opens
   useEffect(() => {
-    if (isOpen && account) {
-      console.log('AccountDeleteConfirmDialog: Analyzing account', account);
+    if (!isOpen || !account) return;
+
+    console.log('AccountDeleteConfirmDialog: Analyzing account', account);
+    
+    const analyzeImpact = async () => {
+      setAnalysis(prev => ({ ...prev, isAnalyzing: true }));
       
-      const analyzeImpact = async () => {
-        try {
-          setAnalysis(prev => ({ ...prev, isAnalyzing: true }));
-          
-          // Get all items using this account and available replacement accounts
-          const itemsSubscription = budgetTrackerService.items$.subscribe(items => {
-            if (!items) return;
-            
-            const affectedItems = items.filter(item => item.act === account.id);
-            const affectedItemsCount = affectedItems.length;
-            const canDeleteWithoutReplacement = affectedItemsCount === 0;
-            
-            setAnalysis({
-              affectedItemsCount,
-              canDeleteWithoutReplacement,
-              isAnalyzing: false,
-            });
-          });
-
-          // Get available replacement accounts (excluding the one being deleted)
-          const accountsSubscription = budgetTrackerService.accounts$.subscribe(accounts => {
-            if (!accounts) return;
-            
-            const replacementOptions = accounts.filter(acc => acc.id !== account.id);
-            setAvailableAccounts(replacementOptions);
-            
-            // Auto-select first available account if needed
-            if (replacementOptions.length > 0) {
-              setSelectedReplacementId(replacementOptions[0].id);
-            }
-          });
-
-          return () => {
-            itemsSubscription.unsubscribe();
-            accountsSubscription.unsubscribe();
-          };
-        } catch (error) {
-          console.error('Error analyzing account deletion impact:', error);
-          setAnalysis({
-            affectedItemsCount: 0,
-            canDeleteWithoutReplacement: false,
-            isAnalyzing: false,
-          });
+      try {
+        // Get current values from observables with a 2-second timeout
+        const [items, accounts] = await Promise.all([
+          firstValueFrom(
+            budgetTrackerService.items$.pipe(
+              timeout(2000)
+            )
+          ).catch(() => []),
+          firstValueFrom(
+            budgetTrackerService.accounts$.pipe(
+              timeout(2000)
+            )
+          ).catch(() => [])
+        ]);
+        
+        // Calculate affected items
+        const affectedItems = (items || []).filter(item => item.act === account.id);
+        const affectedItemsCount = affectedItems.length;
+        const canDeleteWithoutReplacement = affectedItemsCount === 0;
+        
+        // Get replacement accounts
+        const replacementOptions = (accounts || []).filter(acc => acc.id !== account.id);
+        setAvailableAccounts(replacementOptions);
+        
+        // Auto-select first available account if needed
+        if (replacementOptions.length > 0 && !canDeleteWithoutReplacement) {
+          setSelectedReplacementId(replacementOptions[0].id);
         }
-      };
-
-      analyzeImpact();
-    }
+        
+        setAnalysis({
+          affectedItemsCount,
+          canDeleteWithoutReplacement,
+          isAnalyzing: false,
+        });
+      } catch (error) {
+        console.error('Error analyzing account deletion impact:', error);
+        setAnalysis({
+          affectedItemsCount: 0,
+          canDeleteWithoutReplacement: true,
+          isAnalyzing: false,
+        });
+      }
+    };
+    
+    analyzeImpact();
   }, [isOpen, account, budgetTrackerService]);
 
   const handleConfirm = () => {

@@ -1,0 +1,248 @@
+.transaction-import {
+  // Desktop: 2-column layout
+  @media (min-width: 768px) {
+    &.input-step {
+      ion-card-content {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 2rem;
+        align-items: start;
+
+        .left-column {
+          .intro-text {
+            margin-top: 0;
+
+            p:first-child {
+              margin-top: 0;
+            }
+          }
+
+          .source-list {
+            margin-right: 0;
+            margin-top: 1.5rem;
+          }
+        }
+
+        .right-column {
+          ion-textarea {
+            margin-top: 0;
+            height: 100%;
+            min-height: 350px;
+          }
+        }
+
+        .action-buttons {
+          grid-column: 1 / -1;
+        }
+      }
+    }
+  }
+
+  // Mobile: stacked layout
+  @media (max-width: 767px) {
+    .left-column {
+      margin-bottom: 1.5rem;
+    }
+
+    .right-column {
+      ion-textarea {
+        margin-top: 1rem;
+      }
+    }
+  }
+
+  ion-card {
+    border-radius: 12px;
+    box-shadow: none;
+    margin-bottom: 1.5rem;
+    background: var(--ion-card-background);
+
+    ion-card-header {
+      padding-bottom: 0.5rem;
+    }
+
+    ion-card-title {
+      font-size: 1.3rem;
+      font-weight: 600;
+      color: var(--ion-color-dark);
+    }
+
+    ion-card-content {
+      padding-top: 0.5rem;
+    }
+  }
+
+  .intro-text {
+    color: var(--ion-color-medium-shade);
+    line-height: 1.6;
+    margin-bottom: 1.5rem;
+  }
+
+  .source-list {
+    background: var(--ion-background-color);
+    border: 1px solid var(--ion-color-step-150);
+    border-radius: 8px;
+    padding: 1rem;
+    margin: 1rem 0 1.5rem;
+
+    ul {
+      margin: 0;
+      padding-left: 1.5rem;
+
+      li {
+        padding: 0.25rem 0;
+        color: var(--ion-color-dark-shade);
+      }
+    }
+  }
+
+  // Specific textarea with visible borders
+  .transaction-textarea,
+  .ai-response-textarea {
+    --background: var(--ion-item-background);
+    --padding-start: 12px;
+    --padding-end: 12px;
+    --padding-top: 12px;
+    --padding-bottom: 12px;
+    --highlight-height: 0 !important;
+    --highlight-color-focused: transparent !important;
+    --highlight-color-valid: transparent !important;
+    --highlight-color-invalid: transparent !important;
+    box-shadow: 0 0 0 3px rgba(var(--ion-color-primary-rgb), 0.1);
+    border-radius: 8px !important;
+    margin: 1rem 0;
+    font-family: 'Courier New', monospace;
+    font-size: 0.9rem;
+    min-height: 350px;
+    transition: box-shadow 0.2s ease;
+
+    &:hover {
+      box-shadow: 0 0 0 3px rgba(var(--ion-color-primary-rgb), 0.2);
+    }
+
+    &:focus-within {
+      box-shadow: 0 0 0 3px rgba(var(--ion-color-primary-rgb), 0.3);
+      
+      // Remove Ionic's default focus underline
+      &::after {
+        display: none !important;
+        height: 0 !important;
+        background: transparent !important;
+      }
+    }
+    
+    // Remove native textarea focus styles
+    .native-textarea {
+      outline: none !important;
+      border: none !important;
+    }
+    
+    // Remove the underline bar
+    .textarea-highlight {
+      display: none !important;
+    }
+  }
+
+  .ai-response-textarea {
+    min-height: 200px;
+    margin-top: 1rem;
+  }
+
+  .action-buttons {
+    margin-top: 1.5rem;
+
+    ion-button {
+      --border-radius: 8px;
+    }
+
+    // Desktop - buttons side by side
+    @media (min-width: 768px) {
+      display: flex;
+      justify-content: center;
+      gap: 1rem;
+
+      ion-button {
+        flex: initial;
+        min-width: 160px;
+      }
+    }
+
+    // Mobile - stacked buttons
+    @media (max-width: 767px) {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+
+      ion-button {
+        width: 100%;
+      }
+    }
+  }
+
+  .prompt-container {
+    background: var(--ion-background-color);
+    border: 1px solid var(--ion-color-step-150);
+    border-radius: 8px;
+    padding: 1rem;
+    margin: 1rem 0;
+    position: relative;
+
+    .prompt-text {
+      font-family: 'Courier New', monospace;
+      font-size: 0.85rem;
+      line-height: 1.5;
+      color: var(--ion-color-dark-shade);
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+
+    .copy-button {
+      margin-top: 1rem;
+      --border-radius: 8px;
+
+      &.copied {
+        --background: var(--ion-color-success);
+        --background-hover: var(--ion-color-success-shade);
+      }
+    }
+  }
+
+  .success-message {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--ion-color-success);
+    font-weight: 500;
+    margin: 1rem 0;
+
+    ion-icon {
+      font-size: 24px;
+    }
+  }
+
+  .instructions {
+    background: var(--ion-color-primary);
+    background: rgba(var(--ion-color-primary-rgb), 0.15);
+    color: var(--ion-text-color);
+    border: 1px solid var(--ion-color-primary);
+    padding: 1rem;
+    border-radius: 8px;
+    margin: 1rem 0;
+
+    h4 {
+      margin-top: 0;
+      font-weight: 600;
+    }
+
+    ol {
+      margin: 0.5rem 0 0;
+      padding-left: 1.5rem;
+
+      li {
+        padding: 0.25rem 0;
+      }
+    }
+  }
+}

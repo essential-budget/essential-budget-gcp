@@ -15,7 +15,7 @@ interface AccountsPageProps {
 }
 
 const AccountsPage: React.FC<AccountsPageProps> = ({ accounts }) => {
-  const { budgetTrackerService, preferences } = useApp();
+  const { budgetTrackerService } = useApp();
   const [selectedAccount, setSelectedAccount] = useState<Account | null>(null);
   const toolbarRef = useRef<AccountsToolbarRef>(null);
 
@@ -61,10 +61,6 @@ const AccountsPage: React.FC<AccountsPageProps> = ({ accounts }) => {
   const handleSelected = (account: Account | null) => {
     if (account) {
       budgetTrackerService.selectAccount(account.id);
-      // If single-tap edit is enabled, also trigger edit action
-      if (preferences.singleTapEdit) {
-        handleRowDoubleClick();
-      }
     } else {
       budgetTrackerService.selectAccount('');
     }

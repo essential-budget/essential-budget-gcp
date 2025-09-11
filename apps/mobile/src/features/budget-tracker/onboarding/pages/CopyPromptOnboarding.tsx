@@ -48,7 +48,7 @@ const CopyPromptOnboarding: React.FC = () => {
   const handleWelcomeComplete = () => {
     // If premium user, redirect to integrated AI
     if (isPremium) {
-      history.push(`${ROUTES.BUDGET_TRACKER_CREATE_WITH_AI}?method=easiest`);
+      history.push(ROUTES.BUDGET_TRACKER_CREATE_WITH_AI);
     } else {
       setCurrentStep('method-selection');
     }
@@ -70,7 +70,7 @@ const CopyPromptOnboarding: React.FC = () => {
         break;
       case 'easiest':
         localStorage.setItem('budgetMethodChosen', 'true');
-        history.push(`${ROUTES.BUDGET_TRACKER_CREATE_WITH_AI}?method=easiest`);
+        history.push(ROUTES.BUDGET_TRACKER_CREATE_WITH_AI);
         break;
     }
   };

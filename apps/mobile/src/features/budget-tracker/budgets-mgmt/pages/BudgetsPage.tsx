@@ -50,13 +50,13 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
         setShouldOpenModal(true);
         break;
       case 'easier':
-        history.push(`${ROUTES.BUDGET_TRACKER_CREATE_WITH_AI}?method=easier`);
+        history.push(ROUTES.BUDGET_TRACKER_CREATE_WITH_AI);
         break;
       case 'easiest':
         // Check if user is premium before navigating
         const currentUser = budgetTrackerService.getUser();
         if (currentUser?.subscription?.status === 'premium') {
-          history.push(`${ROUTES.BUDGET_TRACKER_CREATE_WITH_AI}?method=easiest`);
+          history.push(ROUTES.BUDGET_TRACKER_CREATE_WITH_AI);
         } else {
           history.push(ROUTES.USER_SUBSCRIPTION);
         }

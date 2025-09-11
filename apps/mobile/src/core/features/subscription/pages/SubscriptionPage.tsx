@@ -16,7 +16,8 @@ import {
   IonBadge,
   IonToolbar,
 } from '@ionic/react';
-import { checkmarkCircleOutline, sparklesOutline, barChartOutline, timeOutline } from 'ionicons/icons';
+import { checkmarkCircleOutline, barChartOutline, timeOutline } from 'ionicons/icons';
+import { Bot } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { User } from '@/features/budget-tracker/types';
@@ -34,7 +35,7 @@ const SubscriptionPage: React.FC = () => {
 
   const premiumFeatures = [
     {
-      icon: sparklesOutline,
+      icon: 'bot',
       title: 'AI Assistant',
       description: 'Get personalized budget insights and recommendations',
     },
@@ -96,6 +97,7 @@ const SubscriptionPage: React.FC = () => {
                 <IonButton 
                   expand="block" 
                   fill="outline" 
+                  color="success"
                   onClick={handleManageSubscription}
                   className="ion-margin-top"
                 >
@@ -110,12 +112,13 @@ const SubscriptionPage: React.FC = () => {
                   <IonCardTitle>Upgrade to Premium</IonCardTitle>
                 </IonCardHeader>
                 <IonCardContent>
-                  <p className="price">
+                  <p className="price" style={{ color: 'var(--ion-color-success)' }}>
                     <strong>$4.99</strong> / month
                   </p>
                   <p>Unlock all premium features and take control of your budget with AI-powered insights.</p>
                   <IonButton 
                     expand="block" 
+                    color="success"
                     onClick={handleUpgrade}
                     className="ion-margin-top"
                   >
@@ -129,12 +132,19 @@ const SubscriptionPage: React.FC = () => {
                 <IonList>
                   {premiumFeatures.map((feature, index) => (
                     <IonItem key={index} lines="none">
-                      <IonIcon icon={feature.icon} slot="start" color="primary" />
+                      {feature.icon === 'bot' ? (
+                        <Bot 
+                          size={24} 
+                          style={{ marginRight: '16px', color: 'var(--ion-color-success)' }}
+                        />
+                      ) : (
+                        <IonIcon icon={feature.icon} slot="start" color="success" />
+                      )}
                       <IonLabel>
                         <h2>{feature.title}</h2>
                         <p>{feature.description}</p>
                       </IonLabel>
-                      <IonBadge color="warning" slot="end">Premium</IonBadge>
+                      <IonBadge color="success" slot="end">Premium</IonBadge>
                     </IonItem>
                   ))}
                 </IonList>

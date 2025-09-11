@@ -13,7 +13,10 @@ import {
   IonList,
 } from '@ionic/react';
 import { cloudUpload, warning, checkmarkCircle } from 'ionicons/icons';
-import { AIResponseValidator, ValidationResult } from '../services/AIResponseValidator';
+import {
+  AIResponseValidator,
+  ValidationResult,
+} from '../services/AIResponseValidator';
 import { PromptService } from '../services/PromptService';
 import type { AIResponse } from '../services/AIResponseValidator';
 
@@ -23,7 +26,11 @@ interface JsonDropZoneProps {
   onBack: () => void;
 }
 
-const JsonDropZone: React.FC<JsonDropZoneProps> = ({ prompt, onComplete, onBack }) => {
+const JsonDropZone: React.FC<JsonDropZoneProps> = ({
+  prompt,
+  onComplete,
+  onBack,
+}) => {
   const [jsonInput, setJsonInput] = useState<string>('');
   const [validation, setValidation] = useState<ValidationResult | null>(null);
   const [showAlert, setShowAlert] = useState(false);
@@ -33,12 +40,14 @@ const JsonDropZone: React.FC<JsonDropZoneProps> = ({ prompt, onComplete, onBack 
   const handleValidateJson = () => {
     // Try to extract JSON from the input
     const extractedJson = PromptService.extractJsonFromResponse(jsonInput);
-    
+
     if (!extractedJson) {
       setValidation({
         isValid: false,
-        errors: ['Could not find valid JSON in the response. Make sure to copy the entire AI response.'],
-        warnings: []
+        errors: [
+          'Could not find valid JSON in the response. Make sure to copy the entire AI response.',
+        ],
+        warnings: [],
       });
       return;
     }
@@ -101,7 +110,7 @@ const JsonDropZone: React.FC<JsonDropZoneProps> = ({ prompt, onComplete, onBack 
           <div className="instructions">
             <h3>Instructions:</h3>
             <ol>
-              <li>Open ChatGPT, Claude, or Gemini in a new tab</li>
+              <li>Open ChatGPT, Gemini, or other AI in a new tab</li>
               <li>Paste the prompt you copied</li>
               <li>Copy the AI's complete response</li>
               <li>Paste it below</li>
@@ -212,12 +221,12 @@ const JsonDropZone: React.FC<JsonDropZoneProps> = ({ prompt, onComplete, onBack 
             handler: () => {
               navigator.clipboard.writeText(prompt);
               return true;
-            }
+            },
           },
           {
             text: 'Close',
-            role: 'cancel'
-          }
+            role: 'cancel',
+          },
         ]}
       />
     </div>

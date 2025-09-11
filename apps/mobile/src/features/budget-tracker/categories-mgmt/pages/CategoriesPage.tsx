@@ -16,7 +16,7 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 const MAX_CATEGORY_LEVEL = 2;
 
 const CategoriesPage: React.FC = () => {
-  const { budgetTrackerService, preferences } = useApp();
+  const { budgetTrackerService } = useApp();
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(
     null,
   );
@@ -64,10 +64,6 @@ const CategoriesPage: React.FC = () => {
 
   const handleSelect = (id: UniqueIdentifier) => {
     budgetTrackerService.selectCategory(id.toString());
-    // If single-tap edit is enabled, also trigger edit action
-    if (preferences.singleTapEdit) {
-      handleRowDoubleClick();
-    }
   };
 
   const handleRowDoubleClick = () => {

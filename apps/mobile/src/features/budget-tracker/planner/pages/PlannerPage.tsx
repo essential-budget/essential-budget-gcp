@@ -424,10 +424,6 @@ const PlannerPage: React.FC = () => {
 
   const handleSelected = (itemEvent: ItemEvent | null) => {
     budgetTrackerService.selectItemEvent(itemEvent);
-    // If single-tap edit is enabled, also trigger edit action
-    if (itemEvent && preferences.singleTapEdit) {
-      handleRowDoubleClick();
-    }
   };
 
   const handleEditItem = (item: Item) => {

@@ -10,21 +10,20 @@ import {
   IonButton,
   IonGrid,
   IonRow,
-  IonCol
+  IonCol,
 } from '@ionic/react';
-import {
-  create,
-  chatbubbles,
-  sparkles,
-  time,
-  lockClosed
-} from 'ionicons/icons';
+import { create, time, lockClosed } from 'ionicons/icons';
+import { Bot } from 'lucide-react';
 import { featureGates } from '@/utils/featureGates';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useEffect, useState } from 'react';
 import type { User } from '@/features/budget-tracker/types';
 
-export type BudgetCreationMethod = 'easy' | 'easier' | 'easiest' | 'premium-upgrade';
+export type BudgetCreationMethod =
+  | 'easy'
+  | 'easier'
+  | 'easiest'
+  | 'premium-upgrade';
 
 interface BudgetMethodSelectorProps {
   onMethodSelected: (method: BudgetCreationMethod) => void;
@@ -35,16 +34,16 @@ interface BudgetMethodSelectorProps {
 const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
   onMethodSelected,
   showTimeEstimates = true,
-  className = ''
+  className = '',
 }) => {
   const { budgetTrackerService } = useApp();
   const [user, setUser] = useState<User | null>(null);
-  
+
   useEffect(() => {
     const subscription = budgetTrackerService.user$.subscribe(setUser);
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
-  
+
   const isPremium = user?.subscription?.status === 'premium';
 
   const methods = [
@@ -58,47 +57,50 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
       features: [
         'Full control over every item',
         'No AI assistance required',
-        'Works offline'
+        'Works offline',
       ],
       badge: 'Free',
-      badgeColor: 'primary',
-      available: true
+      badgeColor: 'medium',
+      available: true,
     },
     {
       id: 'easier' as BudgetCreationMethod,
       title: 'Easier',
       subtitle: 'Bring Your Own AI',
-      description: 'Use ChatGPT, Claude, or Gemini to generate your budget',
-      icon: chatbubbles,
+      description: 'Use ChatGPT or Gemini to generate your budget',
+      icon: 'bot-blue',
       timeEstimate: '10+ minutes',
       features: [
         'AI-powered budget generation',
         'Upload bank transactions',
-        'Copy prompt to any AI service'
+        'Copy prompt to any AI service',
       ],
       badge: 'Free',
       badgeColor: 'primary',
-      available: true
+      available: true,
     },
     {
       id: 'easiest' as BudgetCreationMethod,
       title: 'Easiest',
       subtitle: 'Integrated AI Assistant',
       description: 'Chat directly with our AI for personalized budgets',
-      icon: sparkles,
+      icon: 'bot',
       timeEstimate: '5+ minutes',
       features: [
         'Integrated AI chat',
         'Smart transaction analysis',
-        'Real-time suggestions'
+        'Real-time suggestions',
       ],
       badge: 'Premium',
       badgeColor: 'success',
-      available: isPremium
-    }
+      available: isPremium,
+    },
   ];
 
-  const handleMethodClick = (methodId: BudgetCreationMethod, available: boolean) => {
+  const handleMethodClick = (
+    methodId: BudgetCreationMethod,
+    available: boolean,
+  ) => {
     // For the Easiest option when not available, always go to premium upgrade
     if (methodId === 'easiest' && !available) {
       onMethodSelected('premium-upgrade');
@@ -115,7 +117,7 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
         <IonRow>
           {methods.map((method) => (
             <IonCol size="12" sizeMd="6" sizeLg="4" key={method.id}>
-              <IonCard 
+              <IonCard
                 className={`method-card ${!method.available && method.id !== 'easiest' ? 'locked' : ''} ${method.id === 'easiest' ? (method.available ? 'premium-highlight' : 'premium-upsell') : ''}`}
                 button
                 onClick={() => handleMethodClick(method.id, method.available)}
@@ -123,20 +125,42 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
                 <IonCardHeader>
                   <div className="card-header-content">
                     <div className="icon-badge-container">
-                      <IonIcon 
-                        icon={method.icon} 
-                        size="large" 
-                        color={method.available || method.id === 'easiest' ? 'primary' : 'medium'}
-                      />
+                      {method.icon === 'bot' || method.icon === 'bot-blue' ? (
+                        <Bot
+                          size={40}
+                          style={{
+                            color:
+                              method.icon === 'bot'
+                                ? method.available || method.id === 'easiest'
+                                  ? 'var(--ion-color-success)'
+                                  : 'var(--ion-color-medium)'
+                                : method.available
+                                  ? 'var(--ion-color-primary)'
+                                  : 'var(--ion-color-medium)',
+                          }}
+                        />
+                      ) : (
+                        <IonIcon
+                          icon={method.icon}
+                          size="large"
+                          color={
+                            method.id === 'easy' 
+                              ? 'medium'
+                              : method.available || method.id === 'easiest'
+                                ? 'primary'
+                                : 'medium'
+                          }
+                        />
+                      )}
                       {!method.available && method.id !== 'easiest' && (
-                        <IonIcon 
-                          icon={lockClosed} 
+                        <IonIcon
+                          icon={lockClosed}
                           className="lock-overlay"
                           color="medium"
                         />
                       )}
                     </div>
-                    <IonBadge 
+                    <IonBadge
                       color={method.badgeColor}
                       className="method-badge"
                     >
@@ -148,9 +172,7 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
                 </IonCardHeader>
 
                 <IonCardContent>
-                  <p className="method-description">
-                    {method.description}
-                  </p>
+                  <p className="method-description">{method.description}</p>
 
                   {showTimeEstimates && (
                     <div className="time-estimate">
@@ -168,28 +190,43 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
                   <IonButton
                     expand="block"
                     fill="solid"
-                    color={method.id === 'easiest' && !method.available ? undefined : (method.available ? 'primary' : 'medium')}
+                    color={
+                      method.id === 'easiest' && !method.available
+                        ? undefined
+                        : method.id === 'easy'
+                          ? 'medium'
+                          : method.available
+                            ? 'primary'
+                            : 'medium'
+                    }
                     disabled={method.id !== 'easiest' && !method.available}
                     className={`select-method-button ${method.id === 'easiest' && !method.available ? 'premium-upgrade-btn' : ''}`}
-                    style={method.id === 'easiest' && !method.available ? {
-                      '--background': 'var(--ion-color-success)',
-                      '--background-hover': 'var(--ion-color-success-shade)',
-                      '--background-activated': 'var(--ion-color-success-shade)',
-                      '--background-focused': 'var(--ion-color-success-shade)',
-                      '--color': 'white',
-                      '--color-hover': 'white',
-                      '--color-activated': 'white',
-                      '--color-focused': 'white',
-                      '--border-radius': '12px',
-                      'backgroundColor': 'var(--ion-color-success)',
-                      'color': 'white',
-                      'borderRadius': '12px'
-                    } as React.CSSProperties : undefined}
+                    style={
+                      method.id === 'easiest' && !method.available
+                        ? ({
+                            '--background': 'var(--ion-color-success)',
+                            '--background-hover':
+                              'var(--ion-color-success-shade)',
+                            '--background-activated':
+                              'var(--ion-color-success-shade)',
+                            '--background-focused':
+                              'var(--ion-color-success-shade)',
+                            '--color': 'white',
+                            '--color-hover': 'white',
+                            '--color-activated': 'white',
+                            '--color-focused': 'white',
+                            '--border-radius': '12px',
+                            backgroundColor: 'var(--ion-color-success)',
+                            color: 'white',
+                            borderRadius: '12px',
+                          } as React.CSSProperties)
+                        : undefined
+                    }
                   >
-                    {method.available 
-                      ? `Choose ${method.title}` 
-                      : method.id === 'easiest' 
-                        ? 'Upgrade to Premium' 
+                    {method.available
+                      ? `Choose ${method.title}`
+                      : method.id === 'easiest'
+                        ? 'Upgrade to Premium'
                         : 'Upgrade Required'}
                   </IonButton>
                 </IonCardContent>
