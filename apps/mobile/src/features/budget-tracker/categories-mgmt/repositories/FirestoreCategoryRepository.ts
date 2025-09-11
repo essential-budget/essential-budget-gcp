@@ -254,6 +254,37 @@ export class FirestoreCategoryRepository
       return;
     }
 
+    // Optimistically update the local state immediately
+    const currentCategories = this.categoriesSubject.value || [];
+    const updatedCategories = currentCategories.map(cat => {
+      const updated = categories.find(c => c.id === cat.id);
+      if (updated) {
+        // Preserve children references while updating other properties
+        return { ...updated, children: cat.children };
+      }
+      return cat;
+    });
+    
+    // Re-establish children references based on updated parent relationships
+    for (const category of updatedCategories) {
+      category.children = updatedCategories.filter((c) => c.par === category.id);
+    }
+    
+    // Immediately update the BehaviorSubject for optimistic UI update
+    this.categoriesSubject.next(updatedCategories);
+    
+    // Update selected category if it was affected
+    const selectedCategory = this.selectedCategorySubject.value;
+    if (selectedCategory) {
+      const updatedSelected = updatedCategories.find(c => c.id === selectedCategory.id);
+      if (updatedSelected && updatedSelected !== selectedCategory) {
+        this.selectedCategorySubject.next(updatedSelected);
+        this.selectedCategoryIndexSubject.next(
+          updatedCategories.indexOf(updatedSelected)
+        );
+      }
+    }
+
     const batch = writeBatch(this.firestore);
 
     // Update all categories in the batch
@@ -265,8 +296,8 @@ export class FirestoreCategoryRepository
     // Commit all updates
     await batch.commit();
 
-    // After successful update, refresh the categories stream
-    await this.loadCategories();
+    // The snapshot listener will handle the eventual consistency
+    // No need to call loadCategories() here
   }
 
   /**
