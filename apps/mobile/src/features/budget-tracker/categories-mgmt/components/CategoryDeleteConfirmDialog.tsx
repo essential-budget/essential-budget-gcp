@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { IonContent, IonText, IonSelect, IonSelectOption, IonItem, IonLabel } from '@ionic/react';
+import { IonContent, IonText, IonSelect, IonSelectOption, IonItem, IonLabel, IonIcon, IonList, IonNote } from '@ionic/react';
+import { warning, pricetagsOutline, swapHorizontal, alertCircle, listOutline } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import type { Category } from '@/features/budget-tracker/types';
@@ -125,7 +126,7 @@ const CategoryDeleteConfirmDialog: React.FC<CategoryDeleteConfirmDialogProps> = 
         isOpen={isOpen}
         onClose={onClose}
         onSave={handleConfirm}
-        title="Delete Category"
+        title="Confirm Deletion"
         saveButtonText="Delete"
         saveButtonColor="danger"
         isSaving={false}
@@ -152,7 +153,7 @@ const CategoryDeleteConfirmDialog: React.FC<CategoryDeleteConfirmDialogProps> = 
       isOpen={isOpen}
       onClose={onClose}
       onSave={handleConfirm}
-      title="Delete Category"
+      title="Confirm Deletion"
       saveButtonText="Delete"
       saveButtonColor="danger"
       isSaving={false}
@@ -160,23 +161,63 @@ const CategoryDeleteConfirmDialog: React.FC<CategoryDeleteConfirmDialogProps> = 
     >
       <IonContent>
         <div className="ion-padding">
-          {/* Warning Header */}
-          <IonText color="danger">
-            <h3>Are you sure you want to delete "{category.nm}"?</h3>
-          </IonText>
+          {/* Warning Header with Icon */}
+          <div style={{ 
+            display: 'flex', 
+            alignItems: 'center', 
+            gap: '12px',
+            marginBottom: '20px',
+            padding: '16px',
+            backgroundColor: 'rgba(235, 68, 90, 0.1)',
+            borderRadius: '8px',
+            border: '1px solid rgba(235, 68, 90, 0.2)'
+          }}>
+            <IonIcon 
+              icon={warning} 
+              color="danger" 
+              style={{ fontSize: '32px' }}
+            />
+            <div style={{ flex: 1 }}>
+              <IonText color="danger">
+                <h4 style={{ margin: 0, fontWeight: 600 }}>Delete Category</h4>
+              </IonText>
+              <IonText color="medium">
+                <p style={{ margin: '4px 0 0 0', fontSize: '14px' }}>
+                  You are about to delete category "{category.nm}"
+                </p>
+              </IonText>
+            </div>
+          </div>
 
           {/* Subcategories blocking message */}
           {hasBlockingSubcategories && (
-            <div className="ion-margin-top">
-              <IonText color="danger">
-                <strong>Can't delete this category:</strong>
-              </IonText>
-              <IonText>
-                <p>
-                  This category has {analysis.subcategoriesCount} subcategor{analysis.subcategoriesCount !== 1 ? 'ies' : 'y'}. 
-                  Please delete or move the subcategor{analysis.subcategoriesCount !== 1 ? 'ies' : 'y'} first.
-                </p>
-              </IonText>
+            <div style={{ 
+              padding: '12px',
+              backgroundColor: 'rgba(235, 68, 90, 0.1)',
+              borderRadius: '8px',
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '8px',
+              border: '1px solid rgba(235, 68, 90, 0.2)',
+              marginBottom: '20px'
+            }}>
+              <IonIcon 
+                icon={alertCircle} 
+                color="danger" 
+                style={{ fontSize: '20px', marginTop: '2px' }}
+              />
+              <div>
+                <IonText color="danger">
+                  <strong>Can't delete this category</strong>
+                </IonText>
+                <br />
+                <IonText color="medium">
+                  <small>
+                    This category has {analysis.subcategoriesCount} subcategor{analysis.subcategoriesCount !== 1 ? 'ies' : 'y'}. 
+                    Please delete or move the subcategor{analysis.subcategoriesCount !== 1 ? 'ies' : 'y'} first.
+                  </small>
+                </IonText>
+              </div>
             </div>
           )}
 
@@ -185,33 +226,56 @@ const CategoryDeleteConfirmDialog: React.FC<CategoryDeleteConfirmDialogProps> = 
             <>
               {/* Impact when items exist */}
               {analysis.affectedItemsCount > 0 && (
-                <div className="ion-margin-top">
-                  <IonText color="warning">
-                    <strong>This will affect:</strong>
+                <div style={{ marginBottom: '20px' }}>
+                  <IonText color="dark">
+                    <h5 style={{ marginBottom: '12px' }}>The following will be affected:</h5>
                   </IonText>
-                  <ul style={{ margin: '4px 0', paddingLeft: '20px' }}>
-                    <li>
-                      {analysis.affectedItemsCount} item{analysis.affectedItemsCount !== 1 ? 's' : ''} currently using this category
-                    </li>
-                    <li>Your planner calculations</li>
-                  </ul>
+                  
+                  <IonList lines="none" style={{ background: 'transparent' }}>
+                    <IonItem style={{ '--background': 'transparent', '--padding-start': '0' }}>
+                      <IonIcon icon={listOutline} color="medium" slot="start" />
+                      <IonLabel>
+                        <strong>Items</strong>
+                        <br />
+                        <IonNote>{analysis.affectedItemsCount} item{analysis.affectedItemsCount !== 1 ? 's' : ''} currently using this category</IonNote>
+                      </IonLabel>
+                    </IonItem>
+                    
+                    <IonItem style={{ '--background': 'transparent', '--padding-start': '0' }}>
+                      <IonIcon icon={pricetagsOutline} color="medium" slot="start" />
+                      <IonLabel>
+                        <strong>Planner</strong>
+                        <br />
+                        <IonNote>Your planner calculations will be updated</IonNote>
+                      </IonLabel>
+                    </IonItem>
+                  </IonList>
                 </div>
               )}
 
               {/* Replacement Selection */}
               {!analysis.canDeleteWithoutReplacement && (
-                <div className="ion-margin-top">
-                  <IonText color="danger">
-                    <strong>Choose a replacement category:</strong>
-                  </IonText>
-                  <IonText>
-                    <p>
+                <div style={{ 
+                  marginBottom: '20px',
+                  padding: '16px',
+                  backgroundColor: 'rgba(255, 193, 7, 0.1)',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(255, 193, 7, 0.2)'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+                    <IonIcon icon={swapHorizontal} color="warning" style={{ fontSize: '20px' }} />
+                    <IonText color="dark">
+                      <strong>Choose a replacement category</strong>
+                    </IonText>
+                  </div>
+                  <IonText color="medium">
+                    <p style={{ margin: '0 0 12px 0', fontSize: '14px' }}>
                       Since {analysis.affectedItemsCount} item{analysis.affectedItemsCount !== 1 ? 's' : ''} {analysis.affectedItemsCount === 1 ? 'uses' : 'use'} this category, 
                       please choose where to move {analysis.affectedItemsCount === 1 ? 'it' : 'them'}.
                     </p>
                   </IonText>
                   
-                  <IonItem>
+                  <IonItem lines="full" style={{ '--background': 'transparent' }}>
                     <IonLabel>Replacement Category</IonLabel>
                     <IonSelect
                       value={selectedReplacementId}
@@ -228,20 +292,40 @@ const CategoryDeleteConfirmDialog: React.FC<CategoryDeleteConfirmDialogProps> = 
 
                   {!selectedReplacementId && (
                     <IonText color="danger">
-                      <p><small>Please select a category to continue.</small></p>
+                      <p style={{ margin: '8px 0 0 0' }}><small>Please select a category to continue.</small></p>
                     </IonText>
                   )}
                 </div>
               )}
 
               {/* Final warning */}
-              <div className="ion-margin-top">
-                <IonText color="medium">
-                  <p>
-                    <strong>This action cannot be undone.</strong>
-                    {!analysis.canDeleteWithoutReplacement && ` ${analysis.affectedItemsCount === 1 ? 'The' : 'All'} ${analysis.affectedItemsCount} item${analysis.affectedItemsCount !== 1 ? 's' : ''} will be moved to the selected category.`}
-                  </p>
-                </IonText>
+              <div style={{ 
+                padding: '12px',
+                backgroundColor: 'rgba(255, 193, 7, 0.1)',
+                borderRadius: '8px',
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '8px',
+                border: '1px solid rgba(255, 193, 7, 0.2)'
+              }}>
+                <IonIcon 
+                  icon={alertCircle} 
+                  color="warning" 
+                  style={{ fontSize: '20px', marginTop: '2px' }}
+                />
+                <div>
+                  <IonText color="dark">
+                    <strong>This action cannot be undone</strong>
+                  </IonText>
+                  <br />
+                  <IonText color="medium">
+                    <small>
+                      {!analysis.canDeleteWithoutReplacement 
+                        ? `${analysis.affectedItemsCount === 1 ? 'The' : 'All'} ${analysis.affectedItemsCount} item${analysis.affectedItemsCount !== 1 ? 's' : ''} will be moved to the selected category.`
+                        : 'Once deleted, this category cannot be recovered.'}
+                    </small>
+                  </IonText>
+                </div>
               </div>
             </>
           )}

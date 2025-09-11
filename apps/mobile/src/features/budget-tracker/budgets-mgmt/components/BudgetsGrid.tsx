@@ -10,6 +10,7 @@ interface BudgetsGridProps {
   onReorder?: (draggedData: EntityWithId, toIndex: number) => void;
   onSelect?: (Budget: Budget) => void;
   onOpen?: (data: any) => void;
+  onRowDoubleClick?: (budget: Budget) => void;
   className?: string;
 }
 
@@ -19,6 +20,7 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
   onReorder,
   onSelect,
   onOpen,
+  onRowDoubleClick,
 }) => {
   const columns: DataGridColumn[] = [
     {
@@ -48,6 +50,7 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
       rows={budgets}
       onReorder={onReorder}
       onRowClick={(row) => onSelect?.(row as Budget)}
+      onRowDoubleClick={(row) => onRowDoubleClick?.(row as Budget)}
       selectedRow={selectedBudget}
       rowHeight={54}
       gridId="budgets"

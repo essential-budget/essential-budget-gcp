@@ -12,6 +12,7 @@ import { EntityWithId } from '@/core/types';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { useSearch } from '@/core/hooks/useSearch';
 import BudgetMethodSelector, { BudgetCreationMethod } from '../components/BudgetMethodSelector';
+import { BudgetEditModal } from '../components/BudgetEditModal';
 import '../components/BudgetMethodSelector.scss';
 import './BudgetsPage.scss';
 
@@ -27,6 +28,8 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
   const { budgetTrackerService } = useApp();
   const history = useHistory();
   const [shouldOpenModal, setShouldOpenModal] = React.useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = React.useState(false);
+  const [budgetToEdit, setBudgetToEdit] = React.useState<Budget | undefined>(undefined);
 
   // when budgets is no longer null, the data is loaded
   console.log('>>> budgets in BudgetsPage', budgets);
@@ -101,6 +104,29 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
     [budgetTrackerService, history],
   );
 
+  const handleRowDoubleClick = useCallback(
+    (budget: Budget) => {
+      setBudgetToEdit(budget);
+      setIsEditModalOpen(true);
+    },
+    [],
+  );
+
+  const handleEditModalClose = () => {
+    setIsEditModalOpen(false);
+    setBudgetToEdit(undefined);
+  };
+
+  const handleEditModalSave = async (budget: Budget) => {
+    try {
+      await budgetTrackerService.saveBudget(budget, true);
+      setIsEditModalOpen(false);
+      setBudgetToEdit(undefined);
+    } catch (error) {
+      console.error('Error saving budget:', error);
+    }
+  };
+
   if (!budgets) {
     return (
       <IonPage>
@@ -155,11 +181,21 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
                   onReorder={handleReorder}
                   onSelect={handleSelected}
                   onOpen={handleOpen}
+                  onRowDoubleClick={handleRowDoubleClick}
                 />
               </div>
             </>
           )}
         </div>
+        
+        {isEditModalOpen && (
+          <BudgetEditModal
+            isOpen={isEditModalOpen}
+            onClose={handleEditModalClose}
+            onSave={handleEditModalSave}
+            budget={budgetToEdit}
+          />
+        )}
       </IonContent>
     </IonPage>
   );

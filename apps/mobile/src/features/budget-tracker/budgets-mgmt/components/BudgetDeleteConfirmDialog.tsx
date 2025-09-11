@@ -27,7 +27,7 @@ const BudgetDeleteConfirmDialog: React.FC<BudgetDeleteConfirmDialogProps> = ({
       onClose={onClose}
       onSave={handleConfirm}
       title="Confirm Deletion"
-      saveButtonText="Delete Budget"
+      saveButtonText="Delete"
       saveButtonColor="danger"
       isSaving={false}
       cancelButtonText="Cancel"
@@ -41,8 +41,9 @@ const BudgetDeleteConfirmDialog: React.FC<BudgetDeleteConfirmDialogProps> = ({
             gap: '12px',
             marginBottom: '20px',
             padding: '16px',
-            backgroundColor: 'var(--ion-color-danger-tint)',
-            borderRadius: '8px'
+            backgroundColor: 'rgba(235, 68, 90, 0.1)',
+            borderRadius: '8px',
+            border: '1px solid rgba(235, 68, 90, 0.2)'
           }}>
             <IonIcon 
               icon={warning} 
@@ -72,6 +73,7 @@ const BudgetDeleteConfirmDialog: React.FC<BudgetDeleteConfirmDialogProps> = ({
                 <IonIcon icon={folderOpen} color="medium" slot="start" />
                 <IonLabel>
                   <strong>Accounts</strong>
+                  <br />
                   <IonNote>All checking, savings, and credit accounts</IonNote>
                 </IonLabel>
               </IonItem>
@@ -80,6 +82,7 @@ const BudgetDeleteConfirmDialog: React.FC<BudgetDeleteConfirmDialogProps> = ({
                 <IonIcon icon={pricetagsOutline} color="medium" slot="start" />
                 <IonLabel>
                   <strong>Categories</strong>
+                  <br />
                   <IonNote>Income and expense categories</IonNote>
                 </IonLabel>
               </IonItem>
@@ -88,6 +91,7 @@ const BudgetDeleteConfirmDialog: React.FC<BudgetDeleteConfirmDialogProps> = ({
                 <IonIcon icon={calendarOutline} color="medium" slot="start" />
                 <IonLabel>
                   <strong>Items & Schedules</strong>
+                  <br />
                   <IonNote>All income, bills, and scheduled events</IonNote>
                 </IonLabel>
               </IonItem>
@@ -96,6 +100,7 @@ const BudgetDeleteConfirmDialog: React.FC<BudgetDeleteConfirmDialogProps> = ({
                 <IonIcon icon={timeOutline} color="medium" slot="start" />
                 <IonLabel>
                   <strong>History</strong>
+                  <br />
                   <IonNote>Resolved and deleted event records</IonNote>
                 </IonLabel>
               </IonItem>
@@ -105,11 +110,12 @@ const BudgetDeleteConfirmDialog: React.FC<BudgetDeleteConfirmDialogProps> = ({
           {/* Final Warning */}
           <div style={{ 
             padding: '12px',
-            backgroundColor: 'var(--ion-color-warning-tint)',
+            backgroundColor: 'rgba(255, 193, 7, 0.1)',
             borderRadius: '8px',
             display: 'flex',
             alignItems: 'flex-start',
-            gap: '8px'
+            gap: '8px',
+            border: '1px solid rgba(255, 193, 7, 0.2)'
           }}>
             <IonIcon 
               icon={alertCircle} 
