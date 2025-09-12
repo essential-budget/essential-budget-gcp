@@ -315,7 +315,13 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           {/* Pay Item */}
           <IonButton
             disabled={!selectedItemEvent}
-            onClick={() => budgetTrackerService.payItemEvent()}
+            onClick={() => {
+              // Ensure the service knows about the current selection before paying
+              if (selectedItemEvent) {
+                budgetTrackerService.selectItemEvent(selectedItemEvent);
+                budgetTrackerService.payItemEvent();
+              }
+            }}
           >
             <IonIcon slot="icon-only" icon={checkmark} />
           </IonButton>
@@ -323,7 +329,15 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           {/* Resolve Item */}
           <IonButton
             disabled={!selectedItemEvent}
-            onClick={() => budgetTrackerService.resolveItemEvent()}
+            onClick={async () => {
+              // Ensure the service knows about the current selection before resolving
+              if (selectedItemEvent) {
+                budgetTrackerService.selectItemEvent(selectedItemEvent);
+                // Add a small delay to ensure the selection is set
+                await new Promise(resolve => setTimeout(resolve, 50));
+                await budgetTrackerService.resolveItemEvent();
+              }
+            }}
           >
             <IonIcon slot="icon-only" icon={checkmarkCircle} />
           </IonButton>
@@ -353,18 +367,21 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           onEditItem={onEditItem}
         />
 
-        <IonPopover trigger="download-select">
-          <IonList>
-            <IonItem button onClick={handleExcelExport}>
-              <FileSpreadsheet size={20} style={{ marginRight: '12px' }} />
-              <IonLabel>Export to Excel</IonLabel>
-            </IonItem>
-            <IonItem button onClick={handleCSVExport}>
-              <FileText size={20} style={{ marginRight: '12px' }} />
-              <IonLabel>Export to CSV</IonLabel>
-            </IonItem>
-          </IonList>
-        </IonPopover>
+        {/* Download popover - only render when in grid view */}
+        {viewMode === 'grid' && (
+          <IonPopover trigger="download-select">
+            <IonList>
+              <IonItem button onClick={handleExcelExport}>
+                <FileSpreadsheet size={20} style={{ marginRight: '12px' }} />
+                <IonLabel>Export to Excel</IonLabel>
+              </IonItem>
+              <IonItem button onClick={handleCSVExport}>
+                <FileText size={20} style={{ marginRight: '12px' }} />
+                <IonLabel>Export to CSV</IonLabel>
+              </IonItem>
+            </IonList>
+          </IonPopover>
+        )}
       </IonToolbar>
     );
   },

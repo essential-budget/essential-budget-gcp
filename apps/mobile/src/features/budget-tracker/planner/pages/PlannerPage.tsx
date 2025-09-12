@@ -582,15 +582,99 @@ const PlannerPage: React.FC = () => {
               />
               <div className="grid-container">
                 {viewMode === 'grid' ? (
-                  <PlannerGrid
-                    events={eventsToDisplay}
-                    selectedItemEvent={selectedItemEvent ?? undefined}
-                    columns={activeColumns}
-                    onReorder={handleReorder}
-                    onSelect={handleSelected}
-                    onRowDoubleClick={handleRowDoubleClick}
-                    disableDragging={filteredCount > 0}
-                  />
+                  <>
+                    <PlannerGrid
+                      events={eventsToDisplay}
+                      selectedItemEvent={selectedItemEvent ?? undefined}
+                      columns={activeColumns}
+                      onReorder={handleReorder}
+                      onSelect={handleSelected}
+                      onRowDoubleClick={handleRowDoubleClick}
+                      disableDragging={filteredCount > 0}
+                    />
+                    {/* Grid-specific popovers - render only when in grid mode */}
+                    <IonPopover
+                      trigger="header-select"
+                      dismissOnSelect={true}
+                      side="bottom"
+                      alignment="end"
+                      size="auto"
+                    >
+                      <IonContent>
+                        <IonList>
+                          {headerOptions.map((option) => (
+                            <IonItem
+                              key={option.type}
+                              button
+                              detail={false}
+                              onClick={() => selectHeaderType(option.type)}
+                            >
+                              <IonLabel>{option.label}</IonLabel>
+                              {selectedHeaderType === option.type && (
+                                <IonIcon slot="end" icon={checkmark} />
+                              )}
+                            </IonItem>
+                          ))}
+                        </IonList>
+                      </IonContent>
+                    </IonPopover>
+                    <IonPopover
+                      trigger="column-select"
+                      dismissOnSelect={false}
+                      side="bottom"
+                      alignment="end"
+                      size="auto"
+                      onWillPresent={() => {
+                        // Update column order when popover opens
+                        const columnOrder = columnStateService.getColumnOrder('planner');
+                        if (columnOrder.length === 0) {
+                          setMenuColumns(allColumns);
+                          return;
+                        }
+
+                        const columnMap = new Map(allColumns.map((col) => [col.key, col]));
+                        const orderedColumns: DataGridColumn[] = [];
+
+                        columnOrder.forEach((colId) => {
+                          const column = columnMap.get(colId);
+                          if (column) {
+                            orderedColumns.push(column);
+                          }
+                        });
+
+                        // Add any new columns not in saved state
+                        allColumns.forEach((col) => {
+                          if (
+                            !orderedColumns.some((orderedCol) => orderedCol.key === col.key)
+                          ) {
+                            orderedColumns.push(col);
+                          }
+                        });
+
+                        setMenuColumns(orderedColumns);
+                      }}
+                    >
+                      <IonContent>
+                        <IonList>
+                          {(menuColumns.length > 0 ? menuColumns : allColumns).map(
+                            (column) => (
+                              <IonItem
+                                key={column.key}
+                                button
+                                detail={false}
+                                onClick={() => toggleColumn(column.key)}
+                              >
+                                <IonLabel>{column.headerName || ''}</IonLabel>
+                                {visibleColumns.has(column.key) && (
+                                  <IonIcon slot="end" icon={checkmark} />
+                                )}
+                              </IonItem>
+                            ),
+                          )}
+                        </IonList>
+                      </IonContent>
+                    </IonPopover>
+                  </>
                 ) : (
                   <PlannerCalendar
                     ref={calendarRef}
@@ -616,87 +700,6 @@ const PlannerPage: React.FC = () => {
           )}
         </div>
       </IonContent>
-      <IonPopover
-        trigger="header-select"
-        dismissOnSelect={true}
-        side="bottom"
-        alignment="end"
-        size="auto"
-      >
-        <IonContent>
-          <IonList>
-            {headerOptions.map((option) => (
-              <IonItem
-                key={option.type}
-                button
-                detail={false}
-                onClick={() => selectHeaderType(option.type)}
-              >
-                <IonLabel>{option.label}</IonLabel>
-                {selectedHeaderType === option.type && (
-                  <IonIcon slot="end" icon={checkmark} />
-                )}
-              </IonItem>
-            ))}
-          </IonList>
-        </IonContent>
-      </IonPopover>
-      <IonPopover
-        trigger="column-select"
-        dismissOnSelect={false}
-        side="bottom"
-        alignment="end"
-        size="auto"
-        onWillPresent={() => {
-          // Update column order when popover opens
-          const columnOrder = columnStateService.getColumnOrder('planner');
-          if (columnOrder.length === 0) {
-            setMenuColumns(allColumns);
-            return;
-          }
-
-          const columnMap = new Map(allColumns.map((col) => [col.key, col]));
-          const orderedColumns: DataGridColumn[] = [];
-
-          columnOrder.forEach((colId) => {
-            const column = columnMap.get(colId);
-            if (column) {
-              orderedColumns.push(column);
-            }
-          });
-
-          // Add any new columns not in saved state
-          allColumns.forEach((col) => {
-            if (
-              !orderedColumns.some((orderedCol) => orderedCol.key === col.key)
-            ) {
-              orderedColumns.push(col);
-            }
-          });
-
-          setMenuColumns(orderedColumns);
-        }}
-      >
-        <IonContent>
-          <IonList>
-            {(menuColumns.length > 0 ? menuColumns : allColumns).map(
-              (column) => (
-                <IonItem
-                  key={column.key}
-                  button
-                  detail={false}
-                  onClick={() => toggleColumn(column.key)}
-                >
-                  <IonLabel>{column.headerName || ''}</IonLabel>
-                  {visibleColumns.has(column.key) && (
-                    <IonIcon slot="end" icon={checkmark} />
-                  )}
-                </IonItem>
-              ),
-            )}
-          </IonList>
-        </IonContent>
-      </IonPopover>
 
       <ItemEditModal
         isOpen={isItemEditModalOpen}

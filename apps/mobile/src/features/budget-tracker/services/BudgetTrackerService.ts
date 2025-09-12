@@ -1030,11 +1030,15 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     position: number,
   ): ItemEvent | null {
     const events = this.itemEventsSubject.value;
+    
     const itemEvent = events.find(
-      (event) =>
-        !('header' in event) && // Skip headers
-        (event as ItemEvent).item?.id === itemId &&
-        (event as ItemEvent).pos === position,
+      (event) => {
+        const isHeader = 'header' in event && event.header === true;
+        if (isHeader) return false;
+        
+        const evt = event as ItemEvent;
+        return evt.item?.id === itemId && evt.pos === position;
+      }
     ) as ItemEvent | undefined;
 
     return itemEvent || null;
