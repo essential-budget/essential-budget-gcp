@@ -145,7 +145,16 @@ import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 
 // Color validation - must be 6-digit hex color (e.g., #FF5733) or empty string
 // Matches the Account and Category color fields (clr, bg)
+// Required hex color for categories
 const hexColorSchema = z
+  .string()
+  .regex(
+    /^#[0-9A-Fa-f]{6}$/,
+    'Invalid hex color format. Must be a 6-digit hex color (e.g., #FF5733)',
+  );
+
+// Optional hex color for accounts
+const hexColorOptionalSchema = z
   .string()
   .regex(
     /^#[0-9A-Fa-f]{6}$|^$/,
@@ -155,7 +164,15 @@ const hexColorSchema = z
 
 // Icon name validation - must match available BudgetingIcons or be empty
 const validIconNames = Object.values(BudgetingIcons) as string[];
+// Required icon for categories
 const iconNameSchema = z
+  .string()
+  .refine((val) => validIconNames.includes(val), {
+    message: `Invalid icon name. Must be one of: ${validIconNames.join(', ')}`,
+  });
+
+// Optional icon for accounts
+const iconNameOptionalSchema = z
   .string()
   .refine((val) => !val || validIconNames.includes(val), {
     message: `Invalid icon name. Must be one of: ${validIconNames.join(', ')}`,
@@ -225,13 +242,14 @@ const backupAccountSchema = z
     nm: nameSchema,
     des: descriptionSchema.default(''),
     bal: z
+      .coerce
       .number()
       .int('Balance must be an integer (stored in minor units, e.g., cents)')
       .finite('Balance must be a finite number')
       .optional(), // Balance in minor units (e.g., cents for USD) - can be positive or negative
-    clr: hexColorSchema,
-    bg: hexColorSchema,
-    icn: iconNameSchema,
+    clr: hexColorOptionalSchema,
+    bg: hexColorOptionalSchema,
+    icn: iconNameOptionalSchema,
     sort: sortOrderSchema,
   })
   .strict();
@@ -351,7 +369,6 @@ const backupScheduleSchema = z
     if (data.rep && data.beg && data.end) {
       const beginDate = new Date(data.beg);
       const endDate = new Date(data.end);
-      const everyCount = data.evy || 1;
 
       if (data.weekly) {
         // For weekly schedules, calculate days between dates
@@ -455,14 +472,45 @@ export const backupDataSchema = z
         );
       }, 'Duplicate category names found within same type')
       .refine((categories) => {
-        // Validate parent references exist
+        // Validate parent references exist (parent should be a category name, not an ID)
         const categoryNames = categories.map((c) => c.nm);
-        return categories.every((c) => !c.par || categoryNames.includes(c.par));
-      }, 'Invalid parent category reference')
+        const invalidCategories: Array<{name: string, parent: string, isFirebaseId: boolean}> = [];
+        
+        categories.forEach(c => {
+          if (!c.par) return;
+          // Check if parent looks like a Firebase ID (alphanumeric string of ~20 chars)
+          const looksLikeFirebaseId = /^[a-zA-Z0-9]{15,25}$/.test(c.par);
+          if (looksLikeFirebaseId || !categoryNames.includes(c.par)) {
+            invalidCategories.push({
+              name: c.nm,
+              parent: c.par,
+              isFirebaseId: looksLikeFirebaseId
+            });
+          }
+        });
+        
+        if (invalidCategories.length > 0) {
+          const details = invalidCategories.map(item => {
+            if (item.isFirebaseId) {
+              return `"${item.name}" has Firebase ID parent "${item.parent}"`;
+            }
+            return `"${item.name}" references non-existent parent "${item.parent}"`;
+          });
+          console.error(`Invalid parent category references: ${details.join(', ')}`);
+          console.error('Note: Parent field should contain a category name, not a Firebase document ID');
+        }
+        
+        return invalidCategories.length === 0;
+      }, 'Invalid parent category reference (check console for details)')
       .refine((categories) => {
         // Validate no category is its own parent (self-reference)
-        return categories.every((c) => !c.par || c.par !== c.nm);
-      }, 'A category cannot be its own parent')
+        const selfReferencing = categories.filter(c => c.par && c.par === c.nm);
+        if (selfReferencing.length > 0) {
+          const names = selfReferencing.map(c => `"${c.nm}"`).join(', ');
+          console.error(`Categories cannot be their own parent: ${names}`);
+        }
+        return selfReferencing.length === 0;
+      }, 'A category cannot be its own parent (check console for details)')
       .refine((categories) => {
         // Validate no circular parent references
         const checkCircular = (
@@ -475,8 +523,13 @@ export const backupDataSchema = z
           if (!cat || !cat.par) return true; // No parent or category not found
           return checkCircular(cat.par, visited);
         };
-        return categories.every((c) => checkCircular(c.nm));
-      }, 'Circular parent reference detected'),
+        const circularCategories = categories.filter(c => !checkCircular(c.nm));
+        if (circularCategories.length > 0) {
+          const names = circularCategories.map(c => `"${c.nm}"`).join(', ');
+          console.error(`Circular parent reference detected in categories: ${names}`);
+        }
+        return circularCategories.length === 0;
+      }, 'Circular parent reference detected (check console for details)'),
     items: z.array(backupItemSchema),
   })
   .strict()
@@ -510,7 +563,7 @@ export const backupDataSchema = z
     }
 
     return invalidItems.length === 0;
-  }, 'One or more items reference non-existent accounts or categories. Check console for details.');
+  }, 'One or more items reference non-existent accounts or categories (check console for details)');
 
 /**
  * Type exports for use in the service
@@ -537,7 +590,87 @@ export function validateBackupData(data: unknown): {
     if (error instanceof z.ZodError) {
       const errors = error.issues.map((issue: any) => {
         const path = issue.path.join('.');
-        return `${path}: ${issue.message}`;
+        let message = issue.message;
+        
+        // Enhance specific error messages with more context
+        if (message.includes('Invalid parent category reference')) {
+          // Extract details from the data
+          const backupData = data as any;
+          if (backupData?.categories) {
+            const categoryNames = backupData.categories.map((c: any) => c.nm);
+            const invalidCategories = backupData.categories.filter((c: any) => {
+              if (!c.par) return false;
+              const looksLikeFirebaseId = /^[a-zA-Z0-9]{15,25}$/.test(c.par);
+              if (looksLikeFirebaseId) return true;
+              return !categoryNames.includes(c.par);
+            });
+            
+            if (invalidCategories.length > 0) {
+              const details = invalidCategories.map((c: any) => {
+                const looksLikeFirebaseId = /^[a-zA-Z0-9]{15,25}$/.test(c.par);
+                if (looksLikeFirebaseId) {
+                  return `Category "${c.nm}" has Firebase ID parent "${c.par}" (should be a category name instead)`;
+                }
+                return `Category "${c.nm}" references non-existent parent "${c.par}"`;
+              });
+              message = `Invalid parent category references: ${details.join('; ')}`;
+            }
+          }
+        } else if (message.includes('A category cannot be its own parent')) {
+          const backupData = data as any;
+          if (backupData?.categories) {
+            const selfReferencing = backupData.categories.filter((c: any) => c.par && c.par === c.nm);
+            if (selfReferencing.length > 0) {
+              const names = selfReferencing.map((c: any) => `"${c.nm}"`).join(', ');
+              message = `Categories cannot be their own parent: ${names}`;
+            }
+          }
+        } else if (message.includes('Circular parent reference')) {
+          const backupData = data as any;
+          if (backupData?.categories) {
+            const checkCircular = (
+              catName: string,
+              visited: Set<string> = new Set(),
+            ): boolean => {
+              if (visited.has(catName)) return false;
+              visited.add(catName);
+              const cat = backupData.categories.find((c: any) => c.nm === catName);
+              if (!cat || !cat.par) return true;
+              return checkCircular(cat.par, visited);
+            };
+            const circularCategories = backupData.categories.filter((c: any) => !checkCircular(c.nm));
+            if (circularCategories.length > 0) {
+              const names = circularCategories.map((c: any) => `"${c.nm}"`).join(', ');
+              message = `Circular parent reference detected in categories: ${names}`;
+            }
+          }
+        } else if (message.includes('non-existent accounts or categories')) {
+          const backupData = data as any;
+          if (backupData?.items && backupData?.accounts && backupData?.categories) {
+            const accountNames = new Set(backupData.accounts.map((a: any) => a.nm));
+            const categoryNames = new Set(backupData.categories.map((c: any) => c.nm));
+            
+            const invalidItems: string[] = [];
+            backupData.items.forEach((item: any) => {
+              const problems: string[] = [];
+              if (!accountNames.has(item.accountName)) {
+                problems.push(`account "${item.accountName}" not found`);
+              }
+              if (!categoryNames.has(item.categoryName)) {
+                problems.push(`category "${item.categoryName}" not found`);
+              }
+              if (problems.length > 0) {
+                invalidItems.push(`Item "${item.nm}": ${problems.join(', ')}`);
+              }
+            });
+            
+            if (invalidItems.length > 0) {
+              message = `Invalid item references: ${invalidItems.join('; ')}`;
+            }
+          }
+        }
+        
+        return path ? `${path}: ${message}` : message;
       });
       return { success: false, errors };
     }

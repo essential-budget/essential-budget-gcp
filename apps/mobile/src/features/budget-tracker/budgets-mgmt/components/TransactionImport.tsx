@@ -9,10 +9,17 @@ import {
   IonTextarea,
   IonText,
   IonSpinner,
+  IonSelect,
+  IonSelectOption,
+  IonLabel,
 } from '@ionic/react';
-import { clipboard, copy, checkmarkCircle, arrowBack } from 'ionicons/icons';
+import { clipboard, copy, checkmarkCircle, arrowBack, colorPalette } from 'ionicons/icons';
 import type { ValidatedBackupData } from '@/services/BackupValidationSchema';
-import { TransactionAnalysisService } from '../../services/TransactionAnalysisService';
+import { 
+  TransactionAnalysisService, 
+  COLOR_THEMES,
+  type ColorTheme 
+} from '../../services/TransactionAnalysisService';
 import './TransactionImport.scss';
 
 interface TransactionImportProps {
@@ -31,6 +38,7 @@ export const TransactionImport: React.FC<TransactionImportProps> = ({
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
+  const [colorTheme, setColorTheme] = useState<ColorTheme>('vibrant');
 
   const service = TransactionAnalysisService.getInstance();
 
@@ -40,7 +48,7 @@ export const TransactionImport: React.FC<TransactionImportProps> = ({
       return;
     }
 
-    const prompt = service.generateAnalysisPrompt(transactionText);
+    const prompt = service.generateAnalysisPrompt(transactionText, colorTheme);
     setGeneratedPrompt(prompt);
     setError(''); // Clear any previous errors
     setStep('prompt');
@@ -146,6 +154,39 @@ Please generate the complete corrected JSON object that validates against the sc
             </div>
 
             <div className="right-column">
+              {/* Color Theme Selector - above textarea */}
+              <div className="color-theme-section" style={{ 
+                display: 'flex', 
+                alignItems: 'center', 
+                gap: '12px',
+                marginBottom: '12px'
+              }}>
+                <IonSelect
+                  value={colorTheme}
+                  onIonChange={(e) => setColorTheme(e.detail.value as ColorTheme)}
+                  interface="popover"
+                  placeholder="Select Color Theme"
+                  style={{ 
+                    minWidth: '110px',
+                    width: 'auto',
+                    flex: '0 0 auto'
+                  }}
+                >
+                  {Object.entries(COLOR_THEMES).map(([key, theme]) => (
+                    <IonSelectOption key={key} value={key}>
+                      {theme.name}
+                    </IonSelectOption>
+                  ))}
+                </IonSelect>
+                
+                <IonText color="medium" style={{ fontSize: '0.9em' }}>
+                  <p style={{ margin: 0 }}>
+                    <IonIcon icon={colorPalette} style={{ marginRight: '4px', verticalAlign: 'middle' }} />
+                    {COLOR_THEMES[colorTheme].description}
+                  </p>
+                </IonText>
+              </div>
+              
               <IonTextarea
                 shape="round"
                 className="transaction-textarea"

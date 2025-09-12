@@ -220,6 +220,9 @@ const JsonDropZone: React.FC<JsonDropZoneProps> = ({
             text: 'Copy',
             handler: () => {
               navigator.clipboard.writeText(prompt);
+              // Clear the input field when copying prompt (likely for error correction)
+              setJsonInput('');
+              setValidation(null);
               return true;
             },
           },

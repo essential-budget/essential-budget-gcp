@@ -3,9 +3,123 @@ import {
   type ValidatedBackupData
 } from '@/services/BackupValidationSchema';
 import { 
-  BACKUP_VALIDATION_SCHEMA_STRING,
-  AI_BUDGET_CREATION_INSTRUCTIONS 
+  getBackupSchemaPrompt,
+  getBackupSchemaReminders 
 } from '@/services/BackupValidationSchemaString';
+
+// Color theme options for budget generation
+export type ColorTheme = 'vibrant' | 'pastel' | 'dark' | 'earth' | 'ocean' | 'sunset';
+
+export interface ColorThemeConfig {
+  name: string;
+  description: string;
+  examples: Array<{
+    text: string;
+    background: string;
+    description: string;
+  }>;
+}
+
+export const COLOR_THEMES: Record<ColorTheme, ColorThemeConfig> = {
+  vibrant: {
+    name: 'Vibrant',
+    description: 'Bright, high-contrast complementary colors',
+    examples: [
+      { text: '#FFFFFF', background: '#0066FF', description: 'White on Blue' },
+      { text: '#FFFFFF', background: '#00AA00', description: 'White on Green' },
+      { text: '#FFFFFF', background: '#8800FF', description: 'White on Purple' },
+      { text: '#000000', background: '#FFD700', description: 'Black on Gold' },
+      { text: '#FFFFFF', background: '#FF0044', description: 'White on Red' },
+      { text: '#000000', background: '#00FFAA', description: 'Black on Aqua' },
+      { text: '#FFFFFF', background: '#FF6600', description: 'White on Orange' },
+      { text: '#000000', background: '#FFFF00', description: 'Black on Yellow' },
+      { text: '#FFFFFF', background: '#FF00AA', description: 'White on Magenta' },
+      { text: '#FFFFFF', background: '#00CCFF', description: 'White on Cyan' },
+      { text: '#000000', background: '#B3FF00', description: 'Black on Lime' },
+      { text: '#FFFFFF', background: '#6600CC', description: 'White on Violet' }
+    ]
+  },
+  pastel: {
+    name: 'Pastel',
+    description: 'Soft colors with strong contrast',
+    examples: [
+      { text: '#2C3E50', background: '#FFE5E5', description: 'Dark on Soft Pink' },
+      { text: '#1B4F72', background: '#E5F4FF', description: 'Navy on Soft Blue' },
+      { text: '#145A32', background: '#E8F8E8', description: 'Forest on Mint' },
+      { text: '#7D3C98', background: '#F4E5FF', description: 'Purple on Lavender' },
+      { text: '#B85450', background: '#FFF5E5', description: 'Rust on Cream' },
+      { text: '#2E86AB', background: '#FFE5CC', description: 'Teal on Peach' },
+      { text: '#6C5B7B', background: '#FFE8F7', description: 'Plum on Pink' },
+      { text: '#355C7D', background: '#FFF8DC', description: 'Blue on Cornsilk' },
+      { text: '#8B4513', background: '#E5F2FF', description: 'Brown on Sky' },
+      { text: '#2F4F4F', background: '#F0FFF0', description: 'Slate on Honeydew' }
+    ]
+  },
+  dark: {
+    name: 'Dark',
+    description: 'Deep, rich colors with light text',
+    examples: [
+      { text: '#FFFFFF', background: '#1A1A2E', description: 'White on Dark Blue' },
+      { text: '#FFFFFF', background: '#16213E', description: 'White on Navy' },
+      { text: '#FFD700', background: '#0F3460', description: 'Gold on Deep Blue' },
+      { text: '#00FF88', background: '#2D2D2D', description: 'Mint on Charcoal' },
+      { text: '#FF6B6B', background: '#1E1E1E', description: 'Coral on Black' },
+      { text: '#FFE66D', background: '#4A0080', description: 'Yellow on Purple' },
+      { text: '#4ECDC4', background: '#292929', description: 'Teal on Dark Gray' },
+      { text: '#FF8C94', background: '#3E3E3E', description: 'Pink on Gray' },
+      { text: '#95E1D3', background: '#3C3C3C', description: 'Mint on Dark' },
+      { text: '#FFA502', background: '#2F2F2F', description: 'Orange on Dark' }
+    ]
+  },
+  earth: {
+    name: 'Earth Tones',
+    description: 'Natural colors with strong contrast',
+    examples: [
+      { text: '#FFFFFF', background: '#8B4513', description: 'White on Saddle Brown' },
+      { text: '#FFFFFF', background: '#556B2F', description: 'White on Olive' },
+      { text: '#000000', background: '#DEB887', description: 'Black on Burlywood' },
+      { text: '#FFFFFF', background: '#A0522D', description: 'White on Sienna' },
+      { text: '#000000', background: '#F4A460', description: 'Black on Sandy' },
+      { text: '#FFFFFF', background: '#704214', description: 'White on Sepia' },
+      { text: '#000000', background: '#D2B48C', description: 'Black on Tan' },
+      { text: '#FFFFFF', background: '#8B7355', description: 'White on Wheat Brown' },
+      { text: '#FFFFFF', background: '#6B4423', description: 'White on Umber' },
+      { text: '#000000', background: '#FFDEAD', description: 'Black on Navajo' }
+    ]
+  },
+  ocean: {
+    name: 'Ocean',
+    description: 'Marine colors with high contrast',
+    examples: [
+      { text: '#FFFFFF', background: '#006994', description: 'White on Ocean Blue' },
+      { text: '#FFFFFF', background: '#0077BE', description: 'White on Sea Blue' },
+      { text: '#000000', background: '#87CEEB', description: 'Black on Sky Blue' },
+      { text: '#FFFFFF', background: '#4682B4', description: 'White on Steel Blue' },
+      { text: '#000000', background: '#00CED1', description: 'Black on Turquoise' },
+      { text: '#FFFFFF', background: '#20B2AA', description: 'White on Light Sea' },
+      { text: '#FFFFFF', background: '#2E8B57', description: 'White on Sea Green' },
+      { text: '#000000', background: '#AFEEEE', description: 'Black on Pale Turquoise' },
+      { text: '#FFFFFF', background: '#008B8B', description: 'White on Dark Cyan' },
+      { text: '#FFFFFF', background: '#191970', description: 'White on Midnight Blue' }
+    ]
+  },
+  sunset: {
+    name: 'Sunset',
+    description: 'Warm sunset colors with high contrast',
+    examples: [
+      { text: '#FFFFFF', background: '#FF6B35', description: 'White on Sunset Orange' },
+      { text: '#000000', background: '#FFD23F', description: 'Black on Golden' },
+      { text: '#FFFFFF', background: '#F77F00', description: 'White on Tangerine' },
+      { text: '#FFFFFF', background: '#D62828', description: 'White on Crimson' },
+      { text: '#000000', background: '#FCBF49', description: 'Black on Honey' },
+      { text: '#FFFFFF', background: '#F48C06', description: 'White on Amber' },
+      { text: '#FFFFFF', background: '#E63946', description: 'White on Red' },
+      { text: '#000000', background: '#FFB700', description: 'Black on Gold' },
+      { text: '#FFFFFF', background: '#FB5607', description: 'White on Orange Red' },
+      { text: '#FFFFFF', background: '#8B008B', description: 'White on Dark Magenta' }
+    ]
+  }
+};
 
 // Simplified format for UI review (converted from full backup format)
 export interface SuggestedBudgetItem {
@@ -47,8 +161,25 @@ export class TransactionAnalysisService {
     return TransactionAnalysisService.instance;
   }
 
-  generateAnalysisPrompt(transactionText: string): string {
+  private getColorThemeInstructions(theme: ColorTheme = 'vibrant'): string {
+    const themeConfig = COLOR_THEMES[theme];
+    const examples = themeConfig.examples
+      .map(ex => `  * ${ex.description}: text ${ex.text} with background ${ex.background}`)
+      .join('\n');
+    
+    return `CATEGORY COLOR THEME: ${themeConfig.name}
+- ${themeConfig.description}
+- Use these color combinations:
+${examples}
+- IMPORTANT: Use a DIFFERENT color combination for EACH category
+- Rotate through all available colors - DO NOT reuse the same combination
+- All categories must use colors from this theme
+- Ensure high contrast between text (clr) and background (bg)`;
+  }
+
+  generateAnalysisPrompt(transactionText: string, colorTheme: ColorTheme = 'vibrant'): string {
     const currentDate = new Date().toISOString().split('T')[0];
+    const colorInstructions = this.getColorThemeInstructions(colorTheme);
     
     return `Analyze these bank transactions and create a complete budget backup that validates against the Zod schema below.
 
@@ -56,10 +187,10 @@ Transactions to analyze:
 ${transactionText}
 
 === ZOD SCHEMA YOUR OUTPUT MUST VALIDATE AGAINST ===
-${BACKUP_VALIDATION_SCHEMA_STRING}
+${getBackupSchemaPrompt()}
 
-=== ADDITIONAL INSTRUCTIONS ===
-${AI_BUDGET_CREATION_INSTRUCTIONS}
+=== CRITICAL REMINDERS ===
+${getBackupSchemaReminders()}
 
 Set these specific values:
 - version: "1.0.0"
@@ -72,17 +203,42 @@ Create at minimum:
 - 1 account (e.g., "Main Checking")
 - Income category (typ="I", nm="Income") with subcategories like "Salary", "Freelance" if multiple income sources detected
 - Top-level expense categories (typ="E"): Housing, Transportation, Food, Entertainment, Healthcare, Shopping
-- REQUIRED SUBCATEGORIES (use "par" field to reference parent category name):
-  * Under "Housing": "Rent/Mortgage", "Utilities", "Insurance" 
+
+CATEGORY REQUIREMENTS - ALL CATEGORIES MUST HAVE:
+- icn: Icon from valid_icons list (contextually relevant)
+- clr: Text color as 6-digit hex
+- bg: Background color as 6-digit hex (complementary to clr)
+
+${colorInstructions}
+
+REQUIRED CATEGORIES & SUBCATEGORIES:
+- Create a separate top-level "Insurance" category (typ="E") for ALL insurance types
+- Top-level categories: Housing, Transportation, Food, Entertainment, Healthcare, Shopping, Insurance, Financial
+- Subcategories (use "par" field to reference parent category name):
+  * Under "Housing": "Rent/Mortgage", "Utilities", "Maintenance"
   * Under "Transportation": "Gas", "Car Payment", "Maintenance", "Public Transit"
   * Under "Food": "Groceries", "Dining Out", "Coffee"
   * Under "Entertainment": "Streaming Services", "Movies", "Hobbies"
   * Under "Shopping": "Clothing", "Electronics", "General"
-  * Under "Healthcare": "Insurance", "Medications", "Doctor Visits"
+  * Under "Healthcare": "Medical Care", "Medications", "Health Services"
+  * Under "Insurance": "Life Insurance", "Auto Insurance", "Home/Renters Insurance", "Health Insurance"
+  * Under "Financial": "Loans", "Credit Cards", "Banking Fees", "Transfers"
 
 CRITICAL RULES FOR FUTURE BUDGET:
 - This is a FORWARD-LOOKING budget - ignore past one-time purchases
-- ONLY create items with recurring schedules (rep=true) 
+- ONLY create items with recurring schedules (rep=true)
+
+FREQUENCY DETECTION - EXTREMELY IMPORTANT:
+- Count the actual days between each occurrence of the same transaction
+- Weekly = every 6-8 days (set weekly=true, evy=1)
+- Bi-weekly = every 13-15 days (set weekly=true, evy=2)
+- Monthly = every 28-32 days (set weekly=false, evy=1)
+- For paychecks/salary: Look at ACTUAL dates, not just count of occurrences
+  * If dates are ~7 days apart → WEEKLY paycheck
+  * If dates are ~14 days apart → BI-WEEKLY paycheck
+  * Example: transactions on 9/5, 8/29, 8/22, 8/15 = WEEKLY (7 days apart)
+
+TRANSACTION GROUPING:
 - Combine all grocery purchases into ONE weekly "Groceries" budget item
 - Combine all gas/fuel purchases into ONE weekly/biweekly "Gas" budget item  
 - Combine all restaurant/dining into ONE weekly "Dining Out" budget item
@@ -93,16 +249,47 @@ CRITICAL RULES FOR FUTURE BUDGET:
   * Not: Company or brand names
 - The "bnk" field is for brand/bank statement names, "des" is for generic descriptions
 
-Return ONLY the JSON object that validates against the backupDataSchema. No markdown, no explanations.`;
+=== OUTPUT FORMAT ===
+IMPORTANT: Return ONLY the raw JSON object. 
+- DO NOT include any text before or after the JSON
+- DO NOT wrap the JSON in triple backticks or any code formatting
+- DO NOT include "json" or any other language identifier  
+- DO NOT provide explanations, analysis, or commentary
+- ONLY output the JSON object that starts with { and ends with }
+
+The response must be valid JSON that can be directly parsed by JSON.parse().`;
   }
 
   validateAIResponse(response: string): { data: ValidatedBackupData | null; errors?: string[] } {
     try {
-      // Remove any markdown code blocks if present
-      const cleanedResponse = response
-        .replace(/```json\n?/gi, '')
-        .replace(/```\n?/gi, '')
-        .trim();
+      // Extract JSON from response that may contain text before/after
+      let cleanedResponse = response.trim();
+      
+      // Remove any markdown code blocks
+      const backtickRegex = /```(?:json)?\s*([\s\S]*?)```/;
+      const backtickMatch = cleanedResponse.match(backtickRegex);
+      if (backtickMatch) {
+        cleanedResponse = backtickMatch[1].trim();
+      }
+      
+      // If there's text before the JSON, find where the JSON starts
+      const jsonStartIndex = cleanedResponse.indexOf('{');
+      if (jsonStartIndex > 0) {
+        // Find the matching closing brace
+        let braceCount = 0;
+        let jsonEndIndex = -1;
+        for (let i = jsonStartIndex; i < cleanedResponse.length; i++) {
+          if (cleanedResponse[i] === '{') braceCount++;
+          if (cleanedResponse[i] === '}') braceCount--;
+          if (braceCount === 0) {
+            jsonEndIndex = i;
+            break;
+          }
+        }
+        if (jsonEndIndex !== -1) {
+          cleanedResponse = cleanedResponse.substring(jsonStartIndex, jsonEndIndex + 1);
+        }
+      }
 
       const parsed = JSON.parse(cleanedResponse);
       

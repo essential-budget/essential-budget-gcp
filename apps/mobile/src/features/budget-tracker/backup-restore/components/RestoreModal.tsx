@@ -29,6 +29,8 @@ import StandardModalLayout from '@/core/components/StandardModalLayout';
 interface RestoreModalProps {
   isOpen: boolean;
   onDismiss: () => void;
+  initialFile?: File;
+  suggestedBudgetName?: string;
 }
 
 interface FileInfo {
@@ -36,7 +38,7 @@ interface FileInfo {
   validation: ValidationResult;
 }
 
-export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onDismiss }) => {
+export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onDismiss, initialFile, suggestedBudgetName }) => {
   const { budgetTrackerService, firestore } = useApp();
   const [present] = useIonToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -85,8 +87,46 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onDismiss })
   React.useEffect(() => {
     if (isOpen) {
       loadBudgets();
+      
+      // If we have an initial file and suggested name, process them
+      if (initialFile && suggestedBudgetName) {
+        handleInitialFile();
+      }
     }
   }, [isOpen]);
+  
+  const handleInitialFile = async () => {
+    if (!initialFile || !backupService) return;
+    
+    setIsLoading(true);
+    try {
+      const validation = await backupService.validateBackupFile(initialFile);
+      
+      if (!validation.valid) {
+        present({
+          message: `Invalid backup file: ${validation.errors?.join(', ') || 'Unknown error'}`,
+          duration: 3000,
+          color: 'danger',
+          position: 'bottom'
+        });
+        return;
+      }
+      
+      setFileInfo({ file: initialFile, validation });
+      setNewBudgetName(suggestedBudgetName || '');
+      setTargetType('new');
+      setStep('target');
+    } catch (error: any) {
+      present({
+        message: `Failed to read backup file: ${error.message}`,
+        duration: 3000,
+        color: 'danger',
+        position: 'bottom'
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   React.useEffect(() => {
     if (targetType === 'existing' && selectedBudgetId) {

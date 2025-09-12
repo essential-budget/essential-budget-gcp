@@ -106,14 +106,22 @@ ${prompt}
 
   static extractJsonFromResponse(response: string): string | null {
     // Try to find JSON in the response
-    const trimmed = response.trim();
+    let trimmed = response.trim();
 
-    // Check if the response starts with { and ends with }
+    // First strip any wrapping triple backticks (with or without language specifier)
+    // This handles cases like ```json {...} ``` or ``` {...} ```
+    const backtickRegex = /^```(?:json)?\s*([\s\S]*?)\s*```$/;
+    const backtickMatch = trimmed.match(backtickRegex);
+    if (backtickMatch) {
+      trimmed = backtickMatch[1].trim();
+    }
+
+    // Check if the response is now valid JSON (starts with { and ends with })
     if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
       return trimmed;
     }
 
-    // Try to extract JSON from markdown code blocks
+    // Try to extract JSON from markdown code blocks anywhere in the text
     const codeBlockRegex = /```(?:json)?\s*(\{[\s\S]*?\})\s*```/;
     const match = trimmed.match(codeBlockRegex);
     if (match) {
