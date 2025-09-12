@@ -682,13 +682,7 @@ export const BudgetIcons: BudgetIcon[] = [
     icon: 'Monitor',
     prevIcon: 'screen',
     category: CATEGORIES.SUBSCRIPTIONS,
-    synonyms: [
-      'streaming',
-      'netflix',
-      'subscription',
-      'entertainment',
-      'media',
-    ],
+    synonyms: ['streaming', 'subscription', 'entertainment', 'media'],
   },
   {
     name: 'Software',

@@ -14,6 +14,7 @@ import {
 import { Schedule } from '@/features/budget-tracker/types';
 import { Timestamp } from 'firebase/firestore';
 import { NumberUtils } from '@/core/utils/NumberUtils';
+import { DateUtils } from '@/core/utils/DateUtils';
 import CurrencyInput from '@/core/components/CurrencyInput';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import FormError from '@/core/components/FormError';
@@ -63,6 +64,7 @@ const MONTH_DAYS = Array.from({ length: 31 }, (_, i) => ({
   label: getOrdinal(i + 1),
 }));
 
+// Days mapping for our schema: 1=Sunday, 2=Monday, ..., 7=Saturday
 const WEEK_DAYS = [
   { value: 1, label: 'Sun' },
   { value: 2, label: 'Mon' },
@@ -107,6 +109,18 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
     return !isStandard;
   });
 
+  // Helper function to extract date string from Timestamp stored at noon UTC
+  const formatTimestampToDateString = (timestamp: Timestamp): string => {
+    // Since we store timestamps at noon UTC to preserve the date,
+    // we should extract the UTC date, not the local date
+    const date = timestamp.toDate();
+    const year = date.getUTCFullYear();
+    const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(date.getUTCDate()).padStart(2, '0');
+    // Return as date string with noon UTC to maintain consistency
+    return `${year}-${month}-${day}T12:00:00Z`;
+  };
+
   const [formState, setFormState] = useState<FormState>(() => {
     const today = new Date().toISOString();
 
@@ -131,9 +145,11 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
       periodType: schedule.weekly ? 'week' : 'month',
       selectedDates: schedule.dts || [],
       selectedDays: schedule.dys || [],
-      onDate: schedule.on?.toDate().toISOString() || today,
-      startDate: schedule.beg?.toDate().toISOString() || undefined,
-      endDate: schedule.end?.toDate().toISOString() || undefined,
+      // Extract date directly from Timestamp to preserve the stored date
+      // Since our Timestamps are stored at noon UTC, we need to format them carefully
+      onDate: schedule.on ? formatTimestampToDateString(schedule.on) : today,
+      startDate: schedule.beg ? formatTimestampToDateString(schedule.beg) : undefined,
+      endDate: schedule.end ? formatTimestampToDateString(schedule.end) : undefined,
     };
   });
 
@@ -162,9 +178,8 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
       const dayOfMonth = startDate.getDate();
       return state.selectedDates?.includes(dayOfMonth) || false;
     } else if (state.periodType === 'week') {
-      // getDay() returns 0 for Sunday, 1-6 for Mon-Sat
-      // We need 1-7 where 1 is Sunday, 2 is Monday, etc.
-      const dayOfWeek = startDate.getDay() + 1;
+      // Convert JS day (0=Sun, 1=Mon, ..., 6=Sat) to our schema (1=Sun, 2=Mon, ..., 7=Sat)
+      const dayOfWeek = startDate.getDay() + 1; // JS: 0-6, Schema: 1-7
       return state.selectedDays?.includes(dayOfWeek) || false;
     }
     return true;
@@ -252,9 +267,8 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
       let weekCounter = 0;
       
       while (currentDate <= end) {
-        // getDay() returns 0 for Sunday, 1-6 for Mon-Sat
-        // We need 1-7 where 1 is Sunday, 2 is Monday, etc.
-        const dayOfWeek = currentDate.getDay() + 1;
+        // Convert JS day (0=Sun, 1=Mon, ..., 6=Sat) to our schema (1=Sun, 2=Mon, ..., 7=Sat)
+        const dayOfWeek = currentDate.getDay() + 1; // JS: 0-6, Schema: 1-7
         
         // Check if we're in an active week (based on everyCount)
         if (weekCounter % everyCount === 0) {
@@ -329,9 +343,8 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
         ).toISOString();
       } else {
         // For weekly, find next day that matches
-        // getDay() returns 0 for Sunday, 1-6 for Mon-Sat
-        // We need 1-7 where 1 is Sunday, 2 is Monday, etc.
-        const currentDayOfWeek = today.getDay() + 1;
+        // Convert JS day (0=Sun, 1=Mon, ..., 6=Sat) to our schema (1=Sun, 2=Mon, ..., 7=Sat)
+        const currentDayOfWeek = today.getDay() + 1; // JS: 0-6, Schema: 1-7
 
         // Check this week first
         for (const day of sortedSelection) {
@@ -395,6 +408,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
               'none';
             errors.startDate = `Start date must match a selected date: ${selectedDatesStr}`;
           } else if (state.periodType === 'week') {
+            // Map day numbers to names: 1=Sun, 2=Mon, ..., 7=Sat
             const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
             const selectedDaysStr =
               state.selectedDays?.map((d) => dayNames[d - 1]).join(', ') ||

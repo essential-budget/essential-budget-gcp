@@ -16,7 +16,7 @@ import {
   useIonToast,
   IonText,
 } from '@ionic/react';
-import { trash, add, alertCircle } from 'ionicons/icons';
+import { trash, add, alertCircle, chevronDown } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
@@ -592,7 +592,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       isSaving={isSaving}
       isValid={isFormValid}
     >
-      <IonContent ref={contentRef}>
+      <IonContent ref={contentRef} className="item-edit-modal">
         {/* Item Details Form */}
         <IonList className="eb-form" inset={true}>
           <IonItem>
@@ -641,16 +641,33 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
             <IonLabel position="stacked">
               Category <IonText color="danger">*</IonText>
             </IonLabel>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '8px' }}>
-              {formData.cat && categories.find(c => c.id === formData.cat) && (
-                <Icon
-                  icon={categories.find(c => c.id === formData.cat)?.icn || 'FolderKanban'}
-                  color={categories.find(c => c.id === formData.cat)?.clr || 'white'}
-                  backgroundColor={categories.find(c => c.id === formData.cat)?.bg || 'navy'}
-                  border={true}
-                  useCssBorderColor={true}
-                />
-              )}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                marginTop: '8px',
+              }}
+            >
+              {formData.cat &&
+                categories.find((c) => c.id === formData.cat) && (
+                  <Icon
+                    icon={
+                      categories.find((c) => c.id === formData.cat)?.icn ||
+                      'FolderKanban'
+                    }
+                    color={
+                      categories.find((c) => c.id === formData.cat)?.clr ||
+                      'white'
+                    }
+                    backgroundColor={
+                      categories.find((c) => c.id === formData.cat)?.bg ||
+                      'navy'
+                    }
+                    border={true}
+                    useCssBorderColor={true}
+                  />
+                )}
               <IonSelect
                 interface="popover"
                 value={formData.cat}
@@ -676,12 +693,25 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
             <IonLabel position="stacked">
               Account <IonText color="danger">*</IonText>
             </IonLabel>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '8px' }}>
-              {formData.act && accounts.find(a => a.id === formData.act) && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                marginTop: '8px',
+              }}
+            >
+              {formData.act && accounts.find((a) => a.id === formData.act) && (
                 <Icon
-                  icon={accounts.find(a => a.id === formData.act)?.icn || 'Wallet'}
-                  color={accounts.find(a => a.id === formData.act)?.clr || 'white'}
-                  backgroundColor={accounts.find(a => a.id === formData.act)?.bg || 'green'}
+                  icon={
+                    accounts.find((a) => a.id === formData.act)?.icn || 'Wallet'
+                  }
+                  color={
+                    accounts.find((a) => a.id === formData.act)?.clr || 'white'
+                  }
+                  backgroundColor={
+                    accounts.find((a) => a.id === formData.act)?.bg || 'green'
+                  }
                   border={true}
                   useCssBorderColor={true}
                 />
@@ -735,7 +765,8 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                 Bank Statement Name (Optional)
                 <IonText color="medium">
                   <p style={{ fontSize: '0.875rem', marginTop: '4px' }}>
-                    How this appears on your bank statement (e.g., "NETFLIX.COM" for Netflix)
+                    How this appears on your bank statement (e.g., "STREAMING-SVC"
+                    for Streaming Service)
                   </p>
                 </IonText>
               </IonLabel>
@@ -743,9 +774,12 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                 type="text"
                 value={formData.bnk || ''}
                 onIonInput={(e) =>
-                  setFormData((prev) => ({ ...prev, bnk: e.detail.value || undefined }))
+                  setFormData((prev) => ({
+                    ...prev,
+                    bnk: e.detail.value || undefined,
+                  }))
                 }
-                placeholder="e.g., AMZN MKTP, SPOTIFY USA"
+                placeholder="e.g., ONLINE SHOP, MUSIC SERVICE"
                 maxlength={50}
                 disabled={isSaving}
               />
@@ -777,15 +811,20 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
               value={`schedule-${index}`}
               id={`schedule-${index}`}
             >
-              <IonItem 
-                slot="header" 
+              <IonItem
+                slot="header"
                 className="schedule-header"
                 color="light"
                 style={{
-                  'borderLeft': '4px solid var(--ion-color-primary)',
-                  'marginBottom': '2px'
+                  borderLeft: '4px solid var(--ion-color-primary)',
+                  marginBottom: '2px',
                 }}
               >
+                <IonIcon
+                  icon={chevronDown}
+                  slot="start"
+                  className="ion-accordion-toggle-icon custom-chevron"
+                />
                 {scheduleHasErrors(index) && hasAttemptedSave && (
                   <IonIcon
                     icon={alertCircle}
@@ -798,7 +837,14 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                   {formatScheduleSummary(schedule, currency, index)}
                 </IonLabel>
                 <IonButtons slot="end">
-                  <IonButton onClick={() => handleDeleteSchedule(index)}>
+                  <IonButton
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteSchedule(index);
+                    }}
+                    fill="clear"
+                    color="danger"
+                  >
                     <IonIcon icon={trash} slot="icon-only" />
                   </IonButton>
                 </IonButtons>
@@ -820,7 +866,12 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           ))}
         </IonAccordionGroup>
 
-        <IonItem lines="none" button onClick={handleAddSchedule}>
+        <IonItem
+          lines="none"
+          button
+          onClick={handleAddSchedule}
+          className="add-schedule-item"
+        >
           <IonIcon icon={add} slot="start" />
           <IonLabel>Add Schedule</IonLabel>
         </IonItem>

@@ -1006,4 +1006,48 @@ export class DateUtils {
     // Return the difference in seconds
     return aSeconds - bSeconds;
   }
+
+  /**
+   * Converts any date input to a Date object at noon UTC.
+   * Handles both YYYY-MM-DD and full ISO timestamp formats.
+   * This ensures consistent date handling across timezones.
+   * 
+   * @param dateInput - Date object, ISO timestamp string, or date-only string
+   * @returns Date object set to noon UTC
+   * 
+   * @example
+   * ```typescript
+   * // From date-only string
+   * const date1 = DateUtils.toDateAtNoonUTC('2025-01-15');
+   * // Returns: Date at 2025-01-15T12:00:00Z
+   * 
+   * // From full ISO timestamp
+   * const date2 = DateUtils.toDateAtNoonUTC('2025-01-15T08:30:00.000Z');
+   * // Returns: Date at 2025-01-15T12:00:00Z
+   * 
+   * // From Date object
+   * const date3 = DateUtils.toDateAtNoonUTC(new Date());
+   * // Returns: Today's date at noon UTC
+   * ```
+   */
+  static toDateAtNoonUTC(dateInput: Date | string): Date {
+    let dateString: string;
+    
+    if (typeof dateInput === 'string') {
+      // Handle both YYYY-MM-DD and full ISO formats
+      if (dateInput.includes('T')) {
+        // Full ISO format - extract just the date part
+        dateString = dateInput.split('T')[0];
+      } else {
+        // Already date-only format
+        dateString = dateInput;
+      }
+    } else {
+      // Date object - extract date part
+      dateString = dateInput.toISOString().split('T')[0];
+    }
+    
+    // Return Date object at noon UTC
+    return new Date(`${dateString}T12:00:00Z`);
+  }
 }

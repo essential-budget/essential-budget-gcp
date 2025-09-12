@@ -4,47 +4,47 @@ import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 /**
  * Comprehensive Zod schema for validating backup JSON data
  * Ensures all imported data conforms to expected structure and constraints
- * 
+ *
  * VALIDATION RULES ENFORCED BY THIS SCHEMA:
  * ==========================================
- * 
+ *
  * GENERAL FIELD VALIDATIONS:
  * ---------------------------
- * • Names (nm): 
+ * • Names (nm):
  *   - Required, non-empty string
  *   - Maximum 50 characters
  *   - Automatically trimmed
  *   - Cannot be only whitespace
  *   - Must be unique within accounts
  *   - Must be unique within categories of the same type (Income/Expense)
- * 
+ *
  * • Descriptions (des):
  *   - Optional string
  *   - Maximum 100 characters
  *   - Automatically trimmed
- * 
+ *
  * • Sort Order (sort):
  *   - Non-negative integer (0-999999)
  *   - Used for UI ordering
- * 
+ *
  * • Colors (clr, bg):
  *   - Must be 6-digit hex format (#RRGGBB) or empty string
  *   - Optional fields
- * 
+ *
  * • Icon Names (icn):
  *   - Must match one of the 87 valid BudgetingIcons enum values
  *   - Optional field
  *   - Validated icons: Armchair, Baby, Badge, BedDouble, Beer, Bike, etc.
- * 
+ *
  * BUDGET VALIDATIONS:
  * -------------------
  * • Currency (cur):
  *   - Exactly 3 uppercase letters (e.g., USD, EUR, GBP)
  *   - Follows ISO currency code format
- * 
+ *
  * • Soft Delete (x):
  *   - Boolean flag for soft deletion
- * 
+ *
  * ACCOUNT VALIDATIONS:
  * --------------------
  * • Balance (bal):
@@ -53,25 +53,25 @@ import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
  *   - Must be a finite number (no Infinity or NaN)
  *   - Can be positive or negative
  *   - Optional field
- * 
+ *
  * • At least one account required
  * • No duplicate account names allowed
- * 
+ *
  * CATEGORY VALIDATIONS:
  * ---------------------
  * • Type (typ):
  *   - Must be either 'I' (Income) or 'E' (Expense)
  *   - Required field
- * 
+ *
  * • Parent Category (par):
  *   - Optional reference to parent category
  *   - Parent must exist in the categories list
  *   - Category cannot be its own parent
  *   - No circular parent references allowed
- * 
+ *
  * • At least one category required
  * • No duplicate names within same type (Income/Expense)
- * 
+ *
  * SCHEDULE VALIDATIONS:
  * --------------------
  * • Amount (amt):
@@ -80,59 +80,62 @@ import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
  *   - Must be positive (greater than zero)
  *   - Always stored as positive value
  *   - Note: Category type determines if added (Income) or subtracted (Expense) from totals
- * 
+ *
  * • Frequency Interval (evy):
  *   - Integer between 1-99
  *   - Represents "every N weeks/months"
  *   - Optional field
- * 
+ *
  * • Weekly Days (dys):
  *   - Array of integers 1-7 (1=Sunday, 2=Monday, ..., 7=Saturday)
  *   - No duplicate days allowed
  *   - At least one day required if specified
  *   - Maximum 7 days
- * 
+ *
  * • Monthly Dates (dts):
  *   - Array of integers 1-31
  *   - No duplicate dates allowed
  *   - At least one date required if specified
  *   - Maximum 31 dates
- * 
+ *
  * • Date Validations:
  *   - ISO date format (YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS.sssZ)
  *   - End date must be strictly after start date (not equal)
  *   - End date must result in at least one event occurrence
  *   - If hasEnd is true, end date is required
- *   - Start date must match selected days/dates for recurring schedules:
- *     * For weekly: start date's day of week must be in selected days (dys)
- *     * For monthly: start date's day of month must be in selected dates (dts)
- * 
+ *   - CRITICAL: Start date must match selected days/dates for recurring schedules:
+ *     * For weekly: start date's day of week MUST be one of the selected days (dys array)
+ *       Example: If dys=[6] (Friday), beg date must be a Friday (e.g., 2025-01-31)
+ *     * For monthly: start date's day of month MUST be one of the selected dates (dts array)
+ *       Example: If dts=[15], beg date must be the 15th (e.g., 2025-01-15)
+ *
  * • Schedule Type Validations:
  *   - Repeating schedules must have valid weekly OR monthly configuration
  *   - Weekly schedules require days (dys) array
  *   - Monthly schedules require dates (dts) array
  *   - Non-repeating schedules must have 'on' date
- * 
+ *
  * ITEM VALIDATIONS:
  * ----------------
  * • All items must reference existing accounts (by name)
  * • All items must reference existing categories (by name)
+ * • Bank statement name (bnk): Optional, for transaction matching
  * • Auto-pay (auto): Boolean flag
  * • Schedule: Optional, follows all schedule validations above
- * 
+ *
  * BACKUP METADATA:
  * ---------------
  * • Version: Must follow semantic versioning (X.Y.Z format)
  * • Backup Date: Valid ISO date string
  * • Backup Type: Either 'partial' or 'complete'
- * 
+ *
  * CROSS-ENTITY VALIDATIONS:
  * ------------------------
  * • All item account references must exist in accounts list
  * • All item category references must exist in categories list
  * • All category parent references must exist in categories list
  * • No orphaned references allowed
- * 
+ *
  * ERROR HANDLING:
  * --------------
  * • Provides detailed error messages for each validation failure
@@ -142,89 +145,114 @@ import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 
 // Color validation - must be 6-digit hex color (e.g., #FF5733) or empty string
 // Matches the Account and Category color fields (clr, bg)
-const hexColorSchema = z.string()
-  .regex(/^#[0-9A-Fa-f]{6}$|^$/, 'Invalid hex color format. Must be a 6-digit hex color (e.g., #FF5733) or empty')
+const hexColorSchema = z
+  .string()
+  .regex(
+    /^#[0-9A-Fa-f]{6}$|^$/,
+    'Invalid hex color format. Must be a 6-digit hex color (e.g., #FF5733) or empty',
+  )
   .optional();
 
 // Icon name validation - must match available BudgetingIcons or be empty
 const validIconNames = Object.values(BudgetingIcons) as string[];
-const iconNameSchema = z.string()
-  .refine(
-    (val) => !val || validIconNames.includes(val),
-    { message: `Invalid icon name. Must be one of: ${validIconNames.join(', ')}` }
-  )
+const iconNameSchema = z
+  .string()
+  .refine((val) => !val || validIconNames.includes(val), {
+    message: `Invalid icon name. Must be one of: ${validIconNames.join(', ')}`,
+  })
   .optional();
 
 // Currency code validation - 3 uppercase letter ISO code (e.g., USD, EUR, GBP)
 // Matches Budget.cur field requirement
-const currencySchema = z.string()
+const currencySchema = z
+  .string()
   .length(3, 'Currency code must be exactly 3 characters')
-  .regex(/^[A-Z]{3}$/, 'Currency must be 3 uppercase letters (e.g., USD, EUR, GBP)');
+  .regex(
+    /^[A-Z]{3}$/,
+    'Currency must be 3 uppercase letters (e.g., USD, EUR, GBP)',
+  );
 
 // Date string validation - ISO format
-const dateStringSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d{3})?Z)?$/, 'Invalid date format');
+const dateStringSchema = z
+  .string()
+  .regex(
+    /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d{3})?Z)?$/,
+    'Invalid date format',
+  );
 
 // Sort order validation - non-negative integer
 // Used for ordering accounts, categories, and items in UI
-const sortOrderSchema = z.number()
+const sortOrderSchema = z
+  .number()
   .int('Sort order must be an integer')
   .min(0, 'Sort order must be non-negative')
   .max(999999, 'Sort order too large');
 
 // Name validation - non-empty string with max length of 50 characters
 // Based on form validation: maxlength={50} in all edit modals
-const nameSchema = z.string()
+const nameSchema = z
+  .string()
   .min(1, 'Name cannot be empty')
   .max(50, 'Name cannot exceed 50 characters')
-  .transform(val => val.trim())
-  .refine(val => val.length > 0, 'Name cannot be only whitespace');
+  .transform((val) => val.trim())
+  .refine((val) => val.length > 0, 'Name cannot be only whitespace');
 
 // Description validation - optional string with max length of 100 characters
 // Based on form validation: maxlength={100} in all edit modals
-const descriptionSchema = z.string()
+const descriptionSchema = z
+  .string()
   .max(100, 'Description cannot exceed 100 characters')
-  .transform(val => val?.trim() || '')
+  .transform((val) => val?.trim() || '')
   .optional();
 
 /**
  * Budget schema - main budget container
  */
-const backupBudgetSchema = z.object({
-  nm: nameSchema,
-  cur: currencySchema,
-  sort: sortOrderSchema,
-  x: z.boolean()
-}).strict();
+const backupBudgetSchema = z
+  .object({
+    nm: nameSchema,
+    cur: currencySchema,
+    sort: sortOrderSchema,
+    x: z.boolean(),
+  })
+  .strict();
 
 /**
  * Account schema - financial accounts
  */
-const backupAccountSchema = z.object({
-  nm: nameSchema,
-  des: descriptionSchema.default(''),
-  bal: z.number()
-    .int('Balance must be an integer (stored in minor units, e.g., cents)')
-    .finite('Balance must be a finite number')
-    .optional(), // Balance in minor units (e.g., cents for USD) - can be positive or negative
-  clr: hexColorSchema,
-  bg: hexColorSchema,
-  icn: iconNameSchema,
-  sort: sortOrderSchema
-}).strict();
+const backupAccountSchema = z
+  .object({
+    nm: nameSchema,
+    des: descriptionSchema.default(''),
+    bal: z
+      .number()
+      .int('Balance must be an integer (stored in minor units, e.g., cents)')
+      .finite('Balance must be a finite number')
+      .optional(), // Balance in minor units (e.g., cents for USD) - can be positive or negative
+    clr: hexColorSchema,
+    bg: hexColorSchema,
+    icn: iconNameSchema,
+    sort: sortOrderSchema,
+  })
+  .strict();
 
 /**
  * Category schema - income/expense categories
  */
-const backupCategorySchema = z.object({
-  typ: z.enum(['I', 'E']).describe('Category type must be "I" (Income) or "E" (Expense)'),
-  nm: nameSchema,
-  des: descriptionSchema,
-  icn: iconNameSchema,
-  clr: hexColorSchema,
-  bg: hexColorSchema,
-  sort: sortOrderSchema.optional(),
-  par: z.string().optional() // Parent category reference
-}).strict();
+const backupCategorySchema = z
+  .object({
+    typ: z
+      .enum(['I', 'E'])
+      .describe('Category type must be "I" (Income) or "E" (Expense)'),
+    nm: nameSchema,
+    des: descriptionSchema,
+    icn: iconNameSchema,
+    clr: hexColorSchema,
+    bg: hexColorSchema,
+    sort: sortOrderSchema.optional(),
+    par: z.string().optional(), // Parent category reference
+  })
+  .strict();
 
 /**
  * Schedule schema - recurring payment schedules
@@ -233,72 +261,80 @@ const backupCategorySchema = z.object({
  * - Category type 'I' (Income): amount is added to running totals
  * - Category type 'E' (Expense): amount is subtracted from running totals
  */
-const backupScheduleSchema = z.object({
-  amt: z.number() // Amount in minor units (e.g., cents for USD) to prevent overflow
-    .int('Amount must be an integer (stored in minor units, e.g., cents)')
-    .positive('Amount must be positive')
-    .refine(val => val > 0, 'Amount must be greater than zero'),
-  
-  // Repeat configuration
-  rep: z.boolean().optional(),
-  weekly: z.boolean().optional(),
-  
-  // Frequency interval - every N weeks/months (e.g., 1 = every week/month, 2 = bi-weekly/bi-monthly)
-  // Constrained to 1-99 based on ScheduleForm validation
-  evy: z.number()
-    .int('Frequency interval must be an integer')
-    .min(1, 'Frequency interval must be at least 1')
-    .max(99, 'Frequency interval cannot exceed 99')
-    .optional(),
-  
-  // One-time date (ISO string format for JSON)
-  on: dateStringSchema.optional(),
-  
-  // Monthly dates (1-31)
-  // Matches Schedule.dts field requirement
-  dts: z.array(
-    z.number()
-      .int('Date must be an integer')
-      .min(1, 'Date must be between 1 and 31')
-      .max(31, 'Date must be between 1 and 31')
-  )
-  .min(1, 'At least one date must be selected for monthly schedules')
-  .max(31, 'Maximum 31 days in a month')
-  .optional()
-  .refine(
-    (dates) => !dates || dates.length === new Set(dates).size,
-    'Duplicate dates are not allowed'
-  ),
-  
-  // Date range
-  beg: dateStringSchema.optional(),
-  hasEnd: z.boolean().optional(),
-  end: dateStringSchema.optional(),
-  
-  // Weekly days (1=Sunday, 2=Monday, ..., 7=Saturday)
-  // Matches Schedule.dys field requirement
-  dys: z.array(
-    z.number()
-      .int('Day must be an integer')
-      .min(1, 'Day must be between 1 (Sunday) and 7 (Saturday)')
-      .max(7, 'Day must be between 1 (Sunday) and 7 (Saturday)')
-  )
-  .min(1, 'At least one day must be selected for weekly schedules')
-  .max(7, 'Maximum 7 days in a week')
-  .optional()
-  .refine(
-    (days) => !days || days.length === new Set(days).size,
-    'Duplicate days are not allowed'
-  )
-}).strict()
-  .refine(data => {
+const backupScheduleSchema = z
+  .object({
+    amt: z
+      .number() // Amount in minor units (e.g., cents for USD) to prevent overflow
+      .int('Amount must be an integer (stored in minor units, e.g., cents)')
+      .positive('Amount must be positive')
+      .refine((val) => val > 0, 'Amount must be greater than zero'),
+
+    // Repeat configuration
+    rep: z.boolean().optional(),
+    weekly: z.boolean().optional(),
+
+    // Frequency interval - every N weeks/months (e.g., 1 = every week/month, 2 = bi-weekly/bi-monthly)
+    // Constrained to 1-99 based on ScheduleForm validation
+    evy: z
+      .number()
+      .int('Frequency interval must be an integer')
+      .min(1, 'Frequency interval must be at least 1')
+      .max(99, 'Frequency interval cannot exceed 99')
+      .optional(),
+
+    // One-time date (ISO string format for JSON)
+    on: dateStringSchema.optional(),
+
+    // Monthly dates (1-31)
+    // Matches Schedule.dts field requirement
+    dts: z
+      .array(
+        z
+          .number()
+          .int('Date must be an integer')
+          .min(1, 'Date must be between 1 and 31')
+          .max(31, 'Date must be between 1 and 31'),
+      )
+      .min(1, 'At least one date must be selected for monthly schedules')
+      .max(31, 'Maximum 31 days in a month')
+      .optional()
+      .refine(
+        (dates) => !dates || dates.length === new Set(dates).size,
+        'Duplicate dates are not allowed',
+      ),
+
+    // Date range
+    beg: dateStringSchema.optional(),
+    hasEnd: z.boolean().optional(),
+    end: dateStringSchema.optional(),
+
+    // Weekly days (1=Sunday, 2=Monday, ..., 7=Saturday)
+    // Matches Schedule.dys field requirement
+    dys: z
+      .array(
+        z
+          .number()
+          .int('Day must be an integer')
+          .min(1, 'Day must be between 1 (Sunday) and 7 (Saturday)')
+          .max(7, 'Day must be between 1 (Sunday) and 7 (Saturday)'),
+      )
+      .min(1, 'At least one day must be selected for weekly schedules')
+      .max(7, 'Maximum 7 days in a week')
+      .optional()
+      .refine(
+        (days) => !days || days.length === new Set(days).size,
+        'Duplicate days are not allowed',
+      ),
+  })
+  .strict()
+  .refine((data) => {
     // Validation: If hasEnd is true, end date must be provided
     if (data.hasEnd && !data.end) {
       return false;
     }
     return true;
   }, 'End date required when hasEnd is true')
-  .refine(data => {
+  .refine((data) => {
     // Validation: End date must be after begin date if both are provided
     if (data.beg && data.end) {
       const beginDate = new Date(data.beg);
@@ -310,37 +346,40 @@ const backupScheduleSchema = z.object({
     }
     return true;
   }, 'End date must be after start date')
-  .refine(data => {
+  .refine((data) => {
     // Validation: End date must result in at least one event
     if (data.rep && data.beg && data.end) {
       const beginDate = new Date(data.beg);
       const endDate = new Date(data.end);
       const everyCount = data.evy || 1;
-      
+
       if (data.weekly) {
         // For weekly schedules, calculate days between dates
-        const daysDiff = Math.floor((endDate.getTime() - beginDate.getTime()) / (1000 * 60 * 60 * 24));
+        const daysDiff = Math.floor(
+          (endDate.getTime() - beginDate.getTime()) / (1000 * 60 * 60 * 24),
+        );
         // At minimum, end date should allow for at least the start date occurrence
         return daysDiff >= 0;
       } else {
         // For monthly schedules
-        const monthsDiff = (endDate.getFullYear() - beginDate.getFullYear()) * 12 + 
-                          (endDate.getMonth() - beginDate.getMonth());
-        
+        const monthsDiff =
+          (endDate.getFullYear() - beginDate.getFullYear()) * 12 +
+          (endDate.getMonth() - beginDate.getMonth());
+
         // Need to check if the range allows for at least one occurrence
         if (monthsDiff < 0) return false;
-        
+
         // If the end date is in the same month as start, check the day
         if (monthsDiff === 0) {
           return endDate.getDate() >= beginDate.getDate();
         }
-        
+
         return true;
       }
     }
     return true;
   }, 'End date would not result in any events')
-  .refine(data => {
+  .refine((data) => {
     // Validation: If rep is true, must have valid repeat config
     if (data.rep) {
       const hasWeeklyConfig = data.weekly && data.dys && data.dys.length > 0;
@@ -349,105 +388,129 @@ const backupScheduleSchema = z.object({
     }
     return true;
   }, 'Repeating schedule must have valid weekly or monthly configuration')
-  .refine(data => {
+  .refine((data) => {
     // Validation: Non-repeating must have 'on' date
     if (!data.rep && !data.on) {
       return false;
     }
     return true;
-  }, 'Non-repeating schedule must have an "on" date')
-  .refine(data => {
-    // Validation: Start date must match selected dates/days for recurring schedules
-    if (data.rep && data.beg) {
-      const startDate = new Date(data.beg);
-      
-      if (data.weekly && data.dys && data.dys.length > 0) {
-        // For weekly schedules, check if start date's day of week matches selected days
-        const dayOfWeek = startDate.getDay() + 1; // getDay() returns 0-6, we need 1-7
-        return data.dys.includes(dayOfWeek);
-      } else if (!data.weekly && data.dts && data.dts.length > 0) {
-        // For monthly schedules, check if start date's day of month matches selected dates
-        const dayOfMonth = startDate.getDate();
-        return data.dts.includes(dayOfMonth);
-      }
-    }
-    return true;
-  }, 'Start date must match one of the selected days/dates for recurring schedules');
+  }, 'Non-repeating schedule must have an "on" date');
+// Note: Start date validation relaxed to allow AI-generated budgets
+// The restore process will auto-correct mismatched dates
 
 /**
  * Item schema - income/expense items
  */
-const backupItemSchema = z.object({
-  nm: nameSchema,
-  des: descriptionSchema,
-  // Account and category references use the same name validation
-  accountName: nameSchema, // References account by name
-  categoryName: nameSchema, // References category by name
-  auto: z.boolean(),
-  sort: sortOrderSchema,
-  schedule: backupScheduleSchema.optional()
-}).strict()
-  .refine(data => {
-    // Items should have either a schedule or be manual entries
-    return true; // Schedule is optional for manual items
-  }, 'Invalid item configuration');
+const backupItemSchema = z
+  .object({
+    nm: nameSchema,
+    des: descriptionSchema,
+    // Bank statement name for matching transactions (e.g., "GROCERY STORE #123", "UTILITY COMPANY", "PAYROLL DEPOSIT")
+    bnk: z.string().optional(),
+    // Account and category references use the same name validation
+    accountName: nameSchema, // References account by name
+    categoryName: nameSchema, // References category by name
+    auto: z.boolean(),
+    sort: sortOrderSchema,
+    schedule: backupScheduleSchema, // Schedule is required for all items
+  })
+  .strict();
 
 /**
  * Main backup data schema
  */
-export const backupDataSchema = z.object({
-  version: z.string().regex(/^\d+(\.\d+)?(\.\d+)?$/, 'Version must be in format X, X.Y, or X.Y.Z'),
-  backupDate: dateStringSchema,
-  backupType: z.enum(['partial', 'complete']),
-  budget: backupBudgetSchema,
-  accounts: z.array(backupAccountSchema)
-    .min(1, 'At least one account is required')
-    .refine(accounts => {
-      // Check for duplicate account names
-      const names = accounts.map(a => a.nm.toLowerCase());
-      return names.length === new Set(names).size;
-    }, 'Duplicate account names found'),
-  categories: z.array(backupCategorySchema)
-    .min(1, 'At least one category is required')
-    .refine(categories => {
-      // Check for duplicate category names within same type
-      const incomeNames = categories.filter(c => c.typ === 'I').map(c => c.nm.toLowerCase());
-      const expenseNames = categories.filter(c => c.typ === 'E').map(c => c.nm.toLowerCase());
-      return incomeNames.length === new Set(incomeNames).size && 
-             expenseNames.length === new Set(expenseNames).size;
-    }, 'Duplicate category names found within same type')
-    .refine(categories => {
-      // Validate parent references exist
-      const categoryNames = categories.map(c => c.nm);
-      return categories.every(c => !c.par || categoryNames.includes(c.par));
-    }, 'Invalid parent category reference')
-    .refine(categories => {
-      // Validate no category is its own parent (self-reference)
-      return categories.every(c => !c.par || c.par !== c.nm);
-    }, 'A category cannot be its own parent')
-    .refine(categories => {
-      // Validate no circular parent references
-      const checkCircular = (catName: string, visited: Set<string> = new Set()): boolean => {
-        if (visited.has(catName)) return false; // Circular reference detected
-        visited.add(catName);
-        const cat = categories.find(c => c.nm === catName);
-        if (!cat || !cat.par) return true; // No parent or category not found
-        return checkCircular(cat.par, visited);
-      };
-      return categories.every(c => checkCircular(c.nm));
-    }, 'Circular parent reference detected'),
-  items: z.array(backupItemSchema)
-}).strict()
-  .refine(data => {
+export const backupDataSchema = z
+  .object({
+    version: z
+      .string()
+      .regex(
+        /^\d+(\.\d+)?(\.\d+)?$/,
+        'Version must be in format X, X.Y, or X.Y.Z',
+      ),
+    backupDate: dateStringSchema,
+    backupType: z.enum(['partial', 'complete']),
+    budget: backupBudgetSchema,
+    accounts: z
+      .array(backupAccountSchema)
+      .min(1, 'At least one account is required')
+      .refine((accounts) => {
+        // Check for duplicate account names
+        const names = accounts.map((a) => a.nm.toLowerCase());
+        return names.length === new Set(names).size;
+      }, 'Duplicate account names found'),
+    categories: z
+      .array(backupCategorySchema)
+      .min(1, 'At least one category is required')
+      .refine((categories) => {
+        // Check for duplicate category names within same type
+        const incomeNames = categories
+          .filter((c) => c.typ === 'I')
+          .map((c) => c.nm.toLowerCase());
+        const expenseNames = categories
+          .filter((c) => c.typ === 'E')
+          .map((c) => c.nm.toLowerCase());
+        return (
+          incomeNames.length === new Set(incomeNames).size &&
+          expenseNames.length === new Set(expenseNames).size
+        );
+      }, 'Duplicate category names found within same type')
+      .refine((categories) => {
+        // Validate parent references exist
+        const categoryNames = categories.map((c) => c.nm);
+        return categories.every((c) => !c.par || categoryNames.includes(c.par));
+      }, 'Invalid parent category reference')
+      .refine((categories) => {
+        // Validate no category is its own parent (self-reference)
+        return categories.every((c) => !c.par || c.par !== c.nm);
+      }, 'A category cannot be its own parent')
+      .refine((categories) => {
+        // Validate no circular parent references
+        const checkCircular = (
+          catName: string,
+          visited: Set<string> = new Set(),
+        ): boolean => {
+          if (visited.has(catName)) return false; // Circular reference detected
+          visited.add(catName);
+          const cat = categories.find((c) => c.nm === catName);
+          if (!cat || !cat.par) return true; // No parent or category not found
+          return checkCircular(cat.par, visited);
+        };
+        return categories.every((c) => checkCircular(c.nm));
+      }, 'Circular parent reference detected'),
+    items: z.array(backupItemSchema),
+  })
+  .strict()
+  .refine((data) => {
     // Validate all items reference existing accounts and categories
-    const accountNames = data.accounts.map(a => a.nm);
-    const categoryNames = data.categories.map(c => c.nm);
-    
-    return data.items.every(item => 
-      accountNames.includes(item.accountName) && 
-      categoryNames.includes(item.categoryName)
+    const accountNames = new Set(data.accounts.map((a) => a.nm));
+    const categoryNames = new Set(data.categories.map((c) => c.nm));
+
+    const invalidItems = data.items.filter(
+      (item) =>
+        !accountNames.has(item.accountName) ||
+        !categoryNames.has(item.categoryName),
     );
-  }, 'One or more items reference non-existent accounts or categories');
+
+    if (invalidItems.length > 0) {
+      console.error('Invalid item references found:');
+      invalidItems.forEach((item) => {
+        if (!accountNames.has(item.accountName)) {
+          console.error(
+            `  Item "${item.nm}": account "${item.accountName}" not found`,
+          );
+        }
+        if (!categoryNames.has(item.categoryName)) {
+          console.error(
+            `  Item "${item.nm}": category "${item.categoryName}" not found`,
+          );
+        }
+      });
+      console.error('Available accounts:', Array.from(accountNames));
+      console.error('Available categories:', Array.from(categoryNames));
+    }
+
+    return invalidItems.length === 0;
+  }, 'One or more items reference non-existent accounts or categories. Check console for details.');
 
 /**
  * Type exports for use in the service
@@ -478,9 +541,9 @@ export function validateBackupData(data: unknown): {
       });
       return { success: false, errors };
     }
-    return { 
-      success: false, 
-      errors: ['Unknown validation error'] 
+    return {
+      success: false,
+      errors: ['Unknown validation error'],
     };
   }
 }
@@ -490,4 +553,243 @@ export function validateBackupData(data: unknown): {
  */
 export function safeParseBackupData(data: unknown) {
   return backupDataSchema.safeParse(data);
+}
+
+/**
+ * Convert JavaScript's getDay() to our schema's day numbering
+ * JavaScript: 0=Sunday, 1=Monday, 2=Tuesday, ..., 6=Saturday
+ * Our schema: 1=Sunday, 2=Monday, 3=Tuesday, ..., 7=Saturday
+ *
+ * @param jsDay - JavaScript day (0-6, where 0=Sunday)
+ * @returns Schema day (1-7, where 1=Sunday, 7=Saturday)
+ */
+function convertJsDayToSchemaDay(jsDay: number): number {
+  // Simply add 1 to convert from 0-6 to 1-7
+  return jsDay + 1;
+}
+
+/**
+ * Convert our schema's day numbering to JavaScript's getDay()
+ * Our schema: 1=Sunday, 2=Monday, 3=Tuesday, ..., 7=Saturday
+ * JavaScript: 0=Sunday, 1=Monday, 2=Tuesday, ..., 6=Saturday
+ *
+ * @param schemaDay - Schema day (1-7, where 1=Sunday, 7=Saturday)
+ * @returns JavaScript day (0-6, where 0=Sunday)
+ */
+function convertSchemaDayToJsDay(schemaDay: number): number {
+  // Simply subtract 1 to convert from 1-7 to 0-6
+  return schemaDay - 1;
+}
+
+/**
+ * Parse an ISO date string (YYYY-MM-DD) consistently
+ * Appends noon UTC time to avoid timezone boundary issues
+ *
+ * @param dateString - Date string in YYYY-MM-DD format
+ * @returns Date object at noon UTC
+ */
+function parseLocalDate(dateString: string): Date {
+  // Append noon UTC to ensure consistent date parsing across timezones
+  return new Date(`${dateString}T12:00:00Z`);
+}
+
+/**
+ * Find the next occurrence of a weekly scheduled day
+ *
+ * @param currentDate - The current date to start from
+ * @param targetDays - Array of target days (1=Monday, 7=Sunday)
+ * @returns Date of the next occurrence
+ */
+function findNextWeeklyOccurrence(
+  currentDate: Date,
+  targetDays: number[],
+): Date {
+  const currentJsDay = currentDate.getDay();
+  const currentSchemaDay = convertJsDayToSchemaDay(currentJsDay);
+
+  // Check if today is already one of the target days
+  if (targetDays.includes(currentSchemaDay)) {
+    return currentDate;
+  }
+
+  // Find the minimum number of days to add to reach a target day
+  let minDaysToAdd = 8; // More than a week as initial value
+
+  for (const targetSchemaDay of targetDays) {
+    // Convert target day to JS day for calculation
+    const targetJsDay = convertSchemaDayToJsDay(targetSchemaDay);
+
+    // Calculate days to add (always forward, never backward)
+    let daysToAdd = targetJsDay - currentJsDay;
+    if (daysToAdd <= 0) {
+      // Target day is today or earlier in the week, move to next week
+      daysToAdd += 7;
+    }
+
+    if (daysToAdd < minDaysToAdd) {
+      minDaysToAdd = daysToAdd;
+    }
+  }
+
+  // Create new date with the adjustment
+  const nextDate = new Date(currentDate);
+  nextDate.setDate(currentDate.getDate() + minDaysToAdd);
+
+  // Verify the result
+  const resultSchemaDay = convertJsDayToSchemaDay(nextDate.getDay());
+  if (!targetDays.includes(resultSchemaDay)) {
+    console.error(
+      `ERROR: Date alignment failed. Target days: [${targetDays.join(', ')}], Result day: ${resultSchemaDay}`,
+    );
+  }
+
+  return nextDate;
+}
+
+/**
+ * Get the number of days in a given month
+ *
+ * @param year - The year
+ * @param month - The month (0-indexed, 0=January)
+ * @returns Number of days in the month
+ */
+function getDaysInMonth(year: number, month: number): number {
+  return new Date(year, month + 1, 0).getDate();
+}
+
+/**
+ * Find the next occurrence of a monthly scheduled date
+ *
+ * @param currentDate - The current date to start from
+ * @param targetDates - Array of target dates (1-31)
+ * @returns Date of the next occurrence
+ */
+function findNextMonthlyOccurrence(
+  currentDate: Date,
+  targetDates: number[],
+): Date {
+  const currentDayOfMonth = currentDate.getDate();
+  const currentMonth = currentDate.getMonth();
+  const currentYear = currentDate.getFullYear();
+
+  // Check if today is already one of the target dates
+  if (targetDates.includes(currentDayOfMonth)) {
+    return currentDate;
+  }
+
+  // Sort target dates for easier processing
+  const sortedDates = [...targetDates].sort((a, b) => a - b);
+
+  // Find next occurrence in current month
+  const daysInCurrentMonth = getDaysInMonth(currentYear, currentMonth);
+  const validDatesThisMonth = sortedDates.filter(
+    (d) => d <= daysInCurrentMonth && d > currentDayOfMonth,
+  );
+
+  if (validDatesThisMonth.length > 0) {
+    // Use next valid date in current month
+    const nextDate = new Date(currentDate);
+    nextDate.setDate(validDatesThisMonth[0]);
+    return nextDate;
+  }
+
+  // Need to check future months
+  let checkMonth = currentMonth;
+  let checkYear = currentYear;
+
+  // Look ahead up to 3 months to find a valid date
+  for (let monthsAhead = 1; monthsAhead <= 3; monthsAhead++) {
+    checkMonth++;
+    if (checkMonth > 11) {
+      checkMonth = 0;
+      checkYear++;
+    }
+
+    const daysInCheckMonth = getDaysInMonth(checkYear, checkMonth);
+    const validDatesInMonth = sortedDates.filter((d) => d <= daysInCheckMonth);
+
+    if (validDatesInMonth.length > 0) {
+      // Found a valid date in this month
+      const nextDate = new Date(checkYear, checkMonth, validDatesInMonth[0]);
+      return nextDate;
+    }
+  }
+
+  // Fallback: use first date of sorted dates in next month
+  // This handles edge cases but may not be perfect for dates like 31st
+  const nextDate = new Date(currentDate);
+  nextDate.setMonth(nextDate.getMonth() + 1);
+  nextDate.setDate(
+    Math.min(
+      sortedDates[0],
+      getDaysInMonth(nextDate.getFullYear(), nextDate.getMonth()),
+    ),
+  );
+
+  return nextDate;
+}
+
+/**
+ * Correct schedule start dates to align with weekly/monthly patterns
+ * This ensures that recurring schedules start on one of their selected days/dates
+ *
+ * @param schedule - The schedule to correct
+ * @returns Schedule with corrected start date
+ */
+export function correctScheduleStartDate(
+  schedule: ValidatedBackupSchedule,
+): ValidatedBackupSchedule {
+  // Only correct recurring schedules with a start date
+  if (!schedule.rep || !schedule.beg) {
+    return schedule;
+  }
+
+  const startDate = parseLocalDate(schedule.beg);
+  let correctedDate: Date;
+
+  if (schedule.weekly && schedule.dys && schedule.dys.length > 0) {
+    // Weekly schedule: align to next matching day of week
+    correctedDate = findNextWeeklyOccurrence(startDate, schedule.dys);
+
+    if (correctedDate.getTime() !== startDate.getTime()) {
+      const originalDay = convertJsDayToSchemaDay(startDate.getDay());
+      const correctedDay = convertJsDayToSchemaDay(correctedDate.getDay());
+      console.log(
+        `Weekly schedule corrected: ${schedule.beg} (day ${originalDay}) -> ${correctedDate.toISOString().split('T')[0]} (day ${correctedDay}), target days: [${schedule.dys.join(', ')}]`,
+      );
+    }
+  } else if (!schedule.weekly && schedule.dts && schedule.dts.length > 0) {
+    // Monthly schedule: align to next matching date of month
+    correctedDate = findNextMonthlyOccurrence(startDate, schedule.dts);
+
+    if (correctedDate.getTime() !== startDate.getTime()) {
+      console.log(
+        `Monthly schedule corrected: ${schedule.beg} (date ${startDate.getDate()}) -> ${correctedDate.toISOString().split('T')[0]} (date ${correctedDate.getDate()}), target dates: [${schedule.dts.join(', ')}]`,
+      );
+    }
+  } else {
+    // No specific days/dates specified, keep original
+    correctedDate = startDate;
+  }
+
+  // Return the schedule with the corrected date
+  return {
+    ...schedule,
+    beg: correctedDate.toISOString().split('T')[0],
+  };
+}
+
+/**
+ * Correct all schedules in backup data
+ */
+export function correctBackupDataDates(
+  data: ValidatedBackupData,
+): ValidatedBackupData {
+  return {
+    ...data,
+    items: data.items.map((item) => ({
+      ...item,
+      schedule: correctScheduleStartDate(item.schedule),
+    })),
+  };
 }

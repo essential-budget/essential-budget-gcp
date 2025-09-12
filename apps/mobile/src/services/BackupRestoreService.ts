@@ -7,7 +7,9 @@ import {
   Item, 
   Schedule 
 } from '../features/budget-tracker/types';
-import { validateBackupData } from './BackupValidationSchema';
+import { validateBackupData, correctScheduleStartDate } from './BackupValidationSchema';
+import type { ValidatedBackupSchedule } from './BackupValidationSchema';
+import { DateUtils } from '@/core/utils/DateUtils';
 import { 
   Timestamp, 
   writeBatch, 
@@ -56,7 +58,7 @@ export interface ValidationResult {
   errors?: string[];
 }
 
-interface BackupData {
+export interface BackupData {
   version: string;
   backupDate: string;
   backupType: 'partial' | 'complete';
@@ -66,14 +68,14 @@ interface BackupData {
   items: BackupItem[];
 }
 
-interface BackupBudget {
+export interface BackupBudget {
   nm: string;
   cur: string;
   sort: number;
   x: boolean;
 }
 
-interface BackupAccount {
+export interface BackupAccount {
   nm: string;
   des: string;
   bal?: number;
@@ -83,7 +85,7 @@ interface BackupAccount {
   sort: number;
 }
 
-interface BackupCategory {
+export interface BackupCategory {
   typ: 'I' | 'E';
   nm: string;
   des?: string;
@@ -94,7 +96,7 @@ interface BackupCategory {
   par?: string;
 }
 
-interface BackupItem {
+export interface BackupItem {
   nm: string;
   des?: string;
   accountName: string;
@@ -104,7 +106,7 @@ interface BackupItem {
   schedule?: BackupSchedule;
 }
 
-interface BackupSchedule {
+export interface BackupSchedule {
   amt: number;
   rep?: boolean;
   weekly?: boolean;
@@ -295,7 +297,7 @@ export class BackupRestoreService {
     }
   }
 
-  private async executeRestore(
+  async executeRestore(
     data: BackupData,
     options: RestoreOptions
   ): Promise<RestoreResult> {
@@ -380,8 +382,26 @@ export class BackupRestoreService {
       }
       
       // Create categories and add to batch
+      // First, create all categories and build the ID map
       for (const category of data.categories) {
         const categoryId = doc(collection(this.firestore, 'users', this.userId, 'budgets', budgetId, 'categories')).id;
+        categoryIdMap[category.nm] = categoryId;
+        newCategories.push(category.nm);
+      }
+      
+      // Now add categories to batch with proper parent ID references
+      for (const category of data.categories) {
+        const categoryId = categoryIdMap[category.nm];
+        
+        // Convert parent name to parent ID if it exists
+        let parentId: string | undefined = undefined;
+        if (category.par) {
+          parentId = categoryIdMap[category.par];
+          if (!parentId) {
+            console.error(`Parent category "${category.par}" not found for category "${category.nm}"`);
+          }
+        }
+        
         const newCategory: Category = {
           id: categoryId,
           bgt: budgetId,
@@ -392,12 +412,10 @@ export class BackupRestoreService {
           clr: category.clr || '',
           bg: category.bg || '',
           sort: category.sort || 0,
-          par: category.par || ''
+          par: parentId // Use the parent ID, not the parent name
         };
         
-        categoryIdMap[category.nm] = categoryId;
-        newCategories.push(category.nm);
-        console.log(`Adding category "${category.nm}" to batch for budget ${budgetId}`);
+        console.log(`Adding category "${category.nm}" to batch for budget ${budgetId}${parentId ? ` with parent ID ${parentId}` : ''}`);
         const categoryRef = doc(this.firestore, 'users', this.userId, 'budgets', budgetId, 'categories', categoryId);
         const categoryData = this.removeUndefined({
           bgt: newCategory.bgt,
@@ -437,25 +455,54 @@ export class BackupRestoreService {
 
           let schedules: Schedule[] = [];
           if (backupItem.schedule) {
+            const todayDateString = DateUtils.toDateAtNoonUTC(scheduleStartDate).toISOString().split('T')[0];
+            
+            const backupScheduleWithDate: ValidatedBackupSchedule = {
+              ...backupItem.schedule,
+              beg: todayDateString
+            };
+            
+            console.log(`Item "${backupItem.nm}": Setting start date to ${todayDateString} (${scheduleStartDate.toLocaleDateString('en-US', { weekday: 'long' })})`);
+            if (backupItem.schedule.weekly && backupItem.schedule.dys) {
+              console.log(`  Weekly schedule on days: ${backupItem.schedule.dys.join(', ')}`);
+            }
+            if (!backupItem.schedule.weekly && backupItem.schedule.dts) {
+              console.log(`  Monthly schedule on dates: ${backupItem.schedule.dts.join(', ')}`);
+            }
+            
+            // Apply date correction to align with weekly/monthly schedules
+            const correctedSchedule = correctScheduleStartDate(backupScheduleWithDate);
+            
+            if (correctedSchedule.beg && correctedSchedule.beg !== todayDateString) {
+              const correctedDate = new Date(`${correctedSchedule.beg}T12:00:00Z`);
+              console.log(`  Corrected to: ${correctedSchedule.beg} (${correctedDate.toLocaleDateString('en-US', { weekday: 'long' })})`);
+            }
+            
+            // Now create the Schedule object with the corrected date
             const schedule: Schedule = {
-              amt: backupItem.schedule.amt
+              amt: correctedSchedule.amt
             };
 
-            if (backupItem.schedule.rep !== undefined) schedule.rep = backupItem.schedule.rep;
-            if (backupItem.schedule.weekly !== undefined) schedule.weekly = backupItem.schedule.weekly;
-            if (backupItem.schedule.evy !== undefined) schedule.evy = backupItem.schedule.evy;
-            if (backupItem.schedule.on) schedule.on = this.isoToTimestamp(backupItem.schedule.on);
-            if (backupItem.schedule.dts) schedule.dts = backupItem.schedule.dts;
-            if (backupItem.schedule.beg) schedule.beg = Timestamp.fromDate(scheduleStartDate);
-            if (backupItem.schedule.hasEnd !== undefined) schedule.hasEnd = backupItem.schedule.hasEnd;
-            if (backupItem.schedule.end) {
-              const originalEnd = new Date(backupItem.schedule.end);
-              const originalBeg = backupItem.schedule.beg ? new Date(backupItem.schedule.beg) : new Date();
+            if (correctedSchedule.rep !== undefined) schedule.rep = correctedSchedule.rep;
+            if (correctedSchedule.weekly !== undefined) schedule.weekly = correctedSchedule.weekly;
+            if (correctedSchedule.evy !== undefined) schedule.evy = correctedSchedule.evy;
+            if (correctedSchedule.on) schedule.on = this.isoToTimestamp(correctedSchedule.on);
+            if (correctedSchedule.dts) schedule.dts = correctedSchedule.dts;
+            if (correctedSchedule.beg) {
+              // Use the corrected begin date
+              schedule.beg = this.isoToTimestamp(correctedSchedule.beg);
+            }
+            if (correctedSchedule.hasEnd !== undefined) schedule.hasEnd = correctedSchedule.hasEnd;
+            if (correctedSchedule.end) {
+              // Parse dates at noon UTC to avoid timezone issues
+              const originalEnd = DateUtils.toDateAtNoonUTC(correctedSchedule.end);
+              const correctedBeg = DateUtils.toDateAtNoonUTC(correctedSchedule.beg || scheduleStartDate);
+              const originalBeg = DateUtils.toDateAtNoonUTC(backupItem.schedule.beg || new Date());
               const duration = originalEnd.getTime() - originalBeg.getTime();
-              const newEnd = new Date(scheduleStartDate.getTime() + duration);
+              const newEnd = new Date(correctedBeg.getTime() + duration);
               schedule.end = Timestamp.fromDate(newEnd);
             }
-            if (backupItem.schedule.dys) schedule.dys = backupItem.schedule.dys;
+            if (correctedSchedule.dys) schedule.dys = correctedSchedule.dys;
 
             schedules = [schedule];
           }
@@ -687,7 +734,8 @@ export class BackupRestoreService {
   }
 
   private isoToTimestamp(iso: string): Timestamp {
-    return Timestamp.fromDate(new Date(iso));
+    const dateAtNoonUTC = DateUtils.toDateAtNoonUTC(iso);
+    return Timestamp.fromDate(dateAtNoonUTC);
   }
 
   private getReferencedAccounts(
@@ -748,38 +796,6 @@ export class BackupRestoreService {
     return newAccount;
   }
 
-  private async createCategory(budgetId: string, category: BackupCategory): Promise<Category> {
-    const categoryId = doc(collection(this.firestore, 'users', this.userId, 'budgets', budgetId, 'categories')).id;
-    const newCategory: Category = {
-      id: categoryId,
-      bgt: budgetId,
-      typ: category.typ,
-      nm: category.nm,
-      des: category.des || '',
-      icn: category.icn || '',
-      clr: category.clr || '',
-      bg: category.bg || '',
-      sort: category.sort || 0,
-      par: category.par || ''
-    };
-    
-    const categoryData = this.removeUndefined({
-      bgt: newCategory.bgt,
-      typ: newCategory.typ,
-      nm: newCategory.nm,
-      des: newCategory.des,
-      icn: newCategory.icn,
-      clr: newCategory.clr,
-      bg: newCategory.bg,
-      sort: newCategory.sort,
-      par: newCategory.par,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    });
-    
-    await setDoc(doc(this.firestore, 'users', this.userId, 'budgets', budgetId, 'categories', categoryId), categoryData);
-    return newCategory;
-  }
 
   private async processAccountMappings(
     backupAccounts: BackupAccount[],
@@ -814,15 +830,63 @@ export class BackupRestoreService {
   ): Promise<Record<string, string>> {
     const idMap: Record<string, string> = {};
     
+    // First pass: create/map all categories to get their IDs
     for (const backupCategory of backupCategories) {
       const mapping = mappings[backupCategory.nm];
       
       if (mapping === 'new') {
-        const newCategory = await this.createCategory(budgetId, backupCategory);
-        idMap[backupCategory.nm] = newCategory.id;
+        // Generate ID but don't create yet
+        const categoryId = doc(collection(this.firestore, 'users', this.userId, 'budgets', budgetId, 'categories')).id;
+        idMap[backupCategory.nm] = categoryId;
         newCategoriesList.push(backupCategory.nm);
       } else {
         idMap[backupCategory.nm] = mapping;
+      }
+    }
+    
+    // Second pass: create new categories with proper parent IDs
+    for (const backupCategory of backupCategories) {
+      const mapping = mappings[backupCategory.nm];
+      
+      if (mapping === 'new') {
+        // Convert parent name to ID if exists
+        let parentId: string | undefined = undefined;
+        if (backupCategory.par) {
+          parentId = idMap[backupCategory.par];
+          if (!parentId) {
+            console.error(`Parent category "${backupCategory.par}" not found for category "${backupCategory.nm}"`);
+          }
+        }
+        
+        const categoryId = idMap[backupCategory.nm];
+        const newCategory: Category = {
+          id: categoryId,
+          bgt: budgetId,
+          typ: backupCategory.typ,
+          nm: backupCategory.nm,
+          des: backupCategory.des || '',
+          icn: backupCategory.icn || '',
+          clr: backupCategory.clr || '',
+          bg: backupCategory.bg || '',
+          sort: backupCategory.sort || 0,
+          par: parentId // Use parent ID, not name
+        };
+        
+        const categoryData = this.removeUndefined({
+          bgt: newCategory.bgt,
+          typ: newCategory.typ,
+          nm: newCategory.nm,
+          des: newCategory.des,
+          icn: newCategory.icn,
+          clr: newCategory.clr,
+          bg: newCategory.bg,
+          sort: newCategory.sort,
+          par: newCategory.par,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        
+        await setDoc(doc(this.firestore, 'users', this.userId, 'budgets', budgetId, 'categories', categoryId), categoryData);
       }
     }
     
@@ -851,25 +915,41 @@ export class BackupRestoreService {
 
     let schedules: Schedule[] = [];
     if (backupItem.schedule) {
+      const todayDateString = DateUtils.toDateAtNoonUTC(scheduleStartDate).toISOString().split('T')[0];
+      
+      const backupScheduleWithDate: ValidatedBackupSchedule = {
+        ...backupItem.schedule,
+        beg: todayDateString
+      };
+      
+      // Apply date correction to align with weekly/monthly schedules
+      const correctedSchedule = correctScheduleStartDate(backupScheduleWithDate);
+      
+      // Now create the Schedule object with the corrected date
       const schedule: Schedule = {
-        amt: backupItem.schedule.amt
+        amt: correctedSchedule.amt
       };
 
-      if (backupItem.schedule.rep !== undefined) schedule.rep = backupItem.schedule.rep;
-      if (backupItem.schedule.weekly !== undefined) schedule.weekly = backupItem.schedule.weekly;
-      if (backupItem.schedule.evy !== undefined) schedule.evy = backupItem.schedule.evy;
-      if (backupItem.schedule.on) schedule.on = this.isoToTimestamp(backupItem.schedule.on);
-      if (backupItem.schedule.dts) schedule.dts = backupItem.schedule.dts;
-      if (backupItem.schedule.beg) schedule.beg = Timestamp.fromDate(scheduleStartDate);
-      if (backupItem.schedule.hasEnd !== undefined) schedule.hasEnd = backupItem.schedule.hasEnd;
-      if (backupItem.schedule.end) {
-        const originalEnd = new Date(backupItem.schedule.end);
-        const originalBeg = backupItem.schedule.beg ? new Date(backupItem.schedule.beg) : new Date();
+      if (correctedSchedule.rep !== undefined) schedule.rep = correctedSchedule.rep;
+      if (correctedSchedule.weekly !== undefined) schedule.weekly = correctedSchedule.weekly;
+      if (correctedSchedule.evy !== undefined) schedule.evy = correctedSchedule.evy;
+      if (correctedSchedule.on) schedule.on = this.isoToTimestamp(correctedSchedule.on);
+      if (correctedSchedule.dts) schedule.dts = correctedSchedule.dts;
+      if (correctedSchedule.beg) {
+        // Use the corrected begin date
+        schedule.beg = this.isoToTimestamp(correctedSchedule.beg);
+      }
+      if (correctedSchedule.hasEnd !== undefined) schedule.hasEnd = correctedSchedule.hasEnd;
+      if (correctedSchedule.end) {
+        // Parse dates at noon UTC to avoid timezone issues
+        const originalEnd = DateUtils.toDateAtNoonUTC(correctedSchedule.end);
+        const correctedBeg = DateUtils.toDateAtNoonUTC(correctedSchedule.beg || scheduleStartDate);
+        const originalBeg = DateUtils.toDateAtNoonUTC(backupItem.schedule.beg || new Date());
         const duration = originalEnd.getTime() - originalBeg.getTime();
-        const newEnd = new Date(scheduleStartDate.getTime() + duration);
+        const newEnd = new Date(correctedBeg.getTime() + duration);
         schedule.end = Timestamp.fromDate(newEnd);
       }
-      if (backupItem.schedule.dys) schedule.dys = backupItem.schedule.dys;
+      if (correctedSchedule.dys) schedule.dys = correctedSchedule.dys;
 
       schedules = [schedule];
     }

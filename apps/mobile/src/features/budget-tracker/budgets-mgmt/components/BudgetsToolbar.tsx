@@ -71,9 +71,18 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
     // Close menu and open modal for creating a new budget (manual entry)
     setShowCreateMenu(null);
     setBudgetToEdit(undefined);
-    setIsModalOpen(true);
-    // Don't call onMethodSelected here since we're already opening the modal directly
-    // This prevents the page from also trying to open the modal
+
+    // Notify the page to handle routing changes first
+    if (onMethodSelected) {
+      onMethodSelected('easy');
+      // Delay modal opening slightly to allow route change to complete
+      setTimeout(() => {
+        setIsModalOpen(true);
+      }, 50);
+    } else {
+      // If no method handler, just open modal directly
+      setIsModalOpen(true);
+    }
   };
 
   const handleEasierCreate = () => {
@@ -217,15 +226,20 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
         event={showCreateMenu}
         onDidDismiss={() => setShowCreateMenu(null)}
         showBackdrop={true}
-        side="bottom"
         dismissOnSelect={true}
-        style={{ '--width': '280px', '--offset-x': '-50px' }}
+        keepContentsMounted={true}
+        side="bottom"
+        alignment="center"
       >
         <IonList style={{ minWidth: '280px' }}>
           <IonItem button onClick={handleAdd} lines="none">
-            <IonIcon 
-              icon={create} 
-              style={{ fontSize: '20px', marginRight: '12px', color: 'var(--ion-color-medium)' }}
+            <IonIcon
+              icon={create}
+              style={{
+                fontSize: '20px',
+                marginRight: '12px',
+                color: 'var(--ion-color-medium)',
+              }}
             />
             <IonLabel>
               <h3>Easy - Manual Entry</h3>

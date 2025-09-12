@@ -227,7 +227,7 @@ export class FirestoreItemRepository
 
     this.validateReferenceData();
 
-    if (!item.category || !item.account) {
+    if (!item.cat || !item.act) {
       throw new Error('Item must have both category and account references');
     }
 
@@ -368,16 +368,16 @@ export class FirestoreItemRepository
   }
 
   protected override serialize(item: Partial<Item>): Record<string, unknown> {
-    if (!item.category || !item.account) {
+    if (!item.cat || !item.act) {
       throw new Error('Item must have both category and account references');
     }
 
-    // Create a new object without account and category
-    const { account, category, ...data } = item;
+    // The item already has act and cat as IDs, no need to extract from objects
+    // Remove any undefined properties that might have been added
+    const { account, category, ...data } = item as any;
 
-    // Ensure IDs are set
-    data.act = item.account.id;
-    data.cat = item.category.id;
+    // act and cat are already set as string IDs in the item
+    // No need to reassign them
 
     return super.serialize(data);
   }

@@ -197,7 +197,6 @@ export interface Item {
   // The sort order of the item
   sort: number;
   // Optional: How this item appears on bank statements (Premium feature)
-  // e.g., "NETFLIX.COM" for Netflix, "AMZN MKTP" for Amazon
   bnk?: string;
 
   // The positions of every item event that has been deleted.

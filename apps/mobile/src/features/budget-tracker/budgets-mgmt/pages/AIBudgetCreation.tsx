@@ -16,6 +16,7 @@ import { checkmarkCircle, sparkles, arrowBack } from 'ionicons/icons';
 import { TransactionImport } from '../components/TransactionImport';
 import { BudgetItemReview } from '../components/BudgetItemReview';
 import type { SuggestedBudgetItem } from '../../services/TransactionAnalysisService';
+import type { ValidatedBackupData } from '@/services/BackupValidationSchema';
 import './AIBudgetCreation.scss';
 import type { Budget, Item, Schedule, Account, Category } from '../../types';
 import { INCOME_CATEGORY, EXPENSE_CATEGORY } from '../../types';
@@ -48,9 +49,10 @@ export const AIBudgetCreation: React.FC = () => {
   // Premium users should be able to access easiest method
   // Non-premium users should be redirected before getting here
 
-  const handleTransactionsAnalyzed = (items: SuggestedBudgetItem[]) => {
-    setSuggestions(items);
-    setStep('review');
+  const handleTransactionsAnalyzed = (backup: ValidatedBackupData) => {
+    // For now, just redirect to create page since we're using AIBudgetCreationView
+    // This page should eventually be removed or updated to handle ValidatedBackupData
+    history.push('/tracker/budgets/create');
   };
 
   const handleSkip = () => {

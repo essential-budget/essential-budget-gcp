@@ -265,7 +265,7 @@ const TransactionImporter: React.FC<TransactionImporterProps> = ({
               <IonTextarea
                 value={textInput}
                 onIonInput={(e) => setTextInput(e.detail.value!)}
-                placeholder="Date, Description, Amount&#10;01/15/2024, NETFLIX.COM, -15.99&#10;01/14/2024, AMAZON PRIME, -14.99"
+                placeholder="Date, Description, Amount&#10;01/15/2024, STREAMING-SVC, -15.99&#10;01/14/2024, SHOPPING-PRIME, -14.99"
                 rows={8}
                 disabled={isProcessing}
               />

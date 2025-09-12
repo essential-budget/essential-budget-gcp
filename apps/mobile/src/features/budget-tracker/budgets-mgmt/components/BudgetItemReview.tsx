@@ -111,7 +111,7 @@ export const BudgetItemReview: React.FC<BudgetItemReviewProps> = ({
               <IonInput
                 value={item.name}
                 onIonChange={(e) => updateItem(index, { name: e.detail.value || '' })}
-                placeholder="e.g., Netflix Subscription"
+                placeholder="e.g., Streaming Subscription"
               />
             </IonItem>
 
