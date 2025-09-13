@@ -30,6 +30,18 @@ class SubscriptionService {
    * Returns free tier if no subscription found
    */
   async getUserSubscription(userId: string): Promise<UserSubscription> {
+    // Development bypass for testing premium features
+    if (process.env.DEV_BYPASS_SUBSCRIPTION === 'true' && process.env.NODE_ENV !== 'production') {
+      console.log(`[DEV] Subscription bypass enabled for user ${userId}`);
+      return {
+        userId,
+        tier: 'premium',
+        status: 'active',
+        startDate: new Date(),
+        features: this.getPremiumFeatures(),
+      };
+    }
+
     try {
       const doc = await adminDb
         .collection(this.subscriptionsCollection)
@@ -66,8 +78,14 @@ class SubscriptionService {
    * This is the primary check for all premium routes
    */
   async isPremiumUser(userId: string): Promise<boolean> {
+    // Development bypass for testing premium features
+    if (process.env.DEV_BYPASS_SUBSCRIPTION === 'true' && process.env.NODE_ENV !== 'production') {
+      console.log(`[DEV] Subscription bypass enabled for user ${userId}`);
+      return true;
+    }
+
     const subscription = await this.getUserSubscription(userId);
-    
+
     // Check if subscription is active and not free tier
     if (subscription.status !== 'active' && subscription.status !== 'trial') {
       return false;
@@ -97,8 +115,13 @@ class SubscriptionService {
    * Check if user has access to a specific feature
    */
   async hasFeatureAccess(userId: string, feature: string): Promise<boolean> {
+    // Development bypass for testing premium features
+    if (process.env.DEV_BYPASS_SUBSCRIPTION === 'true' && process.env.NODE_ENV !== 'production') {
+      return true;
+    }
+
     const subscription = await this.getUserSubscription(userId);
-    
+
     // Free tier has no features
     if (subscription.tier === 'free') {
       return false;
@@ -110,7 +133,7 @@ class SubscriptionService {
     }
 
     // Check feature list
-    return subscription.features.includes(feature) || 
+    return subscription.features.includes(feature) ||
            subscription.features.includes('all');
   }
 

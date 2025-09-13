@@ -28,10 +28,31 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    // Development bypass for testing premium features
+    if (process.env.DEV_BYPASS_SUBSCRIPTION === 'true' && process.env.NODE_ENV !== 'production') {
+      console.log(`[DEV] Subscription bypass enabled for user ${decodedToken.uid}`);
+      return NextResponse.json({
+        tier: 'premium',
+        status: 'active',
+        features: {
+          aiAssistant: true,
+          advancedCharts: true,
+          dataExport: true,
+          priceIntelligence: true,
+          unlimitedBudgets: true,
+          receiptScanning: true,
+        },
+        billing: {
+          nextBillingDate: null,
+          priceId: 'dev_bypass',
+        },
+      });
+    }
+
     // Get user data from Firestore
     const userDoc = await adminDb.collection('users').doc(decodedToken.uid).get();
     const userData = userDoc.data();
-    
+
     // Default free tier response
     const defaultResponse = {
       tier: 'free',

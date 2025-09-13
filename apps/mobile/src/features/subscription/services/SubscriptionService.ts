@@ -64,6 +64,13 @@ export class SubscriptionService {
    * Check if user has premium subscription
    */
   isPremium(): boolean {
+    // Development bypass for testing premium features
+    if (import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
+        window.location.hostname === 'localhost') {
+      console.log('[DEV] Subscription bypass enabled');
+      return true;
+    }
+
     const status = this.subscriptionStatus$.value;
     return status?.tier === 'premium';
   }
@@ -72,6 +79,12 @@ export class SubscriptionService {
    * Check if a specific feature is available
    */
   hasFeature(featureKey: keyof SubscriptionStatus['features']): boolean {
+    // Development bypass for testing premium features
+    if (import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
+        window.location.hostname === 'localhost') {
+      return true;
+    }
+
     const status = this.subscriptionStatus$.value;
     return status?.features[featureKey] || false;
   }
@@ -100,12 +113,31 @@ export class SubscriptionService {
       return;
     }
 
+    // Development bypass for testing premium features
+    if (import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
+        window.location.hostname === 'localhost') {
+      console.log('[DEV] Subscription bypass enabled - setting premium status');
+      this.subscriptionStatus$.next({
+        tier: 'premium',
+        status: 'active',
+        features: {
+          aiAssistant: true,
+          advancedCharts: true,
+          dataExport: true,
+          priceIntelligence: true,
+          unlimitedBudgets: true,
+          receiptScanning: true,
+        },
+      });
+      return;
+    }
+
     this.loading$.next(true);
     this.error$.next(null);
 
     try {
       const token = await user.getIdToken();
-      
+
       const response = await fetch(`${API_BASE_URL}/api/subscription/status`, {
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -117,7 +149,7 @@ export class SubscriptionService {
       }
 
       const status: SubscriptionStatus = await response.json();
-      
+
       // Convert date strings to Date objects
       if (status.currentPeriodEnd) {
         status.currentPeriodEnd = new Date(status.currentPeriodEnd);
@@ -130,7 +162,7 @@ export class SubscriptionService {
     } catch (error) {
       console.error('Failed to refresh subscription status:', error);
       this.error$.next(error instanceof Error ? error.message : 'Unknown error');
-      
+
       // Set default free tier on error
       this.subscriptionStatus$.next({
         tier: 'free',
@@ -156,48 +188,52 @@ export class SubscriptionService {
     const status = this.subscriptionStatus$.value;
     const isPremium = status?.tier === 'premium';
 
+    // Development bypass for testing premium features
+    const bypassEnabled = import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
+                          window.location.hostname === 'localhost';
+
     return [
       {
         id: 'ai-assistant',
         name: 'AI Assistant',
         description: 'Get intelligent budget suggestions and insights',
         icon: 'sparkles',
-        available: status?.features.aiAssistant || false,
+        available: bypassEnabled || status?.features.aiAssistant || false,
       },
       {
         id: 'advanced-charts',
         name: 'Advanced Charts',
         description: 'Visualize your spending with detailed analytics',
         icon: 'statsChart',
-        available: status?.features.advancedCharts || false,
+        available: bypassEnabled || status?.features.advancedCharts || false,
       },
       {
         id: 'data-export',
         name: 'Data Export',
         description: 'Export your data in various formats',
         icon: 'download',
-        available: status?.features.dataExport || false,
+        available: bypassEnabled || status?.features.dataExport || false,
       },
       {
         id: 'price-intelligence',
         name: 'Price Intelligence',
         description: 'Get smart shopping recommendations',
         icon: 'pricetag',
-        available: status?.features.priceIntelligence || false,
+        available: bypassEnabled || status?.features.priceIntelligence || false,
       },
       {
         id: 'unlimited-budgets',
         name: 'Unlimited Budgets',
         description: 'Create as many budgets as you need',
         icon: 'wallet',
-        available: status?.features.unlimitedBudgets || false,
+        available: bypassEnabled || status?.features.unlimitedBudgets || false,
       },
       {
         id: 'receipt-scanning',
         name: 'Receipt Scanning',
         description: 'Scan and track receipts automatically',
         icon: 'camera',
-        available: status?.features.receiptScanning || false,
+        available: bypassEnabled || status?.features.receiptScanning || false,
       },
     ];
   }
