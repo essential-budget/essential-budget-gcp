@@ -253,7 +253,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
             />
             <IonLabel>
               <h3>Easier - Your Own AI</h3>
-              <p>Use ChatGPT or Gemini</p>
+              <p>Use Gemini or Claude</p>
             </IonLabel>
           </IonItem>
           <IonItem button onClick={handleEasiestCreate} lines="none">

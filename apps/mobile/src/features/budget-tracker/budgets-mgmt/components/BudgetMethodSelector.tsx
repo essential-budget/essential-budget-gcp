@@ -67,7 +67,7 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
       id: 'easier' as BudgetCreationMethod,
       title: 'Easier',
       subtitle: 'Bring Your Own AI',
-      description: 'Use ChatGPT or Gemini to generate your budget',
+      description: 'Use Gemini or Claude to generate your budget',
       icon: 'bot-blue',
       timeEstimate: '10+ minutes',
       features: [
@@ -144,7 +144,7 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
                           icon={method.icon}
                           size="large"
                           color={
-                            method.id === 'easy' 
+                            method.id === 'easy'
                               ? 'medium'
                               : method.available || method.id === 'easiest'
                                 ? 'primary'
