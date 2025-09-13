@@ -87,11 +87,11 @@ export const TransactionImport: React.FC<TransactionImportProps> = ({
 
     // Check for date and amount patterns (basic validation)
     const hasDatePattern = lines.some(line =>
-      /\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4}|\d{4}[\/\-\.]\d{1,2}[\/\-\.]\d{1,2}/.test(line)
+      /\d{1,2}[/\-.\]\d{1,2}[/\-.]\d{2,4}|\d{4}[/\-.]\d{1,2}[/\-.]\d{1,2}/.test(line)
     );
 
     const hasAmountPattern = lines.some(line =>
-      /[\$\-\+]?\d+\.?\d*|\d+\.?\d*[\$\-\+]/.test(line)
+      /[$\-+]?\d+\.?\d*|\d+\.?\d*[$\-+]/.test(line)
     );
 
     if (!hasDatePattern || !hasAmountPattern) {
