@@ -5,6 +5,8 @@ export interface UserContext {
   expenses?: string;
   goals?: string;
   currency?: string;
+  csvData?: string;
+  iconTheme?: string;
 }
 
 export class PromptService {

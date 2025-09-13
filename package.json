@@ -10,6 +10,8 @@
     "build": "cd apps/backend && npm run build",
     "lint": "cd apps/mobile && npm run lint",
     "type-check": "cd apps/backend && npm run type-check",
+    "type-check:all": "echo '🔍 Checking types in all apps...' && npm run type-check:backend && npm run type-check:mobile && echo '✅ All type checks passed!'",
+    "type-check:backend": "cd apps/backend && npm run type-check",
     "test": "cd apps/mobile && npm run test",
     "start": "cd apps/backend && npm start",
     "dev:mobile": "cd apps/mobile && npm run dev",

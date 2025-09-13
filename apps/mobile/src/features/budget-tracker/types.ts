@@ -30,6 +30,7 @@ export interface User {
     stripeSubscriptionId?: string;
   };
   aiPreferences?: {
+    aiEnabled?: boolean;
     provider: 'openai' | 'gemini';
     reasoningLevel: 'minimal' | 'low' | 'medium' | 'high';
   };

@@ -14,7 +14,9 @@ import { useSearch } from '@/core/hooks/useSearch';
 import BudgetMethodSelector, { BudgetCreationMethod } from '../components/BudgetMethodSelector';
 import { BudgetEditModal } from '../components/BudgetEditModal';
 import { AIBudgetCreationView } from '../components/AIBudgetCreationView';
+import { IntegratedAIBudgetCreation } from '../components/IntegratedAIBudgetCreation';
 import { SubscriptionView } from '@/core/features/subscription/components/SubscriptionView';
+import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
 import '../components/BudgetMethodSelector.scss';
 import './BudgetsPage.scss';
 
@@ -33,13 +35,16 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
   const [shouldOpenModal, setShouldOpenModal] = React.useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = React.useState(false);
   const [budgetToEdit, setBudgetToEdit] = React.useState<Budget | undefined>(undefined);
+
+  // Check if user is premium
+  const isPremium = subscriptionService.isPremium();
   
   // Get view from URL params, default to 'grid'
   const params = new URLSearchParams(location.search);
-  const viewParam = params.get('view') as 'grid' | 'ai' | 'subscription' | null;
+  const viewParam = params.get('view') as 'grid' | 'ai' | 'subscription' | 'integrated-ai' | null;
   const currentView = viewParam || 'grid';
-  
-  const setCurrentView = (view: 'grid' | 'ai' | 'subscription') => {
+
+  const setCurrentView = (view: 'grid' | 'ai' | 'subscription' | 'integrated-ai') => {
     const newParams = new URLSearchParams(location.search);
     if (view === 'grid') {
       newParams.delete('view');
@@ -80,8 +85,12 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
         setCurrentView('ai');
         break;
       case 'easiest': {
-        // Show subscription view for premium features
-        setCurrentView('subscription');
+        // Show integrated AI for premium users, subscription view for non-premium
+        if (isPremium) {
+          setCurrentView('integrated-ai');
+        } else {
+          setCurrentView('subscription');
+        }
         break;
       }
       case 'premium-upgrade':
@@ -188,12 +197,17 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
           />
 
           {currentView === 'ai' ? (
-            <AIBudgetCreationView 
+            <AIBudgetCreationView
+              onComplete={handleAIComplete}
+              onCancel={handleAICancel}
+            />
+          ) : currentView === 'integrated-ai' ? (
+            <IntegratedAIBudgetCreation
               onComplete={handleAIComplete}
               onCancel={handleAICancel}
             />
           ) : currentView === 'subscription' ? (
-            <SubscriptionView 
+            <SubscriptionView
               onClose={handleSubscriptionClose}
             />
           ) : (

@@ -40,7 +40,7 @@ export const AIBudgetCreationView: React.FC<AIBudgetCreationViewProps> = ({
   }, [budgetTrackerService]);
   
   const isPremium = budgetUser?.subscription?.status === 'premium';
-  const method = isPremium ? 'easiest' : 'easier';
+  const method = 'easier'; // Always show the copy prompt method
 
   const handleTransactionsAnalyzed = async (backup: ValidatedBackupData) => {
     await restoreBudgetFromBackup(backup);

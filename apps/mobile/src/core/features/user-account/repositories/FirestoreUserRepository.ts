@@ -76,6 +76,15 @@ export class FirestoreUserRepository
       in: DateUtils.getServerTimestamp(),
     };
 
+    // Development bypass for testing premium features
+    if (import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
+        window.location.hostname === 'localhost') {
+      userData.subscription = {
+        status: 'premium',
+        source: 'stripe',
+      };
+    }
+
     if (!docSnap.exists()) {
       // First time login - set sign up timestamp
       userData.up = DateUtils.getServerTimestamp();
@@ -87,6 +96,14 @@ export class FirestoreUserRepository
     // Update userSubject with either existing or new user data
     const user = this.deserializeDoc(await getDoc(userDoc));
     if (user) {
+      // Apply premium bypass to the user object if enabled
+      if (import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
+          window.location.hostname === 'localhost') {
+        user.subscription = {
+          status: 'premium',
+          source: 'stripe',
+        };
+      }
       this.userSubject.next(user);
     }
   }
@@ -154,10 +171,20 @@ export class FirestoreUserRepository
     if (!doc.exists()) return null;
 
     const data = doc.data();
-
-    return {
+    const user = {
       ...data,
       id: doc.id,
     } as User;
+
+    // Development bypass for testing premium features
+    if (import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
+        window.location.hostname === 'localhost') {
+      user.subscription = {
+        status: 'premium',
+        source: 'stripe',
+      };
+    }
+
+    return user;
   }
 }
