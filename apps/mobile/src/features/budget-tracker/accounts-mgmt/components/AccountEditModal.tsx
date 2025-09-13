@@ -267,7 +267,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
                 setFormData((prev) => ({ ...prev, des: e.detail.value! }))
               }
               placeholder="Enter account description"
-              maxlength={100}
+              maxlength={1000}
               counterFormatter={(inputLength, maxLength) =>
                 `${inputLength} / ${maxLength}`
               }

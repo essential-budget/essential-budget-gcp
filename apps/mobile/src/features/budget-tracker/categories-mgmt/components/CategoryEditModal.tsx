@@ -264,7 +264,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
                 setFormData((prev) => ({ ...prev, des: e.detail.value! }))
               }
               placeholder="Enter category description"
-              maxlength={100}
+              maxlength={1000}
               counterFormatter={(inputLength, maxLength) =>
                 `${inputLength} / ${maxLength}`
               }

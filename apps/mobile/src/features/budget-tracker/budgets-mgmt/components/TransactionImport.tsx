@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   IonButton,
   IonCard,
@@ -13,12 +13,18 @@ import {
   IonSelectOption,
   IonLabel,
 } from '@ionic/react';
-import { clipboard, copy, checkmarkCircle, arrowBack, colorPalette } from 'ionicons/icons';
+import {
+  clipboard,
+  copy,
+  checkmarkCircle,
+  arrowBack,
+  colorPalette,
+} from 'ionicons/icons';
 import type { ValidatedBackupData } from '@/services/BackupValidationSchema';
-import { 
-  TransactionAnalysisService, 
+import {
+  TransactionAnalysisService,
   COLOR_THEMES,
-  type ColorTheme 
+  type ColorTheme,
 } from '../../services/TransactionAnalysisService';
 import './TransactionImport.scss';
 
@@ -39,12 +45,151 @@ export const TransactionImport: React.FC<TransactionImportProps> = ({
   const [error, setError] = useState('');
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const [colorTheme, setColorTheme] = useState<ColorTheme>('vibrant');
+  const [isDragging, setIsDragging] = useState(false);
+  const [fileName, setFileName] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const service = TransactionAnalysisService.getInstance();
 
+  const validateDelimitedFile = (content: string): boolean => {
+    // Check if the file contains common delimiters and has a table-like structure
+    const lines = content.split('\n').filter(line => line.trim());
+
+    if (lines.length < 2) {
+      setError('File appears to be empty or has too few rows');
+      return false;
+    }
+
+    // Check for common delimiters
+    const delimiters = [',', '\t', '|', ';'];
+    let detectedDelimiter = '';
+    let maxColumns = 0;
+
+    for (const delimiter of delimiters) {
+      const firstLine = lines[0].split(delimiter);
+      if (firstLine.length >= 2) {
+        // Check if most lines have consistent column count
+        const columnCounts = lines.slice(0, Math.min(10, lines.length))
+          .map(line => line.split(delimiter).length);
+        const avgColumns = columnCounts.reduce((a, b) => a + b, 0) / columnCounts.length;
+
+        if (avgColumns >= 2 && firstLine.length > maxColumns) {
+          maxColumns = firstLine.length;
+          detectedDelimiter = delimiter;
+        }
+      }
+    }
+
+    if (!detectedDelimiter) {
+      setError('File does not appear to be a valid delimited file (CSV, TSV, etc.). Please export from your bank in CSV format.');
+      return false;
+    }
+
+    // Check for date and amount patterns (basic validation)
+    const hasDatePattern = lines.some(line =>
+      /\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4}|\d{4}[\/\-\.]\d{1,2}[\/\-\.]\d{1,2}/.test(line)
+    );
+
+    const hasAmountPattern = lines.some(line =>
+      /[\$\-\+]?\d+\.?\d*|\d+\.?\d*[\$\-\+]/.test(line)
+    );
+
+    if (!hasDatePattern || !hasAmountPattern) {
+      setError('File does not appear to contain transaction data (missing dates or amounts). Please ensure you exported transaction history from your bank.');
+      return false;
+    }
+
+    return true;
+  };
+
+  const handleFileSelect = (file: File) => {
+    if (!file) return;
+
+    // Clear any previous errors
+    setError('');
+    setTransactionText('');
+
+    // Check file extension
+    const validExtensions = ['.csv', '.tsv', '.txt'];
+    const fileName = file.name.toLowerCase();
+    const hasValidExtension = validExtensions.some(ext => fileName.endsWith(ext));
+
+    if (!hasValidExtension && !file.type.includes('text')) {
+      setError('Please upload a CSV, TSV, or TXT file exported from your bank');
+      setFileName('');
+      return;
+    }
+
+    // Check file size (100KB limit)
+    const maxSize = 100 * 1024; // 100KB in bytes
+    if (file.size > maxSize) {
+      const sizeInKB = Math.round(file.size / 1024);
+      setError(`File is too large (${sizeInKB}KB). Please limit to 100KB or about 3 months of transactions.`);
+      setFileName('');
+      return;
+    }
+
+    setFileName(file.name);
+    setError('');
+
+    // Read the file content
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const content = e.target?.result as string;
+      if (content) {
+        // Validate that it's a delimited file with transaction data
+        if (validateDelimitedFile(content)) {
+          setTransactionText(content);
+        }
+      }
+    };
+    reader.onerror = () => {
+      setError('Failed to read the file. Please try again.');
+    };
+    reader.readAsText(file);
+  };
+
+  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      handleFileSelect(file);
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+
+    const file = e.dataTransfer.files[0];
+    if (file) {
+      handleFileSelect(file);
+    }
+  };
+
+  const handleChooseFile = () => {
+    // Reset file input to allow selecting the same file again
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+    fileInputRef.current?.click();
+  };
+
   const handleGeneratePrompt = () => {
     if (!transactionText.trim()) {
-      setError('Please paste your transactions first');
+      setError('Please upload a CSV file first');
       return;
     }
 
@@ -69,7 +214,7 @@ export const TransactionImport: React.FC<TransactionImportProps> = ({
     // Clear previous errors
     setError('');
     setValidationErrors([]);
-    
+
     const result = service.validateAIResponse(aiResponse);
 
     if (!result.data) {
@@ -77,14 +222,16 @@ export const TransactionImport: React.FC<TransactionImportProps> = ({
         setValidationErrors(result.errors);
       } else {
         setError(
-          'The AI response doesn\'t appear to be in the correct format. Please make sure it\'s a valid JSON object.',
+          "The AI response doesn't appear to be in the correct format. Please make sure it's a valid JSON object.",
         );
       }
       return;
     }
 
     if (!result.data.items || result.data.items.length === 0) {
-      setError('No budget items were found. Please check that the AI generated items for your budget.');
+      setError(
+        'No budget items were found. Please check that the AI generated items for your budget.',
+      );
       return;
     }
 
@@ -106,7 +253,7 @@ REMINDERS:
 - The start date for recurring items will be auto-corrected if needed
 
 Please generate the complete corrected JSON object that validates against the schema.`;
-    
+
     try {
       await navigator.clipboard.writeText(errorText);
       setCopied(true);
@@ -129,47 +276,54 @@ Please generate the complete corrected JSON object that validates against the sc
             <div className="left-column">
               <IonText className="intro-text">
                 <p>
-                  Paste your bank transactions below to automatically create a
+                  Upload your bank transactions CSV file to automatically create a
                   forward-looking budget with AI assistance.
                 </p>
                 <p className="tip">
-                  <strong>💡 Tip:</strong> Include 2-3 months of transactions for better accuracy. 
-                  The AI will detect recurring patterns and ignore one-time purchases.
+                  <strong>💡 Tip:</strong> Export 2-3 months of transactions from your bank
+                  for better accuracy. The AI will detect recurring patterns and
+                  ignore one-time purchases.
                 </p>
               </IonText>
               <div className="source-list">
                 <IonText>
-                  <p>You can copy transactions from:</p>
+                  <p>How to export your transactions:</p>
                   <ul>
-                    <li>Your online banking (select 2-3 months)</li>
-                    <li>Downloaded bank statements (CSV/PDF)</li>
-                    <li>Any text format with dates and amounts</li>
+                    <li>Log into your online banking</li>
+                    <li>Navigate to your transaction history</li>
+                    <li>Select 2-3 months of data</li>
+                    <li>Click "Export" or "Download" and choose CSV format</li>
                   </ul>
                   <p className="note">
-                    The AI will identify recurring expenses like rent, subscriptions, 
-                    and regular shopping to build your future budget.
+                    <strong>Privacy:</strong> Your file is processed locally in your browser.
+                    No transaction data is sent to our servers.
                   </p>
                 </IonText>
               </div>
             </div>
 
             <div className="right-column">
-              {/* Color Theme Selector - above textarea */}
-              <div className="color-theme-section" style={{ 
-                display: 'flex', 
-                alignItems: 'center', 
-                gap: '12px',
-                marginBottom: '12px'
-              }}>
+              {/* Color Theme Selector - above upload area */}
+              <div
+                className="color-theme-section"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '12px',
+                  marginBottom: '12px',
+                }}
+              >
                 <IonSelect
                   value={colorTheme}
-                  onIonChange={(e) => setColorTheme(e.detail.value as ColorTheme)}
+                  onIonChange={(e) =>
+                    setColorTheme(e.detail.value as ColorTheme)
+                  }
                   interface="popover"
                   placeholder="Select Color Theme"
-                  style={{ 
+                  style={{
                     minWidth: '110px',
                     width: 'auto',
-                    flex: '0 0 auto'
+                    flex: '0 0 auto',
                   }}
                 >
                   {Object.entries(COLOR_THEMES).map(([key, theme]) => (
@@ -178,28 +332,89 @@ Please generate the complete corrected JSON object that validates against the sc
                     </IonSelectOption>
                   ))}
                 </IonSelect>
-                
+
                 <IonText color="medium" style={{ fontSize: '0.9em' }}>
                   <p style={{ margin: 0 }}>
-                    <IonIcon icon={colorPalette} style={{ marginRight: '4px', verticalAlign: 'middle' }} />
+                    <IonIcon
+                      icon={colorPalette}
+                      style={{ marginRight: '4px', verticalAlign: 'middle' }}
+                    />
                     {COLOR_THEMES[colorTheme].description}
                   </p>
                 </IonText>
               </div>
-              
-              <IonTextarea
-                shape="round"
-                className="transaction-textarea"
-                placeholder="Paste your transactions here...
 
-Example:
-10/15/2024  STREAMING-SVC  -15.99
-10/14/2024  PAYROLL DEPOSIT  +2500.00
-10/10/2024  GROCERY STORE  -127.43"
-                value={transactionText}
-                onIonInput={(e) => setTransactionText(e.detail.value || '')}
-                rows={10}
-              />
+              {/* File Upload Area */}
+              <div
+                className={`file-upload-area ${isDragging ? 'dragging' : ''} ${fileName ? 'has-file' : ''}`}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+                onClick={handleChooseFile}
+                style={{
+                  border: `2px dashed ${isDragging ? 'var(--ion-color-primary)' : 'var(--ion-color-medium)'}`,
+                  borderRadius: '12px',
+                  padding: '40px 20px',
+                  textAlign: 'center',
+                  cursor: 'pointer',
+                  background: isDragging ? 'var(--ion-color-primary-tint)' : 'var(--ion-color-light)',
+                  transition: 'all 0.3s ease',
+                  minHeight: '200px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                }}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"
+                  onChange={handleFileInputChange}
+                  style={{ display: 'none' }}
+                />
+
+                {fileName ? (
+                  <>
+                    <IonIcon
+                      icon={checkmarkCircle}
+                      style={{ fontSize: '48px', color: 'var(--ion-color-success)', marginBottom: '16px' }}
+                    />
+                    <IonText>
+                      <h3 style={{ margin: '0 0 8px 0' }}>File Loaded</h3>
+                      <p style={{ margin: 0, color: 'var(--ion-color-medium)' }}>{fileName}</p>
+                    </IonText>
+                    <IonButton
+                      size="small"
+                      fill="clear"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleChooseFile();
+                      }}
+                      style={{ marginTop: '16px' }}
+                    >
+                      Choose Different File
+                    </IonButton>
+                  </>
+                ) : (
+                  <>
+                    <IonIcon
+                      icon={clipboard}
+                      style={{ fontSize: '48px', color: 'var(--ion-color-medium)', marginBottom: '16px' }}
+                    />
+                    <IonText>
+                      <h3 style={{ margin: '0 0 8px 0' }}>Drop CSV file here</h3>
+                      <p style={{ margin: 0, color: 'var(--ion-color-medium)' }}>
+                        or click to browse
+                      </p>
+                    </IonText>
+                    <IonText color="medium" style={{ marginTop: '16px', fontSize: '0.9em' }}>
+                      <p style={{ margin: 0 }}>Accepts: CSV, TSV, or TXT files (max 100KB)</p>
+                      <p style={{ margin: '4px 0 0 0', fontSize: '0.85em' }}>About 3 months of transactions</p>
+                    </IonText>
+                  </>
+                )}
+              </div>
             </div>
 
             {/* Show error inline */}
@@ -234,10 +449,39 @@ Example:
           </IonCardHeader>
           <IonCardContent>
             <IonText>
-              <p>
-                Copy the prompt below and paste it into your AI assistant
-                (ChatGPT, etc.):
-              </p>
+              <p>Copy the prompt below and paste it into your AI assistant:</p>
+              <div
+                className="ai-model-recommendations"
+                style={{
+                  border: '2px solid var(--ion-color-primary)',
+                  borderRadius: '8px',
+                  padding: '12px',
+                  margin: '12px 0',
+                  background: 'transparent',
+                }}
+              >
+                <p style={{ margin: '0 0 8px 0', fontWeight: 'bold' }}>
+                  Recommended AI Models:
+                </p>
+                <ul style={{ margin: '0 0 0 20px', padding: 0 }}>
+                  <li>
+                    <strong>Gemini 2.5 Pro</strong>
+                  </li>
+                  <li>
+                    <strong>Claude Opus 4.1</strong>
+                  </li>
+                </ul>
+                <p
+                  style={{
+                    margin: '8px 0 0 0',
+                    fontSize: '0.9em',
+                    fontStyle: 'italic',
+                  }}
+                >
+                  In our testing, these models performed the best at analyzing
+                  bank transactions and converting them into accurate budgets.
+                </p>
+              </div>
             </IonText>
 
             <div
@@ -291,13 +535,16 @@ Example:
           </IonCardHeader>
           <IonCardContent>
             <IonText>
-              <p>Paste the complete budget JSON object from your AI assistant below:</p>
+              <p>
+                Paste the complete budget JSON object from your AI assistant
+                below:
+              </p>
             </IonText>
 
             <IonTextarea
               shape="round"
               className="transaction-textarea"
-              placeholder='Paste the AI response here (should be a complete budget JSON object that validates against the backup restore schema)'
+              placeholder="Paste the AI response here (should be a complete budget JSON object that validates against the backup restore schema)"
               value={aiResponse}
               onIonInput={(e) => setAiResponse(e.detail.value || '')}
               rows={10}
@@ -307,7 +554,9 @@ Example:
             {validationErrors.length > 0 && (
               <div className="validation-feedback">
                 <IonText color="warning">
-                  <h4>Almost there! The AI response needs a few adjustments:</h4>
+                  <h4>
+                    Almost there! The AI response needs a few adjustments:
+                  </h4>
                 </IonText>
                 <div className="error-list">
                   {validationErrors.slice(0, 5).map((err, index) => (
@@ -322,7 +571,9 @@ Example:
                   )}
                 </div>
                 <IonText color="medium" className="help-text">
-                  <p><strong>How to fix this:</strong></p>
+                  <p>
+                    <strong>How to fix this:</strong>
+                  </p>
                   <ol>
                     <li>Click "Copy All Errors" below</li>
                     <li>Go back to your AI chat</li>
@@ -337,8 +588,13 @@ Example:
                   onClick={handleCopyErrors}
                   className="copy-errors-button"
                 >
-                  <IonIcon icon={copied ? checkmarkCircle : copy} slot="start" />
-                  {copied ? 'Copied! Now paste this to your AI' : 'Copy All Errors'}
+                  <IonIcon
+                    icon={copied ? checkmarkCircle : copy}
+                    slot="start"
+                  />
+                  {copied
+                    ? 'Copied! Now paste this to your AI'
+                    : 'Copy All Errors'}
                 </IonButton>
               </div>
             )}
@@ -375,7 +631,6 @@ Example:
           </IonCardContent>
         </IonCard>
       )}
-
     </div>
   );
 };

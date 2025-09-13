@@ -99,7 +99,7 @@ Return ONLY the JSON object, no other text.`;
 ${prompt}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📝 After copying, paste this into ChatGPT, Gemini or other AI`;
+📝 After copying, paste this into your chosen AI assistant`;
 
     return instructions;
   }

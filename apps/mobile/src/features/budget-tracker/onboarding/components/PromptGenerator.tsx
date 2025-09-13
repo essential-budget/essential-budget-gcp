@@ -149,9 +149,23 @@ const PromptGenerator: React.FC<PromptGeneratorProps> = ({
                 <IonIcon icon={copied ? checkmark : copy} slot="start" />
                 {copied ? 'Copied! Continuing...' : 'Copy Prompt & Continue'}
               </IonButton>
-              <p className="helper-text">
-                After copying, paste this into ChatGPT, Gemini or other AI.
-              </p>
+              <div className="ai-recommendations">
+                <p className="helper-text">
+                  <strong>Recommended AI LLM Models:</strong>
+                </p>
+                <ul className="model-list">
+                  <li>
+                    <strong>Gemini 2.5 Pro</strong>
+                  </li>
+                  <li>
+                    <strong>Claude Opus 4.1</strong>
+                  </li>
+                </ul>
+                <p className="helper-text">
+                  In our testing, these models performed the best at analyzing
+                  bank transactions and converting them into accurate budgets.
+                </p>
+              </div>
             </div>
           )}
 

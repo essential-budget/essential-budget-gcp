@@ -145,6 +145,40 @@
       margin-top: 8px;
       font-size: 0.9rem;
     }
+
+    .ai-recommendations {
+      border: 2px solid var(--ion-color-primary);
+      border-radius: 8px;
+      padding: 16px;
+      margin-top: 16px;
+      background: transparent;
+
+      p.helper-text {
+        text-align: left;
+        color: var(--ion-color-dark);
+        margin: 0 0 8px 0;
+
+        strong {
+          font-weight: 600;
+        }
+      }
+
+      .model-list {
+        margin: 8px 0 12px 20px;
+        padding: 0;
+        list-style-type: disc;
+
+        li {
+          margin-bottom: 8px;
+          color: var(--ion-color-dark);
+
+          strong {
+            font-weight: 600;
+            color: var(--ion-color-primary-shade);
+          }
+        }
+      }
+    }
   }
 
   .button-group {

@@ -99,7 +99,7 @@ const WelcomeStep: React.FC<WelcomeStepProps> = ({ onContinue, onSkip }) => {
                   <IonLabel>
                     <h3>2. Chat with your AI</h3>
                     <p>
-                      Paste into ChatGPT, Gemini or other AI and answer its
+                      Paste into Gemini 2.5 Pro (recommended) or Claude Opus 4.1 and answer its
                       questions
                     </p>
                   </IonLabel>

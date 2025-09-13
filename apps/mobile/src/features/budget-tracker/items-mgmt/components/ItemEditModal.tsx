@@ -753,7 +753,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                 setFormData((prev) => ({ ...prev, des: e.detail.value! }))
               }
               placeholder="Enter notes"
-              maxlength={100}
+              maxlength={1000}
               disabled={isSaving}
               autoGrow={true}
               autocapitalize="off"

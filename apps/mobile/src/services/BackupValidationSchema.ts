@@ -20,7 +20,7 @@ import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
  *
  * • Descriptions (des):
  *   - Optional string
- *   - Maximum 100 characters
+ *   - Maximum 1000 characters
  *   - Automatically trimmed
  *
  * • Sort Order (sort):
@@ -214,11 +214,11 @@ const nameSchema = z
   .transform((val) => val.trim())
   .refine((val) => val.length > 0, 'Name cannot be only whitespace');
 
-// Description validation - optional string with max length of 100 characters
-// Based on form validation: maxlength={100} in all edit modals
+// Description validation - optional string with max length of 1000 characters
+// Based on form validation: maxlength={1000} in all edit modals
 const descriptionSchema = z
   .string()
-  .max(100, 'Description cannot exceed 100 characters')
+  .max(1000, 'Description cannot exceed 1000 characters')
   .transform((val) => val?.trim() || '')
   .optional();
 

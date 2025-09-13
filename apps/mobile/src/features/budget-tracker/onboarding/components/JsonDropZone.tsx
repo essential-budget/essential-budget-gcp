@@ -110,7 +110,12 @@ const JsonDropZone: React.FC<JsonDropZoneProps> = ({
           <div className="instructions">
             <h3>Instructions:</h3>
             <ol>
-              <li>Open ChatGPT, Gemini, or other AI in a new tab</li>
+              <li>Open your AI assistant in a new tab:
+                <ul style={{ marginTop: '0.5rem', marginBottom: '0.5rem' }}>
+                  <li><strong>Gemini 2.5 Pro</strong> (subscription required) - Best performance</li>
+                  <li><strong>Claude Opus 4.1</strong> (free) - Excellent accuracy</li>
+                </ul>
+              </li>
               <li>Paste the prompt you copied</li>
               <li>Copy the AI's complete response</li>
               <li>Paste it below</li>

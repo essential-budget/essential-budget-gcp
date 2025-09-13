@@ -46,7 +46,7 @@ budget_object:
 account_object:
   required_fields:
     - nm: string # Account name (1-50 chars, trimmed, no whitespace-only)
-    - des: string # Description (0-100 chars, trimmed) - defaults to empty string if omitted
+    - des: string # Description (0-1000 chars, trimmed) - defaults to empty string if omitted
     - sort: number # Sort order (integer 0-999999)
   
   optional_fields:
@@ -58,7 +58,7 @@ account_object:
   validation_rules:
     - NO additional fields allowed (strict validation)
     - nm: 1-50 characters after trimming, cannot be only whitespace
-    - des: Maximum 100 characters after trimming
+    - des: Maximum 1000 characters after trimming
     - Account names must be unique (case-insensitive comparison)
     - sort: Integer between 0 and 999999
     - bal: Must be integer (no decimals), finite number
@@ -74,7 +74,7 @@ category_object:
     - bg: string # REQUIRED - Background color as 6-digit hex (#RRGGBB), complementary to clr
   
   optional_fields:
-    - des: string # Description (0-100 chars, trimmed)
+    - des: string # Description (0-1000 chars, trimmed)
     - sort: number # Sort order (integer 0-999999) - optional, defaults if omitted
     - par: string # Parent category NAME (not ID) - must exist in same categories array
   
@@ -82,7 +82,7 @@ category_object:
     - NO additional fields allowed (strict validation)
     - typ: Must be EXACTLY "I" or "E" (case-sensitive, no other values)
     - nm: 1-50 characters after trimming, cannot be only whitespace
-    - des: Maximum 100 characters after trimming
+    - des: Maximum 1000 characters after trimming
     - Category names must be unique within same type (case-insensitive)
     - sort: Integer between 0 and 999999 (if provided)
     - icn: REQUIRED - Must be from BudgetingIcons list (see valid_icons section)
@@ -121,13 +121,13 @@ item_object:
     - schedule: object # Schedule configuration - REQUIRED, must be recurring (rep: true)
   
   optional_fields:
-    - des: string # Description (0-100 chars, trimmed)
+    - des: string # Description (0-1000 chars, trimmed)
     - bnk: string # Bank statement name for transaction matching
   
   validation_rules:
     - NO additional fields allowed (strict validation)
     - nm: 1-50 characters after trimming, cannot be only whitespace
-    - des: Maximum 100 characters after trimming (if provided)
+    - des: Maximum 1000 characters after trimming (if provided)
     - accountName: Must exactly match an account nm (case-sensitive)
     - categoryName: Must exactly match a category nm (case-sensitive)
     - sort: Integer between 0 and 999999
