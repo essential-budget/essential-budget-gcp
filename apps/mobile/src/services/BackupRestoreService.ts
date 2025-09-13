@@ -334,7 +334,10 @@ export class BackupRestoreService {
         cur: data.budget.cur,
         sort: data.budget.sort || 999, // Provide sort to avoid repository querying budgets
         x: false,
-        usr: this.userId
+        usr: this.userId,
+        // Include AI fields if present in the backup data
+        ...(data.budget.ai && { ai: data.budget.ai }),
+        ...(data.budget.int && { int: data.budget.int })
       };
       
       // Add budget to batch using direct Firestore operations
@@ -347,6 +350,9 @@ export class BackupRestoreService {
         sort: newBudget.sort,
         x: newBudget.x,
         usr: newBudget.usr,
+        // Include AI fields if present
+        ...(newBudget.ai && { ai: newBudget.ai }),
+        ...(newBudget.int && { int: newBudget.int }),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
@@ -648,7 +654,10 @@ export class BackupRestoreService {
       nm: budget.nm,
       cur: budget.cur,
       sort: budget.sort,
-      x: budget.x
+      x: budget.x,
+      // Include AI fields if present
+      ...(budget.ai && { ai: budget.ai }),
+      ...(budget.int && { int: budget.int })
     };
   }
 

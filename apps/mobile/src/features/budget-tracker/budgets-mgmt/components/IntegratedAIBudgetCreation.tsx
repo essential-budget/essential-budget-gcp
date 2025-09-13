@@ -26,6 +26,7 @@ import {
   type ColorTheme,
 } from '../../services/TransactionAnalysisService';
 import type { User } from '@/features/budget-tracker/types';
+import * as AILogger from '@/utils/aiDebugLogger';
 import './AIBudgetCreationView.scss';
 import './TransactionImport.scss';
 
@@ -297,6 +298,7 @@ export const IntegratedAIBudgetCreation: React.FC<IntegratedAIBudgetCreationProp
     }
   };
 
+
   const handleCreateBudget = async () => {
     if (!transactionText.trim()) {
       setError('Please upload a CSV file first');
@@ -305,6 +307,7 @@ export const IntegratedAIBudgetCreation: React.FC<IntegratedAIBudgetCreationProp
 
     setIsProcessingAI(true);
     setError('');
+    let totalCost = 0;
 
     try {
       // Generate the analysis prompt
@@ -316,34 +319,54 @@ export const IntegratedAIBudgetCreation: React.FC<IntegratedAIBudgetCreationProp
         throw new Error('User not authenticated');
       }
       const token = await currentUser.getIdToken();
-      console.log('Got Firebase token:', token ? 'Yes' : 'No', 'Length:', token?.length);
+
+      // Log the request being sent to Gemini
+      AILogger.logAIRequest({
+        iconTheme: colorTheme,
+        csvLines: transactionText.split('\n').length,
+        csvPreview: transactionText.split('\n').slice(0, 10).join('\n'),
+        prompt
+      });
 
       // Send to backend AI endpoint
+      const requestBody = {
+        prompt,
+        csvContent: transactionText,
+        iconTheme: colorTheme,
+      };
+
       const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/ai/create-budget`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
         },
-        body: JSON.stringify({
-          prompt,
-          csvContent: transactionText,
-          iconTheme: colorTheme,
-        }),
+        body: JSON.stringify(requestBody),
       });
 
       if (!response.ok) {
         const errorData = await response.json();
-        console.error('Backend error:', errorData);
+        AILogger.logError('ERROR FROM BACKEND', errorData);
         throw new Error(errorData.error || 'Failed to process with AI');
       }
 
       const result = await response.json();
 
+      // Log the complete response from Gemini
+      const { cost: responseCost } = AILogger.logAIResponse({
+        model: result.model,
+        tokens: result.tokens,
+        response: result.aiResponse,
+        isRefinement: false
+      });
+      totalCost += responseCost;
+
       // Validate AI response
       const validationResult = service.validateAIResponse(JSON.stringify(result.aiResponse));
 
       if (!validationResult.data) {
+        AILogger.logValidationFailure(validationResult.errors || ['Invalid budget structure']);
+
         // If validation fails, retry with the AI
         const retryResponse = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/ai/refine-budget`, {
           method: 'POST',
@@ -362,17 +385,48 @@ export const IntegratedAIBudgetCreation: React.FC<IntegratedAIBudgetCreationProp
         }
 
         const refinedResult = await retryResponse.json();
+
+        // Log the refined response from Gemini
+        const { cost: refinementCost } = AILogger.logAIResponse({
+          model: refinedResult.model,
+          tokens: refinedResult.tokens,
+          response: refinedResult.aiResponse,
+          isRefinement: true
+        });
+        totalCost += refinementCost;
+
         const refinedValidation = service.validateAIResponse(JSON.stringify(refinedResult.aiResponse));
 
         if (!refinedValidation.data) {
+          AILogger.logError('REFINEMENT VALIDATION FAILED', refinedValidation.errors);
           throw new Error('AI could not generate a valid budget structure');
         }
 
+        AILogger.logValidationSuccess(false);
         validationResult.data = refinedValidation.data;
+      } else {
+        AILogger.logValidationSuccess(true);
       }
 
       // Restore the budget from the AI-generated data
+      AILogger.logBudgetCreation({
+        name: validationResult.data.budget.nm,
+        accounts: validationResult.data.accounts.length,
+        categories: validationResult.data.categories.length,
+        items: validationResult.data.items.length,
+        isComplete: false
+      });
+
       await restoreBudgetFromBackup(validationResult.data);
+
+      AILogger.logBudgetCreation({
+        name: validationResult.data.budget.nm,
+        accounts: validationResult.data.accounts.length,
+        categories: validationResult.data.categories.length,
+        items: validationResult.data.items.length,
+        totalCost,
+        isComplete: true
+      });
 
     } catch (err) {
       console.error('Error processing with AI:', err);
