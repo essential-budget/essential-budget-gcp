@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   correctScheduleStartDate,
+  sanitizeMonthlyScheduleDates,
   type ValidatedBackupSchedule,
 } from './BackupValidationSchema';
 
@@ -218,7 +219,8 @@ describe('correctScheduleStartDate', () => {
     });
 
     it('should handle multiple possible payment dates', () => {
-      // Flexible bill payment - can be paid on 1st, 10th, 20th, or 30th
+      // Note: dates at 1 and 30 would be sanitized to just [1] due to variation detection
+      // This test now verifies the sanitization + correction behavior
       const schedule: ValidatedBackupSchedule = {
         amt: 10000, // $100.00
         rep: true,
@@ -229,7 +231,9 @@ describe('correctScheduleStartDate', () => {
       };
 
       const corrected = correctScheduleStartDate(schedule);
-      expect(corrected.beg).toBe('2025-01-10'); // Should move to 10th (next available)
+      // After sanitization, dts becomes [1], and since we're on the 5th,
+      // it moves to next month's 1st
+      expect(corrected.beg).toBe('2025-02-01');
     });
   });
 
@@ -432,5 +436,110 @@ describe('correctScheduleStartDate', () => {
       const corrected = correctScheduleStartDate(schedule);
       expect(corrected.beg).toBe('2025-01-18'); // Should move to Saturday
     });
+  });
+});
+
+describe('sanitizeMonthlyScheduleDates', () => {
+  it('should detect and fix Verizon-style payment date variations', () => {
+    // The problematic case: dates at 1st and 30th representing same monthly payment
+    const schedule: ValidatedBackupSchedule = {
+      amt: 8500, // $85.00
+      rep: true,
+      weekly: false,
+      evy: 1,
+      dts: [1, 30], // AI incorrectly set both dates
+      beg: '2025-01-01',
+    };
+
+    const sanitized = sanitizeMonthlyScheduleDates(schedule);
+    expect(sanitized.dts).toEqual([1]); // Should only have one date
+  });
+
+  it('should detect dates too close together as same payment', () => {
+    // Dates within 3 days likely represent processing delays
+    const schedule: ValidatedBackupSchedule = {
+      amt: 5000,
+      rep: true,
+      weekly: false,
+      evy: 1,
+      dts: [15, 16, 17], // Payment processed over multiple days
+      beg: '2025-01-15',
+    };
+
+    const sanitized = sanitizeMonthlyScheduleDates(schedule);
+    expect(sanitized.dts).toEqual([15]); // Should use earliest date
+  });
+
+  it('should handle 12th, 13th, 14th as single payment using earliest date', () => {
+    // The specific example mentioned: payment variations on consecutive days
+    const schedule: ValidatedBackupSchedule = {
+      amt: 7500,
+      rep: true,
+      weekly: false,
+      evy: 1,
+      dts: [12, 13, 14], // Payment date varies slightly
+      beg: '2025-01-12',
+    };
+
+    const sanitized = sanitizeMonthlyScheduleDates(schedule);
+    expect(sanitized.dts).toEqual([12]); // Should use the 12th (earliest)
+  });
+
+  it('should handle multiple clusters of dates correctly', () => {
+    // Complex case: two separate payments that each have processing variations
+    const schedule: ValidatedBackupSchedule = {
+      amt: 3000,
+      rep: true,
+      weekly: false,
+      evy: 1,
+      dts: [5, 6, 7, 20, 21], // Two payments: one around 5th, one around 20th
+      beg: '2025-01-05',
+    };
+
+    const sanitized = sanitizeMonthlyScheduleDates(schedule);
+    expect(sanitized.dts).toEqual([5, 20]); // Should consolidate to earliest of each cluster
+  });
+
+  it('should preserve legitimate multiple payment dates', () => {
+    // Some bills genuinely have multiple payment options mid-month
+    const schedule: ValidatedBackupSchedule = {
+      amt: 2500,
+      rep: true,
+      weekly: false,
+      evy: 1,
+      dts: [10, 20], // Legitimate bi-monthly within same month
+      beg: '2025-01-10',
+    };
+
+    const sanitized = sanitizeMonthlyScheduleDates(schedule);
+    expect(sanitized.dts).toEqual([10, 20]); // Should keep both (not at month boundaries)
+  });
+
+  it('should not modify weekly schedules', () => {
+    const schedule: ValidatedBackupSchedule = {
+      amt: 5000,
+      rep: true,
+      weekly: true,
+      evy: 1,
+      dys: [2, 4, 6],
+      beg: '2025-01-13',
+    };
+
+    const sanitized = sanitizeMonthlyScheduleDates(schedule);
+    expect(sanitized).toEqual(schedule); // Should be unchanged
+  });
+
+  it('should not modify single-date monthly schedules', () => {
+    const schedule: ValidatedBackupSchedule = {
+      amt: 10000,
+      rep: true,
+      weekly: false,
+      evy: 1,
+      dts: [15],
+      beg: '2025-01-15',
+    };
+
+    const sanitized = sanitizeMonthlyScheduleDates(schedule);
+    expect(sanitized).toEqual(schedule); // Should be unchanged
   });
 });

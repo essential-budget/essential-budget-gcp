@@ -555,16 +555,50 @@ FREQUENCY DETECTION - EXTREMELY IMPORTANT:
   * If dates are ~14 days apart → BI-WEEKLY paycheck
   * Example: transactions on 9/5, 8/29, 8/22, 8/15 = WEEKLY (7 days apart)
 
+CRITICAL - HANDLING PAYMENT DATE VARIATIONS & DUPLICATES:
+- If payment dates vary for the same vendor (e.g., 1st one month, 2nd another):
+  * This is ONE monthly payment, NOT multiple payments per month
+  * Use the earliest or most common date
+  * NEVER create multiple recurring dates (dts) for the same monthly bill
+- Detection rules:
+  * Dates <20 days apart = SAME bill (payment variation/processing delay)
+  * Dates ~30 days apart = Separate billing cycles
+  * Consecutive dates (12th, 13th, 14th) = SAME payment, use earliest (12th)
+- Common patterns:
+  * Cellular Service on 1st & 30th (month 1), 2nd (month 3):
+    - WRONG: dts=[1,30] (creates 2 payments/month)
+    - CORRECT: dts=[1] (single monthly payment)
+  * Utility bill on 28th of month 1, 2nd of month 2 = SAME monthly bill
+  * Insurance on 15th and 16th same month = processing delay, SAME payment
+  * Subscription on 30th month 1, 1st month 2 = SAME monthly subscription
+- Bills shift dates due to weekends/holidays - this is normal
+- When in doubt, assume ONE payment per billing cycle
+
 TRANSACTION GROUPING:
 - Combine all grocery purchases into ONE weekly "Groceries" budget item
-- Combine all gas/fuel purchases into ONE weekly/biweekly "Gas" budget item  
+- Combine all gas/fuel purchases into ONE weekly/biweekly "Gas" budget item
 - Combine all restaurant/dining into ONE weekly "Dining Out" budget item
 - Average amounts across multiple occurrences to find typical spending
 - NO ONE-TIME ITEMS - the budget is for planning future expenses
-- NEVER USE BRAND NAMES in the "des" (description) field - use generic descriptions only
+
+SPECIAL HANDLING - CREDIT CARDS & LOANS:
+- If multiple payments to same credit card/loan in multiple months:
+  * Create ONE monthly item with AVERAGED payment amount
+  * Example: Card payments of $200, $300, $250 across 3 months = $250/month average
+  * Use most common payment date or earliest date in month
+- This reflects real-world payment patterns where people pay varying amounts
+
+DESCRIPTION FIELD (des) - INCLUDE REASONING:
+- NEVER USE BRAND NAMES - use generic descriptions only
   * Use: "Mobile phone service", "Credit card payment", "Internet service"
   * Not: Company or brand names
-- The "bnk" field is for brand/bank statement names, "des" is for generic descriptions
+- EXPLAIN the logic used to create the schedule:
+  * "Weekly grocery shopping (averaged $150 from 12 transactions)"
+  * "Monthly credit card payment (averaged from multiple payments: $200-300 range)"
+  * "Bi-weekly paycheck (detected every 14 days on Fridays)"
+  * "Monthly cellular service (payment date varies 1st-3rd due to weekends)"
+- The "bnk" field is for brand/bank statement names
+- The "des" field explains what the item is AND how it was determined
 
 === OUTPUT FORMAT ===
 IMPORTANT: Return ONLY the raw JSON object. 
@@ -613,6 +647,8 @@ Before outputting your JSON, carefully review and verify that:
 1. Your JSON validates against ALL rules in the Zod schema documentation provided above
 2. Your JSON is syntactically valid and would pass JSON.parse() without errors
 3. Every single validation rule and requirement has been followed
+4. EVERY item's "des" field includes reasoning about how the schedule was determined
+5. Credit card/loan payments with multiple transactions are averaged into ONE monthly item
 
 If ANY verification fails, fix the issue before outputting the JSON.
 
@@ -708,47 +744,6 @@ The response must be valid JSON that can be directly parsed by JSON.parse().`;
 
   getLastValidatedBackup(): ValidatedBackupData | null {
     return this.lastValidatedBackup;
-  }
-
-  private isValidBudgetItem(item: any): boolean {
-    return (
-      item &&
-      typeof item === 'object' &&
-      typeof item.name === 'string' &&
-      typeof item.bankStatementName === 'string' &&
-      typeof item.amount === 'number' &&
-      typeof item.isIncome === 'boolean' &&
-      typeof item.category === 'string' &&
-      item.name.length > 0 &&
-      item.amount > 0
-    );
-  }
-
-  private validateFrequency(
-    freq: any,
-  ): 'once' | 'weekly' | 'biweekly' | 'monthly' | 'yearly' {
-    const valid = ['once', 'weekly', 'biweekly', 'monthly', 'yearly'];
-    const frequency = String(freq).toLowerCase();
-    return valid.includes(frequency) ? (frequency as any) : 'monthly';
-  }
-
-  private validateDate(date: any): string {
-    try {
-      const parsed = new Date(date);
-      if (isNaN(parsed.getTime())) {
-        // Default to first of next month
-        const next = new Date();
-        next.setMonth(next.getMonth() + 1);
-        next.setDate(1);
-        return next.toISOString().split('T')[0];
-      }
-      return parsed.toISOString().split('T')[0];
-    } catch {
-      const next = new Date();
-      next.setMonth(next.getMonth() + 1);
-      next.setDate(1);
-      return next.toISOString().split('T')[0];
-    }
   }
 
   generateCopyPromptInstructions(): string {

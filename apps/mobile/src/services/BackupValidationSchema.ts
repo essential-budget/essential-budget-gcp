@@ -241,8 +241,7 @@ const backupAccountSchema = z
   .object({
     nm: nameSchema,
     des: descriptionSchema.default(''),
-    bal: z
-      .coerce
+    bal: z.coerce
       .number()
       .int('Balance must be an integer (stored in minor units, e.g., cents)')
       .finite('Balance must be a finite number')
@@ -474,9 +473,13 @@ export const backupDataSchema = z
       .refine((categories) => {
         // Validate parent references exist (parent should be a category name, not an ID)
         const categoryNames = categories.map((c) => c.nm);
-        const invalidCategories: Array<{name: string, parent: string, isFirebaseId: boolean}> = [];
-        
-        categories.forEach(c => {
+        const invalidCategories: Array<{
+          name: string;
+          parent: string;
+          isFirebaseId: boolean;
+        }> = [];
+
+        categories.forEach((c) => {
           if (!c.par) return;
           // Check if parent looks like a Firebase ID (alphanumeric string of ~20 chars)
           const looksLikeFirebaseId = /^[a-zA-Z0-9]{15,25}$/.test(c.par);
@@ -484,29 +487,35 @@ export const backupDataSchema = z
             invalidCategories.push({
               name: c.nm,
               parent: c.par,
-              isFirebaseId: looksLikeFirebaseId
+              isFirebaseId: looksLikeFirebaseId,
             });
           }
         });
-        
+
         if (invalidCategories.length > 0) {
-          const details = invalidCategories.map(item => {
+          const details = invalidCategories.map((item) => {
             if (item.isFirebaseId) {
               return `"${item.name}" has Firebase ID parent "${item.parent}"`;
             }
             return `"${item.name}" references non-existent parent "${item.parent}"`;
           });
-          console.error(`Invalid parent category references: ${details.join(', ')}`);
-          console.error('Note: Parent field should contain a category name, not a Firebase document ID');
+          console.error(
+            `Invalid parent category references: ${details.join(', ')}`,
+          );
+          console.error(
+            'Note: Parent field should contain a category name, not a Firebase document ID',
+          );
         }
-        
+
         return invalidCategories.length === 0;
       }, 'Invalid parent category reference (check console for details)')
       .refine((categories) => {
         // Validate no category is its own parent (self-reference)
-        const selfReferencing = categories.filter(c => c.par && c.par === c.nm);
+        const selfReferencing = categories.filter(
+          (c) => c.par && c.par === c.nm,
+        );
         if (selfReferencing.length > 0) {
-          const names = selfReferencing.map(c => `"${c.nm}"`).join(', ');
+          const names = selfReferencing.map((c) => `"${c.nm}"`).join(', ');
           console.error(`Categories cannot be their own parent: ${names}`);
         }
         return selfReferencing.length === 0;
@@ -523,10 +532,14 @@ export const backupDataSchema = z
           if (!cat || !cat.par) return true; // No parent or category not found
           return checkCircular(cat.par, visited);
         };
-        const circularCategories = categories.filter(c => !checkCircular(c.nm));
+        const circularCategories = categories.filter(
+          (c) => !checkCircular(c.nm),
+        );
         if (circularCategories.length > 0) {
-          const names = circularCategories.map(c => `"${c.nm}"`).join(', ');
-          console.error(`Circular parent reference detected in categories: ${names}`);
+          const names = circularCategories.map((c) => `"${c.nm}"`).join(', ');
+          console.error(
+            `Circular parent reference detected in categories: ${names}`,
+          );
         }
         return circularCategories.length === 0;
       }, 'Circular parent reference detected (check console for details)'),
@@ -591,7 +604,7 @@ export function validateBackupData(data: unknown): {
       const errors = error.issues.map((issue: any) => {
         const path = issue.path.join('.');
         let message = issue.message;
-        
+
         // Enhance specific error messages with more context
         if (message.includes('Invalid parent category reference')) {
           // Extract details from the data
@@ -604,7 +617,7 @@ export function validateBackupData(data: unknown): {
               if (looksLikeFirebaseId) return true;
               return !categoryNames.includes(c.par);
             });
-            
+
             if (invalidCategories.length > 0) {
               const details = invalidCategories.map((c: any) => {
                 const looksLikeFirebaseId = /^[a-zA-Z0-9]{15,25}$/.test(c.par);
@@ -619,9 +632,13 @@ export function validateBackupData(data: unknown): {
         } else if (message.includes('A category cannot be its own parent')) {
           const backupData = data as any;
           if (backupData?.categories) {
-            const selfReferencing = backupData.categories.filter((c: any) => c.par && c.par === c.nm);
+            const selfReferencing = backupData.categories.filter(
+              (c: any) => c.par && c.par === c.nm,
+            );
             if (selfReferencing.length > 0) {
-              const names = selfReferencing.map((c: any) => `"${c.nm}"`).join(', ');
+              const names = selfReferencing
+                .map((c: any) => `"${c.nm}"`)
+                .join(', ');
               message = `Categories cannot be their own parent: ${names}`;
             }
           }
@@ -634,22 +651,36 @@ export function validateBackupData(data: unknown): {
             ): boolean => {
               if (visited.has(catName)) return false;
               visited.add(catName);
-              const cat = backupData.categories.find((c: any) => c.nm === catName);
+              const cat = backupData.categories.find(
+                (c: any) => c.nm === catName,
+              );
               if (!cat || !cat.par) return true;
               return checkCircular(cat.par, visited);
             };
-            const circularCategories = backupData.categories.filter((c: any) => !checkCircular(c.nm));
+            const circularCategories = backupData.categories.filter(
+              (c: any) => !checkCircular(c.nm),
+            );
             if (circularCategories.length > 0) {
-              const names = circularCategories.map((c: any) => `"${c.nm}"`).join(', ');
+              const names = circularCategories
+                .map((c: any) => `"${c.nm}"`)
+                .join(', ');
               message = `Circular parent reference detected in categories: ${names}`;
             }
           }
         } else if (message.includes('non-existent accounts or categories')) {
           const backupData = data as any;
-          if (backupData?.items && backupData?.accounts && backupData?.categories) {
-            const accountNames = new Set(backupData.accounts.map((a: any) => a.nm));
-            const categoryNames = new Set(backupData.categories.map((c: any) => c.nm));
-            
+          if (
+            backupData?.items &&
+            backupData?.accounts &&
+            backupData?.categories
+          ) {
+            const accountNames = new Set(
+              backupData.accounts.map((a: any) => a.nm),
+            );
+            const categoryNames = new Set(
+              backupData.categories.map((c: any) => c.nm),
+            );
+
             const invalidItems: string[] = [];
             backupData.items.forEach((item: any) => {
               const problems: string[] = [];
@@ -663,13 +694,13 @@ export function validateBackupData(data: unknown): {
                 invalidItems.push(`Item "${item.nm}": ${problems.join(', ')}`);
               }
             });
-            
+
             if (invalidItems.length > 0) {
               message = `Invalid item references: ${invalidItems.join('; ')}`;
             }
           }
         }
-        
+
         return path ? `${path}: ${message}` : message;
       });
       return { success: false, errors };
@@ -863,6 +894,117 @@ function findNextMonthlyOccurrence(
 }
 
 /**
+ * Sanitize monthly schedule dates to prevent duplicate payments
+ * This handles cases where AI incorrectly interprets payment date variations
+ * as multiple payments per month instead of a single payment with varying dates
+ *
+ * @param schedule - The schedule to sanitize
+ * @returns Schedule with sanitized dates
+ */
+export function sanitizeMonthlyScheduleDates(
+  schedule: ValidatedBackupSchedule,
+): ValidatedBackupSchedule {
+  // Only process monthly recurring schedules with multiple dates
+  if (
+    !schedule.rep ||
+    schedule.weekly ||
+    !schedule.dts ||
+    schedule.dts.length <= 1
+  ) {
+    return schedule;
+  }
+
+  // Check if dates are suspiciously close (likely same payment)
+  const sortedDates = [...schedule.dts].sort((a, b) => a - b);
+
+  // If we have dates at both ends of month (e.g., 1 and 30),
+  // this likely represents a single payment that varies between months
+  const hasStartOfMonth = sortedDates.some((d) => d <= 3);
+  const hasEndOfMonth = sortedDates.some((d) => d >= 28);
+
+  if (hasStartOfMonth && hasEndOfMonth) {
+    console.warn(
+      `Monthly schedule has dates at both start and end of month [${sortedDates.join(', ')}]. ` +
+        `This likely represents payment date variation, not multiple payments. Using earliest date.`,
+    );
+
+    // Use the earliest date as the standard payment date
+    return {
+      ...schedule,
+      dts: [sortedDates[0]],
+    };
+  }
+
+  // Check for consecutive or closely clustered dates
+  // These likely represent the same payment with processing variations
+  const clusteredDates: number[][] = [];
+  let currentCluster: number[] = [sortedDates[0]];
+
+  for (let i = 1; i < sortedDates.length; i++) {
+    const gap = sortedDates[i] - sortedDates[i - 1];
+
+    // If dates are within 5 days of each other, they're likely the same payment
+    if (gap <= 5) {
+      currentCluster.push(sortedDates[i]);
+    } else {
+      // Gap is larger, start a new cluster
+      if (currentCluster.length > 1) {
+        clusteredDates.push(currentCluster);
+      }
+      currentCluster = [sortedDates[i]];
+    }
+  }
+
+  // Don't forget the last cluster
+  if (currentCluster.length > 1) {
+    clusteredDates.push(currentCluster);
+  }
+
+  // If we found clustered dates, use only the earliest date from each cluster
+  if (clusteredDates.length > 0) {
+    const consolidatedDates: number[] = [];
+    let lastProcessedIndex = -1;
+
+    for (const cluster of clusteredDates) {
+      console.warn(
+        `Monthly schedule has clustered dates [${cluster.join(', ')}]. ` +
+          `These likely represent the same payment. Using earliest date: ${cluster[0]}.`,
+      );
+      consolidatedDates.push(cluster[0]);
+      lastProcessedIndex = sortedDates.indexOf(cluster[cluster.length - 1]);
+    }
+
+    // Add any remaining unclustered dates
+    for (let i = lastProcessedIndex + 1; i < sortedDates.length; i++) {
+      if (!clusteredDates.some((cluster) => cluster.includes(sortedDates[i]))) {
+        consolidatedDates.push(sortedDates[i]);
+      }
+    }
+
+    // Also check for any dates before the first cluster
+    for (const date of sortedDates) {
+      const isInCluster = clusteredDates.some((cluster) =>
+        cluster.includes(date),
+      );
+      const isAlreadyAdded = consolidatedDates.includes(date);
+      if (!isInCluster && !isAlreadyAdded) {
+        consolidatedDates.push(date);
+      }
+    }
+
+    // Sort and return unique dates
+    const uniqueDates = [...new Set(consolidatedDates)].sort((a, b) => a - b);
+
+    return {
+      ...schedule,
+      dts: uniqueDates,
+    };
+  }
+
+  return schedule;
+}
+
+/**
  * Correct schedule start dates to align with weekly/monthly patterns
  * This ensures that recurring schedules start on one of their selected days/dates
  *
@@ -872,32 +1014,43 @@ function findNextMonthlyOccurrence(
 export function correctScheduleStartDate(
   schedule: ValidatedBackupSchedule,
 ): ValidatedBackupSchedule {
+  // First sanitize monthly dates to prevent duplicates
+  const sanitizedSchedule = sanitizeMonthlyScheduleDates(schedule);
+
   // Only correct recurring schedules with a start date
-  if (!schedule.rep || !schedule.beg) {
-    return schedule;
+  if (!sanitizedSchedule.rep || !sanitizedSchedule.beg) {
+    return sanitizedSchedule;
   }
 
-  const startDate = parseLocalDate(schedule.beg);
+  const startDate = parseLocalDate(sanitizedSchedule.beg);
   let correctedDate: Date;
 
-  if (schedule.weekly && schedule.dys && schedule.dys.length > 0) {
+  if (
+    sanitizedSchedule.weekly &&
+    sanitizedSchedule.dys &&
+    sanitizedSchedule.dys.length > 0
+  ) {
     // Weekly schedule: align to next matching day of week
-    correctedDate = findNextWeeklyOccurrence(startDate, schedule.dys);
+    correctedDate = findNextWeeklyOccurrence(startDate, sanitizedSchedule.dys);
 
     if (correctedDate.getTime() !== startDate.getTime()) {
       const originalDay = convertJsDayToSchemaDay(startDate.getDay());
       const correctedDay = convertJsDayToSchemaDay(correctedDate.getDay());
       console.log(
-        `Weekly schedule corrected: ${schedule.beg} (day ${originalDay}) -> ${correctedDate.toISOString().split('T')[0]} (day ${correctedDay}), target days: [${schedule.dys.join(', ')}]`,
+        `Weekly schedule corrected: ${sanitizedSchedule.beg} (day ${originalDay}) -> ${correctedDate.toISOString().split('T')[0]} (day ${correctedDay}), target days: [${sanitizedSchedule.dys.join(', ')}]`,
       );
     }
-  } else if (!schedule.weekly && schedule.dts && schedule.dts.length > 0) {
+  } else if (
+    !sanitizedSchedule.weekly &&
+    sanitizedSchedule.dts &&
+    sanitizedSchedule.dts.length > 0
+  ) {
     // Monthly schedule: align to next matching date of month
-    correctedDate = findNextMonthlyOccurrence(startDate, schedule.dts);
+    correctedDate = findNextMonthlyOccurrence(startDate, sanitizedSchedule.dts);
 
     if (correctedDate.getTime() !== startDate.getTime()) {
       console.log(
-        `Monthly schedule corrected: ${schedule.beg} (date ${startDate.getDate()}) -> ${correctedDate.toISOString().split('T')[0]} (date ${correctedDate.getDate()}), target dates: [${schedule.dts.join(', ')}]`,
+        `Monthly schedule corrected: ${sanitizedSchedule.beg} (date ${startDate.getDate()}) -> ${correctedDate.toISOString().split('T')[0]} (date ${correctedDate.getDate()}), target dates: [${sanitizedSchedule.dts.join(', ')}]`,
       );
     }
   } else {
@@ -907,7 +1060,7 @@ export function correctScheduleStartDate(
 
   // Return the schedule with the corrected date
   return {
-    ...schedule,
+    ...sanitizedSchedule,
     beg: correctedDate.toISOString().split('T')[0],
   };
 }
