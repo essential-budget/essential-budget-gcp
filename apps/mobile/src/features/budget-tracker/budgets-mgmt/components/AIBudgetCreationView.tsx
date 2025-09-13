@@ -55,6 +55,30 @@ export const AIBudgetCreationView: React.FC<AIBudgetCreationViewProps> = ({
   };
 
   
+  const generateUniqueBudgetName = async (baseName: string): Promise<string> => {
+    try {
+      const existingBudgets = await budgetTrackerService.getBudgets();
+      const activeBudgets = existingBudgets.filter(b => !b.x);
+      
+      // Check if the base name already exists
+      const nameExists = activeBudgets.some(b => b.nm === baseName);
+      if (!nameExists) {
+        return baseName;
+      }
+      
+      // Find the next available number
+      let counter = 2;
+      while (activeBudgets.some(b => b.nm === `${baseName} ${counter}`)) {
+        counter++;
+      }
+      
+      return `${baseName} ${counter}`;
+    } catch (error) {
+      console.error('Error checking existing budgets:', error);
+      return baseName; // Fallback to original name if there's an error
+    }
+  };
+
   const restoreBudgetFromBackup = async (backup: ValidatedBackupData) => {
     if (!user?.uid) {
       setError('User not authenticated');
@@ -64,6 +88,9 @@ export const AIBudgetCreationView: React.FC<AIBudgetCreationViewProps> = ({
     setIsCreating(true);
     
     try {
+      // Generate a unique budget name
+      const uniqueBudgetName = await generateUniqueBudgetName(backup.budget.nm);
+      
       // Create a BackupRestoreService instance
       const backupService = new BackupRestoreService(firestore, user.uid);
       
@@ -83,7 +110,7 @@ export const AIBudgetCreationView: React.FC<AIBudgetCreationViewProps> = ({
       // This properly handles all conversions, including keeping amounts in minor units
       const result = await backupService.executeRestore(backupData, {
         targetType: 'new',
-        newBudgetName: backup.budget.nm,
+        newBudgetName: uniqueBudgetName,
         scheduleStartDate: new Date() // Use today as the start date for schedules
       });
       
@@ -96,7 +123,7 @@ export const AIBudgetCreationView: React.FC<AIBudgetCreationViewProps> = ({
 
       // Show success message
       setSuccessMessage(
-        `Budget "${backup.budget.nm}" has been created successfully with ${result.itemCount} items. ` +
+        `Budget "${uniqueBudgetName}" has been created successfully with ${result.itemCount} items. ` +
         `Please review your budget for accuracy and make any necessary adjustments. ` +
         `You can edit item names, amounts, schedules, or remove items that don't apply to you.`
       );

@@ -158,8 +158,16 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
         const isIncome = itemEvent.item?.category?.typ === 'I';
         const amount = Math.abs(itemEvent.amt);
         
-        // Color scheme: green for income, blue for expenses
-        const color = isIncome ? '#10b981' : '#3b82f6';
+        // Use category colors if available, otherwise fallback to default colors
+        const categoryBg = itemEvent.item?.category?.bg;
+        const categoryClr = itemEvent.item?.category?.clr;
+        
+        // Fallback colors: green for income, blue for expenses
+        const defaultBg = isIncome ? '#10b981' : '#3b82f6';
+        const defaultClr = '#ffffff';
+        
+        const color = categoryBg || defaultBg;
+        const textColor = categoryClr || defaultClr;
         const borderColor = itemEvent.id === selectedItemEvent?.id ? '#fbbf24' : color;
         
         // Convert Timestamp to Date - handle different possible formats
@@ -191,7 +199,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
         allDay: true,  // Treat as all-day events since we don't have specific times
         color: color,
         borderColor: borderColor,
-        textColor: '#ffffff',
+        textColor: textColor,
         extendedProps: {
           originalEvent: itemEvent,
           originalIndex: originalIndex,  // Store the index from the events array
@@ -231,6 +239,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
     const { isIncome, amount, originalEvent, isPaid } = eventInfo.event.extendedProps;
     const formattedAmount = NumberUtils.formatCurrency(amount, currency);
     const { name, number } = parseItemName(originalEvent.displayName);
+    const textColor = eventInfo.event.textColor || '#ffffff';
     
     return (
       <div className="fc-event-content" style={{ 
@@ -238,7 +247,8 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        width: '100%'
+        width: '100%',
+        color: textColor
       }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="fc-event-amount">
@@ -268,7 +278,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
               flexShrink: 0,
               marginLeft: '4px',
               fontSize: '14px',
-              color: '#ffffff'
+              color: textColor
             }} 
           />
         )}

@@ -84,17 +84,39 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onDismiss, i
     });
   }, [present]);
 
+  const [budgetsLoaded, setBudgetsLoaded] = useState(false);
+
   React.useEffect(() => {
     if (isOpen) {
-      loadBudgets();
-      
-      // If we have an initial file and suggested name, process them
-      if (initialFile && suggestedBudgetName) {
-        handleInitialFile();
-      }
+      loadBudgets().then(() => setBudgetsLoaded(true));
+    } else {
+      setBudgetsLoaded(false);
     }
   }, [isOpen]);
   
+  React.useEffect(() => {
+    // Process initial file after budgets are loaded
+    if (isOpen && initialFile && suggestedBudgetName && budgetsLoaded) {
+      handleInitialFile();
+    }
+  }, [isOpen, initialFile, suggestedBudgetName, budgetsLoaded]);
+  
+  const generateUniqueBudgetName = (baseName: string, existingBudgets: Budget[]): string => {
+    // Check if the base name already exists
+    const nameExists = existingBudgets.some(b => b.nm === baseName);
+    if (!nameExists) {
+      return baseName;
+    }
+    
+    // Find the next available number
+    let counter = 2;
+    while (existingBudgets.some(b => b.nm === `${baseName} ${counter}`)) {
+      counter++;
+    }
+    
+    return `${baseName} ${counter}`;
+  };
+
   const handleInitialFile = async () => {
     if (!initialFile || !backupService) return;
     
@@ -113,7 +135,14 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onDismiss, i
       }
       
       setFileInfo({ file: initialFile, validation });
-      setNewBudgetName(suggestedBudgetName || '');
+      
+      // Generate unique budget name if needed
+      const uniqueName = generateUniqueBudgetName(
+        suggestedBudgetName || 'Personal Budget',
+        budgets
+      );
+      setNewBudgetName(uniqueName);
+      
       setTargetType('new');
       setStep('target');
     } catch (error: any) {
@@ -193,6 +222,12 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onDismiss, i
       }
       
       setFileInfo({ file, validation });
+      
+      // Set a default unique budget name based on the backup's budget name
+      const backupBudgetName = validation.budget?.nm || 'Personal Budget';
+      const uniqueName = generateUniqueBudgetName(backupBudgetName, budgets);
+      setNewBudgetName(uniqueName);
+      
       setStep('target');
     } catch (error: any) {
       present({

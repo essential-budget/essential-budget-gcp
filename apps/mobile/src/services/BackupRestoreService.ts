@@ -55,6 +55,7 @@ export interface ValidationResult {
   itemCount: number;
   accounts: BackupAccount[];
   categories: BackupCategory[];
+  budget?: BackupBudget;
   errors?: string[];
 }
 
@@ -226,6 +227,7 @@ export class BackupRestoreService {
           itemCount: data.items.length,
           accounts: data.accounts,
           categories: data.categories,
+          budget: data.budget,
           errors: undefined
         };
       } else {
