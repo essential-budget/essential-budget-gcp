@@ -74,6 +74,10 @@ export interface BackupBudget {
   cur: string;
   sort: number;
   x: boolean;
+  // AI-generated budget indicator (exists for both copy prompt and integrated AI)
+  ai?: boolean;
+  // Integrated AI indicator (only exists for integrated AI, not copy prompt)
+  int?: boolean;
 }
 
 export interface BackupAccount {

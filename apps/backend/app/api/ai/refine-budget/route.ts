@@ -11,6 +11,11 @@ import { subscriptionService } from '@/lib/services/subscription.service';
 import { aiProvider } from '@/lib/ai-providers';
 import type { AIMessage } from '@/lib/ai-providers';
 
+// Export OPTIONS handler for CORS preflight
+export async function OPTIONS() {
+  return new NextResponse(null, { status: 200 });
+}
+
 export async function POST(request: NextRequest) {
   try {
     // Verify authentication

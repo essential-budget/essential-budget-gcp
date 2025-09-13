@@ -91,6 +91,10 @@ export interface Budget {
   x: boolean;
   //date it was soft deleted
   ddt?: string;
+  // AI-generated budget indicator (exists for both copy prompt and integrated AI)
+  ai?: boolean;
+  // Integrated AI indicator (only exists for integrated AI, not copy prompt)
+  int?: boolean;
 }
 
 export interface CategoryTotal {

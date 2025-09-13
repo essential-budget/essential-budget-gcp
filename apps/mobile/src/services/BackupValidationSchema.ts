@@ -231,6 +231,10 @@ const backupBudgetSchema = z
     cur: currencySchema,
     sort: sortOrderSchema,
     x: z.boolean(),
+    // AI-generated budget indicator (exists for both copy prompt and integrated AI)
+    ai: z.boolean().optional(),
+    // Integrated AI indicator (only exists for integrated AI, not copy prompt)
+    int: z.boolean().optional(),
   })
   .strict();
 

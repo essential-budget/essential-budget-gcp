@@ -6,7 +6,6 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "echo 'Use npm run dev:mobile or dev:backend'",
     "build": "cd apps/backend && npm run build",
     "lint": "cd apps/mobile && npm run lint",
     "type-check": "cd apps/backend && npm run type-check",
@@ -22,12 +21,14 @@
     "test:mobile": "cd apps/mobile && npm run test",
     "dev:backend": "cd apps/backend && npm run dev",
     "build:backend": "cd apps/backend && npm run build",
-    "dev:all": "echo 'Run dev:mobile and dev:backend in separate terminals'",
+    "dev": "concurrently --kill-others --names 'BACKEND,MOBILE' --prefix-colors 'yellow,cyan' 'npm run dev:backend' 'npm run dev:mobile'",
+    "dev:all": "npm run dev",
     "deploy:all": "unset npm_config_prefix && source ~/.nvm/nvm.sh && nvm use && npm run build && firebase deploy",
     "deploy:backend": "unset npm_config_prefix && source ~/.nvm/nvm.sh && nvm use && npm run build && firebase deploy --only apphosting"
   },
   "devDependencies": {
     "@types/uuid": "^10.0.0",
+    "concurrently": "^9.2.1",
     "turbo": "^2.5.6"
   },
   "packageManager": "npm@10.2.4",

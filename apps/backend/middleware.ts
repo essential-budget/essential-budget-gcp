@@ -28,9 +28,25 @@ export function middleware(request: NextRequest) {
 
   // Apply security middleware to all API routes
   if (pathname.startsWith('/api')) {
-    // First apply general security headers
+    // Allow OPTIONS requests through for CORS preflight
+    if (request.method === 'OPTIONS') {
+      const response = new NextResponse(null, { status: 200 });
+      const origin = request.headers.get('origin');
+      if (origin === 'http://localhost:4000' || origin === 'http://localhost:4001') {
+        response.headers.set('Access-Control-Allow-Origin', origin);
+      } else {
+        response.headers.set('Access-Control-Allow-Origin', 'http://localhost:4000');
+      }
+      response.headers.set('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
+      response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      response.headers.set('Access-Control-Allow-Credentials', 'true');
+      response.headers.set('Access-Control-Max-Age', '86400');
+      return response;
+    }
+
+    // Apply general security headers for non-OPTIONS requests
     const securityResponse = securityMiddleware(request);
-    
+
     // Check if route is public
     if (PUBLIC_ROUTES.some(route => pathname.startsWith(route))) {
       return securityResponse;
@@ -38,7 +54,7 @@ export function middleware(request: NextRequest) {
 
     // Check for authentication header
     const authHeader = request.headers.get('authorization') || request.headers.get('Authorization');
-    
+
     if (!authHeader?.startsWith('Bearer ')) {
       return NextResponse.json(
         {
@@ -51,22 +67,8 @@ export function middleware(request: NextRequest) {
       );
     }
 
-    // Add header to indicate subscription requirement
-    const headers = new Headers(securityResponse.headers);
-    
-    // Check if route is free tier (auth only, no subscription)
-    if (FREE_TIER_ROUTES.some(route => pathname.startsWith(route))) {
-      headers.set('x-subscription-required', 'false');
-    } else {
-      // DEFAULT: All other routes require premium subscription
-      headers.set('x-subscription-required', 'true');
-    }
-
-    return NextResponse.next({
-      request: {
-        headers,
-      },
-    });
+    // Pass through the request with security headers
+    return NextResponse.next();
   }
 
   const response = NextResponse.next();

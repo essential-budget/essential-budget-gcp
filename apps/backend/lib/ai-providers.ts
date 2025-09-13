@@ -1,4 +1,5 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import { getGeminiModel } from './config/ai.config';
 
 /**
  * As of September 2025, all AI requests are routed exclusively to Gemini Pro 2.5.
@@ -57,23 +58,9 @@ class AIProviderService {
       );
     }
 
-    switch (level) {
-      case 'minimal':
-        // Fastest, cheapest model for simple tasks
-        return { provider: 'gemini', model: 'gemini-2.0-flash-exp' };
-      case 'low':
-        // Basic reasoning for straightforward tasks
-        return { provider: 'gemini', model: 'gemini-2.0-flash-exp' };
-      case 'medium':
-        // Balanced reasoning for most tasks
-        return { provider: 'gemini', model: 'gemini-2.0-pro-exp' };
-      case 'high':
-        // Maximum reasoning for complex tasks
-        return { provider: 'gemini', model: 'gemini-2.0-pro-exp' };
-      default:
-        // Default to medium if unknown level
-        return { provider: 'gemini', model: 'gemini-2.0-pro-exp' };
-    }
+    // Use models from configuration
+    const model = getGeminiModel(level);
+    return { provider: 'gemini', model };
   }
 
   async *streamCompletion(

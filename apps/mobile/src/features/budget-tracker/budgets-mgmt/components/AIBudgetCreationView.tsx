@@ -96,11 +96,15 @@ export const AIBudgetCreationView: React.FC<AIBudgetCreationViewProps> = ({
       
       // Convert ValidatedBackupData to the format expected by executeRestore
       // The service expects the data to be already validated, so we just pass it through
+      // Add the ai field to indicate this budget was AI-generated (copy prompt method)
       const backupData: BackupData = {
         version: backup.version,
         backupDate: new Date().toISOString(),
         backupType: 'complete' as const,
-        budget: backup.budget,
+        budget: {
+          ...backup.budget,
+          ai: true  // Mark as AI-generated (copy prompt method)
+        },
         accounts: backup.accounts,
         categories: backup.categories,
         items: backup.items
@@ -164,39 +168,7 @@ export const AIBudgetCreationView: React.FC<AIBudgetCreationViewProps> = ({
           />
         )}
 
-        {method === 'easiest' && isPremium && (
-          <div className="premium-feature">
-            <Bot size={64} className="premium-icon" />
-            <h2>Integrated AI Assistant</h2>
-            <p className="description">
-              This premium feature is coming soon! Our integrated AI will help you create 
-              personalized budgets through natural conversation.
-            </p>
-            <ul className="feature-list">
-              <li>
-                <IonIcon icon={checkmarkCircle} />
-                <span>Smart transaction analysis</span>
-              </li>
-              <li>
-                <IonIcon icon={checkmarkCircle} />
-                <span>Real-time budget recommendations</span>
-              </li>
-              <li>
-                <IonIcon icon={checkmarkCircle} />
-                <span>Natural language interaction</span>
-              </li>
-            </ul>
-            <div className="action-buttons">
-              <IonButton 
-                fill="outline" 
-                color="medium"
-                onClick={handleSkip}
-              >
-                Try Manual Entry
-              </IonButton>
-            </div>
-          </div>
-        )}      </div>
+      </div>
 
       <IonLoading
         isOpen={isCreating}

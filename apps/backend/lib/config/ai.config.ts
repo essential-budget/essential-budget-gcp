@@ -15,10 +15,10 @@ export const AI_BACKEND_CONFIG = {
   // Model mapping for reasoning levels
   models: {
     gemini: {
-      minimal: process.env.GEMINI_MODEL_MINIMAL || 'gemini-2.0-flash-exp',
-      low: process.env.GEMINI_MODEL_LOW || 'gemini-2.0-flash-exp',
-      medium: process.env.GEMINI_MODEL_MEDIUM || 'gemini-2.0-pro-exp',
-      high: process.env.GEMINI_MODEL_HIGH || 'gemini-2.0-pro-exp',
+      minimal: process.env.GEMINI_MODEL_MINIMAL || 'gemini-2.5-flash',
+      low: process.env.GEMINI_MODEL_LOW || 'gemini-2.5-flash',
+      medium: process.env.GEMINI_MODEL_MEDIUM || 'gemini-2.5-pro',
+      high: process.env.GEMINI_MODEL_HIGH || 'gemini-2.5-pro',
     },
   },
 

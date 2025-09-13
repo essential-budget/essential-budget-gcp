@@ -11,10 +11,20 @@ import { subscriptionService } from '@/lib/services/subscription.service';
 import { aiProvider } from '@/lib/ai-providers';
 import type { AIMessage } from '@/lib/ai-providers';
 
+// Export OPTIONS handler for CORS preflight
+export async function OPTIONS() {
+  return new NextResponse(null, { status: 200 });
+}
+
 export async function POST(request: NextRequest) {
   try {
+    // Debug headers
+    console.log('Headers received:', Array.from(request.headers.entries()));
+
     // Verify authentication
-    const authHeader = request.headers.get('Authorization');
+    const authHeader = request.headers.get('Authorization') || request.headers.get('authorization');
+    console.log('Auth header:', authHeader ? 'Present' : 'Missing', authHeader?.substring(0, 20));
+
     if (!authHeader?.startsWith('Bearer ')) {
       return NextResponse.json(
         { error: 'Missing or invalid authorization header' },
@@ -109,19 +119,40 @@ Return ONLY the JSON object with no additional text or markdown formatting.`;
       }
     }
 
-    // Return the AI-generated budget
-    return NextResponse.json({
+    // Return the AI-generated budget with CORS headers
+    const response = NextResponse.json({
       success: true,
       aiResponse: jsonResponse,
       tokens: aiResponse.tokens,
       model: aiResponse.model,
     });
+    const origin = request.headers.get('origin');
+    if (origin === 'http://localhost:4000' || origin === 'http://localhost:4001') {
+      response.headers.set('Access-Control-Allow-Origin', origin);
+    } else {
+      response.headers.set('Access-Control-Allow-Origin', 'http://localhost:4000');
+    }
+    response.headers.set('Access-Control-Allow-Credentials', 'true');
+    return response;
 
   } catch (error) {
     console.error('AI budget creation error:', error);
-    return NextResponse.json(
-      { error: 'Failed to create budget with AI' },
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    const response = NextResponse.json(
+      {
+        error: 'Failed to create budget with AI',
+        details: errorMessage,
+        stack: process.env.NODE_ENV === 'development' ? (error as Error).stack : undefined
+      },
       { status: 500 }
     );
+    const origin = request.headers.get('origin');
+    if (origin === 'http://localhost:4000' || origin === 'http://localhost:4001') {
+      response.headers.set('Access-Control-Allow-Origin', origin);
+    } else {
+      response.headers.set('Access-Control-Allow-Origin', 'http://localhost:4000');
+    }
+    response.headers.set('Access-Control-Allow-Credentials', 'true');
+    return response;
   }
 }

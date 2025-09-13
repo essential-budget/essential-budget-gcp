@@ -245,11 +245,16 @@ export const IntegratedAIBudgetCreation: React.FC<IntegratedAIBudgetCreationProp
       const backupService = new BackupRestoreService(firestore, user.uid);
 
       // Convert ValidatedBackupData to the format expected by executeRestore
+      // Add both ai and int fields to indicate this was created with integrated AI
       const backupData: BackupData = {
         version: backup.version,
         backupDate: new Date().toISOString(),
         backupType: 'complete' as const,
-        budget: backup.budget,
+        budget: {
+          ...backup.budget,
+          ai: true,   // Mark as AI-generated
+          int: true   // Mark as integrated AI (not copy prompt)
+        },
         accounts: backup.accounts,
         categories: backup.categories,
         items: backup.items
@@ -311,6 +316,7 @@ export const IntegratedAIBudgetCreation: React.FC<IntegratedAIBudgetCreationProp
         throw new Error('User not authenticated');
       }
       const token = await currentUser.getIdToken();
+      console.log('Got Firebase token:', token ? 'Yes' : 'No', 'Length:', token?.length);
 
       // Send to backend AI endpoint
       const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/ai/create-budget`, {
@@ -328,6 +334,7 @@ export const IntegratedAIBudgetCreation: React.FC<IntegratedAIBudgetCreationProp
 
       if (!response.ok) {
         const errorData = await response.json();
+        console.error('Backend error:', errorData);
         throw new Error(errorData.error || 'Failed to process with AI');
       }
 
@@ -535,14 +542,6 @@ export const IntegratedAIBudgetCreation: React.FC<IntegratedAIBudgetCreationProp
                   </div>
               </div>
 
-              {/* Show error inline */}
-              {error && (
-                  <div className="error-feedback">
-                    <IonText color="warning">
-                      <p>{error}</p>
-                    </IonText>
-                </div>
-              )}
 
               <div className="action-buttons">
                 <IonButton
