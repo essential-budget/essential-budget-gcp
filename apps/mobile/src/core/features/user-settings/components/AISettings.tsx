@@ -10,6 +10,7 @@ import {
   IonIcon,
   IonButton,
   IonAlert,
+  IonToggle,
 } from '@ionic/react';
 import { lockClosedOutline, sparklesOutline } from 'ionicons/icons';
 import { User } from '@/features/budget-tracker/types';
@@ -23,7 +24,7 @@ interface AISettingsProps {
 }
 
 const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
-  const [provider, setProvider] = useState<'openai' | 'gemini'>('gemini');
+  const [aiEnabled, setAiEnabled] = useState<boolean>(true); // Default to enabled
   const [reasoningLevel, setReasoningLevel] = useState<'minimal' | 'low' | 'medium' | 'high'>('low');
   const [showUpgradeAlert, setShowUpgradeAlert] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -32,19 +33,20 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
 
   useEffect(() => {
     if (user?.aiPreferences) {
-      setProvider(user.aiPreferences.provider || 'gemini');
+      // Default to enabled if not explicitly set
+      setAiEnabled(user.aiPreferences.aiEnabled !== false);
       setReasoningLevel(user.aiPreferences.reasoningLevel || 'low');
     }
   }, [user]);
 
-  const handleProviderChange = async (value: 'openai' | 'gemini') => {
+  const handleAiToggle = async (checked: boolean) => {
     if (!isPremium) {
       setShowUpgradeAlert(true);
       return;
     }
 
-    setProvider(value);
-    await savePreferences({ provider: value, reasoningLevel });
+    setAiEnabled(checked);
+    await savePreferences({ aiEnabled: checked, reasoningLevel });
   };
 
   const handleReasoningLevelChange = async (value: 'minimal' | 'low' | 'medium' | 'high') => {
@@ -54,19 +56,22 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
     }
 
     setReasoningLevel(value);
-    await savePreferences({ provider, reasoningLevel: value });
+    await savePreferences({ aiEnabled, reasoningLevel: value });
   };
 
-  const savePreferences = async (preferences: { provider: 'openai' | 'gemini'; reasoningLevel: 'minimal' | 'low' | 'medium' | 'high' }) => {
+  const savePreferences = async (preferences: { aiEnabled: boolean; reasoningLevel: 'minimal' | 'low' | 'medium' | 'high' }) => {
     if (!user) return;
-    
+
     setIsSaving(true);
     try {
       const userRef = doc(db, 'users', user.id);
       await updateDoc(userRef, {
-        aiPreferences: preferences,
+        aiPreferences: {
+          ...preferences,
+          provider: 'gemini' // Always use Gemini, hardcoded
+        },
       });
-      
+
       if (onUpdate) {
         onUpdate();
       }
@@ -92,16 +97,6 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
     }
   };
 
-  const getProviderDescription = (prov: string) => {
-    switch (prov) {
-      case 'gemini':
-        return 'Google\'s Gemini AI models';
-      case 'openai':
-        return 'OpenAI\'s GPT models';
-      default:
-        return '';
-    }
-  };
 
   return (
     <>
@@ -109,104 +104,85 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
         <IonListHeader>
           <IonLabel>
             <h2>
-              <IonIcon icon={sparklesOutline} /> AI Assistant Settings
+              <IonIcon icon={sparklesOutline} /> AI Budget Creation
               {!isPremium && <span className="premium-tag"> (Premium)</span>}
             </h2>
           </IonLabel>
         </IonListHeader>
 
         <div className="settings-section">
-          <IonItem lines="none">
+          <IonItem>
             <IonLabel>
-              <h3>AI Provider</h3>
-              <p>Choose your preferred AI model provider</p>
+              <h2>AI Budget Creation</h2>
+              <p>Powered by Google Gemini AI (Enabled by default)</p>
             </IonLabel>
+            <IonToggle
+              checked={aiEnabled}
+              disabled={!isPremium || isSaving}
+              onIonChange={(e) => handleAiToggle(e.detail.checked)}
+            />
+            {!isPremium && <IonIcon icon={lockClosedOutline} slot="end" color="medium" />}
           </IonItem>
-
-          <IonRadioGroup 
-            value={provider} 
-            onIonChange={(e) => handleProviderChange(e.detail.value)}
-          >
-            <IonItem disabled={!isPremium || isSaving}>
-              <IonLabel>
-                <h3>Gemini</h3>
-                <IonNote>{getProviderDescription('gemini')}</IonNote>
-              </IonLabel>
-              <IonRadio slot="end" value="gemini" disabled={!isPremium || isSaving} />
-              {!isPremium && <IonIcon icon={lockClosedOutline} slot="end" color="medium" />}
-            </IonItem>
-            
-            <IonItem disabled={!isPremium || isSaving}>
-              <IonLabel>
-                <h3>OpenAI</h3>
-                <IonNote>{getProviderDescription('openai')}</IonNote>
-              </IonLabel>
-              <IonRadio slot="end" value="openai" disabled={!isPremium || isSaving} />
-              {!isPremium && <IonIcon icon={lockClosedOutline} slot="end" color="medium" />}
-            </IonItem>
-          </IonRadioGroup>
         </div>
 
-        <div className="settings-section">
-          <IonItem lines="none">
-            <IonLabel>
-              <h3>Reasoning Level</h3>
-              <p>Balance between response speed and analysis depth</p>
-            </IonLabel>
-          </IonItem>
+        {aiEnabled && (
+          <div className="settings-section">
+            <IonItem lines="none">
+              <IonLabel>
+                <h3>Analysis Depth</h3>
+                <p>Balance between response speed and analysis detail</p>
+              </IonLabel>
+            </IonItem>
 
-          <IonRadioGroup 
-            value={reasoningLevel} 
-            onIonChange={(e) => handleReasoningLevelChange(e.detail.value)}
-          >
-            <IonItem disabled={!isPremium || isSaving}>
-              <IonLabel>
-                <h3>Minimal</h3>
-                <IonNote>{getReasoningLevelDescription('minimal')}</IonNote>
-              </IonLabel>
-              <IonRadio slot="end" value="minimal" disabled={!isPremium || isSaving} />
-              {!isPremium && <IonIcon icon={lockClosedOutline} slot="end" color="medium" />}
-            </IonItem>
-            
-            <IonItem disabled={!isPremium || isSaving}>
-              <IonLabel>
-                <h3>Low</h3>
-                <IonNote>{getReasoningLevelDescription('low')}</IonNote>
-              </IonLabel>
-              <IonRadio slot="end" value="low" disabled={!isPremium || isSaving} />
-              {!isPremium && <IonIcon icon={lockClosedOutline} slot="end" color="medium" />}
-            </IonItem>
-            
-            <IonItem disabled={!isPremium || isSaving}>
-              <IonLabel>
-                <h3>Medium</h3>
-                <IonNote>{getReasoningLevelDescription('medium')}</IonNote>
-              </IonLabel>
-              <IonRadio slot="end" value="medium" disabled={!isPremium || isSaving} />
-              {!isPremium && <IonIcon icon={lockClosedOutline} slot="end" color="medium" />}
-            </IonItem>
-            
-            <IonItem disabled={!isPremium || isSaving}>
-              <IonLabel>
-                <h3>High</h3>
-                <IonNote>{getReasoningLevelDescription('high')}</IonNote>
-              </IonLabel>
-              <IonRadio slot="end" value="high" disabled={!isPremium || isSaving} />
-              {!isPremium && <IonIcon icon={lockClosedOutline} slot="end" color="medium" />}
-            </IonItem>
-          </IonRadioGroup>
-        </div>
+            <IonRadioGroup
+              value={reasoningLevel}
+              onIonChange={(e) => handleReasoningLevelChange(e.detail.value)}
+            >
+              <IonItem disabled={!isPremium || !aiEnabled || isSaving}>
+                <IonLabel>
+                  <h3>Minimal</h3>
+                  <IonNote>{getReasoningLevelDescription('minimal')}</IonNote>
+                </IonLabel>
+                <IonRadio slot="end" value="minimal" disabled={!isPremium || !aiEnabled || isSaving} />
+              </IonItem>
+
+              <IonItem disabled={!isPremium || !aiEnabled || isSaving}>
+                <IonLabel>
+                  <h3>Low</h3>
+                  <IonNote>{getReasoningLevelDescription('low')}</IonNote>
+                </IonLabel>
+                <IonRadio slot="end" value="low" disabled={!isPremium || !aiEnabled || isSaving} />
+              </IonItem>
+
+              <IonItem disabled={!isPremium || !aiEnabled || isSaving}>
+                <IonLabel>
+                  <h3>Medium</h3>
+                  <IonNote>{getReasoningLevelDescription('medium')}</IonNote>
+                </IonLabel>
+                <IonRadio slot="end" value="medium" disabled={!isPremium || !aiEnabled || isSaving} />
+              </IonItem>
+
+              <IonItem disabled={!isPremium || !aiEnabled || isSaving}>
+                <IonLabel>
+                  <h3>High</h3>
+                  <IonNote>{getReasoningLevelDescription('high')}</IonNote>
+                </IonLabel>
+                <IonRadio slot="end" value="high" disabled={!isPremium || !aiEnabled || isSaving} />
+              </IonItem>
+            </IonRadioGroup>
+          </div>
+        )}
 
         {!isPremium && (
           <div className="upgrade-prompt">
             <IonItem lines="none">
               <IonLabel className="ion-text-wrap">
-                <h3>Unlock AI Assistant</h3>
-                <p>Get personalized budget insights and recommendations with our AI assistant.</p>
+                <h3>Unlock AI Budget Creation</h3>
+                <p>Create budgets instantly with advanced AI analysis of your spending patterns.</p>
               </IonLabel>
             </IonItem>
-            <IonButton 
-              expand="block" 
+            <IonButton
+              expand="block"
               className="ion-margin"
               onClick={() => setShowUpgradeAlert(true)}
             >
@@ -220,7 +196,7 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
         isOpen={showUpgradeAlert}
         onDidDismiss={() => setShowUpgradeAlert(false)}
         header="Premium Feature"
-        message="AI Assistant settings are available to premium subscribers. Upgrade to unlock personalized budget insights and recommendations."
+        message="AI Budget Creation is available to premium subscribers. Create budgets instantly with advanced AI analysis."
         buttons={[
           {
             text: 'Cancel',

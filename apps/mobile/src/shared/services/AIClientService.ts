@@ -1,22 +1,37 @@
 /**
  * Centralized AI Client Service
- * 
+ *
  * This service handles all AI-related API calls from the mobile app.
  * It communicates with the backend AI provider service, ensuring all AI logic
  * (model selection, rate limiting, token counting) happens on the backend.
- * 
+ *
+ * IMPORTANT: As of September 2025, all AI requests are routed to Gemini Pro 2.5.
+ * OpenAI code is maintained but not exposed to users.
+ *
  * NO AI provider logic should exist in frontend features - they should all use this service.
  */
 
 import { auth } from '@/core/config/firebase-config';
 
 export type ReasoningLevel = 'minimal' | 'low' | 'medium' | 'high';
+
+/**
+ * @deprecated Provider selection is deprecated. All requests use Gemini.
+ * Maintained for backward compatibility and potential future reactivation.
+ */
 export type AIProvider = 'openai' | 'gemini';
 
 export interface AISettings {
+  /**
+   * @deprecated Provider is always 'gemini'. This field is ignored.
+   */
   provider?: AIProvider;
   reasoningLevel?: ReasoningLevel;
   stream?: boolean;
+  /**
+   * Whether AI features are enabled for this user (premium feature)
+   */
+  aiEnabled?: boolean;
 }
 
 export interface AIRequest {
@@ -34,7 +49,10 @@ export interface AIResponse {
     completion: number;
     total: number;
   };
-  provider: AIProvider;
+  /**
+   * Always returns 'gemini' in current implementation
+   */
+  provider: 'gemini';
   model: string;
 }
 
@@ -66,11 +84,11 @@ class AIClientService {
     if (!user) {
       throw new Error('User not authenticated');
     }
-    
+
     const token = await user.getIdToken();
     return {
-      'Authorization': `Bearer ${token}`,
-      'Content-Type': 'application/json'
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
     };
   }
 
@@ -80,11 +98,11 @@ class AIClientService {
    */
   async generateCompletion(request: AIRequest): Promise<AIResponse> {
     const headers = await this.getAuthHeader();
-    
+
     const response = await fetch(`${this.baseUrl}/ai-assistant/chat`, {
       method: 'POST',
       headers,
-      body: JSON.stringify(request)
+      body: JSON.stringify(request),
     });
 
     if (!response.ok) {
@@ -101,11 +119,11 @@ class AIClientService {
    */
   async *streamCompletion(request: AIRequest): AsyncGenerator<string> {
     const headers = await this.getAuthHeader();
-    
+
     const response = await fetch(`${this.baseUrl}/ai-assistant/chat/stream`, {
       method: 'POST',
       headers,
-      body: JSON.stringify(request)
+      body: JSON.stringify(request),
     });
 
     if (!response.ok) {
@@ -152,16 +170,17 @@ class AIClientService {
    */
   async scanReceipt(request: ReceiptScanRequest): Promise<any> {
     const headers = await this.getAuthHeader();
-    
+
     const response = await fetch(`${this.baseUrl}/receipts/scan`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
         image: request.imageBase64,
         shareAnonymously: request.shareAnonymously,
-        aiProvider: request.settings?.provider,
-        reasoningLevel: request.settings?.reasoningLevel || 'medium'
-      })
+        // Provider is always Gemini, hardcoded on backend
+        aiProvider: 'gemini',
+        reasoningLevel: request.settings?.reasoningLevel || 'medium',
+      }),
     });
 
     if (!response.ok) {
@@ -178,7 +197,7 @@ class AIClientService {
    */
   async generateGroceryList(request: GroceryListRequest): Promise<any> {
     const headers = await this.getAuthHeader();
-    
+
     const response = await fetch(`${this.baseUrl}/grocery-lists/generate`, {
       method: 'POST',
       headers,
@@ -187,10 +206,11 @@ class AIClientService {
         includesSuggestions: request.includeSuggestions,
         useCommunityPrices: request.useCommunityPrices,
         aiSettings: {
-          provider: request.settings?.provider || 'gemini',
-          reasoningLevel: request.settings?.reasoningLevel || 'low'
-        }
-      })
+          // Provider is always Gemini, regardless of settings
+          provider: 'gemini',
+          reasoningLevel: request.settings?.reasoningLevel || 'low',
+        },
+      }),
     });
 
     if (!response.ok) {
@@ -205,17 +225,20 @@ class AIClientService {
    * Analyze bank transactions using AI
    * Used by ai-assistant feature for transaction analysis
    */
-  async analyzeTransactions(transactions: string, settings?: AISettings): Promise<any> {
+  async analyzeTransactions(
+    transactions: string,
+    settings?: AISettings,
+  ): Promise<any> {
     const headers = await this.getAuthHeader();
-    
+
     const response = await fetch(`${this.baseUrl}/ai-assistant/analyze`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
         data: transactions,
         type: 'bank_transactions',
-        settings
-      })
+        settings,
+      }),
     });
 
     if (!response.ok) {
@@ -231,10 +254,10 @@ class AIClientService {
    */
   async getUsageStats(): Promise<any> {
     const headers = await this.getAuthHeader();
-    
+
     const response = await fetch(`${this.baseUrl}/ai-assistant/usage`, {
       method: 'GET',
-      headers
+      headers,
     });
 
     if (!response.ok) {
@@ -248,12 +271,16 @@ class AIClientService {
   /**
    * Check if user has reached AI rate limits
    */
-  async checkRateLimit(): Promise<{ allowed: boolean; remaining: number; resetAt: Date }> {
+  async checkRateLimit(): Promise<{
+    allowed: boolean;
+    remaining: number;
+    resetAt: Date;
+  }> {
     const headers = await this.getAuthHeader();
-    
+
     const response = await fetch(`${this.baseUrl}/ai-assistant/rate-limit`, {
       method: 'GET',
-      headers
+      headers,
     });
 
     if (!response.ok) {
