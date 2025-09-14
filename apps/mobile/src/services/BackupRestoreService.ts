@@ -104,6 +104,7 @@ export interface BackupCategory {
 export interface BackupItem {
   nm: string;
   des?: string;
+  bnk?: string;
   accountName: string;
   categoryName: string;
   auto: boolean;
@@ -524,6 +525,7 @@ export class BackupRestoreService {
             id: itemId,
             nm: backupItem.nm,
             des: backupItem.des || '',
+            bnk: backupItem.bnk,
             act: accountId,
             cat: categoryId,
             auto: backupItem.auto,
@@ -543,6 +545,7 @@ export class BackupRestoreService {
             bgt: newItem.bgt,
             nm: newItem.nm,
             des: newItem.des,
+            bnk: newItem.bnk,
             act: newItem.act,
             cat: newItem.cat,
             auto: newItem.auto,
@@ -715,8 +718,9 @@ export class BackupRestoreService {
       auto: item.auto,
       sort: item.sort
     };
-    
+
     if (item.des) sanitized.des = item.des;
+    if (item.bnk) sanitized.bnk = item.bnk;
     
     if (item.sch && item.sch.length > 0) {
       const schedule = item.sch[0];
@@ -972,6 +976,7 @@ export class BackupRestoreService {
     const newItem: Partial<Item> = {
       nm: backupItem.nm,
       des: backupItem.des,
+      bnk: backupItem.bnk,
       act: accountId,
       cat: categoryId,
       auto: backupItem.auto,
@@ -995,6 +1000,7 @@ export class BackupRestoreService {
       bgt: fullItem.bgt,
       nm: fullItem.nm,
       des: fullItem.des,
+      bnk: fullItem.bnk,
       act: fullItem.act,
       cat: fullItem.cat,
       auto: fullItem.auto,

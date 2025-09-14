@@ -588,17 +588,36 @@ SPECIAL HANDLING - CREDIT CARDS & LOANS:
   * Use most common payment date or earliest date in month
 - This reflects real-world payment patterns where people pay varying amounts
 
-DESCRIPTION FIELD (des) - INCLUDE REASONING:
-- NEVER USE BRAND NAMES - use generic descriptions only
-  * Use: "Mobile phone service", "Credit card payment", "Internet service"
-  * Not: Company or brand names
-- EXPLAIN the logic used to create the schedule:
-  * "Weekly grocery shopping (averaged $150 from 12 transactions)"
-  * "Monthly credit card payment (averaged from multiple payments: $200-300 range)"
-  * "Bi-weekly paycheck (detected every 14 days on Fridays)"
-  * "Monthly cellular service (payment date varies 1st-3rd due to weekends)"
-- The "bnk" field is for brand/bank statement names
-- The "des" field explains what the item is AND how it was determined
+CRITICAL FIELD REQUIREMENTS:
+
+1. DESCRIPTION FIELD (des) - Generic description + reasoning:
+   - NEVER USE BRAND NAMES in "des" - use generic descriptions only
+     * Use: "Mobile phone service", "Credit card payment", "Internet service"
+     * Not: Company or brand names
+   - EXPLAIN the logic used to create the schedule:
+     * "Weekly grocery shopping (averaged $150 from 12 transactions)"
+     * "Monthly credit card payment (averaged from multiple payments: $200-300 range)"
+     * "Bi-weekly paycheck (detected every 14 days on Fridays)"
+     * "Monthly cellular service (payment date varies 1st-3rd due to weekends)"
+
+2. BANK NAME FIELD (bnk) - For AI-powered transaction matching:
+   - OMIT for grouped/aggregated expenses (these combine multiple merchants):
+     * Groceries (multiple stores aggregated weekly)
+     * Gas (multiple stations aggregated weekly)
+     * Dining (multiple restaurants aggregated weekly)
+     * Coffee (multiple cafes aggregated weekly)
+   - REQUIRED for specific recurring merchants - use the CONSISTENT PART that repeats:
+     * Analyze multiple transactions to identify the stable portion
+     * Use only the part that appears consistently across months
+     * This handles variable transaction IDs, dates, and reference numbers
+     * Examples of identifying the repeating part:
+       - "SKYLINK WIRELESS*AUTOPAY 3847" → "SKYLINK WIRELESS*AUTOPAY 9213" → bnk: "SKYLINK WIRELESS"
+       - "GLOBALNET 800-555-0100 TX4521" → "GLOBALNET 800-555-0100 TX8937" → bnk: "GLOBALNET 800-555-0100"
+       - "STREAMFLIX.COM 10/23" → "STREAMFLIX.COM 11/23" → bnk: "STREAMFLIX.COM"
+       - "FIRST NATIONAL CARD 1234 PMT" → "FIRST NATIONAL CARD 1234 EPAY" → bnk: "FIRST NATIONAL CARD 1234"
+       - "Direct Deposit from TECHCORP INC 10/15" → "Direct Deposit from TECHCORP INC 10/30" → bnk: "Direct Deposit from TECHCORP"
+   - The consistent part helps AI match transactions while handling monthly variations
+   - Provides enough context to distinguish between similar accounts
 
 === OUTPUT FORMAT ===
 IMPORTANT: Return ONLY the raw JSON object. 
@@ -634,6 +653,7 @@ Before outputting your JSON, verify EVERY item below:
   - Similar transactions grouped (all groceries → one "Groceries" item)
   - NO one-time purchases included (rep=true for all items)
   - NO brand names in "des" field (generic descriptions only)
+  - ALL items have "bnk" field populated with merchant/vendor identifiers
   - Amounts averaged across multiple occurrences
 
 ✓ Category Structure:
@@ -767,8 +787,9 @@ You will receive:
 2. Expected item events from the last month with their details
 
 Your task is to intelligently match bank transactions to the expected events based on:
+- Bank name (bnk) contains the consistent/repeating part of merchant names
+- The bnk field should be found within the transaction description (highest priority)
 - Item name (nm) matching transaction description
-- Bank name (bnk) matching transaction description (highest priority)
 - Date proximity (within 40% of expected interval)
 - Amount similarity (within 50% tolerance)
 
@@ -779,7 +800,9 @@ Expected Item Events (Last Month):
 ${JSON.stringify(itemEvents, null, 2)}
 
 Matching Rules:
-1. BANK NAME (bnk): If event's bnk field matches transaction description = 95% confidence
+1. BANK NAME (bnk): If event's bnk field is found within transaction description = 95% confidence
+   - bnk contains the stable/repeating part of merchant names (e.g., "STREAMFLIX.COM")
+   - Transaction may have additional variable text (e.g., "STREAMFLIX.COM 01/15 REF#1234")
 2. NAME + DATE: If item name appears in transaction AND date within 40% of interval = 85% confidence
 3. AMOUNT + DATE: If amounts within 50% AND dates within proximity = 70% confidence
 4. FUZZY: Partial name matches = 60% confidence
@@ -790,13 +813,13 @@ Return ONLY a JSON array of matches:
     "itemEvent": {
       "itemId": "abc123",
       "itemName": "Streaming Service",
-      "bnk": "[streaming service name]",
+      "bnk": "STREAMFLIX.COM",
       "amount": 15.99,
       "date": "2025-01-15"
     },
     "transaction": {
       "date": "01/15/2025",
-      "description": "[STREAMING SERVICE TRANSACTION]",
+      "description": "STREAMFLIX.COM 01/15",
       "amount": 15.99,
       "index": 0
     },
