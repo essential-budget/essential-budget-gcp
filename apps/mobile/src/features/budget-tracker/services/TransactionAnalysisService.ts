@@ -495,20 +495,51 @@ GENERAL RULES:
     colorTheme: ColorTheme = 'vibrant',
     budgetName: string = 'Monthly Budget',
     budgetCurrency: string = 'USD',
+    accountInfo?: Array<{ fileName: string; accountName: string; content?: string }>,
   ): string {
     const currentDate = new Date().toISOString().split('T')[0];
     const colorInstructions = this.getColorThemeInstructions(colorTheme);
 
-    return `Analyze these bank transactions and create a complete budget backup that validates against the Zod schema below.
+    // Build transaction sections with clear headers for each file
+    let transactionSections = '';
+    let accountsList = '"Main Checking"';
+    let accountsInstruction = '1 account: "Main Checking"';
 
-Transactions to analyze:
-${transactionText}
+    if (accountInfo && accountInfo.length > 0) {
+      // Build account list
+      accountsList = accountInfo.map(a => `"${a.accountName}"`).join(', ');
+      accountsInstruction = `${accountInfo.length} account${accountInfo.length > 1 ? 's' : ''}: ${accountsList}`;
+
+      // Build transaction sections with headers
+      transactionSections = '\n\nTransactions to analyze:\n';
+      transactionSections += `${'='.repeat(50)}\n\n`;
+
+      accountInfo.forEach(({ fileName, accountName, content }, index) => {
+        transactionSections += `FILE ${index + 1}: ${fileName}\n`;
+        transactionSections += `ACCOUNT: ${accountName}\n`;
+        transactionSections += `^^^ THIS IS THE EXACT NAME TO USE IN THE JSON OUTPUT ^^^\n`;
+        transactionSections += `${'-'.repeat(40)}\n`;
+        transactionSections += `${content || transactionText}\n`;
+        transactionSections += `${'='.repeat(50)}\n\n`;
+      });
+    } else {
+      // Fallback to original format if no account info
+      transactionSections = `\n\nTransactions to analyze:\n${transactionText}`;
+    }
+
+    return `Analyze these bank transactions and create a complete budget backup that validates against the Zod schema below.${transactionSections}
 
 === ZOD SCHEMA YOUR OUTPUT MUST VALIDATE AGAINST ===
 ${getBackupSchemaPrompt()}
 
 === CRITICAL REMINDERS ===
 ${getBackupSchemaReminders()}
+
+ACCOUNT CREATION RULES:
+- You MUST create exactly ${accountInfo?.length || 1} account(s) with the EXACT names provided
+- Account names are specified in the "ACCOUNT:" line for each file section above
+- DO NOT make up or change account names - use them exactly as provided
+- Each account's transactions are in the corresponding FILE section
 
 Set these specific values:
 - version: "1.0.0"
@@ -520,7 +551,12 @@ Set these specific values:
 - budget.x: false
 
 Create at minimum:
-- 1 account (e.g., "Main Checking")
+- ${accountsInstruction}
+  IMPORTANT: Use the EXACT account names provided above. Each account in the JSON must have:
+  - nm: The exact account name as specified (e.g., "Chase Checking", "Savings Account", etc.)
+  - bal: Starting balance in minor units/cents (calculate from most recent transaction if possible)
+  - icn: Choose an appropriate icon (e.g., "CreditCard", "Cash", "Wallet")
+  - sort: Order number (0 for first account, 1 for second, etc.)
 - Income category (typ="I", nm="Income") with subcategories like "Salary", "Freelance" if multiple income sources detected
 - Top-level expense categories (typ="E"): Housing, Transportation, Food, Entertainment, Healthcare, Shopping
 

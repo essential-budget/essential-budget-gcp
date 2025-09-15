@@ -25,6 +25,9 @@ import {
   checkmarkCircle,
   colorPalette,
   copy,
+  cloudUploadOutline,
+  addCircleOutline,
+  closeCircleOutline,
 } from 'ionicons/icons';
 import type { ValidatedBackupData } from '@/services/BackupValidationSchema';
 import {
@@ -84,7 +87,9 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
   const [transactionText, setTransactionText] = useState('');
   const [colorTheme, setColorTheme] = useState<ColorTheme>('ocean');
   const [isDragging, setIsDragging] = useState(false);
-  const [fileName, setFileName] = useState('');
+  const [fileNames, setFileNames] = useState<string[]>([]);
+  const [accountNames, setAccountNames] = useState<{ [fileName: string]: string }>({});
+  const [fileContents, setFileContents] = useState<{ [fileName: string]: string }>({});
   const [formData, setFormData] = useState<FormData>({ name: '', cur: 'USD' });
   const [touched, setTouched] = useState<TouchedFields>({
     name: false,
@@ -150,8 +155,8 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
     // Check if the file contains common delimiters and has a table-like structure
     const lines = content.split('\n').filter((line) => line.trim());
 
-    if (lines.length < 2) {
-      setError('File appears to be empty or has too few rows');
+    if (lines.length < 1) {
+      setError('File appears to be empty');
       return false;
     }
 
@@ -163,7 +168,14 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
     for (const delimiter of delimiters) {
       const firstLine = lines[0].split(delimiter);
       if (firstLine.length >= 2) {
-        // Check if most lines have consistent column count
+        // For single-line files, just check if it has multiple columns
+        if (lines.length === 1) {
+          maxColumns = firstLine.length;
+          detectedDelimiter = delimiter;
+          break;
+        }
+
+        // For multi-line files, check if most lines have consistent column count
         const columnCounts = lines
           .slice(0, Math.min(10, lines.length))
           .map((line) => line.split(delimiter).length);
@@ -205,61 +217,111 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
     return true;
   };
 
-  const handleFileSelect = (file: File) => {
-    if (!file) return;
+  const handleFileSelect = async (files: FileList | File[], append: boolean = false) => {
+    const fileArray = Array.from(files);
+
+    if (fileArray.length === 0) return;
+
+    // Check total file count (existing + new)
+    const totalFiles = append ? fileNames.length + fileArray.length : fileArray.length;
+    if (totalFiles > 3) {
+      setError(`Cannot add ${fileArray.length} more file(s). Maximum 3 files allowed.`);
+      return;
+    }
 
     // Clear any previous errors
     setError('');
-    setTransactionText('');
 
-    // Check file extension
     const validExtensions = ['.csv', '.tsv', '.txt'];
-    const fileName = file.name.toLowerCase();
-    const hasValidExtension = validExtensions.some((ext) =>
-      fileName.endsWith(ext),
-    );
+    const maxSize = 100 * 1024; // 100KB per file
+    const validFiles: File[] = [];
+    const fileContentArray: string[] = [];
 
-    if (!hasValidExtension && !file.type.includes('text')) {
-      setError('Please upload a CSV, TSV, or TXT file exported from your bank');
-      setFileName('');
-      return;
-    }
-
-    // Check file size (100KB limit)
-    const maxSize = 100 * 1024; // 100KB in bytes
-    if (file.size > maxSize) {
-      const sizeInKB = Math.round(file.size / 1024);
-      setError(
-        `File is too large (${sizeInKB}KB). Please limit to 100KB or about 3 months of transactions.`,
+    // Validate all files first
+    for (const file of fileArray) {
+      const fileName = file.name.toLowerCase();
+      const hasValidExtension = validExtensions.some((ext) =>
+        fileName.endsWith(ext),
       );
-      setFileName('');
-      return;
+
+      if (!hasValidExtension && !file.type.includes('text')) {
+        setError(`${file.name} is not a valid CSV, TSV, or TXT file`);
+        return;
+      }
+
+      if (file.size > maxSize) {
+        const sizeInKB = Math.round(file.size / 1024);
+        setError(
+          `${file.name} is too large (${sizeInKB}KB). Please limit each file to 100KB.`,
+        );
+        return;
+      }
+
+      // Check for duplicate file names
+      if (append && fileNames.includes(file.name)) {
+        setError(`${file.name} has already been uploaded`);
+        return;
+      }
+
+      validFiles.push(file);
     }
 
-    setFileName(file.name);
-    setError('');
+    // Read all valid files
+    try {
+      for (const file of validFiles) {
+        const content = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = (e) => resolve(e.target?.result as string);
+          reader.onerror = reject;
+          reader.readAsText(file);
+        });
 
-    // Read the file content
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const content = e.target?.result as string;
-      if (content) {
-        // Validate that it's a delimited file with transaction data
-        if (validateDelimitedFile(content)) {
-          setTransactionText(content);
+        if (content && validateDelimitedFile(content)) {
+          fileContentArray.push(content);
+        } else {
+          setError(`${file.name} does not contain valid transaction data`);
+          return;
         }
       }
-    };
-    reader.onerror = () => {
-      setError('Failed to read the file. Please try again.');
-    };
-    reader.readAsText(file);
+
+      // Store file contents separately
+      const newFileContentsMap: { [fileName: string]: string } = {};
+      validFiles.forEach((file, index) => {
+        newFileContentsMap[file.name] = fileContentArray[index];
+      });
+
+      // Combine with existing content if appending
+      const newFileNamesList = validFiles.map(f => f.name);
+      const combinedFileNames = append ? [...fileNames, ...newFileNamesList] : newFileNamesList;
+      const combinedFileContents = append
+        ? { ...fileContents, ...newFileContentsMap }
+        : newFileContentsMap;
+      const combinedContent = Object.values(combinedFileContents).join('\n');
+
+      // Update state
+      setTransactionText(combinedContent);
+      setFileNames(combinedFileNames);
+      setFileContents(combinedFileContents);
+
+      // Initialize or update account names
+      const updatedAccountNames = append ? { ...accountNames } : {};
+      const startIndex = append ? fileNames.length : 0;
+      newFileNamesList.forEach((fileName, index) => {
+        updatedAccountNames[fileName] = `Account ${startIndex + index + 1}`;
+      });
+      setAccountNames(updatedAccountNames);
+      setError('');
+    } catch (err) {
+      setError('Failed to read one or more files. Please try again.');
+    }
   };
 
   const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      handleFileSelect(file);
+    const files = e.target.files;
+    if (files && files.length > 0) {
+      // If files already exist, append the new ones
+      const shouldAppend = fileNames.length > 0;
+      handleFileSelect(files, shouldAppend);
     }
   };
 
@@ -280,9 +342,11 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
     e.stopPropagation();
     setIsDragging(false);
 
-    const file = e.dataTransfer.files[0];
-    if (file) {
-      handleFileSelect(file);
+    const files = e.dataTransfer.files;
+    if (files && files.length > 0) {
+      // If files already exist, append the new ones
+      const shouldAppend = fileNames.length > 0;
+      handleFileSelect(files, shouldAppend);
     }
   };
 
@@ -292,6 +356,26 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
       fileInputRef.current.value = '';
     }
     fileInputRef.current?.click();
+  };
+
+  const handleRemoveFile = (fileNameToRemove: string) => {
+    // Remove the file from the list
+    const updatedFileNames = fileNames.filter(name => name !== fileNameToRemove);
+    setFileNames(updatedFileNames);
+
+    // Remove from account names
+    const updatedAccountNames = { ...accountNames };
+    delete updatedAccountNames[fileNameToRemove];
+    setAccountNames(updatedAccountNames);
+
+    // Remove from file contents
+    const updatedFileContents = { ...fileContents };
+    delete updatedFileContents[fileNameToRemove];
+    setFileContents(updatedFileContents);
+
+    // Update combined transaction text
+    const combinedContent = Object.values(updatedFileContents).join('\n');
+    setTransactionText(combinedContent);
   };
 
   const generateUniqueBudgetName = async (
@@ -411,11 +495,19 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
       return;
     }
 
+    // Build file sections with account information
+    const fileSections = fileNames.map((fileName, index) => ({
+      fileName,
+      accountName: accountNames[fileName] || `Account ${index + 1}`,
+      content: fileContents[fileName] || ''
+    }));
+
     const prompt = service.generateAnalysisPrompt(
-      transactionText,
+      transactionText,  // Keep for backward compatibility
       colorTheme,
       formData.name.trim(),
       formData.cur,
+      fileSections,
     );
     setGeneratedPrompt(prompt);
     setError(''); // Clear any previous errors
@@ -903,111 +995,171 @@ Please generate the complete corrected JSON object that validates against the sc
                     </IonItem>
                   </IonList>
 
-                  {/* File Upload Area */}
-                  <div
-                    className={`file-upload-area ${isDragging ? 'dragging' : ''} ${fileName ? 'has-file' : ''}`}
-                    onDragOver={handleDragOver}
-                    onDragLeave={handleDragLeave}
-                    onDrop={handleDrop}
-                    onClick={handleChooseFile}
-                    style={{
-                      border: `2px dashed ${isDragging ? 'var(--ion-color-primary)' : 'var(--ion-color-medium)'}`,
-                      borderRadius: '12px',
-                      padding: '40px 20px',
-                      textAlign: 'center',
-                      cursor: 'pointer',
-                      background: isDragging
-                        ? 'var(--ion-color-primary-tint)'
-                        : 'var(--ion-color-light)',
-                      transition: 'all 0.3s ease',
-                      minHeight: '200px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'center',
-                      alignItems: 'center',
-                      marginTop: '16px',
-                    }}
-                  >
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"
-                      onChange={handleFileInputChange}
-                      style={{ display: 'none' }}
-                    />
+                  {/* Bank Account Transactions Section */}
+                  {fileNames.length > 0 && (
+                    <div style={{ marginTop: '20px', marginBottom: '20px' }}>
+                      <IonLabel color="medium" style={{ fontSize: '14px', display: 'block', marginBottom: '12px' }}>
+                        Bank Account Transactions
+                      </IonLabel>
+                      <IonList style={{ padding: 0, margin: 0 }}>
+                        {fileNames.map((fileName) => (
+                          <IonItem
+                            key={fileName}
+                            lines="none"
+                            style={{
+                              '--padding-start': '0',
+                              '--padding-end': '0',
+                              marginBottom: '8px',
+                            }}
+                          >
+                            <div style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              width: '100%',
+                              gap: '12px'
+                            }}>
+                              <IonText style={{
+                                flex: '1',
+                                fontSize: '14px',
+                                color: 'var(--ion-color-medium)',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap'
+                              }}>
+                                {fileName}
+                              </IonText>
+                              <IonInput
+                                value={accountNames[fileName] || ''}
+                                onIonInput={(e) => {
+                                  setAccountNames(prev => ({
+                                    ...prev,
+                                    [fileName]: e.detail.value || ''
+                                  }));
+                                }}
+                                placeholder="Account name"
+                                style={{
+                                  maxWidth: '200px',
+                                  '--padding-start': '8px',
+                                  '--padding-end': '8px',
+                                  fontSize: '14px',
+                                  borderBottom: '1px solid var(--ion-color-medium)',
+                                }}
+                              />
+                              <IonButton
+                                fill="clear"
+                                size="small"
+                                onClick={() => handleRemoveFile(fileName)}
+                                style={{
+                                  '--padding-start': '4px',
+                                  '--padding-end': '4px',
+                                  minHeight: '24px',
+                                }}
+                              >
+                                <IonIcon
+                                  icon={closeCircleOutline}
+                                  style={{
+                                    fontSize: '20px',
+                                    color: 'var(--ion-color-medium)',
+                                  }}
+                                />
+                              </IonButton>
+                            </div>
+                          </IonItem>
+                        ))}
+                      </IonList>
+                    </div>
+                  )}
 
-                    {fileName ? (
-                      <>
-                        <IonIcon
-                          icon={checkmarkCircle}
-                          style={{
-                            fontSize: '48px',
-                            color: 'var(--ion-color-success)',
-                            marginBottom: '16px',
-                          }}
-                        />
-                        <IonText>
-                          <h3 style={{ margin: '0 0 8px 0' }}>File Loaded</h3>
-                          <p
+                  {/* File Upload Area - Compact when files loaded */}
+                  {fileNames.length < 3 && (
+                    <div
+                      className={`file-upload-area ${isDragging ? 'dragging' : ''} ${fileNames.length > 0 ? 'compact' : ''}`}
+                      onDragOver={handleDragOver}
+                      onDragLeave={handleDragLeave}
+                      onDrop={handleDrop}
+                      onClick={handleChooseFile}
+                      style={{
+                        border: `2px dashed ${isDragging ? 'var(--ion-color-primary)' : 'var(--ion-color-medium)'}`,
+                        borderRadius: '12px',
+                        padding: fileNames.length > 0 ? '20px' : '40px 20px',
+                        textAlign: 'center',
+                        cursor: 'pointer',
+                        background: isDragging
+                          ? 'var(--ion-color-primary-tint)'
+                          : 'var(--ion-color-light)',
+                        transition: 'all 0.3s ease',
+                        minHeight: fileNames.length > 0 ? '80px' : '200px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                        marginTop: '16px',
+                      }}
+                    >
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"
+                        onChange={handleFileInputChange}
+                        multiple
+                        style={{ display: 'none' }}
+                      />
+
+                      {fileNames.length === 0 ? (
+                        <>
+                          <IonIcon
+                            icon={cloudUploadOutline}
                             style={{
-                              margin: 0,
+                              fontSize: '48px',
+                              color: 'var(--ion-color-medium)',
+                              marginBottom: '16px',
+                            }}
+                          />
+                          <IonText>
+                            <h3 style={{ margin: '0 0 8px 0' }}>
+                              Drop CSV files here
+                            </h3>
+                            <p
+                              style={{
+                                margin: 0,
+                                color: 'var(--ion-color-medium)',
+                              }}
+                            >
+                              or click to browse
+                            </p>
+                          </IonText>
+                          <IonText
+                            color="medium"
+                            style={{ marginTop: '16px', fontSize: '0.9em' }}
+                          >
+                            <p style={{ margin: 0 }}>
+                              Accepts: Up to 3 CSV, TSV, or TXT files (max 100KB each)
+                            </p>
+                            <p
+                              style={{ margin: '4px 0 0 0', fontSize: '0.85em' }}
+                            >
+                              Combine multiple accounts or longer periods
+                            </p>
+                          </IonText>
+                        </>
+                      ) : (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                          <IonIcon
+                            icon={addCircleOutline}
+                            style={{
+                              fontSize: '32px',
                               color: 'var(--ion-color-medium)',
                             }}
-                          >
-                            {fileName}
-                          </p>
-                        </IonText>
-                        <IonButton
-                          size="small"
-                          fill="clear"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleChooseFile();
-                          }}
-                          style={{ marginTop: '16px' }}
-                        >
-                          Choose Different File
-                        </IonButton>
-                      </>
-                    ) : (
-                      <>
-                        <IonIcon
-                          icon={clipboard}
-                          style={{
-                            fontSize: '48px',
-                            color: 'var(--ion-color-medium)',
-                            marginBottom: '16px',
-                          }}
-                        />
-                        <IonText>
-                          <h3 style={{ margin: '0 0 8px 0' }}>
-                            Drop CSV file here
-                          </h3>
-                          <p
-                            style={{
-                              margin: 0,
-                              color: 'var(--ion-color-medium)',
-                            }}
-                          >
-                            or click to browse
-                          </p>
-                        </IonText>
-                        <IonText
-                          color="medium"
-                          style={{ marginTop: '16px', fontSize: '0.9em' }}
-                        >
-                          <p style={{ margin: 0 }}>
-                            Accepts: CSV, TSV, or TXT files (max 100KB)
-                          </p>
-                          <p
-                            style={{ margin: '4px 0 0 0', fontSize: '0.85em' }}
-                          >
-                            About 3 months of transactions
-                          </p>
-                        </IonText>
-                      </>
-                    )}
-                  </div>
+                          />
+                          <IonText color="medium">
+                            <p style={{ margin: 0, fontSize: '14px' }}>
+                              Add more files ({3 - fileNames.length} remaining)
+                            </p>
+                          </IonText>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Show error inline */}
