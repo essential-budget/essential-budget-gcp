@@ -530,7 +530,17 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
     setError('');
     setValidationErrors([]);
 
-    const result = service.validateAIResponse(aiResponse);
+    // Get expected account names from the uploaded files
+    const expectedAccountNames = fileNames.map(
+      (fileName) => accountNames[fileName] || `Account ${fileNames.indexOf(fileName) + 1}`,
+    );
+
+    const result = service.validateAIResponse(
+      aiResponse,
+      expectedAccountNames,
+      formData.name.trim(),
+      formData.cur,
+    );
 
     if (!result.data) {
       if (result.errors && result.errors.length > 0) {
@@ -606,12 +616,20 @@ Please generate the complete corrected JSON object that validates against the sc
     let totalCost = 0;
 
     try {
+      // Build file sections with account information
+      const fileSections = fileNames.map((fileName, index) => ({
+        fileName,
+        accountName: accountNames[fileName] || `Account ${index + 1}`,
+        content: fileContents[fileName] || '',
+      }));
+
       // Generate the analysis prompt
       const prompt = service.generateAnalysisPrompt(
         transactionText,
         colorTheme,
         formData.name.trim(),
         formData.cur,
+        fileSections,
       );
 
       // Get auth token
@@ -665,9 +683,17 @@ Please generate the complete corrected JSON object that validates against the sc
       });
       totalCost += responseCost;
 
-      // Validate AI response
+      // Get expected account names from the uploaded files
+      const expectedAccountNames = fileNames.map(
+        (fileName) => accountNames[fileName] || `Account ${fileNames.indexOf(fileName) + 1}`,
+      );
+
+      // Validate AI response with expected values
       const validationResult = service.validateAIResponse(
         JSON.stringify(result.aiResponse),
+        expectedAccountNames,
+        formData.name.trim(),
+        formData.cur,
       );
 
       if (!validationResult.data) {
@@ -708,6 +734,9 @@ Please generate the complete corrected JSON object that validates against the sc
 
         const refinedValidation = service.validateAIResponse(
           JSON.stringify(refinedResult.aiResponse),
+          expectedAccountNames,
+          formData.name.trim(),
+          formData.cur,
         );
 
         if (!refinedValidation.data) {
