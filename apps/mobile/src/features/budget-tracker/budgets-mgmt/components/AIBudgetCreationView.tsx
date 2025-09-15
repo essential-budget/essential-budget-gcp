@@ -1,16 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import {
-  IonLoading,
-  IonToast,
-  IonButton,
-  IonIcon
-} from '@ionic/react';
+import { IonLoading, IonToast, IonButton, IonIcon } from '@ionic/react';
 import { useHistory } from 'react-router-dom';
 import { Bot } from 'lucide-react';
 import { checkmarkCircle } from 'ionicons/icons';
 import { TransactionImport } from './TransactionImport';
 import type { ValidatedBackupData } from '@/services/BackupValidationSchema';
-import { BackupRestoreService, type BackupData } from '@/services/BackupRestoreService';
+import {
+  BackupRestoreService,
+  type BackupData,
+} from '@/services/BackupRestoreService';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import type { User } from '@/features/budget-tracker/types';
@@ -23,7 +21,7 @@ interface AIBudgetCreationViewProps {
 
 export const AIBudgetCreationView: React.FC<AIBudgetCreationViewProps> = ({
   onComplete,
-  onCancel
+  onCancel,
 }) => {
   const history = useHistory();
   const { user } = useAuth();
@@ -31,14 +29,14 @@ export const AIBudgetCreationView: React.FC<AIBudgetCreationViewProps> = ({
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
-  
+
   const [budgetUser, setBudgetUser] = useState<User | null>(null);
-  
+
   useEffect(() => {
     const subscription = budgetTrackerService.user$.subscribe(setBudgetUser);
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
-  
+
   const isPremium = budgetUser?.subscription?.status === 'premium';
   const method = 'easier'; // Always show the copy prompt method
 
@@ -54,24 +52,25 @@ export const AIBudgetCreationView: React.FC<AIBudgetCreationViewProps> = ({
     }
   };
 
-  
-  const generateUniqueBudgetName = async (baseName: string): Promise<string> => {
+  const generateUniqueBudgetName = async (
+    baseName: string,
+  ): Promise<string> => {
     try {
       const existingBudgets = await budgetTrackerService.getBudgets();
-      const activeBudgets = existingBudgets.filter(b => !b.x);
-      
+      const activeBudgets = existingBudgets.filter((b) => !b.x);
+
       // Check if the base name already exists
-      const nameExists = activeBudgets.some(b => b.nm === baseName);
+      const nameExists = activeBudgets.some((b) => b.nm === baseName);
       if (!nameExists) {
         return baseName;
       }
-      
+
       // Find the next available number
       let counter = 2;
-      while (activeBudgets.some(b => b.nm === `${baseName} ${counter}`)) {
+      while (activeBudgets.some((b) => b.nm === `${baseName} ${counter}`)) {
         counter++;
       }
-      
+
       return `${baseName} ${counter}`;
     } catch (error) {
       console.error('Error checking existing budgets:', error);
@@ -86,14 +85,14 @@ export const AIBudgetCreationView: React.FC<AIBudgetCreationViewProps> = ({
     }
 
     setIsCreating(true);
-    
+
     try {
       // Generate a unique budget name
       const uniqueBudgetName = await generateUniqueBudgetName(backup.budget.nm);
-      
+
       // Create a BackupRestoreService instance
       const backupService = new BackupRestoreService(firestore, user.uid);
-      
+
       // Convert ValidatedBackupData to the format expected by executeRestore
       // The service expects the data to be already validated, so we just pass it through
       // Add the ai field to indicate this budget was AI-generated (copy prompt method)
@@ -103,23 +102,25 @@ export const AIBudgetCreationView: React.FC<AIBudgetCreationViewProps> = ({
         backupType: 'complete' as const,
         budget: {
           ...backup.budget,
-          ai: true  // Mark as AI-generated (copy prompt method)
+          ai: true, // Mark as AI-generated (copy prompt method)
         },
         accounts: backup.accounts,
         categories: backup.categories,
-        items: backup.items
+        items: backup.items,
       };
-      
+
       // Use the BackupRestoreService to restore the budget
       // This properly handles all conversions, including keeping amounts in minor units
       const result = await backupService.executeRestore(backupData, {
         targetType: 'new',
         newBudgetName: uniqueBudgetName,
-        scheduleStartDate: new Date() // Use today as the start date for schedules
+        scheduleStartDate: new Date(), // Use today as the start date for schedules
       });
-      
+
       if (!result.success) {
-        throw new Error(result.errors?.join(', ') || 'Failed to restore budget');
+        throw new Error(
+          result.errors?.join(', ') || 'Failed to restore budget',
+        );
       }
 
       // Select the newly created budget
@@ -128,10 +129,10 @@ export const AIBudgetCreationView: React.FC<AIBudgetCreationViewProps> = ({
       // Show success message
       setSuccessMessage(
         `Budget "${uniqueBudgetName}" has been created successfully with ${result.itemCount} items. ` +
-        `Please review your budget for accuracy and make any necessary adjustments. ` +
-        `You can edit item names, amounts, schedules, or remove items that don't apply to you.`
+          `Please review your budget for accuracy and make any necessary adjustments. ` +
+          `You can edit item names, amounts, schedules, or remove items that don't apply to you.`,
       );
-      
+
       // Navigate after a delay to let user see the message
       setTimeout(() => {
         if (onComplete) {
@@ -142,7 +143,11 @@ export const AIBudgetCreationView: React.FC<AIBudgetCreationViewProps> = ({
       }, 3000);
     } catch (err) {
       console.error('Error creating budget:', err);
-      setError(err instanceof Error ? err.message : 'Failed to create budget. Please try again.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to create budget. Please try again.',
+      );
     } finally {
       setIsCreating(false);
     }
@@ -152,9 +157,13 @@ export const AIBudgetCreationView: React.FC<AIBudgetCreationViewProps> = ({
     <div className="ai-budget-creation-view">
       <div className="page-header">
         <Bot size={48} className="header-icon" />
-        <h1>{method === 'easier' ? 'AI-Assisted Budget Creation' : 'Premium AI Assistant'}</h1>
+        <h1>
+          {method === 'easier'
+            ? 'AI-Assisted Budget Creation'
+            : 'Premium AI Assistant'}
+        </h1>
         <p>
-          {method === 'easier' 
+          {method === 'easier'
             ? 'Use your own AI tool to analyze transactions'
             : 'Chat with our integrated AI for personalized budgets'}
         </p>
@@ -167,13 +176,9 @@ export const AIBudgetCreationView: React.FC<AIBudgetCreationViewProps> = ({
             onSkip={handleSkip}
           />
         )}
-
       </div>
 
-      <IonLoading
-        isOpen={isCreating}
-        message="Creating your budget..."
-      />
+      <IonLoading isOpen={isCreating} message="Creating your budget..." />
 
       <IonToast
         isOpen={!!error}

@@ -53,7 +53,7 @@ export const TransactionImport: React.FC<TransactionImportProps> = ({
 
   const validateDelimitedFile = (content: string): boolean => {
     // Check if the file contains common delimiters and has a table-like structure
-    const lines = content.split('\n').filter(line => line.trim());
+    const lines = content.split('\n').filter((line) => line.trim());
 
     if (lines.length < 2) {
       setError('File appears to be empty or has too few rows');
@@ -69,9 +69,11 @@ export const TransactionImport: React.FC<TransactionImportProps> = ({
       const firstLine = lines[0].split(delimiter);
       if (firstLine.length >= 2) {
         // Check if most lines have consistent column count
-        const columnCounts = lines.slice(0, Math.min(10, lines.length))
-          .map(line => line.split(delimiter).length);
-        const avgColumns = columnCounts.reduce((a, b) => a + b, 0) / columnCounts.length;
+        const columnCounts = lines
+          .slice(0, Math.min(10, lines.length))
+          .map((line) => line.split(delimiter).length);
+        const avgColumns =
+          columnCounts.reduce((a, b) => a + b, 0) / columnCounts.length;
 
         if (avgColumns >= 2 && firstLine.length > maxColumns) {
           maxColumns = firstLine.length;
@@ -81,21 +83,27 @@ export const TransactionImport: React.FC<TransactionImportProps> = ({
     }
 
     if (!detectedDelimiter) {
-      setError('File does not appear to be a valid delimited file (CSV, TSV, etc.). Please export from your bank in CSV format.');
+      setError(
+        'File does not appear to be a valid delimited file (CSV, TSV, etc.). Please export from your bank in CSV format.',
+      );
       return false;
     }
 
     // Check for date and amount patterns (basic validation)
-    const hasDatePattern = lines.some(line =>
-      /\d{1,2}[/\-.\]\d{1,2}[/\-.]\d{2,4}|\d{4}[/\-.]\d{1,2}[/\-.]\d{1,2}/.test(line)
+    const hasDatePattern = lines.some((line) =>
+      /\d{1,2}[/\-.\]\d{1,2}[/\-.]\d{2,4}|\d{4}[/\-.]\d{1,2}[/\-.]\d{1,2}/.test(
+        line,
+      ),
     );
 
-    const hasAmountPattern = lines.some(line =>
-      /[$\-+]?\d+\.?\d*|\d+\.?\d*[$\-+]/.test(line)
+    const hasAmountPattern = lines.some((line) =>
+      /[$\-+]?\d+\.?\d*|\d+\.?\d*[$\-+]/.test(line),
     );
 
     if (!hasDatePattern || !hasAmountPattern) {
-      setError('File does not appear to contain transaction data (missing dates or amounts). Please ensure you exported transaction history from your bank.');
+      setError(
+        'File does not appear to contain transaction data (missing dates or amounts). Please ensure you exported transaction history from your bank.',
+      );
       return false;
     }
 
@@ -112,7 +120,9 @@ export const TransactionImport: React.FC<TransactionImportProps> = ({
     // Check file extension
     const validExtensions = ['.csv', '.tsv', '.txt'];
     const fileName = file.name.toLowerCase();
-    const hasValidExtension = validExtensions.some(ext => fileName.endsWith(ext));
+    const hasValidExtension = validExtensions.some((ext) =>
+      fileName.endsWith(ext),
+    );
 
     if (!hasValidExtension && !file.type.includes('text')) {
       setError('Please upload a CSV, TSV, or TXT file exported from your bank');
@@ -124,7 +134,9 @@ export const TransactionImport: React.FC<TransactionImportProps> = ({
     const maxSize = 100 * 1024; // 100KB in bytes
     if (file.size > maxSize) {
       const sizeInKB = Math.round(file.size / 1024);
-      setError(`File is too large (${sizeInKB}KB). Please limit to 100KB or about 3 months of transactions.`);
+      setError(
+        `File is too large (${sizeInKB}KB). Please limit to 100KB or about 3 months of transactions.`,
+      );
       setFileName('');
       return;
     }
@@ -276,13 +288,13 @@ Please generate the complete corrected JSON object that validates against the sc
             <div className="left-column">
               <IonText className="intro-text">
                 <p>
-                  Upload your bank transactions CSV file to automatically create a
-                  forward-looking budget with AI assistance.
+                  Upload your bank transactions CSV file to automatically create
+                  a forward-looking budget with AI assistance.
                 </p>
                 <p className="tip">
-                  <strong>💡 Tip:</strong> Export 2-3 months of transactions from your bank
-                  for better accuracy. The AI will detect recurring patterns and
-                  ignore one-time purchases.
+                  <strong>💡 Tip:</strong> Export 2-3 months of transactions
+                  from your bank for better accuracy. The AI will detect
+                  recurring patterns and ignore one-time purchases.
                 </p>
               </IonText>
               <div className="source-list">
@@ -295,8 +307,8 @@ Please generate the complete corrected JSON object that validates against the sc
                     <li>Click "Export" or "Download" and choose CSV format</li>
                   </ul>
                   <p className="note">
-                    <strong>Privacy:</strong> Your file is processed locally in your browser.
-                    No transaction data is sent to our servers.
+                    <strong>Privacy:</strong> Your file is processed locally in
+                    your browser. No transaction data is sent to our servers.
                   </p>
                 </IonText>
               </div>
@@ -357,7 +369,9 @@ Please generate the complete corrected JSON object that validates against the sc
                   padding: '40px 20px',
                   textAlign: 'center',
                   cursor: 'pointer',
-                  background: isDragging ? 'var(--ion-color-primary-tint)' : 'var(--ion-color-light)',
+                  background: isDragging
+                    ? 'var(--ion-color-primary-tint)'
+                    : 'var(--ion-color-light)',
                   transition: 'all 0.3s ease',
                   minHeight: '200px',
                   display: 'flex',
@@ -378,11 +392,19 @@ Please generate the complete corrected JSON object that validates against the sc
                   <>
                     <IonIcon
                       icon={checkmarkCircle}
-                      style={{ fontSize: '48px', color: 'var(--ion-color-success)', marginBottom: '16px' }}
+                      style={{
+                        fontSize: '48px',
+                        color: 'var(--ion-color-success)',
+                        marginBottom: '16px',
+                      }}
                     />
                     <IonText>
                       <h3 style={{ margin: '0 0 8px 0' }}>File Loaded</h3>
-                      <p style={{ margin: 0, color: 'var(--ion-color-medium)' }}>{fileName}</p>
+                      <p
+                        style={{ margin: 0, color: 'var(--ion-color-medium)' }}
+                      >
+                        {fileName}
+                      </p>
                     </IonText>
                     <IonButton
                       size="small"
@@ -400,17 +422,32 @@ Please generate the complete corrected JSON object that validates against the sc
                   <>
                     <IonIcon
                       icon={clipboard}
-                      style={{ fontSize: '48px', color: 'var(--ion-color-medium)', marginBottom: '16px' }}
+                      style={{
+                        fontSize: '48px',
+                        color: 'var(--ion-color-medium)',
+                        marginBottom: '16px',
+                      }}
                     />
                     <IonText>
-                      <h3 style={{ margin: '0 0 8px 0' }}>Drop CSV file here</h3>
-                      <p style={{ margin: 0, color: 'var(--ion-color-medium)' }}>
+                      <h3 style={{ margin: '0 0 8px 0' }}>
+                        Drop CSV file here
+                      </h3>
+                      <p
+                        style={{ margin: 0, color: 'var(--ion-color-medium)' }}
+                      >
                         or click to browse
                       </p>
                     </IonText>
-                    <IonText color="medium" style={{ marginTop: '16px', fontSize: '0.9em' }}>
-                      <p style={{ margin: 0 }}>Accepts: CSV, TSV, or TXT files (max 100KB)</p>
-                      <p style={{ margin: '4px 0 0 0', fontSize: '0.85em' }}>About 3 months of transactions</p>
+                    <IonText
+                      color="medium"
+                      style={{ marginTop: '16px', fontSize: '0.9em' }}
+                    >
+                      <p style={{ margin: 0 }}>
+                        Accepts: CSV, TSV, or TXT files (max 100KB)
+                      </p>
+                      <p style={{ margin: '4px 0 0 0', fontSize: '0.85em' }}>
+                        About 3 months of transactions
+                      </p>
                     </IonText>
                   </>
                 )}

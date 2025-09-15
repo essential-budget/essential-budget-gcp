@@ -24,7 +24,8 @@
     "dev": "concurrently --kill-others --names 'BACKEND,MOBILE' --prefix-colors 'yellow,cyan' 'npm run dev:backend' 'npm run dev:mobile'",
     "dev:all": "npm run dev",
     "deploy:all": "unset npm_config_prefix && source ~/.nvm/nvm.sh && nvm use && npm run build && firebase deploy",
-    "deploy:backend": "unset npm_config_prefix && source ~/.nvm/nvm.sh && nvm use && npm run build && firebase deploy --only apphosting"
+    "deploy:backend": "unset npm_config_prefix && source ~/.nvm/nvm.sh && nvm use && npm run build && firebase deploy --only apphosting",
+    "verify": "npm run lint && npm run type-check && npm run build && npm run test"
   },
   "devDependencies": {
     "@types/uuid": "^10.0.0",

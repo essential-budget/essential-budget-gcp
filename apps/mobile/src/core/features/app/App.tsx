@@ -50,13 +50,11 @@ import '../../../theme/variables.scss';
 import { createContext, useContext } from 'react';
 import { loadLocaleTranslations } from '../../../translations';
 import BudgetsPage from '@/features/budget-tracker/budgets-mgmt/pages/BudgetsPage';
-import { AIBudgetCreation } from '@/features/budget-tracker/budgets-mgmt/pages/AIBudgetCreation';
 import DelayedSpinner from '../../components/DelayedSpinner';
 import UserSettingsPage from '../user-settings/pages/UserSettingsPage';
 import AboutPage from '../about/pages/AboutPage';
 import AccountPage from '../user-account/pages/AccountPage';
 import { useAppLifecycle } from '@/hooks/useAppLifecycle';
-import CopyPromptOnboarding from '@/features/budget-tracker/onboarding/pages/CopyPromptOnboarding';
 import '@/features/budget-tracker/onboarding/styles/CopyPromptOnboarding.scss';
 import AIChatPage from '@/features/ai-chat/pages/AIChatPage';
 import SubscriptionPage from '@/core/features/subscription/pages/SubscriptionPage';
@@ -258,18 +256,8 @@ const AppContent: React.FC = () => {
           <Route exact path={ROUTES.LOGIN} component={LoginPage} />
           <PrivateRoute
             exact
-            path={ROUTES.BUDGET_TRACKER_CREATE_WITH_AI}
-            component={AIBudgetCreation}
-          />
-          <PrivateRoute
-            exact
             path={ROUTES.BUDGET_TRACKER_BUDGETS}
             render={renderBudgetsPage}
-          />
-          <PrivateRoute
-            exact
-            path={ROUTES.BUDGET_TRACKER_ONBOARDING_AI}
-            component={CopyPromptOnboarding}
           />
           <Route
             path={ROUTES.BUDGET_TRACKER_TABS}
@@ -288,11 +276,7 @@ const AppContent: React.FC = () => {
             path={ROUTES.USER_SETTINGS}
             component={UserSettingsPage}
           />
-          <PrivateRoute
-            exact
-            path={ROUTES.AI_CHAT}
-            component={AIChatPage}
-          />
+          <PrivateRoute exact path={ROUTES.AI_CHAT} component={AIChatPage} />
           <PrivateRoute
             exact
             path={ROUTES.RECEIPT_SCANNER}
