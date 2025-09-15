@@ -315,6 +315,9 @@ Please generate the complete corrected JSON object that validates against the sc
             </div>
 
             <div className="right-column">
+              {/* TODO: Add label and input (round corners) for budget name. Set value in JSON { budget: nm }. */}
+              {/* TODO: Add label and input (round corners) for budget currency. Use same values as the Currency in BudgetEditModal.tsx. Set in JSON { budget: cur } */}
+
               {/* Color Theme Selector - above upload area */}
               <div
                 className="color-theme-section"
