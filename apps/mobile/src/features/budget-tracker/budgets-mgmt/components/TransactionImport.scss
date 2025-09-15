@@ -55,7 +55,7 @@
     border-radius: 12px;
     box-shadow: none;
     margin-bottom: 1.5rem;
-    background: var(--ion-card-background);
+    background: transparent;
 
     ion-card-header {
       padding-bottom: 0.5rem;
@@ -385,5 +385,16 @@
       opacity: 1;
       transform: translateY(0);
     }
+  }
+
+  // Make all IonItems and IonList transparent
+  ion-item {
+    --background: transparent;
+    --ion-item-background: transparent;
+  }
+
+  ion-list {
+    background: transparent;
+    --ion-background-color: transparent;
   }
 }
