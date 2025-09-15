@@ -493,14 +493,141 @@ GENERAL RULES:
   generateAnalysisPrompt(
     transactionText: string,
     colorTheme: ColorTheme = 'vibrant',
+    budgetName: string = 'Monthly Budget',
+    budgetCurrency: string = 'USD',
+    accountInfo?: Array<{
+      fileName: string;
+      accountName: string;
+      content?: string;
+    }>,
   ): string {
     const currentDate = new Date().toISOString().split('T')[0];
     const colorInstructions = this.getColorThemeInstructions(colorTheme);
+    const themeConfig = COLOR_THEMES[colorTheme];
 
-    return `Analyze these bank transactions and create a complete budget backup that validates against the Zod schema below.
+    // Build transaction sections with clear headers for each file
+    let transactionSections = '';
+    let accountsList = '"Main Checking"';
+    let accountsInstruction = '1 account: "Main Checking"';
+    let accountNamesArray: string[] = ['Main Checking']; // Track account names for validation
 
-Transactions to analyze:
-${transactionText}
+    if (accountInfo && accountInfo.length > 0) {
+      // Build account list
+      accountNamesArray = accountInfo.map((a) => a.accountName);
+      accountsList = accountNamesArray.map((name) => `"${name}"`).join(', ');
+      accountsInstruction = `${accountInfo.length} account${accountInfo.length > 1 ? 's' : ''}: ${accountsList}`;
+
+      // Build transaction sections with headers
+      transactionSections = '\n\n🚨 CRITICAL ACCOUNT INFORMATION 🚨\n';
+      transactionSections += `You MUST create EXACTLY ${accountInfo.length} account(s) with these EXACT names:\n`;
+      accountInfo.forEach(({ accountName }, index) => {
+        transactionSections += `  ${index + 1}. "${accountName}"\n`;
+      });
+      transactionSections +=
+        '\nDO NOT create any other accounts. DO NOT change these names.\n';
+      transactionSections += `${'='.repeat(50)}\n\n`;
+      transactionSections += 'Transactions to analyze:\n';
+      transactionSections += `${'='.repeat(50)}\n\n`;
+
+      accountInfo.forEach(({ fileName, accountName, content }, index) => {
+        transactionSections += `FILE ${index + 1}: ${fileName}\n`;
+        transactionSections += `ACCOUNT NAME (USE EXACTLY): "${accountName}"\n`;
+        transactionSections += `⚠️ USE THE EXACT NAME "${accountName}" IN YOUR JSON OUTPUT ⚠️\n`;
+        transactionSections += `${'-'.repeat(40)}\n`;
+        transactionSections += `${content || transactionText}\n`;
+        transactionSections += `${'='.repeat(50)}\n\n`;
+      });
+    } else {
+      // Fallback to original format if no account info
+      transactionSections = `\n\nTransactions to analyze:\n${transactionText}`;
+    }
+
+    return `## TASK INSTRUCTIONS
+
+You will analyze bank transactions and create a complete budget backup in JSON format.
+
+**Step-by-step approach:**
+1. Parse all transactions from the provided files
+2. Identify ONLY recurring patterns (monthly bills, weekly groceries, bi-weekly paychecks)
+3. Group similar transactions into logical categories
+4. Calculate amounts from the most recent transaction if balance is available
+5. Use ${themeConfig.description.toLowerCase()} for categories
+6. Generate valid JSON that matches the Zod schema exactly
+
+**Important rules:**
+- DO NOT include one-time purchases or irregular transactions
+- Only create items with recurring schedules (rep=true)
+- Group all similar expenses (e.g., all grocery stores → "Weekly Groceries")
+- 🚨 CRITICAL: Use the EXACT account names provided - DO NOT make up or change account names${transactionSections}
+
+=== EXAMPLE OUTPUT (PARTIAL) ===
+{
+  "version": "1.0.0",
+  "backupDate": "${currentDate}T00:00:00.000Z",
+  "backupType": "complete",
+  "budget": {
+    "nm": "${budgetName}",
+    "cur": "${budgetCurrency}",
+    "sort": 0,
+  },
+  "accounts": [
+    {
+      "nm": "BOA",
+      "des": "Bank of America Checking Account",
+      "bal": 523456,
+      "sort": 0,
+      "icn": "Wallet",
+      "clr": "#FFFFFF",
+      "bg": "#0066FF"
+    }
+  ],
+  "categories": [
+    {
+      "typ": "I",
+      "nm": "Income",
+      "icn": "TrendingUp",
+      "clr": "#FFFFFF",
+      "bg": "#00AA00",
+      "sort": 0
+    },
+    {
+      "typ": "I",
+      "nm": "Salary",
+      "icn": "Cash",
+      "clr": "#000000",
+      "bg": "#00FF00",
+      "par": "Income",
+      "sort": 1
+    },
+    {
+      "typ": "E",
+      "nm": "Housing",
+      "icn": "Home",
+      "clr": "#FFFFFF",
+      "bg": "#FF0044",
+      "sort": 10
+    }
+  ],
+  "items": [
+    {
+      "nm": "Bi-weekly Paycheck",
+      "des": "Bi-weekly paycheck (detected every 14 days on Fridays)",
+      "accountName": "BOA",
+      "categoryName": "Salary",
+      "auto": true,
+      "sort": 0,
+      "bnk": "DEPOSIT - PAYROLL",
+      "schedule": {
+        "amt": 324500,
+        "rep": true,
+        "weekly": true,
+        "evy": 2,
+        "dys": [5],
+        "beg": "${currentDate}"
+      }
+    }
+  ]
+}
 
 === ZOD SCHEMA YOUR OUTPUT MUST VALIDATE AGAINST ===
 ${getBackupSchemaPrompt()}
@@ -508,15 +635,36 @@ ${getBackupSchemaPrompt()}
 === CRITICAL REMINDERS ===
 ${getBackupSchemaReminders()}
 
+🚨 CRITICAL ACCOUNT CREATION RULES 🚨:
+- You MUST create EXACTLY ${accountInfo?.length || 1} account(s) - no more, no less
+- Account names MUST BE EXACTLY: ${accountsList}
+- DO NOT create accounts with ANY other names
+- DO NOT modify, abbreviate, or change these account names in ANY way
+- Each account in your JSON output MUST have "nm" field matching one of: ${accountsList}
+- If you create accounts with different names, YOUR OUTPUT WILL BE REJECTED
+
 Set these specific values:
 - version: "1.0.0"
 - backupDate: "${currentDate}T00:00:00.000Z"
 - backupType: "complete"
-- budget.cur: "USD" (or detect from transactions)
+- budget.nm: "${budgetName}"
+- budget.cur: "${budgetCurrency}"
+- budget.sort: 0
 - budget.x: false
 
-Create at minimum:
-- 1 account (e.g., "Main Checking")
+Create EXACTLY:
+- ${accountsInstruction}
+  🚨 ACCOUNT NAME VERIFICATION 🚨:
+  - Account 1 MUST have nm: "${accountNamesArray[0] || 'Main Checking'}"
+${accountNamesArray
+  .slice(1)
+  .map((name, i) => `  - Account ${i + 2} MUST have nm: "${name}"`)
+  .join('\n')}
+  - DO NOT use any other names like "BOA", "Chase", "Wells Fargo", etc.
+  - Use EXACTLY the names specified above, character for character
+  - bal: Starting balance in minor units/cents (calculate from most recent transaction if possible)
+  - icn: Choose an appropriate icon (e.g., "CreditCard", "Cash", "Wallet")
+  - sort: Order number (0 for first account, 1 for second, etc.)
 - Income category (typ="I", nm="Income") with subcategories like "Salary", "Freelance" if multiple income sources detected
 - Top-level expense categories (typ="E"): Housing, Transportation, Food, Entertainment, Healthcare, Shopping
 
@@ -669,13 +817,21 @@ Before outputting your JSON, carefully review and verify that:
 3. Every single validation rule and requirement has been followed
 4. EVERY item's "des" field includes reasoning about how the schedule was determined
 5. Credit card/loan payments with multiple transactions are averaged into ONE monthly item
+6. 🚨 ACCOUNT NAMES: Verify you have EXACTLY ${accountInfo?.length || 1} account(s) with names: ${accountsList}
+7. 🚨 BUDGET NAME: Verify budget.nm is EXACTLY "${budgetName}"
+8. 🚨 CURRENCY: Verify budget.cur is EXACTLY "${budgetCurrency}"
 
 If ANY verification fails, fix the issue before outputting the JSON.
 
 The response must be valid JSON that can be directly parsed by JSON.parse().`;
   }
 
-  validateAIResponse(response: string): {
+  validateAIResponse(
+    response: string,
+    expectedAccountNames?: string[],
+    expectedBudgetName?: string,
+    expectedCurrency?: string,
+  ): {
     data: ValidatedBackupData | null;
     errors?: string[];
   } {
@@ -744,8 +900,88 @@ The response must be valid JSON that can be directly parsed by JSON.parse().`;
       // This ensures consistency with direct restore feature
       // The BackupRestoreService.executeRestore will apply date corrections
 
+      // Validate and correct budget name and currency if needed
+      const validatedData = result.data;
+
+      // Check and correct budget name
+      if (
+        expectedBudgetName &&
+        validatedData.budget.nm !== expectedBudgetName
+      ) {
+        console.log(
+          `Correcting budget name from "${validatedData.budget.nm}" to "${expectedBudgetName}"`,
+        );
+        validatedData.budget.nm = expectedBudgetName;
+      }
+
+      // Check and correct currency
+      if (expectedCurrency && validatedData.budget.cur !== expectedCurrency) {
+        console.log(
+          `Correcting currency from "${validatedData.budget.cur}" to "${expectedCurrency}"`,
+        );
+        validatedData.budget.cur = expectedCurrency;
+      }
+
+      // Validate account names match what was expected (but don't correct - AI must get this right)
+      if (expectedAccountNames && expectedAccountNames.length > 0) {
+        const validationErrors: string[] = [];
+
+        // Check if we have the right number of accounts
+        if (validatedData.accounts.length !== expectedAccountNames.length) {
+          validationErrors.push(
+            `Expected ${expectedAccountNames.length} account(s) but AI created ${validatedData.accounts.length}. ` +
+              `Expected accounts: ${expectedAccountNames.join(', ')}`,
+          );
+        }
+
+        // Check if account names match exactly
+        const aiAccountNames = validatedData.accounts.map((acc) => acc.nm);
+        for (let i = 0; i < expectedAccountNames.length; i++) {
+          if (i >= validatedData.accounts.length) {
+            validationErrors.push(
+              `Missing account ${i + 1}: Expected "${expectedAccountNames[i]}" but account was not created`,
+            );
+          } else if (validatedData.accounts[i].nm !== expectedAccountNames[i]) {
+            validationErrors.push(
+              `Account ${i + 1} name mismatch: Expected "${expectedAccountNames[i]}" but got "${validatedData.accounts[i].nm}"`,
+            );
+          }
+        }
+
+        // If there are extra accounts
+        if (validatedData.accounts.length > expectedAccountNames.length) {
+          const extraAccounts = aiAccountNames.slice(
+            expectedAccountNames.length,
+          );
+          validationErrors.push(
+            `AI created extra accounts that were not requested: ${extraAccounts.join(', ')}`,
+          );
+        }
+
+        // If there are account validation errors, return them
+        if (validationErrors.length > 0) {
+          return {
+            data: null,
+            errors: [
+              'ACCOUNT NAME VALIDATION FAILED:',
+              ...validationErrors,
+              '',
+              'You MUST create accounts with the EXACT names provided because:',
+              '- Each account name corresponds to a specific uploaded file',
+              '- Transactions from each file must be associated with the correct account',
+              '- Budget items must reference the correct accountName to track properly',
+              '- You have the context of which transactions belong to which account',
+              '',
+              `Required account names that MUST be used exactly: ${expectedAccountNames.join(', ')}`,
+              '',
+              'Please regenerate the budget JSON with the correct account names.',
+            ],
+          };
+        }
+      }
+
       // Store the validated backup for later use
-      this.lastValidatedBackup = result.data;
+      this.lastValidatedBackup = validatedData;
 
       return { data: result.data };
     } catch (error) {

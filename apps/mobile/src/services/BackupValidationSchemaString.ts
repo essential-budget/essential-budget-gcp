@@ -1,6 +1,6 @@
 /**
  * YAML Schema Description for Budget Backup JSON Format
- * 
+ *
  * This module exports a YAML string that describes the exact JSON structure
  * required for budget backup/restore operations. This YAML is designed to be
  * included in AI prompts to ensure generated JSON is fully compliant.
@@ -280,7 +280,6 @@ EXAMPLE_STRUCTURE:
     "nm": "Personal Budget",
     "cur": "USD",
     "sort": 0,
-    "x": false
   },
   "accounts": [
     {

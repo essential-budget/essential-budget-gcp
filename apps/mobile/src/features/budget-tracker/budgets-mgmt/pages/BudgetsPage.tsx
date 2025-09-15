@@ -14,7 +14,6 @@ import { useSearch } from '@/core/hooks/useSearch';
 import BudgetMethodSelector, { BudgetCreationMethod } from '../components/BudgetMethodSelector';
 import { BudgetEditModal } from '../components/BudgetEditModal';
 import { AIBudgetCreationView } from '../components/AIBudgetCreationView';
-import { IntegratedAIBudgetCreation } from '../components/IntegratedAIBudgetCreation';
 import { SubscriptionView } from '@/core/features/subscription/components/SubscriptionView';
 import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
 import '../components/BudgetMethodSelector.scss';
@@ -84,15 +83,9 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
       case 'easier':
         setCurrentView('ai');
         break;
-      case 'easiest': {
-        // Show integrated AI for premium users, subscription view for non-premium
-        if (isPremium) {
-          setCurrentView('integrated-ai');
-        } else {
-          setCurrentView('subscription');
-        }
+      case 'easiest':
+        setCurrentView('integrated-ai');
         break;
-      }
       case 'premium-upgrade':
         setCurrentView('subscription');
         break;
@@ -183,28 +176,26 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
   return (
     <IonPage>
       <AppHeader
-        onSearch={handleSearch}
-        searchQuery={searchQuery}
-        filteredCount={filteredCount}
+        onSearch={currentView === 'grid' ? handleSearch : undefined}
+        searchQuery={currentView === 'grid' ? searchQuery : undefined}
+        filteredCount={currentView === 'grid' ? filteredCount : undefined}
       />
       <IonContent scrollY={true}>
         <div className="page-layout">
-          <BudgetsToolbar 
-            selectedBudget={selectedBudget ?? undefined} 
-            autoOpenModal={shouldOpenModal}
-            onModalOpened={() => setShouldOpenModal(false)}
-            onMethodSelected={handleMethodSelection}
-          />
+          {currentView === 'grid' && (
+            <BudgetsToolbar
+              selectedBudget={selectedBudget ?? undefined}
+              autoOpenModal={shouldOpenModal}
+              onModalOpened={() => setShouldOpenModal(false)}
+              onMethodSelected={handleMethodSelection}
+            />
+          )}
 
-          {currentView === 'ai' ? (
+          {currentView === 'ai' || currentView === 'integrated-ai' ? (
             <AIBudgetCreationView
               onComplete={handleAIComplete}
               onCancel={handleAICancel}
-            />
-          ) : currentView === 'integrated-ai' ? (
-            <IntegratedAIBudgetCreation
-              onComplete={handleAIComplete}
-              onCancel={handleAICancel}
+              aiType={currentView === 'ai' ? 'CopyPrompt' : 'Integrated'}
             />
           ) : currentView === 'subscription' ? (
             <SubscriptionView

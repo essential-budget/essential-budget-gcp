@@ -16,8 +16,14 @@ import {
   useIonToast,
   IonText,
 } from '@ionic/react';
-import { trash, add, alertCircle, chevronDown } from 'ionicons/icons';
+import {
+  trash,
+  add,
+  alertCircle,
+  chevronDown,
+} from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
+import InfoPopover from '@/core/components/InfoPopover';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
   Item,
@@ -597,7 +603,22 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         <IonList className="eb-form" inset={true}>
           <IonItem>
             <IonLabel position="stacked">
-              Item Name <IonText color="danger">*</IonText>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '9px',
+                  minHeight: '24px',
+                }}
+              >
+                <span>
+                  Item Name <IonText color="danger">*</IonText>
+                </span>
+                <InfoPopover
+                  content="Name displayed in planner grid/calendar, history, charts, etc."
+                  triggerId="item-name-info"
+                />
+              </div>
             </IonLabel>
             <IonInput
               className="no-underline"
@@ -634,6 +655,38 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                     : ''
               }
               show={touched.nm && (!formData.nm.trim() || isDuplicateName)}
+            />
+          </IonItem>
+
+          <IonItem>
+            <IonLabel position="stacked">
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '9px',
+                  minHeight: '24px',
+                }}
+              >
+                <span>Bank Transaction Merchant Name</span>
+                <InfoPopover
+                  content="The merchant name from your bank transactions. Used by AI to match transactions with scheduled payments to automatically resolve payments in your planner."
+                  triggerId="bank-merchant-info"
+                />
+              </div>
+            </IonLabel>
+            <IonInput
+              type="text"
+              value={formData.bnk || ''}
+              onIonInput={(e) =>
+                setFormData((prev) => ({
+                  ...prev,
+                  bnk: e.detail.value || undefined,
+                }))
+              }
+              placeholder="e.g., ONLINE SHOP, MUSIC SERVICE"
+              maxlength={50}
+              disabled={isSaving}
             />
           </IonItem>
 
@@ -759,32 +812,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
               autocapitalize="off"
             />
           </IonItem>
-          {isPremium && (
-            <IonItem>
-              <IonLabel position="stacked">
-                Bank Statement Name (Optional)
-                <IonText color="medium">
-                  <p style={{ fontSize: '0.875rem', marginTop: '4px' }}>
-                    How this appears on your bank statement (e.g., "STREAMING-SVC"
-                    for Streaming Service)
-                  </p>
-                </IonText>
-              </IonLabel>
-              <IonInput
-                type="text"
-                value={formData.bnk || ''}
-                onIonInput={(e) =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    bnk: e.detail.value || undefined,
-                  }))
-                }
-                placeholder="e.g., ONLINE SHOP, MUSIC SERVICE"
-                maxlength={50}
-                disabled={isSaving}
-              />
-            </IonItem>
-          )}
         </IonList>
 
         {/* Schedule validation error */}
