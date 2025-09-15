@@ -2,6 +2,8 @@
 
 # dependencies
 /node_modules
+apps/*/node_modules
+packages/*/node_modules
 /.pnp
 .pnp.js
 
@@ -17,6 +19,7 @@
 .env.development.local
 .env.test.local
 .env.production.local
+apps/mobile/.env
 /.nx
 /.nx/cache
 /.vscode/*
@@ -43,4 +46,18 @@ android/app/*.jks
 *.keystore
 *.jks
 
-project.txt
+# Turborepo
+.turbo
+**/.turbo
+
+# Build outputs
+apps/*/dist
+apps/*/.next
+packages/*/dist
+packages/*/lib
+
+# Root build artifacts (shouldn't be here, but just in case)
+/.next
+/server.js
+/app
+/public

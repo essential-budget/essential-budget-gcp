@@ -1,0 +1,36 @@
+{
+  "name": "@my-eb-app/backend",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "prebuild": "npm install --package-lock-only --workspaces=false --install-links=false",
+    "build": "next build",
+    "postbuild": "if [ -d .next/standalone/apps/backend ]; then cp -r .next/standalone/apps/backend/. .next/standalone/ && rm -rf .next/standalone/apps; fi",
+    "start": "next start",
+    "type-check": "echo '🔍 TypeScript: Checking backend types...' && tsc --noEmit --pretty && echo '✅ TypeScript: No type errors found in backend!'",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "@google-cloud/vision": "^5.3.3",
+    "@google/generative-ai": "^0.24.1",
+    "dotenv": "^17.2.2",
+    "firebase-admin": "^13.5.0",
+    "next": "15.5.2",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "stripe": "^18.5.0",
+    "swagger-jsdoc": "^6.2.8"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@types/swagger-jsdoc": "^6.0.4",
+    "@typescript-eslint/eslint-plugin": "^8.43.0",
+    "@typescript-eslint/parser": "^8.43.0",
+    "eslint": "^9.35.0",
+    "eslint-config-next": "^15.5.2",
+    "typescript": "^5"
+  }
+}

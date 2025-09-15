@@ -1,0 +1,754 @@
+// src/pages/PlannerPage.tsx
+import React, {
+  useState,
+  useMemo,
+  useEffect,
+  useCallback,
+  useRef,
+} from 'react';
+import {
+  IonContent,
+  IonPopover,
+  IonList,
+  IonItem,
+  IonLabel,
+  IonIcon,
+  IonPage,
+} from '@ionic/react';
+import { checkmark } from 'ionicons/icons';
+import PlannerGrid, {
+  getColumns,
+} from '@/features/budget-tracker/planner/components/PlannerGrid';
+import PlannerCalendar, {
+  PlannerCalendarRef,
+} from '@/features/budget-tracker/planner/components/PlannerCalendar';
+import PlannerToolbar, {
+  PlannerToolbarRef,
+} from '@/features/budget-tracker/planner/components/PlannerToolbar';
+import '@/features/budget-tracker/planner/styles/PlannerCalendar.scss';
+import { DataGridColumn } from '@/core/components/DataGrid';
+import { StorageUtils } from '@/core/utils/StorageUtils';
+import { columnStateService } from '@/core/services/ColumnStateService';
+import {
+  GridItemEvent,
+  ItemEvent,
+  ItemEventHeader,
+  PlannerHeaderType,
+  Item,
+  Account,
+  Category,
+} from '@/features/budget-tracker/types';
+import { useApp } from '@/core/features/app/contexts/AppContext';
+import DelayedSpinner from '@/core/components/DelayedSpinner';
+import { OrderedEntityWithId } from '@/core/types';
+import EmptyListMessage from '@/core/components/EmptyListMessage';
+import { SearchUtils } from '@/core/utils/SearchUtils';
+import AppHeader from '@/core/components/AppHeader/AppHeader';
+import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
+import TransactionImporter from '../components/TransactionImporter';
+import TransactionMatcher, { type ItemResolution } from '../components/TransactionMatcher';
+import { useTransactionResolver } from '../hooks/useTransactionResolver';
+import type { Transaction, PlannerItemEvent } from '@/../../backend/lib/transaction-analyzer';
+
+// Type guard to check if an item is a header
+const isItemEventHeader = (event: GridItemEvent): event is ItemEventHeader => {
+  return 'header' in event && event.header === true;
+};
+
+/**
+ * Finds the nearest non-header ItemEvent from a given index
+ * @param events Array of GridItemEvents to search
+ * @param startIndex Starting index position
+ * @param direction 'up' to search backwards, 'down' to search forwards
+ * @returns The nearest ItemEvent or null if none found
+ */
+export function findNearestItemEvent(
+  eventId: string,
+  events: GridItemEvent[],
+  startIndex: number,
+  direction: 'up' | 'down' = 'up',
+): ItemEvent | null {
+  // Ensure valid start index
+  if (startIndex < 0 || startIndex >= events.length) {
+    return null;
+  }
+
+  // Determine search parameters based on direction
+  const increment = direction === 'up' ? -1 : 1;
+  const endIndex = direction === 'up' ? -1 : events.length;
+  const compareFunc =
+    direction === 'up'
+      ? (i: number) => i > endIndex
+      : (i: number) => i < endIndex;
+
+  // Search for nearest non-header event
+  for (let i = startIndex; compareFunc(i); i += increment) {
+    const event = events[i];
+    if (event && !isItemEventHeader(event) && event.id !== eventId) {
+      return event as ItemEvent;
+    }
+  }
+
+  return null;
+}
+
+const PlannerPage: React.FC = () => {
+  const { currency, preferences, canAccessPremiumFeatures } = useApp();
+
+  const headerOptions = [
+    { type: PlannerHeaderType.None, label: 'No Headers' },
+    { type: PlannerHeaderType.PayPeriod, label: 'Pay Period Headers' },
+    { type: PlannerHeaderType.Week, label: 'Week Headers' },
+    { type: PlannerHeaderType.Month, label: 'Month Headers' },
+    { type: PlannerHeaderType.Quarterly, label: 'Quarterly Headers' },
+    { type: PlannerHeaderType.Yearly, label: 'Yearly Headers' },
+  ];
+  const { budgetTrackerService } = useApp();
+  const toolbarRef = useRef<PlannerToolbarRef>(null);
+  const calendarRef = useRef<PlannerCalendarRef>(null);
+  const [selectedItemEvent, setSelectedItemEvent] = useState<ItemEvent | null>(
+    null,
+  );
+  const [itemEvents, setItemEvents] = useState<GridItemEvent[]>([]);
+  const [visibleColumns, setVisibleColumns] = useState<Set<string>>(new Set());
+  const [isLoading, setIsLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [filteredEvents, setFilteredEvents] = useState<GridItemEvent[]>([]);
+  const [filteredCount, setFilteredCount] = useState(0);
+  const [viewMode, setViewMode] = useState<'grid' | 'calendar'>('grid');
+  const [currentCalendarView, setCurrentCalendarView] =
+    useState<string>('dayGridMonth');
+  const [calendarTitle, setCalendarTitle] = useState<string>('');
+
+  const allColumns: DataGridColumn[] = useMemo(
+    () => getColumns(itemEvents, currency),
+    [itemEvents, currency],
+  );
+  const [menuColumns, setMenuColumns] = useState<DataGridColumn[]>([]);
+
+  // Important: Only call setSelectedHeaderType in subscription
+  // to stay in sync with the BudgetTrackerService state
+  const [selectedHeaderType, setSelectedHeaderType] = useState<
+    PlannerHeaderType | undefined
+  >();
+
+  const [isMobile, setIsMobile] = useState(
+    typeof window !== 'undefined' && window.innerWidth < 768,
+  );
+
+  // State for ItemEditModal
+  const [isItemEditModalOpen, setIsItemEditModalOpen] = useState(false);
+  const [selectedItem, setSelectedItem] = useState<Item | null>(null);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [items, setItems] = useState<Item[]>([]);
+
+  // State for Transaction Import (Premium feature)
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [isMatcherModalOpen, setIsMatcherModalOpen] = useState(false);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [aiMatches, setAiMatches] = useState<ItemResolution[]>([]);
+  const { resolveItems } = useTransactionResolver();
+
+  // Create a search function
+  const searchEvents = useMemo(() => {
+    return SearchUtils.createSearchIndex<ItemEvent>(
+      itemEvents.filter((event) => !isItemEventHeader(event)) as ItemEvent[],
+      {
+        fields: [
+          { field: 'displayName' },
+          { field: 'stsFormatted' },
+          { field: 'item.category.nm' },
+          { field: 'item.account.nm' },
+        ],
+      },
+    );
+  }, [itemEvents]);
+
+  // Create debounced search function ONCE using useMemo
+  const debouncedSearch = useMemo(() => {
+    return SearchUtils.debounce<[string], void>((query: string) => {
+      if (!query.trim()) {
+        // If search is empty, show all events
+        setFilteredEvents(itemEvents);
+        setFilteredCount(0);
+        return;
+      }
+
+      // Search and get matching events
+      const matchedEvents = searchEvents(query);
+
+      // If we have headers, we need to include relevant headers
+      if (selectedHeaderType !== PlannerHeaderType.None) {
+        const headerMap = new Map<string, ItemEventHeader>();
+
+        // Extract all headers
+        itemEvents.forEach((event) => {
+          if (isItemEventHeader(event)) {
+            headerMap.set(event.id, event);
+          }
+        });
+
+        // Find which headers should be visible based on their associated events
+        const visibleHeaderIds = new Set<string>();
+
+        // For each matched event, find its associated header
+        itemEvents.forEach((event, index) => {
+          if (isItemEventHeader(event)) {
+            return; // Skip headers
+          }
+
+          // Find if this event is in our matched set
+          const isMatched = matchedEvents.some(
+            (matched) => matched.id === event.id,
+          );
+
+          if (isMatched) {
+            // Find the header for this event by looking backwards
+            for (let i = index - 1; i >= 0; i--) {
+              const potentialHeader = itemEvents[i];
+              if (isItemEventHeader(potentialHeader)) {
+                visibleHeaderIds.add(potentialHeader.id);
+                break;
+              }
+            }
+          }
+        });
+
+        // Create a filtered list that includes headers and matched events
+        const filteredWithHeaders = itemEvents.filter((event) => {
+          if (isItemEventHeader(event)) {
+            return visibleHeaderIds.has(event.id);
+          }
+          return matchedEvents.some((matched) => matched.id === event.id);
+        });
+
+        setFilteredEvents(filteredWithHeaders);
+        const nonHeaderCount = filteredWithHeaders.filter(
+          (event) => !isItemEventHeader(event),
+        ).length;
+        setFilteredCount(nonHeaderCount);
+      } else {
+        // If no headers, just use the matched events
+        setFilteredEvents(matchedEvents);
+        setFilteredCount(matchedEvents.length);
+      }
+    }, 300);
+  }, [itemEvents, searchEvents, selectedHeaderType]);
+
+  // Handle window resize for large screen detection
+  useEffect(() => {
+    const handleResize = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  // First load preferences
+  useEffect(() => {
+    const loadPreferences = async () => {
+      if (allColumns?.length === 0) {
+        return;
+      }
+
+      try {
+        const [savedColumns, savedViewMode] = await Promise.all([
+          StorageUtils.getVisibleColumns(),
+          StorageUtils.get('plannerViewMode'),
+        ]);
+
+        if (savedColumns) {
+          setVisibleColumns(new Set(savedColumns));
+        } else {
+          // Use column field or a fallback id when field is undefined
+          setVisibleColumns(new Set(allColumns.map((col) => col.key)));
+        }
+
+        if (savedViewMode === 'calendar' || savedViewMode === 'grid') {
+          setViewMode(savedViewMode);
+        }
+      } catch (error) {
+        console.error('Error loading preferences:', error);
+        // use defaults if preferences can't be loaded
+        setVisibleColumns(new Set(allColumns.map((col) => col.key)));
+      }
+    };
+
+    loadPreferences();
+  }, [allColumns]);
+
+  /**
+   * Synchronizes planner state with itemEvents$ observable stream.
+   *
+   * For financial accuracy, we must process all events without debouncing
+   * or coalescing. Performance optimizations are handled by:
+   *
+   * 1. Using requestAnimationFrame to batch UI updates
+   * 2. Aligning updates with browser render cycles
+   * 3. Preventing layout thrashing with AG Grid
+   */
+  useEffect(() => {
+    const subscriptions = [
+      // Watch for updated header type
+      budgetTrackerService.headerType$.subscribe((headerType) => {
+        setSelectedHeaderType(headerType);
+      }),
+
+      budgetTrackerService.selectedItemEvent$.subscribe((itemEvent) =>
+        setSelectedItemEvent(itemEvent),
+      ),
+
+      // Watch for accounts, categories, and items (needed for ItemEditModal)
+      budgetTrackerService.accounts$.subscribe((accounts) => {
+        setAccounts(accounts || []);
+      }),
+
+      budgetTrackerService.categories$.subscribe((categories) => {
+        setCategories(categories || []);
+      }),
+
+      budgetTrackerService.items$.subscribe((items) => {
+        setItems(items || []);
+      }),
+
+      // Watch for recalculated events
+      budgetTrackerService.itemEvents$.subscribe({
+        next: (events) => {
+          setItemEvents(events);
+          // Update filtered events when all events change
+          if (searchQuery.trim()) {
+            // Trigger the debounced search to update filtered events
+            debouncedSearch(searchQuery);
+          } else {
+            // If no search query, filtered events should match all events
+            setFilteredEvents(events);
+          }
+          // Note that the tab will not be enabled if there are 0 events
+          setIsLoading(false);
+        },
+        error: (error) => {
+          console.error('Error loading item events:', error);
+        },
+      }),
+    ];
+
+    // Cleanup both subscriptions
+    return () => subscriptions.forEach((sub) => sub.unsubscribe());
+  }, [budgetTrackerService, debouncedSearch, searchQuery]);
+
+  // Initialize filtered events with all events
+  useEffect(() => {
+    if (!searchQuery.trim()) {
+      setFilteredEvents(itemEvents);
+    }
+  }, [itemEvents, searchQuery]);
+
+  const activeColumns = useMemo(() => {
+    // Get visible columns in the correct order
+    const columnOrder = columnStateService.getColumnOrder('planner');
+    const visibleCols = allColumns.filter((col) => visibleColumns.has(col.key));
+
+    if (columnOrder.length === 0) {
+      return visibleCols;
+    }
+
+    const columnMap = new Map(visibleCols.map((col) => [col.key, col]));
+    const orderedColumns: DataGridColumn[] = [];
+
+    // Build columns in saved order
+    columnOrder.forEach((colId) => {
+      const column = columnMap.get(colId);
+      if (column) {
+        orderedColumns.push(column);
+      }
+    });
+
+    // Add any new visible columns not in saved state
+    visibleCols.forEach((col) => {
+      if (!orderedColumns.some((orderedCol) => orderedCol.key === col.key)) {
+        orderedColumns.push(col);
+      }
+    });
+
+    return orderedColumns;
+  }, [allColumns, visibleColumns]);
+
+  const toggleColumn = async (key: string) => {
+    setVisibleColumns((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        if (next.size > 1) {
+          next.delete(key);
+        }
+      } else {
+        next.add(key);
+      }
+      StorageUtils.saveVisibleColumns(Array.from(next));
+      return next;
+    });
+  };
+
+  const selectHeaderType = async (headerType: PlannerHeaderType) => {
+    await budgetTrackerService.setHeaderType(headerType);
+  };
+
+  // Simple handler that uses the memoized debounced function
+  const handleSearch = useCallback(
+    (query: string) => {
+      setSearchQuery(query); // Update the query state immediately for UI feedback
+      debouncedSearch(query); // Use the memoized debounced function
+    },
+    [debouncedSearch],
+  );
+
+  /**
+   * Handles reordering of item events in the planner grid
+   *
+   * @param draggedData The data of the dragged item
+   * @param toIndex The index where the item was dropped
+   */
+  const handleReorder = (draggedData: OrderedEntityWithId, toIndex: number) => {
+    // Don't allow reordering headers
+    if ((draggedData as GridItemEvent).header) return;
+
+    try {
+      // Call the service method to handle the complex reordering logic
+      budgetTrackerService.reorderItemEvent(draggedData.id, toIndex);
+
+      // The UI will update automatically through the itemEvents$ subscription
+    } catch (error) {
+      console.error('Error reordering item event:', error);
+    }
+  };
+
+  const handleSelected = (itemEvent: ItemEvent | null) => {
+    budgetTrackerService.selectItemEvent(itemEvent);
+  };
+
+  const handleEditItem = (item: Item) => {
+    console.log(
+      JSON.stringify({
+        event: 'PlannerPage:openItemEditModal',
+        itemsCount: items.length,
+        itemId: item.id,
+        itemName: item.nm,
+        timestamp: new Date().toISOString(),
+      }),
+    );
+    setSelectedItem(item);
+    budgetTrackerService.selectItem(item.id);
+    setIsItemEditModalOpen(true);
+  };
+
+  const handleRowDoubleClick = () => {
+    toolbarRef.current?.handleEdit();
+  };
+
+  const handleViewModeChange = async (mode: 'grid' | 'calendar') => {
+    setViewMode(mode);
+    await StorageUtils.set('plannerViewMode', mode);
+
+    // If switching to grid view and there's a selected item, the DataGrid
+    // will automatically scroll to it via its useEffect
+
+    // If switching to calendar view and there's a selected item, navigate to its date
+    if (mode === 'calendar' && selectedItemEvent && calendarRef.current) {
+      // Convert the payOn timestamp to a Date
+      let eventDate: Date;
+      const payOn = selectedItemEvent.payOn;
+
+      if (payOn && typeof payOn === 'object') {
+        if ('toDate' in payOn && typeof (payOn as any).toDate === 'function') {
+          // Firebase Timestamp object
+          eventDate = (payOn as any).toDate();
+        } else if ('seconds' in payOn) {
+          // Plain object with seconds/nanoseconds (serialized Timestamp)
+          eventDate = new Date((payOn as any).seconds * 1000);
+        } else if ((payOn as any) instanceof Date) {
+          eventDate = payOn as any;
+        } else {
+          eventDate = new Date();
+        }
+      } else {
+        eventDate = new Date();
+      }
+
+      // Small delay to ensure calendar is rendered before navigating
+      setTimeout(() => {
+        calendarRef.current?.gotoDate(eventDate);
+      }, 100);
+    }
+  };
+
+  // Transaction Import Handlers (Premium feature)
+  const handleImportTransactions = () => {
+    if (canAccessPremiumFeatures) {
+      setIsImportModalOpen(true);
+    }
+  };
+
+  const handleTransactionsAnalyzed = (
+    transactions: Transaction[],
+    matches: ItemResolution[]
+  ) => {
+    setTransactions(transactions);
+    setAiMatches(matches);
+    setIsImportModalOpen(false);
+    setIsMatcherModalOpen(true);
+  };
+
+  const handleConfirmMatches = async (resolutions: ItemResolution[]) => {
+    // Build the planner events array for the resolver
+    const plannerEvents: PlannerItemEvent[] = itemEvents
+      .filter((event): event is ItemEvent => !isItemEventHeader(event))
+      .map((event, index) => ({
+        pos: index,
+        itemId: event.item?.id || '',
+        itemName: event.displayName,
+        bnk: event.item?.bnk,
+        amount: event.item?.sch?.[0]?.amt || 0,
+        date: event.payOn instanceof Date 
+          ? event.payOn.toISOString()
+          : typeof event.payOn === 'object' && 'seconds' in event.payOn
+          ? new Date((event.payOn as any).seconds * 1000).toISOString()
+          : new Date().toISOString(),
+        frequency: event.item?.sch?.[0]?.weekly ? 
+          (event.item.sch[0].evy === 2 ? 'bi-weekly' : 'weekly') : 
+          'monthly',
+        isResolved: event.item?.res?.includes(index) || false
+      }));
+
+    await resolveItems(resolutions, plannerEvents);
+    setIsMatcherModalOpen(false);
+    
+    // Clear state
+    setTransactions([]);
+    setAiMatches([]);
+  };
+
+  if (isLoading) {
+    return <DelayedSpinner delay={500} />;
+  }
+
+  const eventsToDisplay = searchQuery.trim() ? filteredEvents : itemEvents;
+
+  return (
+    <IonPage>
+      <AppHeader
+        onSearch={handleSearch}
+        searchQuery={searchQuery}
+        filteredCount={filteredCount}
+      />
+      <IonContent>
+        <div className="page-layout">
+          {eventsToDisplay?.length === 0 ? (
+            searchQuery.trim() ? (
+              <EmptyListMessage
+                listName="Results"
+                description="No events match your search query."
+                showToolbarTip={false}
+              />
+            ) : (
+              // This should never actually happen, since the planner
+              // tab should be disabled if there are no items.
+              <EmptyListMessage
+                listName="Item Events"
+                description="These are dynamically generated from your item schedules."
+                showToolbarTip={false}
+              />
+            )
+          ) : (
+            <>
+              <PlannerToolbar
+                ref={toolbarRef}
+                selectedItemEvent={selectedItemEvent ?? undefined}
+                onEditItem={handleEditItem}
+                itemEvents={eventsToDisplay}
+                accounts={accounts}
+                activeColumns={activeColumns}
+                viewMode={viewMode}
+                onViewModeChange={handleViewModeChange}
+                onCalendarPrev={() => calendarRef.current?.prev()}
+                onCalendarNext={() => calendarRef.current?.next()}
+                onCalendarToday={() => calendarRef.current?.today()}
+                onCalendarViewChange={(view) => {
+                  calendarRef.current?.changeView(view);
+                  setCurrentCalendarView(view);
+                }}
+                currentCalendarView={currentCalendarView}
+                calendarTitle={calendarTitle}
+                onImportTransactions={canAccessPremiumFeatures ? handleImportTransactions : undefined}
+              />
+              <div className="grid-container">
+                {viewMode === 'grid' ? (
+                  <>
+                    <PlannerGrid
+                      events={eventsToDisplay}
+                      selectedItemEvent={selectedItemEvent ?? undefined}
+                      columns={activeColumns}
+                      onReorder={handleReorder}
+                      onSelect={handleSelected}
+                      onRowDoubleClick={handleRowDoubleClick}
+                      disableDragging={filteredCount > 0}
+                    />
+                    {/* Grid-specific popovers - render only when in grid mode */}
+                    <IonPopover
+                      trigger="header-select"
+                      dismissOnSelect={true}
+                      side="bottom"
+                      alignment="end"
+                      size="auto"
+                    >
+                      <IonContent>
+                        <IonList>
+                          {headerOptions.map((option) => (
+                            <IonItem
+                              key={option.type}
+                              button
+                              detail={false}
+                              onClick={() => selectHeaderType(option.type)}
+                            >
+                              <IonLabel>{option.label}</IonLabel>
+                              {selectedHeaderType === option.type && (
+                                <IonIcon slot="end" icon={checkmark} />
+                              )}
+                            </IonItem>
+                          ))}
+                        </IonList>
+                      </IonContent>
+                    </IonPopover>
+                    <IonPopover
+                      trigger="column-select"
+                      dismissOnSelect={false}
+                      side="bottom"
+                      alignment="end"
+                      size="auto"
+                      onWillPresent={() => {
+                        // Update column order when popover opens
+                        const columnOrder = columnStateService.getColumnOrder('planner');
+                        if (columnOrder.length === 0) {
+                          setMenuColumns(allColumns);
+                          return;
+                        }
+
+                        const columnMap = new Map(allColumns.map((col) => [col.key, col]));
+                        const orderedColumns: DataGridColumn[] = [];
+
+                        columnOrder.forEach((colId) => {
+                          const column = columnMap.get(colId);
+                          if (column) {
+                            orderedColumns.push(column);
+                          }
+                        });
+
+                        // Add any new columns not in saved state
+                        allColumns.forEach((col) => {
+                          if (
+                            !orderedColumns.some((orderedCol) => orderedCol.key === col.key)
+                          ) {
+                            orderedColumns.push(col);
+                          }
+                        });
+
+                        setMenuColumns(orderedColumns);
+                      }}
+                    >
+                      <IonContent>
+                        <IonList>
+                          {(menuColumns.length > 0 ? menuColumns : allColumns).map(
+                            (column) => (
+                              <IonItem
+                                key={column.key}
+                                button
+                                detail={false}
+                                onClick={() => toggleColumn(column.key)}
+                              >
+                                <IonLabel>{column.headerName || ''}</IonLabel>
+                                {visibleColumns.has(column.key) && (
+                                  <IonIcon slot="end" icon={checkmark} />
+                                )}
+                              </IonItem>
+                            ),
+                          )}
+                        </IonList>
+                      </IonContent>
+                    </IonPopover>
+                  </>
+                ) : (
+                  <PlannerCalendar
+                    ref={calendarRef}
+                    events={eventsToDisplay}
+                    selectedItemEvent={selectedItemEvent ?? undefined}
+                    onSelect={handleSelected}
+                    onDoubleClick={handleRowDoubleClick}
+                    onReorder={(eventId, targetDate) => {
+                      // For calendar drops, we need to directly update the date
+                      // This is different from grid drops which calculate date from position
+                      budgetTrackerService.moveItemEventToDate(
+                        eventId,
+                        targetDate,
+                      );
+                    }}
+                    currency={currency}
+                    onTitleChange={setCalendarTitle}
+                    hideTitle={!isMobile}
+                  />
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </IonContent>
+
+      <ItemEditModal
+        isOpen={isItemEditModalOpen}
+        onClose={() => setIsItemEditModalOpen(false)}
+        item={selectedItem ?? undefined}
+        accounts={accounts}
+        categories={categories}
+        items={items}
+      />
+
+      {/* Transaction Import Modals (Premium feature) */}
+      {canAccessPremiumFeatures && (
+        <>
+          <TransactionImporter
+            isOpen={isImportModalOpen}
+            onClose={() => setIsImportModalOpen(false)}
+            onTransactionsAnalyzed={handleTransactionsAnalyzed}
+            budgetItems={items}
+            plannerEvents={itemEvents
+              .filter((event): event is ItemEvent => !isItemEventHeader(event))
+              .map((event, index) => ({
+                pos: index,
+                itemId: event.item?.id || '',
+                itemName: event.displayName,
+                bnk: event.item?.bnk,
+                amount: event.item?.sch?.[0]?.amt || 0,
+                date: event.payOn instanceof Date 
+                  ? event.payOn.toISOString()
+                  : typeof event.payOn === 'object' && 'seconds' in event.payOn
+                  ? new Date((event.payOn as any).seconds * 1000).toISOString()
+                  : new Date().toISOString(),
+                frequency: event.item?.sch?.[0]?.weekly ? 
+                  (event.item.sch[0].evy === 2 ? 'bi-weekly' : 'weekly') : 
+                  'monthly',
+                isResolved: event.item?.res?.includes(index) || false
+              }))}
+          />
+
+          <TransactionMatcher
+            isOpen={isMatcherModalOpen}
+            onClose={() => setIsMatcherModalOpen(false)}
+            transactions={transactions}
+            matches={aiMatches}
+            onConfirm={handleConfirmMatches}
+          />
+        </>
+      )}
+    </IonPage>
+  );
+};
+
+export default PlannerPage;

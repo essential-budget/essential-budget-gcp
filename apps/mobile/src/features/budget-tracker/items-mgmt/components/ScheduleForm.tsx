@@ -1,0 +1,1072 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  IonList,
+  IonItem,
+  IonLabel,
+  IonInput,
+  IonSelect,
+  IonSelectOption,
+  IonSegment,
+  IonSegmentButton,
+  IonText,
+  IonNote,
+} from '@ionic/react';
+import { Schedule } from '@/features/budget-tracker/types';
+import { Timestamp } from 'firebase/firestore';
+import { NumberUtils } from '@/core/utils/NumberUtils';
+import { DateUtils } from '@/core/utils/DateUtils';
+import CurrencyInput from '@/core/components/CurrencyInput';
+import { useApp } from '@/core/features/app/contexts/AppContext';
+import FormError from '@/core/components/FormError';
+import { getOrdinal } from '@/core/utils/IntlUtils';
+import DatePicker from '@/core/components/DatePicker';
+import './ScheduleForm.scss';
+
+interface ScheduleFormProps {
+  schedule?: Schedule;
+  onChange: (schedule: Schedule) => void;
+  onValidationChange: (errors: ValidationErrors) => void;
+  validateOnMount?: boolean;
+}
+
+interface FormState {
+  amount: string;
+  frequencyType: 'once' | 'every';
+  everyCount?: number;
+  periodType?: 'month' | 'week';
+  selectedDates?: number[];
+  selectedDays?: number[];
+  onDate?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+interface TouchedState {
+  amount: boolean;
+  onDate: boolean;
+  startDate: boolean;
+  selectedDates: boolean;
+  selectedDays: boolean;
+  endDate: boolean;
+}
+
+interface ValidationErrors {
+  amount?: string;
+  onDate?: string;
+  startDate?: string;
+  selectedDates?: string;
+  selectedDays?: string;
+  endDate?: string;
+}
+
+const MONTH_DAYS = Array.from({ length: 31 }, (_, i) => ({
+  value: i + 1,
+  label: getOrdinal(i + 1),
+}));
+
+// Days mapping for our schema: 1=Sunday, 2=Monday, ..., 7=Saturday
+const WEEK_DAYS = [
+  { value: 1, label: 'Sun' },
+  { value: 2, label: 'Mon' },
+  { value: 3, label: 'Tue' },
+  { value: 4, label: 'Wed' },
+  { value: 5, label: 'Thu' },
+  { value: 6, label: 'Fri' },
+  { value: 7, label: 'Sat' },
+];
+
+const FREQUENCY_OPTIONS = [
+  // Most common options only
+  { value: 'w1', label: 'Weekly', periodType: 'week', everyCount: 1 },
+  { value: 'w2', label: 'Bi-weekly', periodType: 'week', everyCount: 2 },
+  { value: 'm1', label: 'Monthly', periodType: 'month', everyCount: 1 },
+  { value: 'm3', label: 'Quarterly', periodType: 'month', everyCount: 3 },
+  { value: 'm6', label: 'Semi-annually', periodType: 'month', everyCount: 6 },
+  { value: 'm12', label: 'Annually', periodType: 'month', everyCount: 12 },
+  // Custom option for everything else
+  { value: 'custom', label: 'Every ...', periodType: 'custom', everyCount: 0 },
+];
+
+const ScheduleForm: React.FC<ScheduleFormProps> = ({
+  schedule,
+  onChange,
+  onValidationChange,
+  validateOnMount = false,
+}) => {
+  const { currency } = useApp();
+  const [hasBeenValidated, setHasBeenValidated] = useState(false);
+  const [isCustomFrequency, setIsCustomFrequency] = useState(() => {
+    if (!schedule || !schedule.rep) return false;
+    const everyCount = schedule.evy || 1;
+    const periodType = schedule.weekly ? 'week' : 'month';
+    // Check if this is a standard frequency option
+    const isStandard = FREQUENCY_OPTIONS.some(
+      (opt) =>
+        opt.periodType === periodType &&
+        opt.everyCount === everyCount &&
+        opt.value !== 'custom',
+    );
+    return !isStandard;
+  });
+
+  // Helper function to extract date string from Timestamp stored at noon UTC
+  const formatTimestampToDateString = (timestamp: Timestamp): string => {
+    // Since we store timestamps at noon UTC to preserve the date,
+    // we should extract the UTC date, not the local date
+    const date = timestamp.toDate();
+    const year = date.getUTCFullYear();
+    const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(date.getUTCDate()).padStart(2, '0');
+    // Return as date string with noon UTC to maintain consistency
+    return `${year}-${month}-${day}T12:00:00Z`;
+  };
+
+  const [formState, setFormState] = useState<FormState>(() => {
+    const today = new Date().toISOString();
+
+    if (!schedule) {
+      return {
+        amount: '0',
+        frequencyType: 'every',
+        everyCount: 1,
+        periodType: 'month',
+        selectedDates: [],
+        selectedDays: [],
+        startDate: undefined,
+        onDate: today,
+        endDate: undefined,
+      };
+    }
+
+    return {
+      amount: NumberUtils.formatCurrency(schedule.amt, currency),
+      frequencyType: schedule.rep ? 'every' : 'once',
+      everyCount: schedule.evy || 1,
+      periodType: schedule.weekly ? 'week' : 'month',
+      selectedDates: schedule.dts || [],
+      selectedDays: schedule.dys || [],
+      // Extract date directly from Timestamp to preserve the stored date
+      // Since our Timestamps are stored at noon UTC, we need to format them carefully
+      onDate: schedule.on ? formatTimestampToDateString(schedule.on) : today,
+      startDate: schedule.beg ? formatTimestampToDateString(schedule.beg) : undefined,
+      endDate: schedule.end ? formatTimestampToDateString(schedule.end) : undefined,
+    };
+  });
+
+  // Track touched state for fields that need validation
+  const [touched, setTouched] = useState<TouchedState>({
+    amount: false,
+    onDate: false,
+    startDate: false,
+    selectedDates: false,
+    selectedDays: false,
+    endDate: false,
+  });
+
+  // Track currency input validation separately
+  const [currencyInputError, setCurrencyInputError] = useState('');
+  
+  // Track event count for display
+  const [eventCount, setEventCount] = useState(0);
+
+  // Check if start date matches selected dates/days
+  const checkStartDateMatch = useCallback((state: FormState): boolean => {
+    if (!state.startDate) return true;
+
+    const startDate = new Date(state.startDate);
+    if (state.periodType === 'month') {
+      const dayOfMonth = startDate.getDate();
+      return state.selectedDates?.includes(dayOfMonth) || false;
+    } else if (state.periodType === 'week') {
+      // Convert JS day (0=Sun, 1=Mon, ..., 6=Sat) to our schema (1=Sun, 2=Mon, ..., 7=Sat)
+      const dayOfWeek = startDate.getDay() + 1; // JS: 0-6, Schema: 1-7
+      return state.selectedDays?.includes(dayOfWeek) || false;
+    }
+    return true;
+  }, []);
+
+  // Check if end date would result in at least one event
+  const checkEndDateHasEvents = useCallback((state: FormState): boolean => {
+    if (!state.startDate || !state.endDate) return true;
+    
+    const start = new Date(state.startDate);
+    const end = new Date(state.endDate);
+    const everyCount = state.everyCount || 1;
+    
+    if (state.periodType === 'month') {
+      // For monthly schedules, calculate if there's at least one occurrence
+      const monthsDiff = (end.getFullYear() - start.getFullYear()) * 12 + 
+                        (end.getMonth() - start.getMonth());
+      
+      // Need at least everyCount months to have a second occurrence
+      // But we already have the first occurrence at start date
+      // So we just need to check if end date is after start date
+      if (monthsDiff < 0) return false;
+      
+      // If the end date is in the same month as start, check the day
+      if (monthsDiff === 0) {
+        return end.getDate() >= start.getDate();
+      }
+      
+      return true;
+    } else if (state.periodType === 'week') {
+      // For weekly schedules, calculate days between dates
+      const daysDiff = Math.floor((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+      
+      // At minimum, end date should be on or after start date
+      return daysDiff >= 0;
+    }
+    
+    return true;
+  }, []);
+
+  // Calculate the number of events that would result from the schedule
+  const calculateEventCount = useCallback((state: FormState): number => {
+    if (!state.startDate || !state.endDate) return 0;
+    
+    const start = new Date(state.startDate);
+    const end = new Date(state.endDate);
+    const everyCount = state.everyCount || 1;
+    
+    if (state.periodType === 'month') {
+      // For monthly schedules
+      const selectedDates = state.selectedDates || [];
+      if (selectedDates.length === 0) return 0;
+      
+      let count = 0;
+      const currentDate = new Date(start);
+      
+      while (currentDate <= end) {
+        const year = currentDate.getFullYear();
+        const month = currentDate.getMonth();
+        
+        // Check each selected date in this month
+        for (const dayOfMonth of selectedDates) {
+          const eventDate = new Date(year, month, dayOfMonth);
+          
+          // Check if this date is valid (e.g., Feb 31 doesn't exist)
+          if (eventDate.getMonth() === month && 
+              eventDate >= start && 
+              eventDate <= end) {
+            count++;
+          }
+        }
+        
+        // Move to next occurrence period
+        currentDate.setMonth(currentDate.getMonth() + everyCount);
+      }
+      
+      return count;
+    } else if (state.periodType === 'week') {
+      // For weekly schedules
+      const selectedDays = state.selectedDays || [];
+      if (selectedDays.length === 0) return 0;
+      
+      let count = 0;
+      const currentDate = new Date(start);
+      let weekCounter = 0;
+      
+      while (currentDate <= end) {
+        // Convert JS day (0=Sun, 1=Mon, ..., 6=Sat) to our schema (1=Sun, 2=Mon, ..., 7=Sat)
+        const dayOfWeek = currentDate.getDay() + 1; // JS: 0-6, Schema: 1-7
+        
+        // Check if we're in an active week (based on everyCount)
+        if (weekCounter % everyCount === 0) {
+          // Check if this day is selected
+          if (selectedDays.includes(dayOfWeek)) {
+            count++;
+          }
+        }
+        
+        // Move to next day
+        currentDate.setDate(currentDate.getDate() + 1);
+        
+        // Check if we've moved to a new week (Sunday)
+        if (currentDate.getDay() === 0) {
+          weekCounter++;
+        }
+      }
+      
+      return count;
+    }
+    
+    return 0;
+  }, []);
+
+  // Calculate next upcoming date that matches selected dates/days
+  const getNextMatchingDate = useCallback(
+    (selectedDatesOrDays: number[], periodType: 'month' | 'week'): string => {
+      if (!selectedDatesOrDays || selectedDatesOrDays.length === 0) {
+        return new Date().toISOString();
+      }
+
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const sortedSelection = [...selectedDatesOrDays].sort((a, b) => a - b);
+
+      if (periodType === 'month') {
+        // For monthly, find next date that matches
+        const currentDay = today.getDate();
+        const currentMonth = today.getMonth();
+        const currentYear = today.getFullYear();
+
+        // Check this month first
+        for (const day of sortedSelection) {
+          if (day >= currentDay) {
+            const nextDate = new Date(currentYear, currentMonth, day);
+            // Validate the date exists in this month
+            if (nextDate.getMonth() === currentMonth) {
+              return nextDate.toISOString();
+            }
+          }
+        }
+
+        // Check next month
+        const nextMonth = new Date(currentYear, currentMonth + 1, 1);
+        for (const day of sortedSelection) {
+          const nextDate = new Date(
+            nextMonth.getFullYear(),
+            nextMonth.getMonth(),
+            day,
+          );
+          // Validate the date exists in next month
+          if (nextDate.getMonth() === nextMonth.getMonth()) {
+            return nextDate.toISOString();
+          }
+        }
+
+        // Fallback to first valid date in following month
+        return new Date(
+          nextMonth.getFullYear(),
+          nextMonth.getMonth() + 1,
+          sortedSelection[0],
+        ).toISOString();
+      } else {
+        // For weekly, find next day that matches
+        // Convert JS day (0=Sun, 1=Mon, ..., 6=Sat) to our schema (1=Sun, 2=Mon, ..., 7=Sat)
+        const currentDayOfWeek = today.getDay() + 1; // JS: 0-6, Schema: 1-7
+
+        // Check this week first
+        for (const day of sortedSelection) {
+          if (day > currentDayOfWeek) {
+            const daysToAdd = day - currentDayOfWeek;
+            const nextDate = new Date(today);
+            nextDate.setDate(today.getDate() + daysToAdd);
+            return nextDate.toISOString();
+          } else if (day === currentDayOfWeek) {
+            // Today matches, return today
+            return today.toISOString();
+          }
+        }
+
+        // All selected days are earlier in the week, so check next week
+        // We need to go to next Sunday (day 1) and then add days to get to the first selected day
+        const daysUntilSunday = 8 - currentDayOfWeek; // Days until next Sunday (day 1)
+        const firstSelectedDay = sortedSelection[0];
+        const daysToAdd = daysUntilSunday + (firstSelectedDay - 1);
+        const nextDate = new Date(today);
+        nextDate.setDate(today.getDate() + daysToAdd);
+        return nextDate.toISOString();
+      }
+    },
+    [],
+  );
+
+  // Validate form and return errors
+  const validateForm = useCallback(
+    (state: FormState): ValidationErrors => {
+      const errors: ValidationErrors = {};
+
+      // Amount validation is handled by CurrencyInput component
+      if (currencyInputError) {
+        errors.amount = currencyInputError;
+      }
+
+      if (state.frequencyType === 'once') {
+        // For one-time, onDate is required
+        if (!state.onDate) {
+          errors.onDate = 'Date is required';
+        }
+      } else {
+        // For recurring
+        // Only validate start date if dates/days are selected
+        const hasDatesOrDays =
+          (state.periodType === 'month' &&
+            state.selectedDates &&
+            state.selectedDates.length > 0) ||
+          (state.periodType === 'week' &&
+            state.selectedDays &&
+            state.selectedDays.length > 0);
+
+        if (hasDatesOrDays && !state.startDate) {
+          errors.startDate = 'Start date is required';
+        } else if (state.startDate && !checkStartDateMatch(state)) {
+          // Create a more specific error message based on the context
+          if (state.periodType === 'month') {
+            const selectedDatesStr =
+              state.selectedDates?.map((d) => getOrdinal(d)).join(', ') ||
+              'none';
+            errors.startDate = `Start date must match a selected date: ${selectedDatesStr}`;
+          } else if (state.periodType === 'week') {
+            // Map day numbers to names: 1=Sun, 2=Mon, ..., 7=Sat
+            const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+            const selectedDaysStr =
+              state.selectedDays?.map((d) => dayNames[d - 1]).join(', ') ||
+              'none';
+            errors.startDate = `Start date must match a selected day: ${selectedDaysStr}`;
+          }
+        }
+
+        if (state.periodType === 'month') {
+          if (!state.selectedDates || state.selectedDates.length === 0) {
+            errors.selectedDates = 'Please select a date';
+          }
+        } else if (state.periodType === 'week') {
+          if (!state.selectedDays || state.selectedDays.length === 0) {
+            errors.selectedDays = 'Please select a day';
+          }
+        }
+
+        // Validate end date
+        if (state.endDate) {
+          if (state.startDate) {
+            const start = new Date(state.startDate);
+            const end = new Date(state.endDate);
+            
+            // End date must be after start date
+            if (end <= start) {
+              errors.endDate = 'End date must be after start date';
+            } else if (!checkEndDateHasEvents(state)) {
+              errors.endDate = 'End date would not result in any events';
+            }
+          }
+        }
+      }
+
+      return errors;
+    },
+    [currencyInputError, checkStartDateMatch, checkEndDateHasEvents],
+  );
+
+  // Update parent with current schedule data
+  useEffect(() => {
+    let amt: number;
+    try {
+      amt = NumberUtils.currencyToMinorUnits(formState.amount, currency);
+    } catch (error) {
+      // If currency conversion fails, use 0 as fallback
+      amt = 0;
+    }
+
+    const newSchedule: Schedule = {
+      amt,
+      rep: formState.frequencyType === 'every',
+    };
+
+    if (formState.frequencyType === 'once') {
+      if (formState.onDate) {
+        newSchedule.on = Timestamp.fromDate(new Date(formState.onDate));
+      }
+    } else {
+      newSchedule.weekly = formState.periodType === 'week';
+      newSchedule.evy = formState.everyCount;
+
+      if (formState.startDate) {
+        newSchedule.beg = Timestamp.fromDate(new Date(formState.startDate));
+      }
+
+      if (formState.endDate) {
+        newSchedule.hasEnd = true;
+        newSchedule.end = Timestamp.fromDate(new Date(formState.endDate));
+      } else {
+        newSchedule.hasEnd = false;
+      }
+
+      if (formState.periodType === 'month') {
+        newSchedule.dts = formState.selectedDates;
+      } else if (formState.periodType === 'week') {
+        newSchedule.dys = formState.selectedDays;
+      }
+    }
+
+    onChange(newSchedule);
+  }, [formState, currency]);
+
+  // Update validation errors
+  useEffect(() => {
+    const errors = validateForm(formState);
+    onValidationChange(errors);
+  }, [formState, validateForm]);
+
+  // Update event count
+  useEffect(() => {
+    if (formState.frequencyType === 'every' && formState.startDate && formState.endDate) {
+      const count = calculateEventCount(formState);
+      setEventCount(count);
+    } else {
+      setEventCount(0);
+    }
+  }, [formState, calculateEventCount]);
+
+  // Handle validateOnMount
+  useEffect(() => {
+    if (validateOnMount) {
+      setHasBeenValidated(true);
+      setTouched({
+        amount: true,
+        onDate: true,
+        startDate: true,
+        selectedDates: true,
+        selectedDays: true,
+        endDate: true,
+      });
+    }
+  }, [validateOnMount]);
+
+  // Get current validation errors
+  const errors = validateForm(formState);
+
+  // Handle period type change
+  const handlePeriodTypeChange = (value: string) => {
+    if (value === 'month' || value === 'week') {
+      setFormState((prev) => {
+        const newState = {
+          ...prev,
+          periodType: value as 'month' | 'week',
+          // Clear selections when switching period type
+          selectedDates: [],
+          selectedDays: [],
+        };
+
+        return newState;
+      });
+    }
+  };
+
+  // Handle start date change
+  const handleStartDateChange = (dateString: string | undefined) => {
+    setFormState((prev) => ({
+      ...prev,
+      startDate: dateString,
+      // Clear end date if start date is cleared
+      endDate: dateString ? prev.endDate : undefined,
+    }));
+  };
+
+  // Handle end date change
+  const handleEndDateChange = (dateString: string | undefined) => {
+    setFormState((prev) => ({
+      ...prev,
+      endDate: dateString,
+    }));
+  };
+
+  return (
+    <IonList className="eb-form">
+      {/* Frequency Type */}
+      <IonSegment
+        value={formState.frequencyType}
+        color="primary"
+        onIonChange={(e) =>
+          setFormState((prev) => ({
+            ...prev,
+            frequencyType: e.detail.value as 'once' | 'every',
+          }))
+        }
+        aria-label="Frequency"
+      >
+        <IonSegmentButton value="once">
+          <IonLabel>One-Time</IonLabel>
+        </IonSegmentButton>
+        <IonSegmentButton value="every">
+          <IonLabel>Recurring</IonLabel>
+        </IonSegmentButton>
+      </IonSegment>
+
+      {/* One-time date picker */}
+      {formState.frequencyType === 'once' && (
+        <>
+          {/* Amount Field - Using CurrencyInput */}
+          <IonItem button={false} detail={false}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '8px',
+                width: '100%',
+              }}
+            >
+              <IonLabel style={{ minWidth: '120px', marginTop: '8px' }}>
+                Amount <IonText color="danger">*</IonText>
+              </IonLabel>
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '4px',
+                  flex: 1,
+                }}
+              >
+                <CurrencyInput
+                  value={formState.amount}
+                  onIonChange={(e) => {
+                    setFormState((prev) => ({
+                      ...prev,
+                      amount: e.detail.value,
+                    }));
+                  }}
+                  onIonBlur={() => {
+                    setTouched((prev) => ({ ...prev, amount: true }));
+                  }}
+                  onValidityChange={(error) => {
+                    setCurrencyInputError(error);
+                  }}
+                  currency={currency}
+                  touched={false}
+                />
+                <FormError
+                  message={errors.amount || ''}
+                  show={touched.amount && !!errors.amount}
+                />
+              </div>
+            </div>
+          </IonItem>
+
+          <IonItem lines="none" button={false} detail={false}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '8px',
+                width: '100%',
+              }}
+            >
+              <IonLabel style={{ minWidth: '120px' }}>
+                On Date <IonText color="danger">*</IonText>
+              </IonLabel>
+              <div
+                style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}
+              >
+                <DatePicker
+                  value={formState.onDate}
+                  onChange={(value) =>
+                    setFormState((prev) => ({ ...prev, onDate: value }))
+                  }
+                  onFocus={() =>
+                    setTouched((prev) => ({ ...prev, onDate: true }))
+                  }
+                  placeholder="Select date"
+                  clearable={false}
+                />
+                <FormError
+                  message={errors.onDate || ''}
+                  show={touched.onDate && !!errors.onDate}
+                />
+              </div>
+            </div>
+          </IonItem>
+        </>
+      )}
+
+      {/* Recurring schedule fields */}
+      {formState.frequencyType === 'every' && (
+        <>
+          {/* Amount Field - Using CurrencyInput */}
+          <IonItem button={false} detail={false}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '8px',
+                width: '100%',
+              }}
+            >
+              <IonLabel style={{ minWidth: '120px', marginTop: '8px' }}>
+                Amount <IonText color="danger">*</IonText>
+              </IonLabel>
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '4px',
+                  flex: 1,
+                }}
+              >
+                <CurrencyInput
+                  value={formState.amount}
+                  onIonChange={(e) => {
+                    setFormState((prev) => ({
+                      ...prev,
+                      amount: e.detail.value,
+                    }));
+                  }}
+                  onIonBlur={() => {
+                    setTouched((prev) => ({ ...prev, amount: true }));
+                  }}
+                  onValidityChange={(error) => {
+                    setCurrencyInputError(error);
+                  }}
+                  currency={currency}
+                  touched={false}
+                />
+                <FormError
+                  message={errors.amount || ''}
+                  show={touched.amount && !!errors.amount}
+                />
+              </div>
+            </div>
+          </IonItem>
+          {/* Remove the radio selector since frequency dropdown handles this now */}
+
+          {/* Frequency selector */}
+          <IonItem button={false} detail={false}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                width: '100%',
+              }}
+            >
+              <IonLabel style={{ minWidth: '120px' }}>
+                Frequency <IonText color="danger">*</IonText>
+              </IonLabel>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'flex-start',
+                  gap: '8px',
+                  flex: 1,
+                }}
+              >
+                <IonSelect
+                  interface="popover"
+                  value={
+                    isCustomFrequency
+                      ? 'custom'
+                      : FREQUENCY_OPTIONS.find(
+                          (opt) =>
+                            opt.periodType === formState.periodType &&
+                            opt.everyCount === formState.everyCount,
+                        )?.value || 'custom'
+                  }
+                  onIonChange={(e) => {
+                    const selectedOption = FREQUENCY_OPTIONS.find(
+                      (opt) => opt.value === e.detail.value,
+                    );
+                    if (selectedOption) {
+                      if (selectedOption.value === 'custom') {
+                        setIsCustomFrequency(true);
+                      } else {
+                        setIsCustomFrequency(false);
+                        handlePeriodTypeChange(selectedOption.periodType);
+                        setFormState((prev) => ({
+                          ...prev,
+                          everyCount: selectedOption.everyCount,
+                        }));
+                      }
+                    }
+                  }}
+                  style={{ maxWidth: isCustomFrequency && '80px' }}
+                >
+                  {FREQUENCY_OPTIONS.map((option) => (
+                    <IonSelectOption key={option.value} value={option.value}>
+                      {/* {option.value === 'custom' && isCustomFrequency
+                        ? 'Every'
+                        : option.label} */}
+                      {option.label}
+                    </IonSelectOption>
+                  ))}
+                </IonSelect>
+                {/* Custom frequency input - shown inline when "Every" is selected */}
+                {isCustomFrequency && (
+                  <>
+                    <IonInput
+                      type="number"
+                      min={1}
+                      max={99}
+                      value={formState.everyCount}
+                      onIonInput={(e) =>
+                        setFormState((prev) => ({
+                          ...prev,
+                          everyCount: parseInt(e.detail.value!) || 1,
+                        }))
+                      }
+                      style={{ width: '40px' }}
+                    />
+                    <IonSelect
+                      interface="popover"
+                      value={formState.periodType}
+                      onIonChange={(e) =>
+                        handlePeriodTypeChange(e.detail.value)
+                      }
+                      key={`period-${formState.everyCount}`} // Force re-render when count changes
+                      style={{ minWidth: '100px' }}
+                    >
+                      <IonSelectOption value="week">
+                        {formState.everyCount === 1 ? 'week' : 'weeks'}
+                      </IonSelectOption>
+                      <IonSelectOption value="month">
+                        {formState.everyCount === 1 ? 'month' : 'months'}
+                      </IonSelectOption>
+                    </IonSelect>
+                  </>
+                )}
+              </div>
+            </div>
+          </IonItem>
+
+          {/* Monthly dates selection */}
+          {formState.periodType === 'month' && (
+            <IonItem button={false} detail={false}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '8px',
+                  width: '100%',
+                }}
+              >
+                <IonLabel
+                  style={{
+                    minWidth: '120px',
+                    marginTop: '11px',
+                  }}
+                >
+                  On the dates <IonText color="danger">*</IonText>
+                </IonLabel>
+                <div style={{ flex: 1 }}>
+                  <IonSelect
+                    interface="popover"
+                    aria-label="Dates of the month selection"
+                    placeholder="Select the dates"
+                    multiple={true}
+                    value={formState.selectedDates}
+                    onIonChange={(event) => {
+                      const selectedDates = event.detail.value ?? [];
+                      setFormState((prev) => {
+                        const newState = {
+                          ...prev,
+                          selectedDates,
+                        };
+                        // Set start date to next matching date if dates are selected
+                        if (selectedDates.length > 0) {
+                          newState.startDate = getNextMatchingDate(
+                            selectedDates,
+                            'month',
+                          );
+                        } else {
+                          // Clear start date and end date if no dates selected
+                          newState.startDate = undefined;
+                          newState.endDate = undefined;
+                        }
+                        return newState;
+                      });
+                      setTouched((prev) => ({ ...prev, selectedDates: true }));
+                    }}
+                  >
+                    {MONTH_DAYS.map((date) => (
+                      <IonSelectOption key={date.value} value={date.value}>
+                        {date.label}
+                      </IonSelectOption>
+                    ))}
+                  </IonSelect>
+                  <FormError
+                    message={errors.selectedDates || ''}
+                    show={
+                      (touched.selectedDates || hasBeenValidated) &&
+                      !!errors.selectedDates
+                    }
+                  />
+                </div>
+              </div>
+            </IonItem>
+          )}
+
+          {/* Weekly days selection */}
+          {formState.periodType === 'week' && (
+            <IonItem button={false} detail={false}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '8px',
+                  width: '100%',
+                }}
+              >
+                <IonLabel
+                  style={{
+                    minWidth: '120px',
+                    marginTop: '11px',
+                  }}
+                >
+                  On weekdays <IonText color="danger">*</IonText>
+                </IonLabel>
+                <div style={{ flex: 1 }}>
+                  <IonSelect
+                    interface="popover"
+                    aria-label="Days of the week selection"
+                    placeholder="Select the days"
+                    multiple={true}
+                    value={formState.selectedDays}
+                    onIonChange={(event) => {
+                      const selectedDays = event.detail.value ?? [];
+                      setFormState((prev) => {
+                        const newState = {
+                          ...prev,
+                          selectedDays,
+                        };
+                        // Set start date to next matching date if days are selected
+                        if (selectedDays.length > 0) {
+                          newState.startDate = getNextMatchingDate(
+                            selectedDays,
+                            'week',
+                          );
+                        } else {
+                          // Clear start date and end date if no days selected
+                          newState.startDate = undefined;
+                          newState.endDate = undefined;
+                        }
+                        return newState;
+                      });
+                      setTouched((prev) => ({ ...prev, selectedDays: true }));
+                    }}
+                  >
+                    {WEEK_DAYS.map((day) => (
+                      <IonSelectOption key={day.value} value={day.value}>
+                        {day.label}
+                      </IonSelectOption>
+                    ))}
+                  </IonSelect>
+                  <FormError
+                    message={errors.selectedDays || ''}
+                    show={
+                      (touched.selectedDays || hasBeenValidated) &&
+                      !!errors.selectedDays
+                    }
+                  />
+                </div>
+              </div>
+            </IonItem>
+          )}
+          {/* Start date - only show if dates/days are selected */}
+          {((formState.periodType === 'month' &&
+            formState.selectedDates &&
+            formState.selectedDates.length > 0) ||
+            (formState.periodType === 'week' &&
+              formState.selectedDays &&
+              formState.selectedDays.length > 0)) && (
+            <IonItem button={false} detail={false}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  width: '100%',
+                }}
+              >
+                <IonLabel style={{ minWidth: '120px' }}>
+                  Start date <IonText color="danger">*</IonText>
+                </IonLabel>
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: '10px',
+                    flexDirection: 'column',
+                    justifyContent: 'left',
+                    alignItems: 'flex-start',
+                    marginTop: '8px',
+                    marginBottom: '8px',
+                  }}
+                >
+                  <DatePicker
+                    value={formState.startDate}
+                    onChange={handleStartDateChange}
+                    onFocus={() =>
+                      setTouched((prev) => ({ ...prev, startDate: true }))
+                    }
+                    placeholder="Select start date"
+                    clearable={false}
+                    locale={
+                      formState.periodType === 'week' ? 'en-US' : undefined
+                    }
+                    formatOptions={
+                      formState.periodType === 'week'
+                        ? {
+                            date: {
+                              weekday: 'short',
+                              month: 'short',
+                              day: 'numeric',
+                              year: 'numeric',
+                            },
+                          }
+                        : undefined
+                    }
+                    wide={formState.periodType === 'week'}
+                  />
+
+                  <FormError
+                    message={errors.startDate || ''}
+                    show={touched.startDate && !!errors.startDate}
+                  />
+                </div>
+              </div>
+            </IonItem>
+          )}
+
+          {/* End date - only show if start date has a value */}
+          {formState.startDate && (
+            <IonItem lines="none" button={false} detail={false}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '8px',
+                  width: '100%',
+                }}
+              >
+                <IonLabel style={{ minWidth: '120px', marginTop: '8px' }}>End date</IonLabel>
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: '10px',
+                    flexDirection: 'column',
+                    justifyContent: 'left',
+                    alignItems: 'flex-start',
+                    marginTop: '8px',
+                    marginBottom: '8px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    <DatePicker
+                      value={formState.endDate}
+                      onChange={handleEndDateChange}
+                      onFocus={() =>
+                        setTouched((prev) => ({ ...prev, endDate: true }))
+                      }
+                      placeholder="No end date"
+                    />
+                    
+                    {formState.endDate && eventCount > 0 && !errors.endDate && (
+                      <IonNote color="medium" style={{ fontSize: '14px' }}>
+                        ({eventCount} {eventCount === 1 ? 'event' : 'events'})
+                      </IonNote>
+                    )}
+                  </div>
+                  
+                  <FormError
+                    message={errors.endDate || ''}
+                    show={touched.endDate && !!errors.endDate}
+                  />
+                </div>
+              </div>
+            </IonItem>
+          )}
+        </>
+      )}
+    </IonList>
+  );
+};
+
+export default ScheduleForm;

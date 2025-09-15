@@ -1,0 +1,126 @@
+# Main schema file for Firebase Data Connect
+# PostgreSQL tables defined via GraphQL
+
+# Receipt table
+type Receipt @table {
+  id: UUID!
+  userId: String!
+  merchant: String!
+  transactionDate: Date!
+  total: Float!
+  imageUrl: String!
+  ocrText: String
+  latitude: Float
+  longitude: Float
+  city: String
+  state: String
+  zip: String
+  subtotal: Float
+  tax: Float
+  tip: Float
+  paymentMethod: String
+  ocrConfidence: Float
+  aiConfidence: Float
+  createdAt: Timestamp!
+  updatedAt: Timestamp!
+}
+
+# Receipt items
+type ReceiptItem @table {
+  id: UUID!
+  receiptId: UUID!
+  productName: String!
+  productNormalized: String
+  brand: String
+  category: String
+  quantity: Float
+  unit: String
+  price: Float
+  totalPrice: Float
+  discount: Float
+  taxable: Boolean
+  confidenceScore: Float
+  createdAt: Timestamp!
+}
+
+# Grocery lists
+type GroceryList @table {
+  id: UUID!
+  userId: String!
+  name: String!
+  listType: String!
+  status: String!
+  createdAt: Timestamp!
+  updatedAt: Timestamp!
+  completedAt: Timestamp
+  scheduledFor: Date
+  optimizationSettings: String
+  estimatedTotal: Float
+  actualTotal: Float
+  estimatedSavings: Float
+}
+
+# Grocery list items
+type GroceryListItem @table {
+  id: UUID!
+  listId: UUID!
+  productName: String!
+  productNormalized: String!
+  quantity: Float!
+  unit: String
+  category: String
+  brand: String
+  notes: String
+  checked: Boolean!
+  checkedAt: Timestamp
+  actualPrice: Float
+  actualQuantity: Float
+  storePreference: String
+  priority: Int
+  aiSuggested: Boolean
+  aiReason: String
+  userHistoricalPrice: Float
+  communityAvgPrice: Float
+  currentBestPrice: Float
+  createdAt: Timestamp!
+  updatedAt: Timestamp!
+}
+
+# Community prices (anonymous)
+type CommunityPrice @table {
+  id: UUID!
+  productNormalized: String!
+  price: Float!
+  unitPrice: Float
+  quantity: Float
+  unitType: String
+  brand: String
+  category: String
+  merchant: String!
+  merchantNormalized: String!
+  state: String!
+  city: String
+  zipPrefix: String
+  scannedDate: Date!
+  submittedAt: Timestamp!
+  confidenceScore: Float
+  dataQualityScore: Float
+}
+
+# Store locations
+type StoreLocation @table {
+  id: UUID!
+  chainName: String!
+  storeName: String!
+  address: String!
+  city: String!
+  state: String!
+  zip: String!
+  latitude: Float
+  longitude: Float
+  phone: String
+  website: String
+  hoursJson: String
+  createdAt: Timestamp!
+  updatedAt: Timestamp!
+}

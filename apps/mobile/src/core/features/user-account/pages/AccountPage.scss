@@ -1,0 +1,231 @@
+.account-page {
+  padding: 16px;
+  max-width: 600px;
+  min-width: 320px;
+  margin: 0 auto;
+
+
+  ion-card {
+    margin: 0 0 16px 0;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    width: 100%;
+
+    ion-card-header {
+      padding-bottom: 8px;
+    }
+
+    ion-card-content {
+      padding-top: 0;
+    }
+
+    ion-item {
+      ion-icon {
+        margin-left: 16px;
+      }
+    }
+  }
+
+  // Ensure subscription management component cards are consistent width
+  .subscription-management {
+    width: 100%;
+    margin: 0 0 16px 0;
+
+    .status-card,
+    .purchase-card {
+      width: 100%;
+      margin: 0 0 16px 0;
+    }
+
+    .actions-card {
+      width: 100%;
+      margin: 0;
+    }
+  }
+
+  ion-item {
+    --padding-start: 0;
+    --padding-end: 0;
+    --inner-padding-start: 16px;
+    --inner-padding-end: 16px;
+
+    ion-label {
+      h3 {
+        margin: 0 0 4px 0;
+        font-weight: 600;
+        color: var(--ion-text-color);
+      }
+
+      p {
+        margin: 0;
+        color: var(--ion-color-medium);
+        font-size: 0.9em;
+      }
+    }
+  }
+
+  .delete-account-section {
+    margin-top: 24px;
+    
+    ion-button {
+      margin: 0;
+    }
+  }
+}
+
+// Dark theme support
+.ion-palette-dark .account-page {
+  ion-card {
+    background: #2a2a2a;
+    border: 1px solid #404040;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+  }
+
+  ion-item {
+    --background: #2a2a2a !important;
+    --color: #ffffff;
+    --border-color: #404040;
+    --border-style: solid;
+    --border-width: 0 0 1px 0;
+
+    &:last-child {
+      --border-width: 0;
+    }
+
+    ion-label {
+      h3 {
+        color: #ffffff;
+      }
+
+      p {
+        color: #cccccc;
+      }
+    }
+  }
+
+  ion-list {
+    background: transparent;
+
+    ion-item {
+      --background: #2a2a2a !important;
+      --border-color: #404040;
+      --border-style: solid;
+      --border-width: 0 0 1px 0;
+
+      &:last-child {
+        --border-width: 0;
+      }
+    }
+  }
+}
+
+// Mobile-specific styling
+@media (max-width: 768px) {
+  .account-page {
+    padding: 12px;
+
+    ion-card {
+      margin-bottom: 12px;
+    }
+  }
+}
+
+// Tablet and desktop styling
+@media (min-width: 769px) {
+  .account-page {
+    padding: 24px;
+
+    ion-card {
+      margin-bottom: 20px;
+    }
+  }
+}
+
+// Split pane active styling
+ion-split-pane .account-page {
+  min-width: 400px;
+  max-width: 700px;
+  padding-left: 24px;
+  padding-right: 24px;
+
+  ion-card,
+  .subscription-management {
+    width: 100%;
+    margin: 0 0 18px 0;
+
+    ion-card-content {
+      padding: 16px 20px;
+    }
+
+    ion-button {
+      margin: 8px 0;
+
+      &[expand='block'] {
+        min-height: 48px;
+      }
+    }
+  }
+
+  .subscription-management {
+    .status-card,
+    .purchase-card,
+    .actions-card {
+      width: 100%;
+      margin: 0 0 18px 0;
+    }
+  }
+}
+
+// Additional responsive behavior for split pane
+@media (min-width: 769px) {
+  ion-split-pane .account-page {
+    min-width: 450px;
+    max-width: 800px;
+    padding-left: 32px;
+    padding-right: 32px;
+  }
+}
+
+// Accessibility improvements
+.account-page {
+  ion-button {
+    --border-radius: 8px;
+
+    &[color='danger'] {
+      --background: rgba(var(--ion-color-danger-rgb), 0.1);
+      --color: var(--ion-color-danger);
+
+      &:hover {
+        --background: rgba(var(--ion-color-danger-rgb), 0.2);
+      }
+    }
+  }
+}
+
+// Warning alert styling
+.warning-alert {
+  .alert-head {
+    background: linear-gradient(135deg, #ffcc02, #ffd700);
+    color: #333;
+    font-weight: 600;
+    padding: 16px;
+    border-radius: 8px 8px 0 0;
+    margin: -16px -16px 16px -16px;
+  }
+
+  .alert-message {
+    text-align: center;
+    padding: 0;
+  }
+
+  .warning-icon {
+    font-size: 48px;
+    color: #ffcc02;
+    margin-bottom: 16px;
+    display: block;
+  }
+
+  .alert-button-group {
+    padding-top: 16px;
+  }
+}

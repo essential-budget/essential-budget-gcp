@@ -19,8 +19,12 @@
   ],
   "hosting": {
     "site": "your-firebase-app",
-    "public": "dist",
-    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "public": "apps/mobile/dist",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
     "rewrites": [
       {
         "source": "**",
@@ -44,5 +48,18 @@
       "enabled": true,
       "port": 4000
     }
+  },
+  "apphosting": {
+    "backendId": "my-eb-app-backend",
+    "rootDir": "apps/backend",
+    "ignore": [
+      "node_modules",
+      ".git",
+      "firebase-debug.log",
+      "firebase-debug.*.log"
+    ]
+  },
+  "dataconnect": {
+    "source": "dataconnect"
   }
 }

@@ -1,0 +1,40 @@
+// Source: https://github.com/clauderic/dnd-kit/tree/master/stories/3%20-%20Examples/Tree
+$focused-outline-color: #4c9ffe;
+
+.Action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  touch-action: auto;
+  cursor: var(--cursor, pointer);
+  border-radius: 4px;
+  border: none;
+  outline: none;
+  appearance: none;
+  background-color: transparent;
+  -webkit-tap-highlight-color: transparent;
+  // Ensure the button is large enough to contain the icon
+  min-width: 35px;
+  min-height: 35px;
+  padding: 0;
+  margin: 0 5px;
+  
+  // Prevent default touch actions that interfere with drag
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+
+  svg {
+    flex: 0 0 auto;
+    margin: auto;
+    height: 100%;
+    overflow: visible;
+  }
+
+  // Remove the active state background that was causing the visual artifact
+  &:active {
+    background-color: transparent;
+  }
+}
