@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   IonButton,
   IonCard,
@@ -12,6 +12,9 @@ import {
   IonSelect,
   IonSelectOption,
   IonLabel,
+  IonItem,
+  IonInput,
+  IonList,
 } from '@ionic/react';
 import {
   clipboard,
@@ -26,11 +29,25 @@ import {
   COLOR_THEMES,
   type ColorTheme,
 } from '../../services/TransactionAnalysisService';
+import { getSupportedCurrencies } from '@/core/utils/IntlUtils';
+import FormError from '@/core/components/FormError';
+import { useApp } from '@/core/features/app/contexts/AppContext';
+import type { Budget } from '@/features/budget-tracker/types';
 import './TransactionImport.scss';
 
 interface TransactionImportProps {
   onTransactionsAnalyzed: (backup: ValidatedBackupData) => void;
   onSkip: () => void;
+}
+
+interface FormData {
+  name: string;
+  cur: string;
+}
+
+interface TouchedFields {
+  name: boolean;
+  cur: boolean;
 }
 
 export const TransactionImport: React.FC<TransactionImportProps> = ({
@@ -47,9 +64,40 @@ export const TransactionImport: React.FC<TransactionImportProps> = ({
   const [colorTheme, setColorTheme] = useState<ColorTheme>('ocean');
   const [isDragging, setIsDragging] = useState(false);
   const [fileName, setFileName] = useState('');
+  const [formData, setFormData] = useState<FormData>({ name: '', cur: 'USD' });
+  const [touched, setTouched] = useState<TouchedFields>({
+    name: false,
+    cur: false,
+  });
+  const [budgets, setBudgets] = useState<Budget[]>([]);
+  const [isDuplicateName, setIsDuplicateName] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { budgetTrackerService } = useApp();
 
   const service = TransactionAnalysisService.getInstance();
+
+  // Subscribe to budgets
+  useEffect(() => {
+    const subscription = budgetTrackerService.budgets$.subscribe(
+      (budgetList) => {
+        setBudgets(budgetList || []);
+      },
+    );
+    return () => subscription.unsubscribe();
+  }, [budgetTrackerService]);
+
+  // Check for duplicate name
+  useEffect(() => {
+    if (touched.name && formData.name?.trim()) {
+      const duplicate = budgets.some(
+        (b) =>
+          b.nm.toLowerCase() === formData.name.trim().toLowerCase() && !b.x, // Only check non-deleted budgets
+      );
+      setIsDuplicateName(duplicate);
+    } else {
+      setIsDuplicateName(false);
+    }
+  }, [formData.name, budgets, touched.name]);
 
   const validateDelimitedFile = (content: string): boolean => {
     // Check if the file contains common delimiters and has a table-like structure
@@ -200,12 +248,26 @@ export const TransactionImport: React.FC<TransactionImportProps> = ({
   };
 
   const handleGeneratePrompt = () => {
+    setTouched({ name: true, cur: false });
+
     if (!transactionText.trim()) {
       setError('Please upload a CSV file first');
       return;
     }
 
-    const prompt = service.generateAnalysisPrompt(transactionText, colorTheme);
+    const isFormValid =
+      !!formData.name.trim() && !isDuplicateName;
+
+    if (!isFormValid) {
+      return;
+    }
+
+    const prompt = service.generateAnalysisPrompt(
+      transactionText,
+      colorTheme,
+      formData.name.trim(),
+      formData.cur,
+    );
     setGeneratedPrompt(prompt);
     setError(''); // Clear any previous errors
     setStep('prompt');
@@ -315,49 +377,100 @@ Please generate the complete corrected JSON object that validates against the sc
             </div>
 
             <div className="right-column">
-              {/* TODO: Add label and input (round corners) for budget name. Set value in JSON { budget: nm }. */}
-              {/* TODO: Add label and input (round corners) for budget currency. Use same values as the Currency in BudgetEditModal.tsx. Set in JSON { budget: cur } */}
+              <IonList style={{ padding: 0, margin: 0 }}>
+                <IonItem lines="none" style={{ '--padding-start': '0', '--padding-end': '0' }}>
+                  <IonLabel position="stacked" color="medium">
+                    Budget Name <IonText color="danger">*</IonText>
+                  </IonLabel>
+                  <IonInput
+                    className="no-underline"
+                    value={formData.name}
+                    onIonInput={(e) => {
+                      setFormData((prev) => ({
+                        ...prev,
+                        name: e.detail.value?.slice(0, 50) ?? '',
+                      }));
+                      setTouched((prev) => ({ ...prev, name: true }));
+                    }}
+                    onIonBlur={() =>
+                      setTouched((prev) => ({
+                        ...prev,
+                        name: true,
+                      }))
+                    }
+                    maxlength={50}
+                    placeholder="Enter budget name"
+                    required
+                    autocorrect="off"
+                    autocapitalize="off"
+                  />
 
-              {/* Color Theme Selector - above upload area */}
-              <div
-                className="color-theme-section"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '12px',
-                  marginBottom: '12px',
-                }}
-              >
-                <IonSelect
-                  value={colorTheme}
-                  onIonChange={(e) =>
-                    setColorTheme(e.detail.value as ColorTheme)
-                  }
-                  interface="popover"
-                  placeholder="Select Color Theme"
-                  style={{
-                    minWidth: '110px',
-                    width: 'auto',
-                    flex: '0 0 auto',
-                  }}
-                >
-                  {Object.entries(COLOR_THEMES).map(([key, theme]) => (
-                    <IonSelectOption key={key} value={key}>
-                      {theme.name}
-                    </IonSelectOption>
-                  ))}
-                </IonSelect>
+                  <FormError
+                    message={
+                      !formData.name.trim()
+                        ? 'Required'
+                        : isDuplicateName
+                          ? `A budget named "${formData.name.trim()}" already exists`
+                          : ''
+                    }
+                    show={
+                      touched.name && (!formData.name.trim() || isDuplicateName)
+                    }
+                  />
+                </IonItem>
 
-                <IonText color="medium" style={{ fontSize: '0.9em' }}>
-                  <p style={{ margin: 0 }}>
-                    <IonIcon
-                      icon={colorPalette}
-                      style={{ marginRight: '4px', verticalAlign: 'middle' }}
-                    />
-                    {COLOR_THEMES[colorTheme].description}
-                  </p>
-                </IonText>
-              </div>
+                <IonItem lines="none" style={{ '--padding-start': '0', '--padding-end': '0' }}>
+                  <IonLabel position="stacked" color="medium">
+                    Currency
+                  </IonLabel>
+                  <IonSelect
+                    interface="popover"
+                    value={formData.cur}
+                    onIonChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        cur: e.detail.value ?? 'USD',
+                      }))
+                    }
+                    placeholder="Select currency"
+                  >
+                    {getSupportedCurrencies().map(({ code, label }) => (
+                      <IonSelectOption key={code} value={code}>
+                        {label} ({code})
+                      </IonSelectOption>
+                    ))}
+                  </IonSelect>
+                </IonItem>
+
+                <IonItem lines="none" style={{ '--padding-start': '0', '--padding-end': '0' }}>
+                  <IonLabel position="stacked" color="medium">
+                    Color Theme
+                  </IonLabel>
+                  <IonSelect
+                    interface="popover"
+                    value={colorTheme}
+                    onIonChange={(e) =>
+                      setColorTheme(e.detail.value as ColorTheme)
+                    }
+                    placeholder="Select Color Theme"
+                  >
+                    {Object.entries(COLOR_THEMES).map(([key, theme]) => (
+                      <IonSelectOption key={key} value={key}>
+                        {theme.name}
+                      </IonSelectOption>
+                    ))}
+                  </IonSelect>
+                  <IonText color="medium" style={{ fontSize: '0.85em', marginTop: '4px' }}>
+                    <p style={{ margin: '4px 0 0 0' }}>
+                      <IonIcon
+                        icon={colorPalette}
+                        style={{ marginRight: '4px', verticalAlign: 'middle' }}
+                      />
+                      {COLOR_THEMES[colorTheme].description}
+                    </p>
+                  </IonText>
+                </IonItem>
+              </IonList>
 
               {/* File Upload Area */}
               <div
@@ -381,6 +494,7 @@ Please generate the complete corrected JSON object that validates against the sc
                   flexDirection: 'column',
                   justifyContent: 'center',
                   alignItems: 'center',
+                  marginTop: '16px',
                 }}
               >
                 <input
@@ -473,7 +587,11 @@ Please generate the complete corrected JSON object that validates against the sc
               </IonButton>
               <IonButton
                 onClick={handleGeneratePrompt}
-                disabled={!transactionText.trim()}
+                disabled={
+                  !transactionText.trim() ||
+                  !formData.name.trim() ||
+                  isDuplicateName
+                }
               >
                 Generate AI Prompt
               </IonButton>

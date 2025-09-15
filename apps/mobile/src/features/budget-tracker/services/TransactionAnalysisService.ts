@@ -493,6 +493,8 @@ GENERAL RULES:
   generateAnalysisPrompt(
     transactionText: string,
     colorTheme: ColorTheme = 'vibrant',
+    budgetName: string = 'Monthly Budget',
+    budgetCurrency: string = 'USD',
   ): string {
     const currentDate = new Date().toISOString().split('T')[0];
     const colorInstructions = this.getColorThemeInstructions(colorTheme);
@@ -512,7 +514,9 @@ Set these specific values:
 - version: "1.0.0"
 - backupDate: "${currentDate}T00:00:00.000Z"
 - backupType: "complete"
-- budget.cur: "USD" (or detect from transactions)
+- budget.nm: "${budgetName}"
+- budget.cur: "${budgetCurrency}"
+- budget.sort: 0
 - budget.x: false
 
 Create at minimum:
