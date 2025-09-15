@@ -44,7 +44,8 @@ const CategoriesPage: React.FC = () => {
   // Function to get children for a category - ensure they're sorted
   const getChildren = useCallback((category: Category) => {
     const children = category.children || [];
-    return children.sort((a, b) => (a.sort || 0) - (b.sort || 0));
+    // Create a copy of the array before sorting to avoid mutating read-only arrays
+    return [...children].sort((a, b) => (a.sort || 0) - (b.sort || 0));
   }, []);
 
   // Use the tree search hook - pass sorted root categories
@@ -57,6 +58,8 @@ const CategoriesPage: React.FC = () => {
     items:
       categories
         ?.filter((c) => !c.par)
+        // Create a copy before sorting to avoid mutating read-only arrays
+        .slice()
         .sort((a, b) => (a.sort || 0) - (b.sort || 0)) || [],
     searchFields: [{ field: 'nm' }],
     getChildren,

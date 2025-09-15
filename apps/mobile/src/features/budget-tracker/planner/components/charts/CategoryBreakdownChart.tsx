@@ -537,9 +537,9 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
       if (!groupByParent && data.payload.eventCount !== undefined) {
         subcategoryCount = data.payload.eventCount;
       } else if (groupByParent && categoryMap && data.payload.categoryId) {
-        // Count actual subcategories for this parent
-        categoryMap.categories.forEach((cat) => {
-          if (cat.par === data.payload.categoryId) {
+        // Count only subcategories that have expenses
+        categoryMap.originalCategories.forEach((item) => {
+          if (item.category && item.category.par === data.payload.categoryId && item.value > 0) {
             subcategoryCount++;
             hasRealSubcategories = true;
           }
@@ -549,7 +549,8 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
         const hasDirectExpenses = categoryMap.originalCategories.some(
           (item) =>
             item.category?.id === data.payload.categoryId &&
-            !item.category?.par,
+            !item.category?.par &&
+            item.value > 0,
         );
         if (hasDirectExpenses && subcategoryCount > 0) {
           subcategoryCount++; // Count direct expenses as an additional "subcategory"
