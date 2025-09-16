@@ -87,6 +87,11 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
     total: number;
   } | null>(null);
 
+  // Touch/click timing state for mobile interaction
+  const [touchStartTime, setTouchStartTime] = useState<number | null>(null);
+  const [pressedIndex, setPressedIndex] = useState<number | null>(null);
+  const [longPressTimer, setLongPressTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
     const handleResize = () => {
       setIsMobile(window.innerWidth < 768);
@@ -95,6 +100,15 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
+
+  // Cleanup timer on unmount
+  useEffect(() => {
+    return () => {
+      if (longPressTimer) {
+        clearTimeout(longPressTimer);
+      }
+    };
+  }, [longPressTimer]);
 
   // Fetch and merge resolved items from history
   const {
@@ -450,6 +464,19 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
   ]);
 
   const handleCategoryClick = (_data: any, index: number) => {
+    // On mobile, only navigate if this was a long press or if it's been triggered programmatically
+    if (isMobile && !touchStartTime) {
+      // This is a programmatic trigger from long press, proceed with navigation
+    } else if (isMobile && touchStartTime) {
+      // Check if this was a quick tap (less than 250ms)
+      const touchDuration = Date.now() - touchStartTime;
+      if (touchDuration < 250) {
+        // Quick tap - don't navigate, just show tooltip
+        setTouchStartTime(null);
+        return;
+      }
+    }
+
     const clickedCategory = chartData[index];
 
     if (clickedCategory.category?.id) {
@@ -475,9 +502,26 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
       // Otherwise, go directly to items view
       setViewLevel(hasSubcategories ? 'subcategories' : 'items');
     }
+
+    // Clear touch tracking state
+    setTouchStartTime(null);
+    setPressedIndex(null);
   };
 
   const handleSubcategoryClick = (_data: any, index: number) => {
+    // On mobile, only navigate if this was a long press or if it's been triggered programmatically
+    if (isMobile && !touchStartTime) {
+      // This is a programmatic trigger from long press, proceed with navigation
+    } else if (isMobile && touchStartTime) {
+      // Check if this was a quick tap (less than 250ms)
+      const touchDuration = Date.now() - touchStartTime;
+      if (touchDuration < 250) {
+        // Quick tap - don't navigate, just show tooltip
+        setTouchStartTime(null);
+        return;
+      }
+    }
+
     // The drillDownData has the subcategory info
     const subcategory = drillDownData[index];
     if (subcategory && subcategory.value > 0) {
@@ -491,6 +535,44 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
       setSkippedSubcategories(false);
       setViewLevel('items');
     }
+
+    // Clear touch tracking state
+    setTouchStartTime(null);
+    setPressedIndex(null);
+  };
+
+  // Handle touch/mouse start for long press detection
+  const handlePressStart = (index: number, callback: (data: any, index: number) => void) => {
+    if (!isMobile) {
+      // On desktop, immediately execute the callback
+      callback(null, index);
+      return;
+    }
+
+    // On mobile, start tracking the press
+    setTouchStartTime(Date.now());
+    setPressedIndex(index);
+
+    // Set up long press timer (300ms)
+    const timer = setTimeout(() => {
+      setTouchStartTime(null); // Clear to indicate programmatic trigger
+      callback(null, index);
+      setLongPressTimer(null);
+    }, 300);
+
+    setLongPressTimer(timer);
+  };
+
+  // Handle touch/mouse end
+  const handlePressEnd = () => {
+    // Clear the long press timer if it hasn't fired yet
+    if (longPressTimer) {
+      clearTimeout(longPressTimer);
+      setLongPressTimer(null);
+    }
+
+    // Don't clear touchStartTime here - let the click handler decide what to do
+    setPressedIndex(null);
   };
 
   const handleBackClick = () => {
@@ -971,7 +1053,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
               justifyContent: 'center',
               position: 'relative',
               overflow: 'hidden',
-              minHeight: '400px',
+              minHeight: isMobile ? '300px' : '400px',
             }}
           >
             {/* Main chart */}
@@ -1019,9 +1101,15 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                             hoveredIndex === null || hoveredIndex === index
                               ? 1
                               : 0.3,
-                          transition: 'opacity 0.2s ease',
+                          filter: pressedIndex === index ? 'brightness(0.8)' : 'none',
+                          transition: 'opacity 0.2s ease, filter 0.1s ease',
                         }}
-                        onClick={() => handleCategoryClick(null, index)}
+                        onMouseDown={() => !isMobile && handlePressStart(index, handleCategoryClick)}
+                        onMouseUp={!isMobile ? handlePressEnd : undefined}
+                        onMouseLeave={!isMobile ? handlePressEnd : undefined}
+                        onTouchStart={() => isMobile && handlePressStart(index, handleCategoryClick)}
+                        onTouchEnd={isMobile ? handlePressEnd : undefined}
+                        onClick={() => isMobile && handleCategoryClick(null, index)}
                       />
                     ))}
                   </Pie>
@@ -1076,11 +1164,17 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                         <Cell
                           key={`subcategory-cell-${index}`}
                           fill={COLORS[index % COLORS.length]}
-                          style={{ cursor: 'pointer' }}
-                          onClick={() => {
-                            console.log('Cell clicked directly:', index, entry);
-                            handleSubcategoryClick(entry, index);
+                          style={{
+                            cursor: 'pointer',
+                            filter: pressedIndex === index ? 'brightness(0.8)' : 'none',
+                            transition: 'filter 0.1s ease',
                           }}
+                          onMouseDown={() => !isMobile && handlePressStart(index, handleSubcategoryClick)}
+                          onMouseUp={!isMobile ? handlePressEnd : undefined}
+                          onMouseLeave={!isMobile ? handlePressEnd : undefined}
+                          onTouchStart={() => isMobile && handlePressStart(index, handleSubcategoryClick)}
+                          onTouchEnd={isMobile ? handlePressEnd : undefined}
+                          onClick={() => isMobile && handleSubcategoryClick(entry, index)}
                         />
                       ))}
                     </Pie>
@@ -1250,17 +1344,32 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
           </div>
 
           {chartData.length > 0 && viewLevel === 'main' && (
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                gap: '10px',
-                justifyContent: 'center',
-                marginTop: '4px',
-                fontSize: '12px',
-              }}
-            >
-              {chartData.map((item, index) => (
+            <>
+              {isMobile && groupByParent && (
+                <div
+                  style={{
+                    textAlign: 'center',
+                    fontSize: '11px',
+                    color: 'var(--ion-color-medium)',
+                    marginTop: isMobile ? '-20px' : '8px',
+                    marginBottom: '4px',
+                    fontStyle: 'italic',
+                  }}
+                >
+                  Tap to view details • Press and hold to drill down
+                </div>
+              )}
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: '10px',
+                  justifyContent: 'center',
+                  marginTop: isMobile ? '2px' : '4px',
+                  fontSize: '12px',
+                }}
+              >
+                {chartData.map((item, index) => (
                 <span
                   key={item.name}
                   style={{
@@ -1287,21 +1396,37 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                   {item.name}
                 </span>
               ))}
-            </div>
+              </div>
+            </>
           )}
 
           {/* Legend for subcategories view */}
           {drillDownData.length > 0 && viewLevel === 'subcategories' && (
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                gap: '10px',
-                justifyContent: 'center',
-                marginTop: '4px',
-                fontSize: '12px',
-              }}
-            >
+            <>
+              {isMobile && (
+                <div
+                  style={{
+                    textAlign: 'center',
+                    fontSize: '11px',
+                    color: 'var(--ion-color-medium)',
+                    marginTop: isMobile ? '-20px' : '8px',
+                    marginBottom: '4px',
+                    fontStyle: 'italic',
+                  }}
+                >
+                  Tap to view details • Press and hold to see items
+                </div>
+              )}
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: '10px',
+                  justifyContent: 'center',
+                  marginTop: isMobile ? '2px' : '4px',
+                  fontSize: '12px',
+                }}
+              >
               {drillDownData.map((item, index) => {
                 const percentage = selectedParentCategory
                   ? ((item.value / selectedParentCategory.total) * 100).toFixed(
@@ -1342,7 +1467,8 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                   </span>
                 );
               })}
-            </div>
+              </div>
+            </>
           )}
 
           {/* Legend for items view */}
@@ -1353,7 +1479,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                 flexWrap: 'wrap',
                 gap: '10px',
                 justifyContent: 'center',
-                marginTop: '4px',
+                marginTop: isMobile ? '-15px' : '4px',
                 fontSize: '12px',
               }}
             >
