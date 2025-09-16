@@ -21,6 +21,7 @@ import {
 import { setToastHandler } from '@/utils/fileSaver';
 import type { Budget } from '@/features/budget-tracker/types';
 import { format } from 'date-fns';
+import { DateUtils } from '@/core/utils/DateUtils';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import DatePicker from '@/core/components/DatePicker';
 
@@ -50,7 +51,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
   const [fileInfo, setFileInfo] = useState<FileInfo | null>(null);
   const [newBudgetName, setNewBudgetName] = useState('');
   const [scheduleStartDate, setScheduleStartDate] = useState(
-    new Date().toISOString(),
+    DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
   );
   const [isLoading, setIsLoading] = useState(false);
   const [budgets, setBudgets] = useState<Budget[]>([]);
@@ -91,7 +92,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
         setStep('file');
         setFileInfo(null);
         setNewBudgetName('');
-        setScheduleStartDate(new Date().toISOString());
+        setScheduleStartDate(DateUtils.toDateAtNoonUTC(new Date()).toISOString());
         setIsDragging(false);
         if (fileInputRef.current) {
           fileInputRef.current.value = '';
@@ -176,7 +177,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
       const result = await backupService.restoreBackup(fileInfo.file, {
         targetType: 'new',
         newBudgetName: newBudgetName,
-        scheduleStartDate: new Date(scheduleStartDate),
+        scheduleStartDate: DateUtils.toDateAtNoonUTC(new Date(scheduleStartDate)),
       });
 
       if (result.success) {
@@ -471,7 +472,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
             <DatePicker
               value={scheduleStartDate}
               onChange={(value) =>
-                setScheduleStartDate(value || new Date().toISOString())
+                setScheduleStartDate(value || DateUtils.toDateAtNoonUTC(new Date()).toISOString())
               }
               placeholder="Select date"
               clearable={false}

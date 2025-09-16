@@ -122,10 +122,10 @@ export const calculateItemEvents = ({
   let itemEvents: ItemEvent[] = [];
 
   // Calculate end of forecast period - through December 31st of the last year
-  const today = new Date();
+  const today = DateUtils.toDateAtNoonUTC(new Date());
   const targetYear = today.getFullYear() + forecastYears;
-  // Month 11 = December (months are 0-indexed), so this is Dec 31st at 23:59:59.999
-  const endOfForecast = new Date(targetYear, 11, 31, 23, 59, 59, 999);
+  // Create Dec 31st at noon UTC to avoid timezone issues
+  const endOfForecast = DateUtils.toDateAtNoonUTC(`${targetYear}-12-31`);
 
   // Process each item
   items.forEach((item) => {
@@ -377,7 +377,8 @@ function generateEventInfos(item: Item, endOfForecast: Date): ItemEventInfo[] {
 
     // Handle repeating occurrences
     const increment = schedule.evy || 1;
-    const begDate = schedule.beg?.toDate() || new Date();
+    // Ensure dates are at noon UTC to avoid timezone issues
+    const begDate = schedule.beg?.toDate() || DateUtils.toDateAtNoonUTC(new Date());
     const endDate = schedule.end ? schedule.end.toDate() : endOfForecast;
 
     if (!endDate) {
@@ -436,7 +437,8 @@ function generateWeeklyEvents(
     begDate.setDate(begDate.getDate() + (firstDay - 1 - currentDay));
   }
 
-  const currentDate = new Date(begDate);
+  // Ensure we're working with noon UTC to avoid timezone issues
+  const currentDate = new Date(DateUtils.toDateAtNoonUTC(begDate));
   let isFirstWeek = true;
 
   while (currentDate <= endDate) {
@@ -447,12 +449,14 @@ function generateWeeklyEvents(
 
       const dueOn = new Date(currentDate);
       dueOn.setDate(dueOn.getDate() - dueOn.getDay() + (day - 1));
+      // Normalize to noon UTC
+      const normalizedDueOn = DateUtils.toDateAtNoonUTC(dueOn);
 
-      if (dueOn <= endOfForecast && dueOn >= begDate) {
+      if (normalizedDueOn <= endOfForecast && normalizedDueOn >= begDate) {
         itemEventInfos.push({
           item,
           schedule,
-          dueOn: Timestamp.fromDate(dueOn),
+          dueOn: Timestamp.fromDate(normalizedDueOn),
         });
       }
     });
@@ -488,30 +492,20 @@ function generateMonthlyEvents(
   }
 
   // Adjust for months with fewer days
-  const lastDayOfMonth = new Date(
-    begDate.getFullYear(),
-    begDate.getMonth() + 1,
-    0,
-  ).getDate();
-
+  const lastDayOfMonth = DateUtils.getLastDayOfMonthNumber(begDate);
   begDate.setDate(Math.min(firstDate, lastDayOfMonth));
-  const iterDate = new Date(begDate);
+  // Normalize to noon UTC
+  const iterDate = new Date(DateUtils.toDateAtNoonUTC(begDate));
   let isFirstMonth = true;
 
   while (iterDate <= endDate) {
     monthDates.forEach((day) => {
-      if (isFirstMonth && day < begDate.getDate()) {
+      if (isFirstMonth && day < begDate.getDate() && !DateUtils.isLastDayIndicator(day)) {
         return;
       }
 
-      const dueOn = new Date(iterDate);
-      const monthLastDay = new Date(
-        dueOn.getFullYear(),
-        dueOn.getMonth() + 1,
-        0,
-      ).getDate();
-
-      dueOn.setDate(Math.min(day, monthLastDay));
+      // setDayOfMonth already returns noon UTC
+      const dueOn = DateUtils.setDayOfMonth(iterDate, day);
 
       if (dueOn <= endOfForecast && dueOn >= begDate) {
         itemEventInfos.push({
@@ -687,14 +681,14 @@ export const ItemEventCalculatorUtils = {
   /**
    * Gets the next occurrence date for a schedule
    */
-  getNextOccurrence(schedule: Schedule, after: Date = new Date()): Date | null {
+  getNextOccurrence(schedule: Schedule, after: Date = DateUtils.toDateAtNoonUTC(new Date())): Date | null {
     if (!schedule.rep) {
       const onDate = schedule.on?.toDate();
       return onDate && onDate > after ? onDate : null;
     }
 
-    const startDate = new Date(after);
-    startDate.setHours(0, 0, 0, 0);
+    // Normalize to noon UTC to avoid timezone issues
+    const startDate = DateUtils.toDateAtNoonUTC(after);
 
     if (schedule.weekly && schedule.dys?.length) {
       const currentDay = startDate.getDay();
@@ -717,7 +711,15 @@ export const ItemEventCalculatorUtils = {
       const currentDate = startDate.getDate();
       const monthDates = [...schedule.dts].sort((a, b) => a - b);
 
-      let nextDate = monthDates.find((d) => d > currentDate);
+      let nextDate = monthDates.find((d) => {
+        if (DateUtils.isLastDayIndicator(d)) {
+          // Special case: last day of month
+          const lastDay = DateUtils.getLastDayOfMonthNumber(startDate);
+          return lastDay > currentDate;
+        }
+        return d > currentDate;
+      });
+
       if (!nextDate) {
         nextDate = monthDates[0];
         // Fix: Set to day 1 before incrementing month to avoid JavaScript Date behavior
@@ -726,14 +728,8 @@ export const ItemEventCalculatorUtils = {
         startDate.setMonth(startDate.getMonth() + 1);
       }
 
-      const lastDayOfMonth = new Date(
-        startDate.getFullYear(),
-        startDate.getMonth() + 1,
-        0,
-      ).getDate();
-
-      startDate.setDate(Math.min(nextDate, lastDayOfMonth));
-      return startDate;
+      // Use DateUtils to set the day properly
+      return DateUtils.setDayOfMonth(startDate, nextDate);
     }
 
     return null;

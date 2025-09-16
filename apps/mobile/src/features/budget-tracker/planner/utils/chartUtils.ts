@@ -1,16 +1,16 @@
 import { ItemEvent, Category, ItemEventStatus } from '@/features/budget-tracker/types';
 import { PeriodType } from '../components/charts/PeriodSelector';
+import { DateUtils } from '@/core/utils/DateUtils';
 
 export function getDateRangeForPeriod(
-  period: PeriodType, 
-  baseDate: Date = new Date(),
+  period: PeriodType,
+  baseDate: Date = DateUtils.toDateAtNoonUTC(new Date()),
   itemEvents?: ItemEvent[],
   categories?: Category[],
   offset: number = 0
 ): { startDate: Date; endDate: Date } {
-  const today = new Date(baseDate);
-  today.setHours(0, 0, 0, 0);
-  
+  const today = DateUtils.toDateAtNoonUTC(baseDate);
+
   const startDate = new Date(today);
   const endDate = new Date(today);
   
@@ -245,7 +245,7 @@ export function hasDataInPeriod(
   offset: number,
   categories?: Category[]
 ): boolean {
-  const { startDate, endDate } = getDateRangeForPeriod(period, new Date(), events, categories, offset);
+  const { startDate, endDate } = getDateRangeForPeriod(period, DateUtils.toDateAtNoonUTC(new Date()), events, categories, offset);
   
   return events.some(event => {
     const eventDate = event.dueOn.toDate();
@@ -278,7 +278,7 @@ export function canNavigateToPreviousPeriod(
   
   // For pay periods beyond the limit, check for actual data since they depend on income events
   if (period === 'payperiod' && offset <= -26) {
-    const { startDate, endDate } = getDateRangeForPeriod(period, new Date(), events, categories, offset - 1);
+    const { startDate, endDate } = getDateRangeForPeriod(period, DateUtils.toDateAtNoonUTC(new Date()), events, categories, offset - 1);
     
     return events.some(event => {
       const eventDate = event.dueOn.toDate();
@@ -314,7 +314,7 @@ export function canNavigateToNextPeriod(
   
   // For checking future data, look for any data on or after the next period's start
   if (checkFutureData) {
-    const { startDate } = getDateRangeForPeriod(period, new Date(), events, categories, offset + 1);
+    const { startDate } = getDateRangeForPeriod(period, DateUtils.toDateAtNoonUTC(new Date()), events, categories, offset + 1);
     
     return events.some(event => {
       const eventDate = event.dueOn.toDate();
@@ -336,7 +336,7 @@ export function canNavigateToNextPeriod(
   }
   
   // Otherwise check only within the specific period
-  const { startDate, endDate } = getDateRangeForPeriod(period, new Date(), events, categories, offset + 1);
+  const { startDate, endDate } = getDateRangeForPeriod(period, DateUtils.toDateAtNoonUTC(new Date()), events, categories, offset + 1);
   
   return events.some(event => {
     const eventDate = event.dueOn.toDate();

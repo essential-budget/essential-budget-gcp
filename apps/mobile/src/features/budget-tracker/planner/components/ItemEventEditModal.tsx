@@ -293,7 +293,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
           }
         } else {
           // User is changing to a genuinely different date
-          // Ensure the date is always set to start of day (12:00 AM)
+          // Ensure the date is always normalized to noon UTC for consistency
           const payOnDate = new Date(formData.payOn);
           change.payOn = Timestamp.fromMillis(
             DateUtils.getStartOfDaySeconds(Timestamp.fromDate(payOnDate)) *

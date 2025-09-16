@@ -306,18 +306,18 @@ const backupScheduleSchema = z
     // One-time date (ISO string format for JSON)
     on: dateStringSchema.optional(),
 
-    // Monthly dates (1-31)
+    // Monthly dates (1-31, or 32 for "last day of month")
     // Matches Schedule.dts field requirement
     dts: z
       .array(
         z
           .number()
           .int('Date must be an integer')
-          .min(1, 'Date must be between 1 and 31')
-          .max(31, 'Date must be between 1 and 31'),
+          .min(1, 'Date must be between 1 and 32 (32 = last day)')
+          .max(32, 'Date must be between 1 and 32 (32 = last day)'),
       )
       .min(1, 'At least one date must be selected for monthly schedules')
-      .max(31, 'Maximum 31 days in a month')
+      .max(32, 'Maximum 32 values allowed (1-31 for specific days, 32 for last day)')
       .optional()
       .refine(
         (dates) => !dates || dates.length === new Set(dates).size,

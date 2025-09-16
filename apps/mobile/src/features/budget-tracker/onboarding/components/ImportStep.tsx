@@ -87,7 +87,7 @@ const ImportStep: React.FC<ImportStepProps> = ({ data, onComplete, onBack }) => 
     // Convert AI response to backup format
     const backupData: BackupData = {
       version: '1.0',
-      backupDate: new Date().toISOString(),
+      backupDate: DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
       backupType: 'complete',
       budget: {
         nm: 'AI Generated Budget',
@@ -127,7 +127,7 @@ const ImportStep: React.FC<ImportStepProps> = ({ data, onComplete, onBack }) => 
             weekly: item.frequency === 'weekly' || item.frequency === 'biweekly',
             evy: item.frequency === 'biweekly' ? 2 : 1,
             dts: [item.dueDate],
-            beg: new Date().toISOString()
+            beg: DateUtils.toDateAtNoonUTC(new Date()).toISOString()
           } : {
             amt: item.amount,
             rep: false

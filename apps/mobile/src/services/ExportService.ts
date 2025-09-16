@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { format } from 'date-fns';
+import { DateUtils } from '@/core/utils/DateUtils';
 import {
   GridItemEvent,
   ItemEvent,
@@ -306,7 +307,7 @@ export class ExportService {
     });
 
     const buffer = await workbook.xlsx.writeBuffer();
-    const fileName = `${budgetName}_planner_${format(new Date(), 'yyyy-MM-dd')}.xlsx`;
+    const fileName = `${budgetName}_planner_${format(DateUtils.toDateAtNoonUTC(new Date()), 'yyyy-MM-dd')}.xlsx`;
 
     await saveFile(
       buffer,
@@ -328,7 +329,7 @@ export class ExportService {
       activeColumns,
       currency,
     );
-    const fileName = `${budgetName}_planner_${format(new Date(), 'yyyy-MM-dd')}.csv`;
+    const fileName = `${budgetName}_planner_${format(DateUtils.toDateAtNoonUTC(new Date()), 'yyyy-MM-dd')}.csv`;
 
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     await saveFile(blob, fileName, 'text/csv');

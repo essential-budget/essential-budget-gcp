@@ -145,7 +145,7 @@ schedule_object:
     - evy: number # Every N weeks/months (integer 1-99, default to 1 if pattern is every week/month)
   
   conditional_required_fields:
-    - dts: array[number] # REQUIRED for monthly: days of month (1-31), min 1 item, max 31, no duplicates
+    - dts: array[number] # REQUIRED for monthly: days of month (1-31, or 32 for "last day"), min 1 item, max 31, no duplicates
     - dys: array[number] # REQUIRED for weekly: days of week (1-7), min 1 item, max 7, no duplicates
   
   optional_fields:
@@ -165,8 +165,9 @@ schedule_object:
       * dts array is ignored/omitted
       * evy is "every N weeks" (1-99)
     - For monthly schedules (weekly: false):
-      * dts array REQUIRED with days of month (1-31)
-      * dts must have 1-31 unique values, no duplicates
+      * dts array REQUIRED with days of month (1-31, or 32 for "last day")
+      * dts must have 1-32 unique values, no duplicates
+      * Use 32 to represent "last day of month" (adjusts to 28/29/30/31 automatically)
       * dys array is ignored/omitted
       * evy is "every N months" (1-99)
     - beg (begin date) recommended for proper scheduling
@@ -193,11 +194,29 @@ CRITICAL_RULES:
       * Example: 9/15, 9/1, 8/18, 8/4 = BI-WEEKLY (14 days between each)
     - Monthly pattern: transactions ~30 days apart (28-32 days)
       * Set: weekly=false, evy=1, dts=[day of month]
+      * For last day of month payments: Use dts=[32]
+      * Example: Rent on 31st of Jan, 28th of Feb, 31st of Mar → Use dts=[32]
     - PAYCHECK DETECTION: Count days between occurrences
       * If same payee appears every ~7 days → WEEKLY income
       * If same payee appears every ~14 days → BI-WEEKLY income
       * DO NOT assume bi-weekly just because it's a paycheck
   
+  last_day_of_month_handling:
+    - IMPORTANT: Use dts=[32] for transactions on last day of month
+    - When to use 32:
+      * Transactions consistently on 31st, 30th, or 28th/29th (end of month)
+      * Payments that adjust to last available day (31st → 30th in April)
+      * Rent/mortgage on month's end
+    - Examples:
+      * Jan 31, Feb 28, Mar 31 → Use dts=[32] (last day pattern)
+      * Sep 30, Oct 31, Nov 30 → Use dts=[32] (last day pattern)
+      * NOT Jan 30, Feb 28, Mar 30 → Use dts=[30] (fixed 30th, Feb is coincidence)
+    - The value 32 automatically adjusts:
+      * January: becomes 31st
+      * February: becomes 28th or 29th
+      * April/June/Sept/Nov: becomes 30th
+      * Other months: becomes 31st
+
   grouping_similar_transactions:
     - GROUP multiple similar transactions into single recurring items
     - Examples of grouping:
@@ -446,7 +465,7 @@ CRITICAL REMINDERS FOR VALID JSON:
 9. Category type must be EXACTLY "I" or "E" (case-sensitive)
 10. NO extra fields allowed - strict validation enforced
 11. Weekly: set weekly=true, provide dys array (1=Sunday...7=Saturday)
-12. Monthly: set weekly=false, provide dts array (1-31 for days of month)
+12. Monthly: set weekly=false, provide dts array (1-31 for days, 32 for "last day")
 13. All names trimmed, max 50 chars, no whitespace-only
 14. Schedule is REQUIRED for every item
 15. FREQUENCY DETECTION: Count ACTUAL days between occurrences

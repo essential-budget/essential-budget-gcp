@@ -6,6 +6,7 @@ import {
   getBackupSchemaPrompt,
   getBackupSchemaReminders,
 } from '@/services/BackupValidationSchemaString';
+import { DateUtils } from '@/core/utils/DateUtils';
 
 // Color theme options for budget generation
 export type ColorTheme =
@@ -501,7 +502,7 @@ GENERAL RULES:
       content?: string;
     }>,
   ): string {
-    const currentDate = new Date().toISOString().split('T')[0];
+    const currentDate = DateUtils.toDateAtNoonUTC(new Date()).toISOString().split('T')[0];
     const colorInstructions = this.getColorThemeInstructions(colorTheme);
     const themeConfig = COLOR_THEMES[colorTheme];
 

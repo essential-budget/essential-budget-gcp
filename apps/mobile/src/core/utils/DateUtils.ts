@@ -96,6 +96,9 @@ import {
   isBefore,
   isEqual,
   differenceInDays,
+  lastDayOfMonth,
+  getDate,
+  setDate,
 } from 'date-fns';
 import {
   Timestamp,
@@ -960,13 +963,15 @@ export class DateUtils {
   }
 
   /**
-   * Gets the Unix timestamp in seconds for the start of day (midnight UTC)
-   * for a given Firestore timestamp.
+   * Gets the Unix timestamp in seconds for the start of day
+   * for a given Firestore timestamp, preserving the date in the user's timezone.
+   * This is used for sorting events by date while maintaining their relative positions.
    */
   static getStartOfDaySeconds(timestamp: Timestamp | null | undefined): number {
     if (!timestamp) return 0;
 
     // Convert to local date, stripping time components
+    // This preserves the user's perceived date
     const date = timestamp.toDate();
     const localStartOfDay = new Date(
       date.getFullYear(),
@@ -1049,5 +1054,106 @@ export class DateUtils {
     
     // Return Date object at noon UTC
     return new Date(`${dateString}T12:00:00Z`);
+  }
+
+  /**
+   * Gets the last day of the month for a given date.
+   * Returns the date at noon UTC to avoid timezone issues.
+   *
+   * @param date - Date to get the last day for
+   * @returns Last day of the month as a Date object at noon UTC
+   *
+   * @example
+   * ```typescript
+   * const feb2024 = new Date(2024, 1, 15); // Feb 15, 2024
+   * const lastDay = DateUtils.getLastDayOfMonth(feb2024);
+   * // Returns: Date at Feb 29, 2024 at noon UTC
+   * ```
+   */
+  static getLastDayOfMonth(date: Date): Date {
+    const lastDay = lastDayOfMonth(date);
+    // Normalize to noon UTC to avoid timezone issues
+    return this.toDateAtNoonUTC(lastDay);
+  }
+
+  /**
+   * Gets the last day number of the month for a given date.
+   *
+   * @param date - Date to get the last day number for
+   * @returns Last day number (28, 29, 30, or 31)
+   *
+   * @example
+   * ```typescript
+   * const feb2024 = new Date(2024, 1, 15); // Feb 15, 2024
+   * const lastDayNum = DateUtils.getLastDayOfMonthNumber(feb2024);
+   * // Returns: 29 (leap year)
+   * ```
+   */
+  static getLastDayOfMonthNumber(date: Date): number {
+    return getDate(lastDayOfMonth(date));
+  }
+
+  /**
+   * Checks if a given day is the last day of its month.
+   *
+   * @param date - Date to check
+   * @returns True if the date is the last day of the month
+   *
+   * @example
+   * ```typescript
+   * const jan31 = new Date(2024, 0, 31); // Jan 31, 2024
+   * const isLast = DateUtils.isLastDayOfMonth(jan31);
+   * // Returns: true
+   * ```
+   */
+  static isLastDayOfMonth(date: Date): boolean {
+    return getDate(date) === this.getLastDayOfMonthNumber(date);
+  }
+
+  /**
+   * Sets a date to a specific day of the month, handling special case for last day.
+   * Returns the date at noon UTC to avoid timezone issues.
+   *
+   * @param date - Base date to modify
+   * @param dayOfMonth - Day to set (1-31, or 32 for last day)
+   * @returns New Date object set to the specified day at noon UTC
+   *
+   * @example
+   * ```typescript
+   * const feb2024 = new Date(2024, 1, 15); // Feb 15, 2024
+   * const lastDay = DateUtils.setDayOfMonth(feb2024, 32);
+   * // Returns: Date at Feb 29, 2024 at noon UTC
+   *
+   * const april2024 = new Date(2024, 3, 15); // April 15, 2024
+   * const day30 = DateUtils.setDayOfMonth(april2024, 31);
+   * // Returns: Date at April 30, 2024 at noon UTC (clamped to last day)
+   * ```
+   */
+  static setDayOfMonth(date: Date, dayOfMonth: number): Date {
+    const newDate = new Date(date);
+
+    // Special case: 32 means last day of month
+    if (dayOfMonth === 32) {
+      return this.getLastDayOfMonth(newDate);
+    }
+
+    // For regular days, clamp to the last day if necessary
+    const lastDay = this.getLastDayOfMonthNumber(newDate);
+    const actualDay = Math.min(dayOfMonth, lastDay);
+
+    const resultDate = setDate(newDate, actualDay);
+    // Normalize to noon UTC to avoid timezone issues
+    return this.toDateAtNoonUTC(resultDate);
+  }
+
+  /**
+   * Determines if a day number represents the last day pattern.
+   * Used for schedule processing where 32 is a special value for "last day".
+   *
+   * @param dayNumber - Day number to check (1-32)
+   * @returns True if this represents a last day pattern
+   */
+  static isLastDayIndicator(dayNumber: number): boolean {
+    return dayNumber === 32;
   }
 }
