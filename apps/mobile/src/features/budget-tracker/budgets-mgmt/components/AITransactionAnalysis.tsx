@@ -1195,48 +1195,49 @@ Please generate the complete corrected JSON object that validates against the sc
                       <IonLabel position="stacked" color="medium">
                         Color Theme
                       </IonLabel>
-                      <div
+                      <IonSelect
+                        interface="popover"
+                        value={colorTheme}
+                        onIonChange={(e) =>
+                          setColorTheme(e.detail.value as ColorTheme)
+                        }
+                        placeholder="Select Color Theme"
+                      >
+                        {Object.entries(COLOR_THEMES).map(([key, theme]) => (
+                          <IonSelectOption key={key} value={key}>
+                            {theme.name}
+                          </IonSelectOption>
+                        ))}
+                      </IonSelect>
+                    </IonItem>
+
+                    {/* Color Theme Description */}
+                    <IonItem
+                      lines="none"
+                      style={{
+                        '--padding-start': '0',
+                        '--padding-end': '0',
+                        '--min-height': '32px',
+                      }}
+                    >
+                      <IonText
+                        color="medium"
                         style={{
+                          fontSize: '0.85em',
                           display: 'flex',
                           alignItems: 'center',
-                          gap: '16px',
                           width: '100%',
                         }}
                       >
-                        <IonSelect
-                          interface="popover"
-                          value={colorTheme}
-                          onIonChange={(e) =>
-                            setColorTheme(e.detail.value as ColorTheme)
-                          }
-                          placeholder="Select Color Theme"
-                          style={{ minWidth: '150px', maxWidth: '200px' }}
-                        >
-                          {Object.entries(COLOR_THEMES).map(([key, theme]) => (
-                            <IonSelectOption key={key} value={key}>
-                              {theme.name}
-                            </IonSelectOption>
-                          ))}
-                        </IonSelect>
-                        <IonText
-                          color="medium"
+                        <IonIcon
+                          icon={colorPalette}
                           style={{
-                            fontSize: '0.85em',
-                            display: 'flex',
-                            alignItems: 'center',
-                            flex: 1,
+                            marginRight: '8px',
+                            flexShrink: 0,
                           }}
-                        >
-                          <IonIcon
-                            icon={colorPalette}
-                            style={{
-                              marginRight: '4px',
-                              flexShrink: 0,
-                            }}
-                          />
-                          <span>{COLOR_THEMES[colorTheme].description}</span>
-                        </IonText>
-                      </div>
+                        />
+                        <span>{COLOR_THEMES[colorTheme].description}</span>
+                      </IonText>
                     </IonItem>
                   </IonList>
 

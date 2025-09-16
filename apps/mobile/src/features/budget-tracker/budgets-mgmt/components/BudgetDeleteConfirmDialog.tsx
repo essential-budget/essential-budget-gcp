@@ -1,6 +1,6 @@
 import React from 'react';
-import { IonContent, IonText, IonIcon, IonItem, IonLabel, IonList, IonNote, IonChip } from '@ionic/react';
-import { warning, trash, folderOpen, pricetagsOutline, calendarOutline, timeOutline, alertCircle } from 'ionicons/icons';
+import { IonContent, IonText, IonIcon, IonItem, IonLabel, IonList, IonNote, IonChip, IonButton } from '@ionic/react';
+import { warning, trash, folderOpen, pricetagsOutline, calendarOutline, timeOutline, alertCircle, cloudDownloadOutline } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import type { Budget } from '@/features/budget-tracker/types';
 
@@ -25,11 +25,7 @@ const BudgetDeleteConfirmDialog: React.FC<BudgetDeleteConfirmDialogProps> = ({
     <StandardModalLayout
       isOpen={isOpen}
       onClose={onClose}
-      onSave={handleConfirm}
       title="Confirm Deletion"
-      saveButtonText="Delete"
-      saveButtonColor="danger"
-      isSaving={false}
       cancelButtonText="Cancel"
     >
       <IonContent>
@@ -107,31 +103,43 @@ const BudgetDeleteConfirmDialog: React.FC<BudgetDeleteConfirmDialogProps> = ({
             </IonList>
           </div>
 
-          {/* Final Warning */}
-          <div style={{ 
+          {/* Backup Reminder */}
+          <div style={{
             padding: '12px',
-            backgroundColor: 'rgba(255, 193, 7, 0.1)',
+            backgroundColor: 'rgba(33, 150, 243, 0.1)',
             borderRadius: '8px',
             display: 'flex',
             alignItems: 'flex-start',
             gap: '8px',
-            border: '1px solid rgba(255, 193, 7, 0.2)'
+            border: '1px solid rgba(33, 150, 243, 0.2)',
+            marginBottom: '20px'
           }}>
-            <IonIcon 
-              icon={alertCircle} 
-              color="warning" 
+            <IonIcon
+              icon={cloudDownloadOutline}
+              color="primary"
               style={{ fontSize: '20px', marginTop: '2px' }}
             />
             <div>
               <IonText color="dark">
-                <strong>This action cannot be undone</strong>
+                <strong>Want to save this budget?</strong>
               </IonText>
               <br />
               <IonText color="medium">
-                <small>Once deleted, this budget and all its data cannot be recovered.</small>
+                <small>You can create a backup before deleting by using the Backup option in the budget menu.</small>
               </IonText>
             </div>
           </div>
+
+          {/* Confirm Delete Button */}
+          <IonButton
+            expand="block"
+            color="danger"
+            onClick={handleConfirm}
+            style={{ marginTop: '10px' }}
+          >
+            <IonIcon icon={trash} slot="start" />
+            Confirm Delete
+          </IonButton>
         </div>
       </IonContent>
     </StandardModalLayout>

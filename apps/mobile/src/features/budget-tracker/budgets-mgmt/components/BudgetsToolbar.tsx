@@ -14,8 +14,8 @@ import {
 import {
   pencil,
   trash,
-  downloadOutline,
   cloudUploadOutline,
+  cloudDownloadOutline,
   sparkles,
   create,
 } from 'ionicons/icons';
@@ -132,9 +132,9 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
       } catch (error) {
         console.error('Error deleting budget:', error);
         await presentToast({
-          message: `Error deleting budget: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          message: `Error deleting budget: ${error instanceof Error ? error.message : 'Unknown error'}. This action cannot be undone once completed.`,
           color: 'danger',
-          duration: 3000,
+          duration: 5000,
         });
       }
     }
@@ -187,7 +187,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
             disabled={!selectedBudget}
             title="Create Backup"
           >
-            <IonIcon slot="icon-only" icon={downloadOutline} />
+            <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
           </IonButton>
           <IonButton
             onClick={() => setShowRestoreModal(true)}

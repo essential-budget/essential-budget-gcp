@@ -277,11 +277,12 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
         <IonHeader>
           <IonToolbar>
             <IonTitle>Budget Created Successfully!</IonTitle>
-            <IonButtons slot="end">
+            <IonButtons slot="end" style={{ paddingRight: '8px' }}>
               <IonButton
                 onClick={() => {
                   setBudgetCreationSuccess(null);
                 }}
+                style={{ '--padding-start': '8px', '--padding-end': '8px' }}
               >
                 Close
               </IonButton>
