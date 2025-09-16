@@ -290,21 +290,17 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
           </IonToolbar>
         </IonHeader>
         <IonContent className="ion-padding" scrollY={true}>
-          {/* Success Icon */}
-          <div style={{ textAlign: 'center', marginTop: '1rem' }}>
-            <IonIcon
-              icon={checkmarkCircle}
-              style={{
-                fontSize: '5rem',
-                color: 'var(--ion-color-success)',
-              }}
-            />
-          </div>
-
           {/* Success Message */}
           <IonCard>
-            <IonCardHeader>
+            <IonCardHeader style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <IonCardTitle>Your Budget is Ready!</IonCardTitle>
+              <IonIcon
+                icon={checkmarkCircle}
+                style={{
+                  fontSize: '3rem',
+                  color: 'var(--ion-color-success)',
+                }}
+              />
             </IonCardHeader>
             <IonCardContent>
               <p>
@@ -360,51 +356,20 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
                 know your personal preferences for organizing finances. Please
                 review and adjust:
               </p>
-              <IonList>
-                <IonItem lines="none">
-                  <IonIcon
-                    icon={checkmarkCircle}
-                    slot="start"
-                    color="success"
-                  />
-                  <IonLabel className="ion-text-wrap">
-                    <strong>Update account balances</strong> to reflect current
-                    amounts
-                  </IonLabel>
-                </IonItem>
-                <IonItem lines="none">
-                  <IonIcon
-                    icon={checkmarkCircle}
-                    slot="start"
-                    color="success"
-                  />
-                  <IonLabel className="ion-text-wrap">
-                    <strong>Review all categories</strong> and rename as needed
-                  </IonLabel>
-                </IonItem>
-                <IonItem lines="none">
-                  <IonIcon
-                    icon={checkmarkCircle}
-                    slot="start"
-                    color="success"
-                  />
-                  <IonLabel className="ion-text-wrap">
-                    <strong>Verify budget amounts</strong> match your
-                    expectations
-                  </IonLabel>
-                </IonItem>
-                <IonItem lines="none">
-                  <IonIcon
-                    icon={checkmarkCircle}
-                    slot="start"
-                    color="success"
-                  />
-                  <IonLabel className="ion-text-wrap">
-                    <strong>Remove any items</strong> that don't apply to your
-                    situation
-                  </IonLabel>
-                </IonItem>
-              </IonList>
+              <ol style={{ paddingLeft: '1.5rem', margin: 0 }}>
+                <li style={{ marginBottom: '0.8rem' }}>
+                  <strong>Update account balances</strong> to reflect current amounts
+                </li>
+                <li style={{ marginBottom: '0.8rem' }}>
+                  <strong>Review all categories</strong> and rename as needed
+                </li>
+                <li style={{ marginBottom: '0.8rem' }}>
+                  <strong>Verify budget amounts</strong> match your expectations
+                </li>
+                <li style={{ marginBottom: '0.8rem' }}>
+                  <strong>Remove any items</strong> that don't apply to your situation
+                </li>
+              </ol>
             </IonCardContent>
           </IonCard>
 
@@ -413,19 +378,24 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
             style={{
               marginTop: '2rem',
               marginBottom: '2rem',
-              textAlign: 'center',
+              display: 'flex',
+              justifyContent: 'center',
               padding: '0 1rem',
             }}
           >
             <IonButton
-              expand="block"
+              color="success"
               onClick={() => {
                 setBudgetCreationSuccess(null);
                 history.push(
                   `/tracker/budget/${budgetCreationSuccess?.budgetId}/accounts`,
                 );
               }}
-              style={{ marginTop: '0.5rem' }}
+              style={{
+                marginTop: '0.5rem',
+                maxWidth: '400px',
+                width: '100%',
+              }}
             >
               Update Account Balances
             </IonButton>

@@ -946,7 +946,14 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   async moveItemEventToDate(eventId: string, targetDate: Date): Promise<void> {
     try {
       // Parse the eventId to get itemId and position
-      const [itemId, positionStr] = eventId.split('-');
+      // Event ID format is 'itemId-position' where itemId may contain hyphens
+      const lastHyphenIndex = eventId.lastIndexOf('-');
+      if (lastHyphenIndex === -1) {
+        throw new Error(`Invalid eventId format: ${eventId}`);
+      }
+
+      const itemId = eventId.substring(0, lastHyphenIndex);
+      const positionStr = eventId.substring(lastHyphenIndex + 1);
       const position = parseInt(positionStr, 10);
 
       if (!itemId || isNaN(position)) {
@@ -957,7 +964,22 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       const currentEvents = this.getCurrentItemEvents();
       const event = currentEvents.find((e) => e.id === eventId);
 
-      if (!event || 'header' in event) {
+      if (!event || event.header === true) {
+        // Try to find by item ID and position as fallback
+        const eventByParts = currentEvents.find((e) => {
+          if ('header' in e && e.header === true) return false;
+          const evt = e as ItemEvent;
+          return evt.item?.id === itemId && evt.pos === position;
+        });
+
+        if (eventByParts && eventByParts.header !== true) {
+          // Found event by item ID and position, use that instead
+          const itemEvent = eventByParts as ItemEvent;
+          const newPayOn = DateUtils.toTimestamp(targetDate);
+          await this.saveItemEventChange(itemEvent, { payOn: newPayOn });
+          return;
+        }
+
         throw new Error(`Event with ID ${eventId} not found or is a header`);
       }
 
@@ -968,10 +990,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Create or update the change for this event
       await this.saveItemEventChange(itemEvent, { payOn: newPayOn });
-
-      console.log(
-        `Moved event ${eventId} to ${targetDate.toLocaleDateString()}`,
-      );
     } catch (error) {
       console.error('Error moving item event to date:', error);
       throw error;

@@ -528,14 +528,11 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
             <Legend
               verticalAlign="bottom"
               height={36}
-              wrapperStyle={{ fontSize: '14px' }}
+              wrapperStyle={{
+                fontSize: '14px',
+                cursor: 'pointer'
+              }}
               onClick={handleLegendClick}
-              onMouseEnter={(e: any) => {
-                e.target.style.cursor = 'pointer';
-              }}
-              onMouseLeave={(e: any) => {
-                e.target.style.cursor = 'default';
-              }}
             />
 
             <Line

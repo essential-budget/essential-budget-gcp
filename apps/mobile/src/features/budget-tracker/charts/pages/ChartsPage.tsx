@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import {
-  IonPage,
-  IonContent,
-  IonText,
-  IonIcon,
-} from '@ionic/react';
+import { IonPage, IonContent, IonText, IonIcon } from '@ionic/react';
 import { barChart, analytics } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { GridItemEvent, ItemEvent, Account, Category, Budget } from '@/features/budget-tracker/types';
+import {
+  GridItemEvent,
+  ItemEvent,
+  Account,
+  Category,
+  Budget,
+} from '@/features/budget-tracker/types';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import CashFlowChart from '@/features/budget-tracker/planner/components/charts/CashFlowChart';
 import CategoryBreakdownChart from '@/features/budget-tracker/planner/components/charts/CategoryBreakdownChart';
@@ -19,7 +20,7 @@ import './ChartsPage.scss';
 
 const ChartsPage: React.FC = () => {
   const { budgetTrackerService } = useApp();
-  const [selectedChart, setSelectedChart] = useState<string>('cashflow');
+  const [selectedChart, setSelectedChart] = useState<string>('account-balance');
   const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('monthly');
   const [periodOffset, setPeriodOffset] = useState<number>(0);
   const [itemEvents, setItemEvents] = useState<GridItemEvent[]>([]);
@@ -39,7 +40,8 @@ const ChartsPage: React.FC = () => {
             setItemEvents(events);
           }
         },
-        error: (error) => console.error('Error subscribing to item events:', error),
+        error: (error) =>
+          console.error('Error subscribing to item events:', error),
       }),
       budgetTrackerService.accounts$.subscribe({
         next: (accts) => {
@@ -47,7 +49,8 @@ const ChartsPage: React.FC = () => {
             setAccounts(accts);
           }
         },
-        error: (error) => console.error('Error subscribing to accounts:', error),
+        error: (error) =>
+          console.error('Error subscribing to accounts:', error),
       }),
       budgetTrackerService.categories$.subscribe({
         next: (cats) => {
@@ -55,7 +58,8 @@ const ChartsPage: React.FC = () => {
             setCategories(cats);
           }
         },
-        error: (error) => console.error('Error subscribing to categories:', error),
+        error: (error) =>
+          console.error('Error subscribing to categories:', error),
       }),
       budgetTrackerService.selectedBudget$.subscribe({
         next: (budget) => {
@@ -64,14 +68,17 @@ const ChartsPage: React.FC = () => {
             setCurrency(budget.cur);
           }
         },
-        error: (error) => console.error('Error subscribing to selected budget:', error),
+        error: (error) =>
+          console.error('Error subscribing to selected budget:', error),
       }),
     ];
 
     return () => subscriptions.forEach((sub) => sub.unsubscribe());
   }, [budgetTrackerService]);
 
-  const filteredEvents = itemEvents.filter((event): event is ItemEvent => !event.header);
+  const filteredEvents = itemEvents.filter(
+    (event): event is ItemEvent => !event.header,
+  );
 
   // Reset period offset when period type changes
   useEffect(() => {
@@ -85,23 +92,26 @@ const ChartsPage: React.FC = () => {
 
   const handleNextPeriod = () => {
     // Use callback pattern to prevent race conditions with rapid clicks
-    setPeriodOffset(currentOffset => {
+    setPeriodOffset((currentOffset) => {
       // Add 5-year limit check for Account Balances chart
       if (selectedChart === 'account-balance') {
         const maxFutureOffset = {
-          'daily': 365 * 5,
-          'weekly': 52 * 5,
-          'monthly': 12 * 5,
-          'quarterly': 4 * 5,
-          'yearly': 5,
-          'payperiod': 26 * 5, // Approximately biweekly for 5 years
+          daily: 365 * 5,
+          weekly: 52 * 5,
+          monthly: 12 * 5,
+          quarterly: 4 * 5,
+          yearly: 5,
+          payperiod: 26 * 5, // Approximately biweekly for 5 years
         };
-        
-        if (currentOffset >= maxFutureOffset[selectedPeriod as keyof typeof maxFutureOffset]) {
+
+        if (
+          currentOffset >=
+          maxFutureOffset[selectedPeriod as keyof typeof maxFutureOffset]
+        ) {
           return currentOffset; // Don't allow navigation beyond 5 years
         }
       }
-      
+
       return currentOffset + 1;
     });
   };
@@ -236,9 +246,7 @@ const ChartsPage: React.FC = () => {
           canGoNext={canGoNext}
           disabled={filteredEvents.length === 0}
         />
-        <div className="chart-full-container">
-          {renderChart()}
-        </div>
+        <div className="chart-full-container">{renderChart()}</div>
       </IonContent>
     </IonPage>
   );

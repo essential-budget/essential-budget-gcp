@@ -10,7 +10,6 @@ import {
   useIonToast,
   IonSpinner,
   IonNote,
-  IonChip,
   IonContent,
 } from '@ionic/react';
 import { documentOutline, cloudUploadOutline } from 'ionicons/icons';
@@ -18,7 +17,6 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
   BackupRestoreService,
   ValidationResult,
-  RestoreResult,
 } from '@/services/BackupRestoreService';
 import { setToastHandler } from '@/utils/fileSaver';
 import type { Budget } from '@/features/budget-tracker/types';
@@ -56,9 +54,6 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
   );
   const [isLoading, setIsLoading] = useState(false);
   const [budgets, setBudgets] = useState<Budget[]>([]);
-  const [restoreResult, setRestoreResult] = useState<RestoreResult | null>(
-    null,
-  );
 
   const [userId, setUserId] = useState<string | null>(null);
 
@@ -97,7 +92,6 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
         setFileInfo(null);
         setNewBudgetName('');
         setScheduleStartDate(new Date().toISOString());
-        setRestoreResult(null);
         setIsDragging(false);
         if (fileInputRef.current) {
           fileInputRef.current.value = '';
@@ -230,7 +224,6 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
       setFileInfo(null);
       setNewBudgetName('');
       setScheduleStartDate(new Date().toISOString());
-      setRestoreResult(null);
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -387,9 +380,25 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
           ref={fileInputRef}
           type="file"
           accept="application/json,.json"
-          onChange={(e) => {
+          onChange={async (e) => {
             const file = e.target.files?.[0];
-            if (file) processFile(file);
+            if (file) {
+              // Validate file type before processing
+              if (file.type === 'application/json' || file.name.endsWith('.json')) {
+                await processFile(file);
+              } else {
+                present({
+                  message: 'Please select a JSON backup file. For CSV files, use the AI budget creation feature instead.',
+                  duration: 3000,
+                  color: 'warning',
+                  position: 'bottom',
+                });
+                // Reset the file input
+                if (fileInputRef.current) {
+                  fileInputRef.current.value = '';
+                }
+              }
+            }
           }}
           style={{ display: 'none' }}
         />

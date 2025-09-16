@@ -1730,11 +1730,11 @@ Please generate the complete corrected JSON object that validates against the sc
           '--border-radius': '0',
         }}
       >
-        <IonHeader>
+        {/* <IonHeader>
           <IonToolbar>
             <IonTitle>Processing Your Budget</IonTitle>
           </IonToolbar>
-        </IonHeader>
+        </IonHeader> */}
         <IonContent className="ion-padding">
           <div
             style={{
@@ -1928,7 +1928,7 @@ Please generate the complete corrected JSON object that validates against the sc
             </div>
 
             {/* Loading Tips */}
-            <IonCard
+            {/* <IonCard
               style={{
                 width: '100%',
                 maxWidth: '400px',
@@ -1965,7 +1965,7 @@ Please generate the complete corrected JSON object that validates against the sc
                   </div>
                 </div>
               </IonCardContent>
-            </IonCard>
+            </IonCard> */}
 
             {/* Processing note */}
             <p

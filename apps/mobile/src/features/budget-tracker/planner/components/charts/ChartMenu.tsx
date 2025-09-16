@@ -13,13 +13,6 @@ import {
   IonContent,
 } from '@ionic/react';
 import {
-  BarChart3,
-  PieChart,
-  Activity,
-  DollarSign,
-  Calendar,
-} from 'lucide-react';
-import {
   GridItemEvent,
   ItemEvent,
   Account,
@@ -30,40 +23,7 @@ import CashFlowChart from './CashFlowChart';
 import CategoryBreakdownChart from './CategoryBreakdownChart';
 import AccountBalanceChart from './AccountBalanceChart';
 import UpcomingBillsChart from './UpcomingBillsChart';
-
-interface ChartMenuItem {
-  id: string;
-  name: string;
-  icon: React.ReactNode;
-  description: string;
-}
-
-const chartMenuItems: ChartMenuItem[] = [
-  {
-    id: 'cashflow',
-    name: 'Cash Flow Analysis',
-    icon: <Activity size={20} />,
-    description: 'Track money in vs out over time',
-  },
-  {
-    id: 'category',
-    name: 'Category Breakdown',
-    icon: <PieChart size={20} />,
-    description: 'See spending by category',
-  },
-  {
-    id: 'account-balance',
-    name: 'Account Balances',
-    icon: <DollarSign size={20} />,
-    description: 'Track account balance trends',
-  },
-  {
-    id: 'upcoming-bills',
-    name: 'Upcoming Expenses',
-    icon: <Calendar size={20} />,
-    description: 'Expenses that are coming due',
-  },
-];
+import { chartTypes } from '@/features/budget-tracker/charts/constants/chartTypes';
 
 interface ChartMenuProps {
   itemEvents: GridItemEvent[];
@@ -80,7 +40,9 @@ const ChartMenu: React.FC<ChartMenuProps> = ({
   currency = 'USD',
   budgetTrackerService,
 }) => {
-  const [selectedChart, setSelectedChart] = useState<string | null>(null);
+  const [selectedChart, setSelectedChart] = useState<string | null>(
+    'account-balance',
+  );
   const [isModalOpen, setIsModalOpen] = useState(false);
 
   const handleChartSelect = (chartId: string) => {
@@ -141,7 +103,7 @@ const ChartMenu: React.FC<ChartMenuProps> = ({
     }
   };
 
-  const selectedChartItem = chartMenuItems.find(
+  const selectedChartItem = chartTypes.find(
     (item) => item.id === selectedChart,
   );
 
@@ -149,7 +111,7 @@ const ChartMenu: React.FC<ChartMenuProps> = ({
     <>
       <IonPopover trigger="chart-select">
         <IonList>
-          {chartMenuItems.map((item) => (
+          {chartTypes.map((item) => (
             <IonItem
               key={item.id}
               button

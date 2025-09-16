@@ -10,43 +10,12 @@ import {
   IonLabel,
 } from '@ionic/react';
 import { barChart } from 'ionicons/icons';
-import { Activity, PieChart, DollarSign, Calendar } from 'lucide-react';
-import PeriodSelector, { PeriodType } from '@/features/budget-tracker/planner/components/charts/PeriodSelector';
+import PeriodSelector, {
+  PeriodType,
+} from '@/features/budget-tracker/planner/components/charts/PeriodSelector';
 import DateRangeNavigator from '@/features/budget-tracker/planner/components/charts/DateRangeNavigator';
+import { chartTypes } from '../constants/chartTypes';
 
-export interface ChartType {
-  id: string;
-  name: string;
-  icon: React.ReactNode;
-  description: string;
-}
-
-export const chartTypes: ChartType[] = [
-  {
-    id: 'cashflow',
-    name: 'Cash Flow Analysis',
-    icon: <Activity size={20} />,
-    description: 'Track money in vs out over time',
-  },
-  {
-    id: 'category',
-    name: 'Category Breakdown',
-    icon: <PieChart size={20} />,
-    description: 'See spending by category',
-  },
-  {
-    id: 'account-balance',
-    name: 'Account Balances',
-    icon: <DollarSign size={20} />,
-    description: 'Track account balance trends',
-  },
-  {
-    id: 'upcoming-bills',
-    name: 'Upcoming Expenses',
-    icon: <Calendar size={20} />,
-    description: 'Expenses that are coming due',
-  },
-];
 
 interface ChartToolbarProps {
   selectedChart: string;
@@ -75,7 +44,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
 }) => {
   const popoverRef = useRef<any>(null);
   const [isMobile, setIsMobile] = React.useState(
-    typeof window !== 'undefined' && window.innerWidth < 768
+    typeof window !== 'undefined' && window.innerWidth < 768,
   );
 
   React.useEffect(() => {
@@ -93,12 +62,15 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
 
   return (
     <IonToolbar>
-      <IonButtons slot="start" style={{ 
-        width: '100%',
-        display: 'flex',
-        alignItems: 'center',
-        overflow: 'hidden'
-      }}>
+      <IonButtons
+        slot="start"
+        style={{
+          width: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          overflow: 'hidden',
+        }}
+      >
         <IonButton id="chart-select" disabled={disabled}>
           <IonIcon slot="icon-only" icon={barChart} />
         </IonButton>
@@ -131,10 +103,12 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
             ))}
           </IonList>
         </IonPopover>
-        <div style={{ 
-          marginLeft: isMobile ? '4px' : '8px',
-          flexShrink: 0
-        }}>
+        <div
+          style={{
+            marginLeft: isMobile ? '4px' : '8px',
+            flexShrink: 0,
+          }}
+        >
           <PeriodSelector
             value={selectedPeriod}
             onChange={onPeriodChange}

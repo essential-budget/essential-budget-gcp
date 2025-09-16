@@ -146,7 +146,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
   const calendarEvents = useMemo((): CalendarEvent[] => {
     // Keep track of the original index in the events array
     const calEvents: CalendarEvent[] = [];
-    
+
     events.forEach((event, originalIndex) => {
       // Skip header events
       if ('header' in event && event.header === true) {
@@ -303,7 +303,6 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
   const handleEventDragStart = useCallback((info: any) => {
     const originalEvent = info.event.extendedProps.originalEvent as ItemEvent;
     draggedEventRef.current = originalEvent;
-    console.log('Drag started:', originalEvent.displayName, originalEvent.id);
     
     // Try to fix the drag mirror position
     // FullCalendar creates a mirror element when dragging
@@ -334,7 +333,6 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
 
   // Handle event drop - reorder the event
   const handleEventDrop = useCallback((info: EventDropArg) => {
-    console.log('Event drop triggered:', info);
     
     if (!onReorder) {
       console.error('No onReorder handler provided');
@@ -359,11 +357,6 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
       return;
     }
 
-    // Debug: Log what FullCalendar is giving us
-    console.log('Raw drop date from FullCalendar:', newDate);
-    console.log('ISO String:', newDate.toISOString());
-    console.log('Local String:', newDate.toString());
-    
     // Get the date in local timezone (what the user sees in the calendar)
     const year = newDate.getFullYear();
     const month = newDate.getMonth();
@@ -373,6 +366,8 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
     console.log('Dragging event:', originalEvent.displayName);
     console.log('Target date normalized:', normalizedDate.toLocaleDateString());
     
+    console.log('PlannerCalendar: Calling onReorder with eventId:', originalEvent.id);
+
     try {
       // Call the reorder handler with the target date directly
       // The calendar passes the date, not an index like the grid does
@@ -390,7 +385,6 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
 
   // Handle drag stop - cleanup
   const handleEventDragStop = useCallback((info: any) => {
-    console.log('Drag stopped');
     draggedEventRef.current = null;
     
     // Clean up mouse move listener if it exists
