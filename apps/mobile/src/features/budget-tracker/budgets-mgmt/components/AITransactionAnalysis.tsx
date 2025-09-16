@@ -116,6 +116,9 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
   const [fileContents, setFileContents] = useState<{
     [fileName: string]: string;
   }>({});
+  const [fileSizes, setFileSizes] = useState<{
+    [fileName: string]: number;
+  }>({});
   const [formData, setFormData] = useState<FormData>({ name: '', cur: 'USD' });
   const [touched, setTouched] = useState<TouchedFields>({
     name: false,
@@ -136,6 +139,14 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
 
   const service = TransactionAnalysisService.getInstance();
+
+  const formatFileSize = (bytes: number): string => {
+    if (bytes < 1024) return `${bytes} B`;
+    const kb = bytes / 1024;
+    if (kb < 1024) return `${kb.toFixed(1)} KB`;
+    const mb = kb / 1024;
+    return `${mb.toFixed(1)} MB`;
+  };
 
   useEffect(() => {
     const subscription = budgetTrackerService.user$.subscribe((user) => {
@@ -355,10 +366,12 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
         }
       }
 
-      // Store file contents separately
+      // Store file contents and sizes separately
       const newFileContentsMap: { [fileName: string]: string } = {};
+      const newFileSizesMap: { [fileName: string]: number } = {};
       validFiles.forEach((file, index) => {
         newFileContentsMap[file.name] = fileContentArray[index];
+        newFileSizesMap[file.name] = file.size;
       });
 
       // Combine with existing content if appending
@@ -369,12 +382,16 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
       const combinedFileContents = append
         ? { ...fileContents, ...newFileContentsMap }
         : newFileContentsMap;
+      const combinedFileSizes = append
+        ? { ...fileSizes, ...newFileSizesMap }
+        : newFileSizesMap;
       const combinedContent = Object.values(combinedFileContents).join('\n');
 
       // Update state
       setTransactionText(combinedContent);
       setFileNames(combinedFileNames);
       setFileContents(combinedFileContents);
+      setFileSizes(combinedFileSizes);
 
       // Initialize or update account names
       const updatedAccountNames = append ? { ...accountNames } : {};
@@ -447,6 +464,11 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
     const updatedFileContents = { ...fileContents };
     delete updatedFileContents[fileNameToRemove];
     setFileContents(updatedFileContents);
+
+    // Remove from file sizes
+    const updatedFileSizes = { ...fileSizes };
+    delete updatedFileSizes[fileNameToRemove];
+    setFileSizes(updatedFileSizes);
 
     // Update combined transaction text
     const combinedContent = Object.values(updatedFileContents).join('\n');
@@ -1273,18 +1295,29 @@ Please generate the complete corrected JSON object that validates against the sc
                                 gap: '12px',
                               }}
                             >
-                              <IonText
-                                style={{
-                                  flex: '1',
-                                  fontSize: '14px',
-                                  color: 'var(--ion-color-medium)',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                }}
-                              >
-                                {fileName}
-                              </IonText>
+                              <div style={{ flex: '1', minWidth: 0 }}>
+                                <IonText
+                                  style={{
+                                    fontSize: '14px',
+                                    color: 'var(--ion-text-color)',
+                                    display: 'block',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                >
+                                  {fileName}
+                                </IonText>
+                                <IonText
+                                  style={{
+                                    fontSize: '12px',
+                                    color: 'var(--ion-color-medium)',
+                                    display: 'block',
+                                  }}
+                                >
+                                  {formatFileSize(fileSizes[fileName] || 0)}
+                                </IonText>
+                              </div>
                               <IonInput
                                 value={accountNames[fileName] || ''}
                                 onIonInput={(e) => {
@@ -1375,7 +1408,7 @@ Please generate the complete corrected JSON object that validates against the sc
                           />
                           <IonText>
                             <h3 style={{ margin: '0 0 8px 0' }}>
-                              Drop CSV files here
+                              Drop bank transaction files here
                             </h3>
                             <p
                               style={{
@@ -1400,16 +1433,8 @@ Please generate the complete corrected JSON object that validates against the sc
                               }}
                             >
                               {aiType === 'Integrated' && userIsPremium
-                                ? 'Max 200KB per file, 600KB total (AI token limit)'
+                                ? 'Max 200KB per file'
                                 : 'Max 1MB per file'}
-                            </p>
-                            <p
-                              style={{
-                                margin: '4px 0 0 0',
-                                fontSize: '0.85em',
-                              }}
-                            >
-                              Combine multiple accounts or longer periods
                             </p>
                           </IonText>
                         </>
@@ -1457,15 +1482,6 @@ Please generate the complete corrected JSON object that validates against the sc
                     </div>
                   )}
                 </div>
-
-                {/* Show error inline */}
-                {error && step === 'input' && (
-                  <div className="error-feedback">
-                    <IonText color="warning">
-                      <p>{error}</p>
-                    </IonText>
-                  </div>
-                )}
 
                 <div className="action-buttons">
                   <IonButton
@@ -1991,7 +2007,6 @@ Please generate the complete corrected JSON object that validates against the sc
         duration={5000}
         color="success"
       />
-
 
       {/* AI Error Modal */}
       <IonModal isOpen={!!aiError} onDidDismiss={() => setAiError(null)}>
