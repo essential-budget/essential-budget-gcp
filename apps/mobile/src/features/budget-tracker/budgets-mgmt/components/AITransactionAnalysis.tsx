@@ -1716,7 +1716,13 @@ Please generate the complete corrected JSON object that validates against the sc
       </div>
 
       {/* Enhanced Loading Modal with Rich UI */}
-      <IonModal isOpen={isCreating || isProcessingAI} backdropDismiss={false}>
+      <IonModal
+        isOpen={isCreating || isProcessingAI}
+        backdropDismiss={false}
+        style={{
+          '--border-radius': '0',
+        }}
+      >
         <IonHeader>
           <IonToolbar>
             <IonTitle>Processing Your Budget</IonTitle>
@@ -1745,7 +1751,7 @@ Please generate the complete corrected JSON object that validates against the sc
               <Bot
                 size={80}
                 style={{
-                  color: 'var(--ion-color-primary)',
+                  color: 'var(--ion-color-success)',
                 }}
               />
               {/* Rotating circle animation */}
@@ -1756,9 +1762,9 @@ Please generate the complete corrected JSON object that validates against the sc
                   left: '-10px',
                   right: '-10px',
                   bottom: '-10px',
-                  border: '3px solid var(--ion-color-primary-tint)',
+                  border: '3px solid var(--ion-color-success-tint)',
                   borderRadius: '50%',
-                  borderTopColor: 'var(--ion-color-primary)',
+                  borderTopColor: 'var(--ion-color-success)',
                   animation: 'spin 1s linear infinite',
                 }}
               />
@@ -2182,18 +2188,6 @@ Please generate the complete corrected JSON object that validates against the sc
           >
             <IonButton
               expand="block"
-              onClick={() => {
-                setBudgetCreationResult(null);
-                history.push(
-                  `/tracker/budget/${budgetCreationResult?.budgetId}/items`,
-                );
-              }}
-            >
-              Review Budget Items
-            </IonButton>
-            <IonButton
-              expand="block"
-              fill="outline"
               onClick={() => {
                 setBudgetCreationResult(null);
                 history.push(
