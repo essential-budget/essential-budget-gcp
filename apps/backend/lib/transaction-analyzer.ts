@@ -142,11 +142,6 @@ Matching Rules (in priority order):
 3. AMOUNT + DATE MATCH: If amounts are within 10% AND dates are within proximity (70% confidence)
 4. FUZZY NAME MATCH: Partial name matches with intelligent matching (60% confidence)
 
-CRITICAL RULE - Do NOT Combine Different Merchant Names:
-- Even if transactions occur on the same day with similar amounts, if the merchant names are different, they MUST be kept as separate budget items
-- Example: "Salary/Regular Income from U.S. Dept. of XYZ" and "Department of XYZ Deposit" on the 1st of each month should be TWO separate items
-- Only combine transactions if the consistent part of the merchant descriptions (used for then "bnk" field) are IDENTICAL
-
 Date Proximity Calculation:
 - Calculate the interval between recurring events based on frequency
 - A transaction matches if it's within 40% of that interval from the expected date

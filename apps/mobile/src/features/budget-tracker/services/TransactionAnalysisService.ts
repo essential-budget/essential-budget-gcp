@@ -729,6 +729,12 @@ TRANSACTION GROUPING:
 - Average amounts across multiple occurrences to find typical spending
 - NO ONE-TIME ITEMS - the budget is for planning future expenses
 
+CRITICAL RULE - Do NOT Combine Different Merchant Names:
+- Even if transactions occur on the same day with similar amounts, if the merchant names are different, they MUST be kept as separate budget items
+- Example: "Salary/Regular Income from U.S. Dept. of XYZ" and "Department of XYZ Deposit" on the 1st of each month should be TWO separate items
+- Only combine transactions if the consistent part of the merchant descriptions (used for the "bnk" field) are IDENTICAL
+- This rule ensures accurate transaction matching and prevents confusion
+
 SPECIAL HANDLING - CREDIT CARDS & LOANS:
 - If multiple payments to same credit card/loan in multiple months:
   * Create ONE monthly item with AVERAGED payment amount
