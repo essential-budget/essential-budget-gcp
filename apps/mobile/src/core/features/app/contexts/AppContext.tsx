@@ -51,6 +51,14 @@ interface PreferencesActions {
   setSingleTapEdit: (enabled: boolean) => Promise<void>;
 }
 
+interface BudgetCreationSuccess {
+  budgetName: string;
+  itemCount: number;
+  categoryCount: number;
+  accountCount: number;
+  budgetId: string;
+}
+
 interface AppContextType {
   budgetTrackerService: BudgetTrackerService;
   firestore: Firestore;
@@ -65,6 +73,8 @@ interface AppContextType {
   subscriptionInfo: SubscriptionInfo | null;
   hasActiveSubscription: boolean;
   canAccessPremiumFeatures: boolean;
+  budgetCreationSuccess: BudgetCreationSuccess | null;
+  setBudgetCreationSuccess: (success: BudgetCreationSuccess | null) => void;
 }
 
 const checkForMobile = () => {
@@ -100,6 +110,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   const [budgets, setBudgets] = useState<Budget[] | null>(null);
   const [subscriptionInfo, setSubscriptionInfo] =
     useState<SubscriptionInfo | null>(null);
+  const [budgetCreationSuccess, setBudgetCreationSuccess] =
+    useState<BudgetCreationSuccess | null>(null);
   const [presentToast] = useIonToast();
   const { user } = useAuth();
 
@@ -384,6 +396,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     subscriptionInfo,
     hasActiveSubscription,
     canAccessPremiumFeatures,
+    budgetCreationSuccess,
+    setBudgetCreationSuccess,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

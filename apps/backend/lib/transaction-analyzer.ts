@@ -142,6 +142,11 @@ Matching Rules (in priority order):
 3. AMOUNT + DATE MATCH: If amounts are within 10% AND dates are within proximity (70% confidence)
 4. FUZZY NAME MATCH: Partial name matches with intelligent matching (60% confidence)
 
+CRITICAL RULE - Do NOT Combine Different Merchant Names:
+- Even if transactions occur on the same day with similar amounts, if the merchant names are different, they MUST be kept as separate budget items
+- Example: "Salary/Regular Income from U.S. Dept. of XYZ" and "Department of XYZ Deposit" on the 1st of each month should be TWO separate items
+- Only combine transactions if the consistent part of the merchant descriptions (used for then "bnk" field) are IDENTICAL
+
 Date Proximity Calculation:
 - Calculate the interval between recurring events based on frequency
 - A transaction matches if it's within 40% of that interval from the expected date
@@ -209,10 +214,15 @@ export class TransactionAnalyzer {
   /**
    * Extract transactions from PDF/image using OCR
    */
-  async extractTransactions(_file: Buffer, _mimeType: string): Promise<Transaction[]> {
+  async extractTransactions(
+    _file: Buffer,
+    _mimeType: string,
+  ): Promise<Transaction[]> {
     // This would integrate with the existing OCR service
     // For now, return empty array as placeholder
-    throw new Error('PDF/Image extraction not yet implemented - requires OCR integration');
+    throw new Error(
+      'PDF/Image extraction not yet implemented - requires OCR integration',
+    );
   }
 
   /**
@@ -220,24 +230,24 @@ export class TransactionAnalyzer {
    */
   async parseTextTransactions(text: string): Promise<Transaction[]> {
     // Simple CSV/text parsing
-    const lines = text.split('\n').filter(line => line.trim());
+    const lines = text.split('\n').filter((line) => line.trim());
     const transactions: Transaction[] = [];
 
     for (const line of lines) {
       // Try to parse common formats (CSV, tab-delimited, etc.)
-      const parts = line.split(/[,\t]/).map(p => p.trim());
-      
+      const parts = line.split(/[,\t]/).map((p) => p.trim());
+
       if (parts.length >= 3) {
         // Assuming format: date, description, amount
         const [dateStr, description, amountStr] = parts;
         const amount = parseFloat(amountStr.replace(/[$,]/g, ''));
-        
+
         if (!isNaN(amount)) {
           transactions.push({
             date: dateStr,
             description,
             amount: Math.abs(amount),
-            type: amount < 0 ? 'debit' : 'credit'
+            type: amount < 0 ? 'debit' : 'credit',
           });
         }
       }
@@ -264,12 +274,16 @@ export class TransactionAnalyzer {
       amount: event.amount,
       date: event.date,
       frequency: event.frequency,
-      isResolved: event.isResolved
+      isResolved: event.isResolved,
     }));
 
     const prompt = `
 Bank Transactions (array index is transactionIndex):
-${JSON.stringify(transactions.map((t, i) => ({ index: i, ...t })), null, 2)}
+${JSON.stringify(
+  transactions.map((t, i) => ({ index: i, ...t })),
+  null,
+  2,
+)}
 
 Planner Events (expected transactions with positions):
 ${JSON.stringify(enrichedPlannerEvents, null, 2)}
@@ -280,20 +294,22 @@ Include the bank transaction's index as 'transactionIndex'.
 `;
 
     // Call AI with system prompt and user data (using Gemini by default for cost efficiency)
-    const aiResponse = await aiProvider.getCompletion(
-      [
-        { role: 'system', content: TRANSACTION_MATCHER_PROMPT },
-        { role: 'user', content: prompt }
-      ],
-      'minimal' // Low reasoning for structured output
-    ).then((res) => res.content);
-    
+    const aiResponse = await aiProvider
+      .getCompletion(
+        [
+          { role: 'system', content: TRANSACTION_MATCHER_PROMPT },
+          { role: 'user', content: prompt },
+        ],
+        'minimal', // Low reasoning for structured output
+      )
+      .then((res) => res.content);
+
     /*
     const aiResponse = await aiProvider.generateResponse(prompt, {
     */
     // Remove the old code block
     /*
-    */
+     */
     // });
 
     // Parse and validate response with Zod
@@ -303,13 +319,13 @@ Include the bank transaction's index as 'transactionIndex'.
         .replace(/```json\n?/g, '')
         .replace(/```\n?/g, '')
         .trim();
-      
+
       const parsed = AIMatchResponseSchema.parse(JSON.parse(cleanedResponse));
       return parsed;
     } catch (error) {
       console.error('AI response validation failed:', error);
       console.error('Raw AI response:', aiResponse);
-      
+
       // Return a minimal valid response if AI fails
       return {
         matches: [],
@@ -322,7 +338,7 @@ Include the bank transaction's index as 'transactionIndex'.
           alignmentSuggestions: 0,
           discrepanciesFound: 0,
           highSeverityCount: 0,
-        }
+        },
       };
     }
   }
@@ -333,13 +349,16 @@ Include the bank transaction's index as 'transactionIndex'.
   redactSensitiveData(text: string): string {
     // Redact account numbers (4+ consecutive digits)
     let redacted = text.replace(/\b\d{4,}\b/g, '****');
-    
+
     // Redact potential SSNs (XXX-XX-XXXX pattern)
     redacted = redacted.replace(/\b\d{3}-\d{2}-\d{4}\b/g, '***-**-****');
-    
+
     // Redact credit card numbers (XXXX XXXX XXXX XXXX pattern)
-    redacted = redacted.replace(/\b\d{4}\s\d{4}\s\d{4}\s\d{4}\b/g, '**** **** **** ****');
-    
+    redacted = redacted.replace(
+      /\b\d{4}\s\d{4}\s\d{4}\s\d{4}\b/g,
+      '**** **** **** ****',
+    );
+
     return redacted;
   }
 
@@ -348,7 +367,7 @@ Include the bank transaction's index as 'transactionIndex'.
    */
   analyzeTransactionPatterns(
     itemName: string,
-    transactions: Transaction[]
+    transactions: Transaction[],
   ): {
     averageAmount: number;
     frequency: string;
@@ -360,22 +379,23 @@ Include the bank transaction's index as 'transactionIndex'.
         averageAmount: transactions[0]?.amount || 0,
         frequency: 'unknown',
         nextExpectedDate: new Date().toISOString(),
-        confidence: 0
+        confidence: 0,
       };
     }
 
     // Calculate average amount
-    const amounts = transactions.map(t => t.amount);
+    const amounts = transactions.map((t) => t.amount);
     const averageAmount = amounts.reduce((a, b) => a + b, 0) / amounts.length;
 
     // Analyze date patterns
     const dates = transactions
-      .map(t => new Date(t.date))
+      .map((t) => new Date(t.date))
       .sort((a, b) => a.getTime() - b.getTime());
-    
+
     const daysBetween: number[] = [];
     for (let i = 1; i < dates.length; i++) {
-      const diff = (dates[i].getTime() - dates[i - 1].getTime()) / (1000 * 60 * 60 * 24);
+      const diff =
+        (dates[i].getTime() - dates[i - 1].getTime()) / (1000 * 60 * 60 * 24);
       daysBetween.push(diff);
     }
 
@@ -411,7 +431,7 @@ Include the bank transaction's index as 'transactionIndex'.
       averageAmount,
       frequency,
       nextExpectedDate: nextDate.toISOString(),
-      confidence
+      confidence,
     };
   }
 
@@ -421,7 +441,7 @@ Include the bank transaction's index as 'transactionIndex'.
   calculateMatchConfidence(
     budgetItem: BudgetItem,
     transaction: Transaction,
-    matchReason: string
+    matchReason: string,
   ): number {
     let confidence = 0;
 
@@ -444,7 +464,8 @@ Include the bank transaction's index as 'transactionIndex'.
     }
 
     // Adjust for amount match
-    const amountDiff = Math.abs(budgetItem.amount - transaction.amount) / budgetItem.amount;
+    const amountDiff =
+      Math.abs(budgetItem.amount - transaction.amount) / budgetItem.amount;
     if (amountDiff <= 0.02) {
       confidence += 5; // Within 2%
     } else if (amountDiff <= 0.05) {

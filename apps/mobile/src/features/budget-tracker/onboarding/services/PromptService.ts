@@ -65,6 +65,10 @@ Guidelines:
 5. Ensure all amounts are positive numbers
 6. Use appropriate icons and colors for each category
 7. Make sure total expenses don't exceed income
+8. IMPORTANT: For recurring items with different merchant names, create SEPARATE budget items even if they occur on the same day
+   - Example: "MORTGAGE PAYMENT" and "HOME INSURANCE" on the 1st should be TWO separate items
+   - Example: "GOOGLE STORAGE" and "GOOGLE WORKSPACE" should remain separate subscriptions
+   - Only combine items if they have IDENTICAL merchant descriptions
 
 Return ONLY the JSON object, no other text.`;
 

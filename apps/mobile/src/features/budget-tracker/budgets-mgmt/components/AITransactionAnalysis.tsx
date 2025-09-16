@@ -16,6 +16,14 @@ import {
   IonInput,
   IonList,
   IonTextarea,
+  IonModal,
+  IonHeader,
+  IonToolbar,
+  IonTitle,
+  IonButtons,
+  IonContent,
+  IonPage,
+  IonSpinner,
 } from '@ionic/react';
 import { useHistory } from 'react-router-dom';
 import { Bot } from 'lucide-react';
@@ -28,6 +36,12 @@ import {
   cloudUploadOutline,
   addCircleOutline,
   closeCircleOutline,
+  alertCircle,
+  sparkles,
+  ellipse,
+  informationCircle,
+  warningOutline,
+  refreshCircleOutline,
 } from 'ionicons/icons';
 import type { ValidatedBackupData } from '@/services/BackupValidationSchema';
 import {
@@ -80,16 +94,38 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
 }) => {
   const history = useHistory();
   const { user } = useAuth();
-  const { budgetTrackerService, firestore } = useApp();
+  const { budgetTrackerService, firestore, setBudgetCreationSuccess } =
+    useApp();
   const [isCreating, setIsCreating] = useState(false);
+  const [loadingStage, setLoadingStage] = useState<
+    'analyzing' | 'creating' | 'finalizing'
+  >('analyzing');
+  const [loadingMessage, setLoadingMessage] = useState('');
+  const [aiError, setAiError] = useState<{
+    title: string;
+    message: string;
+    isRetryable: boolean;
+    originalError?: string;
+  } | null>(null);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
+  const [budgetCreationResult, setBudgetCreationResult] = useState<{
+    budgetName: string;
+    itemCount: number;
+    categoryCount: number;
+    accountCount: number;
+    budgetId: string;
+  } | null>(null);
   const [transactionText, setTransactionText] = useState('');
   const [colorTheme, setColorTheme] = useState<ColorTheme>('ocean');
   const [isDragging, setIsDragging] = useState(false);
   const [fileNames, setFileNames] = useState<string[]>([]);
-  const [accountNames, setAccountNames] = useState<{ [fileName: string]: string }>({});
-  const [fileContents, setFileContents] = useState<{ [fileName: string]: string }>({});
+  const [accountNames, setAccountNames] = useState<{
+    [fileName: string]: string;
+  }>({});
+  const [fileContents, setFileContents] = useState<{
+    [fileName: string]: string;
+  }>({});
   const [formData, setFormData] = useState<FormData>({ name: '', cur: 'USD' });
   const [touched, setTouched] = useState<TouchedFields>({
     name: false,
@@ -100,6 +136,7 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
   const [isProcessingAI, setIsProcessingAI] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [budgetUser, setBudgetUser] = useState<User | null>(null);
+  const [isLoadingUser, setIsLoadingUser] = useState(true);
 
   // States for copy prompt workflow (non-premium)
   const [step, setStep] = useState<'input' | 'prompt' | 'paste'>('input');
@@ -111,7 +148,10 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
   const service = TransactionAnalysisService.getInstance();
 
   useEffect(() => {
-    const subscription = budgetTrackerService.user$.subscribe(setBudgetUser);
+    const subscription = budgetTrackerService.user$.subscribe((user) => {
+      setBudgetUser(user);
+      setIsLoadingUser(false);
+    });
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
 
@@ -141,7 +181,6 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
   const userIsPremium = budgetUser?.subscription?.status === 'premium';
   // Show integrated AI UI only if type is Integrated AND user is premium
   const isPremium = aiType === 'Integrated' && userIsPremium;
-  console.log('!!! userIsPremium', userIsPremium, 'aiType', aiType, 'isPremium', isPremium);
 
   const handleSkip = () => {
     if (onCancel) {
@@ -217,15 +256,22 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
     return true;
   };
 
-  const handleFileSelect = async (files: FileList | File[], append: boolean = false) => {
+  const handleFileSelect = async (
+    files: FileList | File[],
+    append: boolean = false,
+  ) => {
     const fileArray = Array.from(files);
 
     if (fileArray.length === 0) return;
 
     // Check total file count (existing + new)
-    const totalFiles = append ? fileNames.length + fileArray.length : fileArray.length;
+    const totalFiles = append
+      ? fileNames.length + fileArray.length
+      : fileArray.length;
     if (totalFiles > 3) {
-      setError(`Cannot add ${fileArray.length} more file(s). Maximum 3 files allowed.`);
+      setError(
+        `Cannot add ${fileArray.length} more file(s). Maximum 3 files allowed.`,
+      );
       return;
     }
 
@@ -233,11 +279,25 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
     setError('');
 
     const validExtensions = ['.csv', '.tsv', '.txt'];
-    const maxSize = 100 * 1024; // 100KB per file
+    // When using Integrated AI (premium users), we have tighter limits due to AI token constraints
+    // Non-premium users or those using Assisted mode can use larger files since they process externally
+    const usingIntegratedAI = aiType === 'Integrated' && userIsPremium;
+    const maxSizePerFile = usingIntegratedAI ? 250 * 1024 : 1024 * 1024; // 250KB for integrated AI, 1MB for assisted
+    const maxTotalSize = usingIntegratedAI ? 750 * 1024 : 3 * 1024 * 1024; // 750KB total for integrated AI, 3MB for assisted
+
     const validFiles: File[] = [];
     const fileContentArray: string[] = [];
 
+    // Calculate current total size if appending
+    let currentTotalSize = 0;
+    if (append) {
+      Object.values(fileContents).forEach((content) => {
+        currentTotalSize += new Blob([content]).size;
+      });
+    }
+
     // Validate all files first
+    let newFilesTotalSize = 0;
     for (const file of fileArray) {
       const fileName = file.name.toLowerCase();
       const hasValidExtension = validExtensions.some((ext) =>
@@ -249,14 +309,35 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
         return;
       }
 
-      if (file.size > maxSize) {
+      // Check individual file size
+      if (file.size > maxSizePerFile) {
         const sizeInKB = Math.round(file.size / 1024);
-        setError(
-          `${file.name} is too large (${sizeInKB}KB). Please limit each file to 100KB.`,
-        );
+        const maxKB = Math.round(maxSizePerFile / 1024);
+        const message = usingIntegratedAI
+          ? `${file.name} is too large (${sizeInKB}KB). Due to AI processing limits, each file must be under ${maxKB}KB. Try exporting a shorter date range from your bank.`
+          : `${file.name} is too large (${sizeInKB}KB). Please limit each file to ${maxKB}KB.`;
+        setError(message);
         return;
       }
 
+      newFilesTotalSize += file.size;
+    }
+
+    // Check total size for integrated AI users
+    if (
+      usingIntegratedAI &&
+      currentTotalSize + newFilesTotalSize > maxTotalSize
+    ) {
+      const totalKB = Math.round((currentTotalSize + newFilesTotalSize) / 1024);
+      const maxKB = Math.round(maxTotalSize / 1024);
+      setError(
+        `Total file size would be ${totalKB}KB. Due to AI token limits, the combined size of all files must be under ${maxKB}KB. Try using shorter date ranges or fewer accounts.`,
+      );
+      return;
+    }
+
+    // Continue validation
+    for (const file of fileArray) {
       // Check for duplicate file names
       if (append && fileNames.includes(file.name)) {
         setError(`${file.name} has already been uploaded`);
@@ -291,8 +372,10 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
       });
 
       // Combine with existing content if appending
-      const newFileNamesList = validFiles.map(f => f.name);
-      const combinedFileNames = append ? [...fileNames, ...newFileNamesList] : newFileNamesList;
+      const newFileNamesList = validFiles.map((f) => f.name);
+      const combinedFileNames = append
+        ? [...fileNames, ...newFileNamesList]
+        : newFileNamesList;
       const combinedFileContents = append
         ? { ...fileContents, ...newFileContentsMap }
         : newFileContentsMap;
@@ -360,7 +443,9 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
 
   const handleRemoveFile = (fileNameToRemove: string) => {
     // Remove the file from the list
-    const updatedFileNames = fileNames.filter(name => name !== fileNameToRemove);
+    const updatedFileNames = fileNames.filter(
+      (name) => name !== fileNameToRemove,
+    );
     setFileNames(updatedFileNames);
 
     // Remove from account names
@@ -410,7 +495,12 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
       return;
     }
 
+    console.log(
+      '[AI Budget] Starting budget restoration - showing loading modal',
+    );
     setIsCreating(true);
+    setLoadingStage('analyzing');
+    setLoadingMessage('Preparing your financial data...');
 
     try {
       // Generate a unique budget name
@@ -438,6 +528,9 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
       };
 
       // Use the BackupRestoreService to restore the budget
+      setLoadingStage('creating');
+      setLoadingMessage('Building your personalized budget structure...');
+
       // This properly handles all conversions, including keeping amounts in minor units
       const result = await backupService.executeRestore(backupData, {
         targetType: 'new',
@@ -452,23 +545,28 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
       }
 
       // Select the newly created budget
+      setLoadingStage('finalizing');
+      setLoadingMessage('Organizing categories and setting up accounts...');
       await budgetTrackerService.selectBudget(result.budgetId);
 
-      // Show success message
-      setSuccessMessage(
-        `Budget "${uniqueBudgetName}" has been created successfully with ${result.itemCount} items. ` +
-          `Please review your budget for accuracy and make any necessary adjustments. ` +
-          `You can edit item names, amounts, schedules, or remove items that don't apply to you.`,
-      );
+      // Calculate category and account counts from the result
+      const categoryCount = result.newCategories?.length || 0;
+      const accountCount = result.newAccounts?.length || 0;
 
-      // Navigate after a delay to let user see the message
-      setTimeout(() => {
-        if (onComplete) {
-          onComplete();
-        } else {
-          history.push(`/tracker/budget/${result.budgetId}/items`);
-        }
-      }, 3000);
+      // Navigate to budgets page with success data
+      const successData = {
+        budgetName: uniqueBudgetName,
+        itemCount: result.itemCount || 0,
+        categoryCount,
+        accountCount,
+        budgetId: result.budgetId,
+      };
+
+      // Store in AppContext to pass to budgets page
+      setBudgetCreationSuccess(successData);
+
+      // Navigate to budgets page
+      history.push('/tracker/budgets');
     } catch (err) {
       console.error('Error creating budget:', err);
       setError(
@@ -499,11 +597,11 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
     const fileSections = fileNames.map((fileName, index) => ({
       fileName,
       accountName: accountNames[fileName] || `Account ${index + 1}`,
-      content: fileContents[fileName] || ''
+      content: fileContents[fileName] || '',
     }));
 
     const prompt = service.generateAnalysisPrompt(
-      transactionText,  // Keep for backward compatibility
+      transactionText, // Keep for backward compatibility
       colorTheme,
       formData.name.trim(),
       formData.cur,
@@ -532,7 +630,8 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
 
     // Get expected account names from the uploaded files
     const expectedAccountNames = fileNames.map(
-      (fileName) => accountNames[fileName] || `Account ${fileNames.indexOf(fileName) + 1}`,
+      (fileName) =>
+        accountNames[fileName] || `Account ${fileNames.indexOf(fileName) + 1}`,
     );
 
     const result = service.validateAIResponse(
@@ -611,8 +710,11 @@ Please generate the complete corrected JSON object that validates against the sc
       return;
     }
 
+    console.log('[AI Budget] Starting AI processing - showing loading modal');
     setIsProcessingAI(true);
     setError('');
+    setLoadingStage('analyzing');
+    setLoadingMessage('Analyzing your transaction patterns...');
     let totalCost = 0;
 
     try {
@@ -648,6 +750,7 @@ Please generate the complete corrected JSON object that validates against the sc
       });
 
       // Send to backend AI endpoint
+      setLoadingMessage('Processing with AI to identify recurring expenses...');
       const requestBody = {
         prompt,
         csvContent: transactionText,
@@ -685,7 +788,9 @@ Please generate the complete corrected JSON object that validates against the sc
 
       // Get expected account names from the uploaded files
       const expectedAccountNames = fileNames.map(
-        (fileName) => accountNames[fileName] || `Account ${fileNames.indexOf(fileName) + 1}`,
+        (fileName) =>
+          accountNames[fileName] ||
+          `Account ${fileNames.indexOf(fileName) + 1}`,
       );
 
       // Validate AI response with expected values
@@ -753,7 +858,12 @@ Please generate the complete corrected JSON object that validates against the sc
         AILogger.logValidationSuccess(true);
       }
 
+      // Don't set isProcessingAI to false here - keep the loading modal visible
+      // The restoreBudgetFromBackup function will handle setting isCreating
+
       // Restore the budget from the AI-generated data
+      setLoadingStage('finalizing');
+      setLoadingMessage('Creating your budget from AI analysis...');
       AILogger.logBudgetCreation({
         name: validationResult.data.budget.nm,
         accounts: validationResult.data.accounts.length,
@@ -763,6 +873,9 @@ Please generate the complete corrected JSON object that validates against the sc
       });
 
       await restoreBudgetFromBackup(validationResult.data);
+
+      // Now we can safely turn off the loading state after everything is done
+      setIsProcessingAI(false);
 
       AILogger.logBudgetCreation({
         name: validationResult.data.budget.nm,
@@ -774,17 +887,102 @@ Please generate the complete corrected JSON object that validates against the sc
       });
     } catch (err) {
       console.error('Error processing with AI:', err);
-      setError(
+      setIsProcessingAI(false);
+
+      // Determine the type of error and provide user-friendly messaging
+      const errorMessage =
         err instanceof Error
           ? err.message
-          : 'An error occurred while processing',
-      );
-      setIsProcessingAI(false);
+          : 'An error occurred while processing';
+
+      if (errorMessage.includes('Failed to refine budget')) {
+        setAiError({
+          title: 'AI Processing Issue',
+          message:
+            'The AI had difficulty understanding your transaction data. This can happen with complex or unusual transaction formats.',
+          isRetryable: true,
+          originalError: errorMessage,
+        });
+      } else if (errorMessage.includes('Failed to process with AI')) {
+        setAiError({
+          title: 'AI Service Temporarily Unavailable',
+          message:
+            'Our AI service is experiencing high demand. Please wait a moment and try again.',
+          isRetryable: true,
+          originalError: errorMessage,
+        });
+      } else if (
+        errorMessage.includes('AI could not generate a valid budget structure')
+      ) {
+        setAiError({
+          title: 'Budget Structure Issue',
+          message:
+            'The AI had trouble creating a valid budget from your transactions. This usually happens when the transaction format is unexpected or contains special characters.',
+          isRetryable: true,
+          originalError: errorMessage,
+        });
+      } else if (errorMessage.includes('User not authenticated')) {
+        setAiError({
+          title: 'Authentication Required',
+          message:
+            'Your session has expired. Please sign in again to continue.',
+          isRetryable: false,
+          originalError: errorMessage,
+        });
+      } else if (errorMessage.includes('timeout')) {
+        setAiError({
+          title: 'Processing Timeout',
+          message:
+            'The analysis is taking longer than expected. Try uploading fewer transactions or a shorter time period.',
+          isRetryable: true,
+          originalError: errorMessage,
+        });
+      } else if (
+        errorMessage.includes('network') ||
+        errorMessage.includes('fetch')
+      ) {
+        setAiError({
+          title: 'Connection Issue',
+          message:
+            'Unable to connect to our servers. Please check your internet connection and try again.',
+          isRetryable: true,
+          originalError: errorMessage,
+        });
+      } else if (
+        errorMessage.includes('token count') ||
+        errorMessage.includes('exceeds the maximum')
+      ) {
+        setAiError({
+          title: 'File Size Too Large for AI',
+          message:
+            'Your transaction files contain too much data for AI processing. Please upload smaller files with shorter date ranges (max 250KB per file, 750KB total).',
+          isRetryable: false,
+          originalError: errorMessage,
+        });
+      } else if (
+        errorMessage.includes('rate limit') ||
+        errorMessage.includes('too many requests')
+      ) {
+        setAiError({
+          title: 'Service Limit Reached',
+          message:
+            "You've reached the temporary limit for AI processing. Please wait a few minutes before trying again.",
+          isRetryable: true,
+          originalError: errorMessage,
+        });
+      } else {
+        setAiError({
+          title: 'Unexpected Error',
+          message:
+            'Something went wrong while creating your budget. Please try again or contact support if the issue persists.',
+          isRetryable: true,
+          originalError: errorMessage,
+        });
+      }
     }
   };
 
   const getTitle = () => {
-    console.log('!!! getTitle - isPremium', isPremium);
     if (mode === 'accounts') {
       return isPremium
         ? 'Import Accounts with AI'
@@ -803,6 +1001,26 @@ Please generate the complete corrected JSON object that validates against the sc
       ? 'Chat with our integrated AI for personalized budgets'
       : 'Use your own AI tool to analyze transactions';
   };
+
+  // Show loading state while checking user subscription
+  if (isLoadingUser) {
+    return (
+      <IonPage>
+        <IonContent>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'center',
+              height: '100vh',
+            }}
+          >
+            <IonSpinner />
+          </div>
+        </IonContent>
+      </IonPage>
+    );
+  }
 
   // If Integrated mode requested but user is not premium, show subscription view
   if (aiType === 'Integrated' && !userIsPremium) {
@@ -832,7 +1050,11 @@ Please generate the complete corrected JSON object that validates against the sc
           }}
         />
         <h1
-          style={{ color: isPremium ? 'var(--ion-color-success)' : 'var(--ion-color-primary)' }}
+          style={{
+            color: isPremium
+              ? 'var(--ion-color-success)'
+              : 'var(--ion-color-primary)',
+          }}
         >
           {getTitle()}
         </h1>
@@ -846,7 +1068,9 @@ Please generate the complete corrected JSON object that validates against the sc
               <IonCardHeader>
                 <IonCardTitle
                   style={{
-                    color: isPremium ? 'var(--ion-color-success)' : 'var(--ion-color-primary)',
+                    color: isPremium
+                      ? 'var(--ion-color-success)'
+                      : 'var(--ion-color-primary)',
                   }}
                 >
                   Import Bank Transactions
@@ -981,12 +1205,14 @@ Please generate the complete corrected JSON object that validates against the sc
                       <IonLabel position="stacked" color="medium">
                         Color Theme
                       </IonLabel>
-                      <div style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '16px',
-                        width: '100%'
-                      }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '16px',
+                          width: '100%',
+                        }}
+                      >
                         <IonSelect
                           interface="popover"
                           value={colorTheme}
@@ -1008,14 +1234,14 @@ Please generate the complete corrected JSON object that validates against the sc
                             fontSize: '0.85em',
                             display: 'flex',
                             alignItems: 'center',
-                            flex: 1
+                            flex: 1,
                           }}
                         >
                           <IonIcon
                             icon={colorPalette}
                             style={{
                               marginRight: '4px',
-                              flexShrink: 0
+                              flexShrink: 0,
                             }}
                           />
                           <span>{COLOR_THEMES[colorTheme].description}</span>
@@ -1027,7 +1253,14 @@ Please generate the complete corrected JSON object that validates against the sc
                   {/* Bank Account Transactions Section */}
                   {fileNames.length > 0 && (
                     <div style={{ marginTop: '20px', marginBottom: '20px' }}>
-                      <IonLabel color="medium" style={{ fontSize: '14px', display: 'block', marginBottom: '12px' }}>
+                      <IonLabel
+                        color="medium"
+                        style={{
+                          fontSize: '14px',
+                          display: 'block',
+                          marginBottom: '12px',
+                        }}
+                      >
                         Bank Account Transactions
                       </IonLabel>
                       <IonList style={{ padding: 0, margin: 0 }}>
@@ -1041,28 +1274,32 @@ Please generate the complete corrected JSON object that validates against the sc
                               marginBottom: '8px',
                             }}
                           >
-                            <div style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              width: '100%',
-                              gap: '12px'
-                            }}>
-                              <IonText style={{
-                                flex: '1',
-                                fontSize: '14px',
-                                color: 'var(--ion-color-medium)',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap'
-                              }}>
+                            <div
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                width: '100%',
+                                gap: '12px',
+                              }}
+                            >
+                              <IonText
+                                style={{
+                                  flex: '1',
+                                  fontSize: '14px',
+                                  color: 'var(--ion-color-medium)',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
                                 {fileName}
                               </IonText>
                               <IonInput
                                 value={accountNames[fileName] || ''}
                                 onIonInput={(e) => {
-                                  setAccountNames(prev => ({
+                                  setAccountNames((prev) => ({
                                     ...prev,
-                                    [fileName]: e.detail.value || ''
+                                    [fileName]: e.detail.value || '',
                                   }));
                                 }}
                                 placeholder="Account name"
@@ -1071,7 +1308,8 @@ Please generate the complete corrected JSON object that validates against the sc
                                   '--padding-start': '8px',
                                   '--padding-end': '8px',
                                   fontSize: '14px',
-                                  borderBottom: '1px solid var(--ion-color-medium)',
+                                  borderBottom:
+                                    '1px solid var(--ion-color-medium)',
                                 }}
                               />
                               <IonButton
@@ -1162,17 +1400,36 @@ Please generate the complete corrected JSON object that validates against the sc
                             style={{ marginTop: '16px', fontSize: '0.9em' }}
                           >
                             <p style={{ margin: 0 }}>
-                              Accepts: Up to 3 CSV, TSV, or TXT files (max 100KB each)
+                              Accepts: Up to 3 CSV, TSV, or TXT files
                             </p>
                             <p
-                              style={{ margin: '4px 0 0 0', fontSize: '0.85em' }}
+                              style={{
+                                margin: '4px 0 0 0',
+                                fontWeight: 'bold',
+                              }}
+                            >
+                              {aiType === 'Integrated' && userIsPremium
+                                ? 'Max 250KB per file, 750KB total (AI token limit)'
+                                : 'Max 1MB per file'}
+                            </p>
+                            <p
+                              style={{
+                                margin: '4px 0 0 0',
+                                fontSize: '0.85em',
+                              }}
                             >
                               Combine multiple accounts or longer periods
                             </p>
                           </IonText>
                         </>
                       ) : (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '12px',
+                          }}
+                        >
                           <IonIcon
                             icon={addCircleOutline}
                             style={{
@@ -1184,6 +1441,25 @@ Please generate the complete corrected JSON object that validates against the sc
                             <p style={{ margin: 0, fontSize: '14px' }}>
                               Add more files ({3 - fileNames.length} remaining)
                             </p>
+                            {aiType === 'Integrated' && userIsPremium && (
+                              <p
+                                style={{
+                                  margin: '4px 0 0 0',
+                                  fontSize: '12px',
+                                }}
+                              >
+                                Max 250KB each •{' '}
+                                {Math.round(
+                                  750 -
+                                    Object.values(fileContents).reduce(
+                                      (sum, content) =>
+                                        sum + new Blob([content]).size / 1024,
+                                      0,
+                                    ),
+                                )}
+                                KB remaining
+                              </p>
+                            )}
                           </IonText>
                         </div>
                       )}
@@ -1439,16 +1715,269 @@ Please generate the complete corrected JSON object that validates against the sc
         ) : null}
       </div>
 
-      <IonLoading
-        isOpen={isCreating || isProcessingAI}
-        message={
-          isProcessingAI
-            ? 'Analyzing transactions with AI...'
-            : mode === 'accounts'
-              ? 'Importing accounts...'
-              : 'Creating your budget...'
-        }
-      />
+      {/* Enhanced Loading Modal with Rich UI */}
+      <IonModal isOpen={isCreating || isProcessingAI} backdropDismiss={false}>
+        <IonHeader>
+          <IonToolbar>
+            <IonTitle>Processing Your Budget</IonTitle>
+          </IonToolbar>
+        </IonHeader>
+        <IonContent className="ion-padding">
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              height: '100%',
+              textAlign: 'center',
+              padding: '2rem',
+            }}
+          >
+            {/* Animated Icon */}
+            <div
+              style={{
+                position: 'relative',
+                marginBottom: '2rem',
+                animation: 'pulse 2s ease-in-out infinite',
+              }}
+            >
+              <Bot
+                size={80}
+                style={{
+                  color: 'var(--ion-color-primary)',
+                }}
+              />
+              {/* Rotating circle animation */}
+              <div
+                style={{
+                  position: 'absolute',
+                  top: '-10px',
+                  left: '-10px',
+                  right: '-10px',
+                  bottom: '-10px',
+                  border: '3px solid var(--ion-color-primary-tint)',
+                  borderRadius: '50%',
+                  borderTopColor: 'var(--ion-color-primary)',
+                  animation: 'spin 1s linear infinite',
+                }}
+              />
+            </div>
+
+            {/* Main Loading Title */}
+            <h2
+              style={{ marginBottom: '0.5rem', color: 'var(--ion-text-color)' }}
+            >
+              {isProcessingAI
+                ? 'AI Analysis in Progress'
+                : 'Creating Your Budget'}
+            </h2>
+
+            {/* Dynamic Loading Message */}
+            <p
+              style={{
+                fontSize: '1.1rem',
+                color: 'var(--ion-color-medium)',
+                marginBottom: '2rem',
+                minHeight: '1.5rem',
+              }}
+            >
+              {loadingMessage || 'Preparing your financial data...'}
+            </p>
+
+            {/* Progress Steps */}
+            <div
+              style={{
+                width: '100%',
+                maxWidth: '400px',
+                marginBottom: '2rem',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '1rem',
+                  textAlign: 'left',
+                }}
+              >
+                {/* Step 1 */}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    opacity:
+                      isProcessingAI || loadingStage === 'analyzing' ? 1 : 0.5,
+                  }}
+                >
+                  <IonIcon
+                    icon={
+                      isProcessingAI || loadingStage === 'analyzing'
+                        ? sparkles
+                        : checkmarkCircle
+                    }
+                    style={{
+                      fontSize: '1.5rem',
+                      marginRight: '1rem',
+                      color:
+                        isProcessingAI || loadingStage === 'analyzing'
+                          ? 'var(--ion-color-warning)'
+                          : 'var(--ion-color-success)',
+                    }}
+                  />
+                  <div>
+                    <strong>Analyzing Transactions</strong>
+                    <div
+                      style={{
+                        fontSize: '0.9rem',
+                        color: 'var(--ion-color-medium)',
+                      }}
+                    >
+                      {isProcessingAI
+                        ? 'Processing with AI...'
+                        : 'Identifying patterns and categories'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Step 2 */}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    opacity: loadingStage === 'creating' ? 1 : 0.5,
+                  }}
+                >
+                  <IonIcon
+                    icon={
+                      loadingStage === 'creating'
+                        ? sparkles
+                        : loadingStage === 'finalizing'
+                          ? checkmarkCircle
+                          : ellipse
+                    }
+                    style={{
+                      fontSize: '1.5rem',
+                      marginRight: '1rem',
+                      color:
+                        loadingStage === 'creating'
+                          ? 'var(--ion-color-warning)'
+                          : loadingStage === 'finalizing'
+                            ? 'var(--ion-color-success)'
+                            : 'var(--ion-color-medium)',
+                    }}
+                  />
+                  <div>
+                    <strong>Building Budget Structure</strong>
+                    <div
+                      style={{
+                        fontSize: '0.9rem',
+                        color: 'var(--ion-color-medium)',
+                      }}
+                    >
+                      Creating categories and items
+                    </div>
+                  </div>
+                </div>
+
+                {/* Step 3 */}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    opacity: loadingStage === 'finalizing' ? 1 : 0.5,
+                  }}
+                >
+                  <IonIcon
+                    icon={loadingStage === 'finalizing' ? sparkles : ellipse}
+                    style={{
+                      fontSize: '1.5rem',
+                      marginRight: '1rem',
+                      color:
+                        loadingStage === 'finalizing'
+                          ? 'var(--ion-color-warning)'
+                          : 'var(--ion-color-medium)',
+                    }}
+                  />
+                  <div>
+                    <strong>Finalizing Setup</strong>
+                    <div
+                      style={{
+                        fontSize: '0.9rem',
+                        color: 'var(--ion-color-medium)',
+                      }}
+                    >
+                      Setting up accounts and schedules
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Loading Tips */}
+            <IonCard
+              style={{
+                width: '100%',
+                maxWidth: '400px',
+                backgroundColor: 'var(--ion-color-light)',
+              }}
+            >
+              <IonCardContent>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                  }}
+                >
+                  <IonIcon
+                    icon={informationCircle}
+                    style={{
+                      fontSize: '1.2rem',
+                      marginRight: '0.5rem',
+                      color: 'var(--ion-color-primary)',
+                      flexShrink: 0,
+                    }}
+                  />
+                  <div style={{ fontSize: '0.9rem' }}>
+                    <strong>Did you know?</strong>
+                    <p style={{ margin: '0.5rem 0 0 0' }}>
+                      {isProcessingAI
+                        ? 'AI analyzes your transactions to identify recurring patterns and categorize expenses automatically.'
+                        : loadingStage === 'analyzing'
+                          ? "We're identifying merchant names and payment patterns to create accurate budget categories."
+                          : loadingStage === 'creating'
+                            ? 'Your budget is being structured with smart defaults that you can customize later.'
+                            : 'Account balances and due dates are being organized for easy tracking.'}
+                    </p>
+                  </div>
+                </div>
+              </IonCardContent>
+            </IonCard>
+
+            {/* Processing note */}
+            <p
+              style={{
+                fontSize: '0.85rem',
+                color: 'var(--ion-color-medium)',
+                marginTop: '1rem',
+              }}
+            >
+              This usually takes 1-3 minutes
+            </p>
+          </div>
+
+          {/* CSS for animations */}
+          <style>{`
+            @keyframes spin {
+              to { transform: rotate(360deg); }
+            }
+            @keyframes pulse {
+              0%, 100% { transform: scale(1); }
+              50% { transform: scale(1.05); }
+            }
+          `}</style>
+        </IonContent>
+      </IonModal>
 
       <IonToast
         isOpen={!!error}
@@ -1465,6 +1994,405 @@ Please generate the complete corrected JSON object that validates against the sc
         duration={5000}
         color="success"
       />
+
+      {/* Budget Creation Success Modal */}
+      <IonModal
+        isOpen={!!budgetCreationResult}
+        onDidDismiss={() => setBudgetCreationResult(null)}
+        style={{
+          '--width': '95%',
+          '--max-width': '600px',
+          '--height': 'auto',
+          '--border-radius': '16px',
+        }}
+      >
+        <IonHeader>
+          <IonToolbar>
+            <IonTitle>Budget Created Successfully!</IonTitle>
+            <IonButtons slot="end">
+              <IonButton
+                onClick={() => {
+                  setBudgetCreationResult(null);
+                  if (onComplete) {
+                    onComplete();
+                  } else {
+                    history.push(
+                      `/tracker/budget/${budgetCreationResult?.budgetId}/items`,
+                    );
+                  }
+                }}
+              >
+                Continue
+              </IonButton>
+            </IonButtons>
+          </IonToolbar>
+        </IonHeader>
+        <IonContent className="ion-padding">
+          <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
+            <IonIcon
+              icon={checkmarkCircle}
+              style={{
+                fontSize: '4rem',
+                color: 'var(--ion-color-success)',
+                marginBottom: '1rem',
+              }}
+            />
+            <h2 style={{ margin: '0.5rem 0' }}>Congratulations!</h2>
+            <p style={{ color: 'var(--ion-color-medium)' }}>
+              Your budget has been created using AI analysis
+            </p>
+          </div>
+
+          {/* Summary Card */}
+          <IonCard>
+            <IonCardHeader>
+              <IonCardTitle>Budget Summary</IonCardTitle>
+            </IonCardHeader>
+            <IonCardContent>
+              <IonList>
+                <IonItem lines="none">
+                  <IonLabel>
+                    <strong>Budget Name:</strong>
+                  </IonLabel>
+                  <IonLabel slot="end">
+                    {budgetCreationResult?.budgetName}
+                  </IonLabel>
+                </IonItem>
+                <IonItem lines="none">
+                  <IonLabel>
+                    <strong>Accounts Created:</strong>
+                  </IonLabel>
+                  <IonLabel slot="end">
+                    {budgetCreationResult?.accountCount}
+                  </IonLabel>
+                </IonItem>
+                <IonItem lines="none">
+                  <IonLabel>
+                    <strong>Categories Created:</strong>
+                  </IonLabel>
+                  <IonLabel slot="end">
+                    {budgetCreationResult?.categoryCount}
+                  </IonLabel>
+                </IonItem>
+                <IonItem lines="none">
+                  <IonLabel>
+                    <strong>Income/Expense Items Created:</strong>
+                  </IonLabel>
+                  <IonLabel slot="end">
+                    {budgetCreationResult?.itemCount}
+                  </IonLabel>
+                </IonItem>
+              </IonList>
+            </IonCardContent>
+          </IonCard>
+
+          {/* Important Review Notice */}
+          <IonCard
+            style={{
+              borderLeft: '4px solid var(--ion-color-warning)',
+              '--background': 'var(--ion-card-background)',
+              marginTop: '1.5rem',
+            }}
+          >
+            <IonCardHeader>
+              <IonCardTitle>
+                <IonIcon
+                  icon={alertCircle}
+                  style={{
+                    marginRight: '0.5rem',
+                    color: 'var(--ion-color-warning)',
+                  }}
+                />
+                Important: Review Required
+              </IonCardTitle>
+            </IonCardHeader>
+            <IonCardContent>
+              <p style={{ marginBottom: '1rem' }}>
+                <strong>AI generation is not 100% accurate</strong> and doesn't
+                know your personal preferences for organizing finances. Please
+                review and adjust:
+              </p>
+              <IonList>
+                <IonItem lines="none">
+                  <IonIcon
+                    icon={checkmarkCircle}
+                    slot="start"
+                    color="primary"
+                  />
+                  <IonLabel className="ion-text-wrap">
+                    <strong>Update account balances</strong> in the Accounts tab
+                    to reflect current amounts
+                  </IonLabel>
+                </IonItem>
+                <IonItem lines="none">
+                  <IonIcon
+                    icon={checkmarkCircle}
+                    slot="start"
+                    color="primary"
+                  />
+                  <IonLabel className="ion-text-wrap">
+                    <strong>Verify all categories</strong> match your spending
+                    patterns
+                  </IonLabel>
+                </IonItem>
+                <IonItem lines="none">
+                  <IonIcon
+                    icon={checkmarkCircle}
+                    slot="start"
+                    color="primary"
+                  />
+                  <IonLabel className="ion-text-wrap">
+                    <strong>Check item amounts</strong> and adjust to your
+                    actual expenses
+                  </IonLabel>
+                </IonItem>
+                <IonItem lines="none">
+                  <IonIcon
+                    icon={checkmarkCircle}
+                    slot="start"
+                    color="primary"
+                  />
+                  <IonLabel className="ion-text-wrap">
+                    <strong>Confirm due dates</strong> match your billing cycles
+                  </IonLabel>
+                </IonItem>
+                <IonItem lines="none">
+                  <IonIcon
+                    icon={checkmarkCircle}
+                    slot="start"
+                    color="primary"
+                  />
+                  <IonLabel className="ion-text-wrap">
+                    <strong>Remove any items</strong> that don't apply to your
+                    situation
+                  </IonLabel>
+                </IonItem>
+              </IonList>
+            </IonCardContent>
+          </IonCard>
+
+          {/* Action Buttons */}
+          <div
+            style={{
+              marginTop: '2rem',
+              marginBottom: '2rem',
+              textAlign: 'center',
+              padding: '0 1rem',
+            }}
+          >
+            <IonButton
+              expand="block"
+              onClick={() => {
+                setBudgetCreationResult(null);
+                history.push(
+                  `/tracker/budget/${budgetCreationResult?.budgetId}/items`,
+                );
+              }}
+            >
+              Review Budget Items
+            </IonButton>
+            <IonButton
+              expand="block"
+              fill="outline"
+              onClick={() => {
+                setBudgetCreationResult(null);
+                history.push(
+                  `/tracker/budget/${budgetCreationResult?.budgetId}/accounts`,
+                );
+              }}
+              style={{ marginTop: '0.5rem' }}
+            >
+              Update Account Balances
+            </IonButton>
+          </div>
+        </IonContent>
+      </IonModal>
+
+      {/* AI Error Modal */}
+      <IonModal isOpen={!!aiError} onDidDismiss={() => setAiError(null)}>
+        <IonHeader>
+          <IonToolbar>
+            <IonTitle>{aiError?.title || 'Processing Error'}</IonTitle>
+            <IonButtons slot="end">
+              <IonButton onClick={() => setAiError(null)}>Close</IonButton>
+            </IonButtons>
+          </IonToolbar>
+        </IonHeader>
+        <IonContent className="ion-padding">
+          <div style={{ textAlign: 'center', padding: '2rem 1rem' }}>
+            {/* Error Icon */}
+            <IonIcon
+              icon={warningOutline}
+              style={{
+                fontSize: '4rem',
+                color: 'var(--ion-color-warning)',
+                marginBottom: '1rem',
+              }}
+            />
+
+            {/* Error Message */}
+            <h3
+              style={{ marginBottom: '1rem', color: 'var(--ion-text-color)' }}
+            >
+              {aiError?.title}
+            </h3>
+
+            <IonText color="medium">
+              <p style={{ marginBottom: '2rem', lineHeight: '1.6' }}>
+                {aiError?.message}
+              </p>
+            </IonText>
+
+            {/* Suggestions Card */}
+            {aiError?.isRetryable && (
+              <IonCard style={{ marginBottom: '2rem' }}>
+                <IonCardHeader>
+                  <IonCardTitle style={{ fontSize: '1.1rem' }}>
+                    <IonIcon
+                      icon={informationCircle}
+                      style={{ marginRight: '0.5rem', verticalAlign: 'middle' }}
+                    />
+                    Suggestions
+                  </IonCardTitle>
+                </IonCardHeader>
+                <IonCardContent>
+                  <IonList>
+                    <IonItem lines="none">
+                      <IonIcon
+                        icon={checkmarkCircle}
+                        slot="start"
+                        color="success"
+                      />
+                      <IonLabel className="ion-text-wrap">
+                        <p>
+                          Ensure your CSV file contains transaction dates and
+                          amounts
+                        </p>
+                      </IonLabel>
+                    </IonItem>
+                    <IonItem lines="none">
+                      <IonIcon
+                        icon={checkmarkCircle}
+                        slot="start"
+                        color="success"
+                      />
+                      <IonLabel className="ion-text-wrap">
+                        <p>Try uploading 2-3 months of data for best results</p>
+                      </IonLabel>
+                    </IonItem>
+                    <IonItem lines="none">
+                      <IonIcon
+                        icon={checkmarkCircle}
+                        slot="start"
+                        color="success"
+                      />
+                      <IonLabel className="ion-text-wrap">
+                        <p>
+                          Remove any header rows that aren't part of the data
+                        </p>
+                      </IonLabel>
+                    </IonItem>
+                    {isPremium && (
+                      <IonItem lines="none">
+                        <IonIcon
+                          icon={checkmarkCircle}
+                          slot="start"
+                          color="success"
+                        />
+                        <IonLabel className="ion-text-wrap">
+                          <p>
+                            If the issue persists, try the manual prompt option
+                          </p>
+                        </IonLabel>
+                      </IonItem>
+                    )}
+                  </IonList>
+                </IonCardContent>
+              </IonCard>
+            )}
+
+            {/* Action Buttons */}
+            <div
+              style={{
+                display: 'flex',
+                gap: '1rem',
+                justifyContent: 'center',
+                flexWrap: 'wrap',
+              }}
+            >
+              {aiError?.isRetryable && (
+                <IonButton
+                  onClick={() => {
+                    setAiError(null);
+                    if (isPremium) {
+                      handleCreateBudget();
+                    } else {
+                      handleGeneratePrompt();
+                    }
+                  }}
+                  color="primary"
+                >
+                  <IonIcon icon={refreshCircleOutline} slot="start" />
+                  Try Again
+                </IonButton>
+              )}
+
+              {!isPremium && aiError?.isRetryable && (
+                <IonButton
+                  fill="outline"
+                  onClick={() => {
+                    setAiError(null);
+                    setStep('input');
+                  }}
+                >
+                  Use Manual Method
+                </IonButton>
+              )}
+
+              <IonButton
+                fill="outline"
+                color="medium"
+                onClick={() => {
+                  setAiError(null);
+                  setError('');
+                }}
+              >
+                Cancel
+              </IonButton>
+            </div>
+
+            {/* Technical Details (collapsible) */}
+            {aiError?.originalError && (
+              <details style={{ marginTop: '2rem', textAlign: 'left' }}>
+                <summary
+                  style={{
+                    cursor: 'pointer',
+                    color: 'var(--ion-color-medium)',
+                    fontSize: '0.9rem',
+                    padding: '0.5rem',
+                  }}
+                >
+                  Technical Details
+                </summary>
+                <div
+                  style={{
+                    padding: '1rem',
+                    backgroundColor: 'var(--ion-color-light)',
+                    borderRadius: '8px',
+                    marginTop: '0.5rem',
+                  }}
+                >
+                  <code
+                    style={{ fontSize: '0.85rem', wordBreak: 'break-word' }}
+                  >
+                    {aiError.originalError}
+                  </code>
+                </div>
+              </details>
+            )}
+          </div>
+        </IonContent>
+      </IonModal>
     </div>
   );
 };

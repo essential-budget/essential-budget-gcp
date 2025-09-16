@@ -56,8 +56,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Create refinement prompt
-    const refinementPrompt = `The following budget JSON has validation errors. Please fix these errors and return a corrected version.
+    // Create refinement prompt with the CORRECT backup data structure
+    const refinementPrompt = `The following budget backup data has validation errors. Please fix these errors and return a corrected version.
 
 ORIGINAL JSON:
 ${JSON.stringify(originalResponse, null, 2)}
@@ -65,42 +65,59 @@ ${JSON.stringify(originalResponse, null, 2)}
 VALIDATION ERRORS:
 ${JSON.stringify(errors, null, 2)}
 
-Required JSON Structure:
+CRITICAL: The JSON MUST have this EXACT structure (backup data format):
 {
-  "budgets": [
-    {
-      "name": "Category Name",
-      "icon": "IconName", // Must be a valid icon name
-      "color": "color-name", // Must be: primary, secondary, tertiary, success, warning, danger, dark, medium, or light
-      "monthlyBudget": 0, // Monthly budget amount (positive number)
-      "items": [
-        {
-          "name": "Item Name",
-          "amount": 0, // Positive number
-          "frequency": "monthly" | "weekly" | "biweekly" | "annual",
-          "dueDate": 1 // Day of month (1-31)
-        }
-      ]
-    }
-  ],
+  "version": "1.0.0",
+  "backupDate": "2025-01-15T00:00:00.000Z", // ISO date string
+  "backupType": "complete",
+  "budget": {
+    "nm": "Budget Name", // Required string
+    "cur": "USD", // 3-letter currency code
+    "sort": 0,
+    "x": false
+  },
   "accounts": [
     {
-      "name": "Account Name",
-      "type": "checking" | "savings",
-      "balance": 0, // Can be any number
-      "icon": "IconName",
-      "color": "color-name"
+      "nm": "Account Name", // Required string
+      "sort": 0, // Sort order (integer)
+      "icn": "BankCard", // Optional icon name
+      "clr": "#FFFFFF", // Optional text color (hex)
+      "bg": "#000000", // Optional background color (hex)
+      "bal": 0 // Balance in minor units (cents)
+    }
+  ],
+  "categories": [
+    {
+      "nm": "Category Name", // Required string
+      "typ": "E", // Type: "E" for Expense, "I" for Income
+      "sort": 0, // Sort order
+      "icn": "ShoppingCart", // Optional icon
+      "clr": "#FFFFFF", // Optional text color
+      "bg": "#FF0000" // Optional background color
+    }
+  ],
+  "items": [
+    {
+      "nm": "Item Name", // Required string
+      "catId": "category-name", // Must match a category name
+      "amt": 10000, // Amount in minor units (e.g., 10000 = $100.00)
+      "frq": "M", // Frequency: "W"=weekly, "M"=monthly, "2W"=bi-weekly, "Y"=yearly
+      "dys": [2], // For weekly: days of week (1=Sun, 2=Mon, etc.)
+      "dts": [15], // For monthly: dates of month (1-31)
+      "beg": "2025-01-15", // Start date (YYYY-MM-DD)
+      "sort": 0
     }
   ]
 }
 
-Please fix all validation errors and ensure:
-1. All required fields are present
-2. All values are the correct type
-3. Colors are from the allowed list
-4. Frequencies are from the allowed list
-5. Due dates are between 1-31
-6. All amounts are positive numbers (except account balances)
+IMPORTANT RULES:
+1. DO NOT use "budgets" as a key - use the structure above
+2. Amounts (amt, bal) must be in minor units (multiply dollars by 100)
+3. Frequencies: "W" (weekly), "M" (monthly), "2W" (bi-weekly), "Y" (yearly)
+4. For weekly items, use "dys" array with day numbers
+5. For monthly items, use "dts" array with date numbers
+6. Category type "typ" must be "E" (Expense) or "I" (Income)
+7. Each item's "catId" must match an existing category's "nm"
 
 Return ONLY the corrected JSON object with no additional text.`;
 
@@ -108,7 +125,7 @@ Return ONLY the corrected JSON object with no additional text.`;
     const messages: AIMessage[] = [
       {
         role: 'system',
-        content: 'You are a JSON validation assistant. Fix validation errors in budget JSON structures and return only valid, corrected JSON.',
+        content: 'You are a JSON validation assistant that fixes validation errors in budget backup data. You MUST maintain the exact structure with top-level keys: version, backupDate, backupType, budget, accounts, categories, items. Return only valid, corrected JSON.',
       },
       {
         role: 'user',

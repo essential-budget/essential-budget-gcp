@@ -61,33 +61,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Enhance the prompt with CSV data analysis instructions
-    const enhancedPrompt = `${prompt}
-
-IMPORTANT: Analyze the following CSV bank transaction data to create a realistic budget based on actual spending patterns:
-
-CSV DATA:
-${csvContent}
-
-Instructions:
-1. Analyze the transaction patterns to identify spending categories
-2. Calculate average monthly spending for each category
-3. Suggest realistic budget amounts based on historical data
-4. Create appropriate budget items with accurate frequencies
-5. Use the ${iconTheme || 'default'} icon theme for visual consistency
-6. Ensure the JSON structure is valid and complete
-
-Return ONLY the JSON object with no additional text or markdown formatting.`;
-
-    // Create messages for AI
+    // The frontend already sends a complete, well-structured prompt
+    // Don't modify it - just pass it through to the AI
     const messages: AIMessage[] = [
       {
         role: 'system',
-        content: 'You are a financial planning assistant that creates detailed budget plans in JSON format based on bank transaction analysis. Always return valid JSON without any markdown formatting or explanations.',
+        content: 'You are a financial planning assistant that creates detailed budget backup data in JSON format. Follow the exact structure and requirements specified in the user\'s prompt. Return only valid JSON without any markdown formatting or explanations.',
       },
       {
         role: 'user',
-        content: enhancedPrompt,
+        content: prompt, // Use the original prompt without modifications
       },
     ];
 
