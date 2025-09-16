@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Parse request body
-    const { prompt, csvContent, iconTheme } = await request.json();
+    const { prompt, csvContent } = await request.json();
 
     if (!prompt || !csvContent) {
       return NextResponse.json(
