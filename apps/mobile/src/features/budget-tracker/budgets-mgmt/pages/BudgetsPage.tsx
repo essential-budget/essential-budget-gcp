@@ -277,12 +277,11 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
         <IonHeader>
           <IonToolbar>
             <IonTitle>Budget Created Successfully!</IonTitle>
-            <IonButtons slot="end" style={{ paddingRight: '8px' }}>
+            <IonButtons slot="end">
               <IonButton
                 onClick={() => {
                   setBudgetCreationSuccess(null);
                 }}
-                style={{ '--padding-start': '8px', '--padding-end': '8px' }}
               >
                 Close
               </IonButton>
@@ -292,15 +291,8 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
         <IonContent className="ion-padding" scrollY={true}>
           {/* Success Message */}
           <IonCard>
-            <IonCardHeader style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <IonCardTitle>Your Budget is Ready!</IonCardTitle>
-              <IonIcon
-                icon={checkmarkCircle}
-                style={{
-                  fontSize: '3rem',
-                  color: 'var(--ion-color-success)',
-                }}
-              />
+            <IonCardHeader>
+              <IonCardTitle style={{ textAlign: 'center' }}>Your Budget is Ready!</IonCardTitle>
             </IonCardHeader>
             <IonCardContent>
               <p>
@@ -309,18 +301,21 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
               </p>
               <IonList>
                 <IonItem lines="none">
+                  <IonIcon icon={checkmarkCircle} slot="start" style={{ color: 'var(--ion-color-success)' }} />
                   <IonLabel>
                     <strong>{budgetCreationSuccess?.categoryCount}</strong>{' '}
                     Categories
                   </IonLabel>
                 </IonItem>
                 <IonItem lines="none">
+                  <IonIcon icon={checkmarkCircle} slot="start" style={{ color: 'var(--ion-color-success)' }} />
                   <IonLabel>
                     <strong>{budgetCreationSuccess?.itemCount}</strong> Budget
                     Items
                   </IonLabel>
                 </IonItem>
                 <IonItem lines="none">
+                  <IonIcon icon={checkmarkCircle} slot="start" style={{ color: 'var(--ion-color-success)' }} />
                   <IonLabel>
                     <strong>{budgetCreationSuccess?.accountCount}</strong>{' '}
                     Accounts
