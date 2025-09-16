@@ -32,12 +32,9 @@ export interface BackupOptions {
 }
 
 export interface RestoreOptions {
-  targetType: 'new' | 'existing';
-  targetBudgetId?: string;
-  newBudgetName?: string;
+  targetType: 'new';
+  newBudgetName: string;
   scheduleStartDate: Date;
-  accountMappings?: Record<string, string>;
-  categoryMappings?: Record<string, string>;
 }
 
 export interface RestoreResult {
@@ -308,129 +305,127 @@ export class BackupRestoreService {
     data: BackupData,
     options: RestoreOptions
   ): Promise<RestoreResult> {
-    const { targetType, targetBudgetId, newBudgetName, scheduleStartDate } = options;
-    
-    let budgetId: string;
-    let accountIdMap: Record<string, string> = {};
-    let categoryIdMap: Record<string, string> = {};
+    const { newBudgetName, scheduleStartDate } = options;
+
+    const accountIdMap: Record<string, string> = {};
+    const categoryIdMap: Record<string, string> = {};
     const newAccounts: string[] = [];
     const newCategories: string[] = [];
-    
-    if (targetType === 'new') {
-      // EVERYTHING goes in a single batch - including the budget
-      console.log('Starting atomic restore');
-      console.log('User ID for restore:', this.userId);
-      const batch = writeBatch(this.firestore);
-      
-      // Generate budget ID upfront using direct Firestore
-      budgetId = doc(collection(this.firestore, 'users', this.userId, 'budgets')).id;
-      console.log('Generated budget ID:', budgetId);
-      console.log('Batch created, nothing committed yet');
-      
-      // Create budget object but don't save it yet
-      // Important: provide ALL fields to avoid any queries in the repository
-      const newBudget: Budget = {
-        id: budgetId,
-        nm: newBudgetName!,
-        cur: data.budget.cur,
-        sort: data.budget.sort || 999, // Provide sort to avoid repository querying budgets
-        x: false,
-        usr: this.userId,
-        // Include AI fields if present in the backup data
-        ...(data.budget.ai && { ai: data.budget.ai }),
-        ...(data.budget.int && { int: data.budget.int })
+
+    // EVERYTHING goes in a single batch - including the budget
+    console.log('Starting atomic restore');
+    console.log('User ID for restore:', this.userId);
+    const batch = writeBatch(this.firestore);
+
+    // Generate budget ID upfront using direct Firestore
+    const budgetId = doc(collection(this.firestore, 'users', this.userId, 'budgets')).id;
+    console.log('Generated budget ID:', budgetId);
+    console.log('Batch created, nothing committed yet');
+
+    // Create budget object but don't save it yet
+    // Important: provide ALL fields to avoid any queries in the repository
+    const newBudget: Budget = {
+      id: budgetId,
+      nm: newBudgetName,
+      cur: data.budget.cur,
+      sort: data.budget.sort || 999, // Provide sort to avoid repository querying budgets
+      x: false,
+      usr: this.userId,
+      // Include AI fields if present in the backup data
+      ...(data.budget.ai && { ai: data.budget.ai }),
+      ...(data.budget.int && { int: data.budget.int })
+    };
+
+    // Add budget to batch using direct Firestore operations
+    // This bypasses any service methods that might trigger side effects
+    console.log('Adding budget to batch:', newBudget.nm);
+    const budgetRef = doc(this.firestore, 'users', this.userId, 'budgets', budgetId);
+    const budgetData = this.removeUndefined({
+      nm: newBudget.nm,
+      cur: newBudget.cur,
+      sort: newBudget.sort,
+      x: newBudget.x,
+      usr: newBudget.usr,
+      // Include AI fields if present
+      ...(newBudget.ai && { ai: newBudget.ai }),
+      ...(newBudget.int && { int: newBudget.int }),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp()
+    });
+    console.log('Budget data for batch:', budgetData);
+    batch.set(budgetRef, budgetData);
+
+    // Create accounts and add to batch
+    for (const account of data.accounts) {
+      const accountId = doc(collection(this.firestore, 'users', this.userId, 'budgets', budgetId, 'accounts')).id;
+      const newAccount: Account = {
+        id: accountId,
+        bgt: budgetId,
+        nm: account.nm,
+        des: account.des || '',
+        bal: account.bal || 0,
+        clr: account.clr || '',
+        bg: account.bg || '',
+        icn: account.icn || '',
+        sort: account.sort || 0
       };
-      
-      // Add budget to batch using direct Firestore operations
-      // This bypasses any service methods that might trigger side effects
-      console.log('Adding budget to batch:', newBudget.nm);
-      const budgetRef = doc(this.firestore, 'users', this.userId, 'budgets', budgetId);
-      const budgetData = this.removeUndefined({
-        nm: newBudget.nm,
-        cur: newBudget.cur,
-        sort: newBudget.sort,
-        x: newBudget.x,
-        usr: newBudget.usr,
-        // Include AI fields if present
-        ...(newBudget.ai && { ai: newBudget.ai }),
-        ...(newBudget.int && { int: newBudget.int }),
+
+      accountIdMap[account.nm] = accountId;
+      newAccounts.push(account.nm);
+      console.log(`Adding account "${account.nm}" to batch for budget ${budgetId}`);
+      const accountRef = doc(this.firestore, 'users', this.userId, 'budgets', budgetId, 'accounts', accountId);
+      const accountData = this.removeUndefined({
+        bgt: newAccount.bgt,
+        nm: newAccount.nm,
+        des: newAccount.des,
+        bal: newAccount.bal,
+        clr: newAccount.clr,
+        bg: newAccount.bg,
+        icn: newAccount.icn,
+        sort: newAccount.sort,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       });
-      console.log('Budget data for batch:', budgetData);
-      batch.set(budgetRef, budgetData);
-      
-      // Create accounts and add to batch
-      for (const account of data.accounts) {
-        const accountId = doc(collection(this.firestore, 'users', this.userId, 'budgets', budgetId, 'accounts')).id;
-        const newAccount: Account = {
-          id: accountId,
-          bgt: budgetId,
-          nm: account.nm,
-          des: account.des || '',
-          bal: account.bal || 0,
-          clr: account.clr || '',
-          bg: account.bg || '',
-          icn: account.icn || '',
-          sort: account.sort || 0
-        };
-        
-        accountIdMap[account.nm] = accountId;
-        newAccounts.push(account.nm);
-        console.log(`Adding account "${account.nm}" to batch for budget ${budgetId}`);
-        const accountRef = doc(this.firestore, 'users', this.userId, 'budgets', budgetId, 'accounts', accountId);
-        const accountData = this.removeUndefined({
-          bgt: newAccount.bgt,
-          nm: newAccount.nm,
-          des: newAccount.des,
-          bal: newAccount.bal,
-          clr: newAccount.clr,
-          bg: newAccount.bg,
-          icn: newAccount.icn,
-          sort: newAccount.sort,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        });
-        batch.set(accountRef, accountData);
-      }
-      
-      // Create categories and add to batch
-      // First, create all categories and build the ID map
-      for (const category of data.categories) {
-        const categoryId = doc(collection(this.firestore, 'users', this.userId, 'budgets', budgetId, 'categories')).id;
-        categoryIdMap[category.nm] = categoryId;
-        newCategories.push(category.nm);
-      }
-      
-      // Now add categories to batch with proper parent ID references
-      for (const category of data.categories) {
-        const categoryId = categoryIdMap[category.nm];
-        
-        // Convert parent name to parent ID if it exists
-        let parentId: string | undefined = undefined;
-        if (category.par) {
-          parentId = categoryIdMap[category.par];
-          if (!parentId) {
-            console.error(`Parent category "${category.par}" not found for category "${category.nm}"`);
-          }
+      batch.set(accountRef, accountData);
+    }
+
+    // Create categories and add to batch
+    // First, create all categories and build the ID map
+    for (const category of data.categories) {
+      const categoryId = doc(collection(this.firestore, 'users', this.userId, 'budgets', budgetId, 'categories')).id;
+      categoryIdMap[category.nm] = categoryId;
+      newCategories.push(category.nm);
+    }
+
+    // Now add categories to batch with proper parent ID references
+    for (const category of data.categories) {
+      const categoryId = categoryIdMap[category.nm];
+
+      // Convert parent name to parent ID if it exists
+      let parentId: string | undefined = undefined;
+      if (category.par) {
+        parentId = categoryIdMap[category.par];
+        if (!parentId) {
+          console.error(`Parent category "${category.par}" not found for category "${category.nm}"`);
         }
-        
-        const newCategory: Category = {
-          id: categoryId,
-          bgt: budgetId,
-          typ: category.typ,
-          nm: category.nm,
-          des: category.des || '',
-          icn: category.icn || '',
-          clr: category.clr || '',
-          bg: category.bg || '',
-          sort: category.sort || 0,
-          par: parentId // Use the parent ID, not the parent name
-        };
-        
-        console.log(`Adding category "${category.nm}" to batch for budget ${budgetId}${parentId ? ` with parent ID ${parentId}` : ''}`);
-        const categoryRef = doc(this.firestore, 'users', this.userId, 'budgets', budgetId, 'categories', categoryId);
-        const categoryData = this.removeUndefined({
+      }
+
+      const newCategory: Category = {
+        id: categoryId,
+        bgt: budgetId,
+        typ: category.typ,
+        nm: category.nm,
+        des: category.des || '',
+        icn: category.icn || '',
+        clr: category.clr || '',
+        bg: category.bg || '',
+        sort: category.sort || 0,
+        par: parentId // Use the parent ID, not the parent name
+      };
+
+      console.log(`Adding category "${category.nm}" to batch for budget ${budgetId}${parentId ? ` with parent ID ${parentId}` : ''}`);
+      const categoryRef = doc(this.firestore, 'users', this.userId, 'budgets', budgetId, 'categories', categoryId);
+      const categoryData = this.removeUndefined({
           bgt: newCategory.bgt,
           typ: newCategory.typ,
           nm: newCategory.nm,
@@ -578,78 +573,13 @@ export class BackupRestoreService {
         console.error('Item preparation errors:', itemErrors);
       }
       
-      return {
-        success: true,
-        budgetId,
-        itemCount,
-        newAccounts,
-        newCategories
-      };
-    } else {
-      // For existing budget restore, use the original logic for now
-      budgetId = targetBudgetId!;
-      
-      // Get existing accounts and categories using direct Firestore
-      const existingAccountsSnapshot = await getDocs(
-        collection(this.firestore, 'users', this.userId, 'budgets', budgetId, 'accounts')
-      );
-      const existingAccounts = existingAccountsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account));
-      
-      accountIdMap = await this.processAccountMappings(
-        data.accounts,
-        existingAccounts,
-        options.accountMappings!,
-        budgetId,
-        newAccounts
-      );
-      
-      const existingCategoriesSnapshot = await getDocs(
-        collection(this.firestore, 'users', this.userId, 'budgets', budgetId, 'categories')
-      );
-      const existingCategories = existingCategoriesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Category));
-      
-      categoryIdMap = await this.processCategoryMappings(
-        data.categories,
-        existingCategories,
-        options.categoryMappings!,
-        budgetId,
-        newCategories
-      );
-      
-      let itemCount = 0;
-      const itemErrors: string[] = [];
-      
-      for (const backupItem of data.items) {
-        try {
-          const item = await this.createItemFromBackup(
-            backupItem,
-            budgetId,
-            accountIdMap,
-            categoryIdMap,
-            scheduleStartDate
-          );
-          if (item) {
-            itemCount++;
-          } else {
-            itemErrors.push(`Failed to create item: ${backupItem.nm}`);
-          }
-        } catch (error: any) {
-          itemErrors.push(`Error creating item ${backupItem.nm}: ${error.message}`);
-        }
-      }
-      
-      if (itemErrors.length > 0) {
-        console.error('Item creation errors:', itemErrors);
-      }
-      
-      return {
-        success: true,
-        budgetId,
-        itemCount,
-        newAccounts,
-        newCategories
-      };
-    }
+    return {
+      success: true,
+      budgetId,
+      itemCount,
+      newAccounts,
+      newCategories
+    };
   }
 
   private sanitizeBudget(budget: Budget): BackupBudget {
@@ -681,19 +611,26 @@ export class BackupRestoreService {
     return sanitized;
   }
 
-  private sanitizeCategory(category: Category): BackupCategory {
+  private sanitizeCategory(category: Category, allCategories: Category[]): BackupCategory {
     const sanitized: BackupCategory = {
       typ: category.typ,
       nm: category.nm
     };
-    
+
     if (category.des) sanitized.des = category.des;
     if (category.icn) sanitized.icn = category.icn;
     if (category.clr) sanitized.clr = category.clr;
     if (category.bg) sanitized.bg = category.bg;
     if (category.sort !== undefined) sanitized.sort = category.sort;
-    if (category.par) sanitized.par = category.par;
-    
+
+    // Convert parent Firebase ID to parent category name
+    if (category.par) {
+      const parentCategory = allCategories.find(c => c.id === category.par);
+      if (parentCategory) {
+        sanitized.par = parentCategory.nm;
+      }
+    }
+
     return sanitized;
   }
 
@@ -770,9 +707,24 @@ export class BackupRestoreService {
 
   private getReferencedCategories(categories: Category[], items: Item[]): BackupCategory[] {
     const referencedIds = new Set(items.map(item => item.cat));
+    const categoriesToInclude = new Set<string>();
+
+    // Add directly referenced categories
+    categories.forEach(category => {
+      if (referencedIds.has(category.id)) {
+        categoriesToInclude.add(category.id);
+
+        // Also add parent categories if they exist
+        if (category.par) {
+          categoriesToInclude.add(category.par);
+        }
+      }
+    });
+
+    // Include all categories that need to be in the backup
     return categories
-      .filter(category => referencedIds.has(category.id))
-      .map(category => this.sanitizeCategory(category));
+      .filter(category => categoriesToInclude.has(category.id))
+      .map(category => this.sanitizeCategory(category, categories));
   }
 
   private generateBackupFileName(budgetName: string, type: string): string {
@@ -848,11 +800,11 @@ export class BackupRestoreService {
     newCategoriesList: string[]
   ): Promise<Record<string, string>> {
     const idMap: Record<string, string> = {};
-    
+
     // First pass: create/map all categories to get their IDs
     for (const backupCategory of backupCategories) {
       const mapping = mappings[backupCategory.nm];
-      
+
       if (mapping === 'new') {
         // Generate ID but don't create yet
         const categoryId = doc(collection(this.firestore, 'users', this.userId, 'budgets', budgetId, 'categories')).id;
@@ -862,21 +814,21 @@ export class BackupRestoreService {
         idMap[backupCategory.nm] = mapping;
       }
     }
-    
-    // Second pass: create new categories with proper parent IDs
+
+    // Second pass: create new categories or update existing ones with proper parent IDs
     for (const backupCategory of backupCategories) {
       const mapping = mappings[backupCategory.nm];
-      
-      if (mapping === 'new') {
-        // Convert parent name to ID if exists
-        let parentId: string | undefined = undefined;
-        if (backupCategory.par) {
-          parentId = idMap[backupCategory.par];
-          if (!parentId) {
-            console.error(`Parent category "${backupCategory.par}" not found for category "${backupCategory.nm}"`);
-          }
+
+      // Convert parent name to ID if exists
+      let parentId: string | undefined = undefined;
+      if (backupCategory.par) {
+        parentId = idMap[backupCategory.par];
+        if (!parentId) {
+          console.error(`Parent category "${backupCategory.par}" not found for category "${backupCategory.nm}"`);
         }
-        
+      }
+
+      if (mapping === 'new') {
         const categoryId = idMap[backupCategory.nm];
         const newCategory: Category = {
           id: categoryId,
@@ -890,7 +842,7 @@ export class BackupRestoreService {
           sort: backupCategory.sort || 0,
           par: parentId // Use parent ID, not name
         };
-        
+
         const categoryData = this.removeUndefined({
           bgt: newCategory.bgt,
           typ: newCategory.typ,
@@ -904,11 +856,31 @@ export class BackupRestoreService {
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
         });
-        
+
         await setDoc(doc(this.firestore, 'users', this.userId, 'budgets', budgetId, 'categories', categoryId), categoryData);
+      } else {
+        // Update existing category to match backup properties
+        const categoryId = mapping;
+        const updateData = this.removeUndefined({
+          // Update visual properties from backup
+          icn: backupCategory.icn || '',
+          clr: backupCategory.clr || '',
+          bg: backupCategory.bg || '',
+          sort: backupCategory.sort || 0,
+          par: parentId, // Update parent relationship
+          des: backupCategory.des || '',
+          updatedAt: serverTimestamp()
+        });
+
+        console.log(`Updating existing category "${backupCategory.nm}" with properties from backup`);
+        await setDoc(
+          doc(this.firestore, 'users', this.userId, 'budgets', budgetId, 'categories', categoryId),
+          updateData,
+          { merge: true }
+        );
       }
     }
-    
+
     return idMap;
   }
 

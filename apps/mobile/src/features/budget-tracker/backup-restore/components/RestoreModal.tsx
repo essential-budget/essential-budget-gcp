@@ -1,30 +1,30 @@
 import React, { useState, useRef } from 'react';
 import {
   IonButton,
-  IonButtons,
   IonList,
   IonItem,
   IonLabel,
-  IonSelect,
-  IonSelectOption,
   IonIcon,
   IonInput,
-  IonDatetime,
-  IonRadioGroup,
-  IonRadio,
   IonItemDivider,
   useIonToast,
   IonSpinner,
   IonNote,
   IonChip,
+  IonContent,
 } from '@ionic/react';
-import { documentOutline } from 'ionicons/icons';
+import { documentOutline, cloudUploadOutline } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { BackupRestoreService, ValidationResult, RestoreResult } from '@/services/BackupRestoreService';
+import {
+  BackupRestoreService,
+  ValidationResult,
+  RestoreResult,
+} from '@/services/BackupRestoreService';
 import { setToastHandler } from '@/utils/fileSaver';
-import type { Budget, Account, Category } from '@/features/budget-tracker/types';
+import type { Budget } from '@/features/budget-tracker/types';
 import { format } from 'date-fns';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import DatePicker from '@/core/components/DatePicker';
 
 interface RestoreModalProps {
   isOpen: boolean;
@@ -38,29 +38,32 @@ interface FileInfo {
   validation: ValidationResult;
 }
 
-export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onDismiss, initialFile, suggestedBudgetName }) => {
+export const RestoreModal: React.FC<RestoreModalProps> = ({
+  isOpen,
+  onDismiss,
+  initialFile,
+  suggestedBudgetName,
+}) => {
   const { budgetTrackerService, firestore } = useApp();
   const [present] = useIonToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  
-  const [step, setStep] = useState<'file' | 'target' | 'mapping' | 'confirm' | 'complete'>('file');
+
+  const [step, setStep] = useState<'file' | 'details' | 'confirm'>('file');
   const [fileInfo, setFileInfo] = useState<FileInfo | null>(null);
-  const [targetType, setTargetType] = useState<'new' | 'existing'>('new');
   const [newBudgetName, setNewBudgetName] = useState('');
-  const [selectedBudgetId, setSelectedBudgetId] = useState('');
-  const [scheduleStartDate, setScheduleStartDate] = useState(new Date().toISOString());
-  const [accountMappings, setAccountMappings] = useState<Record<string, string>>({});
-  const [categoryMappings, setCategoryMappings] = useState<Record<string, string>>({});
+  const [scheduleStartDate, setScheduleStartDate] = useState(
+    new Date().toISOString(),
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [budgets, setBudgets] = useState<Budget[]>([]);
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [restoreResult, setRestoreResult] = useState<RestoreResult | null>(null);
+  const [restoreResult, setRestoreResult] = useState<RestoreResult | null>(
+    null,
+  );
 
   const [userId, setUserId] = useState<string | null>(null);
 
   React.useEffect(() => {
-    const subscription = budgetTrackerService.user$.subscribe(user => {
+    const subscription = budgetTrackerService.user$.subscribe((user) => {
       setUserId(user?.id || null);
     });
     return () => subscription.unsubscribe();
@@ -79,7 +82,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onDismiss, i
         message,
         duration: 3000,
         color: color || 'success',
-        position: 'bottom'
+        position: 'bottom',
       });
     });
   }, [present]);
@@ -88,196 +91,121 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onDismiss, i
 
   React.useEffect(() => {
     if (isOpen) {
+      // Only reset if we're not already in a clean state (handles case where modal reopens)
+      if (step !== 'file' || fileInfo !== null) {
+        setStep('file');
+        setFileInfo(null);
+        setNewBudgetName('');
+        setScheduleStartDate(new Date().toISOString());
+        setRestoreResult(null);
+        setIsDragging(false);
+        if (fileInputRef.current) {
+          fileInputRef.current.value = '';
+        }
+      }
+
       loadBudgets().then(() => setBudgetsLoaded(true));
     } else {
       setBudgetsLoaded(false);
     }
   }, [isOpen]);
-  
+
   React.useEffect(() => {
     // Process initial file after budgets are loaded
     if (isOpen && initialFile && suggestedBudgetName && budgetsLoaded) {
       handleInitialFile();
     }
   }, [isOpen, initialFile, suggestedBudgetName, budgetsLoaded]);
-  
-  const generateUniqueBudgetName = (baseName: string, existingBudgets: Budget[]): string => {
-    // Check if the base name already exists
-    const nameExists = existingBudgets.some(b => b.nm === baseName);
-    if (!nameExists) {
-      return baseName;
-    }
-    
-    // Find the next available number
-    let counter = 2;
-    while (existingBudgets.some(b => b.nm === `${baseName} ${counter}`)) {
-      counter++;
-    }
-    
-    return `${baseName} ${counter}`;
-  };
 
   const handleInitialFile = async () => {
-    if (!initialFile || !backupService) return;
-    
-    setIsLoading(true);
+    if (!initialFile || !suggestedBudgetName || !backupService) return;
+
     try {
       const validation = await backupService.validateBackupFile(initialFile);
-      
+
       if (!validation.valid) {
         present({
           message: `Invalid backup file: ${validation.errors?.join(', ') || 'Unknown error'}`,
           duration: 3000,
           color: 'danger',
-          position: 'bottom'
+          position: 'bottom',
         });
         return;
       }
-      
+
       setFileInfo({ file: initialFile, validation });
-      
-      // Generate unique budget name if needed
-      const uniqueName = generateUniqueBudgetName(
-        suggestedBudgetName || 'Personal Budget',
-        budgets
-      );
-      setNewBudgetName(uniqueName);
-      
-      setTargetType('new');
-      setStep('target');
+
+      // Use the provided unique budget name
+      setNewBudgetName(suggestedBudgetName);
+
+      // Skip file selection step since we already have a file
+      setStep('details');
     } catch (error: any) {
       present({
-        message: `Failed to read backup file: ${error.message}`,
+        message: `Failed to process backup file: ${error.message}`,
         duration: 3000,
         color: 'danger',
-        position: 'bottom'
+        position: 'bottom',
       });
-    } finally {
-      setIsLoading(false);
     }
   };
 
-  React.useEffect(() => {
-    if (targetType === 'existing' && selectedBudgetId) {
-      loadExistingData();
+  function generateUniqueBudgetName(
+    baseName: string,
+    existingBudgets: Budget[],
+  ): string {
+    let newName = baseName;
+    let counter = 1;
+
+    while (existingBudgets.some((b) => b.nm === newName)) {
+      counter++;
+      newName = `${baseName} (${counter})`;
     }
-  }, [targetType, selectedBudgetId]);
+
+    return newName;
+  }
 
   const loadBudgets = async () => {
     try {
       const budgetsData = await budgetTrackerService.getBudgets();
-      setBudgets(budgetsData.filter(b => !b.x));
+      setBudgets(budgetsData.filter((b) => !b.x));
     } catch (error) {
       console.error('Error loading budgets:', error);
     }
   };
 
-  const loadExistingData = async () => {
-    if (!selectedBudgetId) return;
-    
-    try {
-      const [accountsData, categoriesData] = await Promise.all([
-        budgetTrackerService.getAccounts(selectedBudgetId),
-        budgetTrackerService.getCategories(selectedBudgetId)
-      ]);
-      setAccounts(accountsData);
-      setCategories(categoriesData);
-      
-      if (fileInfo?.validation) {
-        const newAccountMappings: Record<string, string> = {};
-        fileInfo.validation.accounts.forEach(account => {
-          const existing = accountsData.find(a => a.nm === account.nm);
-          newAccountMappings[account.nm] = existing ? existing.id : 'new';
-        });
-        setAccountMappings(newAccountMappings);
-
-        const newCategoryMappings: Record<string, string> = {};
-        fileInfo.validation.categories.forEach(category => {
-          const existing = categoriesData.find(c => c.nm === category.nm);
-          newCategoryMappings[category.nm] = existing ? existing.id : 'new';
-        });
-        setCategoryMappings(newCategoryMappings);
-      }
-    } catch (error) {
-      console.error('Error loading existing data:', error);
-    }
-  };
-
-  const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file || !backupService) return;
-    
-    setIsLoading(true);
-    try {
-      const validation = await backupService.validateBackupFile(file);
-      
-      if (!validation.valid) {
-        present({
-          message: `Invalid backup file: ${validation.errors?.join(', ') || 'Unknown error'}`,
-          duration: 3000,
-          color: 'danger',
-          position: 'bottom'
-        });
-        return;
-      }
-      
-      setFileInfo({ file, validation });
-      
-      // Set a default unique budget name based on the backup's budget name
-      const backupBudgetName = validation.budget?.nm || 'Personal Budget';
-      const uniqueName = generateUniqueBudgetName(backupBudgetName, budgets);
-      setNewBudgetName(uniqueName);
-      
-      setStep('target');
-    } catch (error: any) {
-      present({
-        message: `Failed to read backup file: ${error.message}`,
-        duration: 3000,
-        color: 'danger',
-        position: 'bottom'
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   const handleRestore = async () => {
     if (!fileInfo || !backupService) return;
-    
+
     setIsLoading(true);
     try {
       const result = await backupService.restoreBackup(fileInfo.file, {
-        targetType,
-        targetBudgetId: targetType === 'existing' ? selectedBudgetId : undefined,
-        newBudgetName: targetType === 'new' ? newBudgetName : undefined,
+        targetType: 'new',
+        newBudgetName: newBudgetName,
         scheduleStartDate: new Date(scheduleStartDate),
-        accountMappings: targetType === 'existing' ? accountMappings : undefined,
-        categoryMappings: targetType === 'existing' ? categoryMappings : undefined
       });
-      
+
       if (result.success) {
-        setRestoreResult(result);
-        setStep('complete');
         present({
           message: `Successfully restored ${result.itemCount} items`,
           duration: 3000,
           color: 'success',
-          position: 'bottom'
+          position: 'bottom',
         });
-        
-        // Auto-close modal and navigate to budget after 2 seconds
-        setTimeout(() => {
-          handleClose();
-          if (result.budgetId) {
+
+        // Close modal and navigate to the new budget
+        handleClose();
+        if (result.budgetId) {
+          setTimeout(() => {
             budgetTrackerService.selectBudget(result.budgetId);
-          }
-        }, 2000);
+          }, 100);
+        }
       } else {
         present({
           message: `Restore failed: ${result.errors?.join(', ') || 'Unknown error'}`,
           duration: 3000,
           color: 'danger',
-          position: 'bottom'
+          position: 'bottom',
         });
       }
     } catch (error: any) {
@@ -285,7 +213,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onDismiss, i
         message: `Failed to restore backup: ${error.message}`,
         duration: 3000,
         color: 'danger',
-        position: 'bottom'
+        position: 'bottom',
       });
     } finally {
       setIsLoading(false);
@@ -293,340 +221,332 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onDismiss, i
   };
 
   const handleClose = () => {
-    setStep('file');
-    setFileInfo(null);
-    setTargetType('new');
-    setNewBudgetName('');
-    setSelectedBudgetId('');
-    setScheduleStartDate(new Date().toISOString());
-    setAccountMappings({});
-    setCategoryMappings({});
-    setRestoreResult(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
+    // Don't reset state immediately to prevent UI flicker while closing
     onDismiss();
+
+    // Reset state after modal animation completes
+    setTimeout(() => {
+      setStep('file');
+      setFileInfo(null);
+      setNewBudgetName('');
+      setScheduleStartDate(new Date().toISOString());
+      setRestoreResult(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }, 300);
   };
 
-  const handleNavigateToBudget = async () => {
-    if (restoreResult?.budgetId) {
-      // First close the modal
-      handleClose();
-      
-      // After restoring with batch operations, we need to select the budget
-      // to ensure all data is loaded properly in the UI
-      setTimeout(async () => {
-        await budgetTrackerService.selectBudget(restoreResult.budgetId);
-      }, 100);
+
+  const [isDragging, setIsDragging] = useState(false);
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+
+  const handleDrop = async (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+
+    const file = e.dataTransfer.files[0];
+    if (
+      file &&
+      (file.type === 'application/json' || file.name.endsWith('.json'))
+    ) {
+      await processFile(file);
+    } else {
+      present({
+        message: 'Please drop a JSON backup file',
+        duration: 3000,
+        color: 'warning',
+        position: 'bottom',
+      });
+    }
+  };
+
+  const processFile = async (file: File) => {
+    if (!backupService) return;
+
+    setIsLoading(true);
+    try {
+      const validation = await backupService.validateBackupFile(file);
+
+      if (!validation.valid) {
+        present({
+          message: `Invalid backup file: ${validation.errors?.join(', ') || 'Unknown error'}`,
+          duration: 3000,
+          color: 'danger',
+          position: 'bottom',
+        });
+        return;
+      }
+
+      setFileInfo({ file, validation });
+
+      // Set a default unique budget name based on the backup's budget name
+      const backupBudgetName = validation.budget?.nm || 'Personal Budget';
+      const uniqueName = generateUniqueBudgetName(backupBudgetName, budgets);
+      setNewBudgetName(uniqueName);
+
+      setStep('details');
+    } catch (error: any) {
+      present({
+        message: `Failed to read backup file: ${error.message}`,
+        duration: 3000,
+        color: 'danger',
+        position: 'bottom',
+      });
+    } finally {
+      setIsLoading(false);
     }
   };
 
   const renderFileStep = () => (
     <>
-      <IonList>
-        <IonItem>
-          <IonLabel>
-            <h2>Select Backup File</h2>
-            <p>Choose a JSON backup file to restore</p>
-          </IonLabel>
-        </IonItem>
-        <IonItem>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json"
-            onChange={handleFileSelect}
-            style={{ width: '100%' }}
-          />
-        </IonItem>
-      </IonList>
-      
-      {fileInfo && (
-        <IonList>
-          <IonItemDivider>
-            <IonLabel>File Summary</IonLabel>
-          </IonItemDivider>
-          <IonItem>
-            <IonIcon icon={documentOutline} slot="start" />
-            <IonLabel>
-              <h3>{fileInfo.file.name}</h3>
-              <p>{fileInfo.validation.itemCount} items</p>
-              <p>{fileInfo.validation.accounts.length} accounts</p>
-              <p>{fileInfo.validation.categories.length} categories</p>
-            </IonLabel>
-          </IonItem>
-        </IonList>
-      )}
-    </>
-  );
-
-  const renderTargetStep = () => (
-    <>
-      <IonList>
-        <IonRadioGroup value={targetType} onIonChange={e => setTargetType(e.detail.value)}>
-          <IonItemDivider>
-            <IonLabel>Restore Target</IonLabel>
-          </IonItemDivider>
-          
-          <IonItem button onClick={() => setTargetType('new')}>
-            <IonLabel>
-              <h3>Create New Budget</h3>
-              <p>Create a fresh budget with all backup data</p>
-            </IonLabel>
-            <IonRadio slot="start" value="new" />
-          </IonItem>
-          
-          <IonItem button onClick={() => setTargetType('existing')}>
-            <IonLabel>
-              <h3>Restore to Existing Budget</h3>
-              <p>Add items to an existing budget</p>
-            </IonLabel>
-            <IonRadio slot="start" value="existing" />
-          </IonItem>
-        </IonRadioGroup>
-      </IonList>
-      
-      {targetType === 'new' && (
-        <IonList>
-          <IonItem>
-            <IonLabel position="stacked">Budget Name</IonLabel>
-            <IonInput
-              value={newBudgetName}
-              onIonInput={e => setNewBudgetName(e.detail.value!)}
-              placeholder="Enter budget name"
-              required
-            />
-          </IonItem>
-        </IonList>
-      )}
-      
-      {targetType === 'existing' && (
-        <IonList>
-          <IonItem>
-            <IonLabel>Select Budget</IonLabel>
-            <IonSelect
-              value={selectedBudgetId}
-              onIonChange={e => setSelectedBudgetId(e.detail.value)}
-            >
-              {budgets.map(budget => (
-                <IonSelectOption key={budget.id} value={budget.id}>
-                  {budget.nm}
-                </IonSelectOption>
-              ))}
-            </IonSelect>
-          </IonItem>
-        </IonList>
-      )}
-      
-      <IonList>
-        <IonItemDivider>
-          <IonLabel>Schedule Start Date</IonLabel>
-        </IonItemDivider>
-        <IonItem>
-          <IonLabel>
-            <p>All recurring items will begin their schedules from this date</p>
-          </IonLabel>
-        </IonItem>
-        <div style={{ padding: '16px' }}>
-          <IonDatetime
-            value={scheduleStartDate}
-            onIonChange={e => setScheduleStartDate(e.detail.value as string)}
-            presentation="date"
-          />
+      <div className="drop-zone-container" style={{ padding: '20px' }}>
+        <div
+          className={`drop-zone ${isDragging ? 'dragging' : ''} ${fileInfo ? 'has-file' : ''}`}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          onClick={() => !fileInfo && fileInputRef.current?.click()}
+          style={{
+            border: `2px dashed ${isDragging ? 'var(--ion-color-primary)' : 'var(--ion-color-medium)'}`,
+            borderRadius: '8px',
+            padding: '40px 20px',
+            textAlign: 'center',
+            cursor: fileInfo ? 'default' : 'pointer',
+            background: isDragging
+              ? 'var(--ion-color-primary-tint, rgba(56, 128, 255, 0.1))'
+              : 'transparent',
+            transition: 'all 0.3s ease',
+          }}
+        >
+          {!fileInfo ? (
+            <>
+              <IonIcon
+                icon={cloudUploadOutline}
+                style={{
+                  fontSize: '48px',
+                  color: isDragging
+                    ? 'var(--ion-color-primary)'
+                    : 'var(--ion-color-medium)',
+                  marginBottom: '16px',
+                }}
+              />
+              <h3 style={{ margin: '8px 0', color: 'var(--ion-text-color)' }}>
+                Drop your backup file here
+              </h3>
+              <p style={{ color: 'var(--ion-color-medium)', margin: '8px 0' }}>
+                or click to browse
+              </p>
+              <IonNote style={{ fontSize: '14px' }}>
+                Accepts .json backup files only
+              </IonNote>
+            </>
+          ) : (
+            <>
+              <IonIcon
+                icon={documentOutline}
+                style={{
+                  fontSize: '48px',
+                  color: 'var(--ion-color-success)',
+                  marginBottom: '16px',
+                }}
+              />
+              <h3 style={{ margin: '8px 0', color: 'var(--ion-text-color)' }}>
+                {fileInfo.file.name}
+              </h3>
+              <IonButton
+                fill="clear"
+                size="small"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setFileInfo(null);
+                  setNewBudgetName('');
+                  if (fileInputRef.current) {
+                    fileInputRef.current.value = '';
+                  }
+                }}
+              >
+                Remove file
+              </IonButton>
+            </>
+          )}
         </div>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="application/json,.json"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) processFile(file);
+          }}
+          style={{ display: 'none' }}
+        />
+      </div>
+
+      {fileInfo && (
+        <IonList>
+          <IonItemDivider>
+            <IonLabel>File Information</IonLabel>
+          </IonItemDivider>
+          <IonItem>
+            <IonLabel>Version</IonLabel>
+            <IonLabel
+              slot="end"
+              style={{ textAlign: 'right', fontSize: '16px' }}
+            >
+              {fileInfo.validation.version}
+            </IonLabel>
+          </IonItem>
+          <IonItem>
+            <IonLabel>Items</IonLabel>
+            <IonLabel
+              slot="end"
+              style={{ textAlign: 'right', fontSize: '16px' }}
+            >
+              {fileInfo.validation.itemCount}
+            </IonLabel>
+          </IonItem>
+          <IonItem>
+            <IonLabel>Accounts</IonLabel>
+            <IonLabel
+              slot="end"
+              style={{ textAlign: 'right', fontSize: '16px' }}
+            >
+              {fileInfo.validation.accounts.length}
+            </IonLabel>
+          </IonItem>
+          <IonItem>
+            <IonLabel>Categories</IonLabel>
+            <IonLabel
+              slot="end"
+              style={{ textAlign: 'right', fontSize: '16px' }}
+            >
+              {fileInfo.validation.categories.length}
+            </IonLabel>
+          </IonItem>
+        </IonList>
+      )}
+    </>
+  );
+
+  const renderDetailsStep = () => (
+    <>
+      <IonList>
+        <IonItem>
+          <IonLabel position="stacked">Budget Name</IonLabel>
+          <IonInput
+            value={newBudgetName}
+            onIonInput={(e) => setNewBudgetName(e.detail.value!)}
+            placeholder="Enter budget name"
+            required
+          />
+        </IonItem>
+
+        <IonItem lines="none" button onClick={() => {}}>
+          <IonLabel position="stacked" style={{ marginBottom: '4px' }}>
+            Schedule Start Date
+          </IonLabel>
+          <div style={{ paddingTop: '8px' }}>
+            <DatePicker
+              value={scheduleStartDate}
+              onChange={(value) =>
+                setScheduleStartDate(value || new Date().toISOString())
+              }
+              placeholder="Select date"
+              clearable={false}
+            />
+          </div>
+        </IonItem>
+        <IonItem lines="none">
+          <IonNote style={{ marginTop: '5px' }}>
+            All recurring items will be rescheduled starting from this date
+          </IonNote>
+        </IonItem>
       </IonList>
     </>
   );
 
-  const renderMappingStep = () => (
-    <>
-      {fileInfo && (
-        <>
-          <IonList>
-            <IonItemDivider>
-              <IonLabel>Account Mapping</IonLabel>
-            </IonItemDivider>
-            {fileInfo.validation.accounts.map(account => (
-              <IonItem key={account.nm}>
-                <IonLabel>
-                  <h3>{account.nm}</h3>
-                  <p>{account.des}</p>
-                </IonLabel>
-                <IonSelect
-                  value={accountMappings[account.nm] || 'new'}
-                  onIonChange={e => setAccountMappings({
-                    ...accountMappings,
-                    [account.nm]: e.detail.value
-                  })}
-                >
-                  <IonSelectOption value="new">Create New</IonSelectOption>
-                  {accounts.map(existing => (
-                    <IonSelectOption key={existing.id} value={existing.id}>
-                      {existing.nm}
-                    </IonSelectOption>
-                  ))}
-                </IonSelect>
-              </IonItem>
-            ))}
-          </IonList>
-          
-          <IonList>
-            <IonItemDivider>
-              <IonLabel>Category Mapping</IonLabel>
-            </IonItemDivider>
-            {fileInfo.validation.categories.map(category => (
-              <IonItem key={category.nm}>
-                <IonLabel>
-                  <h3>{category.nm}</h3>
-                  <p>{category.typ === 'I' ? 'Income' : 'Expense'}</p>
-                </IonLabel>
-                <IonSelect
-                  value={categoryMappings[category.nm] || 'new'}
-                  onIonChange={e => setCategoryMappings({
-                    ...categoryMappings,
-                    [category.nm]: e.detail.value
-                  })}
-                >
-                  <IonSelectOption value="new">Create New</IonSelectOption>
-                  {categories
-                    .filter(c => c.typ === category.typ)
-                    .map(existing => (
-                      <IonSelectOption key={existing.id} value={existing.id}>
-                        {existing.nm}
-                      </IonSelectOption>
-                    ))}
-                </IonSelect>
-              </IonItem>
-            ))}
-          </IonList>
-        </>
-      )}
-    </>
-  );
+  const renderConfirmStep = () => {
+    if (!fileInfo) return null;
 
-  const renderConfirmStep = () => (
-    <IonList>
-      <IonItemDivider>
-        <IonLabel>Restore Summary</IonLabel>
-      </IonItemDivider>
-      
-      <IonItem>
-        <IonLabel>
-          <h3>Target</h3>
-          <p>{targetType === 'new' ? `New Budget: ${newBudgetName}` : `Existing: ${budgets.find(b => b.id === selectedBudgetId)?.nm}`}</p>
-        </IonLabel>
-      </IonItem>
-      
-      <IonItem>
-        <IonLabel>
-          <h3>Items to Restore</h3>
-          <p>{fileInfo?.validation.itemCount} items</p>
-        </IonLabel>
-      </IonItem>
-      
-      <IonItem>
-        <IonLabel>
-          <h3>Schedule Start Date</h3>
-          <p>{format(new Date(scheduleStartDate), 'MMMM d, yyyy')}</p>
-        </IonLabel>
-      </IonItem>
-      
-      {targetType === 'existing' && (
-        <>
+    return (
+      <>
+        <IonList>
           <IonItem>
-            <IonLabel>
-              <h3>New Accounts</h3>
-              <p>{Object.values(accountMappings).filter(v => v === 'new').length}</p>
+            <IonLabel>Backup File</IonLabel>
+            <IonLabel slot="end">{fileInfo.file.name}</IonLabel>
+          </IonItem>
+          <IonItem>
+            <IonLabel>New Budget Name</IonLabel>
+            <IonLabel
+              slot="end"
+              style={{
+                textAlign: 'right',
+                fontSize: '16px',
+                fontWeight: 'bold',
+              }}
+            >
+              {newBudgetName}
             </IonLabel>
           </IonItem>
-          
           <IonItem>
-            <IonLabel>
-              <h3>New Categories</h3>
-              <p>{Object.values(categoryMappings).filter(v => v === 'new').length}</p>
+            <IonLabel>Schedule Start</IonLabel>
+            <IonLabel slot="end">
+              {format(new Date(scheduleStartDate), 'MMM d, yyyy')}
             </IonLabel>
           </IonItem>
-        </>
-      )}
-    </IonList>
-  );
-
-  const renderCompleteStep = () => (
-    <IonList>
-      <IonItemDivider>
-        <IonLabel>Restore Complete</IonLabel>
-      </IonItemDivider>
-      
-      <IonItem>
-        <IonLabel>
-          <h2>Successfully Restored!</h2>
-        </IonLabel>
-        <IonChip color="success">Success</IonChip>
-      </IonItem>
-      
-      {restoreResult && (
-        <>
           <IonItem>
-            <IonLabel>
-              <h3>Items Restored</h3>
-              <p>{restoreResult.itemCount}</p>
+            <IonLabel>Items to Restore</IonLabel>
+            <IonLabel slot="end">{fileInfo.validation.itemCount}</IonLabel>
+          </IonItem>
+          <IonItem>
+            <IonLabel>Accounts</IonLabel>
+            <IonLabel slot="end">
+              {fileInfo.validation.accounts.length}
             </IonLabel>
           </IonItem>
-          
-          {restoreResult.newAccounts.length > 0 && (
-            <IonItem>
-              <IonLabel>
-                <h3>New Accounts Created</h3>
-                <p>{restoreResult.newAccounts.join(', ')}</p>
-              </IonLabel>
-            </IonItem>
-          )}
-          
-          {restoreResult.newCategories.length > 0 && (
-            <IonItem>
-              <IonLabel>
-                <h3>New Categories Created</h3>
-                <p>{restoreResult.newCategories.join(', ')}</p>
-              </IonLabel>
-            </IonItem>
-          )}
-        </>
-      )}
-    </IonList>
-  );
+          <IonItem>
+            <IonLabel>Categories</IonLabel>
+            <IonLabel slot="end">
+              {fileInfo.validation.categories.length}
+            </IonLabel>
+          </IonItem>
+        </IonList>
 
-  const canProceed = () => {
-    switch (step) {
-      case 'file':
-        return fileInfo !== null;
-      case 'target':
-        if (targetType === 'new') {
-          return newBudgetName.trim().length > 0;
-        } else {
-          return selectedBudgetId.length > 0;
-        }
-      case 'mapping':
-        return true;
-      case 'confirm':
-        return true;
-      default:
-        return false;
-    }
+        <IonList>
+          <IonItem lines="none">
+            <IonLabel class="ion-text-wrap">
+              <p>
+                This will create a new budget with all the accounts, categories,
+                and items from the backup. All recurring schedules will be
+                adjusted to start from the selected date.
+              </p>
+            </IonLabel>
+          </IonItem>
+        </IonList>
+      </>
+    );
   };
 
-  const handleNext = () => {
+
+  const handleContinue = () => {
     switch (step) {
       case 'file':
-        setStep('target');
+        setStep('details');
         break;
-      case 'target':
-        if (targetType === 'existing' && fileInfo) {
-          setStep('mapping');
-        } else {
-          setStep('confirm');
-        }
-        break;
-      case 'mapping':
+      case 'details':
         setStep('confirm');
         break;
       case 'confirm':
@@ -635,59 +555,44 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({ isOpen, onDismiss, i
     }
   };
 
-  const handleBack = () => {
+  const canContinue = () => {
     switch (step) {
-      case 'target':
-        setStep('file');
-        break;
-      case 'mapping':
-        setStep('target');
-        break;
+      case 'file':
+        return fileInfo !== null;
+      case 'details':
+        return newBudgetName.trim() !== '';
       case 'confirm':
-        if (targetType === 'existing') {
-          setStep('mapping');
-        } else {
-          setStep('target');
-        }
-        break;
+        return true;
+      default:
+        return false;
     }
-  };
-
-  const getButtonText = () => {
-    if (step === 'complete') return 'Close';
-    if (step === 'confirm') return 'Restore';
-    return 'Next';
-  };
-
-  const getSaveHandler = () => {
-    if (step === 'complete') return handleNavigateToBudget;
-    return handleNext;
   };
 
   return (
     <StandardModalLayout
+      title="Restore Backup"
       isOpen={isOpen}
-      onClose={step !== 'file' && step !== 'complete' ? handleBack : handleClose}
-      onSave={getSaveHandler()}
-      title="Restore from Backup"
-      saveButtonText={getButtonText()}
-      isValid={canProceed()}
+      onClose={onDismiss}
+      onSave={step === 'confirm' ? handleRestore : handleContinue}
+      saveButtonText={step === 'confirm' ? 'Restore' : 'Continue'}
+      cancelButtonText="Cancel"
       isSaving={isLoading}
-      cancelButtonText={step !== 'file' && step !== 'complete' ? 'Back' : 'Cancel'}
+      isValid={canContinue()}
     >
-        {isLoading ? (
-          <div style={{ display: 'flex', justifyContent: 'center', padding: '50px' }}>
-            <IonSpinner />
+      <IonContent>
+        {isLoading && step === 'file' ? (
+          <div style={{ textAlign: 'center', padding: '20px' }}>
+            <IonSpinner name="crescent" />
+            <p>Validating backup file...</p>
           </div>
         ) : (
           <>
             {step === 'file' && renderFileStep()}
-            {step === 'target' && renderTargetStep()}
-            {step === 'mapping' && renderMappingStep()}
+            {step === 'details' && renderDetailsStep()}
             {step === 'confirm' && renderConfirmStep()}
-            {step === 'complete' && renderCompleteStep()}
           </>
         )}
-      </StandardModalLayout>
+      </IonContent>
+    </StandardModalLayout>
   );
 };

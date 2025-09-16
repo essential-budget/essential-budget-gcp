@@ -272,8 +272,8 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
     // When using Integrated AI (premium users), we have tighter limits due to AI token constraints
     // Non-premium users or those using Assisted mode can use larger files since they process externally
     const usingIntegratedAI = aiType === 'Integrated' && userIsPremium;
-    const maxSizePerFile = usingIntegratedAI ? 250 * 1024 : 1024 * 1024; // 250KB for integrated AI, 1MB for assisted
-    const maxTotalSize = usingIntegratedAI ? 750 * 1024 : 3 * 1024 * 1024; // 750KB total for integrated AI, 3MB for assisted
+    const maxSizePerFile = usingIntegratedAI ? 200 * 1024 : 1024 * 1024; // 200KB for integrated AI, 1MB for assisted
+    const maxTotalSize = usingIntegratedAI ? 600 * 1024 : 3 * 1024 * 1024; // 600KB total for integrated AI, 3MB for assisted
 
     const validFiles: File[] = [];
     const fileContentArray: string[] = [];
@@ -945,7 +945,7 @@ Please generate the complete corrected JSON object that validates against the sc
         setAiError({
           title: 'File Size Too Large for AI',
           message:
-            'Your transaction files contain too much data for AI processing. Please upload smaller files with shorter date ranges (max 250KB per file, 750KB total).',
+            'Your transaction files contain too much data for AI processing. Please upload smaller files with shorter date ranges (max 200KB per file, 600KB total).',
           isRetryable: false,
           originalError: errorMessage,
         });
@@ -1400,7 +1400,7 @@ Please generate the complete corrected JSON object that validates against the sc
                               }}
                             >
                               {aiType === 'Integrated' && userIsPremium
-                                ? 'Max 250KB per file, 750KB total (AI token limit)'
+                                ? 'Max 200KB per file, 600KB total (AI token limit)'
                                 : 'Max 1MB per file'}
                             </p>
                             <p
@@ -1439,9 +1439,9 @@ Please generate the complete corrected JSON object that validates against the sc
                                   fontSize: '12px',
                                 }}
                               >
-                                Max 250KB each •{' '}
+                                Max 200KB each •{' '}
                                 {Math.round(
-                                  750 -
+                                  600 -
                                     Object.values(fileContents).reduce(
                                       (sum, content) =>
                                         sum + new Blob([content]).size / 1024,
