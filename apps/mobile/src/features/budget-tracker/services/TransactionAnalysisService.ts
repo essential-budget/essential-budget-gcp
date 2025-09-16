@@ -735,6 +735,17 @@ CRITICAL RULE - Do NOT Combine Different Merchant Names:
 - Only combine transactions if the consistent part of the merchant descriptions (used for the "bnk" field) are IDENTICAL
 - This rule ensures accurate transaction matching and prevents confusion
 
+CRITICAL RULE - Always Include ALL Recurring Income:
+- ANY income that appears 3+ times over the data period MUST be included
+- For irregular income (not strictly monthly/weekly/biweekly):
+  * Calculate frequency: occurrences ÷ months of data
+  * If averages to 0.5+ times per month: Create as MONTHLY with average monthly amount
+  * If less frequent but still 3+ occurrences: Create as MONTHLY with (total ÷ months)
+  * Examples: Freelance deposits, irregular bonuses, consulting payments, reimbursements
+- Account balance validation: If excluding ANY income would result in negative balance, it MUST be included
+- When in doubt about including income: ALWAYS INCLUDE IT
+- Rationale: Missing income breaks budgets - users need visibility of ALL income sources even if irregular
+
 SPECIAL HANDLING - CREDIT CARDS & LOANS:
 - If multiple payments to same credit card/loan in multiple months:
   * Create ONE monthly item with AVERAGED payment amount

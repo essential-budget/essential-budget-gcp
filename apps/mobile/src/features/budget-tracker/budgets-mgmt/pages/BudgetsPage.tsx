@@ -1,5 +1,23 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { IonPage, IonContent, IonModal, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonIcon, IonText, IonList, IonItem, IonLabel } from '@ionic/react';
+import {
+  IonPage,
+  IonContent,
+  IonModal,
+  IonHeader,
+  IonToolbar,
+  IonTitle,
+  IonButtons,
+  IonButton,
+  IonCard,
+  IonCardContent,
+  IonCardHeader,
+  IonCardTitle,
+  IonIcon,
+  IonText,
+  IonList,
+  IonItem,
+  IonLabel,
+} from '@ionic/react';
 import { alertCircle, checkmarkCircle } from 'ionicons/icons';
 import BudgetsGrid from '@/features/budget-tracker/budgets-mgmt/components/BudgetsGrid';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -12,7 +30,9 @@ import EmptyListMessage from '@/core/components/EmptyListMessage';
 import { EntityWithId } from '@/core/types';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { useSearch } from '@/core/hooks/useSearch';
-import BudgetMethodSelector, { BudgetCreationMethod } from '../components/BudgetMethodSelector';
+import BudgetMethodSelector, {
+  BudgetCreationMethod,
+} from '../components/BudgetMethodSelector';
 import { BudgetEditModal } from '../components/BudgetEditModal';
 import { AIBudgetCreationView } from '../components/AIBudgetCreationView';
 import { SubscriptionView } from '@/core/features/subscription/components/SubscriptionView';
@@ -29,22 +49,35 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
   budgets = null,
   selectedBudget = null,
 }) => {
-  const { budgetTrackerService, budgetCreationSuccess, setBudgetCreationSuccess } = useApp();
+  const {
+    budgetTrackerService,
+    budgetCreationSuccess,
+    setBudgetCreationSuccess,
+  } = useApp();
   const history = useHistory();
   const location = useLocation();
   const [shouldOpenModal, setShouldOpenModal] = React.useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = React.useState(false);
-  const [budgetToEdit, setBudgetToEdit] = React.useState<Budget | undefined>(undefined);
+  const [budgetToEdit, setBudgetToEdit] = React.useState<Budget | undefined>(
+    undefined,
+  );
 
   // Check if user is premium
   const isPremium = subscriptionService.isPremium();
-  
+
   // Get view from URL params, default to 'grid'
   const params = new URLSearchParams(location.search);
-  const viewParam = params.get('view') as 'grid' | 'ai' | 'subscription' | 'integrated-ai' | null;
+  const viewParam = params.get('view') as
+    | 'grid'
+    | 'ai'
+    | 'subscription'
+    | 'integrated-ai'
+    | null;
   const currentView = viewParam || 'grid';
 
-  const setCurrentView = (view: 'grid' | 'ai' | 'subscription' | 'integrated-ai') => {
+  const setCurrentView = (
+    view: 'grid' | 'ai' | 'subscription' | 'integrated-ai',
+  ) => {
     const newParams = new URLSearchParams(location.search);
     if (view === 'grid') {
       newParams.delete('view');
@@ -127,13 +160,10 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
     [budgetTrackerService, history],
   );
 
-  const handleRowDoubleClick = useCallback(
-    (budget: Budget) => {
-      setBudgetToEdit(budget);
-      setIsEditModalOpen(true);
-    },
-    [],
-  );
+  const handleRowDoubleClick = useCallback((budget: Budget) => {
+    setBudgetToEdit(budget);
+    setIsEditModalOpen(true);
+  }, []);
 
   const handleEditModalClose = () => {
     setIsEditModalOpen(false);
@@ -148,11 +178,6 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
     } catch (error) {
       console.error('Error saving budget:', error);
     }
-  };
-
-  const handleAIComplete = () => {
-    setCurrentView('grid');
-    // Refresh budgets if needed
   };
 
   const handleAICancel = () => {
@@ -194,50 +219,45 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
 
           {currentView === 'ai' || currentView === 'integrated-ai' ? (
             <AIBudgetCreationView
-              onComplete={handleAIComplete}
               onCancel={handleAICancel}
               aiType={currentView === 'ai' ? 'CopyPrompt' : 'Integrated'}
             />
           ) : currentView === 'subscription' ? (
-            <SubscriptionView
-              onClose={handleSubscriptionClose}
-            />
-          ) : (
-            budgetsToDisplay.length === 0 ? (
-              searchQuery.trim() ? (
-                <EmptyListMessage
-                  listName="Results"
-                  description="No budgets match your search query."
-                />
-              ) : (
-                <div className="budget-creation-options">
-                  <div className="page-header ion-padding">
-                    <h1>Create Your First Budget</h1>
-                    <p>Choose how you'd like to get started:</p>
-                  </div>
-                  <BudgetMethodSelector
-                    onMethodSelected={handleMethodSelection}
-                    showTimeEstimates={true}
-                  />
-                </div>
-              )
+            <SubscriptionView onClose={handleSubscriptionClose} />
+          ) : budgetsToDisplay.length === 0 ? (
+            searchQuery.trim() ? (
+              <EmptyListMessage
+                listName="Results"
+                description="No budgets match your search query."
+              />
             ) : (
-              <>
-                <div className="grid-container">
-                  <BudgetsGrid
-                    budgets={budgetsToDisplay}
-                    selectedBudget={selectedBudget ?? undefined}
-                    onReorder={handleReorder}
-                    onSelect={handleSelected}
-                    onOpen={handleOpen}
-                    onRowDoubleClick={handleRowDoubleClick}
-                  />
+              <div className="budget-creation-options">
+                <div className="page-header ion-padding">
+                  <h1>Create Your First Budget</h1>
+                  <p>Choose how you'd like to get started:</p>
                 </div>
-              </>
+                <BudgetMethodSelector
+                  onMethodSelected={handleMethodSelection}
+                  showTimeEstimates={true}
+                />
+              </div>
             )
+          ) : (
+            <>
+              <div className="grid-container">
+                <BudgetsGrid
+                  budgets={budgetsToDisplay}
+                  selectedBudget={selectedBudget ?? undefined}
+                  onReorder={handleReorder}
+                  onSelect={handleSelected}
+                  onOpen={handleOpen}
+                  onRowDoubleClick={handleRowDoubleClick}
+                />
+              </div>
+            </>
           )}
         </div>
-        
+
         {isEditModalOpen && (
           <BudgetEditModal
             isOpen={isEditModalOpen}
@@ -287,22 +307,26 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
             </IonCardHeader>
             <IonCardContent>
               <p>
-                <strong>{budgetCreationSuccess?.budgetName}</strong> has been created with:
+                <strong>{budgetCreationSuccess?.budgetName}</strong> has been
+                created with:
               </p>
               <IonList>
                 <IonItem lines="none">
                   <IonLabel>
-                    <strong>{budgetCreationSuccess?.categoryCount}</strong> Categories
+                    <strong>{budgetCreationSuccess?.categoryCount}</strong>{' '}
+                    Categories
                   </IonLabel>
                 </IonItem>
                 <IonItem lines="none">
                   <IonLabel>
-                    <strong>{budgetCreationSuccess?.itemCount}</strong> Budget Items
+                    <strong>{budgetCreationSuccess?.itemCount}</strong> Budget
+                    Items
                   </IonLabel>
                 </IonItem>
                 <IonItem lines="none">
                   <IonLabel>
-                    <strong>{budgetCreationSuccess?.accountCount}</strong> Accounts
+                    <strong>{budgetCreationSuccess?.accountCount}</strong>{' '}
+                    Accounts
                   </IonLabel>
                 </IonItem>
               </IonList>
@@ -310,18 +334,20 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
           </IonCard>
 
           {/* Important Review Notice */}
-          <IonCard style={{
-            borderLeft: '4px solid var(--ion-color-warning)',
-            '--background': 'var(--ion-card-background)',
-            marginTop: '1.5rem'
-          }}>
+          <IonCard
+            style={{
+              borderLeft: '4px solid var(--ion-color-warning)',
+              '--background': 'var(--ion-card-background)',
+              marginTop: '1.5rem',
+            }}
+          >
             <IonCardHeader>
               <IonCardTitle>
                 <IonIcon
                   icon={alertCircle}
                   style={{
                     marginRight: '0.5rem',
-                    color: 'var(--ion-color-warning)'
+                    color: 'var(--ion-color-warning)',
                   }}
                 />
                 Important: Review Required
@@ -335,26 +361,43 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
               </p>
               <IonList>
                 <IonItem lines="none">
-                  <IonIcon icon={checkmarkCircle} slot="start" color="success" />
+                  <IonIcon
+                    icon={checkmarkCircle}
+                    slot="start"
+                    color="success"
+                  />
                   <IonLabel className="ion-text-wrap">
                     <strong>Update account balances</strong> to reflect current
                     amounts
                   </IonLabel>
                 </IonItem>
                 <IonItem lines="none">
-                  <IonIcon icon={checkmarkCircle} slot="start" color="success" />
+                  <IonIcon
+                    icon={checkmarkCircle}
+                    slot="start"
+                    color="success"
+                  />
                   <IonLabel className="ion-text-wrap">
                     <strong>Review all categories</strong> and rename as needed
                   </IonLabel>
                 </IonItem>
                 <IonItem lines="none">
-                  <IonIcon icon={checkmarkCircle} slot="start" color="success" />
+                  <IonIcon
+                    icon={checkmarkCircle}
+                    slot="start"
+                    color="success"
+                  />
                   <IonLabel className="ion-text-wrap">
-                    <strong>Verify budget amounts</strong> match your expectations
+                    <strong>Verify budget amounts</strong> match your
+                    expectations
                   </IonLabel>
                 </IonItem>
                 <IonItem lines="none">
-                  <IonIcon icon={checkmarkCircle} slot="start" color="success" />
+                  <IonIcon
+                    icon={checkmarkCircle}
+                    slot="start"
+                    color="success"
+                  />
                   <IonLabel className="ion-text-wrap">
                     <strong>Remove any items</strong> that don't apply to your
                     situation
@@ -365,26 +408,16 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
           </IonCard>
 
           {/* Action Buttons */}
-          <div style={{
-            marginTop: '2rem',
-            marginBottom: '2rem',
-            textAlign: 'center',
-            padding: '0 1rem'
-          }}>
+          <div
+            style={{
+              marginTop: '2rem',
+              marginBottom: '2rem',
+              textAlign: 'center',
+              padding: '0 1rem',
+            }}
+          >
             <IonButton
               expand="block"
-              onClick={() => {
-                setBudgetCreationSuccess(null);
-                history.push(
-                  `/tracker/budget/${budgetCreationSuccess?.budgetId}/items`,
-                );
-              }}
-            >
-              Review Budget Items
-            </IonButton>
-            <IonButton
-              expand="block"
-              fill="outline"
               onClick={() => {
                 setBudgetCreationSuccess(null);
                 history.push(
