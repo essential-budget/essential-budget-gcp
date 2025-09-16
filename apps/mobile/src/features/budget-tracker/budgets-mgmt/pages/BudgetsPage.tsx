@@ -252,7 +252,7 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
       <IonModal
         isOpen={!!budgetCreationSuccess}
         onDidDismiss={() => setBudgetCreationSuccess(null)}
-        cssClass="budget-success-modal"
+        className="budget-success-modal"
       >
         <IonHeader>
           <IonToolbar>
