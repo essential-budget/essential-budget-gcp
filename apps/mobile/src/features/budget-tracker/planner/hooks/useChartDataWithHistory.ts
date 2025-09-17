@@ -8,6 +8,7 @@ import {
   normalizeDateRange 
 } from '../utils/chartDataMerger';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
+import { DateUtils } from '@/core/utils/DateUtils';
 
 interface UseChartDataWithHistoryResult {
   events: ItemEvent[];
@@ -41,7 +42,7 @@ export function useChartDataWithHistory(
 
   // Calculate date range for the selected period
   const { startDate, endDate } = useMemo(() => {
-    return getDateRangeForPeriod(period, new Date(), itemEvents, categories, offset);
+    return getDateRangeForPeriod(period, DateUtils.toDateAtNoonUTC(new Date()), itemEvents, categories, offset);
   }, [period, offset, itemEvents, categories]);
 
   // Determine if we should query history

@@ -10,6 +10,7 @@ import { Timestamp } from 'firebase/firestore';
 import { IonIcon, IonBadge } from '@ionic/react';
 import { checkmark } from 'ionicons/icons';
 import { parseItemName } from '@/utils/itemNameUtils';
+import { DateUtils } from '@/core/utils/DateUtils';
 
 interface PlannerCalendarProps {
   events: GridItemEvent[];
@@ -173,23 +174,25 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
         // Convert Timestamp to Date - handle different possible formats
         let eventDate: Date;
         const payOn = itemEvent.payOn;
-        
+
         if (payOn && typeof payOn === 'object') {
-          if ('toDate' in payOn && typeof (payOn as any).toDate === 'function') {
+          if (payOn instanceof Timestamp) {
             // Firebase Timestamp object
-            eventDate = (payOn as any).toDate();
-          } else if ('seconds' in payOn) {
+            eventDate = payOn.toDate();
+          } else if ('toDate' in payOn && typeof (payOn as Timestamp).toDate === 'function') {
+            // Timestamp-like object with toDate method
+            eventDate = (payOn as Timestamp).toDate();
+          } else if ('seconds' in payOn && 'nanoseconds' in payOn) {
             // Plain object with seconds/nanoseconds (serialized Timestamp)
-            eventDate = new Date((payOn as any).seconds * 1000);
-          } else if ((payOn as any) instanceof Date) {
-            eventDate = payOn as any;
+            const serialized = payOn as { seconds: number; nanoseconds: number };
+            eventDate = DateUtils.toDateAtNoonUTC(new Date(serialized.seconds * 1000));
           } else {
             console.warn('Unknown date format for event:', itemEvent.id, payOn);
-            eventDate = new Date();
+            eventDate = DateUtils.toDateAtNoonUTC(new Date());
           }
         } else {
           console.warn('Could not parse date for event:', itemEvent.id, payOn);
-          eventDate = new Date();
+          eventDate = DateUtils.toDateAtNoonUTC(new Date());
         }
         
       const calEvent: CalendarEvent = {
@@ -361,7 +364,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(({
     const year = newDate.getFullYear();
     const month = newDate.getMonth();
     const day = newDate.getDate();
-    const normalizedDate = new Date(year, month, day, 0, 0, 0, 0);
+    const normalizedDate = DateUtils.toDateAtNoonUTC(new Date(year, month, day));
     
     console.log('Dragging event:', originalEvent.displayName);
     console.log('Target date normalized:', normalizedDate.toLocaleDateString());

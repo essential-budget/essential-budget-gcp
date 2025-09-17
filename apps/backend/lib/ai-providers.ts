@@ -22,6 +22,7 @@ export interface AIResponse {
   };
   provider: 'gemini'; // Always Gemini in current implementation
   model: string;
+  temperature?: number; // Temperature used for generation
 }
 
 export interface StreamChunk {
@@ -66,6 +67,7 @@ class AIProviderService {
   async *streamCompletion(
     messages: AIMessage[],
     level: ReasoningLevel = 'medium',
+    temperature?: number,
   ): AsyncGenerator<StreamChunk> {
     const { model } = this.getProviderForReasoningLevel(level);
 
@@ -74,16 +76,28 @@ class AIProviderService {
       throw new Error('Gemini is not configured. Please set GEMINI_API_KEY.');
     }
 
-    yield* this.streamGeminiCompletion(messages, model);
+    yield* this.streamGeminiCompletion(messages, model, temperature);
   }
 
   private async *streamGeminiCompletion(
     messages: AIMessage[],
     model: string,
+    temperature?: number,
   ): AsyncGenerator<StreamChunk> {
     if (!this.gemini) throw new Error('Gemini is not configured');
 
-    const geminiModel = this.gemini.getGenerativeModel({ model });
+    // Use temperature based on context or default
+    const generationConfig = {
+      temperature: temperature ?? this.getDefaultTemperature(model),
+      maxOutputTokens: 65536, // Increased for large budget JSON responses
+      // Additional settings to prevent markdown
+      responseMimeType: 'application/json', // 'text/plain',
+    };
+
+    const geminiModel = this.gemini.getGenerativeModel({
+      model,
+      generationConfig,
+    });
 
     const history = messages.slice(0, -1).map((msg) => ({
       role: msg.role === 'assistant' ? 'model' : 'user',
@@ -118,10 +132,10 @@ class AIProviderService {
     };
   }
 
-
   async getCompletion(
     messages: AIMessage[],
     level: ReasoningLevel = 'medium',
+    temperature?: number,
   ): Promise<AIResponse> {
     const { model } = this.getProviderForReasoningLevel(level);
 
@@ -130,16 +144,30 @@ class AIProviderService {
       throw new Error('Gemini is not configured. Please set GEMINI_API_KEY.');
     }
 
-    return this.getGeminiCompletion(messages, model);
+    return this.getGeminiCompletion(messages, model, temperature);
   }
 
   private async getGeminiCompletion(
     messages: AIMessage[],
     model: string,
+    temperature?: number,
   ): Promise<AIResponse> {
     if (!this.gemini) throw new Error('Gemini is not configured');
 
-    const geminiModel = this.gemini.getGenerativeModel({ model });
+    // Use temperature based on context or default
+    const effectiveTemperature =
+      temperature ?? this.getDefaultTemperature(model);
+    const generationConfig = {
+      temperature: effectiveTemperature,
+      maxOutputTokens: 65536, // Increased for large budget JSON responses
+      // Additional settings to prevent markdown
+      responseMimeType: 'application/json', // 'text/plain',
+    };
+
+    const geminiModel = this.gemini.getGenerativeModel({
+      model,
+      generationConfig,
+    });
 
     const history = messages.slice(0, -1).map((msg) => ({
       role: msg.role === 'assistant' ? 'model' : 'user',
@@ -163,12 +191,34 @@ class AIProviderService {
       },
       provider: 'gemini',
       model,
+      temperature: effectiveTemperature,
     };
   }
 
-
   estimateTokens(text: string): number {
     return Math.ceil(text.length / 4);
+  }
+
+  /**
+   * Get default temperature based on model and use case
+   *
+   * TEMPERATURE SCALE (Gemini default if not specified: 1.0):
+   * 0.0   = Most deterministic - always picks highest probability
+   *         Risk: Repetitive loops, ignores nuance
+   * 0.1-0.2 = Very deterministic - minimal variation
+   *         Risk: May miss edge cases, too rigid
+   * 0.3-0.4 = Structured consistency with flexibility
+   *         Sweet spot for JSON/data generation
+   * 0.5-0.6 = Balanced - some creativity
+   * 0.7-0.9 = Moderate creativity - good for general tasks
+   * 1.0   = Gemini default - high variability
+   *         Risk: Inconsistent structure, unpredictable
+   * 1.5-2.0 = Maximum randomness - very creative
+   *         Risk: May ignore instructions, chaotic output
+   */
+  private getDefaultTemperature(model: string): number {
+    // Default moderate temperature for general tasks
+    return 0.5;
   }
 }
 

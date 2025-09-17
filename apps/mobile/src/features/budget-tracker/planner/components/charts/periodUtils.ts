@@ -6,6 +6,7 @@ import {
 import { PeriodType } from './PeriodSelector';
 import { getDateRangeForPeriod } from '../../utils/chartUtils';
 import { NumberUtils } from '@/core/utils/NumberUtils';
+import { DateUtils, TimeUnit } from '@/core/utils/DateUtils';
 
 export interface PeriodEventData {
   date: Date;
@@ -41,7 +42,7 @@ export function getEventsForPeriod(
 } {
   const { startDate: periodStart, endDate: periodEnd } = getDateRangeForPeriod(
     period,
-    new Date(),
+    DateUtils.toDateAtNoonUTC(new Date()),
     itemEvents,
     categories,
     offset,
@@ -113,13 +114,11 @@ export function aggregatePeriodData(
       const dailyResult: AggregatedPeriodData[] = [];
 
       // Create an entry for the day
-      const dayDate = new Date(periodStart);
-      dayDate.setHours(0, 0, 0, 0);
+      const dayDate = DateUtils.toDateAtNoonUTC(periodStart);
 
       // Find events for this specific day
       const dayEvents = sortedData.filter((item) => {
-        const itemDate = new Date(item.date);
-        itemDate.setHours(0, 0, 0, 0);
+        const itemDate = DateUtils.toDateAtNoonUTC(item.date);
         return itemDate.getTime() === dayDate.getTime();
       });
 
@@ -134,8 +133,8 @@ export function aggregatePeriodData(
         income: dayEvents.reduce((sum, item) => sum + item.income, 0),
         expense: dayEvents.reduce((sum, item) => sum + item.expense, 0),
         net: dayEvents.reduce((sum, item) => sum + item.net, 0),
-        startDate: new Date(dayDate),
-        endDate: new Date(dayDate),
+        startDate: DateUtils.toDateAtNoonUTC(dayDate),
+        endDate: DateUtils.toDateAtNoonUTC(dayDate),
         eventCount: dayEvents.reduce(
           (sum, item) => sum + item.events.length,
           0,
@@ -152,17 +151,15 @@ export function aggregatePeriodData(
 
       // Create an entry for each day in the week
       for (
-        let currentDate = new Date(periodStart);
+        let currentDate = DateUtils.toDateAtNoonUTC(periodStart);
         currentDate < periodEnd;
-        currentDate.setDate(currentDate.getDate() + 1)
+        currentDate = DateUtils.toDateAtNoonUTC(DateUtils.addTime(currentDate, 1, TimeUnit.Day))
       ) {
-        const dayDate = new Date(currentDate);
-        dayDate.setHours(0, 0, 0, 0);
+        const dayDate = currentDate;
 
         // Find events for this specific day
         const dayEvents = sortedData.filter((item) => {
-          const itemDate = new Date(item.date);
-          itemDate.setHours(0, 0, 0, 0);
+          const itemDate = DateUtils.toDateAtNoonUTC(item.date);
           return itemDate.getTime() === dayDate.getTime();
         });
 
@@ -178,8 +175,8 @@ export function aggregatePeriodData(
           income: dayEvents.reduce((sum, item) => sum + item.income, 0),
           expense: dayEvents.reduce((sum, item) => sum + item.expense, 0),
           net: dayEvents.reduce((sum, item) => sum + item.net, 0),
-          startDate: new Date(dayDate),
-          endDate: new Date(dayDate),
+          startDate: DateUtils.toDateAtNoonUTC(dayDate),
+          endDate: DateUtils.toDateAtNoonUTC(dayDate),
           eventCount: dayEvents.reduce(
             (sum, item) => sum + item.events.length,
             0,
@@ -201,18 +198,20 @@ export function aggregatePeriodData(
               (7 * 24 * 60 * 60 * 1000),
           );
           if (!weekMap.has(weekNum)) {
-            const weekStart = new Date(periodStart);
-            weekStart.setDate(weekStart.getDate() + weekNum * 7);
-            const weekEnd = new Date(weekStart);
-            weekEnd.setDate(weekEnd.getDate() + 6);
+            const normalizedWeekStart = DateUtils.toDateAtNoonUTC(
+              DateUtils.addTime(periodStart, weekNum * 7, TimeUnit.Day)
+            );
+            const normalizedWeekEnd = DateUtils.toDateAtNoonUTC(
+              DateUtils.addTime(normalizedWeekStart, 6, TimeUnit.Day)
+            );
 
             weekMap.set(weekNum, {
               label: `Week ${weekNum + 1}`,
               income: 0,
               expense: 0,
               net: 0,
-              startDate: weekStart,
-              endDate: weekEnd,
+              startDate: normalizedWeekStart,
+              endDate: normalizedWeekEnd,
               eventCount: 0,
             });
           }
@@ -247,24 +246,28 @@ export function aggregatePeriodData(
 
       // Create weekly buckets for the entire month
       for (
-        let weekStart = new Date(periodStart);
+        let weekStart = DateUtils.toDateAtNoonUTC(periodStart);
         weekStart < periodEnd;
-        weekStart.setDate(weekStart.getDate() + 7)
+        weekStart = DateUtils.toDateAtNoonUTC(DateUtils.addTime(weekStart, 7, TimeUnit.Day))
       ) {
-        const weekEnd = new Date(weekStart);
-        weekEnd.setDate(weekEnd.getDate() + 6);
+        const normalizedWeekStart = weekStart;
+        const weekEnd = DateUtils.toDateAtNoonUTC(
+          DateUtils.addTime(normalizedWeekStart, 6, TimeUnit.Day)
+        );
 
         // Adjust the last week to not exceed the period end
+        let adjustedWeekEnd = weekEnd;
         if (weekEnd > periodEnd) {
-          weekEnd.setTime(periodEnd.getTime());
-          weekEnd.setDate(weekEnd.getDate() - 1);
+          adjustedWeekEnd = DateUtils.toDateAtNoonUTC(
+            DateUtils.addTime(periodEnd, -1, TimeUnit.Day)
+          );
         }
 
         const weekLabel = `Week of ${weekStart.getDate()}`;
 
         // Find events in this week
         const weekEvents = sortedData.filter(
-          (item) => item.date >= weekStart && item.date <= weekEnd,
+          (item) => item.date >= weekStart && item.date <= adjustedWeekEnd,
         );
 
         // Add the week even if it has no events (will show as zero)
@@ -273,8 +276,8 @@ export function aggregatePeriodData(
           income: weekEvents.reduce((sum, item) => sum + item.income, 0),
           expense: weekEvents.reduce((sum, item) => sum + item.expense, 0),
           net: weekEvents.reduce((sum, item) => sum + item.net, 0),
-          startDate: new Date(weekStart),
-          endDate: new Date(weekEnd),
+          startDate: normalizedWeekStart,
+          endDate: adjustedWeekEnd,
           eventCount: weekEvents.reduce(
             (sum, item) => sum + item.events.length,
             0,
@@ -291,21 +294,25 @@ export function aggregatePeriodData(
       const weeklyData: AggregatedPeriodData[] = [];
 
       for (
-        let weekStart = new Date(periodStart);
+        let weekStart = DateUtils.toDateAtNoonUTC(periodStart);
         weekStart < periodEnd;
-        weekStart.setDate(weekStart.getDate() + 7)
+        weekStart = DateUtils.toDateAtNoonUTC(DateUtils.addTime(weekStart, 7, TimeUnit.Day))
       ) {
-        const weekEnd = new Date(weekStart);
-        weekEnd.setDate(weekEnd.getDate() + 6);
+        const normalizedWeekStart = weekStart;
+        const weekEnd = DateUtils.toDateAtNoonUTC(
+          DateUtils.addTime(normalizedWeekStart, 6, TimeUnit.Day)
+        );
 
         // Ensure we don't go past the period end
+        let adjustedWeekEnd = weekEnd;
         if (weekEnd > periodEnd) {
-          weekEnd.setTime(periodEnd.getTime());
-          weekEnd.setDate(weekEnd.getDate() - 1);
+          adjustedWeekEnd = DateUtils.toDateAtNoonUTC(
+            DateUtils.addTime(periodEnd, -1, TimeUnit.Day)
+          );
         }
 
         const weekEvents = sortedData.filter(
-          (item) => item.date >= weekStart && item.date <= weekEnd,
+          (item) => item.date >= weekStart && item.date <= adjustedWeekEnd,
         );
 
         const weekLabel = weekStart.toLocaleDateString('en-US', {
@@ -319,8 +326,8 @@ export function aggregatePeriodData(
           income: weekEvents.reduce((sum, item) => sum + item.income, 0),
           expense: weekEvents.reduce((sum, item) => sum + item.expense, 0),
           net: weekEvents.reduce((sum, item) => sum + item.net, 0),
-          startDate: new Date(weekStart),
-          endDate: new Date(weekEnd),
+          startDate: normalizedWeekStart,
+          endDate: adjustedWeekEnd,
           eventCount: weekEvents.reduce(
             (sum, item) => sum + item.events.length,
             0,
@@ -341,8 +348,8 @@ export function aggregatePeriodData(
 
       // First, create entries for all 12 months with zero values
       for (let month = 0; month < 12; month++) {
-        const monthStart = new Date(year, month, 1);
-        const monthEnd = new Date(year, month + 1, 0);
+        const monthStart = DateUtils.toDateAtNoonUTC(`${year}-${String(month + 1).padStart(2, '0')}-01`);
+        const monthEnd = DateUtils.getLastDayOfMonth(monthStart);
 
         // Only include months within the period range
         if (monthStart >= periodStart && monthStart < periodEnd) {
@@ -398,7 +405,7 @@ export function getExpensesByCategory(
 ): { name: string; value: number; category: Category | undefined; eventCount: number }[] {
   const { startDate, endDate } = getDateRangeForPeriod(
     period,
-    new Date(),
+    DateUtils.toDateAtNoonUTC(new Date()),
     itemEvents,
     categories,
     offset,
@@ -466,7 +473,7 @@ export function getAccountBalanceProjections(
 }> {
   const { startDate, endDate } = getDateRangeForPeriod(
     period,
-    new Date(),
+    DateUtils.toDateAtNoonUTC(new Date()),
     itemEvents,
     categories,
     offset,
@@ -518,7 +525,7 @@ export function getAccountBalanceProjections(
     // Create daily snapshot
     if (!dailyBalances.has(dateKey)) {
       const balanceSnapshot: any = {
-        date: new Date(dateKey).toLocaleDateString('en-US', {
+        date: DateUtils.toDateAtNoonUTC(dateKey).toLocaleDateString('en-US', {
           month: 'short',
           day: 'numeric',
         }),
@@ -588,9 +595,9 @@ export function getPeriodDisplayName(
         return 'this pay period';
       }
       // Return the date range
-      const endDateFormatted = new Date(
-        endDate.getTime() - 1,
-      ).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      // Subtract just a tiny bit to get the last moment of the previous day
+      const adjustedEndDate = new Date(endDate.getTime() - 1);
+      const endDateFormatted = adjustedEndDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
       return `${startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${endDateFormatted}`;
     }
 
@@ -653,16 +660,13 @@ export function getUpcomingBills(
 } {
   const { startDate, endDate } = getDateRangeForPeriod(
     period,
-    new Date(),
+    DateUtils.toDateAtNoonUTC(new Date()),
     itemEvents,
     categories,
     offset,
   );
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  // Use the start date as reference when looking at past/future periods
-  const referenceDate = offset !== 0 ? startDate : today;
+  const today = DateUtils.toDateAtNoonUTC(new Date());
 
   const bills = itemEvents
     .filter((event) => {
@@ -692,12 +696,6 @@ export function getUpcomingBills(
     })
     .map((event) => {
       const eventDate = event.dueOn.toDate();
-      const daysFromStart = Math.ceil(
-        (eventDate.getTime() - startDate.getTime()) / (24 * 60 * 60 * 1000),
-      );
-      const daysUntil = Math.ceil(
-        (eventDate.getTime() - referenceDate.getTime()) / (24 * 60 * 60 * 1000),
-      );
 
       // Calculate actual days from today for urgency determination
       const actualDaysFromToday = Math.ceil(

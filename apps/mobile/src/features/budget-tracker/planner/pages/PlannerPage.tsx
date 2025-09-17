@@ -48,6 +48,7 @@ import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemE
 import TransactionImporter from '../components/TransactionImporter';
 import TransactionMatcher, { type ItemResolution } from '../components/TransactionMatcher';
 import { useTransactionResolver } from '../hooks/useTransactionResolver';
+import { DateUtils } from '@/core/utils/DateUtils';
 import type { Transaction, PlannerItemEvent } from '@/../../backend/lib/transaction-analyzer';
 
 // Type guard to check if an item is a header
@@ -433,7 +434,7 @@ const PlannerPage: React.FC = () => {
         itemsCount: items.length,
         itemId: item.id,
         itemName: item.nm,
-        timestamp: new Date().toISOString(),
+        timestamp: DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
       }),
     );
     setSelectedItem(item);
@@ -464,14 +465,16 @@ const PlannerPage: React.FC = () => {
           eventDate = (payOn as any).toDate();
         } else if ('seconds' in payOn) {
           // Plain object with seconds/nanoseconds (serialized Timestamp)
-          eventDate = new Date((payOn as any).seconds * 1000);
+          // Convert timestamp to date at noon UTC
+          const timestampDate = new Date((payOn as any).seconds * 1000);
+          eventDate = DateUtils.toDateAtNoonUTC(timestampDate);
         } else if ((payOn as any) instanceof Date) {
           eventDate = payOn as any;
         } else {
-          eventDate = new Date();
+          eventDate = DateUtils.toDateAtNoonUTC(new Date());
         }
       } else {
-        eventDate = new Date();
+        eventDate = DateUtils.toDateAtNoonUTC(new Date());
       }
 
       // Small delay to ensure calendar is rendered before navigating

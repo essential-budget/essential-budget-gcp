@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { addMonths, addDays } from 'date-fns';
 import {
   IonList,
   IonItem,
@@ -59,10 +60,13 @@ interface ValidationErrors {
   endDate?: string;
 }
 
-const MONTH_DAYS = Array.from({ length: 31 }, (_, i) => ({
-  value: i + 1,
-  label: getOrdinal(i + 1),
-}));
+const MONTH_DAYS = [
+  ...Array.from({ length: 31 }, (_, i) => ({
+    value: i + 1,
+    label: getOrdinal(i + 1),
+  })),
+  { value: 32, label: 'Last' } // Special value for last day of month
+];
 
 // Days mapping for our schema: 1=Sunday, 2=Monday, ..., 7=Saturday
 const WEEK_DAYS = [
@@ -122,7 +126,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
   };
 
   const [formState, setFormState] = useState<FormState>(() => {
-    const today = new Date().toISOString();
+    const today = DateUtils.toDateAtNoonUTC(new Date()).toISOString();
 
     if (!schedule) {
       return {
@@ -173,10 +177,19 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
   const checkStartDateMatch = useCallback((state: FormState): boolean => {
     if (!state.startDate) return true;
 
-    const startDate = new Date(state.startDate);
+    // Ensure we're working with a normalized date
+    const startDate = DateUtils.toDateAtNoonUTC(state.startDate);
     if (state.periodType === 'month') {
       const dayOfMonth = startDate.getDate();
-      return state.selectedDates?.includes(dayOfMonth) || false;
+
+      // Check if the date matches any selected date
+      // Special case: 32 means "last day of month"
+      return state.selectedDates?.some(date => {
+        if (DateUtils.isLastDayIndicator(date)) {
+          return DateUtils.isLastDayOfMonth(startDate);
+        }
+        return date === dayOfMonth;
+      }) || false;
     } else if (state.periodType === 'week') {
       // Convert JS day (0=Sun, 1=Mon, ..., 6=Sat) to our schema (1=Sun, 2=Mon, ..., 7=Sat)
       const dayOfWeek = startDate.getDay() + 1; // JS: 0-6, Schema: 1-7
@@ -188,9 +201,10 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
   // Check if end date would result in at least one event
   const checkEndDateHasEvents = useCallback((state: FormState): boolean => {
     if (!state.startDate || !state.endDate) return true;
-    
-    const start = new Date(state.startDate);
-    const end = new Date(state.endDate);
+
+    // Normalize dates to noon UTC to avoid timezone issues
+    const start = DateUtils.toDateAtNoonUTC(state.startDate);
+    const end = DateUtils.toDateAtNoonUTC(state.endDate);
     const everyCount = state.everyCount || 1;
     
     if (state.periodType === 'month') {
@@ -223,9 +237,10 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
   // Calculate the number of events that would result from the schedule
   const calculateEventCount = useCallback((state: FormState): number => {
     if (!state.startDate || !state.endDate) return 0;
-    
-    const start = new Date(state.startDate);
-    const end = new Date(state.endDate);
+
+    // Normalize dates to noon UTC for consistent calculations
+    const start = DateUtils.toDateAtNoonUTC(state.startDate);
+    const end = DateUtils.toDateAtNoonUTC(state.endDate);
     const everyCount = state.everyCount || 1;
     
     if (state.periodType === 'month') {
@@ -234,19 +249,24 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
       if (selectedDates.length === 0) return 0;
       
       let count = 0;
-      const currentDate = new Date(start);
-      
+      const currentDate = DateUtils.toDateAtNoonUTC(start);
+
       while (currentDate <= end) {
         const year = currentDate.getFullYear();
         const month = currentDate.getMonth();
-        
+
         // Check each selected date in this month
         for (const dayOfMonth of selectedDates) {
-          const eventDate = new Date(year, month, dayOfMonth);
-          
-          // Check if this date is valid (e.g., Feb 31 doesn't exist)
-          if (eventDate.getMonth() === month && 
-              eventDate >= start && 
+          // Create base date for this month at noon UTC
+          const monthBaseDate = DateUtils.toDateAtNoonUTC(`${year}-${String(month + 1).padStart(2, '0')}-01`);
+          const eventDate = DateUtils.setDayOfMonth(
+            monthBaseDate,
+            dayOfMonth
+          );
+
+          // Check if this date is valid and within range
+          if (eventDate.getMonth() === month &&
+              eventDate >= start &&
               eventDate <= end) {
             count++;
           }
@@ -263,9 +283,9 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
       if (selectedDays.length === 0) return 0;
       
       let count = 0;
-      const currentDate = new Date(start);
+      const currentDate = DateUtils.toDateAtNoonUTC(start);
       let weekCounter = 0;
-      
+
       while (currentDate <= end) {
         // Convert JS day (0=Sun, 1=Mon, ..., 6=Sat) to our schema (1=Sun, 2=Mon, ..., 7=Sat)
         const dayOfWeek = currentDate.getDay() + 1; // JS: 0-6, Schema: 1-7
@@ -297,11 +317,11 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
   const getNextMatchingDate = useCallback(
     (selectedDatesOrDays: number[], periodType: 'month' | 'week'): string => {
       if (!selectedDatesOrDays || selectedDatesOrDays.length === 0) {
-        return new Date().toISOString();
+        return DateUtils.toDateAtNoonUTC(new Date()).toISOString();
       }
 
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
+      // Get today at noon UTC to avoid timezone issues
+      const today = DateUtils.toDateAtNoonUTC(new Date());
       const sortedSelection = [...selectedDatesOrDays].sort((a, b) => a - b);
 
       if (periodType === 'month') {
@@ -312,8 +332,15 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
 
         // Check this month first
         for (const day of sortedSelection) {
-          if (day >= currentDay) {
-            const nextDate = new Date(currentYear, currentMonth, day);
+          if (DateUtils.isLastDayIndicator(day)) {
+            // Special case: "Last" day of month
+            const lastDayThisMonth = DateUtils.getLastDayOfMonthNumber(today);
+            if (currentDay <= lastDayThisMonth) {
+              return DateUtils.getLastDayOfMonth(today).toISOString();
+            }
+          } else if (day >= currentDay) {
+            // Create date at noon UTC to avoid timezone issues
+            const nextDate = DateUtils.toDateAtNoonUTC(`${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`);
             // Validate the date exists in this month
             if (nextDate.getMonth() === currentMonth) {
               return nextDate.toISOString();
@@ -321,25 +348,32 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
           }
         }
 
-        // Check next month
-        const nextMonth = new Date(currentYear, currentMonth + 1, 1);
+        // Check next month - use noon UTC
+        const nextMonth = DateUtils.toDateAtNoonUTC(`${currentMonth === 11 ? currentYear + 1 : currentYear}-${String((currentMonth + 1) % 12 + 1).padStart(2, '0')}-01`);
         for (const day of sortedSelection) {
-          const nextDate = new Date(
-            nextMonth.getFullYear(),
-            nextMonth.getMonth(),
-            day,
-          );
-          // Validate the date exists in next month
-          if (nextDate.getMonth() === nextMonth.getMonth()) {
-            return nextDate.toISOString();
+          if (DateUtils.isLastDayIndicator(day)) {
+            // Special case: "Last" day of month
+            return DateUtils.getLastDayOfMonth(nextMonth).toISOString();
+          } else {
+            const nextDate = DateUtils.toDateAtNoonUTC(
+              `${nextMonth.getFullYear()}-${String(nextMonth.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+            );
+            // Validate the date exists in next month
+            if (nextDate.getMonth() === nextMonth.getMonth()) {
+              return nextDate.toISOString();
+            }
           }
         }
 
         // Fallback to first valid date in following month
-        return new Date(
-          nextMonth.getFullYear(),
-          nextMonth.getMonth() + 1,
-          sortedSelection[0],
+        const firstDay = sortedSelection[0];
+        if (DateUtils.isLastDayIndicator(firstDay)) {
+          const followingMonth = addMonths(nextMonth, 1);
+          return DateUtils.getLastDayOfMonth(followingMonth).toISOString();
+        }
+        const followingMonth = addMonths(nextMonth, 1);
+        return DateUtils.toDateAtNoonUTC(
+          `${followingMonth.getFullYear()}-${String(followingMonth.getMonth() + 1).padStart(2, '0')}-${String(firstDay).padStart(2, '0')}`
         ).toISOString();
       } else {
         // For weekly, find next day that matches
@@ -350,9 +384,8 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
         for (const day of sortedSelection) {
           if (day > currentDayOfWeek) {
             const daysToAdd = day - currentDayOfWeek;
-            const nextDate = new Date(today);
-            nextDate.setDate(today.getDate() + daysToAdd);
-            return nextDate.toISOString();
+            const nextDate = addDays(today, daysToAdd);
+            return DateUtils.toDateAtNoonUTC(nextDate).toISOString();
           } else if (day === currentDayOfWeek) {
             // Today matches, return today
             return today.toISOString();
@@ -364,9 +397,8 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
         const daysUntilSunday = 8 - currentDayOfWeek; // Days until next Sunday (day 1)
         const firstSelectedDay = sortedSelection[0];
         const daysToAdd = daysUntilSunday + (firstSelectedDay - 1);
-        const nextDate = new Date(today);
-        nextDate.setDate(today.getDate() + daysToAdd);
-        return nextDate.toISOString();
+        const nextDate = addDays(today, daysToAdd);
+        return DateUtils.toDateAtNoonUTC(nextDate).toISOString();
       }
     },
     [],
@@ -404,7 +436,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
           // Create a more specific error message based on the context
           if (state.periodType === 'month') {
             const selectedDatesStr =
-              state.selectedDates?.map((d) => getOrdinal(d)).join(', ') ||
+              state.selectedDates?.map((d) => d === 32 ? 'Last' : getOrdinal(d)).join(', ') ||
               'none';
             errors.startDate = `Start date must match a selected date: ${selectedDatesStr}`;
           } else if (state.periodType === 'week') {
@@ -430,8 +462,9 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
         // Validate end date
         if (state.endDate) {
           if (state.startDate) {
-            const start = new Date(state.startDate);
-            const end = new Date(state.endDate);
+            // Normalize dates to noon UTC for comparison
+            const start = DateUtils.toDateAtNoonUTC(state.startDate);
+            const end = DateUtils.toDateAtNoonUTC(state.endDate);
             
             // End date must be after start date
             if (end <= start) {
@@ -465,19 +498,22 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
 
     if (formState.frequencyType === 'once') {
       if (formState.onDate) {
-        newSchedule.on = Timestamp.fromDate(new Date(formState.onDate));
+        // Store as noon UTC to avoid timezone issues
+        newSchedule.on = Timestamp.fromDate(DateUtils.toDateAtNoonUTC(formState.onDate));
       }
     } else {
       newSchedule.weekly = formState.periodType === 'week';
       newSchedule.evy = formState.everyCount;
 
       if (formState.startDate) {
-        newSchedule.beg = Timestamp.fromDate(new Date(formState.startDate));
+        // Store as noon UTC to avoid timezone issues
+        newSchedule.beg = Timestamp.fromDate(DateUtils.toDateAtNoonUTC(formState.startDate));
       }
 
       if (formState.endDate) {
         newSchedule.hasEnd = true;
-        newSchedule.end = Timestamp.fromDate(new Date(formState.endDate));
+        // Store as noon UTC to avoid timezone issues
+        newSchedule.end = Timestamp.fromDate(DateUtils.toDateAtNoonUTC(formState.endDate));
       } else {
         newSchedule.hasEnd = false;
       }

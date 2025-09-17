@@ -47,6 +47,7 @@ import {
   BackupRestoreService,
   type BackupData,
 } from '@/services/BackupRestoreService';
+import { DateUtils } from '@/core/utils/DateUtils';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { auth } from '@/core/config/firebase-config';
@@ -527,7 +528,7 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
       // Add int field for premium integrated AI
       const backupData: BackupData = {
         version: backup.version,
-        backupDate: new Date().toISOString(),
+        backupDate: DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
         backupType: 'complete' as const,
         budget: {
           ...backup.budget,
@@ -547,7 +548,7 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
       const result = await backupService.executeRestore(backupData, {
         targetType: 'new',
         newBudgetName: uniqueBudgetName,
-        scheduleStartDate: new Date(), // Use today as the start date for schedules
+        scheduleStartDate: DateUtils.toDateAtNoonUTC(new Date()), // Use today as the start date for schedules
       });
 
       if (!result.success) {
@@ -767,6 +768,7 @@ Please generate the complete corrected JSON object that validates against the sc
         prompt,
         csvContent: transactionText,
         iconTheme: colorTheme,
+        // Temperature is controlled by backend
       };
 
       const response = await fetch(
@@ -795,8 +797,16 @@ Please generate the complete corrected JSON object that validates against the sc
         tokens: result.tokens,
         response: result.aiResponse,
         isRefinement: false,
+        // Note: temperature not included in logger interface yet
       });
       totalCost += responseCost;
+
+      // Log temperature for debugging (set by backend)
+      if (result.temperature !== undefined) {
+        console.log(
+          `AI generation used temperature: ${result.temperature} (backend-controlled)`,
+        );
+      }
 
       // Get expected account names from the uploaded files
       const expectedAccountNames = fileNames.map(
@@ -2009,12 +2019,27 @@ Please generate the complete corrected JSON object that validates against the sc
       />
 
       {/* AI Error Modal */}
-      <IonModal isOpen={!!aiError} onDidDismiss={() => setAiError(null)}>
+      <IonModal
+        isOpen={!!aiError}
+        onDidDismiss={() => setAiError(null)}
+        style={{
+          '--height': '75%',
+        }}
+      >
         <IonHeader>
           <IonToolbar>
             <IonTitle>{aiError?.title || 'Processing Error'}</IonTitle>
             <IonButtons slot="end">
-              <IonButton onClick={() => setAiError(null)}>Close</IonButton>
+              <IonButton
+                onClick={() => setAiError(null)}
+                style={{
+                  minWidth: '100px',
+                  paddingLeft: '20px',
+                  paddingRight: '20px',
+                }}
+              >
+                Close
+              </IonButton>
             </IonButtons>
           </IonToolbar>
         </IonHeader>
@@ -2101,7 +2126,8 @@ Please generate the complete corrected JSON object that validates against the sc
                         />
                         <IonLabel className="ion-text-wrap">
                           <p>
-                            If the issue persists, try the manual prompt option
+                            If the issue persists, try the "Easier - Your Own
+                            AI" option
                           </p>
                         </IonLabel>
                       </IonItem>
@@ -2148,17 +2174,6 @@ Please generate the complete corrected JSON object that validates against the sc
                   Use Manual Method
                 </IonButton>
               )}
-
-              <IonButton
-                fill="outline"
-                color="medium"
-                onClick={() => {
-                  setAiError(null);
-                  setError('');
-                }}
-              >
-                Cancel
-              </IonButton>
             </div>
 
             {/* Technical Details (collapsible) */}

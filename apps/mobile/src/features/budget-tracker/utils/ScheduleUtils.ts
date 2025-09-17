@@ -20,9 +20,10 @@ const calculateScheduleEventCount = (schedule: Schedule): number => {
     // For weekly schedules
     const selectedDays = schedule.dys || [];
     if (selectedDays.length === 0) return 0;
-    
+
     let count = 0;
-    const currentDate = new Date(start);
+    // Ensure we work with normalized dates
+    const currentDate = new Date(DateUtils.toDateAtNoonUTC(start));
     let weekCounter = 0;
     
     while (currentDate <= end) {
@@ -52,9 +53,10 @@ const calculateScheduleEventCount = (schedule: Schedule): number => {
     // For monthly schedules
     const selectedDates = schedule.dts || [];
     if (selectedDates.length === 0) return 0;
-    
+
     let count = 0;
-    const currentDate = new Date(start);
+    // Ensure we work with normalized dates
+    const currentDate = new Date(DateUtils.toDateAtNoonUTC(start));
     
     while (currentDate <= end) {
       const year = currentDate.getFullYear();
@@ -62,11 +64,16 @@ const calculateScheduleEventCount = (schedule: Schedule): number => {
       
       // Check each selected date in this month
       for (const dayOfMonth of selectedDates) {
-        const eventDate = new Date(year, month, dayOfMonth);
-        
-        // Check if this date is valid (e.g., Feb 31 doesn't exist)
-        if (eventDate.getMonth() === month && 
-            eventDate >= start && 
+        // Create base date at noon UTC to avoid timezone issues
+        const monthBaseDate = DateUtils.toDateAtNoonUTC(`${year}-${String(month + 1).padStart(2, '0')}-01`);
+        const eventDate = DateUtils.setDayOfMonth(
+          monthBaseDate,
+          dayOfMonth
+        );
+
+        // Check if this date is valid and within range
+        if (eventDate.getMonth() === month &&
+            eventDate >= start &&
             eventDate <= end) {
           count++;
         }
@@ -184,7 +191,7 @@ export const formatScheduleSummary = (
       if (schedule.dts && schedule.dts.length > 0) {
         const dates = schedule.dts
           .map((date) => {
-            if (date === 31) return 'last day';
+            if (DateUtils.isLastDayIndicator(date)) return 'Last';
             return getOrdinal(date);
           })
           .join(', ');

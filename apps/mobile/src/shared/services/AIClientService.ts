@@ -29,6 +29,19 @@ export interface AISettings {
   reasoningLevel?: ReasoningLevel;
   stream?: boolean;
   /**
+   * Temperature controls AI randomness/creativity (Gemini range: 0.0-2.0)
+   *
+   * Scale (Gemini default if not set: 1.0):
+   * - 0.0: Most deterministic, always picks highest probability
+   * - 0.3-0.4: Consistent + handles variations (recommended for JSON)
+   * - 0.7: Moderate creativity (good for general tasks)
+   * - 1.0: High variability (Gemini default - causes inconsistent results)
+   * - 2.0: Maximum randomness
+   *
+   * Lower = more consistent, Higher = more creative/random
+   */
+  temperature?: number;
+  /**
    * Whether AI features are enabled for this user (premium feature)
    */
   aiEnabled?: boolean;
@@ -54,6 +67,10 @@ export interface AIResponse {
    */
   provider: 'gemini';
   model: string;
+  /**
+   * Temperature actually used for generation
+   */
+  temperature?: number;
 }
 
 export interface ReceiptScanRequest {
@@ -238,6 +255,8 @@ class AIClientService {
         data: transactions,
         type: 'bank_transactions',
         settings,
+        // Temperature is controlled by backend based on task type
+        // Backend knows optimal temperature for each use case
       }),
     });
 

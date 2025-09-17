@@ -184,7 +184,7 @@ export class BackupRestoreService {
     
     const backupData: BackupData = {
       version: '1.0',
-      backupDate: new Date().toISOString(),
+      backupDate: DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
       backupType: selectedItemIds ? 'partial' : 'complete',
       budget: this.sanitizeBudget(budget),
       accounts: referencedAccounts,
@@ -482,7 +482,7 @@ export class BackupRestoreService {
             const correctedSchedule = correctScheduleStartDate(backupScheduleWithDate);
             
             if (correctedSchedule.beg && correctedSchedule.beg !== todayDateString) {
-              const correctedDate = new Date(`${correctedSchedule.beg}T12:00:00Z`);
+              const correctedDate = DateUtils.toDateAtNoonUTC(correctedSchedule.beg);
               console.log(`  Corrected to: ${correctedSchedule.beg} (${correctedDate.toLocaleDateString('en-US', { weekday: 'long' })})`);
             }
             
@@ -505,9 +505,9 @@ export class BackupRestoreService {
               // Parse dates at noon UTC to avoid timezone issues
               const originalEnd = DateUtils.toDateAtNoonUTC(correctedSchedule.end);
               const correctedBeg = DateUtils.toDateAtNoonUTC(correctedSchedule.beg || scheduleStartDate);
-              const originalBeg = DateUtils.toDateAtNoonUTC(backupItem.schedule.beg || new Date());
+              const originalBeg = DateUtils.toDateAtNoonUTC(backupItem.schedule.beg || DateUtils.toDateAtNoonUTC(new Date()).toISOString());
               const duration = originalEnd.getTime() - originalBeg.getTime();
-              const newEnd = new Date(correctedBeg.getTime() + duration);
+              const newEnd = DateUtils.toDateAtNoonUTC(new Date(correctedBeg.getTime() + duration));
               schedule.end = Timestamp.fromDate(newEnd);
             }
             if (correctedSchedule.dys) schedule.dys = correctedSchedule.dys;
@@ -728,7 +728,7 @@ export class BackupRestoreService {
   }
 
   private generateBackupFileName(budgetName: string, type: string): string {
-    const date = format(new Date(), 'yyyy-MM-dd');
+    const date = format(DateUtils.toDateAtNoonUTC(new Date()), 'yyyy-MM-dd');
     const suffix = type === 'partial' ? 'partial' : 'backup';
     return `${budgetName.replace(/[^a-z0-9]/gi, '_')}_${suffix}_${date}.json`;
   }
@@ -935,9 +935,9 @@ export class BackupRestoreService {
         // Parse dates at noon UTC to avoid timezone issues
         const originalEnd = DateUtils.toDateAtNoonUTC(correctedSchedule.end);
         const correctedBeg = DateUtils.toDateAtNoonUTC(correctedSchedule.beg || scheduleStartDate);
-        const originalBeg = DateUtils.toDateAtNoonUTC(backupItem.schedule.beg || new Date());
+        const originalBeg = DateUtils.toDateAtNoonUTC(backupItem.schedule.beg || DateUtils.toDateAtNoonUTC(new Date()).toISOString());
         const duration = originalEnd.getTime() - originalBeg.getTime();
-        const newEnd = new Date(correctedBeg.getTime() + duration);
+        const newEnd = DateUtils.toDateAtNoonUTC(new Date(correctedBeg.getTime() + duration));
         schedule.end = Timestamp.fromDate(newEnd);
       }
       if (correctedSchedule.dys) schedule.dys = correctedSchedule.dys;
