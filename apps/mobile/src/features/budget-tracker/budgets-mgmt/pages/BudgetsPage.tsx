@@ -61,6 +61,7 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
   const [budgetToEdit, setBudgetToEdit] = React.useState<Budget | undefined>(
     undefined,
   );
+  const [isCreateModalOpen, setIsCreateModalOpen] = React.useState(false);
 
   // Check if user is premium
   const isPremium = subscriptionService.isPremium();
@@ -106,13 +107,18 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
   const handleMethodSelection = (method: BudgetCreationMethod) => {
     switch (method) {
       case 'easy':
-        // Return to grid view (remove ?view param)
-        // The toolbar handles opening the modal itself
-        if (currentView !== 'grid') {
-          // Remove the view param from URL to go back to grid
-          history.replace(ROUTES.BUDGET_TRACKER_BUDGETS);
+        // If we're on the empty state (no budgets), open the create modal directly
+        if (budgets && budgets.length === 0) {
+          setIsCreateModalOpen(true);
+        } else {
+          // Return to grid view (remove ?view param)
+          // The toolbar handles opening the modal itself
+          if (currentView !== 'grid') {
+            // Remove the view param from URL to go back to grid
+            history.replace(ROUTES.BUDGET_TRACKER_BUDGETS);
+          }
+          // Don't set shouldOpenModal here - the toolbar handles its own modal
         }
-        // Don't set shouldOpenModal here - the toolbar handles its own modal
         break;
       case 'easier':
         setCurrentView('ai');
@@ -177,6 +183,19 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
       setBudgetToEdit(undefined);
     } catch (error) {
       console.error('Error saving budget:', error);
+    }
+  };
+
+  const handleCreateModalClose = () => {
+    setIsCreateModalOpen(false);
+  };
+
+  const handleCreateModalSave = async (budget: Budget) => {
+    try {
+      await budgetTrackerService.saveBudget(budget, false);
+      setIsCreateModalOpen(false);
+    } catch (error) {
+      console.error('Error creating budget:', error);
     }
   };
 
@@ -264,6 +283,15 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
             onClose={handleEditModalClose}
             onSave={handleEditModalSave}
             budget={budgetToEdit}
+          />
+        )}
+
+        {isCreateModalOpen && (
+          <BudgetEditModal
+            isOpen={isCreateModalOpen}
+            onClose={handleCreateModalClose}
+            onSave={handleCreateModalSave}
+            budget={undefined}
           />
         )}
       </IonContent>

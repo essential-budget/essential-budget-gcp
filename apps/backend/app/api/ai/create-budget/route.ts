@@ -22,13 +22,19 @@ export async function POST(request: NextRequest) {
     console.log('Headers received:', Array.from(request.headers.entries()));
 
     // Verify authentication
-    const authHeader = request.headers.get('Authorization') || request.headers.get('authorization');
-    console.log('Auth header:', authHeader ? 'Present' : 'Missing', authHeader?.substring(0, 20));
+    const authHeader =
+      request.headers.get('Authorization') ||
+      request.headers.get('authorization');
+    console.log(
+      'Auth header:',
+      authHeader ? 'Present' : 'Missing',
+      authHeader?.substring(0, 20),
+    );
 
     if (!authHeader?.startsWith('Bearer ')) {
       return NextResponse.json(
         { error: 'Missing or invalid authorization header' },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
@@ -38,7 +44,7 @@ export async function POST(request: NextRequest) {
     if (!decodedToken) {
       return NextResponse.json(
         { error: 'Invalid authentication token' },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
@@ -47,17 +53,17 @@ export async function POST(request: NextRequest) {
     if (!isPremium) {
       return NextResponse.json(
         { error: 'Premium subscription required for AI budget creation' },
-        { status: 403 }
+        { status: 403 },
       );
     }
 
     // Parse request body
-    const { prompt, csvContent } = await request.json();
+    const { prompt, csvContent, temperature } = await request.json();
 
     if (!prompt || !csvContent) {
       return NextResponse.json(
         { error: 'Missing required fields: prompt and csvContent' },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -66,38 +72,136 @@ export async function POST(request: NextRequest) {
     const messages: AIMessage[] = [
       {
         role: 'system',
-        content: 'You are a financial planning assistant that creates detailed budget backup data in JSON format. Follow the exact structure and requirements specified in the user\'s prompt. Return only valid JSON without any markdown formatting or explanations.',
+        content:
+          'Output ONLY valid JSON. Start your response with { and end with }. No markdown. No backticks. No ```json. No explanations. Raw JSON only.',
       },
       {
         role: 'user',
-        content: prompt, // Use the original prompt without modifications
+        content:
+          prompt +
+          '\n\nREMINDER: Output ONLY raw JSON, no markdown formatting, no backticks.',
       },
     ];
 
-    // Get AI response using Gemini
-    const aiResponse = await aiProvider.getCompletion(messages, 'high');
+    // BACKEND CONTROLS TEMPERATURE - This is the single source of truth
+    // Frontend should NOT set temperature - let backend decide optimal value
+    //
+    // Temperature controls AI randomness/creativity (Gemini default: 1.0)
+    // Temperature Scale:
+    //   0.0 = Most deterministic (always picks highest probability token)
+    //   0.1-0.2 = Very consistent but may miss edge cases or repeat
+    //   0.3-0.4 = Sweet spot for structured data with variations
+    //   0.5-0.7 = Moderate creativity
+    //   1.0 = Gemini's default - high variability (causes inconsistent JSON structure)
+    //   1.5-2.0 = Maximum creativity/randomness
+    //
+    // Using lower temperature (0.25) to prevent markdown formatting
+    // const BUDGET_GENERATION_TEMPERATURE = 0.25;
+    // const effectiveTemperature = temperature ?? BUDGET_GENERATION_TEMPERATURE;
+    const aiResponse = await aiProvider.getCompletion(
+      messages,
+      'high',
+      // effectiveTemperature,
+    );
 
     // Extract JSON from response
     let jsonResponse;
+    let cleanedContent = aiResponse.content.trim();
+
+    // Log what we received for debugging
+    console.log('Raw response length:', cleanedContent.length);
+    console.log('First 100 chars:', cleanedContent.substring(0, 100));
+    console.log(
+      'Last 100 chars:',
+      cleanedContent.substring(cleanedContent.length - 100),
+    );
+
+    // Check if response seems truncated (doesn't end with })
+    const lastChar = cleanedContent.trim().slice(-1);
+    const seemsTruncated =
+      lastChar !== '}' && !cleanedContent.trim().endsWith('```');
+    if (seemsTruncated) {
+      console.warn('Response appears truncated! Last char:', lastChar);
+    }
+
+    // Remove markdown code blocks if present (```json ... ```)
+    // Handle both complete and truncated markdown blocks
+    if (cleanedContent.startsWith('```')) {
+      const endIndex = cleanedContent.lastIndexOf('```');
+      if (endIndex > 3) {
+        // Complete markdown block
+        const startIndex = cleanedContent.indexOf('\n') + 1;
+        cleanedContent = cleanedContent.substring(startIndex, endIndex).trim();
+        console.log(
+          'Stripped complete markdown wrapper, new length:',
+          cleanedContent.length,
+        );
+      } else {
+        // Truncated markdown block - just strip the opening ```json
+        const startIndex = cleanedContent.indexOf('\n') + 1;
+        cleanedContent = cleanedContent.substring(startIndex).trim();
+        console.log(
+          'Stripped truncated markdown wrapper, new length:',
+          cleanedContent.length,
+        );
+
+        // Try to complete the JSON if it's truncated
+        // Count open brackets to see if we need to close the JSON
+        const openBraces = (cleanedContent.match(/{/g) || []).length;
+        const closeBraces = (cleanedContent.match(/}/g) || []).length;
+        const openBrackets = (cleanedContent.match(/\[/g) || []).length;
+        const closeBrackets = (cleanedContent.match(/\]/g) || []).length;
+
+        // Add closing brackets/braces if needed
+        let fixedContent = cleanedContent;
+        for (let i = 0; i < openBrackets - closeBrackets; i++) {
+          fixedContent += ']';
+        }
+        for (let i = 0; i < openBraces - closeBraces; i++) {
+          fixedContent += '}';
+        }
+
+        if (fixedContent !== cleanedContent) {
+          console.log(
+            'Attempted to fix truncated JSON by adding closing brackets',
+          );
+          cleanedContent = fixedContent;
+        }
+      }
+    }
+
     try {
-      // Try to parse the response directly
-      jsonResponse = JSON.parse(aiResponse.content);
-    } catch {
-      // If direct parsing fails, try to extract JSON from the response
-      const jsonMatch = aiResponse.content.match(/\{[\s\S]*\}/);
+      // Try to parse the cleaned response
+      jsonResponse = JSON.parse(cleanedContent);
+    } catch (firstError) {
+      console.error('Failed to parse cleaned content:', firstError);
+      console.error('Cleaned content length:', cleanedContent.length);
+
+      // If that fails, try to extract JSON object from the response
+      const jsonMatch = cleanedContent.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         try {
           jsonResponse = JSON.parse(jsonMatch[0]);
-        } catch {
+        } catch (secondError) {
+          console.error('Failed to parse JSON after extraction:', secondError);
+          console.error('Content length:', cleanedContent.length);
+          console.error('First 500 chars:', cleanedContent.substring(0, 500));
           return NextResponse.json(
-            { error: 'AI response was not valid JSON', rawResponse: aiResponse.content },
-            { status: 500 }
+            {
+              error: 'AI response was not valid JSON',
+              rawResponse: aiResponse.content,
+            },
+            { status: 500 },
           );
         }
       } else {
+        console.error('No JSON object found in response');
         return NextResponse.json(
-          { error: 'AI response did not contain valid JSON', rawResponse: aiResponse.content },
-          { status: 500 }
+          {
+            error: 'AI response did not contain valid JSON',
+            rawResponse: aiResponse.content,
+          },
+          { status: 500 },
         );
       }
     }
@@ -108,32 +212,48 @@ export async function POST(request: NextRequest) {
       aiResponse: jsonResponse,
       tokens: aiResponse.tokens,
       model: aiResponse.model,
+      temperature: aiResponse.temperature, // Include temperature used
     });
     const origin = request.headers.get('origin');
-    if (origin === 'http://localhost:4000' || origin === 'http://localhost:4001') {
+    if (
+      origin === 'http://localhost:4000' ||
+      origin === 'http://localhost:4001'
+    ) {
       response.headers.set('Access-Control-Allow-Origin', origin);
     } else {
-      response.headers.set('Access-Control-Allow-Origin', 'http://localhost:4000');
+      response.headers.set(
+        'Access-Control-Allow-Origin',
+        'http://localhost:4000',
+      );
     }
     response.headers.set('Access-Control-Allow-Credentials', 'true');
     return response;
-
   } catch (error) {
     console.error('AI budget creation error:', error);
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    const errorMessage =
+      error instanceof Error ? error.message : 'Unknown error';
     const response = NextResponse.json(
       {
         error: 'Failed to create budget with AI',
         details: errorMessage,
-        stack: process.env.NODE_ENV === 'development' ? (error as Error).stack : undefined
+        stack:
+          process.env.NODE_ENV === 'development'
+            ? (error as Error).stack
+            : undefined,
       },
-      { status: 500 }
+      { status: 500 },
     );
     const origin = request.headers.get('origin');
-    if (origin === 'http://localhost:4000' || origin === 'http://localhost:4001') {
+    if (
+      origin === 'http://localhost:4000' ||
+      origin === 'http://localhost:4001'
+    ) {
       response.headers.set('Access-Control-Allow-Origin', origin);
     } else {
-      response.headers.set('Access-Control-Allow-Origin', 'http://localhost:4000');
+      response.headers.set(
+        'Access-Control-Allow-Origin',
+        'http://localhost:4000',
+      );
     }
     response.headers.set('Access-Control-Allow-Credentials', 'true');
     return response;

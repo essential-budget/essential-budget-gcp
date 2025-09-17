@@ -768,6 +768,7 @@ Please generate the complete corrected JSON object that validates against the sc
         prompt,
         csvContent: transactionText,
         iconTheme: colorTheme,
+        // Temperature is controlled by backend
       };
 
       const response = await fetch(
@@ -796,8 +797,16 @@ Please generate the complete corrected JSON object that validates against the sc
         tokens: result.tokens,
         response: result.aiResponse,
         isRefinement: false,
+        // Note: temperature not included in logger interface yet
       });
       totalCost += responseCost;
+
+      // Log temperature for debugging (set by backend)
+      if (result.temperature !== undefined) {
+        console.log(
+          `AI generation used temperature: ${result.temperature} (backend-controlled)`,
+        );
+      }
 
       // Get expected account names from the uploaded files
       const expectedAccountNames = fileNames.map(
@@ -2014,7 +2023,7 @@ Please generate the complete corrected JSON object that validates against the sc
         isOpen={!!aiError}
         onDidDismiss={() => setAiError(null)}
         style={{
-          '--height': '75%'
+          '--height': '75%',
         }}
       >
         <IonHeader>
@@ -2026,7 +2035,7 @@ Please generate the complete corrected JSON object that validates against the sc
                 style={{
                   minWidth: '100px',
                   paddingLeft: '20px',
-                  paddingRight: '20px'
+                  paddingRight: '20px',
                 }}
               >
                 Close
@@ -2117,7 +2126,8 @@ Please generate the complete corrected JSON object that validates against the sc
                         />
                         <IonLabel className="ion-text-wrap">
                           <p>
-                            If the issue persists, try the "Easier - Your Own AI" option
+                            If the issue persists, try the "Easier - Your Own
+                            AI" option
                           </p>
                         </IonLabel>
                       </IonItem>

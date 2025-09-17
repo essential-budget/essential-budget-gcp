@@ -502,7 +502,9 @@ GENERAL RULES:
       content?: string;
     }>,
   ): string {
-    const currentDate = DateUtils.toDateAtNoonUTC(new Date()).toISOString().split('T')[0];
+    const currentDate = DateUtils.toDateAtNoonUTC(new Date())
+      .toISOString()
+      .split('T')[0];
     const colorInstructions = this.getColorThemeInstructions(colorTheme);
     const themeConfig = COLOR_THEMES[colorTheme];
 
@@ -561,73 +563,28 @@ You will analyze bank transactions and create a complete budget backup in JSON f
 - Group all similar expenses (e.g., all grocery stores → "Weekly Groceries")
 - 🚨 CRITICAL: Use the EXACT account names provided - DO NOT make up or change account names${transactionSections}
 
-=== EXAMPLE OUTPUT (PARTIAL) ===
+=== CRITICAL: YOUR JSON MUST USE THIS EXACT STRUCTURE ===
+
+Items MUST have these field names (NOT abbreviated):
+- "accountName" (NOT "catId" or "accId")
+- "categoryName" (NOT "catId")
+- "schedule" as a NESTED OBJECT containing amt, rep, weekly, etc.
+
+Example item structure:
 {
-  "version": "1.0.0",
-  "backupDate": "${currentDate}T00:00:00.000Z",
-  "backupType": "complete",
-  "budget": {
-    "nm": "${budgetName}",
-    "cur": "${budgetCurrency}",
-    "sort": 0,
-  },
-  "accounts": [
-    {
-      "nm": "BOA",
-      "des": "Bank of America Checking Account",
-      "bal": 523456,
-      "sort": 0,
-      "icn": "Wallet",
-      "clr": "#FFFFFF",
-      "bg": "#0066FF"
-    }
-  ],
-  "categories": [
-    {
-      "typ": "I",
-      "nm": "Income",
-      "icn": "TrendingUp",
-      "clr": "#FFFFFF",
-      "bg": "#00AA00",
-      "sort": 0
-    },
-    {
-      "typ": "I",
-      "nm": "Salary",
-      "icn": "Cash",
-      "clr": "#000000",
-      "bg": "#00FF00",
-      "par": "Income",
-      "sort": 1
-    },
-    {
-      "typ": "E",
-      "nm": "Housing",
-      "icn": "Home",
-      "clr": "#FFFFFF",
-      "bg": "#FF0044",
-      "sort": 10
-    }
-  ],
-  "items": [
-    {
-      "nm": "Bi-weekly Paycheck",
-      "des": "Bi-weekly paycheck (detected every 14 days on Fridays)",
-      "accountName": "BOA",
-      "categoryName": "Salary",
-      "auto": true,
-      "sort": 0,
-      "bnk": "DEPOSIT - PAYROLL",
-      "schedule": {
-        "amt": 324500,
-        "rep": true,
-        "weekly": true,
-        "evy": 2,
-        "dys": [5],
-        "beg": "${currentDate}"
-      }
-    }
-  ]
+  "nm": "Bi-weekly Paycheck",
+  "accountName": "Main Checking",    // ← MUST be "accountName"
+  "categoryName": "Salary",          // ← MUST be "categoryName"
+  "auto": true,
+  "sort": 0,
+  "schedule": {                      // ← MUST be nested object
+    "amt": 324500,
+    "rep": true,
+    "weekly": true,
+    "evy": 2,
+    "dys": [6],
+    "beg": "2024-01-01"
+  }
 }
 
 === ZOD SCHEMA YOUR OUTPUT MUST VALIDATE AGAINST ===
@@ -644,14 +601,20 @@ ${getBackupSchemaReminders()}
 - Each account in your JSON output MUST have "nm" field matching one of: ${accountsList}
 - If you create accounts with different names, YOUR OUTPUT WILL BE REJECTED
 
-Set these specific values:
-- version: "1.0.0"
-- backupDate: "${currentDate}T00:00:00.000Z"
-- backupType: "complete"
-- budget.nm: "${budgetName}"
-- budget.cur: "${budgetCurrency}"
-- budget.sort: 0
-- budget.x: false
+REQUIRED ROOT STRUCTURE:
+{
+  "version": "1.0.0",
+  "backupDate": "${currentDate}T00:00:00.000Z",
+  "backupType": "complete",
+  "budget": {
+    "nm": "${budgetName}",
+    "cur": "${budgetCurrency}",
+    "sort": 0,
+  },
+  "accounts": [...],   // Your accounts here
+  "categories": [...], // Your categories here
+  "items": [...]       // Your items with NESTED schedule objects
+}
 
 Create EXACTLY:
 - ${accountsInstruction}
@@ -786,12 +749,7 @@ CRITICAL FIELD REQUIREMENTS:
    - Provides enough context to distinguish between similar accounts
 
 === OUTPUT FORMAT ===
-IMPORTANT: Return ONLY the raw JSON object. 
-- DO NOT include any text before or after the JSON
-- DO NOT wrap the JSON in triple backticks or any code formatting
-- DO NOT include "json" or any other language identifier  
-- DO NOT provide explanations, analysis, or commentary
-- ONLY output the JSON object that starts with { and ends with }
+Return ONLY valid JSON. No text, no backticks, no explanations.
 
 === FINAL VERIFICATION CHECKLIST ===
 Before outputting your JSON, verify EVERY item below:
