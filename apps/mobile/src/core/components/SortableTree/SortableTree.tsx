@@ -282,6 +282,10 @@ export function SortableTree({
     setActiveId(activeId);
     setOverId(activeId);
 
+    // Select the item when dragging starts
+    setSelectedId(activeId);
+    onSelect?.(activeId);
+
     const activeItem = flattenedItems.find(({ id }) => id === activeId);
     if (activeItem) {
       setCurrentPosition({

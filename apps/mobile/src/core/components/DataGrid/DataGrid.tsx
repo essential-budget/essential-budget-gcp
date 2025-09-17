@@ -76,7 +76,7 @@ export interface DataGridProps {
 }
 
 const IconCellRenderer: React.FC<ICellRendererParams> = (props) => {
-  const { data } = props;
+  const { data, node } = props;
   const dragHandleRef = useRef<HTMLDivElement>(null);
   const { isDark } = useTheme();
   const disableDragging = props.context?.disableDragging || false;
@@ -87,6 +87,13 @@ const IconCellRenderer: React.FC<ICellRendererParams> = (props) => {
       props.registerRowDragger?.(dragHandleRef.current, 4);
     }
   }, [props.registerRowDragger, data?.header, props, disableDragging]);
+
+  // Select row immediately when starting to drag
+  const handleMouseDown = () => {
+    if (!disableDragging && node && !node.isSelected()) {
+      node.setSelected(true);
+    }
+  };
 
   if (!data) return null;
 
@@ -113,6 +120,7 @@ const IconCellRenderer: React.FC<ICellRendererParams> = (props) => {
             cursor: disableDragging ? 'default' : 'grab',
             opacity: disableDragging ? 0.5 : 1,
           }}
+          onMouseDown={handleMouseDown}
         >
           <Icon
             icon={data.icn ?? 'GripHorizontal'}
