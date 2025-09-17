@@ -25,17 +25,20 @@ export function SortableTreeItem({ id, depth, ...props }: Props) {
     setDraggableNodeRef,
     setDroppableNodeRef,
     transform,
-    transition,
   } = useSortable({
     id,
     animateLayoutChanges,
   });
-  
-  
+
+  // Match ag-Grid's smooth animation (default is 400ms ease-in-out)
+  const customTransition = transform
+    ? `transform 300ms ease-in-out`
+    : undefined;
+
   const style: CSSProperties = {
     transform: CSS.Translate.toString(transform),
-    transition,
-    opacity: isDragging ? 0.85 : 1,
+    transition: customTransition,
+    opacity: isDragging ? 0.5 : 1,
   };
 
   return (
