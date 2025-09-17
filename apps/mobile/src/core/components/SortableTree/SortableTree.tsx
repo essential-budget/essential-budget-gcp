@@ -266,9 +266,9 @@ export function SortableTree({
             },
           )}
 
-          {/* The drag overlay is disabled to prevent ghost image */}
+          {/* The drag overlay with disabled drop animation to prevent opacity flash */}
           {createPortal(
-            <DragOverlay>
+            <DragOverlay dropAnimation={null}>
               {/* Overlay content removed to eliminate ghost icon */}
             </DragOverlay>,
             document.body,

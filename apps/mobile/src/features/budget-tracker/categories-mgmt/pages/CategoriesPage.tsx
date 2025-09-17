@@ -105,15 +105,18 @@ const CategoriesPage: React.FC = () => {
   const handleDrop = async (
     activeId: string,
     parentId: string | null,
-    overId: string | null,
+    _overId: string | null,
     items: TreeItem[],
   ) => {
     try {
       // Extract the IDs at the target level from the already-sorted tree
-      const getOrderedIds = (treeItems: TreeItem[], targetParentId: string | null): string[] => {
+      const getOrderedIds = (
+        treeItems: TreeItem[],
+        targetParentId: string | null,
+      ): string[] => {
         if (targetParentId === null) {
           // Get root level IDs
-          return treeItems.map(item => item.id.toString());
+          return treeItems.map((item) => item.id.toString());
         }
         // Find parent and get its children IDs
         const findParent = (items: TreeItem[]): TreeItem | undefined => {
@@ -126,7 +129,7 @@ const CategoriesPage: React.FC = () => {
           }
         };
         const parent = findParent(treeItems);
-        return parent?.children?.map(child => child.id.toString()) || [];
+        return parent?.children?.map((child) => child.id.toString()) || [];
       };
 
       const orderedIds = getOrderedIds(items, parentId);
@@ -139,17 +142,18 @@ const CategoriesPage: React.FC = () => {
         const newSort = i + 1;
 
         // Find the category in our flat list
-        const category = categories?.find(c => c.id === id);
+        const category = categories?.find((c) => c.id === id);
         if (!category) continue;
 
         // Check if this category needs updating
-        const needsParentUpdate = id === activeId && category.par !== (parentId || '');
+        const needsParentUpdate =
+          id === activeId && category.par !== (parentId || '');
         const needsSortUpdate = category.sort !== newSort;
 
         if (needsParentUpdate || needsSortUpdate) {
           updates.push({
             ...category,
-            par: id === activeId ? (parentId || '') : category.par,
+            par: id === activeId ? parentId || '' : category.par,
             sort: newSort,
           });
         }

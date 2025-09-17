@@ -4,6 +4,11 @@
 .sortable-tree-wrapper {
   width: 100%;
 
+  // Prevent opacity changes during drop animation
+  [data-dnd-kit-disabled] {
+    opacity: 1 !important;
+  }
+
   // =====================================
   // Border Color Inversion CSS Variables
   // =====================================
