@@ -99,69 +99,63 @@ const CategoriesPage: React.FC = () => {
 
   /**
    * Updates the database when a category item is dropped.
-   * Sets par (parent) if different.
-   * Set sort only on the categories affected.
+   * The SortableTree already calculated the new tree structure,
+   * so we just extract the order and update the database.
    */
   const handleDrop = async (
     activeId: string,
     parentId: string | null,
     overId: string | null,
+    items: TreeItem[],
   ) => {
     try {
-      // Find the active category
-      const activeCategory = (categories ?? []).find((c) => c.id === activeId);
-      if (!activeCategory) return;
+      // Extract the IDs at the target level from the already-sorted tree
+      const getOrderedIds = (treeItems: TreeItem[], targetParentId: string | null): string[] => {
+        if (targetParentId === null) {
+          // Get root level IDs
+          return treeItems.map(item => item.id.toString());
+        }
+        // Find parent and get its children IDs
+        const findParent = (items: TreeItem[]): TreeItem | undefined => {
+          for (const item of items) {
+            if (item.id.toString() === targetParentId) return item;
+            if (item.children) {
+              const found = findParent(item.children);
+              if (found) return found;
+            }
+          }
+        };
+        const parent = findParent(treeItems);
+        return parent?.children?.map(child => child.id.toString()) || [];
+      };
 
-      // Get categories that will share the same parent after the drop
-      const siblingCategories = (categories ?? [])
-        .filter((c) => {
-          const hasSameParent = c.par === (parentId ?? '');
-          const isMovingCategory = c.id === activeId;
-          return hasSameParent || isMovingCategory;
-        })
-        .sort((a, b) => (a.sort || 0) - (b.sort || 0));
+      const orderedIds = getOrderedIds(items, parentId);
 
-      // Find the insert position based on overId
-      let insertIndex = siblingCategories.length;
-      if (overId) {
-        const overIndex = siblingCategories.findIndex((c) => c.id === overId);
-        if (overIndex !== -1) {
-          insertIndex = overIndex;
+      // Build updates for all categories at this level
+      const updates: Category[] = [];
+
+      for (let i = 0; i < orderedIds.length; i++) {
+        const id = orderedIds[i];
+        const newSort = i + 1;
+
+        // Find the category in our flat list
+        const category = categories?.find(c => c.id === id);
+        if (!category) continue;
+
+        // Check if this category needs updating
+        const needsParentUpdate = id === activeId && category.par !== (parentId || '');
+        const needsSortUpdate = category.sort !== newSort;
+
+        if (needsParentUpdate || needsSortUpdate) {
+          updates.push({
+            ...category,
+            par: id === activeId ? (parentId || '') : category.par,
+            sort: newSort,
+          });
         }
       }
 
-      // Remove the active category from its current position
-      const filteredCategories = siblingCategories.filter(
-        (c) => c.id !== activeId,
-      );
-
-      // Insert the active category at the new position
-      filteredCategories.splice(insertIndex, 0, activeCategory);
-
-      // Create updates array only for categories whose sort or parent changes
-      const changes = filteredCategories.map((category, index) => {
-        const newSort = index + 1;
-        const needsUpdate =
-          category.id === activeId || // Always update moved category
-          category.sort !== newSort; // Only update if sort changed
-
-        if (!needsUpdate) return null;
-
-        return {
-          ...category,
-          par: category.id === activeId ? parentId || '' : category.par,
-          sort: newSort,
-        };
-      });
-
-      const updates = changes.filter(
-        (item): item is Exclude<typeof item, null> => item !== null,
-      );
-
       if (updates.length > 0) {
-        console.log(`Updating ${updates.length} categories after drag-drop:`,
-          updates.map(c => ({ id: c.id, nm: c.nm, par: c.par, sort: c.sort }))
-        );
         await budgetTrackerService.updateCategories(updates);
       }
     } catch (error) {
@@ -231,8 +225,8 @@ const CategoriesPage: React.FC = () => {
                   onDoubleClick={handleRowDoubleClick}
                   maxLevel={MAX_CATEGORY_LEVEL}
                   maxLevelMessage="Only two category levels are supported."
-                  onDrop={(activeId, parentId, overId) =>
-                    handleDrop(activeId, parentId, overId)
+                  onDrop={(activeId, parentId, overId, items) =>
+                    handleDrop(activeId, parentId, overId, items)
                   }
                 />
               </div>

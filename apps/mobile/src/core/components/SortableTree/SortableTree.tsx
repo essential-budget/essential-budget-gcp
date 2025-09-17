@@ -90,12 +90,21 @@ export function SortableTree({
   const [collapsedItems, setCollapsedItems] = useState<Record<string, boolean>>(
     {},
   );
+  const [optimisticItems, setOptimisticItems] = useState<TreeItem[] | null>(null);
 
   const { isDark } = useTheme();
 
+  // Clear optimistic state when items change from parent
+  useEffect(() => {
+    setOptimisticItems(null);
+  }, [items]);
+
+  // Use optimistic items if available, otherwise use regular items
+  const displayItems = optimisticItems || items;
+
   const flattenedItems = useMemo(() => {
     // First get the basic flattened tree for projection calculations
-    const flattenedTree = flattenTree(items);
+    const flattenedTree = flattenTree(displayItems);
 
     // Get array of collapsed ids
     const collapsedIds = Object.entries(collapsedItems)
@@ -112,7 +121,7 @@ export function SortableTree({
       treeWithCollapsed,
       activeId !== null ? [activeId, ...collapsedIds] : collapsedIds,
     );
-  }, [activeId, items, collapsedItems]);
+  }, [activeId, displayItems, collapsedItems]);
 
   const projected =
     activeId && overId
@@ -322,7 +331,7 @@ export function SortableTree({
     if (over) {
       const { depth, parentId } = projected;
       const clonedItems: FlattenedItem[] = JSON.parse(
-        JSON.stringify(flattenTree(items)),
+        JSON.stringify(flattenTree(displayItems)),
       );
       const overIndex = clonedItems.findIndex(({ id }) => id === over.id);
       const activeIndex = clonedItems.findIndex(({ id }) => id === active.id);
@@ -332,6 +341,9 @@ export function SortableTree({
 
       const sortedItems = arrayMove(clonedItems, activeIndex, overIndex);
       const newItems = buildTree(sortedItems);
+
+      // Apply optimistic update immediately
+      setOptimisticItems(newItems);
 
       onChange?.(newItems);
       onDrop?.(
@@ -398,7 +410,7 @@ export function SortableTree({
       }
 
       const clonedItems: FlattenedItem[] = JSON.parse(
-        JSON.stringify(flattenTree(items)),
+        JSON.stringify(flattenTree(displayItems)),
       );
       const overIndex = clonedItems.findIndex(({ id }) => id === overId);
       const activeIndex = clonedItems.findIndex(({ id }) => id === activeId);
