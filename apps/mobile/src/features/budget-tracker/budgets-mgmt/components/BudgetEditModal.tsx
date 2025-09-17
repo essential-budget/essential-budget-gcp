@@ -68,9 +68,11 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
 
   // Subscribe to budgets
   useEffect(() => {
-    const subscription = budgetTrackerService.budgets$.subscribe((budgetList) => {
-      setBudgets(budgetList || []);
-    });
+    const subscription = budgetTrackerService.budgets$.subscribe(
+      (budgetList) => {
+        setBudgets(budgetList || []);
+      },
+    );
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
 
@@ -78,10 +80,11 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   useEffect(() => {
     // Only check for duplicates if the modal is open and the name field has been touched
     if (isOpen && touched.name && formData.name?.trim()) {
-      const duplicate = budgets.some(b => 
-        b.nm.toLowerCase() === formData.name.trim().toLowerCase() && 
-        b.id !== budget?.id &&
-        !b.x // Only check non-deleted budgets
+      const duplicate = budgets.some(
+        (b) =>
+          b.nm.toLowerCase() === formData.name.trim().toLowerCase() &&
+          b.id !== budget?.id &&
+          !b.x, // Only check non-deleted budgets
       );
       setIsDuplicateName(duplicate);
     } else {
@@ -93,7 +96,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     setTouched({ name: true, cur: true });
 
     const isFormValid =
-      !!formData.name.trim() && 
+      !!formData.name.trim() &&
       (!!formData.cur || !isAddMode) &&
       !isDuplicateName;
 
@@ -110,7 +113,6 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
         nm: formData.name.trim(),
         cur: formData.cur,
         sort: budget?.sort || 0,
-        x: false,
       };
 
       await onSave(budgetData);
@@ -151,7 +153,11 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
       onClose={handleClose}
       saveButtonText="Save"
       isSaving={isSaving}
-      isValid={!!formData.name?.trim() && (!!formData.cur || !isAddMode) && !isDuplicateName}
+      isValid={
+        !!formData.name?.trim() &&
+        (!!formData.cur || !isAddMode) &&
+        !isDuplicateName
+      }
     >
       <IonContent>
         <IonList inset={true}>
@@ -186,11 +192,11 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
 
             <FormError
               message={
-                !formData.name.trim() 
-                  ? "Required" 
-                  : isDuplicateName 
+                !formData.name.trim()
+                  ? 'Required'
+                  : isDuplicateName
                     ? `A budget named "${formData.name.trim()}" already exists`
-                    : ""
+                    : ''
               }
               show={touched.name && (!formData.name.trim() || isDuplicateName)}
             />

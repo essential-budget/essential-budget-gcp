@@ -231,7 +231,6 @@ const backupBudgetSchema = z
     nm: nameSchema,
     cur: currencySchema,
     sort: sortOrderSchema,
-    x: z.boolean(),
     // AI-generated budget indicator (exists for both copy prompt and integrated AI)
     ai: z.boolean().optional(),
     // Integrated AI indicator (only exists for integrated AI, not copy prompt)
@@ -318,7 +317,10 @@ const backupScheduleSchema = z
           .max(32, 'Date must be between 1 and 32 (32 = last day)'),
       )
       .min(1, 'At least one date must be selected for monthly schedules')
-      .max(32, 'Maximum 32 values allowed (1-31 for specific days, 32 for last day)')
+      .max(
+        32,
+        'Maximum 32 values allowed (1-31 for specific days, 32 for last day)',
+      )
       .optional()
       .refine(
         (dates) => !dates || dates.length === new Set(dates).size,
@@ -802,7 +804,7 @@ function findNextWeeklyOccurrence(
 
   // Create new date with the adjustment
   const nextDate = DateUtils.toDateAtNoonUTC(
-    DateUtils.addTime(currentDate, minDaysToAdd, TimeUnit.Day)
+    DateUtils.addTime(currentDate, minDaysToAdd, TimeUnit.Day),
   );
 
   // Verify the result
@@ -824,7 +826,9 @@ function findNextWeeklyOccurrence(
  * @returns Number of days in the month
  */
 function getDaysInMonth(year: number, month: number): number {
-  const date = DateUtils.toDateAtNoonUTC(`${year}-${String(month + 1).padStart(2, '0')}-01`);
+  const date = DateUtils.toDateAtNoonUTC(
+    `${year}-${String(month + 1).padStart(2, '0')}-01`,
+  );
   return DateUtils.getLastDayOfMonthNumber(date);
 }
 
@@ -859,7 +863,10 @@ function findNextMonthlyOccurrence(
 
   if (validDatesThisMonth.length > 0) {
     // Use next valid date in current month
-    const nextDate = DateUtils.setDayOfMonth(currentDate, validDatesThisMonth[0]);
+    const nextDate = DateUtils.setDayOfMonth(
+      currentDate,
+      validDatesThisMonth[0],
+    );
     return nextDate;
   }
 
@@ -881,7 +888,7 @@ function findNextMonthlyOccurrence(
     if (validDatesInMonth.length > 0) {
       // Found a valid date in this month
       const nextDate = DateUtils.toDateAtNoonUTC(
-        `${checkYear}-${String(checkMonth + 1).padStart(2, '0')}-${String(validDatesInMonth[0]).padStart(2, '0')}`
+        `${checkYear}-${String(checkMonth + 1).padStart(2, '0')}-${String(validDatesInMonth[0]).padStart(2, '0')}`,
       );
       return nextDate;
     }
@@ -893,7 +900,7 @@ function findNextMonthlyOccurrence(
   const daysInNextMonth = DateUtils.getLastDayOfMonthNumber(nextMonthDate);
   const nextDate = DateUtils.setDayOfMonth(
     nextMonthDate,
-    Math.min(sortedDates[0], daysInNextMonth)
+    Math.min(sortedDates[0], daysInNextMonth),
   );
 
   return nextDate;

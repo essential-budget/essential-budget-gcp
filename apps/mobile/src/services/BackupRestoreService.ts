@@ -1,28 +1,31 @@
 import { format } from 'date-fns';
 import { saveFile } from '../utils/fileSaver';
-import { 
-  Budget, 
-  Account, 
-  Category, 
-  Item, 
-  Schedule 
+import {
+  Budget,
+  Account,
+  Category,
+  Item,
+  Schedule,
 } from '../features/budget-tracker/types';
-import { validateBackupData, correctScheduleStartDate } from './BackupValidationSchema';
+import {
+  validateBackupData,
+  correctScheduleStartDate,
+} from './BackupValidationSchema';
 import type { ValidatedBackupSchedule } from './BackupValidationSchema';
 import { DateUtils } from '@/core/utils/DateUtils';
-import { 
-  Timestamp, 
-  writeBatch, 
-  WriteBatch, 
-  doc, 
-  collection, 
-  Firestore, 
+import {
+  Timestamp,
+  writeBatch,
+  WriteBatch,
+  doc,
+  collection,
+  Firestore,
   serverTimestamp,
   getDoc,
   getDocs,
   query,
   where,
-  setDoc
+  setDoc,
 } from 'firebase/firestore';
 
 export interface BackupOptions {
@@ -70,7 +73,6 @@ export interface BackupBudget {
   nm: string;
   cur: string;
   sort: number;
-  x: boolean;
   // AI-generated budget indicator (exists for both copy prompt and integrated AI)
   ai?: boolean;
   // Integrated AI indicator (only exists for integrated AI, not copy prompt)
@@ -125,7 +127,7 @@ export interface BackupSchedule {
 export class BackupRestoreService {
   constructor(
     private firestore: Firestore,
-    private userId: string
+    private userId: string,
   ) {}
 
   private removeUndefined<T extends Record<string, any>>(obj: T): T {
@@ -140,48 +142,89 @@ export class BackupRestoreService {
 
   async createBackup(options: BackupOptions): Promise<void> {
     const { budgetId, includeAccountBalances, selectedItemIds } = options;
-    
+
     // Direct Firestore queries with correct nested paths
-    const budgetDoc = await getDoc(doc(this.firestore, 'users', this.userId, 'budgets', budgetId));
+    const budgetDoc = await getDoc(
+      doc(this.firestore, 'users', this.userId, 'budgets', budgetId),
+    );
     if (!budgetDoc.exists()) {
       throw new Error('Budget not found');
     }
     const budget = { id: budgetDoc.id, ...budgetDoc.data() } as Budget;
-    
+
     const accountsSnapshot = await getDocs(
-      collection(this.firestore, 'users', this.userId, 'budgets', budgetId, 'accounts')
+      collection(
+        this.firestore,
+        'users',
+        this.userId,
+        'budgets',
+        budgetId,
+        'accounts',
+      ),
     );
-    const accounts = accountsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Account));
-    
+    const accounts = accountsSnapshot.docs.map(
+      (doc) => ({ id: doc.id, ...doc.data() }) as Account,
+    );
+
     const categoriesSnapshot = await getDocs(
-      collection(this.firestore, 'users', this.userId, 'budgets', budgetId, 'categories')
+      collection(
+        this.firestore,
+        'users',
+        this.userId,
+        'budgets',
+        budgetId,
+        'categories',
+      ),
     );
-    const categories = categoriesSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Category));
-    
+    const categories = categoriesSnapshot.docs.map(
+      (doc) => ({ id: doc.id, ...doc.data() }) as Category,
+    );
+
     const itemsSnapshot = await getDocs(
-      collection(this.firestore, 'users', this.userId, 'budgets', budgetId, 'items')
+      collection(
+        this.firestore,
+        'users',
+        this.userId,
+        'budgets',
+        budgetId,
+        'items',
+      ),
     );
-    let items = itemsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Item));
-    
+    let items = itemsSnapshot.docs.map(
+      (doc) => ({ id: doc.id, ...doc.data() }) as Item,
+    );
+
     if (selectedItemIds) {
-      items = items.filter(item => selectedItemIds.includes(item.id));
+      items = items.filter((item) => selectedItemIds.includes(item.id));
     }
-    
+
     // Get only the accounts and categories referenced by the selected items
-    const referencedAccounts = this.getReferencedAccounts(accounts, items, includeAccountBalances);
-    const referencedCategories = this.getReferencedCategories(categories, items);
-    
+    const referencedAccounts = this.getReferencedAccounts(
+      accounts,
+      items,
+      includeAccountBalances,
+    );
+    const referencedCategories = this.getReferencedCategories(
+      categories,
+      items,
+    );
+
     // Create a map for quick lookup
-    const accountMap = new Map(referencedAccounts.map(a => [a.nm, a]));
-    const categoryMap = new Map(referencedCategories.map(c => [c.nm, c]));
-    
+    const accountMap = new Map(referencedAccounts.map((a) => [a.nm, a]));
+    const categoryMap = new Map(referencedCategories.map((c) => [c.nm, c]));
+
     // Filter out items that don't have their account/category in the backup
-    const validItems = items.filter(item => {
-      const account = accounts.find(a => a.id === item.act);
-      const category = categories.find(c => c.id === item.cat);
-      return account && category && accountMap.has(account.nm) && categoryMap.has(category.nm);
+    const validItems = items.filter((item) => {
+      const account = accounts.find((a) => a.id === item.act);
+      const category = categories.find((c) => c.id === item.cat);
+      return (
+        account &&
+        category &&
+        accountMap.has(account.nm) &&
+        categoryMap.has(category.nm)
+      );
     });
-    
+
     const backupData: BackupData = {
       version: '1.0',
       backupDate: DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
@@ -189,13 +232,18 @@ export class BackupRestoreService {
       budget: this.sanitizeBudget(budget),
       accounts: referencedAccounts,
       categories: referencedCategories,
-      items: validItems.map(item => this.sanitizeItem(item, accounts, categories))
+      items: validItems.map((item) =>
+        this.sanitizeItem(item, accounts, categories),
+      ),
     };
-    
+
     const json = JSON.stringify(backupData, null, 2);
     const blob = new Blob([json], { type: 'application/json' });
-    const fileName = this.generateBackupFileName(budget.nm, backupData.backupType);
-    
+    const fileName = this.generateBackupFileName(
+      budget.nm,
+      backupData.backupType,
+    );
+
     await saveFile(blob, fileName, 'application/json');
   }
 
@@ -203,7 +251,7 @@ export class BackupRestoreService {
     try {
       const text = await file.text();
       let parsedData: any;
-      
+
       // First check if it's valid JSON
       try {
         parsedData = JSON.parse(text);
@@ -214,13 +262,13 @@ export class BackupRestoreService {
           itemCount: 0,
           accounts: [],
           categories: [],
-          errors: [`Invalid JSON format: ${jsonError.message}`]
+          errors: [`Invalid JSON format: ${jsonError.message}`],
         };
       }
-      
+
       // Now validate with Zod schema
       const validationResult = validateBackupData(parsedData);
-      
+
       if (validationResult.success && validationResult.data) {
         const data = validationResult.data;
         return {
@@ -230,7 +278,7 @@ export class BackupRestoreService {
           accounts: data.accounts,
           categories: data.categories,
           budget: data.budget,
-          errors: undefined
+          errors: undefined,
         };
       } else {
         return {
@@ -239,7 +287,7 @@ export class BackupRestoreService {
           itemCount: 0,
           accounts: [],
           categories: [],
-          errors: validationResult.errors || ['Unknown validation error']
+          errors: validationResult.errors || ['Unknown validation error'],
         };
       }
     } catch (error: any) {
@@ -249,16 +297,19 @@ export class BackupRestoreService {
         itemCount: 0,
         accounts: [],
         categories: [],
-        errors: [`Validation failed: ${error.message}`]
+        errors: [`Validation failed: ${error.message}`],
       };
     }
   }
 
-  async restoreBackup(file: File, options: RestoreOptions): Promise<RestoreResult> {
+  async restoreBackup(
+    file: File,
+    options: RestoreOptions,
+  ): Promise<RestoreResult> {
     try {
       const text = await file.text();
       const validation = await this.validateBackupFile(file);
-      
+
       if (!validation.valid) {
         return {
           success: false,
@@ -266,14 +317,14 @@ export class BackupRestoreService {
           itemCount: 0,
           newAccounts: [],
           newCategories: [],
-          errors: validation.errors
+          errors: validation.errors,
         };
       }
-      
+
       // Parse again and use validated data
       const parsedData = JSON.parse(text);
       const validatedResult = validateBackupData(parsedData);
-      
+
       if (!validatedResult.success || !validatedResult.data) {
         return {
           success: false,
@@ -281,14 +332,13 @@ export class BackupRestoreService {
           itemCount: 0,
           newAccounts: [],
           newCategories: [],
-          errors: validatedResult.errors || ['Validation failed']
+          errors: validatedResult.errors || ['Validation failed'],
         };
       }
-      
+
       // Use the validated and typed data
       const backupData = validatedResult.data as BackupData;
       return await this.executeRestore(backupData, options);
-      
     } catch (error: any) {
       return {
         success: false,
@@ -296,14 +346,14 @@ export class BackupRestoreService {
         itemCount: 0,
         newAccounts: [],
         newCategories: [],
-        errors: [error.message]
+        errors: [error.message],
       };
     }
   }
 
   async executeRestore(
     data: BackupData,
-    options: RestoreOptions
+    options: RestoreOptions,
   ): Promise<RestoreResult> {
     const { newBudgetName, scheduleStartDate } = options;
 
@@ -318,7 +368,9 @@ export class BackupRestoreService {
     const batch = writeBatch(this.firestore);
 
     // Generate budget ID upfront using direct Firestore
-    const budgetId = doc(collection(this.firestore, 'users', this.userId, 'budgets')).id;
+    const budgetId = doc(
+      collection(this.firestore, 'users', this.userId, 'budgets'),
+    ).id;
     console.log('Generated budget ID:', budgetId);
     console.log('Batch created, nothing committed yet');
 
@@ -329,35 +381,55 @@ export class BackupRestoreService {
       nm: newBudgetName,
       cur: data.budget.cur,
       sort: data.budget.sort || 999, // Provide sort to avoid repository querying budgets
-      x: false,
       usr: this.userId,
       // Include AI fields if present in the backup data
       ...(data.budget.ai && { ai: data.budget.ai }),
-      ...(data.budget.int && { int: data.budget.int })
+      ...(data.budget.int && { int: data.budget.int }),
     };
 
     // Add budget to batch using direct Firestore operations
     // This bypasses any service methods that might trigger side effects
-    console.log('Adding budget to batch:', newBudget.nm);
-    const budgetRef = doc(this.firestore, 'users', this.userId, 'budgets', budgetId);
+    console.log('[BackupRestore] Creating budget with:', {
+      name: newBudget.nm,
+      budgetId,
+      userId: this.userId,
+      path: `users/${this.userId}/budgets/${budgetId}`,
+    });
+    const budgetRef = doc(
+      this.firestore,
+      'users',
+      this.userId,
+      'budgets',
+      budgetId,
+    );
     const budgetData = this.removeUndefined({
       nm: newBudget.nm,
       cur: newBudget.cur,
       sort: newBudget.sort,
-      x: newBudget.x,
       usr: newBudget.usr,
+      x: false, // Required for budget to appear in list (FirestoreBudgetRepository filters by x == false)
       // Include AI fields if present
       ...(newBudget.ai && { ai: newBudget.ai }),
       ...(newBudget.int && { int: newBudget.int }),
       createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
+      updatedAt: serverTimestamp(),
     });
-    console.log('Budget data for batch:', budgetData);
+    console.log('[BackupRestore] Budget data being written:', budgetData);
     batch.set(budgetRef, budgetData);
+    console.log('[BackupRestore] Budget added to batch successfully');
 
     // Create accounts and add to batch
     for (const account of data.accounts) {
-      const accountId = doc(collection(this.firestore, 'users', this.userId, 'budgets', budgetId, 'accounts')).id;
+      const accountId = doc(
+        collection(
+          this.firestore,
+          'users',
+          this.userId,
+          'budgets',
+          budgetId,
+          'accounts',
+        ),
+      ).id;
       const newAccount: Account = {
         id: accountId,
         bgt: budgetId,
@@ -367,13 +439,23 @@ export class BackupRestoreService {
         clr: account.clr || '',
         bg: account.bg || '',
         icn: account.icn || '',
-        sort: account.sort || 0
+        sort: account.sort || 0,
       };
 
       accountIdMap[account.nm] = accountId;
       newAccounts.push(account.nm);
-      console.log(`Adding account "${account.nm}" to batch for budget ${budgetId}`);
-      const accountRef = doc(this.firestore, 'users', this.userId, 'budgets', budgetId, 'accounts', accountId);
+      console.log(
+        `Adding account "${account.nm}" to batch for budget ${budgetId}`,
+      );
+      const accountRef = doc(
+        this.firestore,
+        'users',
+        this.userId,
+        'budgets',
+        budgetId,
+        'accounts',
+        accountId,
+      );
       const accountData = this.removeUndefined({
         bgt: newAccount.bgt,
         nm: newAccount.nm,
@@ -384,7 +466,7 @@ export class BackupRestoreService {
         icn: newAccount.icn,
         sort: newAccount.sort,
         createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
+        updatedAt: serverTimestamp(),
       });
       batch.set(accountRef, accountData);
     }
@@ -392,7 +474,16 @@ export class BackupRestoreService {
     // Create categories and add to batch
     // First, create all categories and build the ID map
     for (const category of data.categories) {
-      const categoryId = doc(collection(this.firestore, 'users', this.userId, 'budgets', budgetId, 'categories')).id;
+      const categoryId = doc(
+        collection(
+          this.firestore,
+          'users',
+          this.userId,
+          'budgets',
+          budgetId,
+          'categories',
+        ),
+      ).id;
       categoryIdMap[category.nm] = categoryId;
       newCategories.push(category.nm);
     }
@@ -406,7 +497,9 @@ export class BackupRestoreService {
       if (category.par) {
         parentId = categoryIdMap[category.par];
         if (!parentId) {
-          console.error(`Parent category "${category.par}" not found for category "${category.nm}"`);
+          console.error(
+            `Parent category "${category.par}" not found for category "${category.nm}"`,
+          );
         }
       }
 
@@ -420,165 +513,239 @@ export class BackupRestoreService {
         clr: category.clr || '',
         bg: category.bg || '',
         sort: category.sort || 0,
-        par: parentId // Use the parent ID, not the parent name
+        par: parentId, // Use the parent ID, not the parent name
       };
 
-      console.log(`Adding category "${category.nm}" to batch for budget ${budgetId}${parentId ? ` with parent ID ${parentId}` : ''}`);
-      const categoryRef = doc(this.firestore, 'users', this.userId, 'budgets', budgetId, 'categories', categoryId);
+      console.log(
+        `Adding category "${category.nm}" to batch for budget ${budgetId}${parentId ? ` with parent ID ${parentId}` : ''}`,
+      );
+      const categoryRef = doc(
+        this.firestore,
+        'users',
+        this.userId,
+        'budgets',
+        budgetId,
+        'categories',
+        categoryId,
+      );
       const categoryData = this.removeUndefined({
-          bgt: newCategory.bgt,
-          typ: newCategory.typ,
-          nm: newCategory.nm,
-          des: newCategory.des,
-          icn: newCategory.icn,
-          clr: newCategory.clr,
-          bg: newCategory.bg,
-          sort: newCategory.sort,
-          par: newCategory.par,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        });
-        batch.set(categoryRef, categoryData);
-      }
-      
-      // Create items and add to batch
-      let itemCount = 0;
-      const itemErrors: string[] = [];
-      
-      for (const backupItem of data.items) {
-        try {
-          const accountId = accountIdMap[backupItem.accountName];
-          const categoryId = categoryIdMap[backupItem.categoryName];
-          
-          if (!accountId || !categoryId) {
-            console.error(`Missing mapping for item: ${backupItem.nm}`, {
-              accountName: backupItem.accountName,
-              categoryName: backupItem.categoryName,
-              accountIdMap,
-              categoryIdMap
-            });
-            itemErrors.push(`Failed to map item: ${backupItem.nm}`);
-            continue;
-          }
+        bgt: newCategory.bgt,
+        typ: newCategory.typ,
+        nm: newCategory.nm,
+        des: newCategory.des,
+        icn: newCategory.icn,
+        clr: newCategory.clr,
+        bg: newCategory.bg,
+        sort: newCategory.sort,
+        par: newCategory.par,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(categoryRef, categoryData);
+    }
 
-          let schedules: Schedule[] = [];
-          if (backupItem.schedule) {
-            const todayDateString = DateUtils.toDateAtNoonUTC(scheduleStartDate).toISOString().split('T')[0];
-            
-            const backupScheduleWithDate: ValidatedBackupSchedule = {
-              ...backupItem.schedule,
-              beg: todayDateString
-            };
-            
-            console.log(`Item "${backupItem.nm}": Setting start date to ${todayDateString} (${scheduleStartDate.toLocaleDateString('en-US', { weekday: 'long' })})`);
-            if (backupItem.schedule.weekly && backupItem.schedule.dys) {
-              console.log(`  Weekly schedule on days: ${backupItem.schedule.dys.join(', ')}`);
-            }
-            if (!backupItem.schedule.weekly && backupItem.schedule.dts) {
-              console.log(`  Monthly schedule on dates: ${backupItem.schedule.dts.join(', ')}`);
-            }
-            
-            // Apply date correction to align with weekly/monthly schedules
-            const correctedSchedule = correctScheduleStartDate(backupScheduleWithDate);
-            
-            if (correctedSchedule.beg && correctedSchedule.beg !== todayDateString) {
-              const correctedDate = DateUtils.toDateAtNoonUTC(correctedSchedule.beg);
-              console.log(`  Corrected to: ${correctedSchedule.beg} (${correctedDate.toLocaleDateString('en-US', { weekday: 'long' })})`);
-            }
-            
-            // Now create the Schedule object with the corrected date
-            const schedule: Schedule = {
-              amt: correctedSchedule.amt
-            };
+    // Create items and add to batch
+    let itemCount = 0;
+    const itemErrors: string[] = [];
 
-            if (correctedSchedule.rep !== undefined) schedule.rep = correctedSchedule.rep;
-            if (correctedSchedule.weekly !== undefined) schedule.weekly = correctedSchedule.weekly;
-            if (correctedSchedule.evy !== undefined) schedule.evy = correctedSchedule.evy;
-            if (correctedSchedule.on) schedule.on = this.isoToTimestamp(correctedSchedule.on);
-            if (correctedSchedule.dts) schedule.dts = correctedSchedule.dts;
-            if (correctedSchedule.beg) {
-              // Use the corrected begin date
-              schedule.beg = this.isoToTimestamp(correctedSchedule.beg);
-            }
-            if (correctedSchedule.hasEnd !== undefined) schedule.hasEnd = correctedSchedule.hasEnd;
-            if (correctedSchedule.end) {
-              // Parse dates at noon UTC to avoid timezone issues
-              const originalEnd = DateUtils.toDateAtNoonUTC(correctedSchedule.end);
-              const correctedBeg = DateUtils.toDateAtNoonUTC(correctedSchedule.beg || scheduleStartDate);
-              const originalBeg = DateUtils.toDateAtNoonUTC(backupItem.schedule.beg || DateUtils.toDateAtNoonUTC(new Date()).toISOString());
-              const duration = originalEnd.getTime() - originalBeg.getTime();
-              const newEnd = DateUtils.toDateAtNoonUTC(new Date(correctedBeg.getTime() + duration));
-              schedule.end = Timestamp.fromDate(newEnd);
-            }
-            if (correctedSchedule.dys) schedule.dys = correctedSchedule.dys;
-
-            schedules = [schedule];
-          }
-          
-          const itemId = doc(collection(this.firestore, 'users', this.userId, 'budgets', budgetId, 'items')).id;
-          const newItem: Item = {
-            id: itemId,
-            nm: backupItem.nm,
-            des: backupItem.des || '',
-            bnk: backupItem.bnk,
-            act: accountId,
-            cat: categoryId,
-            auto: backupItem.auto,
-            sort: backupItem.sort,
-            bgt: budgetId,
-            sch: schedules,
-            del: [],
-            res: [],
-            // Add placeholders for required references
-            account: {} as Account,
-            category: {} as Category
-          };
-          
-          console.log(`Adding item "${backupItem.nm}" to batch for budget ${budgetId}`);
-          const itemRef = doc(this.firestore, 'users', this.userId, 'budgets', budgetId, 'items', itemId);
-          const itemData = this.removeUndefined({
-            bgt: newItem.bgt,
-            nm: newItem.nm,
-            des: newItem.des,
-            bnk: newItem.bnk,
-            act: newItem.act,
-            cat: newItem.cat,
-            auto: newItem.auto,
-            sort: newItem.sort,
-            sch: newItem.sch,
-            del: newItem.del,
-            res: newItem.res,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp()
-          });
-          batch.set(itemRef, itemData);
-          itemCount++;
-        } catch (error: any) {
-          itemErrors.push(`Error preparing item ${backupItem.nm}: ${error.message}`);
-        }
-      }
-      
-      console.log(`Prepared ${itemCount} items, committing batch...`);
-      
-      // Commit EVERYTHING in a single atomic operation
+    for (const backupItem of data.items) {
       try {
-        await batch.commit();
-        console.log('Successfully committed all entities to Firestore');
+        const accountId = accountIdMap[backupItem.accountName];
+        const categoryId = categoryIdMap[backupItem.categoryName];
+
+        if (!accountId || !categoryId) {
+          console.error(`Missing mapping for item: ${backupItem.nm}`, {
+            accountName: backupItem.accountName,
+            categoryName: backupItem.categoryName,
+            accountIdMap,
+            categoryIdMap,
+          });
+          itemErrors.push(`Failed to map item: ${backupItem.nm}`);
+          continue;
+        }
+
+        let schedules: Schedule[] = [];
+        if (backupItem.schedule) {
+          const todayDateString = DateUtils.toDateAtNoonUTC(scheduleStartDate)
+            .toISOString()
+            .split('T')[0];
+
+          const backupScheduleWithDate: ValidatedBackupSchedule = {
+            ...backupItem.schedule,
+            beg: todayDateString,
+          };
+
+          console.log(
+            `Item "${backupItem.nm}": Setting start date to ${todayDateString} (${scheduleStartDate.toLocaleDateString('en-US', { weekday: 'long' })})`,
+          );
+          if (backupItem.schedule.weekly && backupItem.schedule.dys) {
+            console.log(
+              `  Weekly schedule on days: ${backupItem.schedule.dys.join(', ')}`,
+            );
+          }
+          if (!backupItem.schedule.weekly && backupItem.schedule.dts) {
+            console.log(
+              `  Monthly schedule on dates: ${backupItem.schedule.dts.join(', ')}`,
+            );
+          }
+
+          // Apply date correction to align with weekly/monthly schedules
+          const correctedSchedule = correctScheduleStartDate(
+            backupScheduleWithDate,
+          );
+
+          if (
+            correctedSchedule.beg &&
+            correctedSchedule.beg !== todayDateString
+          ) {
+            const correctedDate = DateUtils.toDateAtNoonUTC(
+              correctedSchedule.beg,
+            );
+            console.log(
+              `  Corrected to: ${correctedSchedule.beg} (${correctedDate.toLocaleDateString('en-US', { weekday: 'long' })})`,
+            );
+          }
+
+          // Now create the Schedule object with the corrected date
+          const schedule: Schedule = {
+            amt: correctedSchedule.amt,
+          };
+
+          if (correctedSchedule.rep !== undefined)
+            schedule.rep = correctedSchedule.rep;
+          if (correctedSchedule.weekly !== undefined)
+            schedule.weekly = correctedSchedule.weekly;
+          if (correctedSchedule.evy !== undefined)
+            schedule.evy = correctedSchedule.evy;
+          if (correctedSchedule.on)
+            schedule.on = this.isoToTimestamp(correctedSchedule.on);
+          if (correctedSchedule.dts) schedule.dts = correctedSchedule.dts;
+          if (correctedSchedule.beg) {
+            // Use the corrected begin date
+            schedule.beg = this.isoToTimestamp(correctedSchedule.beg);
+          }
+          if (correctedSchedule.hasEnd !== undefined)
+            schedule.hasEnd = correctedSchedule.hasEnd;
+          if (correctedSchedule.end) {
+            // Parse dates at noon UTC to avoid timezone issues
+            const originalEnd = DateUtils.toDateAtNoonUTC(
+              correctedSchedule.end,
+            );
+            const correctedBeg = DateUtils.toDateAtNoonUTC(
+              correctedSchedule.beg || scheduleStartDate,
+            );
+            const originalBeg = DateUtils.toDateAtNoonUTC(
+              backupItem.schedule.beg ||
+                DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
+            );
+            const duration = originalEnd.getTime() - originalBeg.getTime();
+            const newEnd = DateUtils.toDateAtNoonUTC(
+              new Date(correctedBeg.getTime() + duration),
+            );
+            schedule.end = Timestamp.fromDate(newEnd);
+          }
+          if (correctedSchedule.dys) schedule.dys = correctedSchedule.dys;
+
+          schedules = [schedule];
+        }
+
+        const itemId = doc(
+          collection(
+            this.firestore,
+            'users',
+            this.userId,
+            'budgets',
+            budgetId,
+            'items',
+          ),
+        ).id;
+        const newItem: Item = {
+          id: itemId,
+          nm: backupItem.nm,
+          des: backupItem.des || '',
+          bnk: backupItem.bnk,
+          act: accountId,
+          cat: categoryId,
+          auto: backupItem.auto,
+          sort: backupItem.sort,
+          bgt: budgetId,
+          sch: schedules,
+          del: [],
+          res: [],
+          // Add placeholders for required references
+          account: {} as Account,
+          category: {} as Category,
+        };
+
+        console.log(
+          `Adding item "${backupItem.nm}" to batch for budget ${budgetId}`,
+        );
+        const itemRef = doc(
+          this.firestore,
+          'users',
+          this.userId,
+          'budgets',
+          budgetId,
+          'items',
+          itemId,
+        );
+        const itemData = this.removeUndefined({
+          bgt: newItem.bgt,
+          nm: newItem.nm,
+          des: newItem.des,
+          bnk: newItem.bnk,
+          act: newItem.act,
+          cat: newItem.cat,
+          auto: newItem.auto,
+          sort: newItem.sort,
+          sch: newItem.sch,
+          del: newItem.del,
+          res: newItem.res,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        batch.set(itemRef, itemData);
+        itemCount++;
       } catch (error: any) {
-        console.error('Batch commit failed:', error);
-        throw new Error(`Failed to restore budget: ${error.message}`);
+        itemErrors.push(
+          `Error preparing item ${backupItem.nm}: ${error.message}`,
+        );
       }
-      
-      if (itemErrors.length > 0) {
-        console.error('Item preparation errors:', itemErrors);
-      }
-      
+    }
+
+    console.log(`[BackupRestore] Prepared ${itemCount} items, committing batch...`);
+    console.log(`[BackupRestore] Batch contains:`, {
+      budget: budgetId,
+      accounts: newAccounts.length,
+      categories: newCategories.length,
+      items: itemCount,
+    });
+
+    // Commit EVERYTHING in a single atomic operation
+    try {
+      await batch.commit();
+      console.log('[BackupRestore] ✅ Successfully committed all entities to Firestore');
+      console.log(`[BackupRestore] Budget ${budgetId} should now be visible at path: users/${this.userId}/budgets/${budgetId}`);
+    } catch (error: any) {
+      console.error('[BackupRestore] ❌ Batch commit failed:', error);
+      console.error('[BackupRestore] Error details:', {
+        message: error.message,
+        code: error.code,
+        stack: error.stack,
+      });
+      throw new Error(`Failed to restore budget: ${error.message}`);
+    }
+
+    if (itemErrors.length > 0) {
+      console.error('Item preparation errors:', itemErrors);
+    }
+
     return {
       success: true,
       budgetId,
       itemCount,
       newAccounts,
-      newCategories
+      newCategories,
     };
   }
 
@@ -587,34 +754,39 @@ export class BackupRestoreService {
       nm: budget.nm,
       cur: budget.cur,
       sort: budget.sort,
-      x: budget.x,
       // Include AI fields if present
       ...(budget.ai && { ai: budget.ai }),
-      ...(budget.int && { int: budget.int })
+      ...(budget.int && { int: budget.int }),
     };
   }
 
-  private sanitizeAccount(account: Account, includeBalance: boolean): BackupAccount {
+  private sanitizeAccount(
+    account: Account,
+    includeBalance: boolean,
+  ): BackupAccount {
     const sanitized: BackupAccount = {
       nm: account.nm,
       des: account.des,
-      sort: account.sort
+      sort: account.sort,
     };
-    
+
     if (includeBalance) {
       sanitized.bal = account.bal;
     }
     if (account.clr) sanitized.clr = account.clr;
     if (account.bg) sanitized.bg = account.bg;
     if (account.icn) sanitized.icn = account.icn;
-    
+
     return sanitized;
   }
 
-  private sanitizeCategory(category: Category, allCategories: Category[]): BackupCategory {
+  private sanitizeCategory(
+    category: Category,
+    allCategories: Category[],
+  ): BackupCategory {
     const sanitized: BackupCategory = {
       typ: category.typ,
-      nm: category.nm
+      nm: category.nm,
     };
 
     if (category.des) sanitized.des = category.des;
@@ -625,7 +797,7 @@ export class BackupRestoreService {
 
     // Convert parent Firebase ID to parent category name
     if (category.par) {
-      const parentCategory = allCategories.find(c => c.id === category.par);
+      const parentCategory = allCategories.find((c) => c.id === category.par);
       if (parentCategory) {
         sanitized.par = parentCategory.nm;
       }
@@ -634,44 +806,48 @@ export class BackupRestoreService {
     return sanitized;
   }
 
-  private sanitizeItem(item: Item, accounts: Account[], categories: Category[]): BackupItem {
-    const account = accounts.find(a => a.id === item.act);
-    const category = categories.find(c => c.id === item.cat);
-    
+  private sanitizeItem(
+    item: Item,
+    accounts: Account[],
+    categories: Category[],
+  ): BackupItem {
+    const account = accounts.find((a) => a.id === item.act);
+    const category = categories.find((c) => c.id === item.cat);
+
     if (!account || !category) {
       console.warn(`Item "${item.nm}" has missing references:`, {
         item,
         accountId: item.act,
         categoryId: item.cat,
         accountFound: !!account,
-        categoryFound: !!category
+        categoryFound: !!category,
       });
     }
-    
+
     const sanitized: BackupItem = {
       nm: item.nm,
       accountName: account?.nm || '',
       categoryName: category?.nm || '',
       auto: item.auto,
-      sort: item.sort
+      sort: item.sort,
     };
 
     if (item.des) sanitized.des = item.des;
     if (item.bnk) sanitized.bnk = item.bnk;
-    
+
     if (item.sch && item.sch.length > 0) {
       const schedule = item.sch[0];
       sanitized.schedule = this.sanitizeSchedule(schedule);
     }
-    
+
     return sanitized;
   }
 
   private sanitizeSchedule(schedule: Schedule): BackupSchedule {
     const sanitized: BackupSchedule = {
-      amt: schedule.amt
+      amt: schedule.amt,
     };
-    
+
     if (schedule.rep !== undefined) sanitized.rep = schedule.rep;
     if (schedule.weekly !== undefined) sanitized.weekly = schedule.weekly;
     if (schedule.evy !== undefined) sanitized.evy = schedule.evy;
@@ -681,7 +857,7 @@ export class BackupRestoreService {
     if (schedule.hasEnd !== undefined) sanitized.hasEnd = schedule.hasEnd;
     if (schedule.end) sanitized.end = this.timestampToISO(schedule.end);
     if (schedule.dys) sanitized.dys = schedule.dys;
-    
+
     return sanitized;
   }
 
@@ -695,22 +871,25 @@ export class BackupRestoreService {
   }
 
   private getReferencedAccounts(
-    accounts: Account[], 
-    items: Item[], 
-    includeBalance: boolean
+    accounts: Account[],
+    items: Item[],
+    includeBalance: boolean,
   ): BackupAccount[] {
-    const referencedIds = new Set(items.map(item => item.act));
+    const referencedIds = new Set(items.map((item) => item.act));
     return accounts
-      .filter(account => referencedIds.has(account.id))
-      .map(account => this.sanitizeAccount(account, includeBalance));
+      .filter((account) => referencedIds.has(account.id))
+      .map((account) => this.sanitizeAccount(account, includeBalance));
   }
 
-  private getReferencedCategories(categories: Category[], items: Item[]): BackupCategory[] {
-    const referencedIds = new Set(items.map(item => item.cat));
+  private getReferencedCategories(
+    categories: Category[],
+    items: Item[],
+  ): BackupCategory[] {
+    const referencedIds = new Set(items.map((item) => item.cat));
     const categoriesToInclude = new Set<string>();
 
     // Add directly referenced categories
-    categories.forEach(category => {
+    categories.forEach((category) => {
       if (referencedIds.has(category.id)) {
         categoriesToInclude.add(category.id);
 
@@ -723,8 +902,8 @@ export class BackupRestoreService {
 
     // Include all categories that need to be in the backup
     return categories
-      .filter(category => categoriesToInclude.has(category.id))
-      .map(category => this.sanitizeCategory(category, categories));
+      .filter((category) => categoriesToInclude.has(category.id))
+      .map((category) => this.sanitizeCategory(category, categories));
   }
 
   private generateBackupFileName(budgetName: string, type: string): string {
@@ -736,8 +915,20 @@ export class BackupRestoreService {
   // This method is no longer needed - we create budget in the batch
   // private async createBudgetFromBackup(budget: BackupBudget, name: string): Promise<Budget> {
 
-  private async createAccount(budgetId: string, account: BackupAccount): Promise<Account> {
-    const accountId = doc(collection(this.firestore, 'users', this.userId, 'budgets', budgetId, 'accounts')).id;
+  private async createAccount(
+    budgetId: string,
+    account: BackupAccount,
+  ): Promise<Account> {
+    const accountId = doc(
+      collection(
+        this.firestore,
+        'users',
+        this.userId,
+        'budgets',
+        budgetId,
+        'accounts',
+      ),
+    ).id;
     const newAccount: Account = {
       id: accountId,
       bgt: budgetId,
@@ -747,9 +938,9 @@ export class BackupRestoreService {
       clr: account.clr || '',
       bg: account.bg || '',
       icn: account.icn || '',
-      sort: account.sort || 0
+      sort: account.sort || 0,
     };
-    
+
     const accountData = this.removeUndefined({
       bgt: newAccount.bgt,
       nm: newAccount.nm,
@@ -760,26 +951,36 @@ export class BackupRestoreService {
       icn: newAccount.icn,
       sort: newAccount.sort,
       createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
+      updatedAt: serverTimestamp(),
     });
-    
-    await setDoc(doc(this.firestore, 'users', this.userId, 'budgets', budgetId, 'accounts', accountId), accountData);
+
+    await setDoc(
+      doc(
+        this.firestore,
+        'users',
+        this.userId,
+        'budgets',
+        budgetId,
+        'accounts',
+        accountId,
+      ),
+      accountData,
+    );
     return newAccount;
   }
-
 
   private async processAccountMappings(
     backupAccounts: BackupAccount[],
     existingAccounts: Account[],
     mappings: Record<string, string>,
     budgetId: string,
-    newAccountsList: string[]
+    newAccountsList: string[],
   ): Promise<Record<string, string>> {
     const idMap: Record<string, string> = {};
-    
+
     for (const backupAccount of backupAccounts) {
       const mapping = mappings[backupAccount.nm];
-      
+
       if (mapping === 'new') {
         const newAccount = await this.createAccount(budgetId, backupAccount);
         idMap[backupAccount.nm] = newAccount.id;
@@ -788,7 +989,7 @@ export class BackupRestoreService {
         idMap[backupAccount.nm] = mapping;
       }
     }
-    
+
     return idMap;
   }
 
@@ -797,7 +998,7 @@ export class BackupRestoreService {
     existingCategories: Category[],
     mappings: Record<string, string>,
     budgetId: string,
-    newCategoriesList: string[]
+    newCategoriesList: string[],
   ): Promise<Record<string, string>> {
     const idMap: Record<string, string> = {};
 
@@ -807,7 +1008,16 @@ export class BackupRestoreService {
 
       if (mapping === 'new') {
         // Generate ID but don't create yet
-        const categoryId = doc(collection(this.firestore, 'users', this.userId, 'budgets', budgetId, 'categories')).id;
+        const categoryId = doc(
+          collection(
+            this.firestore,
+            'users',
+            this.userId,
+            'budgets',
+            budgetId,
+            'categories',
+          ),
+        ).id;
         idMap[backupCategory.nm] = categoryId;
         newCategoriesList.push(backupCategory.nm);
       } else {
@@ -824,7 +1034,9 @@ export class BackupRestoreService {
       if (backupCategory.par) {
         parentId = idMap[backupCategory.par];
         if (!parentId) {
-          console.error(`Parent category "${backupCategory.par}" not found for category "${backupCategory.nm}"`);
+          console.error(
+            `Parent category "${backupCategory.par}" not found for category "${backupCategory.nm}"`,
+          );
         }
       }
 
@@ -840,7 +1052,7 @@ export class BackupRestoreService {
           clr: backupCategory.clr || '',
           bg: backupCategory.bg || '',
           sort: backupCategory.sort || 0,
-          par: parentId // Use parent ID, not name
+          par: parentId, // Use parent ID, not name
         };
 
         const categoryData = this.removeUndefined({
@@ -854,10 +1066,21 @@ export class BackupRestoreService {
           sort: newCategory.sort,
           par: newCategory.par,
           createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
+          updatedAt: serverTimestamp(),
         });
 
-        await setDoc(doc(this.firestore, 'users', this.userId, 'budgets', budgetId, 'categories', categoryId), categoryData);
+        await setDoc(
+          doc(
+            this.firestore,
+            'users',
+            this.userId,
+            'budgets',
+            budgetId,
+            'categories',
+            categoryId,
+          ),
+          categoryData,
+        );
       } else {
         // Update existing category to match backup properties
         const categoryId = mapping;
@@ -869,14 +1092,24 @@ export class BackupRestoreService {
           sort: backupCategory.sort || 0,
           par: parentId, // Update parent relationship
           des: backupCategory.des || '',
-          updatedAt: serverTimestamp()
+          updatedAt: serverTimestamp(),
         });
 
-        console.log(`Updating existing category "${backupCategory.nm}" with properties from backup`);
+        console.log(
+          `Updating existing category "${backupCategory.nm}" with properties from backup`,
+        );
         await setDoc(
-          doc(this.firestore, 'users', this.userId, 'budgets', budgetId, 'categories', categoryId),
+          doc(
+            this.firestore,
+            'users',
+            this.userId,
+            'budgets',
+            budgetId,
+            'categories',
+            categoryId,
+          ),
           updateData,
-          { merge: true }
+          { merge: true },
         );
       }
     }
@@ -889,62 +1122,78 @@ export class BackupRestoreService {
     budgetId: string,
     accountIdMap: Record<string, string>,
     categoryIdMap: Record<string, string>,
-    scheduleStartDate: Date
+    scheduleStartDate: Date,
   ): Promise<Item | null> {
     const accountId = accountIdMap[backupItem.accountName];
     const categoryId = categoryIdMap[backupItem.categoryName];
-    
+
     if (!accountId || !categoryId) {
       console.error(`Missing mapping for item: ${backupItem.nm}`, {
         accountName: backupItem.accountName,
         categoryName: backupItem.categoryName,
         accountIdMap,
-        categoryIdMap
+        categoryIdMap,
       });
       return null;
     }
 
     let schedules: Schedule[] = [];
     if (backupItem.schedule) {
-      const todayDateString = DateUtils.toDateAtNoonUTC(scheduleStartDate).toISOString().split('T')[0];
-      
+      const todayDateString = DateUtils.toDateAtNoonUTC(scheduleStartDate)
+        .toISOString()
+        .split('T')[0];
+
       const backupScheduleWithDate: ValidatedBackupSchedule = {
         ...backupItem.schedule,
-        beg: todayDateString
-      };
-      
-      // Apply date correction to align with weekly/monthly schedules
-      const correctedSchedule = correctScheduleStartDate(backupScheduleWithDate);
-      
-      // Now create the Schedule object with the corrected date
-      const schedule: Schedule = {
-        amt: correctedSchedule.amt
+        beg: todayDateString,
       };
 
-      if (correctedSchedule.rep !== undefined) schedule.rep = correctedSchedule.rep;
-      if (correctedSchedule.weekly !== undefined) schedule.weekly = correctedSchedule.weekly;
-      if (correctedSchedule.evy !== undefined) schedule.evy = correctedSchedule.evy;
-      if (correctedSchedule.on) schedule.on = this.isoToTimestamp(correctedSchedule.on);
+      // Apply date correction to align with weekly/monthly schedules
+      const correctedSchedule = correctScheduleStartDate(
+        backupScheduleWithDate,
+      );
+
+      // Now create the Schedule object with the corrected date
+      const schedule: Schedule = {
+        amt: correctedSchedule.amt,
+      };
+
+      if (correctedSchedule.rep !== undefined)
+        schedule.rep = correctedSchedule.rep;
+      if (correctedSchedule.weekly !== undefined)
+        schedule.weekly = correctedSchedule.weekly;
+      if (correctedSchedule.evy !== undefined)
+        schedule.evy = correctedSchedule.evy;
+      if (correctedSchedule.on)
+        schedule.on = this.isoToTimestamp(correctedSchedule.on);
       if (correctedSchedule.dts) schedule.dts = correctedSchedule.dts;
       if (correctedSchedule.beg) {
         // Use the corrected begin date
         schedule.beg = this.isoToTimestamp(correctedSchedule.beg);
       }
-      if (correctedSchedule.hasEnd !== undefined) schedule.hasEnd = correctedSchedule.hasEnd;
+      if (correctedSchedule.hasEnd !== undefined)
+        schedule.hasEnd = correctedSchedule.hasEnd;
       if (correctedSchedule.end) {
         // Parse dates at noon UTC to avoid timezone issues
         const originalEnd = DateUtils.toDateAtNoonUTC(correctedSchedule.end);
-        const correctedBeg = DateUtils.toDateAtNoonUTC(correctedSchedule.beg || scheduleStartDate);
-        const originalBeg = DateUtils.toDateAtNoonUTC(backupItem.schedule.beg || DateUtils.toDateAtNoonUTC(new Date()).toISOString());
+        const correctedBeg = DateUtils.toDateAtNoonUTC(
+          correctedSchedule.beg || scheduleStartDate,
+        );
+        const originalBeg = DateUtils.toDateAtNoonUTC(
+          backupItem.schedule.beg ||
+            DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
+        );
         const duration = originalEnd.getTime() - originalBeg.getTime();
-        const newEnd = DateUtils.toDateAtNoonUTC(new Date(correctedBeg.getTime() + duration));
+        const newEnd = DateUtils.toDateAtNoonUTC(
+          new Date(correctedBeg.getTime() + duration),
+        );
         schedule.end = Timestamp.fromDate(newEnd);
       }
       if (correctedSchedule.dys) schedule.dys = correctedSchedule.dys;
 
       schedules = [schedule];
     }
-    
+
     const newItem: Partial<Item> = {
       nm: backupItem.nm,
       des: backupItem.des,
@@ -956,18 +1205,27 @@ export class BackupRestoreService {
       bgt: budgetId,
       sch: schedules,
       del: [],
-      res: []
+      res: [],
     };
-    
-    const itemId = doc(collection(this.firestore, 'users', this.userId, 'budgets', budgetId, 'items')).id;
+
+    const itemId = doc(
+      collection(
+        this.firestore,
+        'users',
+        this.userId,
+        'budgets',
+        budgetId,
+        'items',
+      ),
+    ).id;
     const fullItem: Item = {
       id: itemId,
       ...newItem,
       // Add placeholders for required references
       account: {} as Account,
-      category: {} as Category
+      category: {} as Category,
     } as Item;
-    
+
     const itemData = this.removeUndefined({
       bgt: fullItem.bgt,
       nm: fullItem.nm,
@@ -981,11 +1239,21 @@ export class BackupRestoreService {
       del: fullItem.del,
       res: fullItem.res,
       createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
+      updatedAt: serverTimestamp(),
     });
-    
-    await setDoc(doc(this.firestore, 'users', this.userId, 'budgets', budgetId, 'items', itemId), itemData);
+
+    await setDoc(
+      doc(
+        this.firestore,
+        'users',
+        this.userId,
+        'budgets',
+        budgetId,
+        'items',
+        itemId,
+      ),
+      itemData,
+    );
     return fullItem;
   }
-
 }

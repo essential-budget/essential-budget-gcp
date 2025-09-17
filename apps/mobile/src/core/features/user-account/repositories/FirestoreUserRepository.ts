@@ -77,8 +77,10 @@ export class FirestoreUserRepository
     };
 
     // Development bypass for testing premium features
-    if (import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
-        window.location.hostname === 'localhost') {
+    if (
+      import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
+      window.location.hostname === 'localhost'
+    ) {
       userData.subscription = {
         status: 'premium',
         source: 'stripe',
@@ -97,8 +99,10 @@ export class FirestoreUserRepository
     const user = this.deserializeDoc(await getDoc(userDoc));
     if (user) {
       // Apply premium bypass to the user object if enabled
-      if (import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
-          window.location.hostname === 'localhost') {
+      if (
+        import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
+        window.location.hostname === 'localhost'
+      ) {
         user.subscription = {
           status: 'premium',
           source: 'stripe',
@@ -177,8 +181,10 @@ export class FirestoreUserRepository
     } as User;
 
     // Development bypass for testing premium features
-    if (import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
-        window.location.hostname === 'localhost') {
+    if (
+      import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
+      window.location.hostname === 'localhost'
+    ) {
       user.subscription = {
         status: 'premium',
         source: 'stripe',

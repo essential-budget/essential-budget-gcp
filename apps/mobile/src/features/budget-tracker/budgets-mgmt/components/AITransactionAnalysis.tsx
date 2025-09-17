@@ -511,6 +511,13 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
     console.log(
       '[AI Budget] Starting budget restoration - showing loading modal',
     );
+    console.log('[AI Budget] User ID:', user.uid);
+    console.log('[AI Budget] Backup data:', {
+      budgetName: backup.budget.nm,
+      accounts: backup.accounts?.length || 0,
+      categories: backup.categories?.length || 0,
+      items: backup.items?.length || 0,
+    });
     setIsCreating(true);
     setLoadingStage('analyzing');
     setLoadingMessage('Preparing your financial data...');
@@ -518,6 +525,7 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
     try {
       // Generate a unique budget name
       const uniqueBudgetName = await generateUniqueBudgetName(backup.budget.nm);
+      console.log('[AI Budget] Unique budget name:', uniqueBudgetName);
 
       // Create a BackupRestoreService instance
       const backupService = new BackupRestoreService(firestore, user.uid);
@@ -545,10 +553,22 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
       setLoadingMessage('Building your personalized budget structure...');
 
       // This properly handles all conversions, including keeping amounts in minor units
+      console.log('[AI Budget] Calling executeRestore with options:', {
+        targetType: 'new',
+        newBudgetName: uniqueBudgetName,
+        userId: user.uid,
+      });
       const result = await backupService.executeRestore(backupData, {
         targetType: 'new',
         newBudgetName: uniqueBudgetName,
         scheduleStartDate: DateUtils.toDateAtNoonUTC(new Date()), // Use today as the start date for schedules
+      });
+
+      console.log('[AI Budget] executeRestore result:', {
+        success: result.success,
+        budgetId: result.budgetId,
+        itemCount: result.itemCount,
+        errors: result.errors,
       });
 
       if (!result.success) {
@@ -560,7 +580,9 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
       // Select the newly created budget
       setLoadingStage('finalizing');
       setLoadingMessage('Organizing categories and setting up accounts...');
+      console.log('[AI Budget] Selecting budget:', result.budgetId);
       await budgetTrackerService.selectBudget(result.budgetId);
+      console.log('[AI Budget] Budget selected successfully');
 
       // Calculate category and account counts from the result
       const categoryCount = result.newCategories?.length || 0;
@@ -579,6 +601,7 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
       setBudgetCreationSuccess(successData);
 
       // Navigate to budgets page
+      console.log('[AI Budget] ✅ Budget creation complete, navigating to budgets page');
       history.push('/tracker/budgets');
     } catch (err) {
       console.error('Error creating budget:', err);
@@ -828,56 +851,14 @@ Please generate the complete corrected JSON object that validates against the sc
           validationResult.errors || ['Invalid budget structure'],
         );
 
-        // If validation fails, retry with the AI
-        const retryResponse = await fetch(
-          `${import.meta.env.VITE_BACKEND_URL}/api/ai/refine-budget`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              originalResponse: result.aiResponse,
-              errors: validationResult.errors || ['Invalid budget structure'],
-            }),
-          },
+        // Don't retry - immediately show the Budget Structure Issue dialog
+        AILogger.logError(
+          'VALIDATION FAILED',
+          validationResult.errors,
         );
-
-        if (!retryResponse.ok) {
-          throw new Error('Failed to refine budget');
-        }
-
-        const refinedResult = await retryResponse.json();
-
-        // Log the refined response from Gemini
-        const { cost: refinementCost } = AILogger.logAIResponse({
-          model: refinedResult.model,
-          tokens: refinedResult.tokens,
-          response: refinedResult.aiResponse,
-          isRefinement: true,
-        });
-        totalCost += refinementCost;
-
-        const refinedValidation = service.validateAIResponse(
-          JSON.stringify(refinedResult.aiResponse),
-          expectedAccountNames,
-          formData.name.trim(),
-          formData.cur,
-        );
-
-        if (!refinedValidation.data) {
-          AILogger.logError(
-            'REFINEMENT VALIDATION FAILED',
-            refinedValidation.errors,
-          );
-          throw new Error('AI could not generate a valid budget structure');
-        }
-
-        AILogger.logValidationSuccess(false);
-        validationResult.data = refinedValidation.data;
+        throw new Error('AI could not generate a valid budget structure');
       } else {
-        AILogger.logValidationSuccess(true);
+        AILogger.logValidationSuccess();
       }
 
       // Don't set isProcessingAI to false here - keep the loading modal visible

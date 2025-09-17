@@ -88,7 +88,7 @@ export interface Budget {
   cur: string;
   sort: number;
   //soft deleted if true
-  x: boolean;
+  x?: boolean;
   //date it was soft deleted
   ddt?: string;
   // AI-generated budget indicator (exists for both copy prompt and integrated AI)

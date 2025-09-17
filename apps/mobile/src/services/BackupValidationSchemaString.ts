@@ -34,14 +34,6 @@ budget_object:
     - nm: string # Budget name (1-50 chars, trimmed, no whitespace-only)
     - cur: string # Currency code (EXACTLY 3 uppercase letters, e.g., "USD", "EUR")
     - sort: number # Sort order (integer 0-999999)
-    - x: boolean # Deleted flag (must be false for active budgets)
-  
-  validation_rules:
-    - NO additional fields allowed (strict validation)
-    - nm: 1-50 characters after trimming, cannot be only whitespace
-    - cur: Must match pattern ^[A-Z]{3}$ (exactly 3 uppercase letters)
-    - sort: Integer between 0 and 999999
-    - x: Boolean value (true/false)
 
 account_object:
   required_fields:

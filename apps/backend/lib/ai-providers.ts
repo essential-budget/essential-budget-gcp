@@ -218,7 +218,7 @@ class AIProviderService {
    */
   private getDefaultTemperature(_model: string): number {
     // Default moderate temperature for general tasks
-    return 0.5;
+    return 0.7;
   }
 }
 

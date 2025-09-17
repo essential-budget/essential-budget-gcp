@@ -15,9 +15,19 @@ import {
   IonBadge,
 } from '@ionic/react';
 import { checkmarkCircle, alertCircle, wallet, cash } from 'ionicons/icons';
-import type { AIResponse, AIBudgetCategory, AIAccount } from '../services/AIResponseValidator';
+import type {
+  AIResponse,
+  AIBudgetCategory,
+  AIAccount,
+} from '../services/AIResponseValidator';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import type { Budget, Account, Category, Item, Schedule } from '@/features/budget-tracker/types';
+import type {
+  Budget,
+  Account,
+  Category,
+  Item,
+  Schedule,
+} from '@/features/budget-tracker/types';
 import { DateUtils } from '@/core/utils/DateUtils';
 import { firstValueFrom, filter, take } from 'rxjs';
 import { RestoreModal } from '@/features/budget-tracker/backup-restore/components/RestoreModal';
@@ -35,7 +45,11 @@ interface ImportProgress {
   currentStep: string;
 }
 
-const ImportStep: React.FC<ImportStepProps> = ({ data, onComplete, onBack }) => {
+const ImportStep: React.FC<ImportStepProps> = ({
+  data,
+  onComplete,
+  onBack,
+}) => {
   const [isImporting, setIsImporting] = useState(false);
   const [showRestoreModal, setShowRestoreModal] = useState(false);
   const [backupFile, setBackupFile] = useState<File | null>(null);
@@ -45,7 +59,8 @@ const ImportStep: React.FC<ImportStepProps> = ({ data, onComplete, onBack }) => 
 
   useEffect(() => {
     // Calculate total steps
-    const totalSteps = 1 + // Budget creation
+    const totalSteps =
+      1 + // Budget creation
       data.accounts.length + // Accounts
       data.budgets.length + // Categories
       data.budgets.reduce((sum, b) => sum + b.items.length, 0); // Items
@@ -54,15 +69,15 @@ const ImportStep: React.FC<ImportStepProps> = ({ data, onComplete, onBack }) => 
   const getIonicColor = (color: string): string => {
     // Map to Ionic CSS variable colors
     const colorMap: Record<string, string> = {
-      'primary': 'var(--ion-color-primary)',
-      'secondary': 'var(--ion-color-secondary)',
-      'tertiary': 'var(--ion-color-tertiary)',
-      'success': 'var(--ion-color-success)',
-      'warning': 'var(--ion-color-warning)',
-      'danger': 'var(--ion-color-danger)',
-      'dark': 'var(--ion-color-dark)',
-      'medium': 'var(--ion-color-medium)',
-      'light': 'var(--ion-color-light)'
+      primary: 'var(--ion-color-primary)',
+      secondary: 'var(--ion-color-secondary)',
+      tertiary: 'var(--ion-color-tertiary)',
+      success: 'var(--ion-color-success)',
+      warning: 'var(--ion-color-warning)',
+      danger: 'var(--ion-color-danger)',
+      dark: 'var(--ion-color-dark)',
+      medium: 'var(--ion-color-medium)',
+      light: 'var(--ion-color-light)',
     };
     return colorMap[color] || 'var(--ion-color-primary)';
   };
@@ -70,15 +85,15 @@ const ImportStep: React.FC<ImportStepProps> = ({ data, onComplete, onBack }) => 
   const getIonicColorBackground = (color: string): string => {
     // Map to Ionic CSS variable background colors
     const colorMap: Record<string, string> = {
-      'primary': 'var(--ion-color-primary-tint)',
-      'secondary': 'var(--ion-color-secondary-tint)',
-      'tertiary': 'var(--ion-color-tertiary-tint)',
-      'success': 'var(--ion-color-success-tint)',
-      'warning': 'var(--ion-color-warning-tint)',
-      'danger': 'var(--ion-color-danger-tint)',
-      'dark': 'var(--ion-color-dark-tint)',
-      'medium': 'var(--ion-color-medium-tint)',
-      'light': 'var(--ion-color-light-tint)'
+      primary: 'var(--ion-color-primary-tint)',
+      secondary: 'var(--ion-color-secondary-tint)',
+      tertiary: 'var(--ion-color-tertiary-tint)',
+      success: 'var(--ion-color-success-tint)',
+      warning: 'var(--ion-color-warning-tint)',
+      danger: 'var(--ion-color-danger-tint)',
+      dark: 'var(--ion-color-dark-tint)',
+      medium: 'var(--ion-color-medium-tint)',
+      light: 'var(--ion-color-light-tint)',
     };
     return colorMap[color] || 'var(--ion-color-primary-tint)';
   };
@@ -93,7 +108,6 @@ const ImportStep: React.FC<ImportStepProps> = ({ data, onComplete, onBack }) => 
         nm: 'AI Generated Budget',
         cur: 'USD',
         sort: 0,
-        x: false
       },
       accounts: aiData.accounts.map((acc, index) => ({
         nm: acc.name,
@@ -102,7 +116,7 @@ const ImportStep: React.FC<ImportStepProps> = ({ data, onComplete, onBack }) => 
         clr: getIonicColor(acc.color),
         bg: getIonicColorBackground(acc.color),
         icn: acc.icon,
-        sort: index
+        sort: index,
       })),
       categories: aiData.budgets.map((cat, index) => ({
         typ: 'E' as const, // Default to expense
@@ -111,9 +125,9 @@ const ImportStep: React.FC<ImportStepProps> = ({ data, onComplete, onBack }) => 
         icn: cat.icon,
         clr: getIonicColor(cat.color),
         bg: getIonicColorBackground(cat.color),
-        sort: index
+        sort: index,
       })),
-      items: aiData.budgets.flatMap((cat, catIndex) => 
+      items: aiData.budgets.flatMap((cat, catIndex) =>
         cat.items.map((item, itemIndex) => ({
           nm: item.name,
           des: '',
@@ -121,21 +135,24 @@ const ImportStep: React.FC<ImportStepProps> = ({ data, onComplete, onBack }) => 
           categoryName: cat.name,
           auto: false,
           sort: catIndex * 100 + itemIndex,
-          schedule: item.dueDate ? {
-            amt: item.amount,
-            rep: true,
-            weekly: item.frequency === 'weekly' || item.frequency === 'biweekly',
-            evy: item.frequency === 'biweekly' ? 2 : 1,
-            dts: [item.dueDate],
-            beg: DateUtils.toDateAtNoonUTC(new Date()).toISOString()
-          } : {
-            amt: item.amount,
-            rep: false
-          }
-        }))
-      )
+          schedule: item.dueDate
+            ? {
+                amt: item.amount,
+                rep: true,
+                weekly:
+                  item.frequency === 'weekly' || item.frequency === 'biweekly',
+                evy: item.frequency === 'biweekly' ? 2 : 1,
+                dts: [item.dueDate],
+                beg: DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
+              }
+            : {
+                amt: item.amount,
+                rep: false,
+              },
+        })),
+      ),
     };
-    
+
     return backupData;
   };
 
@@ -145,30 +162,32 @@ const ImportStep: React.FC<ImportStepProps> = ({ data, onComplete, onBack }) => 
     try {
       // Convert AI response to backup format
       const backupData = convertToBackupFormat(data);
-      
+
       // Generate a unique budget name
       const existingBudgets = await budgetService.getBudgets();
       const baseName = 'AI Budget';
       let name = baseName;
       let counter = 1;
-      
+
       // Check for existing budgets with the same name and increment counter
-      while (existingBudgets.some(b => b.nm === name && !b.x)) {
+      while (existingBudgets.some((b) => b.nm === name && !b.x)) {
         counter++;
         name = `${baseName} ${counter}`;
       }
-      
+
       // Update the budget name in the backup data
       backupData.budget.nm = name;
       setSuggestedBudgetName(name);
-      
+
       // Create a File object from the backup data
       const jsonString = JSON.stringify(backupData, null, 2);
       const blob = new Blob([jsonString], { type: 'application/json' });
-      const file = new File([blob], `AI_Budget_${Date.now()}.json`, { type: 'application/json' });
-      
+      const file = new File([blob], `AI_Budget_${Date.now()}.json`, {
+        type: 'application/json',
+      });
+
       setBackupFile(file);
-      
+
       // Open the RestoreModal instead of importing directly
       setShowRestoreModal(true);
     } catch (error) {
@@ -200,7 +219,8 @@ const ImportStep: React.FC<ImportStepProps> = ({ data, onComplete, onBack }) => 
                   </IonChip>
                   <IonChip color="tertiary">
                     <IonLabel>
-                      {data.budgets.reduce((sum, b) => sum + b.items.length, 0)} Items
+                      {data.budgets.reduce((sum, b) => sum + b.items.length, 0)}{' '}
+                      Items
                     </IonLabel>
                   </IonChip>
                 </div>
@@ -213,7 +233,10 @@ const ImportStep: React.FC<ImportStepProps> = ({ data, onComplete, onBack }) => 
                     <IonItem key={index} lines="none">
                       <IonLabel>
                         <h3>{category.name}</h3>
-                        <p>Budget: ${category.monthlyBudget}/mo • {category.items.length} items</p>
+                        <p>
+                          Budget: ${category.monthlyBudget}/mo •{' '}
+                          {category.items.length} items
+                        </p>
                       </IonLabel>
                       <IonBadge slot="end" color={category.color as any}>
                         {category.icon}
@@ -228,7 +251,9 @@ const ImportStep: React.FC<ImportStepProps> = ({ data, onComplete, onBack }) => 
                     <IonItem key={index} lines="none">
                       <IonLabel>
                         <h3>{account.name}</h3>
-                        <p>{account.type} • Balance: ${account.balance}</p>
+                        <p>
+                          {account.type} • Balance: ${account.balance}
+                        </p>
                       </IonLabel>
                     </IonItem>
                   ))}

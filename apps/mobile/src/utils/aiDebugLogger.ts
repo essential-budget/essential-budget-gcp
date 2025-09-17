@@ -4,12 +4,19 @@
  * Only logs when VITE_AI_DEBUG_LOGGING is enabled
  */
 
-import { calculateGeminiCost, formatTokenCount, type TokenUsage } from './geminiCostCalculator';
+import {
+  calculateGeminiCost,
+  formatTokenCount,
+  type TokenUsage,
+} from './geminiCostCalculator';
 
 // Check if debug logging is enabled
 // Additional safety: Only allow logging in development (localhost)
-const isDevelopment = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-const isDebugLoggingEnabled = import.meta.env.VITE_AI_DEBUG_LOGGING === 'true' && isDevelopment;
+const isDevelopment =
+  window.location.hostname === 'localhost' ||
+  window.location.hostname === '127.0.0.1';
+const isDebugLoggingEnabled =
+  import.meta.env.VITE_AI_DEBUG_LOGGING === 'true' && isDevelopment;
 
 /**
  * Log a section header
@@ -60,8 +67,14 @@ export function logAIRequest(params: {
   if (params.prompt.length > chunkSize) {
     console.log('>>> Prompt is large, logging in chunks:');
     for (let i = 0; i < params.prompt.length; i += chunkSize) {
-      const chunk = params.prompt.substring(i, Math.min(i + chunkSize, params.prompt.length));
-      console.log(`>>> Chunk ${Math.floor(i/chunkSize) + 1}/${Math.ceil(params.prompt.length/chunkSize)}:`, chunk);
+      const chunk = params.prompt.substring(
+        i,
+        Math.min(i + chunkSize, params.prompt.length),
+      );
+      console.log(
+        `>>> Chunk ${Math.floor(i / chunkSize) + 1}/${Math.ceil(params.prompt.length / chunkSize)}:`,
+        chunk,
+      );
     }
   } else {
     console.log('>>> Full Prompt:', params.prompt);
@@ -81,7 +94,8 @@ export function logAIResponse(params: {
 }): { cost: number } {
   if (!isDebugLoggingEnabled) return { cost: 0 };
 
-  const title = params.isRefinement ? 'REFINED RESPONSE FROM GEMINI' : 'RECEIVED FROM GEMINI API';
+  // Always just log as received response now, no refinements
+  const title = 'RECEIVED FROM GEMINI API';
   logSection(title);
 
   console.log('>>> Model Used:', params.model);
@@ -92,11 +106,15 @@ export function logAIResponse(params: {
   const totalCost = parseFloat(costBreakdown.total);
 
   console.log(`>>> Estimated Cost: $${costBreakdown.total}`);
-  console.log(`>>>   Input Cost: $${costBreakdown.input} (${formatTokenCount(params.tokens.prompt)} tokens)`);
-  console.log(`>>>   Output Cost: $${costBreakdown.output} (${formatTokenCount(params.tokens.completion)} tokens)`);
+  console.log(
+    `>>>   Input Cost: $${costBreakdown.input} (${formatTokenCount(params.tokens.prompt)} tokens)`,
+  );
+  console.log(
+    `>>>   Output Cost: $${costBreakdown.output} (${formatTokenCount(params.tokens.completion)} tokens)`,
+  );
 
   logDivider();
-  const responseTitle = params.isRefinement ? 'COMPLETE REFINED AI RESPONSE:' : 'COMPLETE AI RESPONSE:';
+  const responseTitle = 'COMPLETE AI RESPONSE:';
   console.log(`>>> ${responseTitle}`);
   logDivider();
 
@@ -113,8 +131,14 @@ export function logAIResponse(params: {
     if (responseStr.length > chunkSize) {
       console.log('>>> Response is large, logging in chunks:');
       for (let i = 0; i < responseStr.length; i += chunkSize) {
-        const chunk = responseStr.substring(i, Math.min(i + chunkSize, responseStr.length));
-        console.log(`>>> Chunk ${Math.floor(i/chunkSize) + 1}/${Math.ceil(responseStr.length/chunkSize)}:`, chunk);
+        const chunk = responseStr.substring(
+          i,
+          Math.min(i + chunkSize, responseStr.length),
+        );
+        console.log(
+          `>>> Chunk ${Math.floor(i / chunkSize) + 1}/${Math.ceil(responseStr.length / chunkSize)}:`,
+          chunk,
+        );
       }
     } else {
       console.log('>>> Full Response String:', responseStr);
@@ -126,22 +150,6 @@ export function logAIResponse(params: {
   console.log('>>> ========================================');
 
   return { cost: totalCost };
-}
-
-/**
- * Log validation failure
- */
-export function logValidationFailure(errors: string[]): void {
-  if (!isDebugLoggingEnabled) return;
-
-  logSection('VALIDATION FAILED - REQUESTING REFINEMENT');
-  console.log('>>> Validation Errors:');
-  errors.forEach((error, index) => {
-    console.log(`>>>   ${index + 1}. ${error}`);
-  });
-  logDivider();
-  console.log('>>> SENDING REFINEMENT REQUEST TO GEMINI');
-  console.log('>>> ========================================');
 }
 
 /**
@@ -175,11 +183,25 @@ export function logBudgetCreation(params: {
 /**
  * Log validation success
  */
-export function logValidationSuccess(isFirstAttempt: boolean): void {
+export function logValidationSuccess(): void {
   if (!isDebugLoggingEnabled) return;
 
-  const message = isFirstAttempt ? 'VALIDATION SUCCESSFUL (FIRST ATTEMPT)' : 'REFINEMENT SUCCESSFUL';
+  const message = 'VALIDATION SUCCESSFUL';
   logSection(message);
+}
+
+/**
+ * Log validation failure
+ */
+export function logValidationFailure(errors: string[]): void {
+  if (!isDebugLoggingEnabled) return;
+
+  logSection('VALIDATION FAILED');
+  console.log('>>> Validation Errors:');
+  errors.forEach((error, index) => {
+    console.log(`>>>   ${index + 1}. ${error}`);
+  });
+  console.log('>>> ========================================');
 }
 
 /**

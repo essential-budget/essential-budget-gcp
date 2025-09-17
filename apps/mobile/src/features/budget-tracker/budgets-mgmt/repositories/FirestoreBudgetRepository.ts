@@ -84,6 +84,12 @@ export class FirestoreBudgetRepository
     // Cleanup any existing subscription
     this.unsubscribeBudgets?.();
 
+    const collectionPath = this.getCollectionPath();
+    console.log('[FirestoreBudgetRepository] Setting up query:', {
+      path: collectionPath,
+      filter: 'x == false',
+      userId: this.userId,
+    });
     const budgetsQuery = query(
       this.getCollectionRef(),
       where('x', '==', false),
@@ -92,10 +98,24 @@ export class FirestoreBudgetRepository
     this.unsubscribeBudgets = onSnapshot(
       budgetsQuery,
       (snapshot) => {
+        console.log('[FirestoreBudgetRepository] Snapshot received:', {
+          size: snapshot.size,
+          empty: snapshot.empty,
+          docs: snapshot.docs.map(doc => ({
+            id: doc.id,
+            data: doc.data(),
+            exists: doc.exists(),
+          })),
+        });
         const budgets = snapshot.docs
           .map((doc) => this.deserializeDoc(doc))
           .filter((budget): budget is Budget => budget !== null);
 
+        console.log('[FirestoreBudgetRepository] Processed budgets:', budgets.map(b => ({
+          id: b.id,
+          name: b.nm,
+          x: b.x,
+        })));
         this.budgetsSubject.next(budgets);
 
         // Update selected budget if it changed
