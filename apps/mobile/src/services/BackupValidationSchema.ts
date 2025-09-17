@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DateUtils, TimeUnit } from '@/core/utils/DateUtils';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 
 /**
@@ -358,8 +359,8 @@ const backupScheduleSchema = z
   .refine((data) => {
     // Validation: End date must be after begin date if both are provided
     if (data.beg && data.end) {
-      const beginDate = new Date(data.beg);
-      const endDate = new Date(data.end);
+      const beginDate = DateUtils.toDateAtNoonUTC(data.beg);
+      const endDate = DateUtils.toDateAtNoonUTC(data.end);
       // End date must be strictly after start date (not equal)
       if (endDate <= beginDate) {
         return false;
@@ -370,8 +371,8 @@ const backupScheduleSchema = z
   .refine((data) => {
     // Validation: End date must result in at least one event
     if (data.rep && data.beg && data.end) {
-      const beginDate = new Date(data.beg);
-      const endDate = new Date(data.end);
+      const beginDate = DateUtils.toDateAtNoonUTC(data.beg);
+      const endDate = DateUtils.toDateAtNoonUTC(data.end);
 
       if (data.weekly) {
         // For weekly schedules, calculate days between dates
@@ -751,14 +752,14 @@ function convertSchemaDayToJsDay(schemaDay: number): number {
 
 /**
  * Parse an ISO date string (YYYY-MM-DD) consistently
- * Appends noon UTC time to avoid timezone boundary issues
+ * Uses DateUtils to ensure noon UTC time to avoid timezone boundary issues
  *
  * @param dateString - Date string in YYYY-MM-DD format
  * @returns Date object at noon UTC
  */
 function parseLocalDate(dateString: string): Date {
-  // Append noon UTC to ensure consistent date parsing across timezones
-  return new Date(`${dateString}T12:00:00Z`);
+  // Use DateUtils to ensure consistent date parsing across timezones
+  return DateUtils.toDateAtNoonUTC(dateString);
 }
 
 /**
@@ -800,8 +801,9 @@ function findNextWeeklyOccurrence(
   }
 
   // Create new date with the adjustment
-  const nextDate = new Date(currentDate);
-  nextDate.setDate(currentDate.getDate() + minDaysToAdd);
+  const nextDate = DateUtils.toDateAtNoonUTC(
+    DateUtils.addTime(currentDate, minDaysToAdd, TimeUnit.Day)
+  );
 
   // Verify the result
   const resultSchemaDay = convertJsDayToSchemaDay(nextDate.getDay());
@@ -822,7 +824,8 @@ function findNextWeeklyOccurrence(
  * @returns Number of days in the month
  */
 function getDaysInMonth(year: number, month: number): number {
-  return new Date(year, month + 1, 0).getDate();
+  const date = DateUtils.toDateAtNoonUTC(`${year}-${String(month + 1).padStart(2, '0')}-01`);
+  return DateUtils.getLastDayOfMonthNumber(date);
 }
 
 /**
@@ -856,8 +859,7 @@ function findNextMonthlyOccurrence(
 
   if (validDatesThisMonth.length > 0) {
     // Use next valid date in current month
-    const nextDate = new Date(currentDate);
-    nextDate.setDate(validDatesThisMonth[0]);
+    const nextDate = DateUtils.setDayOfMonth(currentDate, validDatesThisMonth[0]);
     return nextDate;
   }
 
@@ -878,20 +880,20 @@ function findNextMonthlyOccurrence(
 
     if (validDatesInMonth.length > 0) {
       // Found a valid date in this month
-      const nextDate = new Date(checkYear, checkMonth, validDatesInMonth[0]);
+      const nextDate = DateUtils.toDateAtNoonUTC(
+        `${checkYear}-${String(checkMonth + 1).padStart(2, '0')}-${String(validDatesInMonth[0]).padStart(2, '0')}`
+      );
       return nextDate;
     }
   }
 
   // Fallback: use first date of sorted dates in next month
   // This handles edge cases but may not be perfect for dates like 31st
-  const nextDate = new Date(currentDate);
-  nextDate.setMonth(nextDate.getMonth() + 1);
-  nextDate.setDate(
-    Math.min(
-      sortedDates[0],
-      getDaysInMonth(nextDate.getFullYear(), nextDate.getMonth()),
-    ),
+  const nextMonthDate = DateUtils.addTime(currentDate, 1, TimeUnit.Month);
+  const daysInNextMonth = DateUtils.getLastDayOfMonthNumber(nextMonthDate);
+  const nextDate = DateUtils.setDayOfMonth(
+    nextMonthDate,
+    Math.min(sortedDates[0], daysInNextMonth)
   );
 
   return nextDate;

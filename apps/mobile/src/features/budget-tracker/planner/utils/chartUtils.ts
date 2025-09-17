@@ -1,6 +1,6 @@
 import { ItemEvent, Category, ItemEventStatus } from '@/features/budget-tracker/types';
 import { PeriodType } from '../components/charts/PeriodSelector';
-import { DateUtils } from '@/core/utils/DateUtils';
+import { DateUtils, TimeUnit } from '@/core/utils/DateUtils';
 
 export function getDateRangeForPeriod(
   period: PeriodType,
@@ -11,23 +11,31 @@ export function getDateRangeForPeriod(
 ): { startDate: Date; endDate: Date } {
   const today = DateUtils.toDateAtNoonUTC(baseDate);
 
-  const startDate = new Date(today);
-  const endDate = new Date(today);
+  const startDate = DateUtils.toDateAtNoonUTC(today);
+  const endDate = DateUtils.toDateAtNoonUTC(today);
   
   // Start from logical boundaries based on period type
   switch (period) {
-    case 'daily':
+    case 'daily': {
       // Daily starts from today
-      startDate.setDate(startDate.getDate() + offset);
-      endDate.setDate(endDate.getDate() + offset + 1);
-      break;
+      const adjustedStart = DateUtils.toDateAtNoonUTC(
+        DateUtils.addTime(startDate, offset, TimeUnit.Day)
+      );
+      const adjustedEnd = DateUtils.toDateAtNoonUTC(
+        DateUtils.addTime(adjustedStart, 1, TimeUnit.Day)
+      );
+      return { startDate: adjustedStart, endDate: adjustedEnd };
+    }
     case 'weekly': {
       // Weekly starts from beginning of current week (Sunday)
       const dayOfWeek = startDate.getDay();
-      startDate.setDate(startDate.getDate() - dayOfWeek + (offset * 7));
-      endDate.setTime(startDate.getTime());
-      endDate.setDate(endDate.getDate() + 7);
-      break;
+      const adjustedStart = DateUtils.toDateAtNoonUTC(
+        DateUtils.addTime(startDate, -dayOfWeek + (offset * 7), TimeUnit.Day)
+      );
+      const adjustedEnd = DateUtils.toDateAtNoonUTC(
+        DateUtils.addTime(adjustedStart, 7, TimeUnit.Day)
+      );
+      return { startDate: adjustedStart, endDate: adjustedEnd };
     }
     case 'payperiod': {
       // Find unique income dates (group same-day incomes)
@@ -86,11 +94,15 @@ export function getDateRangeForPeriod(
               if (allIncomeDates.length > 1) {
                 const avgDays = (allIncomeDates[allIncomeDates.length - 1].getTime() - allIncomeDates[0].getTime()) 
                   / (allIncomeDates.length - 1) / (24 * 60 * 60 * 1000);
-                endDate.setTime(startDate.getTime());
-                endDate.setDate(endDate.getDate() + Math.round(avgDays));
+                const adjustedEnd = DateUtils.toDateAtNoonUTC(
+                  DateUtils.addTime(startDate, Math.round(avgDays), TimeUnit.Day)
+                );
+                endDate.setTime(adjustedEnd.getTime());
               } else {
-                endDate.setTime(startDate.getTime());
-                endDate.setDate(endDate.getDate() + 30); // Default to 30 days
+                const adjustedEnd = DateUtils.toDateAtNoonUTC(
+                  DateUtils.addTime(startDate, 30, TimeUnit.Day)
+                );
+                endDate.setTime(adjustedEnd.getTime()); // Default to 30 days
               }
             }
           } else if (targetIndex < 0) {
@@ -100,10 +112,14 @@ export function getDateRangeForPeriod(
               ? (allIncomeDates[1].getTime() - allIncomeDates[0].getTime()) / (24 * 60 * 60 * 1000)
               : 30;
             
-            startDate.setTime(firstIncomeDate.getTime());
-            startDate.setDate(startDate.getDate() + (targetIndex * Math.round(avgDays)));
-            endDate.setTime(startDate.getTime());
-            endDate.setDate(endDate.getDate() + Math.round(avgDays));
+            const adjustedStart = DateUtils.toDateAtNoonUTC(
+              DateUtils.addTime(firstIncomeDate, targetIndex * Math.round(avgDays), TimeUnit.Day)
+            );
+            const adjustedEnd = DateUtils.toDateAtNoonUTC(
+              DateUtils.addTime(adjustedStart, Math.round(avgDays), TimeUnit.Day)
+            );
+            startDate.setTime(adjustedStart.getTime());
+            endDate.setTime(adjustedEnd.getTime());
           } else {
             // After last income - estimate forwards
             const lastIncomeDate = allIncomeDates[allIncomeDates.length - 1];
@@ -113,25 +129,40 @@ export function getDateRangeForPeriod(
               : 30;
             
             const periodsAfterLast = targetIndex - (allIncomeDates.length - 1);
-            startDate.setTime(lastIncomeDate.getTime());
-            startDate.setDate(startDate.getDate() + ((periodsAfterLast - 1) * Math.round(avgDays)));
-            endDate.setTime(startDate.getTime());
-            endDate.setDate(endDate.getDate() + Math.round(avgDays));
+            const adjustedStart = DateUtils.toDateAtNoonUTC(
+              DateUtils.addTime(lastIncomeDate, (periodsAfterLast - 1) * Math.round(avgDays), TimeUnit.Day)
+            );
+            const adjustedEnd = DateUtils.toDateAtNoonUTC(
+              DateUtils.addTime(adjustedStart, Math.round(avgDays), TimeUnit.Day)
+            );
+            startDate.setTime(adjustedStart.getTime());
+            endDate.setTime(adjustedEnd.getTime());
           }
         }
       } else {
-        startDate.setDate(startDate.getDate() + (offset * 30));
-        endDate.setDate(endDate.getDate() + (offset * 30) + 30);
+        const adjustedStart = DateUtils.toDateAtNoonUTC(
+          DateUtils.addTime(startDate, offset * 30, TimeUnit.Day)
+        );
+        const adjustedEnd = DateUtils.toDateAtNoonUTC(
+          DateUtils.addTime(adjustedStart, 30, TimeUnit.Day)
+        );
+        startDate.setTime(adjustedStart.getTime());
+        endDate.setTime(adjustedEnd.getTime());
       }
       break;
     }
-    case 'monthly':
+    case 'monthly': {
       // Monthly starts from the 1st of the current month
-      startDate.setDate(1);
-      startDate.setMonth(startDate.getMonth() + offset);
-      endDate.setTime(startDate.getTime());
-      endDate.setMonth(endDate.getMonth() + 1);
-      break;
+      const adjustedStart = DateUtils.toDateAtNoonUTC(
+        DateUtils.addTime(DateUtils.toDateAtNoonUTC(
+          `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-01`
+        ), offset, TimeUnit.Month)
+      );
+      const adjustedEnd = DateUtils.toDateAtNoonUTC(
+        DateUtils.addTime(adjustedStart, 1, TimeUnit.Month)
+      );
+      return { startDate: adjustedStart, endDate: adjustedEnd };
+    }
     case 'quarterly': {
       // Quarterly starts from the beginning of the current quarter
       const currentQuarter = Math.floor(today.getMonth() / 3);
@@ -162,11 +193,14 @@ export function getDateRangeForPeriod(
     }
     case 'yearly':
       // Yearly starts from January 1st of the current year
-      startDate.setMonth(0, 1); // January 1st
-      startDate.setFullYear(startDate.getFullYear() + offset);
-      endDate.setTime(startDate.getTime());
-      endDate.setFullYear(endDate.getFullYear() + 1);
-      break;
+      // Yearly starts from January 1st of the current year
+      const yearStart = DateUtils.toDateAtNoonUTC(
+        `${today.getFullYear() + offset}-01-01`
+      );
+      const yearEnd = DateUtils.toDateAtNoonUTC(
+        `${today.getFullYear() + offset + 1}-01-01`
+      );
+      return { startDate: yearStart, endDate: yearEnd };
   }
   
   return { startDate, endDate };
@@ -175,7 +209,7 @@ export function getDateRangeForPeriod(
 export function filterEventsByPeriod(
   events: ItemEvent[],
   period: PeriodType,
-  baseDate: Date = new Date(),
+  baseDate: Date = DateUtils.toDateAtNoonUTC(new Date()),
   categories?: Category[],
   offset: number = 0
 ): ItemEvent[] {
@@ -224,7 +258,9 @@ export function formatDateRange(startDate: Date, endDate: Date): string {
   }
   
   // Adjust end date for display (subtract 1ms to show inclusive end date)
-  const adjustedEndDate = new Date(endDate.getTime() - 1);
+  const adjustedEndDate = DateUtils.toDateAtNoonUTC(
+    DateUtils.addTime(endDate, -1, TimeUnit.Hour)
+  );
   
   // Check if it's a single day
   if (startDate.toDateString() === adjustedEndDate.toDateString()) {
