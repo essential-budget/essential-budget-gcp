@@ -21,8 +21,7 @@ const CategoriesPage: React.FC = () => {
     null,
   );
   const [categories, setCategories] = useState<Category[] | null>(null);
-  const [localCategories, setLocalCategories] = useState<Category[] | null>(null);
-  const originalCategoriesRef = useRef<Category[] | null>(null);
+  // Remove localCategories - we'll work directly with categories from the subscription
   const toolbarRef = useRef<CategoriesToolbarRef>(null);
 
   useEffect(() => {
@@ -31,11 +30,7 @@ const CategoriesPage: React.FC = () => {
         next: (newCategories) => {
           console.log('Subscription update received');
           setCategories(newCategories);
-          // Always keep localCategories in sync when we get updates from the server
-          // unless we have unsaved local changes
-          if (!originalCategoriesRef.current) {
-            setLocalCategories(newCategories);
-          }
+          // Categories are now always from the server
         },
         error: (error) => {
           console.error('Error loading categories:', error);
@@ -64,7 +59,7 @@ const CategoriesPage: React.FC = () => {
     itemsToDisplay: filteredCategories,
   } = useTreeSearch({
     items:
-      (localCategories || categories)
+      categories
         ?.filter((c) => !c.par)
         // Create a copy before sorting to avoid mutating read-only arrays
         .slice()
@@ -100,106 +95,77 @@ const CategoriesPage: React.FC = () => {
     return treeItems;
   };
 
-  // Handler for onChange from SortableTree - updates local state immediately
-  const handleTreeChange = useCallback((newItems: TreeItem[]) => {
-    console.log('handleTreeChange called');
-    const sourceCats = localCategories || categories;
-    if (!sourceCats) return;
+  // Remove handleTreeChange - we'll only use handleDrop like the old version
 
-    // Store original state if this is the first change
-    if (!originalCategoriesRef.current) {
-      originalCategoriesRef.current = categories;
-      console.log('Stored original categories for comparison');
-    }
-
-    // Build a flat map of all current categories
-    const catMap = new Map<string, Category>();
-    sourceCats.forEach(cat => catMap.set(cat.id, cat));
-
-    // Function to recursively update categories based on tree structure
-    const updateFromTree = (items: TreeItem[], parentId: string | null = null): Category[] => {
-      const result: Category[] = [];
-
-      items.forEach((item, index) => {
-        const cat = catMap.get(item.id.toString());
-        if (cat) {
-          const updatedCat: Category = {
-            ...cat,
-            par: parentId || '',
-            sort: index + 1,
-            children: [],
-          };
-          result.push(updatedCat);
-
-          // Process children recursively
-          if (item.children && item.children.length > 0) {
-            const childCats = updateFromTree(item.children, cat.id);
-            result.push(...childCats);
-            updatedCat.children = childCats;
-          }
-        }
-      });
-
-      return result;
-    };
-
-    // Update all categories from the new tree structure
-    const updatedCategories = updateFromTree(newItems);
-
-    // Re-establish children references for all categories
-    updatedCategories.forEach(category => {
-      category.children = updatedCategories.filter(c => c.par === category.id);
-    });
-
-    console.log('Setting localCategories with', updatedCategories.length, 'items');
-    setLocalCategories(updatedCategories);
-  }, [localCategories, categories]);
-
+  /**
+   * Updates the database when a category item is dropped.
+   * Sets par (parent) if different.
+   * Set sort only on the categories affected.
+   */
   const handleDrop = async (
-    _activeId: string,
-    _parentId: string | null,
-    _overId: string | null,
-    _items: TreeItem[],
+    activeId: string,
+    parentId: string | null,
+    overId: string | null,
   ) => {
-    console.log('handleDrop called');
-
-    // Use the stored original categories for comparison
-    const originalCats = originalCategoriesRef.current;
-    if (!originalCats || !localCategories) {
-      console.log('No original categories to compare');
-      return;
-    }
-
     try {
-      // Compare localCategories with the ORIGINAL state to find what changed
-      const categoriesToUpdate: Category[] = [];
+      // Find the active category
+      const activeCategory = (categories ?? []).find((c) => c.id === activeId);
+      if (!activeCategory) return;
 
-      localCategories.forEach(cat => {
-        const originalCat = originalCats.find(c => c.id === cat.id);
-        // Update if parent or sort changed
-        if (originalCat && (originalCat.par !== cat.par || originalCat.sort !== cat.sort)) {
-          categoriesToUpdate.push({
-            ...cat,
-            children: undefined, // Don't send children to backend
-          } as Category);
+      // Get categories that will share the same parent after the drop
+      const siblingCategories = (categories ?? [])
+        .filter((c) => {
+          const hasSameParent = c.par === (parentId ?? '');
+          const isMovingCategory = c.id === activeId;
+          return hasSameParent || isMovingCategory;
+        })
+        .sort((a, b) => (a.sort || 0) - (b.sort || 0));
+
+      // Find the insert position based on overId
+      let insertIndex = siblingCategories.length;
+      if (overId) {
+        const overIndex = siblingCategories.findIndex((c) => c.id === overId);
+        if (overIndex !== -1) {
+          insertIndex = overIndex;
         }
-      });
-
-      // If we have categories to update, batch update them
-      if (categoriesToUpdate.length > 0) {
-        console.log(`Updating ${categoriesToUpdate.length} categories after drag-drop`);
-        await budgetTrackerService.updateCategories(categoriesToUpdate);
       }
 
-      // Clear the original reference - we're done with this drag operation
-      originalCategoriesRef.current = null;
+      // Remove the active category from its current position
+      const filteredCategories = siblingCategories.filter(
+        (c) => c.id !== activeId,
+      );
 
-      // The optimistic update will trigger the subscription, which will update both states
+      // Insert the active category at the new position
+      filteredCategories.splice(insertIndex, 0, activeCategory);
+
+      // Create updates array only for categories whose sort or parent changes
+      const changes = filteredCategories.map((category, index) => {
+        const newSort = index + 1;
+        const needsUpdate =
+          category.id === activeId || // Always update moved category
+          category.sort !== newSort; // Only update if sort changed
+
+        if (!needsUpdate) return null;
+
+        return {
+          ...category,
+          par: category.id === activeId ? parentId || '' : category.par,
+          sort: newSort,
+        };
+      });
+
+      const updates = changes.filter(
+        (item): item is Exclude<typeof item, null> => item !== null,
+      );
+
+      if (updates.length > 0) {
+        console.log(`Updating ${updates.length} categories after drag-drop:`,
+          updates.map(c => ({ id: c.id, nm: c.nm, par: c.par, sort: c.sort }))
+        );
+        await budgetTrackerService.updateCategories(updates);
+      }
     } catch (error) {
       console.error('Error updating categories:', error);
-      // On error, revert to the original state
-      originalCategoriesRef.current = null;
-      setLocalCategories(categories);
     }
   };
 
@@ -265,8 +231,9 @@ const CategoriesPage: React.FC = () => {
                   onDoubleClick={handleRowDoubleClick}
                   maxLevel={MAX_CATEGORY_LEVEL}
                   maxLevelMessage="Only two category levels are supported."
-                  onChange={handleTreeChange}
-                  onDrop={handleDrop}
+                  onDrop={(activeId, parentId, overId) =>
+                    handleDrop(activeId, parentId, overId)
+                  }
                 />
               </div>
             </>

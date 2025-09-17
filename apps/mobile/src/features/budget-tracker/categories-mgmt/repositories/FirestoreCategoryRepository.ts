@@ -97,6 +97,16 @@ export class FirestoreCategoryRepository
           .map((doc) => this.deserializeDoc(doc))
           .filter((category): category is Category => category !== null);
 
+        // Debug: log what we got from Firestore
+        console.log('Loaded categories from Firestore:',
+          categories.map(c => ({
+            id: c.id,
+            nm: c.nm,
+            par: c.par,
+            sort: c.sort
+          }))
+        );
+
         // Set children references
         for (const category of categories) {
           category.children = categories.filter((c) => c.par === category.id);
@@ -254,50 +264,33 @@ export class FirestoreCategoryRepository
       return;
     }
 
-    // Optimistically update the local state immediately
-    const currentCategories = this.categoriesSubject.value || [];
-    const updatedCategories = currentCategories.map(cat => {
-      const updated = categories.find(c => c.id === cat.id);
-      if (updated) {
-        // Preserve children references while updating other properties
-        return { ...updated, children: cat.children };
-      }
-      return cat;
-    });
-    
-    // Re-establish children references based on updated parent relationships
-    for (const category of updatedCategories) {
-      category.children = updatedCategories.filter((c) => c.par === category.id);
-    }
-    
-    // Immediately update the BehaviorSubject for optimistic UI update
-    this.categoriesSubject.next(updatedCategories);
-    
-    // Update selected category if it was affected
-    const selectedCategory = this.selectedCategorySubject.value;
-    if (selectedCategory) {
-      const updatedSelected = updatedCategories.find(c => c.id === selectedCategory.id);
-      if (updatedSelected && updatedSelected !== selectedCategory) {
-        this.selectedCategorySubject.next(updatedSelected);
-        this.selectedCategoryIndexSubject.next(
-          updatedCategories.indexOf(updatedSelected)
-        );
-      }
-    }
-
     const batch = writeBatch(this.firestore);
 
     // Update all categories in the batch
     for (const category of categories) {
       const docRef = this.getDocRef(category.id);
-      batch.set(docRef, this.serialize(category), { merge: true });
+      const serializedData = this.serialize(category);
+
+      // Debug logging to see what's being sent to Firestore
+      console.log(`Serializing category ${category.nm}:`, {
+        original: {
+          id: category.id,
+          nm: category.nm,
+          par: category.par,
+          sort: category.sort,
+        },
+        serialized: serializedData
+      });
+
+      batch.set(docRef, serializedData, { merge: true });
     }
 
     // Commit all updates
     await batch.commit();
+    console.log('Batch commit completed');
 
-    // The snapshot listener will handle the eventual consistency
-    // No need to call loadCategories() here
+    // After successful update, refresh the categories stream
+    await this.loadCategories();
   }
 
   /**

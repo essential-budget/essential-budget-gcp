@@ -106,9 +106,12 @@ export abstract class FirestoreRepository<T extends { id: string }>
   }
 
   protected serialize(doc: Partial<T>): DocumentData {
-     
+
     const data = { ...doc } as any;
     delete data.id;
+
+    // Always remove children property as it's runtime-only
+    delete data.children;
 
     // Remove undefined/null values
     Object.keys(data).forEach((key) => {
