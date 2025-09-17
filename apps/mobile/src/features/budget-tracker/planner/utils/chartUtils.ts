@@ -191,7 +191,7 @@ export function getDateRangeForPeriod(
       endDate.setHours(0, 0, 0, 0);
       break;
     }
-    case 'yearly':
+    case 'yearly': {
       // Yearly starts from January 1st of the current year
       // Yearly starts from January 1st of the current year
       const yearStart = DateUtils.toDateAtNoonUTC(
@@ -201,6 +201,7 @@ export function getDateRangeForPeriod(
         `${today.getFullYear() + offset + 1}-01-01`
       );
       return { startDate: yearStart, endDate: yearEnd };
+    }
   }
   
   return { startDate, endDate };

@@ -216,7 +216,7 @@ class AIProviderService {
    * 1.5-2.0 = Maximum randomness - very creative
    *         Risk: May ignore instructions, chaotic output
    */
-  private getDefaultTemperature(model: string): number {
+  private getDefaultTemperature(_model: string): number {
     // Default moderate temperature for general tasks
     return 0.5;
   }
