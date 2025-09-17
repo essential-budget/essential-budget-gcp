@@ -21,13 +21,21 @@ const CategoriesPage: React.FC = () => {
     null,
   );
   const [categories, setCategories] = useState<Category[] | null>(null);
+  const [localCategories, setLocalCategories] = useState<Category[] | null>(null);
+  const originalCategoriesRef = useRef<Category[] | null>(null);
   const toolbarRef = useRef<CategoriesToolbarRef>(null);
 
   useEffect(() => {
     const subscriptions = [
       budgetTrackerService.categories$.subscribe({
         next: (newCategories) => {
+          console.log('Subscription update received');
           setCategories(newCategories);
+          // Always keep localCategories in sync when we get updates from the server
+          // unless we have unsaved local changes
+          if (!originalCategoriesRef.current) {
+            setLocalCategories(newCategories);
+          }
         },
         error: (error) => {
           console.error('Error loading categories:', error);
@@ -48,7 +56,7 @@ const CategoriesPage: React.FC = () => {
     return [...children].sort((a, b) => (a.sort || 0) - (b.sort || 0));
   }, []);
 
-  // Use the tree search hook - pass sorted root categories
+  // Use the tree search hook - pass sorted root categories from local state
   const {
     searchQuery,
     filteredCount,
@@ -56,7 +64,7 @@ const CategoriesPage: React.FC = () => {
     itemsToDisplay: filteredCategories,
   } = useTreeSearch({
     items:
-      categories
+      (localCategories || categories)
         ?.filter((c) => !c.par)
         // Create a copy before sorting to avoid mutating read-only arrays
         .slice()
@@ -92,125 +100,106 @@ const CategoriesPage: React.FC = () => {
     return treeItems;
   };
 
+  // Handler for onChange from SortableTree - updates local state immediately
+  const handleTreeChange = useCallback((newItems: TreeItem[]) => {
+    console.log('handleTreeChange called');
+    const sourceCats = localCategories || categories;
+    if (!sourceCats) return;
+
+    // Store original state if this is the first change
+    if (!originalCategoriesRef.current) {
+      originalCategoriesRef.current = categories;
+      console.log('Stored original categories for comparison');
+    }
+
+    // Build a flat map of all current categories
+    const catMap = new Map<string, Category>();
+    sourceCats.forEach(cat => catMap.set(cat.id, cat));
+
+    // Function to recursively update categories based on tree structure
+    const updateFromTree = (items: TreeItem[], parentId: string | null = null): Category[] => {
+      const result: Category[] = [];
+
+      items.forEach((item, index) => {
+        const cat = catMap.get(item.id.toString());
+        if (cat) {
+          const updatedCat: Category = {
+            ...cat,
+            par: parentId || '',
+            sort: index + 1,
+            children: [],
+          };
+          result.push(updatedCat);
+
+          // Process children recursively
+          if (item.children && item.children.length > 0) {
+            const childCats = updateFromTree(item.children, cat.id);
+            result.push(...childCats);
+            updatedCat.children = childCats;
+          }
+        }
+      });
+
+      return result;
+    };
+
+    // Update all categories from the new tree structure
+    const updatedCategories = updateFromTree(newItems);
+
+    // Re-establish children references for all categories
+    updatedCategories.forEach(category => {
+      category.children = updatedCategories.filter(c => c.par === category.id);
+    });
+
+    console.log('Setting localCategories with', updatedCategories.length, 'items');
+    setLocalCategories(updatedCategories);
+  }, [localCategories, categories]);
+
   const handleDrop = async (
-    activeId: string,
-    parentId: string | null,
-    overId: string | null,
+    _activeId: string,
+    _parentId: string | null,
+    _overId: string | null,
+    _items: TreeItem[],
   ) => {
+    console.log('handleDrop called');
+
+    // Use the stored original categories for comparison
+    const originalCats = originalCategoriesRef.current;
+    if (!originalCats || !localCategories) {
+      console.log('No original categories to compare');
+      return;
+    }
+
     try {
-      const allCats = categories ?? [];
-      const activeCategory = allCats.find((c) => c.id === activeId);
-      if (!activeCategory) return;
+      // Compare localCategories with the ORIGINAL state to find what changed
+      const categoriesToUpdate: Category[] = [];
 
-      // If the item is dropped on itself and hasn't changed parent, don't update
-      if (overId === activeId && parentId === (activeCategory.par || null)) {
-        return;
-      }
-      
-      // If there's no drop target and item hasn't changed parent, it's likely a click
-      // Don't process this as a drop
-      if (!overId && parentId === (activeCategory.par || null)) {
-        return;
-      }
-
-      // Get siblings at target level (excluding dragged item)
-      const siblings = allCats
-        .filter((c) => c.par === (parentId ?? '') && c.id !== activeId)
-        .sort((a, b) => (a.sort || 0) - (b.sort || 0));
-
-      let newSort: number;
-
-      if (siblings.length === 0) {
-        // First item at this level
-        newSort = 1;
-      } else if (overId === activeId && activeCategory.par && !parentId) {
-        // Un-nesting: place after former parent
-        const parentIndex = siblings.findIndex(
-          (c) => c.id === activeCategory.par,
-        );
-        if (parentIndex >= 0) {
-          newSort =
-            parentIndex === siblings.length - 1
-              ? (siblings[parentIndex].sort || 0) + 1
-              : ((siblings[parentIndex].sort || 0) +
-                  (siblings[parentIndex + 1].sort || 0)) /
-                2;
-        } else {
-          // Fallback: find natural position
-          const insertIdx = siblings.findIndex(
-            (c) => (c.sort || 0) > (activeCategory.sort || 0),
-          );
-          if (insertIdx === -1) {
-            newSort = (siblings[siblings.length - 1].sort || 0) + 1;
-          } else if (insertIdx === 0) {
-            newSort = (siblings[0].sort || 1) / 2;
-          } else {
-            newSort =
-              ((siblings[insertIdx - 1].sort || 0) +
-                (siblings[insertIdx].sort || 0)) /
-              2;
-          }
+      localCategories.forEach(cat => {
+        const originalCat = originalCats.find(c => c.id === cat.id);
+        // Update if parent or sort changed
+        if (originalCat && (originalCat.par !== cat.par || originalCat.sort !== cat.sort)) {
+          categoriesToUpdate.push({
+            ...cat,
+            children: undefined, // Don't send children to backend
+          } as Category);
         }
-      } else if (overId && overId !== activeId) {
-        // Standard reordering
-        let overIndex = siblings.findIndex((c) => c.id === overId);
-        let effectiveOverId = overId;
+      });
 
-        // If overId not found in siblings, it might be a nested child
-        if (overIndex === -1) {
-          const overCategory = allCats.find((c) => c.id === overId);
-          if (overCategory && overCategory.par) {
-            // overId is a nested item, use its parent instead
-            effectiveOverId = overCategory.par;
-            overIndex = siblings.findIndex((c) => c.id === effectiveOverId);
-          }
-        }
-
-        if (overIndex !== -1) {
-          // Determine drag direction
-          const currentItems = allCats
-            .filter((c) => c.par === (parentId ?? ''))
-            .sort((a, b) => (a.sort || 0) - (b.sort || 0));
-          const activeIdx = currentItems.findIndex((c) => c.id === activeId);
-          const overIdx = currentItems.findIndex((c) => c.id === effectiveOverId);
-          const isDraggingUp = activeIdx > overIdx;
-
-          if (isDraggingUp) {
-            // Insert BEFORE target
-            newSort =
-              overIndex === 0
-                ? (siblings[0].sort || 1) / 2
-                : ((siblings[overIndex - 1].sort || 0) +
-                    (siblings[overIndex].sort || 0)) /
-                  2;
-          } else {
-            // Insert AFTER target
-            newSort =
-              overIndex === siblings.length - 1
-                ? (siblings[overIndex].sort || 0) + 1
-                : ((siblings[overIndex].sort || 0) +
-                    (siblings[overIndex + 1].sort || 0)) /
-                  2;
-          }
-        } else {
-          // Over item not a direct sibling - place at end
-          newSort = (siblings[siblings.length - 1]?.sort || 0) + 1;
-        }
-      } else {
-        // No target - place at end
-        newSort = (siblings[siblings.length - 1]?.sort || 0) + 1;
+      // If we have categories to update, batch update them
+      if (categoriesToUpdate.length > 0) {
+        console.log(`Updating ${categoriesToUpdate.length} categories after drag-drop`);
+        await budgetTrackerService.updateCategories(categoriesToUpdate);
       }
 
-      // Update only the moved category
-      await budgetTrackerService.updateCategories([
-        {
-          ...activeCategory,
-          par: parentId || '',
-          sort: newSort,
-        },
-      ]);
+      // Clear the original reference - we're done with this drag operation
+      originalCategoriesRef.current = null;
+
+      // The optimistic update will trigger the subscription, which will update both states
     } catch (error) {
       console.error('Error updating categories:', error);
+      // On error, revert to the original state
+      originalCategoriesRef.current = null;
+      setLocalCategories(categories);
     }
   };
 
@@ -276,9 +265,8 @@ const CategoriesPage: React.FC = () => {
                   onDoubleClick={handleRowDoubleClick}
                   maxLevel={MAX_CATEGORY_LEVEL}
                   maxLevelMessage="Only two category levels are supported."
-                  onDrop={(activeId, parentId, overId) =>
-                    handleDrop(activeId, parentId, overId)
-                  }
+                  onChange={handleTreeChange}
+                  onDrop={handleDrop}
                 />
               </div>
             </>
