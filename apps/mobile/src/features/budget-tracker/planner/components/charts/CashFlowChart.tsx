@@ -55,6 +55,68 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
 }) => {
   const [hoveredBar, setHoveredBar] = useState<string | null>(null);
 
+  // Custom legend renderer to control order: Income, Expenses, Net Flow
+  const renderCustomLegend = (props: any) => {
+    const { payload } = props;
+
+    // Define the desired order
+    const orderMap: { [key: string]: number } = {
+      'Income': 1,
+      'Expenses': 2,
+      'Net Flow': 3
+    };
+
+    // Sort payload according to our desired order
+    const sortedPayload = [...payload].sort((a, b) => {
+      const orderA = orderMap[a.value] || 999;
+      const orderB = orderMap[b.value] || 999;
+      return orderA - orderB;
+    });
+
+    return (
+      <ul style={{
+        display: 'flex',
+        justifyContent: 'center',
+        listStyle: 'none',
+        padding: 0,
+        margin: 0,
+        fontSize: '14px',
+        flexWrap: 'wrap',
+        gap: '16px'
+      }}>
+        {sortedPayload.map((entry: any, index: number) => (
+          <li
+            key={`item-${index}`}
+            style={{
+              display: 'flex',
+              alignItems: 'center'
+            }}
+          >
+            {entry.type === 'line' ? (
+              <span style={{
+                display: 'inline-block',
+                width: '14px',
+                height: '2px',
+                backgroundColor: entry.color,
+                marginRight: '6px'
+              }}></span>
+            ) : (
+              <span style={{
+                display: 'inline-block',
+                width: '10px',
+                height: '10px',
+                backgroundColor: entry.color,
+                marginRight: '6px',
+                borderRadius: '2px'
+              }}></span>
+            )}
+            <span style={{ color: 'var(--ion-text-color)' }}>{entry.value}</span>
+          </li>
+        ))}
+      </ul>
+    );
+  };
+
   // Fetch and merge resolved items from history
   const {
     events: mergedEvents,
@@ -490,7 +552,7 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
                 <Legend
                   verticalAlign="bottom"
                   height={36}
-                  wrapperStyle={{ fontSize: '14px' }}
+                  content={renderCustomLegend}
                 />
                 <Bar
                   dataKey="income"
