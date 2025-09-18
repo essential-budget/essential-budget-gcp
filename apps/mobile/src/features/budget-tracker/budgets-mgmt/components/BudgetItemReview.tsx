@@ -19,7 +19,7 @@ import {
   IonCol
 } from '@ionic/react';
 import { trash, checkmarkCircle, alertCircle } from 'ionicons/icons';
-import type { SuggestedBudgetItem } from '../../services/TransactionAnalysisService';
+import type { SuggestedBudgetItem } from '@/features/ai-integration/services/TransactionAnalysisService';
 
 interface BudgetItemReviewProps {
   suggestions: SuggestedBudgetItem[];

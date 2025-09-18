@@ -55,9 +55,9 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
       icon: create,
       timeEstimate: '30+ minutes',
       features: [
+        'Easy to use forms',
         'Full control over every item',
-        'No AI assistance required',
-        'Works offline',
+        'No data is read or processed by AI',
       ],
       badge: 'Free',
       badgeColor: 'medium',
@@ -83,13 +83,13 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
       id: 'easiest' as BudgetCreationMethod,
       title: 'Easiest',
       subtitle: 'Integrated AI Assistant',
-      description: 'Chat directly with our AI for personalized budgets',
+      description: 'Built-in AI generates your budget',
       icon: 'bot',
       timeEstimate: '5+ minutes',
       features: [
-        'Integrated AI chat',
+        'Automatic AI processing',
         'Smart transaction analysis',
-        'Real-time suggestions',
+        'Instant budget generation',
       ],
       badge: 'Premium',
       badgeColor: 'success',
@@ -118,7 +118,7 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
           {methods.map((method) => (
             <IonCol size="12" sizeMd="6" sizeLg="4" key={method.id}>
               <IonCard
-                className={`method-card ${!method.available && method.id !== 'easiest' ? 'locked' : ''} ${method.id === 'easiest' ? (method.available ? 'premium-highlight' : 'premium-upsell') : ''}`}
+                className={`method-card ${!method.available && method.id !== 'easiest' ? 'locked' : ''} ${method.id === 'easiest' && !method.available ? 'premium-upsell' : ''}`}
                 button
                 onClick={() => handleMethodClick(method.id, method.available)}
               >
@@ -193,11 +193,13 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
                     color={
                       method.id === 'easiest' && !method.available
                         ? undefined
-                        : method.id === 'easy'
-                          ? 'medium'
-                          : method.available
-                            ? 'primary'
-                            : 'medium'
+                        : method.id === 'easiest' && method.available
+                          ? 'success'
+                          : method.id === 'easy'
+                            ? 'medium'
+                            : method.available
+                              ? 'primary'
+                              : 'medium'
                     }
                     disabled={method.id !== 'easiest' && !method.available}
                     className={`select-method-button ${method.id === 'easiest' && !method.available ? 'premium-upgrade-btn' : ''}`}

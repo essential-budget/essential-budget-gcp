@@ -1,5 +1,5 @@
 import React from 'react';
-import { AITransactionAnalysis, type AIType } from './AITransactionAnalysis';
+import { AITransactionAnalysis, type AIType } from '@/features/ai-integration';
 
 interface AIBudgetCreationViewProps {
   onCancel?: () => void;

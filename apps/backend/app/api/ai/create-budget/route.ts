@@ -17,16 +17,18 @@ export async function OPTIONS() {
 }
 
 export async function POST(request: NextRequest) {
+  console.log('[AI Create Budget] Request received at', new Date().toISOString());
+
   try {
     // Debug headers
-    console.log('Headers received:', Array.from(request.headers.entries()));
+    console.log('[AI Create Budget] Headers received:', Array.from(request.headers.entries()));
 
     // Verify authentication
     const authHeader =
       request.headers.get('Authorization') ||
       request.headers.get('authorization');
     console.log(
-      'Auth header:',
+      '[AI Create Budget] Auth header:',
       authHeader ? 'Present' : 'Missing',
       authHeader?.substring(0, 20),
     );
@@ -39,17 +41,24 @@ export async function POST(request: NextRequest) {
     }
 
     const token = authHeader.replace('Bearer ', '');
+    console.log('[AI Create Budget] Verifying token...');
     const decodedToken = await verifyIdToken(token);
 
     if (!decodedToken) {
+      console.log('[AI Create Budget] Token verification failed');
       return NextResponse.json(
         { error: 'Invalid authentication token' },
         { status: 401 },
       );
     }
 
+    console.log('[AI Create Budget] Token verified for user:', decodedToken.uid);
+
     // Check if user has premium subscription
+    console.log('[AI Create Budget] Checking premium status...');
     const isPremium = await subscriptionService.isPremiumUser(decodedToken.uid);
+    console.log('[AI Create Budget] Premium status:', isPremium);
+
     if (!isPremium) {
       return NextResponse.json(
         { error: 'Premium subscription required for AI budget creation' },
@@ -58,9 +67,12 @@ export async function POST(request: NextRequest) {
     }
 
     // Parse request body
+    console.log('[AI Create Budget] Parsing request body...');
     const { prompt, csvContent } = await request.json();
+    console.log('[AI Create Budget] Request body parsed. Prompt length:', prompt?.length, 'CSV length:', csvContent?.length);
 
     if (!prompt || !csvContent) {
+      console.log('[AI Create Budget] Missing required fields');
       return NextResponse.json(
         { error: 'Missing required fields: prompt and csvContent' },
         { status: 400 },
@@ -83,6 +95,8 @@ export async function POST(request: NextRequest) {
       },
     ];
 
+    console.log('[AI Create Budget] Calling AI provider...');
+
     // BACKEND CONTROLS TEMPERATURE - This is the single source of truth
     // Frontend should NOT set temperature - let backend decide optimal value
     //
@@ -98,21 +112,29 @@ export async function POST(request: NextRequest) {
     // Using lower temperature (0.25) to prevent markdown formatting
     // const BUDGET_GENERATION_TEMPERATURE = 0.25;
     // const effectiveTemperature = temperature ?? BUDGET_GENERATION_TEMPERATURE;
-    const aiResponse = await aiProvider.getCompletion(
-      messages,
-      'high',
-      // effectiveTemperature,
-    );
+
+    let aiResponse;
+    try {
+      aiResponse = await aiProvider.getCompletion(
+        messages,
+        'high',
+        // effectiveTemperature,
+      );
+      console.log('[AI Create Budget] AI response received');
+    } catch (aiError) {
+      console.error('[AI Create Budget] AI provider error:', aiError);
+      throw new Error(`AI provider failed: ${aiError instanceof Error ? aiError.message : 'Unknown error'}`);
+    }
 
     // Extract JSON from response
     let jsonResponse;
     let cleanedContent = aiResponse.content.trim();
 
     // Log what we received for debugging
-    console.log('Raw response length:', cleanedContent.length);
-    console.log('First 100 chars:', cleanedContent.substring(0, 100));
+    console.log('[AI Create Budget] Raw response length:', cleanedContent.length);
+    console.log('[AI Create Budget] First 100 chars:', cleanedContent.substring(0, 100));
     console.log(
-      'Last 100 chars:',
+      '[AI Create Budget] Last 100 chars:',
       cleanedContent.substring(cleanedContent.length - 100),
     );
 
