@@ -6,7 +6,7 @@
  * testable and maintainable.
  */
 
-import type { ColorTheme } from './TransactionAnalysisService';
+import { TransactionAnalysisService, type ColorTheme } from './TransactionAnalysisService';
 
 interface FileSection {
   fileName: string;
@@ -30,81 +30,21 @@ export class PromptGenerationService {
     currency: string,
     fileSections: FileSection[]
   ): string {
-    const combinedTransactions = fileSections
-      .map(section => `
-=== ${section.accountName} (from ${section.fileName}) ===
-${section.content}
-`)
-      .join('\n');
+    // Import the schema generation from TransactionAnalysisService
+    const service = TransactionAnalysisService.getInstance();
 
-    return `You are a financial budget assistant. Analyze the following bank transaction data and create a structured budget.
-
-BUDGET REQUIREMENTS:
-- Name: "${budgetName}"
-- Currency: ${currency}
-- Icon Theme: ${colorTheme}
-
-BANK TRANSACTIONS:
-${combinedTransactions}
-
-INSTRUCTIONS:
-1. Identify all recurring transactions (monthly, weekly, bi-weekly, etc.)
-2. Categorize expenses (Housing, Utilities, Transportation, Food, Entertainment, etc.)
-3. Detect income sources and their frequency
-4. Ignore one-time purchases unless they appear to be recurring
-5. Create meaningful item names based on merchant/description
-6. Set appropriate schedules based on transaction patterns
-7. Use the ${colorTheme} theme for category icons
-
-Return a JSON object that follows this exact structure:
-{
-  "version": "3.0",
-  "budget": {
-    "nm": "${budgetName}",
-    "cur": "${currency}",
-    "bmo": 1,
-    "ai": true,
-    "int": true
-  },
-  "accounts": [
-    {
-      "nm": "Account Name",
-      "type": "checking" | "savings",
-      "balance": 0,
-      "includeInTotal": true
-    }
-  ],
-  "categories": [
-    {
-      "nm": "Category Name",
-      "icon": "icon-name",
-      "color": "#hexcolor",
-      "bgt": 0,
-      "srt": 0
-    }
-  ],
-  "items": [
-    {
-      "nm": "Item Name",
-      "catId": "category-id",
-      "acctId": "account-id",
-      "amt": amount_in_cents,
-      "type": "income" | "expense",
-      "schedule": {
-        "type": "monthly" | "weekly" | "biweekly",
-        "dts": [day_numbers],
-        "startDate": "${new Date().toISOString().split('T')[0]}"
-      }
-    }
-  ]
-}
-
-IMPORTANT:
-- All amounts must be in cents (multiply dollar amounts by 100)
-- Schedule dates (dts) are day numbers: 1-31 for monthly, 1-7 for weekly
-- Use value 32 for "last day of month" in monthly schedules
-- Category and account IDs must be unique
-- All items must reference valid category and account IDs`;
+    // Build the prompt using the correct schema format
+    return service.generateAnalysisPrompt(
+      transactionText,
+      colorTheme,
+      budgetName,
+      currency,
+      fileSections.map(section => ({
+        fileName: section.fileName,
+        accountName: section.accountName,
+        content: section.content
+      }))
+    );
   }
 
   /**
