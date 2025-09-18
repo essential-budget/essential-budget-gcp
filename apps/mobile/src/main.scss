@@ -190,22 +190,19 @@ ion-popover ion-item ion-icon[slot='start'] {
   margin-inline-end: 16px;
 }
 
-// Add to your main.scss or create a new PageLayout.scss file
+// Page layout for use within IonContent
 .page-layout {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  min-height: 100%; // Changed from height: 100% to min-height to allow content to grow
   width: 100%;
-  overflow-y: auto; // Allow vertical scrolling
-  overflow-x: hidden; // Prevent horizontal scrolling
 }
 
 .grid-container {
-  flex: 1; // This will make it take all remaining space
-  min-height: 0; // This is crucial - prevents flex items from overflowing
+  flex: 1 1 auto;
   width: 100%;
-  position: relative;
-  overflow-y: auto; // Enable vertical scrolling when content exceeds container height
+  // Remove all overflow properties - let IonContent handle scrolling
+  // The content will naturally expand and IonContent will scroll
 }
 
 /* ====================================

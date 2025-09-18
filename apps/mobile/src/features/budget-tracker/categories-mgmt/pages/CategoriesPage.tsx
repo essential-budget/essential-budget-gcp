@@ -186,34 +186,20 @@ const CategoriesPage: React.FC = () => {
         filteredCount={filteredCount}
       />
       <IonContent>
-        <div className="page-layout">
-          {getCategories().length === 0 ? (
-            searchQuery.trim() ? (
-              <>
-                <CategoriesToolbar
-                  ref={toolbarRef}
-                  categories={categories}
-                  selectedCategory={selectedCategory ?? undefined}
-                />
-                <EmptyListMessage
-                  listName="Results"
-                  description="No categories match your search query."
-                  showToolbarTip={false}
-                />
-              </>
-            ) : (
-              <>
-                <CategoriesToolbar
-                  ref={toolbarRef}
-                  categories={categories}
-                  selectedCategory={selectedCategory ?? undefined}
-                />
-                <EmptyListMessage
-                  listName="Categories"
-                  description="These are used to organize your income sources and expenses."
-                />
-              </>
-            )
+        {getCategories().length === 0 ? (
+          searchQuery.trim() ? (
+            <>
+              <CategoriesToolbar
+                ref={toolbarRef}
+                categories={categories}
+                selectedCategory={selectedCategory ?? undefined}
+              />
+              <EmptyListMessage
+                listName="Results"
+                description="No categories match your search query."
+                showToolbarTip={false}
+              />
+            </>
           ) : (
             <>
               <CategoriesToolbar
@@ -221,22 +207,32 @@ const CategoriesPage: React.FC = () => {
                 categories={categories}
                 selectedCategory={selectedCategory ?? undefined}
               />
-              <div className="grid-container">
-                <SortableTree
-                  items={getCategories()}
-                  collapsible
-                  onSelect={handleSelect}
-                  onDoubleClick={handleRowDoubleClick}
-                  maxLevel={MAX_CATEGORY_LEVEL}
-                  maxLevelMessage="Only two category levels are supported."
-                  onDrop={(activeId, parentId, overId, items) =>
-                    handleDrop(activeId, parentId, overId, items)
-                  }
-                />
-              </div>
+              <EmptyListMessage
+                listName="Categories"
+                description="These are used to organize your income sources and expenses."
+              />
             </>
-          )}
-        </div>
+          )
+        ) : (
+          <>
+            <CategoriesToolbar
+              ref={toolbarRef}
+              categories={categories}
+              selectedCategory={selectedCategory ?? undefined}
+            />
+            <SortableTree
+              items={getCategories()}
+              collapsible
+              onSelect={handleSelect}
+              onDoubleClick={handleRowDoubleClick}
+              maxLevel={MAX_CATEGORY_LEVEL}
+              maxLevelMessage="Only two category levels are supported."
+              onDrop={(activeId, parentId, overId, items) =>
+                handleDrop(activeId, parentId, overId, items)
+              }
+            />
+          </>
+        )}
       </IonContent>
     </IonPage>
   );
