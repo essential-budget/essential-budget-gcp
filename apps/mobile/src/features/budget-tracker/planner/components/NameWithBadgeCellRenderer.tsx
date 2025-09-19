@@ -1,6 +1,7 @@
 import React from 'react';
 import { ICellRendererParams } from 'ag-grid-community';
-import { IonBadge, IonProgressBar } from '@ionic/react';
+import { IonBadge } from '@ionic/react';
+import ProgressBar from '@/core/components/ProgressBar';
 import type { ItemEvent } from '@/features/budget-tracker/types';
 
 const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
@@ -43,18 +44,15 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
 
   // If tracking spending, show progress bar
   if (hasTrackingData) {
-    const progressColor = spendingProgress >= 100 ? 'danger' :
-                         spendingProgress >= 75 ? 'warning' :
-                         'success';
-
     return (
       <div style={{ width: '100%' }}>
         {nameElement}
         <div style={{ marginTop: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <IonProgressBar
-            value={spendingProgress / 100}
-            color={progressColor}
-            style={{ height: '4px', flex: 1 }}
+          <ProgressBar
+            value={spendingProgress}
+            height={4}
+            maxWidth="150px"
+            style={{ flex: 1 }}
           />
           <span style={{ fontSize: '0.75em', color: 'var(--ion-color-medium)' }}>
             {Math.round(spendingProgress)}%
