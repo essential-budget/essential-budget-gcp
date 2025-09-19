@@ -870,9 +870,12 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                 <IonSelectOption value={ItemEventStatus.Paid}>
                   {formatStatusLabel(ItemEventStatus.Paid)}
                 </IonSelectOption>
-                <IonSelectOption value={ItemEventStatus.Resolved}>
-                  {formatStatusLabel(ItemEventStatus.Resolved)}
-                </IonSelectOption>
+                {/* Only show Resolved option if not a tracked item with insufficient transactions */}
+                {(!itemEvent || !budgetTrackerService.needsBalanceConfirmation(itemEvent)) && (
+                  <IonSelectOption value={ItemEventStatus.Resolved}>
+                    {formatStatusLabel(ItemEventStatus.Resolved)}
+                  </IonSelectOption>
+                )}
               </IonSelect>
             </div>
           </IonItem>

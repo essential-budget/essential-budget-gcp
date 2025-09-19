@@ -352,8 +352,11 @@ export interface HistoryItem {
   //item's or change's data
   nm: string;
   des?: string;
-  amt: number;
+  amt: number; // Actual amount (from transactions for tracked items, or user-modified/original for non-tracked)
   pd?: Timestamp;
+
+  // Original budgeted amount (from schedule, stored for all items)
+  bgtAmt?: number;
 
   //account
   actId?: string;
@@ -374,9 +377,6 @@ export interface HistoryItem {
 
   // Stored change record for undo restoration (optional)
   chg?: ItemEventChange; // Change record if one existed at resolution time
-
-  // Total amount from tracked transactions (when trk is enabled)
-  trkTot?: number;
 
   // these will be copied from the Category in the schedule
   clr?: string;

@@ -340,9 +340,12 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
             <IonIcon slot="icon-only" icon={checkmark} />
           </IonButton>
 
-          {/* Resolve Item - Always visible as primary action */}
+          {/* Resolve Item - Disabled for tracked items with insufficient transactions */}
           <IonButton
-            disabled={!selectedItemEvent}
+            disabled={
+              !selectedItemEvent ||
+              (selectedItemEvent && budgetTrackerService.needsBalanceConfirmation(selectedItemEvent))
+            }
             onClick={async () => {
               // Ensure the service knows about the current selection before resolving
               if (selectedItemEvent) {
@@ -352,6 +355,11 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 await budgetTrackerService.resolveItemEvent();
               }
             }}
+            title={
+              selectedItemEvent && budgetTrackerService.needsBalanceConfirmation(selectedItemEvent)
+                ? "Cannot resolve - insufficient transactions for tracked item"
+                : "Resolve item"
+            }
           >
             <CircleCheckBig size={24} />
           </IonButton>

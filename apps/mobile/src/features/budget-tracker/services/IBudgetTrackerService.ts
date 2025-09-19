@@ -98,9 +98,17 @@ export interface IBudgetTrackerService {
   deleteItemEvent(event: ItemEvent): Promise<void>;
   payItemEvent(): Promise<void>;
   resolveItemEvent(): Promise<void>;
+  resolveItemEventManually(): Promise<void>;
+  needsBalanceConfirmation(itemEvent: ItemEvent): boolean;
+  resolveTrackedItemWithTransactions(
+    itemId: string,
+    position: number,
+    change: ItemEventChange,
+  ): Promise<void>;
   saveItemEventChange(
     event: ItemEvent,
     eventChange: Partial<ItemEventChange>,
+    batch?: any, // WriteBatch from Firebase
   ): Promise<void>;
   batchUpdateItemEventChanges(changes: Array<ItemEventChange>): Promise<void>;
 

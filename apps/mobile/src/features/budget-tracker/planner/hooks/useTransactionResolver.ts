@@ -77,12 +77,11 @@ export function useTransactionResolver() {
 
         // Check if total meets or exceeds budgeted amount
         if (txTotal >= event.amt) {
-          // Resolve the event
-          change.sts = 'R' as any; // Will be handled by the service
-          await budgetTrackerService.resolveItemByIdAndPosition(
+          // Use the atomic method to save change and resolve in a single batch
+          await budgetTrackerService.resolveTrackedItemWithTransactions(
             event.item.id,
             event.pos,
-            false // Don't update balance for transaction matches
+            change
           );
         } else {
           // Just save the updated change with the new transaction
