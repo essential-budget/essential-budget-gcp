@@ -469,7 +469,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           (b) =>
             b.nm.toLowerCase() === budget.nm.toLowerCase() &&
             b.id !== budget.id &&
-            !b.x,
+            b.x !== true,
         );
         if (duplicateBudget) {
           throw new Error(`A budget named "${budget.nm}" already exists`);
@@ -1344,19 +1344,19 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   }
 
   /**
-   * Checks if a tracked item needs user confirmation for balance update
-   * Returns true if item is tracked and has insufficient transactions
+   * Checks if a tracked item cannot be resolved due to no transactions
+   * Returns true if item is tracked and has no positive transactions
    */
   needsBalanceConfirmation(itemEvent: ItemEvent): boolean {
     if (!itemEvent.item.trk) {
-      return false; // Non-tracked items don't need confirmation
+      return false; // Non-tracked items can always be resolved
     }
 
-    // Calculate total from existing transactions
-    const txTotal = itemEvent.change?.txs?.reduce((sum, tx) => sum + tx.amount, 0) || 0;
+    // Check if there's at least one transaction with amount > 0
+    const hasPositiveTransaction = itemEvent.change?.txs?.some(tx => tx.amount > 0) || false;
 
-    // Need confirmation if transactions don't meet the budgeted amount
-    return txTotal < itemEvent.amt;
+    // Prevent resolution only if there are no positive transactions
+    return !hasPositiveTransaction;
   }
 
   // Deprecated - kept for backward compatibility

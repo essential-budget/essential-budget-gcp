@@ -83,7 +83,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
         (b) =>
           b.nm.toLowerCase() === formData.name.trim().toLowerCase() &&
           b.id !== budget?.id &&
-          !b.x, // Only check non-deleted budgets
+          b.x !== true, // Only check non-deleted budgets
       );
       setIsDuplicateName(duplicate);
     } else {

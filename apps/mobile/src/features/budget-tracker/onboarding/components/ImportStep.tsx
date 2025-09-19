@@ -170,7 +170,7 @@ const ImportStep: React.FC<ImportStepProps> = ({
       let counter = 1;
 
       // Check for existing budgets with the same name and increment counter
-      while (existingBudgets.some((b) => b.nm === name && !b.x)) {
+      while (existingBudgets.some((b) => b.nm === name && b.x !== true)) {
         counter++;
         name = `${baseName} ${counter}`;
       }

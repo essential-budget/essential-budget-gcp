@@ -87,12 +87,12 @@ export class FirestoreBudgetRepository
     const collectionPath = this.getCollectionPath();
     console.log('[FirestoreBudgetRepository] Setting up query:', {
       path: collectionPath,
-      filter: 'x == false',
+      filter: 'x != true',
       userId: this.userId,
     });
     const budgetsQuery = query(
       this.getCollectionRef(),
-      where('x', '==', false),
+      where('x', '!=', true),
     );
 
     this.unsubscribeBudgets = onSnapshot(
@@ -159,31 +159,31 @@ export class FirestoreBudgetRepository
       throw new Error('User ID not set. Call setUserId first.');
     }
 
-    if (!budget.id) {
+    // Always set the user ID
+    budget.usr = this.userId;
+
+    // Determine if this is a create or update operation
+    const isNewBudget = !budget.id;
+
+    if (isNewBudget) {
+      // Create new budget
       budget.id = doc(this.getCollectionRef()).id;
       budget.sort = (this.budgetsSubject.value ?? []).length + 1;
       budget.x = false;
+      removeUndefined(budget);
+      await this.create(budget, batch);
+    } else {
+      // Update existing budget
+      removeUndefined(budget);
+      await this.update(budget, batch);
     }
 
-    budget.usr = this.userId;
-
-    if (batch) {
-      batch.set(
-        doc(this.getCollectionRef(), budget.id),
-        this.serialize(budget),
-      );
-      if (select) {
+    // Handle selection after save (only for non-batch operations)
+    if (select) {
+      if (batch) {
         throw new Error('Cannot select a budget set in a batch.');
       }
-    } else {
-      removeUndefined(budget);
-      await setDoc(
-        doc(this.getCollectionRef(), budget.id),
-        this.serialize(budget),
-      );
-      if (select) {
-        await this.selectBudget(budget.id);
-      }
+      await this.selectBudget(budget.id);
     }
   }
 

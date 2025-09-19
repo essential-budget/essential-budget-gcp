@@ -357,7 +357,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
             }}
             title={
               selectedItemEvent && budgetTrackerService.needsBalanceConfirmation(selectedItemEvent)
-                ? "Cannot resolve - insufficient transactions for tracked item"
+                ? "Cannot resolve - no transactions recorded for tracked item"
                 : "Resolve item"
             }
           >

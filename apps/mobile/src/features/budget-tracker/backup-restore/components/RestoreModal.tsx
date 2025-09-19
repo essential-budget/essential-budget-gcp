@@ -163,7 +163,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
   const loadBudgets = async () => {
     try {
       const budgetsData = await budgetTrackerService.getBudgets();
-      setBudgets(budgetsData.filter((b) => !b.x));
+      setBudgets(budgetsData.filter((b) => b.x !== true));
     } catch (error) {
       console.error('Error loading budgets:', error);
     }

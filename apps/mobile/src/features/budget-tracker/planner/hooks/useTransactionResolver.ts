@@ -72,21 +72,9 @@ export function useTransactionResolver() {
           description
         });
 
-        // Calculate total from all transactions
-        const txTotal = change.txs.reduce((sum, tx) => sum + tx.amount, 0);
-
-        // Check if total meets or exceeds budgeted amount
-        if (txTotal >= event.amt) {
-          // Use the atomic method to save change and resolve in a single batch
-          await budgetTrackerService.resolveTrackedItemWithTransactions(
-            event.item.id,
-            event.pos,
-            change
-          );
-        } else {
-          // Just save the updated change with the new transaction
-          await budgetTrackerService.saveItemEventChange(event, change);
-        }
+        // Just save the updated change with the new transaction
+        // Tracked items are no longer auto-resolved - user must manually resolve
+        await budgetTrackerService.saveItemEventChange(event, change);
       }
     }
   };
