@@ -19,7 +19,6 @@ import {
 } from '@ionic/react';
 import { trash, add, alertCircle, chevronDown } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
-import InfoPopover from '@/core/components/InfoPopover';
 import FieldLabel from '@/core/components/FieldLabel';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
@@ -34,7 +33,6 @@ import ScheduleForm from '@/features/budget-tracker/items-mgmt/components/Schedu
 import ScheduleChangeDialog from '@/features/budget-tracker/items-mgmt/components/ScheduleChangeDialog';
 import ItemDeleteConfirmDialog from '@/features/budget-tracker/items-mgmt/components/ItemDeleteConfirmDialog';
 import FormError from '@/core/components/FormError';
-import CheckboxSelector from '@/core/components/CheckboxSelector';
 import './ItemEditModal.scss';
 
 interface FormData {
@@ -115,6 +113,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const [presentToast] = useIonToast();
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isFormInitialized, setIsFormInitialized] = useState(false);
   const [formData, setFormData] = useState<FormData>(defaultItem);
   const [touched, setTouched] = useState<TouchedFields>({
     nm: false,
@@ -133,29 +132,10 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
 
   // Subscribe to items directly from service
   useEffect(() => {
-    console.log(
-      JSON.stringify({
-        event: 'ItemEditModal:subscription:setup',
-        timestamp: new Date().toISOString(),
-      }),
-    );
     const subscription = budgetTrackerService.items$.subscribe((itemList) => {
-      console.log(
-        JSON.stringify({
-          event: 'ItemEditModal:subscription:received',
-          itemsCount: itemList?.length || 0,
-          timestamp: new Date().toISOString(),
-        }),
-      );
       setLoadedItems(itemList || []);
     });
     return () => {
-      console.log(
-        JSON.stringify({
-          event: 'ItemEditModal:subscription:unsubscribe',
-          timestamp: new Date().toISOString(),
-        }),
-      );
       subscription.unsubscribe();
     };
   }, [budgetTrackerService]);
@@ -171,19 +151,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   // Use loadedItems if items prop is empty
   const itemsToCheck = items.length > 0 ? items : loadedItems;
 
-  // Log render state
-  console.log(
-    JSON.stringify({
-      event: 'ItemEditModal:render',
-      propsItemsCount: items.length,
-      loadedItemsCount: loadedItems.length,
-      itemsToCheckCount: itemsToCheck.length,
-      categoriesCount: categories.length,
-      accountsCount: accounts.length,
-      isOpen,
-      timestamp: new Date().toISOString(),
-    }),
-  );
 
   // Schedule change dialog state
   const [showScheduleChangeDialog, setShowScheduleChangeDialog] =
@@ -195,9 +162,10 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   // Reset form when props change
   useEffect(() => {
     if (isOpen) {
+      setIsFormInitialized(false); // Reset initialization flag
       if (item) {
         setIsEditing(true);
-        setFormData({
+        const initialFormData = {
           id: item.id,
           bgt: item.bgt,
           nm: item.nm,
@@ -208,10 +176,11 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           sort: item.sort,
           bnk: item.bnk || '',
           trk: item.trk || false,
-          sch: item.sch || [],
-          res: item.res || [],
-          del: item.del || [],
-        });
+          sch: item.sch ? [...item.sch] : [], // Make a shallow copy of the array
+          res: item.res ? [...item.res] : [], // Make a shallow copy
+          del: item.del ? [...item.del] : [], // Make a shallow copy
+        };
+        setFormData(initialFormData);
       } else {
         setIsEditing(false);
         setFormData(defaultItem);
@@ -232,6 +201,8 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       setHasAttemptedSave(false);
       setIsDuplicateName(false);
       setJustSaved(false);
+      // Mark form as initialized after a brief delay to ensure state updates are complete
+      setTimeout(() => setIsFormInitialized(true), 50);
     } else {
       // Modal is closing
       if (justSaved) {
@@ -254,15 +225,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       return;
     }
 
-    console.log(
-      JSON.stringify({
-        event: 'ItemEditModal:duplicateCheck',
-        itemsToCheckCount: itemsToCheck.length,
-        name: formData.nm,
-        allItems: itemsToCheck.map((i) => ({ id: i.id, name: i.nm })),
-        timestamp: new Date().toISOString(),
-      }),
-    );
 
     const duplicate = itemsToCheck.some((i) => {
       // Skip if it's the same item we're editing
@@ -272,13 +234,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       return i.nm.toLowerCase() === formData.nm.trim().toLowerCase();
     });
 
-    console.log(
-      JSON.stringify({
-        event: 'ItemEditModal:duplicateCheck:result',
-        isDuplicate: duplicate,
-        timestamp: new Date().toISOString(),
-      }),
-    );
 
     setIsDuplicateName(duplicate);
   }, [formData.nm, itemsToCheck, isEditing, item, justSaved, isSaving]);
@@ -444,14 +399,93 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     return true;
   };
 
-  // Compute form validity
-  const isFormValid =
+  // Check if any fields have changed when editing
+  const hasFieldChanges = (() => {
+    // Don't check for changes until form is initialized
+    if (!isFormInitialized) {
+      return false;
+    }
+
+    if (!isEditing || !item) {
+      // For new items, we don't need to check for changes
+      return true;
+    }
+
+    // Normalize values for comparison to handle undefined vs empty string
+    const normalizeString = (val: string | undefined): string => val || '';
+    const normalizeBool = (val: boolean | undefined): boolean => val || false;
+
+    // Check each field for changes
+    const nameChanged = formData.nm.trim() !== item.nm.trim();
+    const descChanged = normalizeString(formData.des).trim() !== normalizeString(item.des).trim();
+    const accountChanged = formData.act !== item.act;
+    const categoryChanged = formData.cat !== item.cat;
+    const autoPayChanged = formData.auto !== item.auto;
+    const trackSpendingChanged = normalizeBool(formData.trk) !== normalizeBool(item.trk);
+    const bankNameChanged = normalizeString(formData.bnk).trim() !== normalizeString(item.bnk).trim();
+
+    // For schedules, we need to handle Firestore Timestamps specially
+    // Convert both to comparable strings, handling Timestamp objects and property ordering
+    const serializeSchedule = (sch: any[]) => {
+      if (!sch || !Array.isArray(sch)) return '[]';
+
+      return JSON.stringify(sch.map(s => {
+        // Create a normalized object with consistent property order
+        const normalized: any = {};
+
+        // Add properties in a consistent order
+        if (s.amt !== undefined) normalized.amt = s.amt;
+        if (s.rep !== undefined) normalized.rep = s.rep;
+        if (s.weekly !== undefined) normalized.weekly = s.weekly;
+        if (s.evy !== undefined) normalized.evy = s.evy;
+
+        // Handle Timestamp fields
+        if (s.beg) {
+          normalized.beg = s.beg.toMillis ? s.beg.toMillis() : s.beg;
+        }
+        if (s.end) {
+          normalized.end = s.end.toMillis ? s.end.toMillis() : s.end;
+        }
+
+        // Handle arrays
+        if (s.dts !== undefined) normalized.dts = s.dts;
+        if (s.wks !== undefined) normalized.wks = s.wks;
+
+        // Don't include hasEnd as it's computed, not stored
+        // Skip any other undefined or computed properties
+
+        return normalized;
+      }));
+    };
+
+    const schedulesChanged = serializeSchedule(formData.sch) !== serializeSchedule(item.sch);
+
+
+    const hasChanges = (
+      nameChanged ||
+      descChanged ||
+      accountChanged ||
+      categoryChanged ||
+      autoPayChanged ||
+      trackSpendingChanged ||
+      bankNameChanged ||
+      schedulesChanged
+    );
+
+    return hasChanges;
+  })();
+
+  // Compute form validity - only validate when form is initialized
+  const isFormValid = isFormInitialized ? (
     !!formData.nm?.trim() &&
     !!formData.act &&
     !!formData.cat &&
     formData.sch.length > 0 &&
     !isDuplicateName &&
-    allSchedulesValid();
+    allSchedulesValid() &&
+    hasFieldChanges
+  ) : false;
+
 
   // Validate the form before saving
   const validateForm = async (): Promise<boolean> => {
@@ -611,31 +645,24 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                 infoTriggerId="item-name-info"
               />
               <IonInput
-              className="no-underline"
-              value={formData.nm}
-              onIonInput={(e) => {
-                console.log(
-                  JSON.stringify({
-                    event: 'ItemEditModal:nameInput',
-                    value: e.detail.value,
-                    timestamp: new Date().toISOString(),
-                  }),
-                );
-                setFormData((prev) => ({ ...prev, nm: e.detail.value! }));
-                setTouched((prev) => ({ ...prev, nm: true }));
-              }}
-              onIonBlur={() => setTouched((prev) => ({ ...prev, nm: true }))}
-              placeholder="Enter item name"
-              maxlength={50}
-              counterFormatter={(inputLength, maxLength) =>
-                `${inputLength} / ${maxLength}`
-              }
-              required={true}
-              disabled={isSaving}
-              autofocus={true}
-              autocorrect="off"
-              autocapitalize="off"
-            />
+                className="no-underline"
+                value={formData.nm}
+                onIonInput={(e) => {
+                  setFormData((prev) => ({ ...prev, nm: e.detail.value! }));
+                  setTouched((prev) => ({ ...prev, nm: true }));
+                }}
+                onIonBlur={() => setTouched((prev) => ({ ...prev, nm: true }))}
+                placeholder="Enter item name"
+                maxlength={50}
+                counterFormatter={(inputLength, maxLength) =>
+                  `${inputLength} / ${maxLength}`
+                }
+                required={true}
+                disabled={isSaving}
+                autofocus={true}
+                autocorrect="off"
+                autocapitalize="off"
+              />
               <FormError
                 message={
                   !formData.nm.trim()
@@ -658,195 +685,199 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                 infoTriggerId="bank-merchant-info"
               />
               <IonInput
-              type="text"
-              value={formData.bnk || ''}
-              onIonInput={(e) =>
-                setFormData((prev) => ({
-                  ...prev,
-                  bnk: e.detail.value || undefined,
-                }))
-              }
-              placeholder="e.g., ONLINE SHOP, MUSIC SERVICE"
-              maxlength={50}
-              disabled={isSaving}
-            />
+                type="text"
+                value={formData.bnk || ''}
+                onIonInput={(e) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    bnk: e.detail.value || undefined,
+                  }))
+                }
+                placeholder="e.g., ONLINE SHOP, MUSIC SERVICE"
+                maxlength={50}
+                disabled={isSaving}
+              />
             </div>
           </IonItem>
 
           <IonItem>
             <div style={{ width: '100%' }}>
-              <FieldLabel
-                label="Category"
-                required={true}
-              />
+              <FieldLabel label="Category" required={true} />
               <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                marginTop: '8px',
-              }}
-            >
-              {formData.cat &&
-                categories.find((c) => c.id === formData.cat) && (
-                  <Icon
-                    icon={
-                      categories.find((c) => c.id === formData.cat)?.icn ||
-                      'FolderKanban'
-                    }
-                    color={
-                      categories.find((c) => c.id === formData.cat)?.clr ||
-                      'white'
-                    }
-                    backgroundColor={
-                      categories.find((c) => c.id === formData.cat)?.bg ||
-                      'navy'
-                    }
-                    border={true}
-                    useCssBorderColor={true}
-                  />
-                )}
-              <IonSelect
-                interface="popover"
-                value={formData.cat}
-                onIonChange={(e) => {
-                  setFormData((prev) => ({ ...prev, cat: e.detail.value! }));
-                  setTouched((prev) => ({ ...prev, cat: true, nm: true }));
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  marginTop: '8px',
                 }}
-                disabled={isSaving}
-                placeholder="Select category"
-                style={{ flex: 1 }}
               >
-                {categories.map((category) => (
-                  <IonSelectOption key={category.id} value={category.id}>
-                    {category.nm}
-                  </IonSelectOption>
-                ))}
-              </IonSelect>
-            </div>
-            <FormError message="Required" show={touched.cat && !formData.cat} />
-            </div>
-          </IonItem>
-
-          <IonItem>
-            <div style={{ width: '100%' }}>
-              <FieldLabel
-                label="Account"
-                required={true}
-              />
-              <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                marginTop: '8px',
-              }}
-            >
-              {formData.act && accounts.find((a) => a.id === formData.act) && (
-                <Icon
-                  icon={
-                    accounts.find((a) => a.id === formData.act)?.icn || 'Wallet'
-                  }
-                  color={
-                    accounts.find((a) => a.id === formData.act)?.clr || 'white'
-                  }
-                  backgroundColor={
-                    accounts.find((a) => a.id === formData.act)?.bg || 'green'
-                  }
-                  border={true}
-                  useCssBorderColor={true}
-                />
-              )}
-              <IonSelect
-                interface="popover"
-                value={formData.act}
-                onIonChange={(e) => {
-                  setFormData((prev) => ({ ...prev, act: e.detail.value! }));
-                  setTouched((prev) => ({ ...prev, act: true }));
-                }}
-                disabled={isSaving}
-                placeholder="Select account"
-                style={{ flex: 1 }}
-              >
-                {accounts.map((account) => (
-                  <IonSelectOption key={account.id} value={account.id}>
-                    {account.nm}
-                  </IonSelectOption>
-                ))}
-              </IonSelect>
-            </div>
-            <FormError message="Required" show={touched.act && !formData.act} />
-            </div>
-          </IonItem>
-
-          <CheckboxSelector
-            label="Auto Pay"
-            checked={formData.auto}
-            onToggle={(checked) =>
-              setFormData((prev) => ({ ...prev, auto: checked }))
-            }
-          />
-
-          <IonItem
-            lines="none"
-            className="checkbox-selector"
-            button={true}
-            onClick={() =>
-              setFormData((prev) => ({
-                ...prev,
-                trk: !prev.trk,
-              }))
-            }
-          >
-            <div className="checkbox-container">
-              <IonLabel className="checkbox-label">
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '9px',
+                {formData.cat &&
+                  categories.find((c) => c.id === formData.cat) && (
+                    <Icon
+                      icon={
+                        categories.find((c) => c.id === formData.cat)?.icn ||
+                        'FolderKanban'
+                      }
+                      color={
+                        categories.find((c) => c.id === formData.cat)?.clr ||
+                        'white'
+                      }
+                      backgroundColor={
+                        categories.find((c) => c.id === formData.cat)?.bg ||
+                        'navy'
+                      }
+                      border={true}
+                      useCssBorderColor={true}
+                    />
+                  )}
+                <IonSelect
+                  interface="popover"
+                  value={formData.cat}
+                  onIonChange={(e) => {
+                    setFormData((prev) => ({ ...prev, cat: e.detail.value! }));
+                    setTouched((prev) => ({ ...prev, cat: true, nm: true }));
                   }}
+                  disabled={isSaving}
+                  placeholder="Select category"
+                  style={{ flex: 1 }}
                 >
-                  <span>Track actual spending</span>
-                  <InfoPopover
-                    content="Add transactions manually or use AI to match from bank statements. Track spending to see when you've met or exceeded your budgeted amount."
-                    triggerId="track-spending-info"
-                    iconSize={25}
-                  />
-                </div>
-              </IonLabel>
+                  {categories.map((category) => (
+                    <IonSelectOption key={category.id} value={category.id}>
+                      {category.nm}
+                    </IonSelectOption>
+                  ))}
+                </IonSelect>
+              </div>
+              <FormError
+                message="Required"
+                show={touched.cat && !formData.cat}
+              />
+            </div>
+          </IonItem>
+
+          <IonItem>
+            <div style={{ width: '100%' }}>
+              <FieldLabel label="Account" required={true} />
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  marginTop: '8px',
+                }}
+              >
+                {formData.act &&
+                  accounts.find((a) => a.id === formData.act) && (
+                    <Icon
+                      icon={
+                        accounts.find((a) => a.id === formData.act)?.icn ||
+                        'Wallet'
+                      }
+                      color={
+                        accounts.find((a) => a.id === formData.act)?.clr ||
+                        'white'
+                      }
+                      backgroundColor={
+                        accounts.find((a) => a.id === formData.act)?.bg ||
+                        'green'
+                      }
+                      border={true}
+                      useCssBorderColor={true}
+                    />
+                  )}
+                <IonSelect
+                  interface="popover"
+                  value={formData.act}
+                  onIonChange={(e) => {
+                    setFormData((prev) => ({ ...prev, act: e.detail.value! }));
+                    setTouched((prev) => ({ ...prev, act: true }));
+                  }}
+                  disabled={isSaving}
+                  placeholder="Select account"
+                  style={{ flex: 1 }}
+                >
+                  {accounts.map((account) => (
+                    <IonSelectOption key={account.id} value={account.id}>
+                      {account.nm}
+                    </IonSelectOption>
+                  ))}
+                </IonSelect>
+              </div>
+              <FormError
+                message="Required"
+                show={touched.act && !formData.act}
+              />
+            </div>
+          </IonItem>
+
+          <IonItem>
+            <div style={{ width: '100%' }}>
+              <FieldLabel label="Auto Pay" required={false} />
+              <IonCheckbox
+                checked={formData.auto}
+                onIonChange={(e) =>
+                  setFormData((prev) => ({ ...prev, auto: e.detail.checked }))
+                }
+                disabled={isSaving}
+                aria-label="Auto Pay"
+                style={
+                  {
+                    '--size': '32px',
+                    '--border-radius': '8px',
+                    '--border-width': '2px',
+                    minWidth: '44px',
+                    minHeight: '44px',
+                  } as React.CSSProperties
+                }
+              />
+            </div>
+          </IonItem>
+
+          <IonItem>
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Track actual spending"
+                required={false}
+                info="Add transactions manually or use AI to match from bank statements. Track spending to see when you've met or exceeded your budgeted amount."
+                infoTriggerId="track-spending-info"
+              />
               <IonCheckbox
                 checked={formData.trk || false}
                 onIonChange={(e) => {
-                  e.stopPropagation();
                   setFormData((prev) => ({
                     ...prev,
                     trk: e.detail.checked,
                   }));
                 }}
-                onClick={(e) => e.stopPropagation()}
                 disabled={isSaving}
+                aria-label="Track actual spending"
+                style={
+                  {
+                    '--size': '32px',
+                    '--border-radius': '8px',
+                    '--border-width': '2px',
+                    minWidth: '44px',
+                    minHeight: '44px',
+                  } as React.CSSProperties
+                }
               />
             </div>
           </IonItem>
 
           <IonItem>
             <div style={{ width: '100%' }}>
-              <FieldLabel
-                label="Notes (optional)"
-                required={false}
-              />
+              <FieldLabel label="Notes (optional)" required={false} />
               <IonTextarea
-              value={formData.des}
-              onIonInput={(e) =>
-                setFormData((prev) => ({ ...prev, des: e.detail.value! }))
-              }
-              placeholder="Enter notes"
-              maxlength={1000}
-              disabled={isSaving}
-              autoGrow={true}
-              autocapitalize="off"
-            />
+                value={formData.des}
+                onIonInput={(e) =>
+                  setFormData((prev) => ({ ...prev, des: e.detail.value! }))
+                }
+                placeholder="Enter notes"
+                maxlength={1000}
+                disabled={isSaving}
+                autoGrow={true}
+                autocapitalize="off"
+              />
             </div>
           </IonItem>
         </IonList>

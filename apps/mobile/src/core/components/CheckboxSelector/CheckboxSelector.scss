@@ -28,11 +28,14 @@
     max-width: 400px; // Limit width on desktop
   }
 
-  // Style the label
+  // Style the label - align with FieldLabel component
   .checkbox-label {
     margin: 0;
     padding: 0;
+    padding-top: 11px; // Match FieldLabel padding-top when no info icon
     flex: 1;
+    font-size: 14px;
+    color: var(--ion-color-step-600, #666666);
   }
 
   // When used without .checkbox-container (for with description variant)
