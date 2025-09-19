@@ -1571,6 +1571,12 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     // Generate entity hashe for undo validation using helper function
     const itmHash = await this.generateItemHash(event.item);
 
+    // Calculate transaction total if trk (track spending) is enabled and there are transactions
+    let trkTot: number | undefined;
+    if (event.item.trk && event.change?.txs && event.change.txs.length > 0) {
+      trkTot = event.change.txs.reduce((sum, tx) => sum + tx.amount, 0);
+    }
+
     return {
       bgtId: event.item.bgt,
       id: doc(collection(this.firestore, 'history')).id,
@@ -1597,6 +1603,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       itmHash,
       // Store change record for undo restoration if it exists
       chg: event.change || undefined,
+      // Transaction total when trackSpending is enabled
+      trkTot,
     };
   }
 

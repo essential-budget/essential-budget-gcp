@@ -7,6 +7,12 @@ export const EXPENSE_CATEGORY = 'E';
 // Time Constants
 export const DAYS_IN_WEEK = 7;
 
+// Transaction Tracking Limits (for Firestore document size constraints)
+export const TRANSACTION_LIMITS = {
+  MAX_TRANSACTIONS_PER_EVENT: 500,  // Maximum number of transactions in txs array
+  MAX_DESCRIPTION_LENGTH: 200,      // Maximum characters in transaction description
+} as const;
+
 export interface User {
   id: string; // firestore document id
   eml?: string; // email address
@@ -203,6 +209,8 @@ export interface Item {
   sort: number;
   // Optional: How this item appears on bank statements (Premium feature)
   bnk?: string;
+  // Optional: Track actual spending - allows AI to match transactions and track spending against budget
+  trk?: boolean;
 
   // The positions of every item event that has been deleted.
   // Item events are calculated at runtime from schedules
@@ -321,6 +329,13 @@ export interface ItemEventChange {
   payOn?: Timestamp;
   // Paid Date
   pdOn?: Timestamp;
+  // Transactions array for tracking actual spending against budgeted amount
+  txs?: Array<{
+    id: string;
+    amount: number;
+    date: Timestamp;
+    description?: string;
+  }>;
 }
 
 export interface HistoryItem {
@@ -359,6 +374,9 @@ export interface HistoryItem {
 
   // Stored change record for undo restoration (optional)
   chg?: ItemEventChange; // Change record if one existed at resolution time
+
+  // Total amount from tracked transactions (when trk is enabled)
+  trkTot?: number;
 
   // these will be copied from the Category in the schedule
   clr?: string;

@@ -3,17 +3,16 @@ import {
   IonContent,
   IonList,
   IonItem,
-  IonLabel,
   IonInput,
   IonSelect,
   IonSelectOption,
-  IonText,
   useIonToast,
 } from '@ionic/react';
 import { Budget } from '@/features/budget-tracker/types';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { getSupportedCurrencies } from '@/core/utils/IntlUtils';
 import FormError from '@/core/components/FormError';
+import FieldLabel from '@/core/components/FieldLabel';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 
 interface BudgetEditModalProps {
@@ -162,10 +161,12 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
       <IonContent>
         <IonList inset={true}>
           <IonItem>
-            <IonLabel position="stacked">
-              Name <IonText color="danger">*</IonText>
-            </IonLabel>
-            <IonInput
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Name"
+                required={true}
+              />
+              <IonInput
               className="no-underline"
               value={formData.name}
               onIonInput={(e) => {
@@ -190,23 +191,26 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
               autocapitalize="off"
             />
 
-            <FormError
-              message={
-                !formData.name.trim()
-                  ? 'Required'
-                  : isDuplicateName
-                    ? `A budget named "${formData.name.trim()}" already exists`
-                    : ''
-              }
-              show={touched.name && (!formData.name.trim() || isDuplicateName)}
-            />
+              <FormError
+                message={
+                  !formData.name.trim()
+                    ? 'Required'
+                    : isDuplicateName
+                      ? `A budget named "${formData.name.trim()}" already exists`
+                      : ''
+                }
+                show={touched.name && (!formData.name.trim() || isDuplicateName)}
+              />
+            </div>
           </IonItem>
 
           <IonItem>
-            <IonLabel position="stacked">
-              Currency <IonText color="danger">*</IonText>
-            </IonLabel>
-            {isAddMode ? (
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Currency"
+                required={true}
+              />
+              {isAddMode ? (
               <>
                 <IonSelect
                   interface="popover"
@@ -240,6 +244,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                 className="no-underline"
               />
             )}
+            </div>
           </IonItem>
         </IonList>
       </IonContent>

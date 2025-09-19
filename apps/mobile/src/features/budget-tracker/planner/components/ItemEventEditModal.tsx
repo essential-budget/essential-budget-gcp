@@ -3,21 +3,16 @@ import {
   IonContent,
   IonList,
   IonItem,
-  IonLabel,
   IonInput,
   IonSelect,
   IonSelectOption,
   IonTextarea,
-  IonDatetime,
-  IonDatetimeButton,
-  IonModal,
   IonButton,
   IonIcon,
-  IonPopover,
   useIonToast,
   IonText,
 } from '@ionic/react';
-import { trash, informationCircle } from 'ionicons/icons';
+import { trash } from 'ionicons/icons';
 import { Timestamp } from 'firebase/firestore';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
@@ -30,8 +25,10 @@ import {
 } from '@/features/budget-tracker/types';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FormError from '@/core/components/FormError';
+import FieldLabel from '@/core/components/FieldLabel';
 import CurrencyInput from '@/core/components/CurrencyInput';
 import RadioSelector from '@/core/components/RadioSelector';
+import DatePicker from '@/core/components/DatePicker/DatePicker';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { DateUtils } from '@/core/utils/DateUtils';
 import ItemEventDeleteConfirmDialog from './ItemEventDeleteConfirmDialog';
@@ -110,7 +107,6 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
   const { budgetTrackerService, currency } = useApp();
   const [presentToast] = useIonToast();
   const [isSaving, setIsSaving] = useState(false);
-  const [showStatusPopover, setShowStatusPopover] = useState(false);
   const [formData, setFormData] = useState<FormData>({
     nm: '',
     amt: '',
@@ -534,212 +530,191 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
             </IonText>
           </div>
           <IonItem>
-            <IonLabel position="stacked">
-              Name <IonText color="danger">*</IonText>
-            </IonLabel>
-            <IonInput
-              className="no-underline"
-              value={formData.nm}
-              onIonInput={(e) => {
-                setFormData((prev) => ({ ...prev, nm: e.detail.value! }));
-                setTouched((prev) => ({ ...prev, nm: true }));
-              }}
-              onIonBlur={() => setTouched((prev) => ({ ...prev, nm: true }))}
-              placeholder="Enter name"
-              maxlength={50}
-              required={true}
-              disabled={isSaving}
-            />
-            <FormError
-              message="Required"
-              show={touched.nm && !formData.nm.trim()}
-            />
-          </IonItem>
-
-          <IonItem>
-            <IonLabel position="stacked">
-              Amount <IonText color="danger">*</IonText>
-            </IonLabel>
-            <CurrencyInput
-              value={formData.amt}
-              onIonChange={(e: CustomEvent<{ value: string }>) => {
-                setFormData((prev) => ({ ...prev, amt: e.detail.value }));
-              }}
-              onIonBlur={() => setTouched((prev) => ({ ...prev, amt: true }))}
-              required={true}
-              disabled={isSaving}
-              currency={currency}
-              touched={touched.amt}
-            />
-          </IonItem>
-
-          <IonItem className="datetime-field">
-            <IonLabel position="stacked">
-              Pay On <IonText color="danger">*</IonText>
-            </IonLabel>
-            <IonDatetimeButton
-              datetime="payOn-datetime"
-              onFocus={() => setTouched((prev) => ({ ...prev, payOn: true }))}
-            />
-            <FormError
-              message="Required"
-              show={touched.payOn && !formData.payOn}
-            />
-          </IonItem>
-
-          <IonModal keepContentsMounted={true}>
-            <IonDatetime
-              id="payOn-datetime"
-              presentation="date"
-              value={formData.payOn}
-              onIonChange={(e) =>
-                setFormData((prev) => ({
-                  ...prev,
-                  payOn: e.detail.value?.toString() || '',
-                }))
-              }
-            />
-          </IonModal>
-
-          <IonItem>
-            <IonLabel position="stacked">
-              Account <IonText color="danger">*</IonText>
-            </IonLabel>
-            <IonSelect
-              interface="popover"
-              value={formData.act}
-              onIonChange={(e) => {
-                setFormData((prev) => ({ ...prev, act: e.detail.value! }));
-                setTouched((prev) => ({ ...prev, act: true }));
-              }}
-              disabled={isSaving}
-              placeholder="Select account"
-            >
-              {accounts.map((account) => (
-                <IonSelectOption key={account.id} value={account.id}>
-                  {account.nm}
-                </IonSelectOption>
-              ))}
-            </IonSelect>
-            <FormError message="Required" show={touched.act && !formData.act} />
-          </IonItem>
-
-          <IonItem>
-            <IonLabel position="stacked">
-              Category <IonText color="danger">*</IonText>
-            </IonLabel>
-            <IonSelect
-              interface="popover"
-              value={formData.cat}
-              onIonChange={(e) => {
-                setFormData((prev) => ({ ...prev, cat: e.detail.value! }));
-                setTouched((prev) => ({ ...prev, cat: true }));
-              }}
-              disabled={isSaving}
-              placeholder="Select category"
-            >
-              {categories.map((category) => (
-                <IonSelectOption key={category.id} value={category.id}>
-                  {category.nm}
-                </IonSelectOption>
-              ))}
-            </IonSelect>
-            <FormError message="Required" show={touched.cat && !formData.cat} />
-          </IonItem>
-
-          <IonItem>
-            <IonLabel position="stacked">
-              Status
-              <IonButton
-                id="status-info-trigger"
-                // fill="clear"
-                // size="default"
-                style={{
-                  '--padding-start': '0',
-                  '--padding-end': '0',
-                  '--padding-top': '0',
-                  '--padding-bottom': '0',
-                  marginTop: '-16px',
-                  height: '44px',
-                  width: '44px',
-                  '--border-radius': '50%',
-                  '--ripple-color': 'transparent',
-                  '--background': 'transparent',
-                  '--background-hover': 'transparent',
-                  '--background-activated': 'transparent',
-                  '--background-focused': 'transparent',
-                  '--box-shadow': 'none',
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Name"
+                required={true}
+              />
+              <IonInput
+                className="no-underline"
+                value={formData.nm}
+                onIonInput={(e) => {
+                  setFormData((prev) => ({ ...prev, nm: e.detail.value! }));
+                  setTouched((prev) => ({ ...prev, nm: true }));
                 }}
-                onClick={() => setShowStatusPopover(true)}
-              >
-                <IonIcon
-                  slot="icon-only"
-                  icon={informationCircle}
-                  color="medium"
-                  style={{ fontSize: '30px' }}
-                />
-              </IonButton>
-            </IonLabel>
-            <div className="ion-padding-top ion-padding-bottom">
-              <RadioSelector
-                options={statusOptions}
-                selectedValue={formData.sts}
-                onSelectionChange={handleStatusChange}
-                direction="vertical"
-                align="left"
+                onIonBlur={() => setTouched((prev) => ({ ...prev, nm: true }))}
+                placeholder="Enter name"
+                maxlength={50}
+                required={true}
+                disabled={isSaving}
+              />
+              <FormError
+                message="Required"
+                show={touched.nm && !formData.nm.trim()}
               />
             </div>
           </IonItem>
 
-          <IonPopover
-            isOpen={showStatusPopover}
-            trigger="status-info-trigger"
-            onDidDismiss={() => setShowStatusPopover(false)}
-            showBackdrop={true}
-          >
-            <IonContent className="ion-padding">
-              <IonText>
-                <h4>Status Options</h4>
+          <IonItem>
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Amount"
+                required={true}
+              />
+              <CurrencyInput
+                value={formData.amt}
+                onIonChange={(e: CustomEvent<{ value: string }>) => {
+                  setFormData((prev) => ({ ...prev, amt: e.detail.value }));
+                }}
+                onIonBlur={() => setTouched((prev) => ({ ...prev, amt: true }))}
+                required={true}
+                disabled={isSaving}
+                currency={currency}
+                touched={touched.amt}
+              />
+            </div>
+          </IonItem>
 
-                <p>
-                  <strong>Scheduled:</strong> A payment still needs to be made
-                  on the scheduled due date (or after the due date if it's a
-                  late payment).
-                </p>
+          <IonItem className="datetime-field">
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Pay On"
+                required={true}
+              />
+              <DatePicker
+                value={formData.payOn}
+                onChange={(value) => {
+                  setFormData((prev) => ({
+                    ...prev,
+                    payOn: value || '',
+                  }));
+                  setTouched((prev) => ({ ...prev, payOn: true }));
+                }}
+                onFocus={() => setTouched((prev) => ({ ...prev, payOn: true }))}
+                presentation="date"
+              />
+              <FormError
+                message="Required"
+                show={touched.payOn && !formData.payOn}
+              />
+            </div>
+          </IonItem>
 
-                <p>
-                  <strong>Paid/Spent:</strong> A payment was made (or money was
-                  spent) but the amount has not yet been deducted from your
-                  actual account balance. When saved, this event will show a
-                  checkmark in the <em>Paid</em> column of the <em>Planner</em>,
-                  and the amount will continue to be included in the budget
-                  calculations.
-                </p>
+          <IonItem>
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Account"
+                required={true}
+              />
+              <IonSelect
+                interface="popover"
+                value={formData.act}
+                onIonChange={(e) => {
+                  setFormData((prev) => ({ ...prev, act: e.detail.value! }));
+                  setTouched((prev) => ({ ...prev, act: true }));
+                }}
+                disabled={isSaving}
+                placeholder="Select account"
+              >
+                {accounts.map((account) => (
+                  <IonSelectOption key={account.id} value={account.id}>
+                    {account.nm}
+                  </IonSelectOption>
+                ))}
+              </IonSelect>
+              <FormError message="Required" show={touched.act && !formData.act} />
+            </div>
+          </IonItem>
 
-                <p>
-                  <strong>Resolved:</strong> The amount for this item has been
-                  added or subtracted to/from your actual account balance. When
-                  saved, this event will be removed from the <em>Planner</em> so
-                  it is no longer included in the budget calculations, and then
-                  added to your history report. The amount will also be added or
-                  subtracted to/from your account balance in the accounts tab.
-                </p>
-              </IonText>
-            </IonContent>
-          </IonPopover>
+          <IonItem>
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Category"
+                required={true}
+              />
+              <IonSelect
+                interface="popover"
+                value={formData.cat}
+                onIonChange={(e) => {
+                  setFormData((prev) => ({ ...prev, cat: e.detail.value! }));
+                  setTouched((prev) => ({ ...prev, cat: true }));
+                }}
+                disabled={isSaving}
+                placeholder="Select category"
+              >
+                {categories.map((category) => (
+                  <IonSelectOption key={category.id} value={category.id}>
+                    {category.nm}
+                  </IonSelectOption>
+                ))}
+              </IonSelect>
+              <FormError message="Required" show={touched.cat && !formData.cat} />
+            </div>
+          </IonItem>
+
+          <IonItem>
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Status"
+                required={false}
+                info={
+                  <>
+                    <h4>Status Options</h4>
+                    <p>
+                      <strong>Scheduled:</strong> A payment still needs to be made
+                      on the scheduled due date (or after the due date if it's a
+                      late payment).
+                    </p>
+                    <p>
+                      <strong>Paid/Spent:</strong> A payment was made (or money was
+                      spent) but the amount has not yet been deducted from your
+                      actual account balance. When saved, this event will show a
+                      checkmark in the <em>Paid</em> column of the <em>Planner</em>,
+                      and the amount will continue to be included in the budget
+                      calculations.
+                    </p>
+                    <p>
+                      <strong>Resolved:</strong> The amount for this item has been
+                      added or subtracted to/from your actual account balance. When
+                      saved, this event will be removed from the <em>Planner</em> so
+                      it is no longer included in the budget calculations, and then
+                      added to your history report. The amount will also be added or
+                      subtracted to/from your account balance in the accounts tab.
+                    </p>
+                  </>
+                }
+                infoTriggerId="status-info"
+              />
+              <div className="ion-padding-top ion-padding-bottom">
+                <RadioSelector
+                  options={statusOptions}
+                  selectedValue={formData.sts}
+                  onSelectionChange={handleStatusChange}
+                  direction="vertical"
+                  align="left"
+                />
+              </div>
+            </div>
+          </IonItem>
+
 
           <IonItem lines="full">
-            <IonLabel position="stacked">Notes (optional)</IonLabel>
-            <IonTextarea
-              value={formData.des}
-              onIonInput={(e) =>
-                setFormData((prev) => ({ ...prev, des: e.detail.value! }))
-              }
-              placeholder="Enter notes"
-              maxlength={200}
-              disabled={isSaving}
-              autoGrow={true}
-            />
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Notes (optional)"
+                required={false}
+              />
+              <IonTextarea
+                value={formData.des}
+                onIonInput={(e) =>
+                  setFormData((prev) => ({ ...prev, des: e.detail.value! }))
+                }
+                placeholder="Enter notes"
+                maxlength={200}
+                disabled={isSaving}
+                autoGrow={true}
+              />
+            </div>
           </IonItem>
         </IonList>
 

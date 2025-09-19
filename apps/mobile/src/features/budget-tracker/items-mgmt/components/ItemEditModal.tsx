@@ -15,15 +15,12 @@ import {
   IonIcon,
   useIonToast,
   IonText,
+  IonCheckbox,
 } from '@ionic/react';
-import {
-  trash,
-  add,
-  alertCircle,
-  chevronDown,
-} from 'ionicons/icons';
+import { trash, add, alertCircle, chevronDown } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import InfoPopover from '@/core/components/InfoPopover';
+import FieldLabel from '@/core/components/FieldLabel';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
   Item,
@@ -50,6 +47,7 @@ interface FormData {
   auto: boolean;
   sort: number;
   bnk?: string; // Premium feature - bank statement name
+  trk?: boolean; // Track actual spending against budget
   sch: Schedule[];
   res?: number[];
   del?: number[];
@@ -80,6 +78,7 @@ const defaultItem: FormData = {
   act: '',
   cat: '',
   auto: false,
+  trk: false,
   sort: 0,
   sch: [
     {
@@ -208,6 +207,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           auto: item.auto,
           sort: item.sort,
           bnk: item.bnk || '',
+          trk: item.trk || false,
           sch: item.sch || [],
           res: item.res || [],
           del: item.del || [],
@@ -517,6 +517,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       auto: formData.auto,
       sort: isEditing ? item!.sort : 0,
       bnk: formData.bnk?.trim() || undefined, // Premium feature - bank statement name
+      trk: formData.trk || false,
       sch: formData.sch,
       account,
       category,
@@ -602,25 +603,14 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         {/* Item Details Form */}
         <IonList className="eb-form" inset={true}>
           <IonItem>
-            <IonLabel position="stacked">
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '9px',
-                  minHeight: '24px',
-                }}
-              >
-                <span>
-                  Item Name <IonText color="danger">*</IonText>
-                </span>
-                <InfoPopover
-                  content="Name displayed in planner grid/calendar, history, charts, etc."
-                  triggerId="item-name-info"
-                />
-              </div>
-            </IonLabel>
-            <IonInput
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Item Name"
+                required={true}
+                info="Name displayed in planner grid/calendar, history, charts, etc."
+                infoTriggerId="item-name-info"
+              />
+              <IonInput
               className="no-underline"
               value={formData.nm}
               onIonInput={(e) => {
@@ -646,36 +636,28 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
               autocorrect="off"
               autocapitalize="off"
             />
-            <FormError
-              message={
-                !formData.nm.trim()
-                  ? 'Required'
-                  : isDuplicateName
-                    ? `An item named "${formData.nm.trim()}" already exists`
-                    : ''
-              }
-              show={touched.nm && (!formData.nm.trim() || isDuplicateName)}
-            />
+              <FormError
+                message={
+                  !formData.nm.trim()
+                    ? 'Required'
+                    : isDuplicateName
+                      ? `An item named "${formData.nm.trim()}" already exists`
+                      : ''
+                }
+                show={touched.nm && (!formData.nm.trim() || isDuplicateName)}
+              />
+            </div>
           </IonItem>
 
           <IonItem>
-            <IonLabel position="stacked">
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '9px',
-                  minHeight: '24px',
-                }}
-              >
-                <span>Bank Transaction Merchant Name</span>
-                <InfoPopover
-                  content="The merchant name from your bank transactions. Used by AI to match transactions with scheduled payments to automatically resolve payments in your planner."
-                  triggerId="bank-merchant-info"
-                />
-              </div>
-            </IonLabel>
-            <IonInput
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Bank Transaction Merchant Name"
+                required={false}
+                info="The merchant name from your bank transactions. Used by AI to match transactions with scheduled payments to automatically resolve payments in your planner."
+                infoTriggerId="bank-merchant-info"
+              />
+              <IonInput
               type="text"
               value={formData.bnk || ''}
               onIonInput={(e) =>
@@ -688,13 +670,16 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
               maxlength={50}
               disabled={isSaving}
             />
+            </div>
           </IonItem>
 
           <IonItem>
-            <IonLabel position="stacked">
-              Category <IonText color="danger">*</IonText>
-            </IonLabel>
-            <div
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Category"
+                required={true}
+              />
+              <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -740,13 +725,16 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
               </IonSelect>
             </div>
             <FormError message="Required" show={touched.cat && !formData.cat} />
+            </div>
           </IonItem>
 
           <IonItem>
-            <IonLabel position="stacked">
-              Account <IonText color="danger">*</IonText>
-            </IonLabel>
-            <div
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Account"
+                required={true}
+              />
+              <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -788,6 +776,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
               </IonSelect>
             </div>
             <FormError message="Required" show={touched.act && !formData.act} />
+            </div>
           </IonItem>
 
           <CheckboxSelector
@@ -798,9 +787,56 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
             }
           />
 
+          <IonItem
+            lines="none"
+            className="checkbox-selector"
+            button={true}
+            onClick={() =>
+              setFormData((prev) => ({
+                ...prev,
+                trk: !prev.trk,
+              }))
+            }
+          >
+            <div className="checkbox-container">
+              <IonLabel className="checkbox-label">
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '9px',
+                  }}
+                >
+                  <span>Track actual spending</span>
+                  <InfoPopover
+                    content="Add transactions manually or use AI to match from bank statements. Track spending to see when you've met or exceeded your budgeted amount."
+                    triggerId="track-spending-info"
+                    iconSize={25}
+                  />
+                </div>
+              </IonLabel>
+              <IonCheckbox
+                checked={formData.trk || false}
+                onIonChange={(e) => {
+                  e.stopPropagation();
+                  setFormData((prev) => ({
+                    ...prev,
+                    trk: e.detail.checked,
+                  }));
+                }}
+                onClick={(e) => e.stopPropagation()}
+                disabled={isSaving}
+              />
+            </div>
+          </IonItem>
+
           <IonItem>
-            <IonLabel position="stacked">Notes (optional)</IonLabel>
-            <IonTextarea
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Notes (optional)"
+                required={false}
+              />
+              <IonTextarea
               value={formData.des}
               onIonInput={(e) =>
                 setFormData((prev) => ({ ...prev, des: e.detail.value! }))
@@ -811,6 +847,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
               autoGrow={true}
               autocapitalize="off"
             />
+            </div>
           </IonItem>
         </IonList>
 

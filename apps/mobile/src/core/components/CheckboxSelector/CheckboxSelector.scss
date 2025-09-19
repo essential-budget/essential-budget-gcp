@@ -49,10 +49,20 @@
     --border-color: var(--ion-color-medium);
     --background: transparent;
     --background-checked: var(--ion-color-primary);
-    --border-color-checked: transparent;
+    --border-color-checked: var(--ion-color-primary);
     --checkmark-color: var(--ion-color-light);
     --size: 28px;
     --transition: none;
+
+    // Override Ionic's default checked border
+    &::part(container) {
+      border-color: var(--ion-color-medium);
+    }
+
+    &.checkbox-checked::part(container) {
+      border-color: var(--ion-color-primary) !important;
+      background: var(--ion-color-primary);
+    }
     margin-right: 8px;
     flex-shrink: 0;
     width: 28px;
