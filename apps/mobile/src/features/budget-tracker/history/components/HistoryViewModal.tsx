@@ -11,7 +11,7 @@ import {
   IonSegment,
   IonSegmentButton,
 } from '@ionic/react';
-import { arrowUndoOutline, repeat } from 'ionicons/icons';
+import { arrowUndoOutline } from 'ionicons/icons';
 import {
   HistoryItem,
   Item,
@@ -19,6 +19,7 @@ import {
   Category,
 } from '@/features/budget-tracker/types';
 import { Icon } from '@/core/components/Icon';
+import FieldLabel from '@/core/components/FieldLabel';
 import { useTheme } from '@/core/features/app/App';
 import { formatScheduleSummary } from '@/features/budget-tracker/utils/ScheduleUtils';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -138,25 +139,26 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
     }
   };
 
-  const getStatusDisplay = (status: string) => {
-    switch (status) {
-      case 'paid':
-      case 'P':
-        return 'Paid';
-      case 'resolved':
-      case 'R':
-        return 'Resolved';
-      case 'deleted':
-      case 'D':
-        return 'Deleted';
-      case 'pending':
-        return 'Pending';
-      case 'overdue':
-        return 'Overdue';
-      default:
-        return status || 'Unknown';
-    }
-  };
+  // Commented out - Status field is not currently displayed
+  // const getStatusDisplay = (status: string) => {
+  //   switch (status) {
+  //     case 'paid':
+  //     case 'P':
+  //       return 'Paid';
+  //     case 'resolved':
+  //     case 'R':
+  //       return 'Resolved';
+  //     case 'deleted':
+  //     case 'D':
+  //       return 'Deleted';
+  //     case 'pending':
+  //       return 'Pending';
+  //     case 'overdue':
+  //       return 'Overdue';
+  //     default:
+  //       return status || 'Unknown';
+  //   }
+  // };
 
   return (
     <StandardModalLayout
@@ -188,82 +190,92 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
             <IonList inset={true}>
               {/* Item Name */}
               <IonItem className="item-name">
-                <IonLabel>{historyItem.nm}</IonLabel>
+                <IonLabel>
+                  <p>{historyItem.nm}</p>
+                </IonLabel>
               </IonItem>
 
               {/* Account */}
               {historyItem.actNm && (
                 <IonItem lines="full">
-                  <div slot="start" className="icon-container">
-                    <Icon
-                      icon={
-                        parentItem?.account?.icn ??
-                        getAccountById(historyItem.actId)?.icn ??
-                        'Landmark'
-                      }
-                      color={
-                        parentItem?.account?.clr ??
-                        getAccountById(historyItem.actId)?.clr ??
-                        (isDark ? 'white' : 'black')
-                      }
-                      backgroundColor={
-                        parentItem?.account?.bg ??
-                        getAccountById(historyItem.actId)?.bg ??
-                        'transparent'
-                      }
-                      border={
-                        !!(
-                          parentItem?.account?.icn ??
-                          getAccountById(historyItem.actId)?.icn
-                        )
-                      }
-                    />
+                  <div style={{ width: '100%' }}>
+                    <FieldLabel label="Account" required={false} />
+                    <div style={{ display: 'flex', alignItems: 'center', marginTop: '8px', marginBottom: '12px', gap: '12px' }}>
+                      <div className="icon-container">
+                        <Icon
+                          icon={
+                            parentItem?.account?.icn ??
+                            getAccountById(historyItem.actId)?.icn ??
+                            'Landmark'
+                          }
+                          color={
+                            parentItem?.account?.clr ??
+                            getAccountById(historyItem.actId)?.clr ??
+                            (isDark ? 'white' : 'black')
+                          }
+                          backgroundColor={
+                            parentItem?.account?.bg ??
+                            getAccountById(historyItem.actId)?.bg ??
+                            'transparent'
+                          }
+                          border={
+                            !!(
+                              parentItem?.account?.icn ??
+                              getAccountById(historyItem.actId)?.icn
+                            )
+                          }
+                        />
+                      </div>
+                      <IonText>{historyItem.actNm}</IonText>
+                    </div>
                   </div>
-                  <IonLabel>
-                    <p>{historyItem.actNm}</p>
-                  </IonLabel>
                 </IonItem>
               )}
 
               {/* Category */}
               {historyItem.catNm && (
                 <IonItem lines="full">
-                  <div slot="start" className="icon-container">
-                    <Icon
-                      icon={
-                        parentItem?.category?.icn ??
-                        getCategoryById(historyItem.catId)?.icn ??
-                        'FolderKanban'
-                      }
-                      color={
-                        parentItem?.category?.clr ??
-                        getCategoryById(historyItem.catId)?.clr ??
-                        (isDark ? 'white' : 'black')
-                      }
-                      backgroundColor={
-                        parentItem?.category?.bg ??
-                        getCategoryById(historyItem.catId)?.bg ??
-                        'transparent'
-                      }
-                      border={
-                        !!(
-                          parentItem?.category?.icn ??
-                          getCategoryById(historyItem.catId)?.icn
-                        )
-                      }
-                    />
+                  <div style={{ width: '100%' }}>
+                    <FieldLabel label="Category" required={false} />
+                    <div style={{ display: 'flex', alignItems: 'center', marginTop: '8px', marginBottom: '12px', gap: '12px' }}>
+                      <div className="icon-container">
+                        <Icon
+                          icon={
+                            parentItem?.category?.icn ??
+                            getCategoryById(historyItem.catId)?.icn ??
+                            'FolderKanban'
+                          }
+                          color={
+                            parentItem?.category?.clr ??
+                            getCategoryById(historyItem.catId)?.clr ??
+                            (isDark ? 'white' : 'black')
+                          }
+                          backgroundColor={
+                            parentItem?.category?.bg ??
+                            getCategoryById(historyItem.catId)?.bg ??
+                            'transparent'
+                          }
+                          border={
+                            !!(
+                              parentItem?.category?.icn ??
+                              getCategoryById(historyItem.catId)?.icn
+                            )
+                          }
+                        />
+                      </div>
+                      <IonText>{historyItem.catNm}</IonText>
+                    </div>
                   </div>
-                  <IonLabel>
-                    <p>{historyItem.catNm}</p>
-                  </IonLabel>
                 </IonItem>
               )}
 
               <IonItem>
-                <IonLabel position="stacked">Amount</IonLabel>
-                <IonText>
-                  {NumberUtils.formatCurrency(historyItem.amt, currency)}
-                </IonText>
+                <div style={{ width: '100%' }}>
+                  <FieldLabel label="Amount" required={false} />
+                  <IonText>
+                    {NumberUtils.formatCurrency(historyItem.amt, currency)}
+                  </IonText>
+                </div>
               </IonItem>
 
               {/* <IonItem>
@@ -272,28 +284,37 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
               </IonItem> */}
 
               <IonItem>
-                <IonLabel position="stacked">Due Date</IonLabel>
-                <IonText>{formatDate(historyItem.due)}</IonText>
+                <div style={{ width: '100%' }}>
+                  <FieldLabel label="Due Date" required={false} />
+                  <IonText>{formatDate(historyItem.due)}</IonText>
+                </div>
               </IonItem>
 
               {historyItem.pd && (
                 <IonItem>
-                  <IonLabel position="stacked">Paid Date</IonLabel>
-                  <IonText>{formatDate(historyItem.pd)}</IonText>
+                  <div style={{ width: '100%' }}>
+                    <FieldLabel label="Paid Date" required={false} />
+                    <IonText>{formatDate(historyItem.pd)}</IonText>
+                  </div>
                 </IonItem>
               )}
 
               <IonItem>
-                <IonLabel position="stacked">
-                  {historyItem.sts === 'D' ? 'Deleted Date' : 'Resolved Date'}
-                </IonLabel>
-                <IonText>{formatDate(historyItem.dt)}</IonText>
+                <div style={{ width: '100%' }}>
+                  <FieldLabel
+                    label={historyItem.sts === 'D' ? 'Deleted Date' : 'Resolved Date'}
+                    required={false}
+                  />
+                  <IonText>{formatDate(historyItem.dt)}</IonText>
+                </div>
               </IonItem>
 
               <IonItem>
-                <IonLabel position="stacked">Notes</IonLabel>
-                <div style={{ marginTop: '8px' }}>
-                  <IonText>{historyItem.des || ''}</IonText>
+                <div style={{ width: '100%' }}>
+                  <FieldLabel label="Notes" required={false} />
+                  <div style={{ marginTop: '8px' }}>
+                    <IonText>{historyItem.des || ''}</IonText>
+                  </div>
                 </div>
               </IonItem>
 
@@ -389,13 +410,6 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
           <>
             {/* Main item information */}
             <IonList inset={true}>
-              {/* TODO: Create a separate component in core/components for information notes like this. */}
-              <p className="info-note">
-                This shows current item information. The details may differ if
-                the event had changes when it was{' '}
-                {historyItem.sts === 'R' ? 'resolved' : 'deleted'}, or if the
-                item has been updated since then.
-              </p>
               {/* Item Name */}
               <IonItem className="item-name">
                 <IonLabel>
@@ -405,63 +419,62 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
 
               {/* Account */}
               <IonItem lines="full">
-                <div slot="start" className="icon-container">
-                  <Icon
-                    icon={parentItem.account?.icn ?? 'Landmark'}
-                    color={
-                      parentItem.account?.clr ?? (isDark ? 'white' : 'black')
-                    }
-                    backgroundColor={parentItem.account?.bg ?? 'transparent'}
-                    border={!!parentItem.account?.icn}
-                  />
+                <div style={{ width: '100%' }}>
+                  <FieldLabel label="Account" required={false} />
+                  <div style={{ display: 'flex', alignItems: 'center', marginTop: '8px', marginBottom: '12px', gap: '12px' }}>
+                    <div className="icon-container">
+                      <Icon
+                        icon={parentItem.account?.icn ?? 'Landmark'}
+                        color={
+                          parentItem.account?.clr ?? (isDark ? 'white' : 'black')
+                        }
+                        backgroundColor={parentItem.account?.bg ?? 'transparent'}
+                        border={!!parentItem.account?.icn}
+                      />
+                    </div>
+                    <IonText>{parentItem.account?.nm || 'Unknown'}</IonText>
+                  </div>
                 </div>
-                <IonLabel>
-                  <p>{parentItem.account?.nm || 'Unknown'}</p>
-                </IonLabel>
               </IonItem>
 
               {/* Category */}
               <IonItem lines="full">
-                <div slot="start" className="icon-container">
-                  <Icon
-                    icon={parentItem.category?.icn ?? 'FolderKanban'}
-                    color={
-                      parentItem.category?.clr ?? (isDark ? 'white' : 'black')
-                    }
-                    backgroundColor={parentItem.category?.bg ?? 'transparent'}
-                    border={!!parentItem.category?.icn}
-                  />
+                <div style={{ width: '100%' }}>
+                  <FieldLabel label="Category" required={false} />
+                  <div style={{ display: 'flex', alignItems: 'center', marginTop: '8px', marginBottom: '12px', gap: '12px' }}>
+                    <div className="icon-container">
+                      <Icon
+                        icon={parentItem.category?.icn ?? 'FolderKanban'}
+                        color={
+                          parentItem.category?.clr ?? (isDark ? 'white' : 'black')
+                        }
+                        backgroundColor={parentItem.category?.bg ?? 'transparent'}
+                        border={!!parentItem.category?.icn}
+                      />
+                    </div>
+                    <IonText>{parentItem.category?.nm || 'Unknown'}</IonText>
+                  </div>
                 </div>
-                <IonLabel>
-                  <p>{parentItem.category?.nm || 'Unknown'}</p>
-                </IonLabel>
               </IonItem>
 
               {/* Schedules */}
               {parentItem.sch && parentItem.sch.length > 0 && (
                 <>
                   <IonItem lines="none">
-                    <div slot="start" className="icon-container">
-                      <IonIcon
-                        icon={repeat}
-                        style={{
-                          fontSize: '20px',
-                          color: 'var(--ion-color-medium)',
-                        }}
-                      />
+                    <div style={{ width: '100%' }}>
+                      <FieldLabel label="Schedules" required={false} />
                     </div>
-                    <IonLabel>
-                      <h3>Schedules</h3>
-                    </IonLabel>
                   </IonItem>
 
                   {parentItem.sch.map((schedule, index) => (
-                    <IonItem key={index} className="schedule-item">
-                      <IonLabel>
-                        <p>
-                          {formatScheduleSummary(schedule, currency, index)}
-                        </p>
-                      </IonLabel>
+                    <IonItem key={index} className="schedule-item" lines="none">
+                      <div style={{ width: '100%' }}>
+                        <IonText>
+                          <p style={{ textAlign: 'left', margin: '8px 0', paddingLeft: '0' }}>
+                            {formatScheduleSummary(schedule, currency, index)}
+                          </p>
+                        </IonText>
+                      </div>
                     </IonItem>
                   ))}
                 </>
@@ -470,12 +483,25 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
               {/* Notes if present */}
               {parentItem.des && (
                 <IonItem lines="none">
-                  <IonLabel>
-                    <h3>Notes</h3>
-                    <p>{parentItem.des}</p>
-                  </IonLabel>
+                  <div style={{ width: '100%' }}>
+                    <FieldLabel label="Notes" required={false} />
+                    <div style={{ marginTop: '8px' }}>
+                      <IonText>{parentItem.des}</IonText>
+                    </div>
+                  </div>
                 </IonItem>
               )}
+            </IonList>
+
+            {/* Information note at bottom */}
+            <IonList inset={true}>
+              {/* TODO: Create a separate component in core/components for information notes like this. */}
+              <p className="info-note-bottom">
+                This shows current item information. The details may differ if
+                the event had changes when it was{' '}
+                {historyItem.sts === 'R' ? 'resolved' : 'deleted'}, or if the
+                item has been updated since then.
+              </p>
             </IonList>
           </>
         )}

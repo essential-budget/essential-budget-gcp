@@ -172,6 +172,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
   // Track if this is the initial mount or view switch
   const isInitialMount = useRef(true);
   const prevSelectedId = useRef<string | null>(null);
+  const lastUserInteractionTime = useRef<number>(0);
 
   // sync selectedRow data with the grid's selected row
   useEffect(() => {
@@ -183,8 +184,11 @@ export const DataGrid: React.FC<DataGridProps> = ({
       if (node) {
         node.setSelected(true);
         // Only scroll to the selected row on initial mount or when the selection changed from null
-        // This prevents scrolling when clicking on rows within the same view
-        if (isInitialMount.current || prevSelectedId.current === null) {
+        // AND it wasn't from a recent user interaction (within 100ms)
+        const timeSinceInteraction = Date.now() - lastUserInteractionTime.current;
+        const isRecentUserInteraction = timeSinceInteraction < 100;
+
+        if ((isInitialMount.current || prevSelectedId.current === null) && !isRecentUserInteraction) {
           gridApi.ensureNodeVisible(node, 'middle');
         }
         prevSelectedId.current = selectedId;
@@ -403,11 +407,15 @@ export const DataGrid: React.FC<DataGridProps> = ({
           },
       onRowClicked: (event: RowClickedEvent) => {
         if (onRowClick && !event.data.header) {
+          // Record the time of user interaction
+          lastUserInteractionTime.current = Date.now();
           onRowClick(event.data);
         }
       },
       onRowDoubleClicked: (event: RowDoubleClickedEvent) => {
         if (onRowDoubleClick && !event.data.header) {
+          // Record the time of user interaction
+          lastUserInteractionTime.current = Date.now();
           onRowDoubleClick(event.data);
         }
       },
