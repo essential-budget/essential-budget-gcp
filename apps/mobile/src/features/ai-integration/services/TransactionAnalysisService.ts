@@ -609,7 +609,7 @@ REQUIRED ROOT STRUCTURE:
   "budget": {
     "nm": "${budgetName}",
     "cur": "${budgetCurrency}",
-    "sort": 0,
+    "sort": 0
   },
   "accounts": [...],   // Your accounts here
   "categories": [...], // Your categories here

@@ -18,20 +18,25 @@ import {
   useIonToast,
 } from '@ionic/react';
 import {
-  pencil,
-  trash,
   checkmark,
-  checkmarkCircle,
-  download,
-  cloudUpload,
+  sparkles,
   reorderFourSharp,
   calendarOutline,
-  grid,
   chevronBack,
   chevronForward,
-  today,
+  ellipsisVertical,
 } from 'ionicons/icons';
-import { FileSpreadsheet, FileText } from 'lucide-react';
+import {
+  FileSpreadsheet,
+  FileText,
+  Bot,
+  FileDown,
+  Pencil,
+  Trash,
+  CircleCheckBig,
+  Calendar1,
+  Grid2x2,
+} from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
   ItemEvent,
@@ -59,7 +64,7 @@ interface PlannerToolbarProps {
   onCalendarViewChange?: (view: string) => void;
   currentCalendarView?: string;
   calendarTitle?: string;
-  onImportTransactions?: () => void;
+  onImportTransactions?: (method: 'easy' | 'easier' | 'easiest') => void;
 }
 
 export interface PlannerToolbarRef {
@@ -93,6 +98,8 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const [budget, setBudget] = useState<any>(null);
     const [present] = useIonToast();
     const exportService = ExportService.getInstance();
+    const [showImportMenu, setShowImportMenu] = useState<any>(null);
+    const [showActionsMenu, setShowActionsMenu] = useState<any>(null);
 
     // Set up toast handler
     useEffect(() => {
@@ -212,10 +219,11 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
               onViewModeChange?.(viewMode === 'grid' ? 'calendar' : 'grid')
             }
           >
-            <IonIcon
-              slot="icon-only"
-              icon={viewMode === 'grid' ? calendarOutline : grid}
-            />
+            {viewMode === 'grid' ? (
+              <IonIcon slot="icon-only" icon={calendarOutline} />
+            ) : (
+              <Grid2x2 size={24} />
+            )}
           </IonButton>
 
           {/* Calendar View Selection - Only visible in calendar view */}
@@ -245,15 +253,17 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 <IonSelectOption value="listMonth">List</IonSelectOption>
               </IonSelect>
 
-              {/* Calendar Navigation - Only in calendar view */}
+              {/* Left chevron button */}
               <IonButton onClick={onCalendarPrev}>
                 <IonIcon slot="icon-only" icon={chevronBack} />
               </IonButton>
 
+              {/* Calendar1 button (today button) */}
               <IonButton onClick={onCalendarToday}>
-                <IonIcon slot="icon-only" icon={today} />
+                <Calendar1 size={24} />
               </IonButton>
 
+              {/* Right chevron button */}
               <IonButton onClick={onCalendarNext}>
                 <IonIcon slot="icon-only" icon={chevronForward} />
               </IonButton>
@@ -279,15 +289,8 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
 
               {/* Download */}
               <IonButton id="download-select">
-                <IonIcon slot="icon-only" icon={download} />
+                <FileDown size={24} />
               </IonButton>
-
-              {/* Import Transactions (Premium feature) */}
-              {onImportTransactions && (
-                <IonButton onClick={onImportTransactions} title="Import Bank Transactions">
-                  <IonIcon slot="icon-only" icon={cloudUpload} />
-                </IonButton>
-              )}
             </>
           )}
         </IonButtons>
@@ -312,7 +315,18 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         )}
 
         <IonButtons slot="end">
-          {/* Pay Item */}
+          {/* Import Transactions with AI (Premium feature) */}
+          {onImportTransactions && (
+            <IonButton
+              id="import-menu-trigger"
+              onClick={(e) => setShowImportMenu(e.nativeEvent)}
+              title="Import & Match Transactions with AI"
+            >
+              <IonIcon slot="icon-only" icon={sparkles} />
+            </IonButton>
+          )}
+
+          {/* Pay Item - Always visible as primary action */}
           <IonButton
             disabled={!selectedItemEvent}
             onClick={() => {
@@ -326,7 +340,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
             <IonIcon slot="icon-only" icon={checkmark} />
           </IonButton>
 
-          {/* Resolve Item */}
+          {/* Resolve Item - Always visible as primary action */}
           <IonButton
             disabled={!selectedItemEvent}
             onClick={async () => {
@@ -334,28 +348,40 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
               if (selectedItemEvent) {
                 budgetTrackerService.selectItemEvent(selectedItemEvent);
                 // Add a small delay to ensure the selection is set
-                await new Promise(resolve => setTimeout(resolve, 50));
+                await new Promise((resolve) => setTimeout(resolve, 50));
                 await budgetTrackerService.resolveItemEvent();
               }
             }}
           >
-            <IonIcon slot="icon-only" icon={checkmarkCircle} />
+            <CircleCheckBig size={24} />
           </IonButton>
 
-          {/* Edit */}
-          <IonButton disabled={!selectedItemEvent} onClick={handleEdit}>
-            <IonIcon slot="icon-only" icon={pencil} />
-          </IonButton>
+          {/* On Desktop: Show Edit and Delete buttons */}
+          {!isMobile && (
+            <>
+              <IonButton disabled={!selectedItemEvent} onClick={handleEdit}>
+                <Pencil size={24} />
+              </IonButton>
+              <IonButton
+                disabled={!selectedItemEvent}
+                onClick={() =>
+                  budgetTrackerService.deleteItemEvent(selectedItemEvent!)
+                }
+              >
+                <Trash size={24} />
+              </IonButton>
+            </>
+          )}
 
-          {/* Delete */}
-          <IonButton
-            disabled={!selectedItemEvent}
-            onClick={() =>
-              budgetTrackerService.deleteItemEvent(selectedItemEvent!)
-            }
-          >
-            <IonIcon slot="icon-only" icon={trash} />
-          </IonButton>
+          {/* On Mobile: Show Actions Menu - Always visible */}
+          {isMobile && (
+            <IonButton
+              onClick={(e) => setShowActionsMenu(e.nativeEvent)}
+              title="More Actions"
+            >
+              <IonIcon slot="icon-only" icon={ellipsisVertical} />
+            </IonButton>
+          )}
         </IonButtons>
 
         <ItemEventEditModal
@@ -367,17 +393,153 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           onEditItem={onEditItem}
         />
 
+        {/* Import Menu Popover */}
+        {onImportTransactions && (
+          <IonPopover
+            isOpen={!!showImportMenu}
+            event={showImportMenu}
+            onDidDismiss={() => setShowImportMenu(null)}
+            showBackdrop={true}
+            dismissOnSelect={true}
+            keepContentsMounted={true}
+            side="bottom"
+            alignment="center"
+          >
+            <IonList style={{ minWidth: '280px' }}>
+              <IonItem lines="full">
+                <IonLabel>
+                  <h2
+                    style={{
+                      fontWeight: 600,
+                      color: 'var(--ion-color-medium)',
+                    }}
+                  >
+                    Import & Match Transactions
+                  </h2>
+                </IonLabel>
+              </IonItem>
+              <IonItem
+                button
+                onClick={() => {
+                  setShowImportMenu(null);
+                  onImportTransactions('easier');
+                }}
+                lines="none"
+              >
+                <Bot
+                  size={24}
+                  style={{
+                    marginRight: '12px',
+                    color: 'var(--ion-color-primary)',
+                  }}
+                />
+                <IonLabel>
+                  <h3>Your Own AI</h3>
+                  <p>Generate AI matching prompt</p>
+                </IonLabel>
+              </IonItem>
+              <IonItem
+                button
+                onClick={() => {
+                  setShowImportMenu(null);
+                  onImportTransactions('easiest');
+                }}
+                lines="none"
+              >
+                <Bot
+                  size={24}
+                  style={{
+                    marginRight: '12px',
+                    color: 'var(--ion-color-success)',
+                  }}
+                />
+                <IonLabel>
+                  <h3>Integrated AI</h3>
+                  <p>Premium: Automatic AI matching</p>
+                </IonLabel>
+              </IonItem>
+            </IonList>
+          </IonPopover>
+        )}
+
         {/* Download popover - only render when in grid view */}
         {viewMode === 'grid' && (
           <IonPopover trigger="download-select">
             <IonList>
               <IonItem button onClick={handleExcelExport}>
-                <FileSpreadsheet size={20} style={{ marginRight: '12px' }} />
+                <FileSpreadsheet size={24} style={{ marginRight: '12px' }} />
                 <IonLabel>Export to Excel</IonLabel>
               </IonItem>
               <IonItem button onClick={handleCSVExport}>
-                <FileText size={20} style={{ marginRight: '12px' }} />
+                <FileText size={24} style={{ marginRight: '12px' }} />
                 <IonLabel>Export to CSV</IonLabel>
+              </IonItem>
+            </IonList>
+          </IonPopover>
+        )}
+
+        {/* Actions Menu Popover for Mobile */}
+        {isMobile && (
+          <IonPopover
+            isOpen={!!showActionsMenu}
+            event={showActionsMenu}
+            onDidDismiss={() => setShowActionsMenu(null)}
+            showBackdrop={true}
+            dismissOnSelect={true}
+            keepContentsMounted={true}
+            side="bottom"
+            alignment="end"
+          >
+            <IonList>
+              <IonItem
+                button={!!selectedItemEvent}
+                disabled={!selectedItemEvent}
+                onClick={() => {
+                  if (selectedItemEvent) {
+                    setShowActionsMenu(null);
+                    handleEdit();
+                  }
+                }}
+                lines="none"
+              >
+                <Pencil
+                  size={24}
+                  style={{
+                    marginRight: '12px',
+                    opacity: selectedItemEvent ? 1 : 0.3,
+                  }}
+                />
+                <IonLabel style={{ opacity: selectedItemEvent ? 1 : 0.5 }}>
+                  Edit
+                </IonLabel>
+              </IonItem>
+              <IonItem
+                button={!!selectedItemEvent}
+                disabled={!selectedItemEvent}
+                onClick={() => {
+                  if (selectedItemEvent) {
+                    setShowActionsMenu(null);
+                    budgetTrackerService.deleteItemEvent(selectedItemEvent);
+                  }
+                }}
+                lines="none"
+              >
+                <Trash
+                  size={24}
+                  style={{
+                    marginRight: '12px',
+                    color: selectedItemEvent
+                      ? 'var(--ion-color-danger)'
+                      : 'var(--ion-color-medium)',
+                    opacity: selectedItemEvent ? 1 : 0.3,
+                  }}
+                />
+                <IonLabel
+                  color={selectedItemEvent ? 'danger' : undefined}
+                  style={{ opacity: selectedItemEvent ? 1 : 0.5 }}
+                >
+                  Delete
+                </IonLabel>
               </IonItem>
             </IonList>
           </IonPopover>

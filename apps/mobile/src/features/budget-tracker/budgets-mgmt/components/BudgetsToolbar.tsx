@@ -12,14 +12,12 @@ import {
   IonLabel,
 } from '@ionic/react';
 import {
-  pencil,
-  trash,
   cloudUploadOutline,
   cloudDownloadOutline,
   sparkles,
-  create,
+  add,
 } from 'ionicons/icons';
-import { Bot } from 'lucide-react';
+import { Bot, FileDown, Pencil, Trash } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@/features/budget-tracker/types';
 import { BudgetEditModal } from '@/features/budget-tracker/budgets-mgmt/components/BudgetEditModal';
@@ -200,23 +198,18 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
           <IonButton
             id="create-menu-trigger"
             onClick={(e) => setShowCreateMenu(e.nativeEvent)}
-            title="Create Budget"
+            title="Create a Budget with AI"
           >
-            <IonIcon
-              slot="icon-only"
-              icon={sparkles}
-              data-testid="add-budget"
-            />
+            <IonIcon slot="icon-only" icon={sparkles} data-testid="ai-budget" />
+          </IonButton>
+          <IonButton onClick={handleAdd} title="Create Budget Manually">
+            <IonIcon slot="icon-only" icon={add} data-testid="add-budget" />
           </IonButton>
           <IonButton onClick={handleEdit}>
-            <IonIcon data-testid="edit-budget" slot="icon-only" icon={pencil} />
+            <Pencil data-testid="edit-budget" size={20} />
           </IonButton>
           <IonButton onClick={handleDelete}>
-            <IonIcon
-              data-testid="delete-budget"
-              slot="icon-only"
-              icon={trash}
-            />
+            <Trash data-testid="delete-budget" size={20} />
           </IonButton>
         </IonButtons>
       </IonToolbar>
@@ -232,18 +225,11 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
         alignment="center"
       >
         <IonList style={{ minWidth: '280px' }}>
-          <IonItem button onClick={handleAdd} lines="none">
-            <IonIcon
-              icon={create}
-              style={{
-                fontSize: '20px',
-                marginRight: '12px',
-                color: 'var(--ion-color-medium)',
-              }}
-            />
+          <IonItem lines="full">
             <IonLabel>
-              <h3>Easy - Manual Entry</h3>
-              <p>Create budget step by step</p>
+              <h2 style={{ fontWeight: 600, color: 'var(--ion-color-medium)' }}>
+                Create a Budget with AI
+              </h2>
             </IonLabel>
           </IonItem>
           <IonItem button onClick={handleEasierCreate} lines="none">
@@ -252,8 +238,8 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
               style={{ marginRight: '12px', color: 'var(--ion-color-primary)' }}
             />
             <IonLabel>
-              <h3>Easier - Your Own AI</h3>
-              <p>Use Gemini or Claude</p>
+              <h3>Your Own AI</h3>
+              <p>Generate AI prompt for budget creation</p>
             </IonLabel>
           </IonItem>
           <IonItem button onClick={handleEasiestCreate} lines="none">
@@ -262,8 +248,8 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
               style={{ marginRight: '12px', color: 'var(--ion-color-success)' }}
             />
             <IonLabel>
-              <h3>Easiest - Integrated AI</h3>
-              <p>Premium: Built-in AI assistant</p>
+              <h3>Integrated AI</h3>
+              <p>Premium: Integrated AI budget creation</p>
             </IonLabel>
           </IonItem>
         </IonList>

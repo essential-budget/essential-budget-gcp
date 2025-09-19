@@ -26,6 +26,7 @@ import PlannerToolbar, {
   PlannerToolbarRef,
 } from '@/features/budget-tracker/planner/components/PlannerToolbar';
 import '@/features/budget-tracker/planner/styles/PlannerCalendar.scss';
+import '@/features/budget-tracker/planner/styles/PlannerPage.scss';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import { columnStateService } from '@/core/services/ColumnStateService';
@@ -116,7 +117,9 @@ const PlannerPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filteredEvents, setFilteredEvents] = useState<GridItemEvent[]>([]);
   const [filteredCount, setFilteredCount] = useState(0);
-  const [viewMode, setViewMode] = useState<'grid' | 'calendar'>('grid');
+  const [viewMode, setViewMode] = useState<'grid' | 'calendar' | 'ai-import'>('grid');
+  const [aiImportType, setAiImportType] = useState<'easy' | 'easier' | 'easiest'>('easier');
+  const [selectedBudgetId, setSelectedBudgetId] = useState<string | undefined>();
   const [currentCalendarView, setCurrentCalendarView] =
     useState<string>('dayGridMonth');
   const [calendarTitle, setCalendarTitle] = useState<string>('');
@@ -145,10 +148,10 @@ const PlannerPage: React.FC = () => {
   const [items, setItems] = useState<Item[]>([]);
 
   // State for Transaction Import (Premium feature)
-  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [isMatcherModalOpen, setIsMatcherModalOpen] = useState(false);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [aiMatches, setAiMatches] = useState<ItemResolution[]>([]);
+  const [previousViewMode, setPreviousViewMode] = useState<'grid' | 'calendar'>('grid');
   const { resolveItems } = useTransactionResolver();
 
   // Create a search function
@@ -313,6 +316,11 @@ const PlannerPage: React.FC = () => {
         setItems(items || []);
       }),
 
+      // Watch for selected budget
+      budgetTrackerService.selectedBudget$.subscribe((budget) => {
+        setSelectedBudgetId(budget?.id);
+      }),
+
       // Watch for recalculated events
       budgetTrackerService.itemEvents$.subscribe({
         next: (events) => {
@@ -446,9 +454,18 @@ const PlannerPage: React.FC = () => {
     toolbarRef.current?.handleEdit();
   };
 
-  const handleViewModeChange = async (mode: 'grid' | 'calendar') => {
+  const handleViewModeChange = async (mode: 'grid' | 'calendar' | 'ai-import') => {
+    // Store the previous view when switching to AI import
+    if (mode === 'ai-import') {
+      setPreviousViewMode(viewMode === 'ai-import' ? previousViewMode : viewMode as 'grid' | 'calendar');
+    }
+
     setViewMode(mode);
-    await StorageUtils.set('plannerViewMode', mode);
+
+    // Only store grid/calendar preference
+    if (mode !== 'ai-import') {
+      await StorageUtils.set('plannerViewMode', mode);
+    }
 
     // If switching to grid view and there's a selected item, the DataGrid
     // will automatically scroll to it via its useEffect
@@ -485,9 +502,10 @@ const PlannerPage: React.FC = () => {
   };
 
   // Transaction Import Handlers (Premium feature)
-  const handleImportTransactions = () => {
+  const handleImportTransactions = (method: 'easy' | 'easier' | 'easiest') => {
     if (canAccessPremiumFeatures) {
-      setIsImportModalOpen(true);
+      setAiImportType(method);
+      handleViewModeChange('ai-import');
     }
   };
 
@@ -497,32 +515,17 @@ const PlannerPage: React.FC = () => {
   ) => {
     setTransactions(transactions);
     setAiMatches(matches);
-    setIsImportModalOpen(false);
+    // Return to previous view
+    handleViewModeChange(previousViewMode);
     setIsMatcherModalOpen(true);
   };
 
   const handleConfirmMatches = async (resolutions: ItemResolution[]) => {
-    // Build the planner events array for the resolver
-    const plannerEvents: PlannerItemEvent[] = itemEvents
-      .filter((event): event is ItemEvent => !isItemEventHeader(event))
-      .map((event, index) => ({
-        pos: index,
-        itemId: event.item?.id || '',
-        itemName: event.displayName,
-        bnk: event.item?.bnk,
-        amount: event.item?.sch?.[0]?.amt || 0,
-        date: event.payOn instanceof Date 
-          ? event.payOn.toISOString()
-          : typeof event.payOn === 'object' && 'seconds' in event.payOn
-          ? new Date((event.payOn as any).seconds * 1000).toISOString()
-          : new Date().toISOString(),
-        frequency: event.item?.sch?.[0]?.weekly ? 
-          (event.item.sch[0].evy === 2 ? 'bi-weekly' : 'weekly') : 
-          'monthly',
-        isResolved: event.item?.res?.includes(index) || false
-      }));
+    // Pass ItemEvent data directly without transformation
+    const filteredItemEvents = itemEvents
+      .filter((event): event is ItemEvent => !isItemEventHeader(event));
 
-    await resolveItems(resolutions, plannerEvents);
+    await resolveItems(resolutions, filteredItemEvents);
     setIsMatcherModalOpen(false);
     
     // Clear state
@@ -563,28 +566,44 @@ const PlannerPage: React.FC = () => {
             )
           ) : (
             <>
-              <PlannerToolbar
-                ref={toolbarRef}
-                selectedItemEvent={selectedItemEvent ?? undefined}
-                onEditItem={handleEditItem}
-                itemEvents={eventsToDisplay}
-                accounts={accounts}
-                activeColumns={activeColumns}
-                viewMode={viewMode}
-                onViewModeChange={handleViewModeChange}
-                onCalendarPrev={() => calendarRef.current?.prev()}
-                onCalendarNext={() => calendarRef.current?.next()}
-                onCalendarToday={() => calendarRef.current?.today()}
-                onCalendarViewChange={(view) => {
-                  calendarRef.current?.changeView(view);
-                  setCurrentCalendarView(view);
-                }}
-                currentCalendarView={currentCalendarView}
-                calendarTitle={calendarTitle}
-                onImportTransactions={canAccessPremiumFeatures ? handleImportTransactions : undefined}
-              />
-              <div className="grid-container">
-                {viewMode === 'grid' ? (
+              {viewMode !== 'ai-import' && (
+                <PlannerToolbar
+                  ref={toolbarRef}
+                  selectedItemEvent={selectedItemEvent ?? undefined}
+                  onEditItem={handleEditItem}
+                  itemEvents={eventsToDisplay}
+                  accounts={accounts}
+                  activeColumns={activeColumns}
+                  viewMode={viewMode as 'grid' | 'calendar'}
+                  onViewModeChange={handleViewModeChange}
+                  onCalendarPrev={() => calendarRef.current?.prev()}
+                  onCalendarNext={() => calendarRef.current?.next()}
+                  onCalendarToday={() => calendarRef.current?.today()}
+                  onCalendarViewChange={(view) => {
+                    calendarRef.current?.changeView(view);
+                    setCurrentCalendarView(view);
+                  }}
+                  currentCalendarView={currentCalendarView}
+                  calendarTitle={calendarTitle}
+                  onImportTransactions={canAccessPremiumFeatures ? handleImportTransactions : undefined}
+                />
+              )}
+              <div className={viewMode === 'ai-import' ? 'ai-import-container' : 'grid-container'}>
+                {viewMode === 'ai-import' ? (
+                    <TransactionImporter
+                      isOpen={true}
+                      onClose={() => handleViewModeChange(previousViewMode)}
+                      aiType={aiImportType}
+                      existingBudgetId={selectedBudgetId}
+                      budgetItems={items}
+                      accounts={accounts}
+                      plannerEvents={itemEvents
+                        .filter((event): event is ItemEvent => !isItemEventHeader(event))
+}
+                      onTransactionsAnalyzed={handleTransactionsAnalyzed}
+                      onConfirm={handleConfirmMatches}
+                    />
+                ) : viewMode === 'grid' ? (
                   <>
                     <PlannerGrid
                       events={eventsToDisplay}
@@ -713,42 +732,15 @@ const PlannerPage: React.FC = () => {
         items={items}
       />
 
-      {/* Transaction Import Modals (Premium feature) */}
+      {/* Transaction Matcher Modal (Premium feature) */}
       {canAccessPremiumFeatures && (
-        <>
-          <TransactionImporter
-            isOpen={isImportModalOpen}
-            onClose={() => setIsImportModalOpen(false)}
-            onTransactionsAnalyzed={handleTransactionsAnalyzed}
-            budgetItems={items}
-            plannerEvents={itemEvents
-              .filter((event): event is ItemEvent => !isItemEventHeader(event))
-              .map((event, index) => ({
-                pos: index,
-                itemId: event.item?.id || '',
-                itemName: event.displayName,
-                bnk: event.item?.bnk,
-                amount: event.item?.sch?.[0]?.amt || 0,
-                date: event.payOn instanceof Date 
-                  ? event.payOn.toISOString()
-                  : typeof event.payOn === 'object' && 'seconds' in event.payOn
-                  ? new Date((event.payOn as any).seconds * 1000).toISOString()
-                  : new Date().toISOString(),
-                frequency: event.item?.sch?.[0]?.weekly ? 
-                  (event.item.sch[0].evy === 2 ? 'bi-weekly' : 'weekly') : 
-                  'monthly',
-                isResolved: event.item?.res?.includes(index) || false
-              }))}
-          />
-
-          <TransactionMatcher
-            isOpen={isMatcherModalOpen}
-            onClose={() => setIsMatcherModalOpen(false)}
-            transactions={transactions}
-            matches={aiMatches}
-            onConfirm={handleConfirmMatches}
-          />
-        </>
+        <TransactionMatcher
+          isOpen={isMatcherModalOpen}
+          onClose={() => setIsMatcherModalOpen(false)}
+          transactions={transactions}
+          matches={aiMatches}
+          onConfirm={handleConfirmMatches}
+        />
       )}
     </IonPage>
   );

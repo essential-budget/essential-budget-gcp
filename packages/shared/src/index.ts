@@ -12,3 +12,6 @@ export * from './constants';
 export * from './core/repository';
 export * from './core/event-bus';
 export * from './core/error-handler';
+
+// Utils
+export * from './utils/geminiCostCalculator';

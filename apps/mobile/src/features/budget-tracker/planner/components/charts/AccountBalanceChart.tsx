@@ -240,6 +240,53 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     });
   };
 
+  // Custom legend renderer to control order
+  const renderCustomLegend = (props: any) => {
+    const { payload } = props;
+
+    // Reorder payload to put "Total Balance" at the end
+    const reorderedPayload = [...payload].sort((a, b) => {
+      if (a.value === 'Total Balance') return 1;
+      if (b.value === 'Total Balance') return -1;
+      return 0;
+    });
+
+    return (
+      <ul style={{
+        display: 'flex',
+        justifyContent: 'center',
+        listStyle: 'none',
+        padding: 0,
+        margin: 0,
+        fontSize: '14px',
+        flexWrap: 'wrap',
+        gap: '16px'
+      }}>
+        {reorderedPayload.map((entry: any, index: number) => (
+          <li
+            key={`item-${index}`}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              cursor: 'pointer',
+              opacity: hiddenLines.has(entry.dataKey) ? 0.3 : 1
+            }}
+            onClick={() => handleLegendClick(entry)}
+          >
+            <span style={{
+              display: 'inline-block',
+              width: '14px',
+              height: '2px',
+              backgroundColor: entry.color,
+              marginRight: '6px'
+            }}></span>
+            <span style={{ color: 'var(--ion-text-color)' }}>{entry.value}</span>
+          </li>
+        ))}
+      </ul>
+    );
+  };
+
   const accountColors = ['#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'];
 
   // Show loading state while fetching history
@@ -528,23 +575,7 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
             <Legend
               verticalAlign="bottom"
               height={36}
-              wrapperStyle={{
-                fontSize: '14px',
-                cursor: 'pointer'
-              }}
-              onClick={handleLegendClick}
-            />
-
-            <Line
-              type="monotone"
-              dataKey="total"
-              name="Total Balance"
-              stroke="#3b82f6"
-              strokeWidth={3}
-              dot={{ r: 3 }}
-              activeDot={{ r: 5 }}
-              hide={hiddenLines.has('total')}
-              strokeOpacity={hiddenLines.has('total') ? 0.3 : 1}
+              content={renderCustomLegend}
             />
 
             {accounts.slice(0, 5).map((account, index) => (
@@ -561,6 +592,18 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                 strokeOpacity={hiddenLines.has(account.nm) ? 0.3 : 1}
               />
             ))}
+
+            <Line
+              type="monotone"
+              dataKey="total"
+              name="Total Balance"
+              stroke="#3b82f6"
+              strokeWidth={3}
+              dot={{ r: 3 }}
+              activeDot={{ r: 5 }}
+              hide={hiddenLines.has('total')}
+              strokeOpacity={hiddenLines.has('total') ? 0.3 : 1}
+            />
           </LineChart>
         </ChartWrapper>
       </div>

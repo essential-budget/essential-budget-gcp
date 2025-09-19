@@ -8,7 +8,8 @@ import {
   useIonAlert,
   useIonToast,
 } from '@ionic/react';
-import { sparkles, pencil, trash } from 'ionicons/icons';
+import { sparkles } from 'ionicons/icons';
+import { Pencil, Trash } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Category } from '@/features/budget-tracker/types';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
@@ -126,17 +127,15 @@ const CategoriesToolbar = forwardRef<CategoriesToolbarRef, CategoriesToolbarProp
             <IonIcon data-testid="add-category" slot="icon-only" icon={sparkles} />
           </IonButton>
           <IonButton onClick={handleEdit}>
-            <IonIcon
+            <Pencil
               data-testid="edit-category"
-              slot="icon-only"
-              icon={pencil}
+              size={20}
             />
           </IonButton>
           <IonButton onClick={handleDelete}>
-            <IonIcon
+            <Trash
               data-testid="delete-category"
-              slot="icon-only"
-              icon={trash}
+              size={20}
             />
           </IonButton>
         </IonButtons>

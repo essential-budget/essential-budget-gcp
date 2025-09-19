@@ -35,6 +35,12 @@ budget_object:
     - cur: string # Currency code (EXACTLY 3 uppercase letters, e.g., "USD", "EUR")
     - sort: number # Sort order (integer 0-999999)
 
+  validation_rules:
+    - NO additional fields allowed (strict validation)
+    - nm: 1-50 characters after trimming, cannot be only whitespace
+    - cur: Must match pattern ^[A-Z]{3}$ (exactly 3 uppercase letters)
+    - sort: Integer between 0 and 999999
+
 account_object:
   required_fields:
     - nm: string # Account name (1-50 chars, trimmed, no whitespace-only)
