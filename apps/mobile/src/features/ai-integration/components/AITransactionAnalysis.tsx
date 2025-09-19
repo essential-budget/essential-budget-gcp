@@ -19,7 +19,7 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import { TransactionAnalysisService, type ColorTheme } from '../services/TransactionAnalysisService';
 import { PromptGenerationService } from '../services/PromptGenerationService';
 import { SubscriptionView } from '@/core/features/subscription/components/SubscriptionView';
-import type { User, Budget } from '@/features/budget-tracker/types';
+import type { User, Budget, ItemEvent } from '@/features/budget-tracker/types';
 
 // Extracted Components
 import { FileUploadArea } from './FileUploadArea';
@@ -29,10 +29,13 @@ import { BudgetFormSection } from './BudgetFormSection';
 import { IntroCard } from './IntroCard';
 import { PromptCopySection } from './PromptCopySection';
 import { PasteResponseSection } from './PasteResponseSection';
+import { MatchReviewModal, type TransactionMatch } from './MatchReviewModal';
+import { ErrorBoundary } from './ErrorBoundary';
 
 // Hooks
 import { useFileHandling } from '../hooks/useFileHandling';
 import { useAITransactionHandlers } from '../hooks/useAITransactionHandlers';
+import { usePlannerMode } from '../hooks/usePlannerMode';
 
 // Styles
 import '../styles/AIBudgetCreationView.scss';
@@ -46,8 +49,9 @@ interface AITransactionAnalysisProps {
   aiType?: AIType;
   existingBudgetId?: string;
   budgetAccounts?: any[];
-  plannerItems?: any[];
+  plannerItems?: ItemEvent[]; // Now expects ItemEvent array directly
   onCancel?: () => void;
+  onConfirm?: (resolutions: any[]) => void; // For planner mode - handle confirmed matches
 }
 
 interface FormData {
@@ -62,6 +66,7 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
   budgetAccounts,
   plannerItems,
   onCancel,
+  onConfirm,
 }) => {
   const history = useHistory();
   const { user } = useAuth();
@@ -84,6 +89,9 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
+  const [showMatchReview, setShowMatchReview] = useState(false);
+  const [aiMatches, setAiMatches] = useState<TransactionMatch[]>([]);
+  const [transactions, setTransactions] = useState<any[]>([]);
 
   const service = TransactionAnalysisService.getInstance();
   const userIsPremium = budgetUser?.subscription?.status === 'premium';
@@ -219,9 +227,47 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
     setStep('prompt');
   };
 
+  const plannerMode = usePlannerMode({
+    fileNames: fileHandling.fileNames,
+    fileContents: fileHandling.fileContents,
+    accountNames: fileHandling.accountNames,
+    transactionText: fileHandling.transactionText,
+    budgetAccounts: budgetAccounts || [],
+    plannerItems: plannerItems || [],
+    isPremium,
+    onSuccess: (result) => {
+      // Handle successful matching
+      console.log('Transaction analysis result:', result);
+
+      // Extract matches and transactions from the result
+      if (result && typeof result === 'object' && 'matches' in result) {
+        const matchesArray = Array.isArray(result.matches) ? result.matches : [];
+        const transactionsArray = Array.isArray(result.transactions) ? result.transactions : [];
+
+        console.log(`Found ${matchesArray.length} matches for ${transactionsArray.length} transactions`);
+
+        if (matchesArray.length > 0) {
+          setAiMatches(matchesArray);
+          setTransactions(transactionsArray);
+          setShowMatchReview(true);
+        } else {
+          setError('No matches found in the transactions');
+        }
+      } else {
+        setError('Invalid response format from AI');
+      }
+    }
+  });
+
   const handleIntegratedAI = async () => {
-    if (mode !== 'budget') {
-      setError(`${mode === 'planner' ? 'Transaction matching' : 'Account import'} with integrated AI is coming soon.`);
+    if (mode === 'planner') {
+      // Use the planner mode handler for transaction matching
+      await plannerMode.processTransactionMatching();
+      return;
+    }
+
+    if (mode === 'accounts') {
+      setError('Account import with integrated AI is coming soon.');
       return;
     }
 
@@ -419,30 +465,96 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
       </div>
 
       <AILoadingModal
-        isOpen={aiHandlers.isCreating || aiHandlers.isProcessingAI}
-        isProcessingAI={aiHandlers.isProcessingAI}
+        isOpen={aiHandlers.isCreating || aiHandlers.isProcessingAI || plannerMode.isProcessing}
+        isProcessingAI={aiHandlers.isProcessingAI || plannerMode.isProcessing}
         loadingStage={aiHandlers.loadingStage as LoadingStage}
-        loadingMessage={aiHandlers.loadingMessage}
+        loadingMessage={plannerMode.isProcessing ? plannerMode.loadingMessage : aiHandlers.loadingMessage}
       />
 
       <AIErrorModal
-        error={aiHandlers.aiError}
-        onDismiss={() => aiHandlers.setAiError(null)}
+        error={aiHandlers.aiError || plannerMode.error}
+        onDismiss={() => {
+          aiHandlers.setAiError(null);
+          plannerMode.setError(null);
+        }}
         onRetry={() => {
           aiHandlers.setAiError(null);
+          plannerMode.setError(null);
           if (isPremium) {
             handleIntegratedAI();
           } else {
             handleGeneratePrompt();
           }
         }}
-        onUseManual={() => { aiHandlers.setAiError(null); setStep('input'); }}
+        onUseManual={() => {
+          aiHandlers.setAiError(null);
+          plannerMode.setError(null);
+          setStep('input');
+        }}
         isPremium={isPremium}
         mode={mode}
       />
 
       <IonToast isOpen={!!error || !!fileHandling.error || !!aiHandlers.error} onDidDismiss={() => { setError(''); fileHandling.setError(''); aiHandlers.setError(''); }} message={error || fileHandling.error || aiHandlers.error} duration={3000} color="danger" />
       <IonToast isOpen={!!successMessage || !!aiHandlers.successMessage} onDidDismiss={() => { setSuccessMessage(''); aiHandlers.setSuccessMessage(''); }} message={successMessage || aiHandlers.successMessage} duration={5000} color="success" />
+
+      {/* Match Review Modal wrapped in ErrorBoundary */}
+      <ErrorBoundary
+        fallback={
+          <IonCard color="danger">
+            <IonCardContent>
+              <p>Error displaying matches. Please try again.</p>
+            </IonCardContent>
+          </IonCard>
+        }
+      >
+        <MatchReviewModal
+          isOpen={showMatchReview}
+          matches={aiMatches}
+          transactions={transactions}
+          itemEvents={plannerItems || []}
+          onConfirm={(selectedMatches) => {
+          console.log('User confirmed matches:', selectedMatches);
+          setShowMatchReview(false);
+          setSuccessMessage(`Resolving ${selectedMatches.length} transactions...`);
+
+          // Call the parent's onConfirm if provided
+          if (onConfirm) {
+            // Convert matches to the resolution format expected by the planner
+            const resolutions = selectedMatches.map(match => ({
+              itemId: match.itemId,
+              eventPos: match.eventPos,
+              transactionIndex: match.transactionIndex,
+              confidence: match.confidence,
+              matchReason: match.matchReason,
+            }));
+            onConfirm(resolutions);
+          }
+
+          // Close the modal after a delay
+          if (onCancel) {
+            setTimeout(() => onCancel(), 1500);
+          }
+        }}
+        onCancel={() => {
+          setShowMatchReview(false);
+          setAiMatches([]);
+        }}
+      />
+      </ErrorBoundary>
     </div>
   );
 };
+
+// Internal component for the actual implementation
+const AITransactionAnalysisInternal = AITransactionAnalysis;
+
+// Export wrapped with ErrorBoundary
+export { AITransactionAnalysisInternal };
+export default function AITransactionAnalysisWithErrorBoundary(props: AITransactionAnalysisProps) {
+  return (
+    <ErrorBoundary>
+      <AITransactionAnalysisInternal {...props} />
+    </ErrorBoundary>
+  );
+}

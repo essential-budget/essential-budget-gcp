@@ -521,24 +521,11 @@ const PlannerPage: React.FC = () => {
   };
 
   const handleConfirmMatches = async (resolutions: ItemResolution[]) => {
-    // Build the planner events array for the resolver
-    const plannerEvents: PlannerItemEvent[] = itemEvents
-      .filter((event): event is ItemEvent => !isItemEventHeader(event))
-      .map((event) => ({
-        pos: event.pos,
-        itemId: event.item?.id || '',
-        accountId: event.item?.act || '',
-        itemName: event.displayName,
-        bnk: event.item?.bnk,
-        amount: event.item?.sch?.[0]?.amt || 0,
-        date: event.payOn.toDate().toISOString(),
-        frequency: event.item?.sch?.[0]?.weekly ?
-          (event.item.sch[0].evy === 2 ? 'bi-weekly' : 'weekly') :
-          'monthly',
-        isResolved: event.item?.res?.includes(event.pos) || false
-      }));
+    // Pass ItemEvent data directly without transformation
+    const filteredItemEvents = itemEvents
+      .filter((event): event is ItemEvent => !isItemEventHeader(event));
 
-    await resolveItems(resolutions, plannerEvents);
+    await resolveItems(resolutions, filteredItemEvents);
     setIsMatcherModalOpen(false);
     
     // Clear state
@@ -612,20 +599,9 @@ const PlannerPage: React.FC = () => {
                       accounts={accounts}
                       plannerEvents={itemEvents
                         .filter((event): event is ItemEvent => !isItemEventHeader(event))
-                        .map((event) => ({
-                          pos: event.pos,
-                          itemId: event.item?.id || '',
-                          accountId: event.item?.act || '',
-                          itemName: event.displayName,
-                          bnk: event.item?.bnk,
-                          amount: event.item?.sch?.[0]?.amt || 0,
-                          date: event.payOn.toDate().toISOString(),
-                          frequency: event.item?.sch?.[0]?.weekly ?
-                            (event.item.sch[0].evy === 2 ? 'bi-weekly' : 'weekly') :
-                            'monthly',
-                          isResolved: event.item?.res?.includes(event.pos) || false
-                        }))}
+}
                       onTransactionsAnalyzed={handleTransactionsAnalyzed}
+                      onConfirm={handleConfirmMatches}
                     />
                 ) : viewMode === 'grid' ? (
                   <>

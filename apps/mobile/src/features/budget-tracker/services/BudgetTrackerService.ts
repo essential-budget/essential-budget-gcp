@@ -1141,6 +1141,115 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
+  /**
+   * Batch resolve multiple items at specific positions
+   * This is used for transaction matching where we need to resolve multiple items at once
+   * @param resolutions Array of {itemId, position} pairs to resolve
+   * @param updateBalance Whether to update account balances (false for matched transactions)
+   * @returns Object with success/error counts and any error details
+   */
+  async batchResolveItems(
+    resolutions: Array<{ itemId: string; position: number }>,
+    updateBalance: boolean = false
+  ): Promise<{ successCount: number; errorCount: number; errors: string[] }> {
+    try {
+      if (!this.budgetId) {
+        throw new Error('Budget ID not set. Select a budget first.');
+      }
+
+      const batch = writeBatch(this.firestore);
+      const errors: string[] = [];
+      let successCount = 0;
+      let errorCount = 0;
+
+      // Process each resolution
+      for (const { itemId, position } of resolutions) {
+        try {
+          // Get the actual ItemEvent using the existing method
+          const itemEvent = this.getItemEventByIdAndPosition(itemId, position);
+
+          if (!itemEvent) {
+            errors.push(`Item event not found for item ${itemId} at position ${position}`);
+            errorCount++;
+            continue;
+          }
+
+          // Validate event can be resolved
+          if (itemEvent.sts === 'R' || itemEvent.sts === 'P') {
+            errors.push(`Item ${itemId} at position ${position} is already resolved/paid`);
+            errorCount++;
+            continue;
+          }
+
+          // Update account balance if requested (using batch)
+          if (updateBalance) {
+            const isIncome = itemEvent.item.category.typ === 'I';
+            const newBalance =
+              itemEvent.item.account.bal + (isIncome ? itemEvent.amt : -itemEvent.amt);
+
+            await this.accountRepository.updateBalance(
+              itemEvent.item.account.id,
+              newBalance,
+              batch,
+            );
+          }
+
+          // Add to item's resolved array
+          if (!itemEvent.item.res) {
+            itemEvent.item.res = [];
+          }
+          if (!itemEvent.item.res.includes(position)) {
+            itemEvent.item.res.push(position);
+          }
+          await this.itemRepository.saveItem(itemEvent.item, batch, false);
+
+          // Create history record
+          await this.historyRepository.createHistoryItem(
+            await this.createHistoryItemFromEvent(itemEvent),
+            batch,
+          );
+
+          // Delete any existing change (separate operation, not part of batch)
+          // This is handled separately to match the existing pattern
+
+          successCount++;
+        } catch (error) {
+          const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+          errors.push(`Failed to resolve ${itemId} at position ${position}: ${errorMessage}`);
+          errorCount++;
+        }
+      }
+
+      // Commit all changes at once
+      if (successCount > 0) {
+        await batch.commit();
+
+        // Delete any existing changes after successful batch commit
+        // This is done separately to match the existing pattern
+        for (const { itemId, position } of resolutions) {
+          const itemEvent = this.getItemEventByIdAndPosition(itemId, position);
+          if (itemEvent?.change) {
+            try {
+              await this.itemChangeRepository.deleteChangeForPosition(itemId, position);
+            } catch (error) {
+              // Log but don't fail the whole operation since the main resolution succeeded
+              console.warn(`Failed to delete change for ${itemId} at position ${position}:`, error);
+            }
+          }
+        }
+      }
+
+      return { successCount, errorCount, errors };
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'batchResolveItems',
+        entity: 'Item',
+        data: { resolutionCount: resolutions.length },
+      });
+      throw error;
+    }
+  }
+
   async resolveItemEvent(): Promise<void> {
     // Prevent duplicate operations
     if (this.isOperationInProgress) {

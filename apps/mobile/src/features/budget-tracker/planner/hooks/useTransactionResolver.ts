@@ -2,67 +2,49 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useIonToast } from '@ionic/react';
 import { take } from 'rxjs/operators';
 import type { ItemResolution } from '../components/TransactionMatcher';
-
-interface PlannerItemEvent {
-  pos: number;
-  itemId: string;
-  itemName: string;
-  bnk?: string;
-  amount: number;
-  date: string;
-  frequency: string;
-  isResolved: boolean;
-}
+import type { ItemEvent } from '@/features/budget-tracker/types';
 
 export function useTransactionResolver() {
   const { budgetTrackerService } = useApp();
   const [presentToast] = useIonToast();
 
   const resolveItems = async (
-    resolutions: ItemResolution[], 
-    plannerEvents: PlannerItemEvent[]
+    resolutions: ItemResolution[],
+    itemEvents: ItemEvent[]
   ) => {
-    let successCount = 0;
-    let errorCount = 0;
-    const errors: string[] = [];
+    // Prepare resolutions for batch processing
+    const batchResolutions = resolutions.map(({ itemId, eventPos }) => {
+      // eventPos from AI is the actual 'pos' field value, not an array index
+      // We just need to validate that the item exists with that position
+      const event = itemEvents.find(e =>
+        e.item?.id === itemId && e.pos === eventPos
+      );
 
-    for (const resolution of resolutions) {
-      const { itemId, eventPos } = resolution;
-
-      try {
-        // Get event from planner array using the position
-        const event = plannerEvents[eventPos];
-
-        // Validate match
-        if (!event) {
-          errors.push(`Invalid resolution: no event at position ${eventPos}`);
-          errorCount++;
-          continue;
+      if (!event) {
+        console.warn(`Invalid resolution: no event found for itemId ${itemId} with position ${eventPos}`);
+        // Try to find by itemId only as fallback
+        const eventByItemId = itemEvents.find(e => e.item?.id === itemId);
+        if (eventByItemId) {
+          console.log(`Found event by itemId only for ${itemId}, using pos ${eventByItemId.pos} instead of ${eventPos}`);
+          return {
+            itemId,
+            position: eventByItemId.pos
+          };
         }
-
-        if (event.itemId !== itemId) {
-          errors.push(
-            `Item mismatch at position ${eventPos}: expected ${itemId}, found ${event.itemId}`
-          );
-          errorCount++;
-          continue;
-        }
-
-        // Use the BudgetTrackerService's new method to resolve the item
-        // Don't update balance since these are matched transactions (already happened)
-        await budgetTrackerService.resolveItemByIdAndPosition(
-          itemId,
-          event.pos,
-          false // Don't update balance for transaction matches
-        );
-        
-        successCount++;
-      } catch (error) {
-        console.error(`Error resolving item ${itemId} at position ${eventPos}:`, error);
-        errors.push(`Failed to resolve ${itemId}`);
-        errorCount++;
+        return null;
       }
-    }
+
+      return {
+        itemId,
+        position: eventPos  // Use the eventPos directly since it's the actual position value
+      };
+    }).filter((r): r is { itemId: string; position: number } => r !== null);
+
+    // Use the new batch resolution method
+    const { successCount, errorCount, errors } = await budgetTrackerService.batchResolveItems(
+      batchResolutions,
+      false // Don't update balance for transaction matches (already reflected in accounts)
+    );
 
     // Show result toast
     if (successCount > 0 && errorCount === 0) {

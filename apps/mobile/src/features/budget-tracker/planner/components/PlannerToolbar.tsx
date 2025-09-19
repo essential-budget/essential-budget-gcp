@@ -22,13 +22,21 @@ import {
   sparkles,
   reorderFourSharp,
   calendarOutline,
-  grid,
   chevronBack,
   chevronForward,
-  today,
   ellipsisVertical,
 } from 'ionicons/icons';
-import { FileSpreadsheet, FileText, Bot, FileDown, Pencil, Trash, CircleCheckBig } from 'lucide-react';
+import {
+  FileSpreadsheet,
+  FileText,
+  Bot,
+  FileDown,
+  Pencil,
+  Trash,
+  CircleCheckBig,
+  Calendar1,
+  Grid2x2,
+} from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
   ItemEvent,
@@ -211,10 +219,11 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
               onViewModeChange?.(viewMode === 'grid' ? 'calendar' : 'grid')
             }
           >
-            <IonIcon
-              slot="icon-only"
-              icon={viewMode === 'grid' ? calendarOutline : grid}
-            />
+            {viewMode === 'grid' ? (
+              <IonIcon slot="icon-only" icon={calendarOutline} />
+            ) : (
+              <Grid2x2 size={24} />
+            )}
           </IonButton>
 
           {/* Calendar View Selection - Only visible in calendar view */}
@@ -244,15 +253,17 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 <IonSelectOption value="listMonth">List</IonSelectOption>
               </IonSelect>
 
-              {/* Calendar Navigation - Only in calendar view */}
+              {/* Left chevron button */}
               <IonButton onClick={onCalendarPrev}>
                 <IonIcon slot="icon-only" icon={chevronBack} />
               </IonButton>
 
+              {/* Calendar1 button (today button) */}
               <IonButton onClick={onCalendarToday}>
-                <IonIcon slot="icon-only" icon={today} />
+                <Calendar1 size={24} />
               </IonButton>
 
+              {/* Right chevron button */}
               <IonButton onClick={onCalendarNext}>
                 <IonIcon slot="icon-only" icon={chevronForward} />
               </IonButton>
@@ -278,7 +289,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
 
               {/* Download */}
               <IonButton id="download-select">
-                <FileDown size={20} />
+                <FileDown size={24} />
               </IonButton>
             </>
           )}
@@ -342,14 +353,14 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
               }
             }}
           >
-            <CircleCheckBig size={20} />
+            <CircleCheckBig size={24} />
           </IonButton>
 
           {/* On Desktop: Show Edit and Delete buttons */}
           {!isMobile && (
             <>
               <IonButton disabled={!selectedItemEvent} onClick={handleEdit}>
-                <Pencil size={20} />
+                <Pencil size={24} />
               </IonButton>
               <IonButton
                 disabled={!selectedItemEvent}
@@ -357,7 +368,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                   budgetTrackerService.deleteItemEvent(selectedItemEvent!)
                 }
               >
-                <Trash size={20} />
+                <Trash size={24} />
               </IonButton>
             </>
           )}
@@ -397,7 +408,14 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
             <IonList style={{ minWidth: '280px' }}>
               <IonItem lines="full">
                 <IonLabel>
-                  <h2 style={{ fontWeight: 600, color: 'var(--ion-color-medium)' }}>Import & Match Transactions</h2>
+                  <h2
+                    style={{
+                      fontWeight: 600,
+                      color: 'var(--ion-color-medium)',
+                    }}
+                  >
+                    Import & Match Transactions
+                  </h2>
                 </IonLabel>
               </IonItem>
               <IonItem
@@ -409,7 +427,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 lines="none"
               >
                 <Bot
-                  size={20}
+                  size={24}
                   style={{
                     marginRight: '12px',
                     color: 'var(--ion-color-primary)',
@@ -429,7 +447,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 lines="none"
               >
                 <Bot
-                  size={20}
+                  size={24}
                   style={{
                     marginRight: '12px',
                     color: 'var(--ion-color-success)',
@@ -449,11 +467,11 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           <IonPopover trigger="download-select">
             <IonList>
               <IonItem button onClick={handleExcelExport}>
-                <FileSpreadsheet size={20} style={{ marginRight: '12px' }} />
+                <FileSpreadsheet size={24} style={{ marginRight: '12px' }} />
                 <IonLabel>Export to Excel</IonLabel>
               </IonItem>
               <IonItem button onClick={handleCSVExport}>
-                <FileText size={20} style={{ marginRight: '12px' }} />
+                <FileText size={24} style={{ marginRight: '12px' }} />
                 <IonLabel>Export to CSV</IonLabel>
               </IonItem>
             </IonList>
@@ -485,10 +503,10 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 lines="none"
               >
                 <Pencil
-                  size={20}
+                  size={24}
                   style={{
                     marginRight: '12px',
-                    opacity: selectedItemEvent ? 1 : 0.3
+                    opacity: selectedItemEvent ? 1 : 0.3,
                   }}
                 />
                 <IonLabel style={{ opacity: selectedItemEvent ? 1 : 0.5 }}>
@@ -507,15 +525,17 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 lines="none"
               >
                 <Trash
-                  size={20}
+                  size={24}
                   style={{
                     marginRight: '12px',
-                    color: selectedItemEvent ? 'var(--ion-color-danger)' : 'var(--ion-color-medium)',
-                    opacity: selectedItemEvent ? 1 : 0.3
+                    color: selectedItemEvent
+                      ? 'var(--ion-color-danger)'
+                      : 'var(--ion-color-medium)',
+                    opacity: selectedItemEvent ? 1 : 0.3,
                   }}
                 />
                 <IonLabel
-                  color={selectedItemEvent ? "danger" : undefined}
+                  color={selectedItemEvent ? 'danger' : undefined}
                   style={{ opacity: selectedItemEvent ? 1 : 0.5 }}
                 >
                   Delete

@@ -1,5 +1,5 @@
 import React from 'react';
-import { AITransactionAnalysis } from '@/features/ai-integration';
+import AITransactionAnalysis from '@/features/ai-integration/components/AITransactionAnalysis';
 
 interface TransactionImporterProps {
   isOpen: boolean;
@@ -10,6 +10,7 @@ interface TransactionImporterProps {
   accounts?: any[];
   plannerEvents?: any[];
   onTransactionsAnalyzed?: (transactions: any[], matches: any[]) => void;
+  onConfirm?: (resolutions: any[]) => void;
 }
 
 const TransactionImporter: React.FC<TransactionImporterProps> = ({
@@ -19,6 +20,7 @@ const TransactionImporter: React.FC<TransactionImporterProps> = ({
   existingBudgetId,
   accounts,
   plannerEvents,
+  onConfirm,
 }) => {
   if (!isOpen) return null;
 
@@ -33,6 +35,7 @@ const TransactionImporter: React.FC<TransactionImporterProps> = ({
       budgetAccounts={accounts}
       plannerItems={plannerEvents}
       onCancel={onClose}
+      onConfirm={onConfirm}
     />
   );
 };

@@ -8,7 +8,7 @@ import {
   calculateGeminiCost,
   formatTokenCount,
   type TokenUsage,
-} from './geminiCostCalculator';
+} from '@my-eb-app/shared';
 
 // Check if debug logging is enabled
 // Additional safety: Only allow logging in development (localhost)

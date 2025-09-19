@@ -22,12 +22,13 @@ export const IntroCard: React.FC<IntroCardProps> = ({ mode, isPremium }) => {
 
   const getDescription = () => {
     const modeDescriptions = {
-      planner: ' automatically match transactions to upcoming expenses and resolve them in your planner',
+      planner:
+        ' automatically match transactions to upcoming expenses and resolve them in your planner',
       accounts: ' automatically import new accounts into your existing budget',
       budget: ' automatically create a forward-looking budget',
     };
 
-    return `Upload your bank transactions CSV file to${modeDescriptions[mode]} with AI assistance.`;
+    return `Upload your bank transactions file to${modeDescriptions[mode]} with AI assistance.`;
   };
 
   const getTip = () => {
@@ -56,14 +57,11 @@ export const IntroCard: React.FC<IntroCardProps> = ({ mode, isPremium }) => {
             <li>Log into your online banking</li>
             <li>Navigate to your transaction history</li>
             <li>Select {getTimeRange()} of data</li>
-            <li>
-              Click "Export" or "Download" and choose CSV format
-            </li>
+            <li>Click "Export" or "Download" and choose CSV format</li>
           </ul>
           <p className="note">
-            <strong>Privacy:</strong> Your file is processed locally
-            in your browser. No transaction data is sent to our
-            servers.
+            <strong>Privacy:</strong> Your file is processed locally in your
+            browser. No transaction data is sent to our servers.
           </p>
         </IonText>
       </div>

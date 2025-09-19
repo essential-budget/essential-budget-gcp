@@ -8,8 +8,9 @@
  * - Transaction matching for planner reconciliation
  */
 
-// Main Component
-export { AITransactionAnalysis } from './components/AITransactionAnalysis';
+// Main Component - Export the internal one for backward compatibility if needed
+export { AITransactionAnalysisInternal as AITransactionAnalysis } from './components/AITransactionAnalysis';
+export { default as AITransactionAnalysisWithErrorBoundary } from './components/AITransactionAnalysis';
 export type { AIAnalysisMode, AIType } from './components/AITransactionAnalysis';
 
 // Services
@@ -31,3 +32,4 @@ export { BudgetFormSection } from './components/BudgetFormSection';
 export { IntroCard } from './components/IntroCard';
 export { PromptCopySection } from './components/PromptCopySection';
 export { PasteResponseSection } from './components/PasteResponseSection';
+export { ErrorBoundary } from './components/ErrorBoundary';

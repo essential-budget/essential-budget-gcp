@@ -79,6 +79,20 @@ export function calculateGeminiCost(
 }
 
 /**
+ * Calculate raw cost as a number (for backend usage)
+ * @param tokens - Token usage from the API response
+ * @param model - Model name
+ * @returns Total cost as a number
+ */
+export function calculateGeminiCostRaw(
+  tokens: TokenUsage,
+  model: string,
+): number {
+  const costBreakdown = calculateGeminiCost(tokens, model);
+  return parseFloat(costBreakdown.total);
+}
+
+/**
  * Format token count with thousands separator
  * @param tokens - Number of tokens
  * @returns Formatted string

@@ -154,6 +154,8 @@ class AIProviderService {
   ): Promise<AIResponse> {
     if (!this.gemini) throw new Error('Gemini is not configured');
 
+    console.log(`[AI Provider] Starting Gemini completion with model: ${model}`);
+
     // Use temperature based on context or default
     const effectiveTemperature =
       temperature ?? this.getDefaultTemperature(model);
@@ -163,6 +165,8 @@ class AIProviderService {
       // Additional settings to prevent markdown
       responseMimeType: 'application/json', // 'text/plain',
     };
+
+    console.log('[AI Provider] Generation config:', generationConfig);
 
     const geminiModel = this.gemini.getGenerativeModel({
       model,
@@ -177,7 +181,13 @@ class AIProviderService {
     const chat = geminiModel.startChat({ history });
     const lastMessage = messages[messages.length - 1];
 
+    console.log('[AI Provider] Sending message to Gemini, content length:', lastMessage.content.length);
+    const startTime = Date.now();
+
     const result = await chat.sendMessage(lastMessage.content);
+
+    console.log(`[AI Provider] Gemini responded in ${Date.now() - startTime}ms`);
+
     const response = result.response;
     const usage = response.usageMetadata;
 

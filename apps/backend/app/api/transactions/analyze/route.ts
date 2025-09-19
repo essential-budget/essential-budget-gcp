@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 // import { verifyAuthToken } from '@/lib/auth/verify-token'; // TODO: Implement proper auth
 import { rateLimiter } from '@/lib/security/rate-limiter';
-import { transactionAnalyzer, type Transaction, type BudgetItem, type PlannerItemEvent, type AIMatchResponse } from '@/lib/transaction-analyzer';
+import { transactionAnalyzer, type Transaction, type ItemEvent, type AIMatchResponse } from '@/lib/transaction-analyzer';
 
 // Maximum file size: 5MB
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -45,32 +45,29 @@ export async function POST(request: NextRequest) {
     // Parse request data
     const contentType = request.headers.get('content-type');
     let transactions: Transaction[] = [];
-    let budgetItems: BudgetItem[] = [];
-    let plannerEvents: PlannerItemEvent[] = [];
+    let itemEvents: ItemEvent[] = [];
 
     if (contentType?.includes('multipart/form-data')) {
       // Handle file upload
       const formData = await request.formData();
       const file = formData.get('file') as File | null;
       const textData = formData.get('text') as string | null;
-      const budgetItemsData = formData.get('budgetItems') as string;
-      const plannerEventsData = formData.get('plannerEvents') as string;
+      const itemEventsData = formData.get('itemEvents') as string;
 
       // Validate required data
-      if (!budgetItemsData || !plannerEventsData) {
+      if (!itemEventsData) {
         return NextResponse.json(
-          { error: 'Missing required data: budgetItems and plannerEvents' },
+          { error: 'Missing required data: itemEvents' },
           { status: 400 }
         );
       }
 
       // Parse user data
       try {
-        budgetItems = JSON.parse(budgetItemsData);
-        plannerEvents = JSON.parse(plannerEventsData);
+        itemEvents = JSON.parse(itemEventsData);
       } catch {
         return NextResponse.json(
-          { error: 'Invalid JSON in budgetItems or plannerEvents' },
+          { error: 'Invalid JSON in itemEvents' },
           { status: 400 }
         );
       }
@@ -105,17 +102,16 @@ export async function POST(request: NextRequest) {
     } else if (contentType?.includes('application/json')) {
       // Handle JSON request
       const body = await request.json();
-      
-      if (!body.transactions || !body.budgetItems || !body.plannerEvents) {
+
+      if (!body.transactions || !body.itemEvents) {
         return NextResponse.json(
-          { error: 'Missing required fields: transactions, budgetItems, plannerEvents' },
+          { error: 'Missing required fields: transactions, itemEvents' },
           { status: 400 }
         );
       }
 
       transactions = body.transactions;
-      budgetItems = body.budgetItems;
-      plannerEvents = body.plannerEvents;
+      itemEvents = body.itemEvents;
     } else {
       return NextResponse.json(
         { error: 'Unsupported content type. Use multipart/form-data or application/json' },
@@ -131,45 +127,75 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Set a timeout for AI processing (30 seconds)
-    const timeoutPromise = new Promise((_, reject) => {
-      setTimeout(() => reject(new Error('Analysis timeout')), 30000);
+    // Log what we're about to process
+    console.log('Starting transaction analysis:', {
+      transactionCount: transactions.length,
+      itemEventCount: itemEvents.length,
+      firstTransaction: transactions[0],
+      firstItemEvent: itemEvents[0],
     });
 
-    // Match transactions using AI
+    // Set a timeout for AI processing (5 minutes to allow for AI response time)
+    const timeoutPromise = new Promise((_, reject) => {
+      setTimeout(() => reject(new Error('Analysis timeout after 5 minutes')), 300000);
+    });
+
+    // Match transactions using AI (using new method that accepts ItemEvent array directly)
+    console.log('Calling transaction analyzer...');
+    const startTime = Date.now();
+
     const aiResponse = await Promise.race([
-      transactionAnalyzer.matchTransactionsWithAI(
+      transactionAnalyzer.matchTransactionsWithItemEvents(
         transactions,
-        budgetItems,
-        plannerEvents
+        itemEvents
       ),
       timeoutPromise
     ]).catch(error => {
-      console.error('Transaction analysis error:', error);
-      throw new Error('Failed to analyze transactions');
+      const duration = Date.now() - startTime;
+      console.error(`Transaction analysis failed after ${duration}ms:`, error);
+      console.error('Error details:', {
+        name: error.name,
+        message: error.message,
+        stack: error.stack,
+      });
+
+      // Re-throw with more context
+      if (error.message.includes('timeout')) {
+        throw new Error(`AI analysis timed out after ${duration}ms`);
+      }
+      throw new Error(`Failed to analyze transactions: ${error.message}`);
     });
 
-    // Immediately clear sensitive data from memory
-    transactions = [];
-    budgetItems = [];
-    plannerEvents = [];
-    
+    const duration = Date.now() - startTime;
+    console.log(`Transaction analysis completed in ${duration}ms`);
+
     // Log the analysis for audit purposes (no sensitive data)
     console.log(`Transaction analysis completed for user ${userId}:`, {
       userId,
       timestamp: new Date().toISOString(),
       matchCount: (aiResponse as AIMatchResponse).summary?.matchedCount || 0,
       discrepancyCount: (aiResponse as AIMatchResponse).summary?.discrepanciesFound || 0,
+      tokensUsed: (aiResponse as AIMatchResponse).tokensUsed || 0,
+      cost: (aiResponse as AIMatchResponse).cost ? `$${(aiResponse as AIMatchResponse).cost!.toFixed(6)}` : 'N/A',
     });
 
     // Return both the transactions and the AI response
-    return NextResponse.json({
-      transactions,
+    const response = NextResponse.json({
+      transactions, // Include transactions for the UI to display
       matches: (aiResponse as AIMatchResponse).matches || [],
       summary: (aiResponse as AIMatchResponse).summary,
       scheduleAlignments: (aiResponse as AIMatchResponse).scheduleAlignments,
       discrepancyNotifications: (aiResponse as AIMatchResponse).discrepancyNotifications,
+      tokensUsed: (aiResponse as AIMatchResponse).tokensUsed,
+      model: (aiResponse as AIMatchResponse).model,
+      cost: (aiResponse as AIMatchResponse).cost,
     });
+
+    // Clear sensitive data after creating response
+    transactions = [];
+    itemEvents = [];
+
+    return response;
   } catch (error) {
     console.error('Transaction analysis error:', error);
     

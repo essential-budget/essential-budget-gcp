@@ -1,22 +1,43 @@
 import { useState } from 'react';
 import { auth } from '@/core/config/firebase-config';
 import * as AILogger from '@/utils/aiDebugLogger';
+import type { Account, ItemEvent, GridItemEvent } from '@/features/budget-tracker/types';
+
+// Transaction type for backend communication
+interface Transaction {
+  date: string;
+  description: string;
+  amount: number;
+  type: 'debit' | 'credit';
+}
+
+interface AIMatchResult {
+  matches?: unknown;
+  [key: string]: unknown;
+}
+
+interface AIError {
+  title: string;
+  message: string;
+  isRetryable: boolean;
+  originalError: string;
+}
 
 export interface PlannerModeConfig {
   fileNames: string[];
   fileContents: { [fileName: string]: string };
   accountNames: { [fileName: string]: string };
   transactionText: string;
-  budgetAccounts: any[];
-  plannerItems: any[];
+  budgetAccounts: Account[];
+  plannerItems: ItemEvent[]; // Now expects ItemEvent array directly (headers already filtered)
   isPremium: boolean;
-  onSuccess: (matches: any) => void;
+  onSuccess: (matches: AIMatchResult) => void;
 }
 
 export function usePlannerMode(config: PlannerModeConfig) {
   const [isProcessing, setIsProcessing] = useState(false);
   const [loadingMessage, setLoadingMessage] = useState('');
-  const [error, setError] = useState<any>(null);
+  const [error, setError] = useState<AIError | null>(null);
   const [generatedPrompt, setGeneratedPrompt] = useState('');
 
   const generatePlannerPrompt = () => {
@@ -27,15 +48,14 @@ export function usePlannerMode(config: PlannerModeConfig) {
 
       // Get account name from budgetAccounts
       if (config.budgetAccounts && accountId) {
-        const account = config.budgetAccounts.find((a: any) => a.id === accountId);
+        const account = config.budgetAccounts.find((a) => a.id === accountId);
         if (account) {
           accountName = account.nm;
         }
       }
 
-      // Get scheduled items (top 100)
-      const allItems = config.plannerItems || [];
-      const accountItems = allItems.slice(0, 100);
+      // Get scheduled items (top 100) - headers already filtered out
+      const accountItems = config.plannerItems.slice(0, 100);
 
       return {
         fileName,
@@ -55,8 +75,8 @@ ACCOUNT: ${section.accountName}
 
 UPCOMING SCHEDULED ITEMS (Top 100 across all accounts):
 ${section.scheduledItems.length > 0
-  ? section.scheduledItems.map((item: any, index: number) =>
-      `${index + 1}. ${item.itemName || item.nm || 'Unknown'} - Amount: $${((item.amount || item.amt || 0) / 100).toFixed(2)} - Date: ${item.date} - ItemID: ${item.itemId} - Position: ${item.pos}`
+  ? section.scheduledItems.map((event: ItemEvent, index: number) =>
+      `${index + 1}. ${event.nm || 'Unknown'} - Amount: $${(event.amt / 100).toFixed(2)} - Date: ${event.dueOn ? event.dueOn.toDate().toISOString() : 'Unknown'} - ItemID: ${event.item?.id || event.id} - Position: ${event.pos}`
     ).join('\n')
   : 'No scheduled items found'}
 
@@ -115,15 +135,43 @@ Only include high-confidence matches. If no matches for an account, use empty ar
 
         setLoadingMessage('Matching transactions to your scheduled expenses...');
 
-        // TODO: When backend endpoint is ready, use it here
-        // For now, we'll use a placeholder or the existing create-budget endpoint with a mode flag
+        // Parse transactions from CSV text
+        const transactionLines = config.transactionText.split('\n').filter(line => line.trim());
 
-        // Temporary: Show not implemented message
-        throw new Error('Transaction matching with integrated AI is coming soon. Please use the "Easier - Your Own AI" option for now.');
+        // Parse CSV header to understand the format
+        const headerLine = transactionLines[0];
+        const hasHeader = headerLine && headerLine.toLowerCase().includes('date');
+        const dataLines = hasHeader ? transactionLines.slice(1) : transactionLines;
 
-        /* Future implementation when backend is ready:
+        // Parse each transaction line (simple CSV parsing)
+        const transactions: Transaction[] = dataLines.map(line => {
+          const parts = line.split(',').map(p => p.trim().replace(/^"|"$/g, ''));
+
+          // Try to parse based on common CSV formats
+          // Format: Date, Description, Amount, [Balance]
+          const date = parts[0] || '';
+          const description = parts[1] || line;
+          const amountStr = parts[2] || '0';
+          const amount = parseFloat(amountStr.replace(/[^0-9.-]/g, ''));
+
+          return {
+            date,
+            description,
+            amount: isNaN(amount) ? 0 : amount,
+            type: (amount < 0 ? 'debit' : 'credit') as 'debit' | 'credit'
+          };
+        }).filter(t => t.date && t.description); // Filter out invalid entries
+
+        // Limit to top 100 item events to avoid overwhelming the AI
+        const itemEvents = config.plannerItems.slice(0, 100);
+        console.log(`Using top ${itemEvents.length} item events out of ${config.plannerItems.length} total`);
+
+        // Set timeout to 5 minutes for AI processing
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 300000); // 5 minutes
+
         const response = await fetch(
-          `${import.meta.env.VITE_BACKEND_URL}/api/ai/match-transactions`,
+          `${import.meta.env.VITE_BACKEND_URL}/api/transactions/analyze`,
           {
             method: 'POST',
             headers: {
@@ -131,12 +179,12 @@ Only include high-confidence matches. If no matches for an account, use empty ar
               Authorization: `Bearer ${token}`,
             },
             body: JSON.stringify({
-              prompt,
-              csvContent: config.transactionText,
-              mode: 'planner',
+              transactions,
+              itemEvents,
             }),
+            signal: controller.signal,
           },
-        );
+        ).finally(() => clearTimeout(timeoutId));
 
         if (!response.ok) {
           const errorData = await response.json();
@@ -147,14 +195,23 @@ Only include high-confidence matches. If no matches for an account, use empty ar
         const result = await response.json();
 
         AILogger.logAIResponse({
-          model: result.model,
-          tokens: result.tokens,
-          response: result.aiResponse,
+          model: result.model || 'unknown',
+          tokens: result.tokensUsed ? {
+            prompt: 0, // Backend doesn't provide breakdown
+            completion: 0,
+            total: result.tokensUsed
+          } : { prompt: 0, completion: 0, total: 0 },
+          response: result,
           isRefinement: false,
         });
 
-        config.onSuccess(result.aiResponse);
-        */
+        // Log the total cost if available
+        if (result.cost !== undefined) {
+          console.log(`[Transaction Matching] Total API Cost: $${result.cost.toFixed(6)}`);
+        }
+
+        // Process and pass the full result including matches and transactions
+        config.onSuccess(result);
 
       } catch (err) {
         console.error('Error processing planner AI:', err);
@@ -163,7 +220,7 @@ Only include high-confidence matches. If no matches for an account, use empty ar
         setError({
           title: 'Transaction Matching Error',
           message: errorMessage,
-          isRetryable: errorMessage !== 'Transaction matching with integrated AI is coming soon. Please use the "Easier - Your Own AI" option for now.',
+          isRetryable: true,
           originalError: errorMessage,
         });
       } finally {
