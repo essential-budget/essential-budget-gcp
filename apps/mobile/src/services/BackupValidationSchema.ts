@@ -434,6 +434,8 @@ const backupItemSchema = z
     accountName: nameSchema, // References account by name
     categoryName: nameSchema, // References category by name
     auto: z.boolean(),
+    // Track actual spending - accumulate transactions until budget is met
+    trk: z.boolean().optional(),
     sort: sortOrderSchema,
     schedule: backupScheduleSchema, // Schedule is required for all items
   })

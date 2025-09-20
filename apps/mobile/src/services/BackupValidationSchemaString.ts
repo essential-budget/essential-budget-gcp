@@ -117,10 +117,11 @@ item_object:
     - auto: boolean # Auto-add to planner flag (typically true for recurring)
     - sort: number # Sort order (integer 0-999999)
     - schedule: object # Schedule configuration - REQUIRED, must be recurring (rep: true)
-  
+
   optional_fields:
     - des: string # Description (0-1000 chars, trimmed)
     - bnk: string # Bank statement name for transaction matching
+    - trk: boolean # Track actual spending - accumulate transactions until budget is met
   
   validation_rules:
     - NO additional fields allowed (strict validation)
@@ -132,6 +133,10 @@ item_object:
     - auto: Boolean value (true/false)
     - schedule: REQUIRED field - every item must have a schedule
     - bnk: Optional string for bank statement matching
+    - trk: Optional boolean (true/false) for tracking actual spending
+      * Set to true for variable spending items (groceries, gas, dining, shopping)
+      * Set to false or omit for fixed payments (rent, insurance, utilities, salary)
+      * When true, enables accumulation of multiple transactions to meet budget
 
 schedule_object:
   required_fields:
@@ -228,6 +233,8 @@ CRITICAL_RULES:
       * Determine frequency using ACTUAL day counting (see frequency_detection)
       * Create ONE item representing the pattern, not individual transactions
     - Use descriptive names: "Weekly Groceries" not "WALMART #1234"
+    - IMPORTANT: Set "trk": true for grouped items (multiple transactions accumulate to budget)
+    - Set "trk": false or omit for single predictable transactions (rent, insurance, salary)
   
   amounts:
     - ALL amounts are in CENTS (multiply dollars by 100)
@@ -424,6 +431,7 @@ EXAMPLE_STRUCTURE:
       "accountName": "Main Checking",
       "categoryName": "Groceries",
       "auto": true,
+      "trk": true,
       "sort": 3,
       "bnk": "GROCERY",
       "schedule": {
@@ -472,6 +480,7 @@ CRITICAL REMINDERS FOR VALID JSON:
     - ~30 days apart = MONTHLY
 16. ALL categories MUST have icn, clr, and bg fields (no exceptions)
 17. Colors must be complementary: clr and bg should be opposite on color wheel
+18. Set trk: true for grouped transactions, false/omit for single fixed payments
 `;
 }
 

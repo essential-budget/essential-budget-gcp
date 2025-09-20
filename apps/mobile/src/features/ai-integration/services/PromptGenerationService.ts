@@ -121,7 +121,7 @@ ACCOUNT: ${section.accountName}
 UPCOMING SCHEDULED ITEMS (Top 100 across all accounts):
 ${section.scheduledItems.length > 0
   ? section.scheduledItems.map((item: any, index: number) =>
-      `${index + 1}. ${item.itemName || item.nm || 'Unknown'} - Amount: $${((item.amount || item.amt || 0) / 100).toFixed(2)} - Date: ${item.date} - ItemID: ${item.itemId} - Position: ${item.pos}`
+      `${index + 1}. ${item.itemName || item.nm || 'Unknown'} - Amount: $${((item.amount || item.amt || 0) / 100).toFixed(2)} - Date: ${item.date} - ItemID: ${item.itemId} - Position: ${item.pos}${item.trk ? ' - TRACKS SPENDING (trk=true)' : ''}`
     ).join('\n')
   : 'No scheduled items found'}
 
@@ -139,10 +139,16 @@ ${section.content}
 ${sectionsText}
 
 INSTRUCTIONS:
-Match bank transactions to ANY scheduled expense (regardless of account) based on:
+Match bank transactions to scheduled expenses based on:
 1. Transaction amount (allow for small variations up to $5)
 2. Transaction date (within 3 days of scheduled date)
 3. Merchant/description patterns
+
+IMPORTANT - Tracking Items (marked with "TRACKS SPENDING"):
+- Items with trk=true accumulate multiple transactions toward a budget
+- For these items, match ALL relevant transactions (groceries, gas, dining, etc.)
+- Multiple transactions can match the same tracking item
+- Example: If "Groceries" has trk=true, match ALL grocery store transactions to it
 
 Return a JSON object with an array of matches for each account:
 {

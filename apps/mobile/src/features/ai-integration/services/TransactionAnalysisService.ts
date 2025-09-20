@@ -569,13 +569,17 @@ Items MUST have these field names (NOT abbreviated):
 - "accountName" (NOT "catId" or "accId")
 - "categoryName" (NOT "catId")
 - "schedule" as a NESTED OBJECT containing amt, rep, weekly, etc.
+- "trk" (optional) for tracking actual spending
 
-Example item structure:
+Example item structures:
+
+Fixed payment (no tracking):
 {
   "nm": "Bi-weekly Paycheck",
   "accountName": "Main Checking",    // ← MUST be "accountName"
   "categoryName": "Salary",          // ← MUST be "categoryName"
   "auto": true,
+  // trk field omitted for fixed payments
   "sort": 0,
   "schedule": {                      // ← MUST be nested object
     "amt": 324500,
@@ -583,6 +587,24 @@ Example item structure:
     "weekly": true,
     "evy": 2,
     "dys": [6],
+    "beg": "2024-01-01"
+  }
+}
+
+Variable spending (with tracking):
+{
+  "nm": "Groceries",
+  "accountName": "Main Checking",
+  "categoryName": "Groceries",
+  "auto": false,
+  "trk": true,                       // ← Track actual spending, accumulate transactions
+  "sort": 10,
+  "schedule": {
+    "amt": 50000,                    // $500 budget
+    "rep": true,
+    "weekly": false,
+    "evy": 1,
+    "dts": [1],
     "beg": "2024-01-01"
   }
 }
@@ -692,6 +714,8 @@ TRANSACTION GROUPING:
 - Combine all restaurant/dining into ONE weekly "Dining Out" budget item
 - Average amounts across multiple occurrences to find typical spending
 - NO ONE-TIME ITEMS - the budget is for planning future expenses
+- Set "trk": true for grouped items (enables tracking multiple transactions toward the budget)
+- Omit "trk" field for single fixed payments (rent, insurance, salary, subscriptions)
 
 CRITICAL RULE - Do NOT Combine Different Merchant Names:
 - Even if transactions occur on the same day with similar amounts, if the merchant names are different, they MUST be kept as separate budget items
@@ -779,6 +803,8 @@ Before outputting your JSON, verify EVERY item below:
   - NO brand names in "des" field (generic descriptions only)
   - ALL items have "bnk" field populated with merchant/vendor identifiers
   - Amounts averaged across multiple occurrences
+  - "trk": true set for variable spending items (groceries, gas, dining, etc.)
+  - "trk" field omitted for fixed payments (rent, insurance, salary, etc.)
 
 ✓ Category Structure:
   - Income category with appropriate subcategories if multiple income sources
@@ -1109,7 +1135,7 @@ Supported formats:
 
 You will receive:
 1. Bank transactions copied from a bank statement
-2. Expected item events from the last month with their details
+2. Expected item events from the last month with their details (including trk field for tracking items)
 
 Your task is to intelligently match bank transactions to the expected events based on:
 - Bank name (bnk) contains the consistent/repeating part of merchant names
@@ -1132,6 +1158,12 @@ Matching Rules:
 3. AMOUNT + DATE: If amounts within 50% AND dates within proximity = 70% confidence
 4. FUZZY: Partial name matches = 60% confidence
 
+IMPORTANT - Tracking Items (trk=true):
+- Items with trk=true accumulate multiple transactions toward their budget
+- For these items (like Groceries, Gas, Dining), match ALL relevant transactions
+- Multiple transactions can and should match the same tracking item
+- Example: If "Groceries" has trk=true, match ALL grocery store transactions to it
+
 Return ONLY a JSON array of matches:
 [
   {
@@ -1140,7 +1172,8 @@ Return ONLY a JSON array of matches:
       "itemName": "Streaming Service",
       "bnk": "STREAMFLIX.COM",
       "amount": 15.99,
-      "date": "2025-01-15"
+      "date": "2025-01-15",
+      "trk": false
     },
     "transaction": {
       "date": "01/15/2025",
