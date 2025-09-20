@@ -25,6 +25,7 @@ import {
 import {
   Firestore,
   writeBatch,
+  WriteBatch,
   collection,
   doc,
   DocumentSnapshot,
@@ -468,7 +469,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           (b) =>
             b.nm.toLowerCase() === budget.nm.toLowerCase() &&
             b.id !== budget.id &&
-            !b.x,
+            b.x !== true,
         );
         if (duplicateBudget) {
           throw new Error(`A budget named "${budget.nm}" already exists`);
@@ -1041,6 +1042,33 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   }
 
   /**
+   * Updates an account balance directly.
+   * Used when tracking transactions on tracked items.
+   */
+  async updateAccountBalanceDirectly(
+    accountId: string,
+    newBalance: number
+  ): Promise<void> {
+    try {
+      if (!this.budgetId) {
+        throw new Error('Budget ID not set. Select a budget first.');
+      }
+
+      // Update the balance in Firestore
+      await this.accountRepository.updateBalance(accountId, newBalance);
+
+      // Reload accounts to refresh the UI
+      await this.accountRepository.loadAccounts();
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'updateAccountBalanceDirectly',
+        entity: 'Account',
+        data: { accountId, newBalance },
+      });
+    }
+  }
+
+  /**
    * Gets an ItemEvent from the current itemEvents by itemId and position
    */
   private getItemEventByIdAndPosition(
@@ -1060,6 +1088,75 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     ) as ItemEvent | undefined;
 
     return itemEvent || null;
+  }
+
+  /**
+   * Resolves a tracked item with transactions atomically in a single batch
+   * This ensures all operations (save change, resolve, create history) happen together
+   */
+  async resolveTrackedItemWithTransactions(
+    itemId: string,
+    position: number,
+    change: ItemEventChange,
+  ): Promise<void> {
+    try {
+      if (!this.budgetId) {
+        throw new Error('Budget ID not set. Select a budget first.');
+      }
+
+      // Get the actual ItemEvent from the planner grid data
+      const itemEvent = this.getItemEventByIdAndPosition(itemId, position);
+      if (!itemEvent) {
+        throw new Error(
+          `ItemEvent not found for itemId: ${itemId}, position: ${position}`,
+        );
+      }
+
+      // Check if already resolved
+      if (itemEvent.item.res && itemEvent.item.res.includes(position)) {
+        return; // Already resolved
+      }
+
+      const batch = writeBatch(this.firestore);
+
+      // Save the change with transactions in the batch
+      await this.saveItemEventChange(itemEvent, change, batch);
+
+      // IMPORTANT: Never update balance for tracked items - the actual transactions already updated it
+      // This method is only used for tracked items, so balance update is skipped
+
+      // Add to item's resolved array
+      if (!itemEvent.item.res) {
+        itemEvent.item.res = [];
+      }
+      itemEvent.item.res.push(itemEvent.pos);
+      await this.itemRepository.saveItem(itemEvent.item, batch, false);
+
+      // Update the event with the change data for history
+      itemEvent.change = change;
+
+      // Create history record with the change data including transactions
+      await this.historyRepository.createHistoryItem(
+        await this.createHistoryItemFromEvent(itemEvent),
+        batch,
+      );
+
+      // Commit all operations atomically
+      await batch.commit();
+
+      // Delete the change after successful commit (separate operation)
+      await this.itemChangeRepository.deleteChangeForPosition(
+        itemEvent.item.id,
+        itemEvent.pos,
+      );
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'resolveTrackedItemWithTransactions',
+        entity: 'Item',
+        data: { itemId, position },
+      });
+      throw error;
+    }
   }
 
   /**
@@ -1094,8 +1191,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       const batch = writeBatch(this.firestore);
 
       // Update account balance if requested
-      // Use the actual event amount which may include changes
-      if (updateBalance) {
+      // IMPORTANT: Never update balance for tracked items - the actual transactions already updated it
+      if (updateBalance && !itemEvent.item.trk) {
         const newBalance =
           itemEvent.item.account.bal +
           (itemEvent.item.category.typ === INCOME_CATEGORY
@@ -1116,7 +1213,18 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       itemEvent.item.res.push(itemEvent.pos);
       await this.itemRepository.saveItem(itemEvent.item, batch, false);
 
-      // Create history record using the actual event
+      // Get the latest change data to include transactions
+      const latestChange = await this.itemChangeRepository.getByPosition(
+        itemEvent.item.id,
+        itemEvent.pos
+      );
+
+      // Update the event with latest change data if it exists
+      if (latestChange) {
+        itemEvent.change = latestChange;
+      }
+
+      // Create history record using the actual event with latest change
       await this.historyRepository.createHistoryItem(
         await this.createHistoryItemFromEvent(itemEvent),
         batch,
@@ -1182,7 +1290,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           }
 
           // Update account balance if requested (using batch)
-          if (updateBalance) {
+          // IMPORTANT: Never update balance for tracked items - the actual transactions already updated it
+          if (updateBalance && !itemEvent.item.trk) {
             const isIncome = itemEvent.item.category.typ === 'I';
             const newBalance =
               itemEvent.item.account.bal + (isIncome ? itemEvent.amt : -itemEvent.amt);
@@ -1203,7 +1312,18 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           }
           await this.itemRepository.saveItem(itemEvent.item, batch, false);
 
-          // Create history record
+          // Get the latest change data to include transactions
+          const latestChange = await this.itemChangeRepository.getByPosition(
+            itemEvent.item.id,
+            itemEvent.pos
+          );
+
+          // Update the event with latest change data if it exists
+          if (latestChange) {
+            itemEvent.change = latestChange;
+          }
+
+          // Create history record with latest change data
           await this.historyRepository.createHistoryItem(
             await this.createHistoryItemFromEvent(itemEvent),
             batch,
@@ -1250,6 +1370,33 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
+  /**
+   * Checks if a tracked item cannot be resolved due to no transactions
+   * Returns true if item is tracked and has no positive transactions
+   */
+  needsBalanceConfirmation(itemEvent: ItemEvent): boolean {
+    if (!itemEvent.item.trk) {
+      return false; // Non-tracked items can always be resolved
+    }
+
+    // Check if there's at least one transaction with amount > 0
+    const hasPositiveTransaction = itemEvent.change?.txs?.some(tx => tx.amount > 0) || false;
+
+    // Prevent resolution only if there are no positive transactions
+    return !hasPositiveTransaction;
+  }
+
+  // Deprecated - kept for backward compatibility
+  async resolveItemEventManually(): Promise<void> {
+    return this.resolveItemEvent();
+  }
+
+  /**
+   * Resolves an item event manually
+   * For tracked items: Only updates balance if transactions meet budget
+   * For non-tracked items: Always updates balance
+   * Note: UI prevents resolution of tracked items with insufficient transactions
+   */
   async resolveItemEvent(): Promise<void> {
     // Prevent duplicate operations
     if (this.isOperationInProgress) {
@@ -1266,11 +1413,15 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Set operation in progress
       this.isOperationInProgress = true;
 
+      // For non-tracked items: always update balance
+      // For tracked items: balance already handled by transactions (safety check prevents update)
+      const shouldUpdateBalance = !itemEvent.item.trk;
+
       // Use the shared resolution method
       await this.resolveItemByIdAndPosition(
         itemEvent.item.id,
         itemEvent.pos,
-        true, // Update balance for manual resolution
+        shouldUpdateBalance,
       );
 
       // Clear the selected item event to prevent duplicate operations
@@ -1290,6 +1441,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   async saveItemEventChange(
     event: ItemEvent,
     eventChange: Partial<ItemEventChange>,
+    batch?: WriteBatch,
   ): Promise<void> {
     try {
       if (!this.budgetId) {
@@ -1327,7 +1479,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // console.log(`>>>>> updatedChange`)
       // console.log(JSON.stringify(updatedChange))
 
-      await this.itemChangeRepository.saveChange(updatedChange);
+      await this.itemChangeRepository.saveChange(updatedChange, batch);
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'saveItemEventChange',
@@ -1571,6 +1723,20 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     // Generate entity hashe for undo validation using helper function
     const itmHash = await this.generateItemHash(event.item);
 
+    // Determine the actual amount based on whether tracking is enabled
+    let actualAmount: number;
+    if (event.item.trk && event.change?.txs && event.change.txs.length > 0) {
+      // For tracked items, use the total from transactions as the actual amount
+      actualAmount = event.change.txs.reduce((sum, tx) => sum + tx.amount, 0);
+    } else {
+      // For non-tracked items, use the event amount (which may be user-modified)
+      actualAmount = event.amt;
+    }
+
+    // Get the original budgeted amount from the schedule
+    // This preserves the planned amount for historical comparison
+    const originalBudgetedAmount = event.schedule?.amt;
+
     return {
       bgtId: event.item.bgt,
       id: doc(collection(this.firestore, 'history')).id,
@@ -1582,7 +1748,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       due: event.dueOn,
       nm: event.nm,
       des: event.des || '', // replace empty string with undefined
-      amt: event.amt,
+      amt: actualAmount, // Actual amount: transaction total for tracked items, event amount for non-tracked
+      bgtAmt: originalBudgetedAmount, // Store original budgeted amount for planned vs actual analysis
       pd: event.pdOn ?? DateUtils.getServerTimestamp(),
       catId: event.item.category.id,
       catTyp: event.item.category.typ,

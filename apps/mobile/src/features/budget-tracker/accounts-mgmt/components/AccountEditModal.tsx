@@ -3,9 +3,7 @@ import {
   IonContent,
   IonList,
   IonItem,
-  IonLabel,
   IonInput,
-  IonText,
   IonButton,
   IonIcon,
   useIonToast,
@@ -20,6 +18,7 @@ import { NumberUtils } from '@/core/utils/NumberUtils';
 import CurrencyInput from '@/core/components/CurrencyInput';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import FormError from '@/core/components/FormError';
+import FieldLabel from '@/core/components/FieldLabel';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 import AccountDeleteConfirmDialog from './AccountDeleteConfirmDialog';
 
@@ -204,77 +203,88 @@ const AccountForm: React.FC<AccountFormProps> = ({
       <IonContent>
         <IonList inset={true}>
           <IonItem>
-            <IonLabel position="stacked">
-              Account Name <IonText color="danger">*</IonText>
-            </IonLabel>
-            <IonInput
-              className="no-underline"
-              value={formData.nm}
-              onIonInput={(e) => {
-                setFormData((prev) => ({ ...prev, nm: e.detail.value! }));
-                setTouched((prev) => ({ ...prev, nm: true }));
-              }}
-              onIonBlur={() => setTouched((prev) => ({ ...prev, nm: true }))}
-              placeholder="Enter account name"
-              maxlength={50}
-              counterFormatter={(inputLength, maxLength) =>
-                `${inputLength} / ${maxLength}`
-              }
-              disabled={isSaving}
-              autofocus={true}
-              required={true}
-              autocorrect="off"
-              autocapitalize="off"
-            />
-            <FormError
-              message={
-                !formData.nm.trim() 
-                  ? "Required" 
-                  : isDuplicateName 
-                    ? `An account named "${formData.nm.trim()}" already exists`
-                    : ""
-              }
-              show={touched.nm && (!formData.nm.trim() || isDuplicateName)}
-            />
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Account Name"
+                required={true}
+              />
+              <IonInput
+                className="no-underline"
+                value={formData.nm}
+                onIonInput={(e) => {
+                  setFormData((prev) => ({ ...prev, nm: e.detail.value! }));
+                  setTouched((prev) => ({ ...prev, nm: true }));
+                }}
+                onIonBlur={() => setTouched((prev) => ({ ...prev, nm: true }))}
+                placeholder="Enter account name"
+                maxlength={50}
+                counterFormatter={(inputLength, maxLength) =>
+                  `${inputLength} / ${maxLength}`
+                }
+                disabled={isSaving}
+                autofocus={true}
+                required={true}
+                autocorrect="off"
+                autocapitalize="off"
+              />
+              <FormError
+                message={
+                  !formData.nm.trim()
+                    ? "Required"
+                    : isDuplicateName
+                      ? `An account named "${formData.nm.trim()}" already exists`
+                      : ""
+                }
+                show={touched.nm && (!formData.nm.trim() || isDuplicateName)}
+              />
+            </div>
           </IonItem>
 
           <IonItem>
-            <IonLabel position="stacked">
-              Current Balance<IonText color="danger"> *</IonText>
-            </IonLabel>
-            <CurrencyInput
-              value={formData.bal}
-              onIonChange={(e: CustomEvent<{ value: string }>) => {
-                setFormData((prev) => ({
-                  ...prev,
-                  bal: e.detail.value,
-                }));
-              }}
-              onIonBlur={() => setTouched((prev) => ({ ...prev, bal: true }))}
-              required={true}
-              disabled={isSaving}
-              currency={currency}
-              touched={touched.bal}
-            />
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Current Balance"
+                required={true}
+              />
+              <CurrencyInput
+                value={formData.bal}
+                onIonChange={(e: CustomEvent<{ value: string }>) => {
+                  setFormData((prev) => ({
+                    ...prev,
+                    bal: e.detail.value,
+                  }));
+                }}
+                onIonBlur={() => setTouched((prev) => ({ ...prev, bal: true }))}
+                required={true}
+                disabled={isSaving}
+                currency={currency}
+                touched={touched.bal}
+              />
+            </div>
           </IonItem>
 
           <IonItem>
-            <IonLabel position="stacked">Description</IonLabel>
-            <IonInput
-              className="no-underline"
-              value={formData.des}
-              onIonInput={(e) =>
-                setFormData((prev) => ({ ...prev, des: e.detail.value! }))
-              }
-              placeholder="Enter account description"
-              maxlength={1000}
-              counterFormatter={(inputLength, maxLength) =>
-                `${inputLength} / ${maxLength}`
-              }
-              disabled={isSaving}
-              autocorrect="off"
-              autocapitalize="off"
-            />
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Description"
+                required={false}
+              />
+              <IonInput
+                className="no-underline"
+                value={formData.des}
+                onIonInput={(e) =>
+                  setFormData((prev) => ({ ...prev, des: e.detail.value! }))
+                }
+                placeholder="Enter account description"
+                maxlength={1000}
+                counterFormatter={(inputLength, maxLength) =>
+                  `${inputLength} / ${maxLength}`
+                }
+                disabled={isSaving}
+                autocorrect="off"
+                autocapitalize="off"
+              />
+            </div>
           </IonItem>
 
           <IonItem>

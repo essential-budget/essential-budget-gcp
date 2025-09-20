@@ -168,35 +168,50 @@ export class FirestoreItemChangeRepository
 
   /**
    * Creates or updates a change
+   *
+   * @param change - The change to save
+   * @param batch - Optional WriteBatch for transaction operations
+   *
+   * Note: For batch operations, the calling code is responsible for checking
+   * for existing changes at the same position and providing the correct ID.
+   * This is handled in BudgetTrackerService.batchUpdateItemEventChanges()
+   * which does all position lookups before creating the batch.
    */
   async saveChange(change: ItemEventChange, batch?: WriteBatch): Promise<void> {
     if (!this.budgetId) {
       throw new Error('Budget ID not set. Call setBudgetId first.');
     }
 
-    // Ensure we have an ID (should be provided by the calling code at this point)
-    if (!change.id) {
-      change.id = this.generateChangeId();
-    }
-
-    const serializedChange = this.serialize(change);
-    removeUndefined(serializedChange);
-
-    const document = doc(this.getCollectionRef(), change.id);
-
-    if (batch) {
-      // In batch mode, just add to batch (no lookups)
-      batch.set(document, serializedChange);
-    } else {
-      // For single operations, we can check for existing changes first
+    // For non-batch operations, check if a change already exists at this position
+    // This ensures we don't create duplicate changes for the same position
+    if (!batch) {
       const existingChange = await this.getByPosition(
         change.itemId,
         change.pos,
       );
       if (existingChange) {
+        // Update the existing change instead of creating a new one
         change.id = existingChange.id;
       }
-      await setDoc(doc(this.getCollectionRef(), change.id), serializedChange);
+    }
+
+    // Ensure we have an ID
+    if (!change.id) {
+      change.id = this.generateChangeId();
+    }
+
+    // Serialize and clean up the change object
+    const serializedChange = this.serialize(change);
+    removeUndefined(serializedChange);
+
+    // We need to use setDoc directly here because the inherited update method
+    // expects the object type, but we need to save the serialized version
+    const document = doc(this.getCollectionRef(), change.id);
+
+    if (batch) {
+      batch.set(document, serializedChange, { merge: true });
+    } else {
+      await setDoc(document, serializedChange, { merge: true });
     }
   }
 

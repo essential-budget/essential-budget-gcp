@@ -525,7 +525,7 @@ const PlannerPage: React.FC = () => {
     const filteredItemEvents = itemEvents
       .filter((event): event is ItemEvent => !isItemEventHeader(event));
 
-    await resolveItems(resolutions, filteredItemEvents);
+    await resolveItems(resolutions, filteredItemEvents, transactions);
     setIsMatcherModalOpen(false);
     
     // Clear state

@@ -3,9 +3,7 @@ import {
   IonContent,
   IonList,
   IonItem,
-  IonLabel,
   IonInput,
-  IonText,
   IonButton,
   IonIcon,
   useIonToast,
@@ -17,6 +15,7 @@ import ColorPicker from '@/core/components/ColorPicker';
 import IconPicker from '@/core/components/IconPicker';
 import { BudgetIcons } from '@/core/features/icons/config/BudgetIcons';
 import FormError from '@/core/components/FormError';
+import FieldLabel from '@/core/components/FieldLabel';
 import RadioSelector from '@/core/components/RadioSelector';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 import CategoryDeleteConfirmDialog from './CategoryDeleteConfirmDialog';
@@ -221,68 +220,81 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
       <IonContent>
         <IonList inset={true}>
           <IonItem>
-            <IonLabel position="stacked">
-              Category Name <IonText color="danger">*</IonText>
-            </IonLabel>
-            <IonInput
-              className="no-underline"
-              value={formData.nm}
-              onIonInput={(e) => {
-                setFormData((prev) => ({ ...prev, nm: e.detail.value! }));
-                setTouched((prev) => ({ ...prev, nm: true }));
-              }}
-              onIonBlur={() => setTouched((prev) => ({ ...prev, nm: true }))}
-              placeholder="Enter category name"
-              maxlength={50}
-              counterFormatter={(inputLength, maxLength) =>
-                `${inputLength} / ${maxLength}`
-              }
-              disabled={isSaving}
-              autofocus={true}
-              required={true}
-              autocorrect="off"
-              autocapitalize="off"
-            />
-            <FormError
-              message={
-                !formData.nm.trim() 
-                  ? "Required" 
-                  : isDuplicateName 
-                    ? `A category named "${formData.nm.trim()}" already exists`
-                    : ""
-              }
-              show={touched.nm && (!formData.nm.trim() || isDuplicateName)}
-            />
-          </IonItem>
-
-          <IonItem>
-            <IonLabel position="stacked">Description</IonLabel>
-            <IonInput
-              className="no-underline"
-              value={formData.des}
-              onIonInput={(e) =>
-                setFormData((prev) => ({ ...prev, des: e.detail.value! }))
-              }
-              placeholder="Enter category description"
-              maxlength={1000}
-              counterFormatter={(inputLength, maxLength) =>
-                `${inputLength} / ${maxLength}`
-              }
-              disabled={isSaving}
-              autocorrect="off"
-              autocapitalize="off"
-            />
-          </IonItem>
-
-          <IonItem>
-            <IonLabel position="stacked">Type</IonLabel>
-            <div className="ion-padding-top ion-padding-bottom">
-              <RadioSelector
-                options={typeOptions}
-                selectedValue={formData.typ}
-                onSelectionChange={handleTypeChange}
-                direction="horizontal"
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Category Name"
+                required={true}
               />
+              <IonInput
+                className="no-underline"
+                value={formData.nm}
+                onIonInput={(e) => {
+                  setFormData((prev) => ({ ...prev, nm: e.detail.value! }));
+                  setTouched((prev) => ({ ...prev, nm: true }));
+                }}
+                onIonBlur={() => setTouched((prev) => ({ ...prev, nm: true }))}
+                placeholder="Enter category name"
+                maxlength={50}
+                counterFormatter={(inputLength, maxLength) =>
+                  `${inputLength} / ${maxLength}`
+                }
+                disabled={isSaving}
+                autofocus={true}
+                required={true}
+                autocorrect="off"
+                autocapitalize="off"
+              />
+              <FormError
+                message={
+                  !formData.nm.trim()
+                    ? "Required"
+                    : isDuplicateName
+                      ? `A category named "${formData.nm.trim()}" already exists`
+                      : ""
+                }
+                show={touched.nm && (!formData.nm.trim() || isDuplicateName)}
+              />
+            </div>
+          </IonItem>
+
+          <IonItem>
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Description"
+                required={false}
+              />
+              <IonInput
+                className="no-underline"
+                value={formData.des}
+                onIonInput={(e) =>
+                  setFormData((prev) => ({ ...prev, des: e.detail.value! }))
+                }
+                placeholder="Enter category description"
+                maxlength={1000}
+                counterFormatter={(inputLength, maxLength) =>
+                  `${inputLength} / ${maxLength}`
+                }
+                disabled={isSaving}
+                autocorrect="off"
+                autocapitalize="off"
+              />
+            </div>
+          </IonItem>
+
+          <IonItem>
+            <div style={{ width: '100%' }}>
+              <FieldLabel
+                label="Type"
+                required={false}
+              />
+              <div className="ion-padding-top ion-padding-bottom">
+                <RadioSelector
+                  options={typeOptions}
+                  selectedValue={formData.typ}
+                  onSelectionChange={handleTypeChange}
+                  direction="horizontal"
+                />
+              </div>
             </div>
           </IonItem>
 

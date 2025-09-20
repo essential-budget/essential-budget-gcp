@@ -26,18 +26,9 @@ const CheckboxSelectorWithDescription: React.FC<CheckboxSelectorWithDescriptionP
   lines = 'none',
   className = '',
 }) => {
-  // Handle click on the entire item to toggle the checkbox
-  const handleItemClick = () => {
-    if (!disabled) {
-      onToggle(!checked);
-    }
-  };
-
   return (
     <IonItem
       className={`checkbox-selector ${className} ${disabled ? 'checkbox-selector-disabled' : ''}`}
-      onClick={handleItemClick}
-      button={!disabled}
       lines={lines}
     >
       <IonLabel>
@@ -47,10 +38,8 @@ const CheckboxSelectorWithDescription: React.FC<CheckboxSelectorWithDescriptionP
       <IonCheckbox
         checked={checked}
         onIonChange={(e) => {
-          e.stopPropagation();
           onToggle(e.detail.checked);
         }}
-        onClick={(e) => e.stopPropagation()}
         aria-label={label}
         disabled={disabled}
       />

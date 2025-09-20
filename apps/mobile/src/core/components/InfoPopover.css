@@ -1,0 +1,66 @@
+/* Force all InfoPopover ion-icons to be consistent size */
+.info-popover-icon,
+ion-icon.info-popover-icon {
+  width: 25px !important;
+  height: 25px !important;
+  min-width: 25px !important;
+  min-height: 25px !important;
+  font-size: 25px !important;
+  display: block !important;
+}
+
+.info-popover-icon svg,
+ion-icon.info-popover-icon svg {
+  width: 25px !important;
+  height: 25px !important;
+  display: block !important;
+}
+
+/* Target the actual SVG path to ensure it scales */
+.info-popover-icon svg path,
+ion-icon.info-popover-icon svg path {
+  transform: scale(1) !important;
+}
+
+/* Ensure the button doesn't constrain the icon */
+.info-popover-button {
+  line-height: 1 !important;
+  font-size: 25px !important;
+}
+
+/* Ensure popover content is fully visible on mobile */
+ion-popover {
+  --height: auto;
+  --max-height: 80vh;
+}
+
+ion-popover ion-content {
+  --overflow: visible;
+}
+
+/* On mobile, ensure the popover has proper height for content */
+@media (max-width: 768px) {
+  ion-popover .popover-content {
+    height: auto !important;
+    max-height: 80vh !important;
+    overflow-y: auto !important;
+  }
+}
+
+/* Specific styles for info popover content */
+.info-popover-content {
+  --height: auto !important;
+  --max-height: 60vh !important;
+}
+
+.info-popover-content .popover-content {
+  height: auto !important;
+  max-height: 60vh !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.info-popover-content ion-content {
+  --overflow: scroll !important;
+}

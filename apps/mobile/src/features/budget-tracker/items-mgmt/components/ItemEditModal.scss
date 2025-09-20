@@ -46,6 +46,18 @@
     &.item-has-value {
       --highlight-background: var(--ion-color-primary);
     }
+
+    // Align checkbox labels with FieldLabel component
+    &.checkbox-selector .checkbox-label {
+      padding-top: 3px; // Match FieldLabel padding-top when info icon is present
+      font-size: 14px;
+      color: var(--ion-color-step-600, #666666);
+
+      // The wrapper div for label and info icon
+      > div {
+        margin-bottom: -6px; // Match FieldLabel margin-bottom when info icon is present
+      }
+    }
   }
 
   ion-label {

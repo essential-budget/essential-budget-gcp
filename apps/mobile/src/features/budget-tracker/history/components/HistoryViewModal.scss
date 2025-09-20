@@ -79,15 +79,33 @@
     font-style: italic;
   }
 
+  .info-note-bottom {
+    border: 2px solid var(--ion-color-warning, #ffc409) !important;
+    border-radius: 8px;
+    padding: 12px;
+    margin: 16px 0;
+    font-size: 14px;
+    font-style: italic;
+    color: var(--ion-color-medium-shade);
+  }
+
   .schedule-item {
-    margin-left: 24px;
-    ion-label p {
+    margin-left: 0;
+
+    div {
+      width: 100%;
+    }
+
+    p {
       font-size: 14px;
       font-family: monospace;
       color: var(--ion-color-dark-shade);
       line-height: 1.4;
       word-break: break-word;
       overflow-wrap: break-word;
+      text-align: left !important;
+      margin: 8px 0;
+      padding-left: 0;
     }
   }
 
@@ -122,7 +140,7 @@
     }
 
     .schedule-item {
-      ion-label p {
+      p {
         font-size: 12px;
       }
     }
