@@ -1,7 +1,7 @@
 import React from 'react';
 
 interface ProgressBarProps {
-  /** Progress value from 0 to 100 */
+  /** Progress value (typically 0 to 100, but can exceed 100 for overspending) */
   value: number;
   /** Height of the progress bar in pixels */
   height?: number;
@@ -19,6 +19,8 @@ interface ProgressBarProps {
   className?: string;
   /** Custom styles */
   style?: React.CSSProperties;
+  /** Allow values over 100% (for overspending scenarios) */
+  allowOverflow?: boolean;
 }
 
 /**
@@ -36,19 +38,26 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   animated = true,
   className,
   style,
+  allowOverflow = false,
 }) => {
-  // Ensure value is between 0 and 100
-  const clampedValue = Math.min(100, Math.max(0, value));
+  // Clamp value based on allowOverflow prop
+  const clampedValue = allowOverflow
+    ? Math.max(0, value)  // Only ensure it's not negative
+    : Math.min(100, Math.max(0, value));  // Clamp between 0 and 100
+
+  // For display, cap at 100% for the bar width but show actual percentage
+  const barWidth = Math.min(100, clampedValue);
 
   // Determine color based on thresholds
   const getProgressColor = (): string => {
-    if (thresholds.danger && clampedValue >= thresholds.danger) {
+    // Use actual value (not clamped) for color determination
+    if (thresholds.danger && value >= thresholds.danger) {
       return 'var(--ion-color-danger)';
     }
-    if (thresholds.warning && clampedValue >= thresholds.warning) {
+    if (thresholds.warning && value >= thresholds.warning) {
       return 'var(--ion-color-warning)';
     }
-    if (thresholds.success && clampedValue >= thresholds.success) {
+    if (thresholds.success && value >= thresholds.success) {
       return 'var(--ion-color-success)';
     }
     return 'var(--ion-color-medium)';
@@ -74,7 +83,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
           top: 0,
           left: 0,
           height: '100%',
-          width: `${clampedValue}%`,
+          width: `${barWidth}%`,
           backgroundColor: getProgressColor(),
           transition: animated ? 'width 0.3s ease' : undefined,
         }}

@@ -23,6 +23,7 @@ import {
   Category,
   ItemEventChange,
   Item,
+  INCOME_CATEGORY,
 } from '@/features/budget-tracker/types';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FormError from '@/core/components/FormError';
@@ -32,6 +33,7 @@ import ProgressBar from '@/core/components/ProgressBar';
 import DatePicker from '@/core/components/DatePicker/DatePicker';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { DateUtils } from '@/core/utils/DateUtils';
+import { removeUndefined } from '@/core/utils/ObjectUtils';
 import ItemEventDeleteConfirmDialog from './ItemEventDeleteConfirmDialog';
 import './ItemEventEditModal.scss';
 
@@ -425,18 +427,38 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       }
 
       // Handle transactions if tracking is enabled
-      if (itemEvent.item.trk && transactions.length > 0) {
-        change.txs = transactions;
+      let needsBalanceUpdate = false;
+      let balanceAdjustment = 0;
 
-        // Auto-resolve if transactions meet or exceed budget
-        const total = calculateTransactionTotal();
-        if (total >= itemEvent.amt && !isResolving) {
-          // Optionally auto-resolve when budget is met
-          // For now, we'll just save the transactions and let the user manually resolve
+      if (itemEvent.item.trk) {
+        // Calculate transaction totals
+        const oldTotal = originalTransactions.reduce((sum, tx) => sum + tx.amount, 0);
+        const newTotal = transactions.reduce((sum, tx) => sum + tx.amount, 0);
+
+        if (transactions.length > 0) {
+          change.txs = transactions;
+
+          // Calculate balance adjustment for new or modified transactions
+          const difference = newTotal - oldTotal;
+          if (difference !== 0 && !isResolving) {
+            needsBalanceUpdate = true;
+            // For expense categories, deduct from balance; for income, add to balance
+            const isIncome = itemEvent.item.category.typ === INCOME_CATEGORY;
+            balanceAdjustment = isIncome ? difference : -difference;
+          }
+
+          // No auto-resolve even if transactions exceed budget - let user decide
+        } else if (itemEvent.change?.txs && transactions.length === 0) {
+          // User deleted all transactions - need to remove txs from change and restore balance
+          change.txs = [];
+
+          if (oldTotal > 0 && !isResolving) {
+            needsBalanceUpdate = true;
+            // Restore the balance by reversing the old transactions
+            const isIncome = itemEvent.item.category.typ === INCOME_CATEGORY;
+            balanceAdjustment = isIncome ? -oldTotal : oldTotal;
+          }
         }
-      } else if (itemEvent.item.trk && itemEvent.change?.txs && transactions.length === 0) {
-        // User deleted all transactions - need to remove txs from change
-        change.txs = [];
       }
 
       // Handle the save logic
@@ -460,6 +482,22 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       } else {
         // Standard save logic for non-resolving changes
         await handleItemEventChanges(change, itemEvent, budgetTrackerService);
+
+        // Update account balance if needed (for tracked items with transaction changes)
+        if (needsBalanceUpdate && balanceAdjustment !== 0) {
+          // Get the current account from the accounts list
+          const currentAccount = accounts.find(a => a.id === itemEvent.item.account.id);
+          if (currentAccount) {
+            // Calculate new balance
+            const newBalance = currentAccount.bal + balanceAdjustment;
+
+            // Update the account balance in the service
+            await budgetTrackerService.updateAccountBalanceDirectly(
+              currentAccount.id,
+              newBalance
+            );
+          }
+        }
       }
 
       // await presentToast({
@@ -624,16 +662,20 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
 
     if (editingTransactionId) {
       // Update existing transaction
-      setTransactions(prev => prev.map(t =>
-        t.id === editingTransactionId
-          ? {
-              ...t,
-              amount,
-              date: Timestamp.fromDate(new Date(transactionFormData.date)),
-              description: transactionFormData.description.trim() || undefined,
-            }
-          : t
-      ));
+      setTransactions(prev => prev.map(t => {
+        if (t.id === editingTransactionId) {
+          const updated: Transaction = {
+            ...t,
+            amount,
+            date: Timestamp.fromDate(new Date(transactionFormData.date)),
+            description: transactionFormData.description.trim() || undefined,
+          };
+          // Remove undefined fields before saving
+          removeUndefined(updated);
+          return updated;
+        }
+        return t;
+      }));
     } else {
       // Add new transaction at the beginning of the array
       const newTransaction: Transaction = {
@@ -642,6 +684,8 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         date: Timestamp.fromDate(new Date(transactionFormData.date)),
         description: transactionFormData.description.trim() || undefined,
       };
+      // Remove undefined fields before saving
+      removeUndefined(newTransaction);
       setTransactions(prev => [newTransaction, ...prev]);
     }
 

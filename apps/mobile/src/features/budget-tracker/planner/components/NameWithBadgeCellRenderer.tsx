@@ -22,7 +22,8 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
   let txTotal = 0;
   if (hasTrackingData && itemEvent.change?.txs) {
     txTotal = itemEvent.change.txs.reduce((sum, tx) => sum + tx.amount, 0);
-    spendingProgress = Math.min((txTotal / itemEvent.amt) * 100, 100);
+    // Allow progress to exceed 100% to show overspending
+    spendingProgress = (txTotal / itemEvent.amt) * 100;
   }
 
   const nameElement = match ? (
@@ -53,8 +54,12 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
             height={4}
             maxWidth="150px"
             style={{ flex: 1 }}
+            allowOverflow={true}
           />
-          <span style={{ fontSize: '0.75em', color: 'var(--ion-color-medium)' }}>
+          <span style={{
+            fontSize: '0.75em',
+            color: spendingProgress > 100 ? 'var(--ion-color-danger)' : 'var(--ion-color-medium)'
+          }}>
             {Math.round(spendingProgress)}%
           </span>
         </div>

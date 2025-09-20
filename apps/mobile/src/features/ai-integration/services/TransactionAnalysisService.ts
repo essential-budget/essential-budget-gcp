@@ -1018,6 +1018,9 @@ The response must be valid JSON that can be directly parsed by JSON.parse().`;
         },
       );
 
+      // Handle duplicate item names across accounts
+      this.handleDuplicateItemNames(validatedData);
+
       // Store the validated backup for later use
       this.lastValidatedBackup = validatedData;
 
@@ -1038,6 +1041,54 @@ The response must be valid JSON that can be directly parsed by JSON.parse().`;
 
   getLastValidatedBackup(): ValidatedBackupData | null {
     return this.lastValidatedBackup;
+  }
+
+  /**
+   * Detects duplicate item names across different accounts and suffixes them with account names.
+   * For example, if there are two "Groceries" items in different accounts, they become:
+   * "Groceries - Chase Checking" and "Groceries - Wells Fargo Checking"
+   */
+  private handleDuplicateItemNames(validatedData: ValidatedBackupData): void {
+    // Create a map to track item names and their occurrences across accounts
+    const itemNameOccurrences = new Map<string, Array<{ item: any; accountName: string }>>();
+
+    // Build a map of account IDs to account names for quick lookup
+    const accountMap = new Map<string, string>();
+    validatedData.accounts.forEach(account => {
+      accountMap.set(account.nm, account.nm); // Using nm as both key and value since items reference by accountName
+    });
+
+    // Track all items and their associated accounts
+    validatedData.items.forEach(item => {
+      const itemName = item.nm;
+      const accountName = item.accountName || 'Unknown Account';
+
+      if (!itemNameOccurrences.has(itemName)) {
+        itemNameOccurrences.set(itemName, []);
+      }
+
+      itemNameOccurrences.get(itemName)!.push({ item, accountName });
+    });
+
+    // Find and rename duplicates
+    itemNameOccurrences.forEach((occurrences, originalName) => {
+      // Only process if there are duplicates across different accounts
+      if (occurrences.length > 1) {
+        // Check if they are in different accounts
+        const uniqueAccounts = new Set(occurrences.map(o => o.accountName));
+
+        // If items with the same name exist in different accounts, suffix them
+        if (uniqueAccounts.size > 1) {
+          console.log(`[TransactionAnalysisService] Found duplicate item name "${originalName}" across ${uniqueAccounts.size} accounts`);
+
+          occurrences.forEach(({ item, accountName }) => {
+            const newName = `${originalName} - ${accountName}`;
+            console.log(`  Renaming: "${item.nm}" → "${newName}"`);
+            item.nm = newName;
+          });
+        }
+      }
+    });
   }
 
   generateCopyPromptInstructions(): string {

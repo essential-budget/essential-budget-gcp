@@ -1042,6 +1042,33 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   }
 
   /**
+   * Updates an account balance directly.
+   * Used when tracking transactions on tracked items.
+   */
+  async updateAccountBalanceDirectly(
+    accountId: string,
+    newBalance: number
+  ): Promise<void> {
+    try {
+      if (!this.budgetId) {
+        throw new Error('Budget ID not set. Select a budget first.');
+      }
+
+      // Update the balance in Firestore
+      await this.accountRepository.updateBalance(accountId, newBalance);
+
+      // Reload accounts to refresh the UI
+      await this.accountRepository.loadAccounts();
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'updateAccountBalanceDirectly',
+        entity: 'Account',
+        data: { accountId, newBalance },
+      });
+    }
+  }
+
+  /**
    * Gets an ItemEvent from the current itemEvents by itemId and position
    */
   private getItemEventByIdAndPosition(
