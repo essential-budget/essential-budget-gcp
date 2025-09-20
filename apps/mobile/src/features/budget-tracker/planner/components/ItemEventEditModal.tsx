@@ -10,6 +10,7 @@ import {
   IonButton,
   IonIcon,
   useIonToast,
+  useIonAlert,
   IonText,
 } from '@ionic/react';
 import { add } from 'ionicons/icons';
@@ -122,6 +123,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
 }) => {
   const { budgetTrackerService, currency } = useApp();
   const [presentToast] = useIonToast();
+  const [presentAlert] = useIonAlert();
   const [isSaving, setIsSaving] = useState(false);
   const [formData, setFormData] = useState<FormData>({
     nm: '',
@@ -581,17 +583,34 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
     });
   };
 
-  // Handle modal close with confirmation if there are unsaved changes
-  const handleClose = () => {
+  // Check if modal can be dismissed (for unsaved changes warning)
+  const canDismissModal = async () => {
     // Check if there are unsaved transaction changes
     if (itemEvent?.item.trk && hasTransactionChanges()) {
-      const confirmCancel = window.confirm(
-        'You have unsaved transaction changes. Are you sure you want to cancel and lose these changes?'
-      );
-      if (!confirmCancel) {
-        return;
-      }
+      return new Promise<boolean>((resolve) => {
+        presentAlert({
+          header: 'Unsaved Changes',
+          message: 'You have unsaved transaction changes. Are you sure you want to discard them?',
+          buttons: [
+            {
+              text: 'Stay',
+              role: 'cancel',
+              handler: () => resolve(false),
+            },
+            {
+              text: 'Discard',
+              role: 'destructive',
+              handler: () => resolve(true),
+            },
+          ],
+        });
+      });
     }
+    return true;
+  };
+
+  // Handle modal close
+  const handleClose = () => {
     onClose();
   };
 
@@ -706,6 +725,28 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
     return Math.min(100, Math.round((total / budgetAmount) * 100));
   };
 
+  // Handle keyboard events for transaction form
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Only handle if transaction form is active
+      if (!isAddingTransaction && !editingTransactionId) return;
+
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        handleSaveTransaction();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        handleCancelTransaction();
+      }
+    };
+
+    // Use capture phase to intercept before modal handles it
+    document.addEventListener('keydown', handleKeyDown, true);
+    return () => document.removeEventListener('keydown', handleKeyDown, true);
+  }, [isAddingTransaction, editingTransactionId, transactionFormData]);
+
   if (!itemEvent) {
     return null;
   }
@@ -718,6 +759,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       onSave={handleSave}
       title="Edit Item Event"
       isSaving={isSaving}
+      canDismiss={canDismissModal}
     >
       <IonContent>
         <IonList className="eb-form" inset={true}>

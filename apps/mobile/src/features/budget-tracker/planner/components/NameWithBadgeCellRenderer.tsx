@@ -12,15 +12,18 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
   // e.g., "Food (1)" -> ["Food", "1"]
   const match = displayName.match(/^(.+?)\s*\((\d+)\)$/);
 
-  // Check if this item has trk (track spending) enabled and has transactions
-  const hasTrackingData = itemEvent?.item?.trk &&
+  // Check if this item has tracking enabled
+  const isTracked = itemEvent?.item?.trk === true;
+
+  // Check if tracked item has transactions
+  const hasTransactions = isTracked &&
                           itemEvent?.change?.txs &&
                           itemEvent.change.txs.length > 0;
 
   // Calculate spending progress
   let spendingProgress = 0;
   let txTotal = 0;
-  if (hasTrackingData && itemEvent.change?.txs) {
+  if (hasTransactions && itemEvent.change?.txs) {
     txTotal = itemEvent.change.txs.reduce((sum, tx) => sum + tx.amount, 0);
     // Allow progress to exceed 100% to show overspending
     spendingProgress = (txTotal / itemEvent.amt) * 100;
@@ -43,8 +46,8 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
     <span>{displayName}</span>
   );
 
-  // If tracking spending, show progress bar
-  if (hasTrackingData) {
+  // If tracking spending, show progress bar (even if no transactions yet)
+  if (isTracked) {
     return (
       <div style={{ width: '100%' }}>
         {nameElement}
@@ -52,7 +55,7 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
           <ProgressBar
             value={spendingProgress}
             height={4}
-            maxWidth="150px"
+            maxWidth="120px"
             style={{ flex: 1 }}
             allowOverflow={true}
           />

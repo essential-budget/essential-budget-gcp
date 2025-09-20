@@ -23,6 +23,7 @@ interface StandardModalLayoutProps {
   children: React.ReactNode;
   breakpoints?: number[];
   initialBreakpoint?: number;
+  canDismiss?: ((data?: any, role?: string) => Promise<boolean>) | boolean;
 }
 
 export default function StandardModalLayout({
@@ -38,11 +39,13 @@ export default function StandardModalLayout({
   children,
   breakpoints = [0, 1],
   initialBreakpoint = 1,
+  canDismiss = true,
 }: StandardModalLayoutProps) {
   return (
     <IonModal
       isOpen={isOpen}
       onDidDismiss={onClose}
+      canDismiss={canDismiss}
       breakpoints={breakpoints}
       initialBreakpoint={initialBreakpoint}
     >
@@ -50,7 +53,15 @@ export default function StandardModalLayout({
         <IonToolbar>
           <IonButtons slot="start">
             <IonButton
-              onClick={onClose}
+              onClick={async () => {
+                // Check if modal can be dismissed before closing
+                const canClose = typeof canDismiss === 'function'
+                  ? await canDismiss()
+                  : canDismiss;
+                if (canClose) {
+                  onClose();
+                }
+              }}
               style={{ minWidth: '80px', justifyContent: 'flex-start' }}
             >
               {cancelButtonText}
