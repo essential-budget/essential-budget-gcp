@@ -134,34 +134,110 @@ ${section.content}
       ? `,\n  ${accountSections.slice(1).map(s => `"${s.accountName}": []`).join(',\n  ')}`
       : '';
 
-    return `Please analyze these bank transactions and match them to scheduled expenses for each account.
+    return `🎯 TRANSACTION MATCHING TASK
+Analyze bank transactions and match them to scheduled budget items for each account.
 
 ${sectionsText}
 
-INSTRUCTIONS:
-Match bank transactions to scheduled expenses based on:
-1. Transaction amount (allow for small variations up to $5)
-2. Transaction date (within 3 days of scheduled date)
-3. Merchant/description patterns
+===========================================================================
+🚨 CRITICAL: UNDERSTAND THE TWO TYPES OF BUDGET ITEMS
+===========================================================================
 
-IMPORTANT - Tracking Items (marked with "TRACKS SPENDING"):
-- Items with trk=true accumulate multiple transactions toward a budget
-- For these items, match ALL relevant transactions (groceries, gas, dining, etc.)
-- Multiple transactions can match the same tracking item
-- Example: If "Groceries" has trk=true, match ALL grocery store transactions to it
+1️⃣ FIXED PAYMENT ITEMS (no "TRACKS SPENDING" label):
+   - These are single, fixed-amount transactions (rent, salary, subscriptions)
+   - Match ONLY ONE transaction per scheduled occurrence
+   - Look for exact or near-exact amount matches
+   - Examples:
+     * "Netflix" scheduled for $15.99 → Match ONE Netflix charge
+     * "Rent" scheduled for $2000 → Match ONE rent payment
+     * "Bi-weekly Paycheck" → Match ONE paycheck deposit
 
-Return a JSON object with an array of matches for each account:
+2️⃣ TRACKING ITEMS (marked with "TRACKS SPENDING (trk=true)"):
+   - These accumulate MULTIPLE transactions toward a budget amount
+   - Match ALL relevant transactions to the SAME tracking item
+   - The scheduled amount is a BUDGET, not an expected transaction amount
+   - Examples:
+     * "Groceries" with trk=true → Match ALL grocery store transactions:
+       - Walmart Grocery $45.23 → matches "Groceries"
+       - Kroger $67.89 → matches "Groceries"
+       - Whole Foods $123.45 → matches "Groceries"
+       ALL match the SAME "Groceries" item
+     * "Gas" with trk=true → Match ALL gas station transactions:
+       - Shell $45.00 → matches "Gas"
+       - Chevron $52.34 → matches "Gas"
+       - BP $38.90 → matches "Gas"
+       ALL match the SAME "Gas" item
+
+===========================================================================
+MATCHING RULES
+===========================================================================
+
+FOR FIXED PAYMENT ITEMS (no tracking):
+1. Amount must be within $5 of scheduled amount
+2. Date must be within 3 days of scheduled date
+3. Merchant/description should match the item name or description
+4. Match ONLY ONE transaction per scheduled occurrence
+
+FOR TRACKING ITEMS (trk=true):
+1. Ignore the scheduled amount (it's a budget, not a transaction amount)
+2. Match by merchant category/type:
+   - Groceries: Match ALL grocery stores, supermarkets, food markets
+   - Gas: Match ALL gas stations, fuel purchases
+   - Dining: Match ALL restaurants, cafes, food delivery
+   - Shopping: Match ALL retail stores, online shopping
+   - Entertainment: Match ALL movies, events, activities
+3. Date matching is flexible - match transactions throughout the period
+4. Match MULTIPLE transactions to the SAME tracking item
+
+===========================================================================
+MERCHANT PATTERN MATCHING EXAMPLES
+===========================================================================
+
+GROCERIES (if "Groceries" has trk=true, match ALL of these):
+- WALMART GROCERY, KROGER, SAFEWAY, WHOLE FOODS, TARGET GROCERY
+- Any transaction with "GROCERY", "SUPERMARKET", "MARKET", "FOODS"
+
+GAS/FUEL (if "Gas" has trk=true, match ALL of these):
+- SHELL, CHEVRON, BP, EXXON, MOBIL, CITGO, MARATHON
+- Any transaction with "GAS", "FUEL", "PETROLEUM", "STATION"
+
+DINING (if "Dining Out" has trk=true, match ALL of these):
+- MCDONALD'S, STARBUCKS, CHIPOTLE, DOORDASH, UBER EATS
+- Any transaction with "RESTAURANT", "CAFE", "PIZZA", "FOOD"
+
+===========================================================================
+OUTPUT FORMAT
+===========================================================================
+
+Return a JSON object with arrays of matches for each account.
+CRITICAL: For tracking items, you can have MANY transactions matching the SAME itemId!
+
 {
   "${accountSections[0]?.accountName || 'Account'}": [
     {
       "itemId": "the_item_id_from_scheduled_expense",
       "pos": position_number_from_scheduled_expense,
       "transaction": "the full matching transaction line from the bank file"
+    },
+    // For tracking items, multiple entries with the SAME itemId:
+    {
+      "itemId": "groceries-item-id",  // Same ID as above if both are groceries
+      "pos": 5,
+      "transaction": "10/15/2024  KROGER #123  -$67.89"
+    },
+    {
+      "itemId": "groceries-item-id",  // Same ID again for another grocery transaction
+      "pos": 5,
+      "transaction": "10/18/2024  WHOLE FOODS  -$123.45"
     }
   ]${exampleStructure}
 }
 
-Only include high-confidence matches. If no matches for an account, use empty array.`;
+REMINDERS:
+- Tracking items (trk=true) should have MULTIPLE matches with the SAME itemId
+- Fixed items should have only ONE match per scheduled occurrence
+- Include only high-confidence matches
+- If no matches for an account, use empty array []`;
   }
 
   /**

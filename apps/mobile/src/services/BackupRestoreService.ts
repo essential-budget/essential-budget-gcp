@@ -107,6 +107,7 @@ export interface BackupItem {
   accountName: string;
   categoryName: string;
   auto: boolean;
+  trk?: boolean;
   sort: number;
   schedule?: BackupSchedule;
 }
@@ -667,6 +668,7 @@ export class BackupRestoreService {
           act: accountId,
           cat: categoryId,
           auto: backupItem.auto,
+          trk: backupItem.trk,
           sort: backupItem.sort,
           bgt: budgetId,
           sch: schedules,
@@ -697,6 +699,7 @@ export class BackupRestoreService {
           act: newItem.act,
           cat: newItem.cat,
           auto: newItem.auto,
+          trk: newItem.trk,
           sort: newItem.sort,
           sch: newItem.sch,
           del: newItem.del,
@@ -834,6 +837,7 @@ export class BackupRestoreService {
 
     if (item.des) sanitized.des = item.des;
     if (item.bnk) sanitized.bnk = item.bnk;
+    if (item.trk) sanitized.trk = item.trk;
 
     if (item.sch && item.sch.length > 0) {
       const schedule = item.sch[0];

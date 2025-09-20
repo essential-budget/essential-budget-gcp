@@ -573,13 +573,15 @@ Items MUST have these field names (NOT abbreviated):
 
 Example item structures:
 
-Fixed payment (no tracking):
+🚨 CRITICAL EXAMPLES - PAY ATTENTION TO "trk" FIELD:
+
+1️⃣ Fixed payment (NO "trk" field - omit entirely):
 {
   "nm": "Bi-weekly Paycheck",
   "accountName": "Main Checking",    // ← MUST be "accountName"
   "categoryName": "Salary",          // ← MUST be "categoryName"
   "auto": true,
-  // trk field omitted for fixed payments
+  // ⚠️ NO "trk" field for fixed payments - OMIT IT COMPLETELY
   "sort": 0,
   "schedule": {                      // ← MUST be nested object
     "amt": 324500,
@@ -591,16 +593,34 @@ Fixed payment (no tracking):
   }
 }
 
-Variable spending (with tracking):
+2️⃣ Variable spending - GROCERIES (MUST have "trk": true):
 {
   "nm": "Groceries",
   "accountName": "Main Checking",
   "categoryName": "Groceries",
   "auto": false,
-  "trk": true,                       // ← Track actual spending, accumulate transactions
+  "trk": true,                       // ← REQUIRED for groceries!
   "sort": 10,
   "schedule": {
     "amt": 50000,                    // $500 budget
+    "rep": true,
+    "weekly": false,
+    "evy": 1,
+    "dts": [1],
+    "beg": "2024-01-01"
+  }
+}
+
+3️⃣ Variable spending - GAS (MUST have "trk": true):
+{
+  "nm": "Gas",
+  "accountName": "Main Checking",
+  "categoryName": "Transportation",
+  "auto": false,
+  "trk": true,                       // ← REQUIRED for gas!
+  "sort": 11,
+  "schedule": {
+    "amt": 20000,                    // $200 budget
     "rep": true,
     "weekly": false,
     "evy": 1,
@@ -708,14 +728,36 @@ CRITICAL - HANDLING PAYMENT DATE VARIATIONS & DUPLICATES:
 - Bills shift dates due to weekends/holidays - this is normal
 - When in doubt, assume ONE payment per billing cycle
 
+🚨 CRITICAL: THE "trk" FIELD - MUST BE SET CORRECTLY 🚨
+The "trk" field determines whether an item tracks actual spending against a budget:
+- "trk": true = Item accumulates multiple transactions toward a budget amount
+- "trk": false OR omitted = Item is a single fixed payment
+
+REQUIRED TO HAVE "trk": true (VARIABLE SPENDING CATEGORIES):
+✅ Groceries - ALWAYS set "trk": true (multiple stores, variable amounts)
+✅ Gas/Fuel - ALWAYS set "trk": true (multiple gas stations, variable amounts)
+✅ Dining Out/Restaurants - ALWAYS set "trk": true (multiple restaurants)
+✅ Coffee/Cafes - ALWAYS set "trk": true (multiple coffee shops)
+✅ Shopping/Retail - ALWAYS set "trk": true (multiple stores)
+✅ Entertainment - ALWAYS set "trk": true (movies, events, activities)
+✅ Personal Care - ALWAYS set "trk": true (haircuts, spa, etc.)
+✅ Home Improvement - ALWAYS set "trk": true (hardware stores, supplies)
+
+MUST NOT HAVE "trk" field (FIXED PAYMENTS - omit the field entirely):
+❌ Rent/Mortgage - Fixed monthly payment
+❌ Insurance payments - Fixed amounts
+❌ Salary/Income - Fixed amounts
+❌ Subscriptions (Netflix, Spotify, etc.) - Fixed recurring charges
+❌ Utility bills - Single monthly payment per utility
+❌ Loan payments - Fixed monthly amounts
+❌ Phone/Internet bills - Fixed monthly charges
+
 TRANSACTION GROUPING:
-- Combine all grocery purchases into ONE weekly "Groceries" budget item
-- Combine all gas/fuel purchases into ONE weekly/biweekly "Gas" budget item
-- Combine all restaurant/dining into ONE weekly "Dining Out" budget item
+- Combine all grocery purchases into ONE weekly "Groceries" budget item WITH "trk": true
+- Combine all gas/fuel purchases into ONE weekly/biweekly "Gas" budget item WITH "trk": true
+- Combine all restaurant/dining into ONE weekly "Dining Out" budget item WITH "trk": true
 - Average amounts across multiple occurrences to find typical spending
 - NO ONE-TIME ITEMS - the budget is for planning future expenses
-- Set "trk": true for grouped items (enables tracking multiple transactions toward the budget)
-- Omit "trk" field for single fixed payments (rent, insurance, salary, subscriptions)
 
 CRITICAL RULE - Do NOT Combine Different Merchant Names:
 - Even if transactions occur on the same day with similar amounts, if the merchant names are different, they MUST be kept as separate budget items
@@ -800,11 +842,16 @@ Before outputting your JSON, verify EVERY item below:
 ✓ Transaction Grouping:
   - Similar transactions grouped (all groceries → one "Groceries" item)
   - NO one-time purchases included (rep=true for all items)
+
+✓ "trk" Field Usage (CRITICAL):
+  - "trk": true for ALL variable spending (Groceries, Gas, Dining, Coffee, Shopping)
+  - "trk" field OMITTED for fixed payments (Rent, Insurance, Salary, Subscriptions)
+  - NEVER set "trk": false - either set to true or omit the field entirely
+
+✓ Description and Bank Name Fields:
   - NO brand names in "des" field (generic descriptions only)
   - ALL items have "bnk" field populated with merchant/vendor identifiers
   - Amounts averaged across multiple occurrences
-  - "trk": true set for variable spending items (groceries, gas, dining, etc.)
-  - "trk" field omitted for fixed payments (rent, insurance, salary, etc.)
 
 ✓ Category Structure:
   - Income category with appropriate subcategories if multiple income sources
