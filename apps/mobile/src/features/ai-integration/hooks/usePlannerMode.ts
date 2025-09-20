@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { auth } from '@/core/config/firebase-config';
 import * as AILogger from '@/utils/aiDebugLogger';
 import type { Account, ItemEvent, GridItemEvent } from '@/features/budget-tracker/types';
+import { TransactionParser } from '@/features/budget-tracker/utils/TransactionParser';
+import { PromptGenerationService } from '../services/PromptGenerationService';
 
 // Transaction type for backend communication
 interface Transaction {
@@ -9,6 +11,7 @@ interface Transaction {
   description: string;
   amount: number;
   type: 'debit' | 'credit';
+  hash?: string; // Optional hash for idempotent processing
 }
 
 interface AIMatchResult {
@@ -31,6 +34,7 @@ export interface PlannerModeConfig {
   budgetAccounts: Account[];
   plannerItems: ItemEvent[]; // Now expects ItemEvent array directly (headers already filtered)
   isPremium: boolean;
+  budgetCurrency?: string; // Currency of the current budget (e.g., 'USD', 'EUR')
   onSuccess: (matches: AIMatchResult) => void;
 }
 
@@ -54,55 +58,37 @@ export function usePlannerMode(config: PlannerModeConfig) {
         }
       }
 
-      // Get scheduled items (top 100) - headers already filtered out
-      const accountItems = config.plannerItems.slice(0, 100);
+      // Filter items for this specific account only (top 100)
+      const accountItems = config.plannerItems
+        .filter((event: ItemEvent) => event.item?.account?.id === accountId)
+        .slice(0, 100);
+
+      // Transform ItemEvents to the format expected by PromptGenerationService
+      const scheduledItems = accountItems.map(event => ({
+        itemName: event.nm || 'Unknown',
+        nm: event.nm || 'Unknown',
+        amount: event.amt,
+        amt: event.amt,
+        date: event.dueOn ? event.dueOn.toDate().toISOString().split('T')[0] : 'Unknown',
+        itemId: event.item?.id || event.id,
+        pos: event.pos,
+        trk: event.item?.trk || false
+      }));
 
       return {
         fileName,
         accountId,
         accountName,
         content: config.fileContents[fileName] || '',
-        scheduledItems: accountItems,
+        scheduledItems,
       };
     });
 
-    // Generate transaction matching prompt
-    const prompt = `Please analyze these bank transactions and match them to scheduled expenses for each account.
-
-${accountSections.map(section => `
-ACCOUNT: ${section.accountName}
-=================================
-
-UPCOMING SCHEDULED ITEMS (Top 100 across all accounts):
-${section.scheduledItems.length > 0
-  ? section.scheduledItems.map((event: ItemEvent, index: number) =>
-      `${index + 1}. ${event.nm || 'Unknown'} - Amount: $${(event.amt / 100).toFixed(2)} - Date: ${event.dueOn ? event.dueOn.toDate().toISOString() : 'Unknown'} - ItemID: ${event.item?.id || event.id} - Position: ${event.pos}`
-    ).join('\n')
-  : 'No scheduled items found'}
-
-BANK TRANSACTIONS FOR ${section.accountName}:
-File: ${section.fileName}
-${section.content}
-`).join('\n\n')}
-
-INSTRUCTIONS:
-Match bank transactions to ANY scheduled expense (regardless of account) based on:
-1. Transaction amount (allow for small variations up to $5)
-2. Transaction date (within 3 days of scheduled date)
-3. Merchant/description patterns
-
-Return a JSON object with an array of matches for each account:
-{
-  "${accountSections[0]?.accountName || 'Account'}": [
-    {
-      "itemId": "the_item_id_from_scheduled_expense",
-      "pos": position_number_from_scheduled_expense,
-      "transaction": "the full matching transaction line from the bank file"
-    }
-  ]${accountSections.length > 1 ? `,\n  ${accountSections.slice(1).map(s => `"${s.accountName}": []`).join(',\n  ')}` : ''}
-}
-
-Only include high-confidence matches. If no matches for an account, use empty array.`;
+    // Use the centralized prompt generation service
+    const prompt = PromptGenerationService.generatePlannerMatchingPrompt(
+      accountSections,
+      config.budgetCurrency
+    );
 
     setGeneratedPrompt(prompt);
     return prompt;
@@ -135,36 +121,111 @@ Only include high-confidence matches. If no matches for an account, use empty ar
 
         setLoadingMessage('Matching transactions to your scheduled expenses...');
 
-        // Parse transactions from CSV text
-        const transactionLines = config.transactionText.split('\n').filter(line => line.trim());
+        // Parse transactions using TransactionParser for deterministic hashing
+        const parseResult = await TransactionParser.parse(config.transactionText);
 
-        // Parse CSV header to understand the format
-        const headerLine = transactionLines[0];
-        const hasHeader = headerLine && headerLine.toLowerCase().includes('date');
-        const dataLines = hasHeader ? transactionLines.slice(1) : transactionLines;
+        if (!parseResult.success) {
+          throw new Error(parseResult.error || 'Failed to parse transaction file');
+        }
 
-        // Parse each transaction line (simple CSV parsing)
-        const transactions: Transaction[] = dataLines.map(line => {
-          const parts = line.split(',').map(p => p.trim().replace(/^"|"$/g, ''));
+        if (!parseResult.transactions || parseResult.transactions.length === 0) {
+          throw new Error('No valid transactions found in the file');
+        }
 
-          // Try to parse based on common CSV formats
-          // Format: Date, Description, Amount, [Balance]
-          const date = parts[0] || '';
-          const description = parts[1] || line;
-          const amountStr = parts[2] || '0';
-          const amount = parseFloat(amountStr.replace(/[^0-9.-]/g, ''));
+        // Convert parsed transactions to the format expected by the API
+        // Include the hash with each transaction
+        const transactions: Transaction[] = parseResult.transactions.map(tx => ({
+          date: tx.date,
+          description: tx.description,
+          amount: parseFloat(tx.amount.replace(/[^0-9.-]/g, '')),
+          type: (parseFloat(tx.amount.replace(/[^0-9.-]/g, '')) < 0 ? 'debit' : 'credit') as 'debit' | 'credit',
+          hash: tx.hash // Include the pre-generated hash
+        }));
 
-          return {
-            date,
-            description,
-            amount: isNaN(amount) ? 0 : amount,
-            type: (amount < 0 ? 'debit' : 'credit') as 'debit' | 'credit'
-          };
-        }).filter(t => t.date && t.description); // Filter out invalid entries
+        // Find the date range of transactions
+        const transactionDates = transactions.map(t => new Date(t.date).getTime()).filter(d => !isNaN(d));
+        const baseMinDate = transactionDates.length > 0 ? new Date(Math.min(...transactionDates)) : new Date();
+        const baseMaxDate = transactionDates.length > 0 ? new Date(Math.max(...transactionDates)) : new Date();
 
-        // Limit to top 100 item events to avoid overwhelming the AI
-        const itemEvents = config.plannerItems.slice(0, 100);
-        console.log(`Using top ${itemEvents.length} item events out of ${config.plannerItems.length} total`);
+        // Helper function to detect frequency from item schedule
+        const getItemFrequency = (event: ItemEvent): 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'annually' | 'unknown' => {
+          if (!event.item?.sch?.[0]) return 'unknown';
+          const schedule = event.item.sch[0];
+
+          if (schedule.weekly) {
+            if (schedule.evy === 1) return 'weekly';
+            if (schedule.evy === 2) return 'biweekly';
+            return 'weekly'; // Default for other weekly intervals
+          }
+
+          if (schedule.evy === 1) return 'monthly';
+          if (schedule.evy === 3) return 'quarterly';
+          if (schedule.evy === 12) return 'annually';
+
+          // Check for daily patterns
+          if (schedule.dts && schedule.dts.length >= 20) return 'daily';
+
+          return 'monthly'; // Default fallback
+        };
+
+        // Get appropriate buffer based on frequency
+        const getDateBuffer = (frequency: string): number => {
+          switch (frequency) {
+            case 'daily': return 2;      // ±2 days
+            case 'weekly': return 4;     // ±4 days
+            case 'biweekly': return 7;   // ±7 days
+            case 'monthly': return 10;   // ±10 days
+            case 'quarterly': return 21; // ±21 days
+            case 'annually': return 30;  // ±30 days
+            default: return 10;          // Default to monthly buffer
+          }
+        };
+
+        // Get the account IDs that have transaction files
+        const accountIdsWithTransactions = new Set<string>();
+        config.fileNames.forEach(fileName => {
+          const accountId = config.accountNames[fileName];
+          if (accountId) {
+            accountIdsWithTransactions.add(accountId);
+          }
+        });
+
+        // Filter events by account AND dynamic date range
+        const unresolvedEvents = config.plannerItems.filter(event => {
+          // First check if this item belongs to an account that has transactions
+          if (!event.item?.account?.id || !accountIdsWithTransactions.has(event.item.account.id)) {
+            return false;
+          }
+
+          // Then check if event date is within range (if dates are valid)
+          if (event.dueOn && transactionDates.length > 0) {
+            const eventDate = event.dueOn.toDate();
+            const frequency = getItemFrequency(event);
+            const bufferDays = getDateBuffer(frequency);
+
+            // Create specific date range for this event based on its frequency
+            const minDate = new Date(baseMinDate);
+            const maxDate = new Date(baseMaxDate);
+            minDate.setDate(minDate.getDate() - bufferDays);
+            maxDate.setDate(maxDate.getDate() + bufferDays);
+
+            if (eventDate < minDate || eventDate > maxDate) {
+              return false;
+            }
+          }
+
+          return true;
+        });
+
+        const itemEvents = unresolvedEvents.slice(0, 100);
+        const accountNames = Array.from(accountIdsWithTransactions).map(id => {
+          const account = config.budgetAccounts?.find(a => a.id === id);
+          return account?.nm || id;
+        }).join(', ');
+        console.log(`Processing transactions for accounts: ${accountNames}`);
+        console.log(`Using top ${itemEvents.length} unresolved events out of ${unresolvedEvents.length} filtered (${config.plannerItems.length} total)`);
+        console.log(`Transaction date range: ${baseMinDate.toISOString().split('T')[0]} to ${baseMaxDate.toISOString().split('T')[0]}`);
+        console.log(`Applied dynamic date buffers based on payment frequency (daily: ±2d, weekly: ±4d, monthly: ±10d, etc.)`);
 
         // Set timeout to 5 minutes for AI processing
         const controller = new AbortController();

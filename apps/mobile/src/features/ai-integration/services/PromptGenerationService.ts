@@ -110,20 +110,23 @@ Return a JSON object with new accounts and items to add:
 
   /**
    * Generate a transaction matching prompt for planner mode
+   * @param accountSections - Account sections with scheduled items and transactions
+   * @param budgetCurrency - The currency of the budget (e.g., 'USD', 'EUR')
    */
   static generatePlannerMatchingPrompt(
-    accountSections: PlannerFileSection[]
+    accountSections: PlannerFileSection[],
+    budgetCurrency?: string
   ): string {
     const sectionsText = accountSections.map(section => `
 ACCOUNT: ${section.accountName}
 =================================
 
-UPCOMING SCHEDULED ITEMS (Top 100 across all accounts):
+UPCOMING SCHEDULED ITEMS FOR THIS ACCOUNT:
 ${section.scheduledItems.length > 0
   ? section.scheduledItems.map((item: any, index: number) =>
       `${index + 1}. ${item.itemName || item.nm || 'Unknown'} - Amount: $${((item.amount || item.amt || 0) / 100).toFixed(2)} - Date: ${item.date} - ItemID: ${item.itemId} - Position: ${item.pos}${item.trk ? ' - TRACKS SPENDING (trk=true)' : ''}`
     ).join('\n')
-  : 'No scheduled items found'}
+  : 'No scheduled items found for this account'}
 
 BANK TRANSACTIONS FOR ${section.accountName}:
 File: ${section.fileName}
@@ -171,6 +174,13 @@ ${sectionsText}
 ===========================================================================
 MATCHING RULES
 ===========================================================================
+
+IMPORTANT QUALITY STANDARDS:
+• ONLY return matches you are CONFIDENT about
+• It is PERFECTLY ACCEPTABLE to return no matches (empty arrays)
+• Do NOT force matches just to provide results
+• When in doubt, DO NOT include the match
+• Accuracy is paramount - better to have NO matches than WRONG matches
 
 FOR FIXED PAYMENT ITEMS (no tracking):
 1. Amount must be within $5 of scheduled amount
@@ -233,11 +243,20 @@ CRITICAL: For tracking items, you can have MANY transactions matching the SAME i
   ]${exampleStructure}
 }
 
-REMINDERS:
+FINAL REMINDERS:
 - Tracking items (trk=true) should have MULTIPLE matches with the SAME itemId
 - Fixed items should have only ONE match per scheduled occurrence
-- Include only high-confidence matches
-- If no matches for an account, use empty array []`;
+- Include ONLY high-confidence matches - no guessing!
+- Empty arrays [] are the CORRECT and EXPECTED result when no valid matches exist
+- This is NOT a game or competition - only return GENUINELY ACCURATE matches
+- Zero matches is better than incorrect matches${budgetCurrency ? `
+
+CURRENCY VALIDATION:
+- This budget uses ${budgetCurrency} currency
+- If the transactions appear to use a different currency (e.g., different currency symbols, € instead of $, £ instead of $, or amounts that suggest a different currency), return an error:
+{
+  "error": "Currency mismatch: Transactions appear to be in [DETECTED_CURRENCY] but budget is configured for ${budgetCurrency}"
+}` : ''}`;
   }
 
   /**

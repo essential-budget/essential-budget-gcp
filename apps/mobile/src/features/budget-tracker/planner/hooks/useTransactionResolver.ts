@@ -18,6 +18,15 @@ export function useTransactionResolver() {
     itemEvents: ItemEvent[],
     transactions?: any[]
   ) => {
+    // Constants for lazy pruning
+    const RETENTION_DAYS = 120; // 4 months
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - RETENTION_DAYS);
+
+    // Track statistics for logging
+    let skippedDuplicates = 0;
+    let prunedHashes = 0;
+
     // Group tracking items by itemId and position to handle multiple transactions
     const groupedItems = new Map<string, {
       event: ItemEvent;
@@ -44,14 +53,60 @@ export function useTransactionResolver() {
       const group = groupedItems.get(key)!;
       group.resolutions.push(resolution);
 
-      // Find matching transaction if provided
-      if (resolution.transactionIndex !== undefined && transactions?.[resolution.transactionIndex]) {
+      // Find matching transaction - check resolution.transaction first, then fall back to index lookup
+      if ((resolution as any).transaction) {
+        group.transactions.push((resolution as any).transaction);
+      } else if (resolution.transactionIndex !== undefined && transactions?.[resolution.transactionIndex]) {
         group.transactions.push(transactions[resolution.transactionIndex]);
       }
     }
 
     // Process each grouped item
     for (const [key, { event, transactions: matchedTransactions }] of groupedItems) {
+      // Get the item to check for existing transaction hashes
+      const item = event.item;
+
+      // Lazy prune old hashes (older than retention period)
+      if (item.txHsh) {
+        const originalCount = item.txHsh.length;
+        item.txHsh = item.txHsh.filter(entry => entry.d.toDate() > cutoffDate);
+        prunedHashes += originalCount - item.txHsh.length;
+
+        if (prunedHashes > 0) {
+          console.log(`Pruned ${prunedHashes} transaction hashes older than ${RETENTION_DAYS} days`);
+        }
+      } else {
+        item.txHsh = [];
+      }
+
+      // Create a Set of existing hashes for O(1) lookup
+      const existingHashes = new Set(item.txHsh.map(entry => entry.h));
+
+      // Filter out duplicate transactions
+      const uniqueTransactions = matchedTransactions.filter(transaction => {
+        // Check if transaction has a hash
+        const txHash = transaction.hash || (transaction as any).transactionHash;
+        if (!txHash) {
+          console.warn('Transaction missing hash, processing anyway:', transaction);
+          return true; // Process if no hash (shouldn't happen)
+        }
+
+        // Check if hash already exists
+        if (existingHashes.has(txHash)) {
+          console.log(`Skipping duplicate transaction (hash: ${txHash.substring(0, 8)}...) - already processed`);
+          skippedDuplicates++;
+          return false; // Skip duplicate
+        }
+
+        return true; // Process new transaction
+      });
+
+      // If all transactions were duplicates, skip this item
+      if (uniqueTransactions.length === 0) {
+        console.log(`All ${matchedTransactions.length} transactions for item '${event.item.nm}' were duplicates, skipping`);
+        continue;
+      }
+
       // Get or create change record for this event
       let change = await budgetTrackerService.getChangeFromEvent(event);
 
@@ -72,14 +127,18 @@ export function useTransactionResolver() {
 
       // Track total amount of new transactions for balance update
       let newTransactionTotal = 0;
+      const newHashes: { h: string; d: Timestamp }[] = [];
 
-      // Add all matched transactions
-      for (const transaction of matchedTransactions) {
+      // Add all unique (non-duplicate) transactions
+      for (const transaction of uniqueTransactions) {
         // Check if we've reached the transaction limit
         if (change.txs.length >= TRANSACTION_LIMITS.MAX_TRANSACTIONS_PER_EVENT) {
           console.warn(`Transaction limit reached for item ${event.item.nm}. Maximum ${TRANSACTION_LIMITS.MAX_TRANSACTIONS_PER_EVENT} transactions allowed.`);
           break;
         }
+
+        // Get transaction hash
+        const txHash = transaction.hash || (transaction as any).transactionHash;
 
         // Truncate description if it's too long
         let description = transaction.description || '';
@@ -97,6 +156,11 @@ export function useTransactionResolver() {
           date: Timestamp.fromDate(new Date(transaction.date)),
           description
         });
+
+        // Track hash for adding to item.txHsh
+        if (txHash) {
+          newHashes.push({ h: txHash, d: Timestamp.now() });
+        }
       }
 
       // Calculate total amount including existing transactions
@@ -111,14 +175,21 @@ export function useTransactionResolver() {
         change.sts = 'R' as any; // ItemEventStatus.Resolved
 
         // Use the special method for tracking items that handles resolution and balance
+        // This will also update item.txHsh in the atomic batch
         await budgetTrackerService.resolveTrackedItemWithTransactions(
           event.item.id,
           event.pos,
-          change
+          change,
+          newHashes // Pass new hashes to be added to item.txHsh
         );
       } else {
         // Just save the change with the new transactions (not resolved yet)
         await budgetTrackerService.saveItemEventChange(event, change);
+
+        // Also update item.txHsh with new hashes
+        if (newHashes.length > 0) {
+          await budgetTrackerService.addTransactionHashes(event.item.id, newHashes);
+        }
       }
 
       // Update account balance with the new transaction total
@@ -136,6 +207,16 @@ export function useTransactionResolver() {
           });
         }
       }
+    }
+
+    // Log duplicate detection statistics
+    if (skippedDuplicates > 0) {
+      console.log(`🛡️ Idempotency: Skipped ${skippedDuplicates} duplicate transactions (already processed)`);
+      await presentToast({
+        message: `Skipped ${skippedDuplicates} duplicate transaction${skippedDuplicates > 1 ? 's' : ''} (already processed)`,
+        color: 'warning',
+        duration: 3000,
+      });
     }
   };
 

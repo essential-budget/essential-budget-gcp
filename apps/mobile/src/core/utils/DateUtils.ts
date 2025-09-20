@@ -620,6 +620,54 @@ export class DateUtils {
   }
 
   /**
+   * Safely formats a date string without throwing errors.
+   * Returns the formatted date if valid, or a fallback string if invalid.
+   *
+   * @param dateString - Date string to format
+   * @param fallback - Fallback string if date is invalid (default: original string)
+   * @param locale - Optional locale string (e.g., 'en-US', 'ja-JP')
+   * @returns Formatted date string, or fallback if invalid
+   *
+   * @example
+   * ```typescript
+   * // Valid date
+   * DateUtils.formatDateSafe('2025-09-01') // Returns: "Sep 1, 2025"
+   *
+   * // Invalid date
+   * DateUtils.formatDateSafe('invalid') // Returns: "invalid"
+   * DateUtils.formatDateSafe('invalid', 'Unknown date') // Returns: "Unknown date"
+   * ```
+   */
+  static formatDateSafe(
+    dateString: string | null | undefined,
+    fallback?: string,
+    locale?: string
+  ): string {
+    if (!dateString) {
+      return fallback || 'Unknown date';
+    }
+
+    try {
+      const date = new Date(dateString);
+
+      // Check if date is valid
+      if (isNaN(date.getTime())) {
+        return fallback || dateString;
+      }
+
+      // Check for reasonable date range
+      const year = date.getFullYear();
+      if (year < 1900 || year > 2100) {
+        return fallback || dateString;
+      }
+
+      return this.formatDate(date, locale);
+    } catch (error) {
+      return fallback || dateString;
+    }
+  }
+
+  /**
    * Formats a Firestore Timestamp according to the user's locale.
    * Returns an empty string if the timestamp is null or undefined.
    *

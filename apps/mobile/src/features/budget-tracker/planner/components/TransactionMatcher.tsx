@@ -24,6 +24,7 @@ import {
   IonChip,
 } from '@ionic/react';
 import { close, checkmark, closeCircle, alertCircle } from 'ionicons/icons';
+import { DateUtils } from '@/core/utils/DateUtils';
 import type { ItemResolution } from '@/../../backend/lib/transaction-analyzer';
 
 export type { ItemResolution };
@@ -154,7 +155,7 @@ const TransactionMatcher: React.FC<TransactionMatcherProps> = ({
                       <IonGrid>
                         <IonRow>
                           <IonCol size="6">
-                            <IonNote>Date: {transaction.date}</IonNote>
+                            <IonNote>Date: {DateUtils.formatDateSafe(transaction.date)}</IonNote>
                           </IonCol>
                           <IonCol size="6">
                             <IonNote>Amount: {formatCurrency(transaction.amount)}</IonNote>

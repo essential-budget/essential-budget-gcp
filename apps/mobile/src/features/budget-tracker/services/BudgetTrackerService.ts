@@ -30,6 +30,7 @@ import {
   doc,
   DocumentSnapshot,
   DocumentData,
+  Timestamp,
 } from 'firebase/firestore';
 import { User as FirebaseUser } from 'firebase/auth';
 import { ColDef } from 'ag-grid-community';
@@ -1093,11 +1094,13 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   /**
    * Resolves a tracked item with transactions atomically in a single batch
    * This ensures all operations (save change, resolve, create history) happen together
+   * Also updates the item's transaction hash array for idempotent processing
    */
   async resolveTrackedItemWithTransactions(
     itemId: string,
     position: number,
     change: ItemEventChange,
+    newHashes?: Array<{ h: string; d: Timestamp }>,
   ): Promise<void> {
     try {
       if (!this.budgetId) {
@@ -1125,19 +1128,33 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // IMPORTANT: Never update balance for tracked items - the actual transactions already updated it
       // This method is only used for tracked items, so balance update is skipped
 
-      // Add to item's resolved array
+      // Add to item's resolved array and update transaction hashes
       if (!itemEvent.item.res) {
         itemEvent.item.res = [];
       }
       itemEvent.item.res.push(itemEvent.pos);
+
+      // Add new transaction hashes if provided
+      if (newHashes && newHashes.length > 0) {
+        if (!itemEvent.item.txHsh) {
+          itemEvent.item.txHsh = [];
+        }
+        itemEvent.item.txHsh.push(...newHashes);
+      }
+
       await this.itemRepository.saveItem(itemEvent.item, batch, false);
 
       // Update the event with the change data for history
       itemEvent.change = change;
 
+      // Get the last transaction hash if we have new hashes
+      const transactionHash = newHashes && newHashes.length > 0
+        ? newHashes[newHashes.length - 1].h
+        : undefined;
+
       // Create history record with the change data including transactions
       await this.historyRepository.createHistoryItem(
-        await this.createHistoryItemFromEvent(itemEvent),
+        await this.createHistoryItemFromEvent(itemEvent, false, transactionHash),
         batch,
       );
 
@@ -1154,6 +1171,45 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         operation: 'resolveTrackedItemWithTransactions',
         entity: 'Item',
         data: { itemId, position },
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Adds transaction hashes to an item without resolving it.
+   * Used when tracked items receive transactions that don't fully meet the budget amount.
+   */
+  async addTransactionHashes(
+    itemId: string,
+    newHashes: Array<{ h: string; d: Timestamp }>,
+  ): Promise<void> {
+    try {
+      if (!this.budgetId) {
+        throw new Error('Budget ID not set. Select a budget first.');
+      }
+
+      // Get the current item
+      const item = await this.itemRepository.getById(itemId);
+      if (!item) {
+        throw new Error(`Item not found: ${itemId}`);
+      }
+
+      // Initialize txHsh array if it doesn't exist
+      if (!item.txHsh) {
+        item.txHsh = [];
+      }
+
+      // Add the new hashes
+      item.txHsh.push(...newHashes);
+
+      // Save the item with updated hashes
+      await this.itemRepository.saveItem(item);
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'addTransactionHashes',
+        entity: 'Item',
+        data: { itemId, hashCount: newHashes.length },
       });
       throw error;
     }
@@ -1717,6 +1773,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   private async createHistoryItemFromEvent(
     event: ItemEvent,
     deleted: boolean = false,
+    transactionHash?: string,
   ): Promise<HistoryItem> {
     const fullTextIndex = this.buildSearchTerms(event);
 
@@ -1764,6 +1821,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       itmHash,
       // Store change record for undo restoration if it exists
       chg: event.change || undefined,
+      // Transaction hash if this resolution was from transaction matching
+      txHsh: transactionHash,
     };
   }
 
@@ -1822,9 +1881,20 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           const positionIndex = currentItem.res.indexOf(historyItem.pos);
           if (positionIndex > -1) {
             currentItem.res.splice(positionIndex, 1);
-            await this.itemRepository.saveItem(currentItem, batch, false);
           }
         }
+
+        // 3. If this was a transaction-matched resolution, remove the transaction hash
+        if (historyItem.txHsh && currentItem.txHsh) {
+          // Find and remove the transaction hash from the item's hash array
+          const hashIndex = currentItem.txHsh.findIndex(entry => entry.h === historyItem.txHsh);
+          if (hashIndex > -1) {
+            currentItem.txHsh.splice(hashIndex, 1);
+          }
+        }
+
+        // Save the item with updated arrays
+        await this.itemRepository.saveItem(currentItem, batch, false);
       } else if (historyItem.sts === ItemEventStatus.Deleted) {
         // For deleted items: remove position from item's deleted array (no account balance change)
         if (currentItem.del) {

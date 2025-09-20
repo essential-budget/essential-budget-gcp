@@ -10,7 +10,7 @@ interface TransactionImporterProps {
   accounts?: any[];
   plannerEvents?: any[];
   onTransactionsAnalyzed?: (transactions: any[], matches: any[]) => void;
-  onConfirm?: (resolutions: any[]) => void;
+  onConfirm?: (resolutions: any[], transactions?: any[]) => void;
 }
 
 const TransactionImporter: React.FC<TransactionImporterProps> = ({

@@ -17,7 +17,6 @@ import {
   IonCard,
   IonCardContent,
   IonCardHeader,
-  IonCardTitle,
 } from '@ionic/react';
 import { checkmarkCircle, close, arrowForward, chevronDown, chevronForward } from 'ionicons/icons';
 import type { ItemEvent } from '@/features/budget-tracker/types';
@@ -62,7 +61,8 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
     new Set(matches.map((_, index) => `${index}`))
   );
 
-  // Track expanded state for grouped tracking items
+  // Track expanded state for accounts and grouped tracking items
+  const [expandedAccounts, setExpandedAccounts] = useState<Set<string>>(new Set());
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
 
   // Enhance matches with item event data and transaction data
@@ -97,32 +97,40 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
     }
   }, [matches, itemEvents, transactions]);
 
-  // Group matches by tracking items and confidence level
-  const groupedMatches = useMemo(() => {
-    // First, group tracking items by itemId and eventPos
-    const trackingGroups = new Map<string, typeof enhancedMatches>();
-    const nonTrackingMatches: typeof enhancedMatches = [];
+  // Group matches by account first, then by tracking items
+  const groupedByAccount = useMemo(() => {
+    const accountGroups = new Map<string, {
+      accountName: string;
+      trackingGroups: Map<string, typeof enhancedMatches>;
+      regularMatches: typeof enhancedMatches;
+    }>();
 
     enhancedMatches.forEach(match => {
+      const accountId = match.itemEvent?.item?.account?.id || 'unknown';
+      const accountName = match.itemEvent?.item?.account?.nm || 'Unknown Account';
+
+      if (!accountGroups.has(accountId)) {
+        accountGroups.set(accountId, {
+          accountName,
+          trackingGroups: new Map(),
+          regularMatches: [],
+        });
+      }
+
+      const accountGroup = accountGroups.get(accountId)!;
+
       if (match.isTracking) {
         const groupKey = `${match.itemId}-${match.eventPos}`;
-        if (!trackingGroups.has(groupKey)) {
-          trackingGroups.set(groupKey, []);
+        if (!accountGroup.trackingGroups.has(groupKey)) {
+          accountGroup.trackingGroups.set(groupKey, []);
         }
-        trackingGroups.get(groupKey)!.push(match);
+        accountGroup.trackingGroups.get(groupKey)!.push(match);
       } else {
-        nonTrackingMatches.push(match);
+        accountGroup.regularMatches.push(match);
       }
     });
 
-    // Then group non-tracking matches by confidence
-    const groups = {
-      tracking: trackingGroups,
-      high: nonTrackingMatches.filter(m => m.confidence >= 80),
-      medium: nonTrackingMatches.filter(m => m.confidence >= 60 && m.confidence < 80),
-      low: nonTrackingMatches.filter(m => m.confidence < 60),
-    };
-    return groups;
+    return accountGroups;
   }, [enhancedMatches]);
 
   const handleToggleMatch = (matchId: string) => {
@@ -137,8 +145,49 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
     });
   };
 
-  const handleToggleTrackingGroup = (groupKey: string) => {
-    const groupMatches = groupedMatches.tracking.get(groupKey);
+  const toggleExpandAccount = (accountId: string) => {
+    setExpandedAccounts(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(accountId)) {
+        newSet.delete(accountId);
+      } else {
+        newSet.add(accountId);
+      }
+      return newSet;
+    });
+  };
+
+  const handleToggleAccount = (accountId: string) => {
+    const accountGroup = groupedByAccount.get(accountId);
+    if (!accountGroup) return;
+
+    // Get all matches in this account
+    const allAccountMatches: typeof enhancedMatches = [];
+    accountGroup.trackingGroups.forEach(group => {
+      allAccountMatches.push(...group);
+    });
+    allAccountMatches.push(...accountGroup.regularMatches);
+
+    const allSelected = allAccountMatches.every(match => selectedMatchIds.has(match.id));
+
+    setSelectedMatchIds(prev => {
+      const newSet = new Set(prev);
+      allAccountMatches.forEach(match => {
+        if (allSelected) {
+          newSet.delete(match.id);
+        } else {
+          newSet.add(match.id);
+        }
+      });
+      return newSet;
+    });
+  };
+
+  const handleToggleTrackingGroup = (accountId: string, groupKey: string) => {
+    const accountGroup = groupedByAccount.get(accountId);
+    if (!accountGroup) return;
+
+    const groupMatches = accountGroup.trackingGroups.get(groupKey);
     if (!groupMatches) return;
 
     const allSelected = groupMatches.every(match => selectedMatchIds.has(match.id));
@@ -219,46 +268,93 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
     }).format(Math.abs(amount));
   };
 
-  const renderTrackingGroups = () => {
-    if (groupedMatches.tracking.size === 0) return null;
+  const renderAccountGroups = () => {
+    if (groupedByAccount.size === 0) return null;
 
     return (
-      <IonCard>
-        <IonCardHeader>
-          <IonCardTitle>
-            Tracking Items ({groupedMatches.tracking.size} group{groupedMatches.tracking.size !== 1 ? 's' : ''})
-          </IonCardTitle>
-        </IonCardHeader>
-        <IonCardContent>
-          <IonList>
-            {Array.from(groupedMatches.tracking.entries()).map(([groupKey, groupMatches]) => {
-              const firstMatch = groupMatches[0];
-              const isExpanded = expandedGroups.has(groupKey);
-              const allSelected = groupMatches.every(match => selectedMatchIds.has(match.id));
-              const someSelected = groupMatches.some(match => selectedMatchIds.has(match.id));
-              const totalAmount = groupMatches.reduce((sum, match) => sum + (match.transaction?.amount || 0), 0);
-              const budgetAmount = firstMatch.itemEvent?.amt || 0;
-              const existingTransactions = firstMatch.itemEvent?.change?.txs || [];
-              const existingTotal = existingTransactions.reduce((sum, tx) => sum + tx.amount, 0) / 100;
-              const newTotal = totalAmount + existingTotal;
-              const willResolve = newTotal >= budgetAmount / 100;
+      <>
+        {Array.from(groupedByAccount.entries()).map(([accountId, accountGroup]) => {
+          const isAccountExpanded = expandedAccounts.has(accountId);
 
-              return (
-                <div key={groupKey} style={{ marginBottom: '8px' }}>
-                  {/* Group Header */}
-                  <IonItem lines="none">
-                    <IonCheckbox
-                      slot="start"
-                      checked={allSelected}
-                      indeterminate={someSelected && !allSelected}
-                      onIonChange={() => handleToggleTrackingGroup(groupKey)}
+          // Count total matches in this account
+          let totalMatches = accountGroup.regularMatches.length;
+          accountGroup.trackingGroups.forEach(group => {
+            totalMatches += group.length;
+          });
+
+          // Check if all matches in account are selected
+          const allAccountMatches: typeof enhancedMatches = [];
+          accountGroup.trackingGroups.forEach(group => {
+            allAccountMatches.push(...group);
+          });
+          allAccountMatches.push(...accountGroup.regularMatches);
+
+          const allAccountSelected = allAccountMatches.every(match => selectedMatchIds.has(match.id));
+          const someAccountSelected = allAccountMatches.some(match => selectedMatchIds.has(match.id));
+
+          return (
+            <IonCard key={accountId}>
+              <IonCardHeader>
+                <IonItem lines="none" button={false}>
+                  <IonCheckbox
+                    slot="start"
+                    checked={allAccountSelected}
+                    indeterminate={someAccountSelected && !allAccountSelected}
+                    onIonChange={() => handleToggleAccount(accountId)}
+                  />
+                  <IonLabel onClick={() => toggleExpandAccount(accountId)} style={{ cursor: 'pointer' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <div>
+                        <h2 style={{ fontWeight: 'bold', fontSize: '1.2em' }}>
+                          {accountGroup.accountName}
+                        </h2>
+                        <p style={{ margin: 0 }}>
+                          {totalMatches} match{totalMatches !== 1 ? 'es' : ''} •
+                          {accountGroup.trackingGroups.size > 0 && ` ${accountGroup.trackingGroups.size} tracking item${accountGroup.trackingGroups.size !== 1 ? 's' : ''} • `}
+                          {accountGroup.regularMatches.length > 0 && ` ${accountGroup.regularMatches.length} regular item${accountGroup.regularMatches.length !== 1 ? 's' : ''}`}
+                        </p>
+                      </div>
+                      <IonIcon icon={isAccountExpanded ? chevronDown : chevronForward} />
+                    </div>
+                  </IonLabel>
+                </IonItem>
+              </IonCardHeader>
+
+              {isAccountExpanded && (
+                <IonCardContent>
+                  <IonList>
+                    {/* Render tracking groups for this account */}
+                    {Array.from(accountGroup.trackingGroups.entries()).map(([groupKey, groupMatches]) => {
+                      const firstMatch = groupMatches[0];
+                      const isExpanded = expandedGroups.has(groupKey);
+                      const allSelected = groupMatches.every(match => selectedMatchIds.has(match.id));
+                      const someSelected = groupMatches.some(match => selectedMatchIds.has(match.id));
+                      const totalAmount = groupMatches.reduce((sum, match) => sum + (match.transaction?.amount || 0), 0);
+                      const budgetAmount = firstMatch.itemEvent?.amt || 0;
+                      const existingTransactions = firstMatch.itemEvent?.change?.txs || [];
+                      const existingTotal = existingTransactions.reduce((sum, tx) => sum + tx.amount, 0) / 100;
+                      const newTotal = totalAmount + existingTotal;
+                      const willResolve = newTotal >= budgetAmount / 100;
+
+                      return (
+                        <div key={groupKey} style={{ marginBottom: '8px', paddingLeft: '16px' }}>
+                          {/* Tracking Item Group Header */}
+                          <IonItem lines="none" button={false}>
+                            <IonCheckbox
+                              slot="start"
+                              checked={allSelected}
+                              indeterminate={someSelected && !allSelected}
+                              onIonChange={() => handleToggleTrackingGroup(accountId, groupKey)}
                     />
                     <IonLabel onClick={() => toggleExpandGroup(groupKey)} style={{ cursor: 'pointer' }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <div>
-                          <h2 style={{ fontWeight: 'bold', color: 'var(--ion-color-primary)' }}>
+                          <h3 style={{ fontWeight: 'bold', color: 'var(--ion-color-primary)' }}>
                             {firstMatch.itemEvent?.nm || firstMatch.itemEvent?.displayName}
-                          </h2>
+                          </h3>
+                          <p style={{ fontSize: '0.9em', color: 'var(--ion-color-medium)' }}>
+                            Due: {firstMatch.itemEvent?.dueOn ? DateUtils.formatDate(firstMatch.itemEvent.dueOn.toDate()) : 'N/A'}
+                          </p>
                           <p style={{ fontSize: '0.9em' }}>
                             {groupMatches.length} transaction{groupMatches.length !== 1 ? 's' : ''} •
                             Total: {formatCurrency(totalAmount)} •
@@ -280,7 +376,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                   {isExpanded && (
                     <div style={{ paddingLeft: '40px', paddingTop: '8px' }}>
                       {groupMatches.map((match) => (
-                        <IonItem key={match.id} lines="inset">
+                        <IonItem key={match.id} lines="inset" button={false}>
                           <IonCheckbox
                             slot="start"
                             checked={selectedMatchIds.has(match.id)}
@@ -292,7 +388,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                 {match.transaction?.description || `Transaction #${match.transactionIndex}`}
                               </p>
                               <p style={{ margin: '2px 0', color: 'var(--ion-color-medium)' }}>
-                                {match.transaction?.date || 'Unknown date'} •
+                                Transaction: {DateUtils.formatDateSafe(match.transaction?.date)} •
                                 {formatCurrency(match.transaction?.amount || 0)}
                               </p>
                               <IonBadge color={getConfidenceBadgeColor(match.confidence)}>
@@ -304,95 +400,89 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                       ))}
                     </div>
                   )}
-                </div>
-              );
-            })}
-          </IonList>
-        </IonCardContent>
-      </IonCard>
+                        </div>
+                      );
+                    })}
+
+                    {/* Render regular matches for this account */}
+                    {accountGroup.regularMatches.length > 0 && (
+                      <div style={{ paddingLeft: '16px' }}>
+                        <IonLabel>
+                          <h4 style={{ marginTop: '12px', marginBottom: '8px', color: 'var(--ion-color-medium)' }}>
+                            Regular Items
+                          </h4>
+                        </IonLabel>
+                        {accountGroup.regularMatches.map((match) => (
+                          <IonItem key={match.id} lines="inset" button={false}>
+                            <IonCheckbox
+                              slot="start"
+                              checked={selectedMatchIds.has(match.id)}
+                              onIonChange={() => handleToggleMatch(match.id)}
+                            />
+                            <IonLabel>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+                                <IonBadge color={getConfidenceBadgeColor(match.confidence)}>
+                                  {match.confidence}%
+                                </IonBadge>
+                                <IonText color="medium" style={{ fontSize: '0.85em' }}>
+                                  {getMatchReasonLabel(match.matchReason)}
+                                </IonText>
+                              </div>
+
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                                {/* Transaction Details */}
+                                <div style={{ flex: 1 }}>
+                                  <IonText>
+                                    <p style={{ margin: '4px 0', fontWeight: 'bold' }}>
+                                      {match.transaction?.description || `Transaction #${match.transactionIndex}`}
+                                    </p>
+                                    <p style={{ margin: '4px 0' }}>
+                                      {DateUtils.formatDateSafe(match.transaction?.date)} • {formatCurrency(match.transaction?.amount || 0)}
+                                    </p>
+                                  </IonText>
+                                </div>
+
+                                {/* Arrow Icon */}
+                                <IonIcon
+                                  icon={arrowForward}
+                                  color="medium"
+                                  style={{ fontSize: '1.2em' }}
+                                />
+
+                                {/* Item Event Details */}
+                                <div style={{ flex: 1 }}>
+                                  {match.itemEvent ? (
+                                    <IonText>
+                                      <p style={{ margin: '4px 0', fontWeight: 'bold', color: 'var(--ion-color-primary)' }}>
+                                        {match.itemEvent.nm || match.itemEvent.displayName}
+                                      </p>
+                                      <p style={{ margin: '4px 0' }}>
+                                        {match.itemEvent.dueOn ? DateUtils.formatDate(match.itemEvent.dueOn.toDate()) : 'N/A'} •
+                                        {formatCurrency(match.itemEvent.amt / 100)}
+                                      </p>
+                                    </IonText>
+                                  ) : (
+                                    <IonText color="medium">
+                                      <p>Item not found</p>
+                                    </IonText>
+                                  )}
+                                </div>
+                              </div>
+                            </IonLabel>
+                          </IonItem>
+                        ))}
+                      </div>
+                    )}
+                  </IonList>
+                </IonCardContent>
+              )}
+            </IonCard>
+          );
+        })}
+      </>
     );
   };
 
-  const renderMatchGroup = (
-    title: string,
-    matches: typeof enhancedMatches,
-    defaultExpanded: boolean = true
-  ) => {
-    if (matches.length === 0) return null;
-
-    return (
-      <IonCard>
-        <IonCardHeader>
-          <IonCardTitle>
-            {title} ({matches.length} matches)
-          </IonCardTitle>
-        </IonCardHeader>
-        <IonCardContent>
-          <IonList>
-            {matches.map((match) => (
-              <IonItem key={match.id} lines="full">
-                <IonCheckbox
-                  slot="start"
-                  checked={selectedMatchIds.has(match.id)}
-                  onIonChange={() => handleToggleMatch(match.id)}
-                />
-                <IonLabel>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                    <IonBadge color={getConfidenceBadgeColor(match.confidence)}>
-                      {match.confidence}%
-                    </IonBadge>
-                    <IonText color="medium" style={{ fontSize: '0.85em' }}>
-                      {getMatchReasonLabel(match.matchReason)}
-                    </IonText>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                    {/* Transaction Details */}
-                    <div style={{ flex: 1 }}>
-                      <IonText>
-                        <p style={{ margin: '4px 0', fontWeight: 'bold' }}>
-                          {match.transaction?.description || `Transaction #${match.transactionIndex}`}
-                        </p>
-                        <p style={{ margin: '4px 0' }}>
-                          {match.transaction?.date || 'Unknown date'} • {formatCurrency(match.transaction?.amount || 0)}
-                        </p>
-                      </IonText>
-                    </div>
-
-                    {/* Arrow Icon */}
-                    <IonIcon
-                      icon={arrowForward}
-                      color="medium"
-                      style={{ fontSize: '1.2em' }}
-                    />
-
-                    {/* Item Event Details */}
-                    <div style={{ flex: 1 }}>
-                      {match.itemEvent ? (
-                        <IonText>
-                          <p style={{ margin: '4px 0', fontWeight: 'bold', color: 'var(--ion-color-primary)' }}>
-                            {match.itemEvent.nm || match.itemEvent.displayName}
-                          </p>
-                          <p style={{ margin: '4px 0' }}>
-                            {match.itemEvent.dueOn ? DateUtils.formatDate(match.itemEvent.dueOn.toDate()) : 'N/A'} •
-                            {formatCurrency(match.itemEvent.amt / 100)}
-                          </p>
-                        </IonText>
-                      ) : (
-                        <IonText color="medium">
-                          <p>Item not found</p>
-                        </IonText>
-                      )}
-                    </div>
-                  </div>
-                </IonLabel>
-              </IonItem>
-            ))}
-          </IonList>
-        </IonCardContent>
-      </IonCard>
-    );
-  };
 
   return (
     <IonModal
@@ -449,17 +539,8 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
             </IonCardContent>
           </IonCard>
 
-          {/* Tracking Groups */}
-          {renderTrackingGroups()}
-
-          {/* High Confidence Matches */}
-          {renderMatchGroup('High Confidence', groupedMatches.high, true)}
-
-          {/* Medium Confidence Matches */}
-          {renderMatchGroup('Medium Confidence', groupedMatches.medium, true)}
-
-          {/* Low Confidence Matches */}
-          {renderMatchGroup('Low Confidence', groupedMatches.low, false)}
+          {/* Account Groups with all matches */}
+          {renderAccountGroups()}
         </div>
       </IonContent>
 

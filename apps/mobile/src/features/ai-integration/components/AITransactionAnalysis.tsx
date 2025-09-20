@@ -51,7 +51,7 @@ interface AITransactionAnalysisProps {
   budgetAccounts?: any[];
   plannerItems?: ItemEvent[]; // Now expects ItemEvent array directly
   onCancel?: () => void;
-  onConfirm?: (resolutions: any[]) => void; // For planner mode - handle confirmed matches
+  onConfirm?: (resolutions: any[], transactions?: any[]) => void; // For planner mode - handle confirmed matches
 }
 
 interface FormData {
@@ -62,7 +62,7 @@ interface FormData {
 export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
   mode = 'budget',
   aiType = 'CopyPrompt',
-  existingBudgetId: _existingBudgetId,
+  existingBudgetId,
   budgetAccounts,
   plannerItems,
   onCancel,
@@ -219,13 +219,17 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
       };
     });
 
-    // Use the service to generate the prompt
-    const prompt = PromptGenerationService.generatePlannerMatchingPrompt(accountSections);
+    // Use the service to generate the prompt with budget currency
+    const prompt = PromptGenerationService.generatePlannerMatchingPrompt(accountSections, budgetCurrency);
 
     setGeneratedPrompt(prompt);
     setError('');
     setStep('prompt');
   };
+
+  // Get the current budget's currency for planner mode
+  const currentBudget = existingBudgetId ? budgets.find(b => b.id === existingBudgetId) : null;
+  const budgetCurrency = currentBudget?.cur || 'USD';
 
   const plannerMode = usePlannerMode({
     fileNames: fileHandling.fileNames,
@@ -235,9 +239,25 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
     budgetAccounts: budgetAccounts || [],
     plannerItems: plannerItems || [],
     isPremium,
+    budgetCurrency: mode === 'planner' ? budgetCurrency : undefined,
     onSuccess: (result) => {
       // Handle successful matching
       console.log('Transaction analysis result:', result);
+
+      // Check if the response contains an error (e.g., currency mismatch)
+      if (result && typeof result === 'object' && 'error' in result) {
+        // Currency mismatch or other AI-detected error
+        const errorMessage = typeof (result as any).error === 'string'
+          ? (result as any).error
+          : 'An error occurred processing the transactions';
+        plannerMode.setError({
+          title: 'Transaction Processing Error',
+          message: errorMessage,
+          isRetryable: false,
+          originalError: errorMessage
+        });
+        return;
+      }
 
       // Extract matches and transactions from the result
       if (result && typeof result === 'object' && 'matches' in result) {
@@ -527,8 +547,9 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
               transactionIndex: match.transactionIndex,
               confidence: match.confidence,
               matchReason: match.matchReason,
+              transaction: match.transaction, // Include transaction data for tracking items
             }));
-            onConfirm(resolutions);
+            onConfirm(resolutions, transactions); // Also pass the full transactions array
           }
 
           // Close the modal after a delay

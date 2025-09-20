@@ -221,6 +221,14 @@ export interface Item {
   // so there is no item event id representing a persisted object.
   res?: number[];
 
+  // Transaction hashes for idempotent processing
+  // Each hash represents a unique transaction that has been processed
+  // Prevents duplicate processing when same file uploaded multiple times
+  txHsh?: Array<{
+    h: string;    // SHA256 hash of transaction (date + description + amount)
+    d: Timestamp; // Date when transaction was processed (for lazy pruning)
+  }>;
+
   // This object is for runtime use only, it is not persisted to firestore.
   sch: Schedule[]; //not for saving
   // This object is for runtime use only, it is not persisted to firestore.
@@ -377,6 +385,10 @@ export interface HistoryItem {
 
   // Stored change record for undo restoration (optional)
   chg?: ItemEventChange; // Change record if one existed at resolution time
+
+  // Transaction hash if this resolution was from transaction matching
+  // Used for audit trail and undo operations
+  txHsh?: string;
 
   // these will be copied from the Category in the schedule
   clr?: string;

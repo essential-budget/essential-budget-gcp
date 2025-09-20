@@ -520,12 +520,12 @@ const PlannerPage: React.FC = () => {
     setIsMatcherModalOpen(true);
   };
 
-  const handleConfirmMatches = async (resolutions: ItemResolution[]) => {
+  const handleConfirmMatches = async (resolutions: ItemResolution[], txns?: any[]) => {
     // Pass ItemEvent data directly without transformation
     const filteredItemEvents = itemEvents
       .filter((event): event is ItemEvent => !isItemEventHeader(event));
 
-    await resolveItems(resolutions, filteredItemEvents, transactions);
+    await resolveItems(resolutions, filteredItemEvents, txns || transactions);
     setIsMatcherModalOpen(false);
     
     // Clear state
