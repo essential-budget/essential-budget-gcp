@@ -322,7 +322,7 @@ export class TransactionAnalyzer {
     }
 
     // Parse and validate AI response
-    let parsedJson: any;
+    let parsedJson: unknown;
     try {
       // The AI response should be in the format specified by the frontend prompt
       const cleanedResponse = aiResponse.content.replace(/```json\n?/g, '').replace(/```\n?/g, '');
@@ -331,12 +331,13 @@ export class TransactionAnalyzer {
       console.log('[Transaction Matching] Parsed JSON:', JSON.stringify(parsedJson, null, 2).substring(0, 500));
 
       // Return the parsed response directly - let frontend handle validation
+      const responseData = parsedJson as Record<string, unknown>;
       return {
-        ...parsedJson,
+        ...responseData,
         tokensUsed: aiResponse.tokens.total,
         model: aiResponse.model,
         cost: totalCost
-      };
+      } as AIMatchResponse;
     } catch (error) {
       console.error('AI response validation failed:', error);
       console.error('Error details:', {

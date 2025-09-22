@@ -189,11 +189,27 @@ export async function POST(request: NextRequest) {
       cost: cost ? `$${cost.toFixed(6)}` : '$0.000000',
       // Count matches if available
       matchCount: (() => {
-        if ((aiResponse as any).matches && typeof (aiResponse as any).matches === 'object') {
+        if (!aiResponse) return 0;
+
+        // Type guard for AIMatchResponse
+        const response = aiResponse as AIMatchResponse;
+
+        // Check if matches is an array (standard format)
+        if (Array.isArray(response.matches)) {
+          return response.matches.length;
+        }
+
+        // Check for alternative format with matches as object
+        const responseWithObjectMatches = response as unknown as {
+          matches?: Record<string, Array<{ matches?: unknown[] }>>,
+          summary?: { matchedCount?: number }
+        };
+
+        if (responseWithObjectMatches.matches && typeof responseWithObjectMatches.matches === 'object') {
           // New hierarchical format - count all matches
           let count = 0;
-          for (const account in (aiResponse as any).matches) {
-            const events = (aiResponse as any).matches[account];
+          for (const account in responseWithObjectMatches.matches) {
+            const events = responseWithObjectMatches.matches[account];
             if (Array.isArray(events)) {
               for (const event of events) {
                 if (event.matches && Array.isArray(event.matches)) {
@@ -204,7 +220,8 @@ export async function POST(request: NextRequest) {
           }
           return count;
         }
-        return (aiResponse as AIMatchResponse).summary?.matchedCount || 0;
+
+        return responseWithObjectMatches.summary?.matchedCount || 0;
       })(),
     });
 
