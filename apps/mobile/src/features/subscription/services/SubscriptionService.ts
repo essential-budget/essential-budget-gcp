@@ -7,8 +7,7 @@ import { auth } from '@/core/config/firebase-config';
 import type { User } from 'firebase/auth';
 import { BehaviorSubject, Observable } from 'rxjs';
 import type { SubscriptionData, SubscriptionTier, PremiumFeature } from '../types';
-
-const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3000';
+import { buildApiUrl } from '@/config/api';
 
 interface SubscriptionStatus {
   tier: SubscriptionTier;
@@ -109,6 +108,7 @@ export class SubscriptionService {
   async refreshSubscriptionStatus(): Promise<void> {
     const user = auth.currentUser;
     if (!user) {
+      console.log('[SubscriptionService] No authenticated user');
       this.subscriptionStatus$.next(null);
       return;
     }
@@ -137,18 +137,28 @@ export class SubscriptionService {
 
     try {
       const token = await user.getIdToken();
+      const url = buildApiUrl('/api/subscription/status');
 
-      const response = await fetch(`${API_BASE_URL}/api/subscription/status`, {
+      console.log('[SubscriptionService] Fetching subscription status from:', url);
+
+      const response = await fetch(url, {
+        method: 'GET',
         headers: {
           'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
         },
       });
 
+      console.log('[SubscriptionService] Response status:', response.status);
+
       if (!response.ok) {
-        throw new Error('Failed to fetch subscription status');
+        const errorText = await response.text();
+        console.error('[SubscriptionService] Error response:', errorText);
+        throw new Error(`HTTP ${response.status}: ${errorText || 'Failed to fetch subscription status'}`);
       }
 
       const status: SubscriptionStatus = await response.json();
+      console.log('[SubscriptionService] Received status:', status);
 
       // Convert date strings to Date objects
       if (status.currentPeriodEnd) {
@@ -159,8 +169,9 @@ export class SubscriptionService {
       }
 
       this.subscriptionStatus$.next(status);
+      console.log('[SubscriptionService] Status updated successfully');
     } catch (error) {
-      console.error('Failed to refresh subscription status:', error);
+      console.error('[SubscriptionService] Failed to refresh subscription status:', error);
       this.error$.next(error instanceof Error ? error.message : 'Unknown error');
 
       // Set default free tier on error

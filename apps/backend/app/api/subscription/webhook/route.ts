@@ -1,151 +1,170 @@
 /**
  * Stripe Webhook Handler
  * POST /api/subscription/webhook
- * 
- * Handles Stripe webhook events for subscription lifecycle
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import { headers } from 'next/headers';
-import Stripe from 'stripe';
-import { verifyWebhookSignature, getStripeClient } from '@/lib/services/stripe-client';
+import { getStripeClient } from '@/lib/services/stripe-client';
 import { adminDb, Timestamp } from '@/lib/firebase-admin';
+import type Stripe from 'stripe';
 
-// Disable body parsing for webhook signature verification
+// Increase body size limit for webhook payloads
 export const runtime = 'nodejs';
+export const maxDuration = 60;
 
-/**
- * Handle checkout session completed
- */
-async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
-  const userId = session.metadata?.userId;
-  if (!userId) {
-    console.error('No userId in checkout session metadata');
-    return;
+export async function POST(request: NextRequest) {
+  const stripe = getStripeClient();
+  const body = await request.text();
+  const headersList = await headers();
+  const signature = headersList.get('stripe-signature');
+
+  if (!signature) {
+    return NextResponse.json(
+      { error: 'No signature provided' },
+      { status: 400 }
+    );
   }
 
-  const stripe = getStripeClient();
-  
-  // Retrieve the subscription
-  const subscriptionId = session.subscription as string;
-  const subscriptionResponse = await stripe.subscriptions.retrieve(subscriptionId);
-  const subscription = subscriptionResponse as Stripe.Subscription;
-  
-  // Update user in Firestore  
-  await adminDb.collection('users').doc(userId).set({
-    stripeCustomerId: session.customer as string,
-    subscription: {
-      status: subscription.status,
-      source: 'stripe',
-      productId: subscription.items.data[0].price.product as string,
-      priceId: subscription.items.data[0].price.id,
-      subscriptionId: subscription.id,
-      // Store billing cycle anchor as the start date
-      currentPeriodStart: Timestamp.fromDate(new Date(subscription.billing_cycle_anchor * 1000)),
-      // Calculate end date based on interval (assuming monthly for now)
-      currentPeriodEnd: Timestamp.fromDate(new Date(subscription.billing_cycle_anchor * 1000 + 30 * 24 * 60 * 60 * 1000)),
-      cancelAtPeriodEnd: subscription.cancel_at_period_end,
-      updatedAt: Timestamp.now(),
-      tier: 'premium',
-    },
-    updatedAt: Timestamp.now(),
-  }, { merge: true });
-  
-  console.log(`Subscription activated for user ${userId}`);
+  let event: Stripe.Event;
+
+  try {
+    // Verify webhook signature
+    const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+    if (!webhookSecret) {
+      console.error('STRIPE_WEBHOOK_SECRET not configured');
+      return NextResponse.json(
+        { error: 'Webhook not configured' },
+        { status: 500 }
+      );
+    }
+
+    event = stripe.webhooks.constructEvent(body, signature, webhookSecret);
+  } catch (err: any) {
+    console.error(`Webhook signature verification failed: ${err.message}`);
+    return NextResponse.json(
+      { error: 'Invalid signature' },
+      { status: 400 }
+    );
+  }
+
+  // Handle the event
+  try {
+    switch (event.type) {
+      case 'customer.subscription.created':
+      case 'customer.subscription.updated':
+        await handleSubscriptionUpdated(event.data.object as Stripe.Subscription);
+        break;
+
+      case 'customer.subscription.deleted':
+        await handleSubscriptionDeleted(event.data.object as Stripe.Subscription);
+        break;
+
+      case 'invoice.payment_succeeded':
+        await handlePaymentSucceeded(event.data.object as Stripe.Invoice);
+        break;
+
+      case 'invoice.payment_failed':
+        await handlePaymentFailed(event.data.object as Stripe.Invoice);
+        break;
+
+      default:
+        console.log(`Unhandled event type: ${event.type}`);
+    }
+
+    return NextResponse.json({ received: true });
+  } catch (error) {
+    console.error('Webhook handler error:', error);
+    return NextResponse.json(
+      { error: 'Webhook handler failed' },
+      { status: 500 }
+    );
+  }
 }
 
 /**
- * Handle subscription updated
+ * Handle subscription updated/created events
  */
 async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
-  // Find user by Stripe customer ID
-  const userQuery = await adminDb.collection('users')
-    .where('stripeCustomerId', '==', subscription.customer)
-    .limit(1)
-    .get();
-  
-  if (userQuery.empty) {
-    console.error(`No user found for Stripe customer ${subscription.customer}`);
+  // Get the Firebase user ID from the subscription metadata
+  const userId = subscription.metadata?.userId;
+  if (!userId) {
+    console.error('No userId found in subscription metadata');
     return;
   }
-  
-  const userDoc = userQuery.docs[0];
-  
+
+  // Get the customer email from Stripe
+  const stripe = getStripeClient();
+  const customer = await stripe.customers.retrieve(subscription.customer as string) as Stripe.Customer;
+  const email = customer.email || '';
+
   // Determine tier based on status
-  const tier = subscription.status === 'active' || subscription.status === 'trialing' 
-    ? 'premium' 
+  const tier = subscription.status === 'active' || subscription.status === 'trialing'
+    ? 'premium'
     : 'free';
-  
-  // Update subscription status
-  await userDoc.ref.update({
-    subscription: {
-      status: subscription.status,
-      source: 'stripe',
-      productId: subscription.items.data[0].price.product as string,
-      priceId: subscription.items.data[0].price.id,
-      subscriptionId: subscription.id,
-      // Store billing cycle anchor as the start date
-      currentPeriodStart: Timestamp.fromDate(new Date(subscription.billing_cycle_anchor * 1000)),
-      // Calculate end date based on interval (assuming monthly for now)
-      currentPeriodEnd: Timestamp.fromDate(new Date(subscription.billing_cycle_anchor * 1000 + 30 * 24 * 60 * 60 * 1000)),
-      cancelAtPeriodEnd: subscription.cancel_at_period_end,
-      canceledAt: subscription.canceled_at 
-        ? Timestamp.fromDate(new Date(subscription.canceled_at * 1000))
-        : null,
-      updatedAt: Timestamp.now(),
-      tier,
-    },
+
+  // Create/update subscription document
+  const subscriptionData = {
+    stripeCustomerId: subscription.customer,
+    subscriptionId: subscription.id,
+    status: subscription.status,
+    tier,
+    email,
+    priceId: subscription.items.data[0].price.id,
+    productId: subscription.items.data[0].price.product as string,
+    currentPeriodStart: Timestamp.fromDate(new Date(subscription.billing_cycle_anchor * 1000)),
+    currentPeriodEnd: Timestamp.fromDate(new Date(subscription.billing_cycle_anchor * 1000 + 30 * 24 * 60 * 60 * 1000)),
+    cancelAtPeriodEnd: subscription.cancel_at_period_end || false,
+    canceledAt: subscription.canceled_at
+      ? Timestamp.fromDate(new Date(subscription.canceled_at * 1000))
+      : null,
+    createdAt: Timestamp.fromDate(new Date(subscription.created * 1000)),
     updatedAt: Timestamp.now(),
-  });
-  
-  console.log(`Subscription updated for user ${userDoc.id}: ${subscription.status}`);
+  };
+
+  await adminDb.collection('subscriptions').doc(userId).set(subscriptionData, { merge: true });
+
+  console.log(`Subscription updated for user ${userId}: ${subscription.status}`);
 }
 
 /**
  * Handle subscription deleted
  */
 async function handleSubscriptionDeleted(subscription: Stripe.Subscription) {
-  // Find user by Stripe customer ID
-  const userQuery = await adminDb.collection('users')
-    .where('stripeCustomerId', '==', subscription.customer)
-    .limit(1)
-    .get();
-  
-  if (userQuery.empty) {
-    console.error(`No user found for Stripe customer ${subscription.customer}`);
+  // Get the Firebase user ID from the subscription metadata
+  const userId = subscription.metadata?.userId;
+  if (!userId) {
+    console.error('No userId found in subscription metadata');
     return;
   }
-  
-  const userDoc = userQuery.docs[0];
-  
+
   // Update subscription to canceled/free tier
-  await userDoc.ref.update({
-    subscription: {
-      status: 'canceled',
-      source: 'stripe',
-      subscriptionId: subscription.id,
-      canceledAt: subscription.ended_at ? Timestamp.fromDate(new Date(subscription.ended_at * 1000)) : Timestamp.now(),
-      updatedAt: Timestamp.now(),
-      tier: 'free',
-    },
+  const subscriptionData = {
+    status: 'canceled',
+    tier: 'free',
+    canceledAt: subscription.ended_at
+      ? Timestamp.fromDate(new Date(subscription.ended_at * 1000))
+      : Timestamp.now(),
     updatedAt: Timestamp.now(),
-  });
-  
-  console.log(`Subscription canceled for user ${userDoc.id}`);
+  };
+
+  await adminDb.collection('subscriptions').doc(userId).update(subscriptionData);
+
+  console.log(`Subscription canceled for user ${userId}`);
 }
 
 /**
  * Handle payment succeeded (renewal)
  */
 async function handlePaymentSucceeded(invoice: Stripe.Invoice) {
-  const subscriptionId = invoice.parent?.subscription_details?.subscription;
+  // Access subscription from invoice lines
+  const subscriptionId = invoice.lines?.data?.[0]?.subscription as string;
   if (!subscriptionId) return;
-  
+
   const stripe = getStripeClient();
-  const subscriptionResponse = await stripe.subscriptions.retrieve(subscriptionId as string);
-  const subscription = subscriptionResponse as Stripe.Subscription;
+  const subscription = await stripe.subscriptions.retrieve(subscriptionId);
   await handleSubscriptionUpdated(subscription);
-  
+
   console.log(`Payment succeeded for subscription ${subscriptionId}`);
 }
 
@@ -153,115 +172,31 @@ async function handlePaymentSucceeded(invoice: Stripe.Invoice) {
  * Handle payment failed
  */
 async function handlePaymentFailed(invoice: Stripe.Invoice) {
-  const customerId = invoice.customer as string;
-  if (!customerId) return;
-  
-  // Find user by Stripe customer ID
-  const userQuery = await adminDb.collection('users')
-    .where('stripeCustomerId', '==', customerId)
-    .limit(1)
-    .get();
-  
-  if (userQuery.empty) {
-    console.error(`No user found for Stripe customer ${customerId}`);
+  // Access subscription from invoice lines
+  const subscriptionId = invoice.lines?.data?.[0]?.subscription as string;
+  if (!subscriptionId) return;
+
+  // Get subscription to find userId
+  const stripe = getStripeClient();
+  const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+  const userId = subscription.metadata?.userId;
+
+  if (!userId) {
+    console.error('No userId found in subscription metadata');
     return;
   }
-  
-  const userDoc = userQuery.docs[0];
-  
-  // Update subscription status to past_due
-  await userDoc.ref.update({
-    'subscription.status': 'past_due',
-    'subscription.paymentFailed': true,
-    'subscription.paymentFailedAt': Timestamp.now(),
-    'subscription.updatedAt': Timestamp.now(),
+
+  // Update subscription status to reflect payment failure
+  await adminDb.collection('subscriptions').doc(userId).update({
+    paymentStatus: 'failed',
+    lastPaymentFailure: Timestamp.now(),
+    updatedAt: Timestamp.now(),
   });
-  
-  console.log(`Payment failed for user ${userDoc.id}`);
+
+  console.log(`Payment failed for subscription ${subscriptionId}`);
 }
 
-/**
- * Main webhook handler
- */
-export async function POST(request: NextRequest) {
-  try {
-    // Get the raw body for signature verification
-    const body = await request.text();
-    
-    // Get the signature from headers
-    const headersList = await headers();
-    const signature = headersList.get('stripe-signature');
-    
-    if (!signature) {
-      return NextResponse.json(
-        { error: 'Missing stripe-signature header' },
-        { status: 400 }
-      );
-    }
-    
-    // Get webhook secret from environment
-    const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
-    if (!webhookSecret) {
-      console.error('STRIPE_WEBHOOK_SECRET not configured');
-      return NextResponse.json(
-        { error: 'Webhook secret not configured' },
-        { status: 500 }
-      );
-    }
-    
-    // Verify the webhook signature
-    let event: Stripe.Event;
-    try {
-      event = verifyWebhookSignature(body, signature, webhookSecret);
-    } catch (err) {
-      console.error('Webhook signature verification failed:', err);
-      return NextResponse.json(
-        { error: 'Invalid signature' },
-        { status: 400 }
-      );
-    }
-    
-    // Handle the event based on type
-    console.log(`Processing webhook event: ${event.type}`);
-    
-    switch (event.type) {
-      case 'checkout.session.completed':
-        await handleCheckoutCompleted(event.data.object as Stripe.Checkout.Session);
-        break;
-      
-      case 'customer.subscription.created':
-      case 'customer.subscription.updated':
-        await handleSubscriptionUpdated(event.data.object as Stripe.Subscription);
-        break;
-      
-      case 'customer.subscription.deleted':
-        await handleSubscriptionDeleted(event.data.object as Stripe.Subscription);
-        break;
-      
-      case 'invoice.payment_succeeded':
-        await handlePaymentSucceeded(event.data.object as Stripe.Invoice);
-        break;
-      
-      case 'invoice.payment_failed':
-        await handlePaymentFailed(event.data.object as Stripe.Invoice);
-        break;
-      
-      case 'customer.subscription.trial_will_end':
-        // Handle trial ending notification (3 days before)
-        console.log('Trial will end soon for subscription:', event.data.object);
-        break;
-      
-      default:
-        console.log(`Unhandled event type: ${event.type}`);
-    }
-    
-    // Return success response
-    return NextResponse.json({ received: true }, { status: 200 });
-  } catch (error) {
-    console.error('Webhook handler error:', error);
-    return NextResponse.json(
-      { error: 'Webhook processing failed' },
-      { status: 500 }
-    );
-  }
+// Handle CORS preflight requests
+export async function OPTIONS(request: NextRequest) {
+  return new NextResponse(null, { status: 200 });
 }

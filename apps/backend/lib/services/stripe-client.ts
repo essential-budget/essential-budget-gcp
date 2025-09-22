@@ -4,6 +4,7 @@
  */
 
 import Stripe from 'stripe';
+import { adminDb, Timestamp } from '@/lib/firebase-admin';
 
 let _stripe: Stripe | null = null;
 
@@ -50,23 +51,61 @@ export const getOrCreateCustomer = async (
   metadata?: Record<string, string>
 ): Promise<Stripe.Customer> => {
   const stripe = getStripeClient();
-  
-  // Search for existing customer
+
+  // Check if customer already exists in Firestore
+  const subscriptionDoc = await adminDb.collection('subscriptions').doc(userId).get();
+  if (subscriptionDoc.exists) {
+    const data = subscriptionDoc.data();
+    if (data?.stripeCustomerId) {
+      // Retrieve existing customer from Stripe
+      try {
+        const customer = await stripe.customers.retrieve(data.stripeCustomerId);
+        if (!customer.deleted) {
+          return customer as Stripe.Customer;
+        }
+      } catch (error) {
+        console.log('Customer not found in Stripe, creating new one');
+      }
+    }
+  }
+
+  // Search for existing customer by email
   const existingCustomers = await stripe.customers.list({
     email,
     limit: 1,
   });
-  
+
   if (existingCustomers.data.length > 0) {
-    return existingCustomers.data[0];
+    const customer = existingCustomers.data[0];
+
+    // Store customer ID in Firestore
+    await adminDb.collection('subscriptions').doc(userId).set({
+      stripeCustomerId: customer.id,
+      email,
+      updatedAt: Timestamp.now(),
+    }, { merge: true });
+
+    return customer;
   }
-  
+
   // Create new customer
-  return await stripe.customers.create({
+  const customer = await stripe.customers.create({
     email,
     metadata: {
       userId,
       ...metadata,
     },
   });
+
+  // Store customer ID in Firestore
+  await adminDb.collection('subscriptions').doc(userId).set({
+    stripeCustomerId: customer.id,
+    email,
+    tier: 'free',
+    status: 'none',
+    createdAt: Timestamp.now(),
+    updatedAt: Timestamp.now(),
+  }, { merge: true });
+
+  return customer;
 };

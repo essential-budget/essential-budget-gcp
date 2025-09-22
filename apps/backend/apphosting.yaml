@@ -1,9 +1,0 @@
-# Firebase App Hosting configuration
-runConfig:
-  runtime: nodejs20
-  
-env:
-  - variable: GEMINI_API_KEY
-    secret: GEMINI_API_KEY
-  - variable: OPENAI_API_KEY
-    secret: OPENAI_API_KEY

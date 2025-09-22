@@ -49,9 +49,16 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Get user data from Firestore
-    const userDoc = await adminDb.collection('users').doc(decodedToken.uid).get();
-    const userData = userDoc.data();
+    // Get subscription data from the subscriptions collection
+    let subscriptionData: any = null;
+    try {
+      const subscriptionDoc = await adminDb.collection('subscriptions').doc(decodedToken.uid).get();
+      if (subscriptionDoc.exists) {
+        subscriptionData = subscriptionDoc.data();
+      }
+    } catch (error) {
+      console.log(`No subscription found for user ${decodedToken.uid}`);
+    }
 
     // Default free tier response
     const defaultResponse = {
@@ -66,30 +73,29 @@ export async function GET(request: NextRequest) {
         receiptScanning: false,
       },
     };
-    
-    if (!userData?.subscription || !userData?.stripeCustomerId) {
+
+    if (!subscriptionData || !subscriptionData.stripeCustomerId) {
       return NextResponse.json(defaultResponse);
     }
-    
+
     // Check if subscription is active
-    const subscription = userData.subscription;
-    const isActive = ['active', 'trialing'].includes(subscription.status);
-    
+    const isActive = ['active', 'trialing'].includes(subscriptionData.status);
+
     // Optionally verify with Stripe for real-time status
-    if (subscription.subscriptionId && isActive) {
+    if (subscriptionData.subscriptionId && isActive) {
       try {
         const stripe = getStripeClient();
         const stripeSubscription = await stripe.subscriptions.retrieve(
-          subscription.subscriptionId
+          subscriptionData.subscriptionId
         );
-        
+
         // Update local status if different
-        if (stripeSubscription.status !== subscription.status) {
-          await userDoc.ref.update({
-            'subscription.status': stripeSubscription.status,
-            'subscription.updatedAt': new Date(),
+        if (stripeSubscription.status !== subscriptionData.status) {
+          await adminDb.collection('subscriptions').doc(decodedToken.uid).update({
+            status: stripeSubscription.status,
+            updatedAt: new Date(),
           });
-          subscription.status = stripeSubscription.status;
+          subscriptionData.status = stripeSubscription.status;
         }
       } catch (error) {
         console.error('Error fetching Stripe subscription:', error);
@@ -100,10 +106,10 @@ export async function GET(request: NextRequest) {
     // Prepare response
     const response = {
       tier: isActive ? 'premium' : 'free',
-      status: subscription.status,
-      subscriptionId: subscription.subscriptionId,
-      currentPeriodEnd: subscription.currentPeriodEnd?.toDate?.() || null,
-      cancelAtPeriodEnd: subscription.cancelAtPeriodEnd || false,
+      status: subscriptionData.status,
+      subscriptionId: subscriptionData.subscriptionId,
+      currentPeriodEnd: subscriptionData.currentPeriodEnd?.toDate?.() || null,
+      cancelAtPeriodEnd: subscriptionData.cancelAtPeriodEnd || false,
       features: {
         aiAssistant: isActive,
         advancedCharts: isActive,
@@ -113,8 +119,8 @@ export async function GET(request: NextRequest) {
         receiptScanning: isActive,
       },
       billing: isActive ? {
-        nextBillingDate: subscription.currentPeriodEnd?.toDate?.() || null,
-        priceId: subscription.priceId,
+        nextBillingDate: subscriptionData.currentPeriodEnd?.toDate?.() || null,
+        priceId: subscriptionData.priceId,
       } : null,
     };
     
@@ -126,4 +132,9 @@ export async function GET(request: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+// Handle CORS preflight requests
+export async function OPTIONS(request: NextRequest) {
+  return new NextResponse(null, { status: 200 });
 }

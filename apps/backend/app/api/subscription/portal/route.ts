@@ -29,13 +29,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Get user's Stripe customer ID from Firestore
-    const userDoc = await adminDb.collection('users').doc(decodedToken.uid).get();
-    const userData = userDoc.data();
-    
-    if (!userData?.stripeCustomerId) {
+    // Get user's Stripe customer ID from subscriptions collection
+    let subscriptionData: any = null;
+    try {
+      const subscriptionDoc = await adminDb.collection('subscriptions').doc(decodedToken.uid).get();
+      if (subscriptionDoc.exists) {
+        subscriptionData = subscriptionDoc.data();
+      }
+    } catch (error) {
+      console.log(`No subscription found for user ${decodedToken.uid}`);
+    }
+
+    if (!subscriptionData?.stripeCustomerId) {
       return NextResponse.json(
-        { 
+        {
           error: 'No subscription found',
           message: 'Please subscribe first to access the customer portal',
         },
@@ -60,7 +67,7 @@ export async function POST(request: NextRequest) {
 
     // Create portal session
     const portalSession = await stripe.billingPortal.sessions.create({
-      customer: userData.stripeCustomerId,
+      customer: subscriptionData.stripeCustomerId,
       return_url: returnUrl,
       // Configuration options
       configuration: process.env.STRIPE_PORTAL_CONFIG_ID,
@@ -92,4 +99,9 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+// Handle CORS preflight requests
+export async function OPTIONS(request: NextRequest) {
+  return new NextResponse(null, { status: 200 });
 }

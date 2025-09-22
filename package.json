@@ -24,10 +24,14 @@
     "build:backend": "cd apps/backend && npm run build",
     "dev": "concurrently --kill-others --names 'BACKEND,MOBILE' --prefix-colors 'yellow,cyan' 'npm run dev:backend' 'npm run dev:mobile'",
     "dev:all": "npm run dev",
-    "deploy:all": "unset npm_config_prefix && source ~/.nvm/nvm.sh && nvm use && npm run build && firebase deploy",
-    "deploy:frontend": "unset npm_config_prefix && source ~/.nvm/nvm.sh && nvm use && npm run build && firebase deploy --only hosting",
-    "deploy:backend": "unset npm_config_prefix && source ~/.nvm/nvm.sh && nvm use && npm run build && firebase deploy --only apphosting",
-    "verify": "npm run lint && npm run type-check && npm run build && npm run test"
+    "deploy:frontend": "unset npm_config_prefix && source ~/.nvm/nvm.sh && nvm use && npm run build:mobile && firebase deploy --only hosting",
+    "verify": "npm run lint && npm run type-check && npm run build && npm run test",
+    "cloud-run:deploy": "./scripts/deploy-backend.sh",
+    "cloud-run:setup-secrets": "./scripts/setup-secrets.sh",
+    "cloud-run:test-local": "./scripts/test-local-docker.sh",
+    "cloud-run:rollback": "./scripts/rollback.sh",
+    "cloud-run:build": "docker build --platform linux/amd64 -f apps/backend/Dockerfile -t my-eb-app-backend .",
+    "cloud-run:logs": "gcloud run logs tail backend --region us-central1"
   },
   "devDependencies": {
     "@types/uuid": "^10.0.0",
