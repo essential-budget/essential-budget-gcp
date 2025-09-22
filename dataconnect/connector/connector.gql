@@ -1,9 +1,9 @@
 # Firebase Data Connect Operations
 
 # Create a receipt
-mutation CreateReceipt($userId: String!, $merchant: String!, $transactionDate: Date!, $total: Float!, $imageUrl: String!, $ocrText: String) @auth(level: USER) {
+mutation CreateReceipt($merchant: String!, $transactionDate: Date!, $total: Float!, $imageUrl: String!, $ocrText: String) @auth(level: USER) {
   receipt_insert(data: {
-    userId: $userId
+    userId_expr: "auth.uid"
     merchant: $merchant
     transactionDate: $transactionDate
     total: $total
@@ -13,8 +13,8 @@ mutation CreateReceipt($userId: String!, $merchant: String!, $transactionDate: D
 }
 
 # Get user receipts
-query GetUserReceipts($userId: String!) @auth(level: USER) {
-  receipts(where: { userId: { eq: $userId } }) {
+query GetUserReceipts @auth(level: USER) {
+  receipts(where: { userId: { eq_expr: "auth.uid" } }) {
     id
     merchant
     transactionDate
@@ -24,9 +24,9 @@ query GetUserReceipts($userId: String!) @auth(level: USER) {
 }
 
 # Create grocery list
-mutation CreateGroceryList($userId: String!, $name: String!) @auth(level: USER) {
+mutation CreateGroceryList($name: String!) @auth(level: USER) {
   groceryList_insert(data: {
-    userId: $userId
+    userId_expr: "auth.uid"
     name: $name
     listType: "manual"
     status: "active"
@@ -34,15 +34,15 @@ mutation CreateGroceryList($userId: String!, $name: String!) @auth(level: USER) 
 }
 
 # Get active grocery lists
-query GetActiveGroceryLists($userId: String!) @auth(level: USER) {
-  groceryLists(where: { userId: { eq: $userId } }) {
+query GetActiveGroceryLists @auth(level: USER) {
+  groceryLists(where: { userId: { eq_expr: "auth.uid" } }) {
     id
     name
     status
   }
 }
 
-# Submit community price
+# Submit community price - accessible to any authenticated user (community feature)
 mutation SubmitCommunityPrice($productNormalized: String!, $price: Float!, $merchant: String!, $state: String!, $scannedDate: Date!) @auth(level: USER) {
   communityPrice_insert(data: {
     productNormalized: $productNormalized
@@ -54,7 +54,7 @@ mutation SubmitCommunityPrice($productNormalized: String!, $price: Float!, $merc
   })
 }
 
-# Get community prices
+# Get community prices - publicly accessible for sharing price data
 query GetCommunityPrices($product: String!, $state: String!) @auth(level: PUBLIC) {
   communityPrices(where: {
     productNormalized: { eq: $product }
