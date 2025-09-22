@@ -28,6 +28,7 @@ import AutoPayCellRenderer from '@/features/budget-tracker/items-mgmt/components
 import PlannerAutoPayCellRenderer from '@/features/budget-tracker/planner/components/PlannerAutoPayCellRenderer';
 import NameWithBadgeCellRenderer from '@/features/budget-tracker/planner/components/NameWithBadgeCellRenderer';
 import HistoryNameWithBadgeCellRenderer from '@/features/budget-tracker/history/components/HistoryNameWithBadgeCellRenderer';
+import DueDateCellRenderer from '@/features/budget-tracker/planner/components/DueDateCellRenderer';
 import { useTheme } from '@/core/features/app/App';
 
 import 'ag-grid-community/styles/ag-grid.css';
@@ -110,26 +111,49 @@ const IconCellRenderer: React.FC<ICellRendererParams> = (props) => {
   return (
     <div
       className="item-cell"
-      style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: '8px',
+        position: 'relative',
+      }}
     >
       {!data.header && (
-        <div
-          ref={dragHandleRef}
-          className={`drag-handle ${disableDragging ? 'disabled' : ''} ${!data.icn ? 'default-grip' : 'custom-icon'}`}
-          style={{
-            cursor: disableDragging ? 'default' : 'grab',
-            opacity: disableDragging ? 0.5 : 1,
-          }}
-          onMouseDown={handleMouseDown}
-        >
-          <Icon
-            icon={data.icn ?? 'GripHorizontal'}
-            color={iconColor}
-            backgroundColor={data.bg ?? 'transparent'}
-            border={!!data.icn}
-            useCssBorderColor={!!data.icn}
-          />
-        </div>
+        <>
+          {/* Show green dot for income items */}
+          {data.item?.category?.typ === 'I' && (
+            <div
+              style={{
+                position: 'absolute',
+                left: '5px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                width: '8px',
+                height: '8px',
+                borderRadius: '50%',
+                backgroundColor: 'var(--ion-color-success)',
+                zIndex: 1,
+              }}
+            />
+          )}
+          <div
+            ref={dragHandleRef}
+            className={`drag-handle ${disableDragging ? 'disabled' : ''} ${!data.icn ? 'default-grip' : 'custom-icon'}`}
+            style={{
+              cursor: disableDragging ? 'default' : 'grab',
+              opacity: disableDragging ? 0.5 : 1,
+            }}
+            onMouseDown={handleMouseDown}
+          >
+            <Icon
+              icon={data.icn ?? 'GripHorizontal'}
+              color={iconColor}
+              backgroundColor={data.bg ?? 'transparent'}
+              border={!!data.icn}
+              useCssBorderColor={!!data.icn}
+            />
+          </div>
+        </>
       )}
     </div>
   );
@@ -168,7 +192,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const draggedData = useRef<OrderedEntityWithId | null>(null);
   const lastValidRowIndex = useRef<number | null>(null);
   const clickListenerCleanup = useRef<(() => void) | null>(null);
-  
+
   // Track if this is the initial mount or view switch
   const isInitialMount = useRef(true);
   const prevSelectedId = useRef<string | null>(null);
@@ -185,10 +209,14 @@ export const DataGrid: React.FC<DataGridProps> = ({
         node.setSelected(true);
         // Only scroll to the selected row on initial mount or when the selection changed from null
         // AND it wasn't from a recent user interaction (within 100ms)
-        const timeSinceInteraction = Date.now() - lastUserInteractionTime.current;
+        const timeSinceInteraction =
+          Date.now() - lastUserInteractionTime.current;
         const isRecentUserInteraction = timeSinceInteraction < 100;
 
-        if ((isInitialMount.current || prevSelectedId.current === null) && !isRecentUserInteraction) {
+        if (
+          (isInitialMount.current || prevSelectedId.current === null) &&
+          !isRecentUserInteraction
+        ) {
           gridApi.ensureNodeVisible(node, 'middle');
         }
         prevSelectedId.current = selectedId;
@@ -294,6 +322,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
         }),
         ...(col.cellRenderer === 'HistoryNameWithBadgeCellRenderer' && {
           cellRenderer: HistoryNameWithBadgeCellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
+        ...(col.cellRenderer === 'DueDateCellRenderer' && {
+          cellRenderer: DueDateCellRenderer,
           cellRendererParams: col.cellRendererParams || {},
         }),
       };

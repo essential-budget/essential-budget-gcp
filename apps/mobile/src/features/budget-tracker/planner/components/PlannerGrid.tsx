@@ -61,8 +61,9 @@ export const getColumns = (
       key: 'due',
       field: 'dueOn',
       headerName: 'Due',
-      width: 120,
+      width: 140,
       align: 'right',
+      cellRenderer: 'DueDateCellRenderer',
     },
     // TODO: Remove
     // {
@@ -80,13 +81,6 @@ export const getColumns = (
     //   width: 220,
     //   align: 'right',
     // },
-    {
-      key: 'pay',
-      field: 'payOn',
-      headerName: 'Pay',
-      width: 120,
-      align: 'right',
-    },
     {
       key: 'auto',
       field: 'item.auto',

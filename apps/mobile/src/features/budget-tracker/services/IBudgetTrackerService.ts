@@ -111,6 +111,23 @@ export interface IBudgetTrackerService {
     batch?: any, // WriteBatch from Firebase
   ): Promise<void>;
   batchUpdateItemEventChanges(changes: Array<ItemEventChange>): Promise<void>;
+  batchResolveAllItems(
+    trackingResolutions: Array<{
+      itemId: string;
+      position: number;
+      transactions: any[];
+      event: ItemEvent;
+    }>,
+    regularResolutions: Array<{
+      itemId: string;
+      position: number;
+      transactionHash?: string;
+    }>
+  ): Promise<{ successCount: number; errorCount: number; errors: string[] }>;
+  batchResolveItems(
+    resolutions: Array<{ itemId: string; position: number; transactionHash?: string }>,
+    updateBalance: boolean
+  ): Promise<{ successCount: number; errorCount: number; errors: string[] }>;
 
   deleteChangeForItemEvent(itemId: string, position: number): Promise<void>;
   getChangeFromEvent(event: ItemEvent): Promise<ItemEventChange | null>;

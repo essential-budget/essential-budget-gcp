@@ -19,23 +19,23 @@
   // =====================================
   --icon-color-normal: var(--ion-text-color);
   --icon-color-inverted: var(--ion-background-color);
-  --border-color-normal: var(--ion-text-color);
-  --border-color-inverted: var(--ion-background-color);
+  --border-color-normal: #606060;
+  --border-color-inverted: #606060;
 
   // Light theme specific colors
   &.light-theme {
     --icon-color-normal: black;
     --icon-color-inverted: black;
-    --border-color-normal: black;
-    --border-color-inverted: black;
+    --border-color-normal: #606060;
+    --border-color-inverted: #606060;
   }
 
   // Dark theme specific colors
   &.dark-theme {
     --icon-color-normal: var(--ion-text-color);
     --icon-color-inverted: black;
-    --border-color-normal: var(--ion-text-color);
-    --border-color-inverted: black;
+    --border-color-normal: #606060;
+    --border-color-inverted: #606060;
   }
 
   // =====================================

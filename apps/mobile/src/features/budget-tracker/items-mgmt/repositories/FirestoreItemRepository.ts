@@ -407,6 +407,13 @@ export class FirestoreItemRepository
       }));
     }
 
+    // Ensure txHsh array is properly loaded (it contains Timestamp objects)
+    if (!item.txHsh || !Array.isArray(item.txHsh)) {
+      // Initialize as empty array if not present
+      item.txHsh = [];
+    }
+    // The txHsh array should already be properly deserialized by Firestore SDK
+
     return item;
   }
 

@@ -124,7 +124,7 @@ ACCOUNT: ${section.accountName}
 UPCOMING SCHEDULED ITEMS FOR THIS ACCOUNT:
 ${section.scheduledItems.length > 0
   ? section.scheduledItems.map((item: any, index: number) =>
-      `${index + 1}. ${item.itemName || item.nm || 'Unknown'} - Amount: $${((item.amount || item.amt || 0) / 100).toFixed(2)} - Date: ${item.date} - ItemID: ${item.itemId} - Position: ${item.pos}${item.trk ? ' - TRACKS SPENDING (trk=true)' : ''}`
+      `${index + 1}. ${item.itemName || item.nm || 'Unknown'} - Amount: $${((item.amount || item.amt || 0) / 100).toFixed(2)} - Date: ${item.date} - ItemID: ${item.itemId} - Position: ${item.pos}${item.trk ? ' - TRACKS SPENDING (trk=true)' : ''}${item.frequency ? ` - Frequency: ${item.frequency}` : ''}${item.periodStart && item.periodEnd ? ` - Period: ${item.periodStart} to ${item.periodEnd}` : ''}`
     ).join('\n')
   : 'No scheduled items found for this account'}
 
@@ -137,119 +137,76 @@ ${section.content}
       ? `,\n  ${accountSections.slice(1).map(s => `"${s.accountName}": []`).join(',\n  ')}`
       : '';
 
-    return `🎯 TRANSACTION MATCHING TASK
-Analyze bank transactions and match them to scheduled budget items for each account.
+    return `TRANSACTION MATCHING TASK
+Match bank transactions to scheduled budget items.
 
 ${sectionsText}
 
-===========================================================================
-🚨 CRITICAL: UNDERSTAND THE TWO TYPES OF BUDGET ITEMS
-===========================================================================
+==== TWO TYPES OF ITEMS ====
 
-1️⃣ FIXED PAYMENT ITEMS (no "TRACKS SPENDING" label):
-   - These are single, fixed-amount transactions (rent, salary, subscriptions)
-   - Match ONLY ONE transaction per scheduled occurrence
-   - Look for exact or near-exact amount matches
-   - Examples:
-     * "Netflix" scheduled for $15.99 → Match ONE Netflix charge
-     * "Rent" scheduled for $2000 → Match ONE rent payment
-     * "Bi-weekly Paycheck" → Match ONE paycheck deposit
+1. FIXED ITEMS (no trk=true): Match ONE transaction per occurrence
+   - Amount within $5, date within tolerance (weekly:2d, bi-weekly:3d, monthly:5d)
+   - Examples: Netflix $15.99→1 charge, Paycheck $3000→1 deposit
 
-2️⃣ TRACKING ITEMS (marked with "TRACKS SPENDING (trk=true)"):
-   - These accumulate MULTIPLE transactions toward a budget amount
-   - Match ALL relevant transactions to the SAME tracking item
-   - The scheduled amount is a BUDGET, not an expected transaction amount
-   - Examples:
-     * "Groceries" with trk=true → Match ALL grocery store transactions:
-       - Walmart Grocery $45.23 → matches "Groceries"
-       - Kroger $67.89 → matches "Groceries"
-       - Whole Foods $123.45 → matches "Groceries"
-       ALL match the SAME "Groceries" item
-     * "Gas" with trk=true → Match ALL gas station transactions:
-       - Shell $45.00 → matches "Gas"
-       - Chevron $52.34 → matches "Gas"
-       - BP $38.90 → matches "Gas"
-       ALL match the SAME "Gas" item
+2. TRACKING ITEMS (trk=true): Match ALL qualifying transactions in period
+   - Budget amount is spending limit, not transaction amount
+   - Find ALL matches: groceries, gas, dining in the period range
+   - Example: "Groceries" 09/28-10/04 → match TRADER JOES, WALMART, SAFEWAY if in range
 
-===========================================================================
-MATCHING RULES
-===========================================================================
+==== MATCHING RULES ====
 
-IMPORTANT QUALITY STANDARDS:
-• ONLY return matches you are CONFIDENT about
-• It is PERFECTLY ACCEPTABLE to return no matches (empty arrays)
-• Do NOT force matches just to provide results
-• When in doubt, DO NOT include the match
-• Accuracy is paramount - better to have NO matches than WRONG matches
+QUALITY: Only confident matches. Empty arrays OK. No guessing.
 
-FOR FIXED PAYMENT ITEMS (no tracking):
-1. Amount must be within $5 of scheduled amount
-2. Date must be within 3 days of scheduled date
-3. Merchant/description should match the item name or description
-4. Match ONLY ONE transaction per scheduled occurrence
+FIXED ITEMS:
+• Amount: within $5
+• Date: weekly±2d, bi-weekly±3d, monthly±5d
+• Description: should match item name
+• Result: ONE match per occurrence
 
-FOR TRACKING ITEMS (trk=true):
-1. Ignore the scheduled amount (it's a budget, not a transaction amount)
-2. Match by merchant category/type:
-   - Groceries: Match ALL grocery stores, supermarkets, food markets
-   - Gas: Match ALL gas stations, fuel purchases
-   - Dining: Match ALL restaurants, cafes, food delivery
-   - Shopping: Match ALL retail stores, online shopping
-   - Entertainment: Match ALL movies, events, activities
-3. Date matching is flexible - match transactions throughout the period
-4. Match MULTIPLE transactions to the SAME tracking item
+TRACKING ITEMS:
+• Use Period range (ignore scheduled amount)
+• Match ALL in category:
+  - Groceries: WALMART, SAFEWAY, TRADER JOES, KROGER, WHOLE FOODS, etc.
+  - Gas: SHELL, CHEVRON, BP, EXXON, MOBIL, etc.
+  - Dining: Any RESTAURANT, CAFE, GRILL, fast food, delivery
+• Include ALL qualifying transactions with same itemId/pos
+• Overlaps: match to FIRST item only
 
-===========================================================================
-MERCHANT PATTERN MATCHING EXAMPLES
-===========================================================================
+EXAMPLE - Tracking with multiple matches:
+"Weekly Groceries" trk=true, Period: 09/28-10/04, ItemID: ABC123, Pos: 2
+Transactions: TRADER JOES 09/28, WALMART 09/29, SAFEWAY 09/30
+Result: ALL 3 in one event with itemId:ABC123, eventPos:2
 
-GROCERIES (if "Groceries" has trk=true, match ALL of these):
-- WALMART GROCERY, KROGER, SAFEWAY, WHOLE FOODS, TARGET GROCERY
-- Any transaction with "GROCERY", "SUPERMARKET", "MARKET", "FOODS"
+==== OUTPUT FORMAT ====
 
-GAS/FUEL (if "Gas" has trk=true, match ALL of these):
-- SHELL, CHEVRON, BP, EXXON, MOBIL, CITGO, MARATHON
-- Any transaction with "GAS", "FUEL", "PETROLEUM", "STATION"
-
-DINING (if "Dining Out" has trk=true, match ALL of these):
-- MCDONALD'S, STARBUCKS, CHIPOTLE, DOORDASH, UBER EATS
-- Any transaction with "RESTAURANT", "CAFE", "PIZZA", "FOOD"
-
-===========================================================================
-OUTPUT FORMAT
-===========================================================================
-
-Return a JSON object with arrays of matches for each account.
-CRITICAL: For tracking items, you can have MANY transactions matching the SAME itemId!
+Return JSON with hierarchical matches structure. Each match must include: date, description, amount, and hash (from the Hash column in transactions).
 
 {
-  "${accountSections[0]?.accountName || 'Account'}": [
-    {
-      "itemId": "the_item_id_from_scheduled_expense",
-      "pos": position_number_from_scheduled_expense,
-      "transaction": "the full matching transaction line from the bank file"
-    },
-    // For tracking items, multiple entries with the SAME itemId:
-    {
-      "itemId": "groceries-item-id",  // Same ID as above if both are groceries
-      "pos": 5,
-      "transaction": "10/15/2024  KROGER #123  -$67.89"
-    },
-    {
-      "itemId": "groceries-item-id",  // Same ID again for another grocery transaction
-      "pos": 5,
-      "transaction": "10/18/2024  WHOLE FOODS  -$123.45"
-    }
-  ]${exampleStructure}
+  "matches": {
+    "${accountSections[0]?.accountName || 'BOA'}": [
+      {
+        "itemId": "from_scheduled_item",
+        "eventPos": number,
+        "itemName": "item_name",
+        "isTracking": boolean,
+        "period": "date_range",  // Only if tracking
+        "matches": [
+          {"date": "YYYY-MM-DD", "description": "merchant", "amount": -00.00, "hash": "use_hash_from_transaction"}
+          // Multiple for tracking items, single for fixed
+        ]
+      }
+    ]${exampleStructure ? `,
+    ${accountSections.slice(1).map(s => `"${s.accountName}": []`).join(',\n    ')}` : ''}
+  }
 }
 
-FINAL REMINDERS:
-- Tracking items (trk=true) should have MULTIPLE matches with the SAME itemId
-- Fixed items should have only ONE match per scheduled occurrence
-- Include ONLY high-confidence matches - no guessing!
-- Empty arrays [] are the CORRECT and EXPECTED result when no valid matches exist
-- This is NOT a game or competition - only return GENUINELY ACCURATE matches
-- Zero matches is better than incorrect matches${budgetCurrency ? `
+IMPORTANT: Use the exact hash value from the Hash column in the transaction data, not a concatenated string.
+
+REMINDERS:
+• Tracking items: include ALL qualifying transactions in period
+• Fixed items: ONE match per occurrence
+• High confidence only - empty arrays OK
+• No separate "transactions" array${budgetCurrency ? `
 
 CURRENCY VALIDATION:
 - This budget uses ${budgetCurrency} currency

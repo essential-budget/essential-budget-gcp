@@ -1,15 +1,7 @@
 import React from 'react';
-import {
-  IonModal,
-  IonContent,
-  IonIcon,
-} from '@ionic/react';
+import { IonModal, IonContent, IonIcon } from '@ionic/react';
 import { Bot } from 'lucide-react';
-import {
-  sparkles,
-  checkmarkCircle,
-  ellipse,
-} from 'ionicons/icons';
+import { sparkles, checkmarkCircle, ellipse } from 'ionicons/icons';
 
 export type LoadingStage = 'analyzing' | 'creating' | 'finalizing';
 
@@ -18,6 +10,7 @@ interface AILoadingModalProps {
   isProcessingAI: boolean;
   loadingStage: LoadingStage;
   loadingMessage: string;
+  mode?: 'budget' | 'planner';
 }
 
 export const AILoadingModal: React.FC<AILoadingModalProps> = ({
@@ -25,15 +18,10 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
   isProcessingAI,
   loadingStage,
   loadingMessage,
+  mode = 'budget',
 }) => {
   return (
-    <IonModal
-      isOpen={isOpen}
-      backdropDismiss={false}
-      style={{
-        '--border-radius': '0',
-      }}
-    >
+    <IonModal isOpen={isOpen} backdropDismiss={false} showBackdrop={true}>
       <IonContent className="ion-padding">
         <div
           style={{
@@ -152,77 +140,81 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
                 </div>
               </div>
 
-              {/* Step 2 */}
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  opacity: loadingStage === 'creating' ? 1 : 0.5,
-                }}
-              >
-                <IonIcon
-                  icon={
-                    loadingStage === 'creating'
-                      ? sparkles
-                      : loadingStage === 'finalizing'
-                        ? checkmarkCircle
-                        : ellipse
-                  }
+              {/* Step 2 - Only show for budget mode */}
+              {mode === 'budget' && (
+                <div
                   style={{
-                    fontSize: '1.5rem',
-                    marginRight: '1rem',
-                    color:
+                    display: 'flex',
+                    alignItems: 'center',
+                    opacity: loadingStage === 'creating' ? 1 : 0.5,
+                  }}
+                >
+                  <IonIcon
+                    icon={
                       loadingStage === 'creating'
-                        ? 'var(--ion-color-warning)'
+                        ? sparkles
                         : loadingStage === 'finalizing'
-                          ? 'var(--ion-color-success)'
-                          : 'var(--ion-color-medium)',
-                  }}
-                />
-                <div>
-                  <strong>Building Budget Structure</strong>
-                  <div
+                          ? checkmarkCircle
+                          : ellipse
+                    }
                     style={{
-                      fontSize: '0.9rem',
-                      color: 'var(--ion-color-medium)',
+                      fontSize: '1.5rem',
+                      marginRight: '1rem',
+                      color:
+                        loadingStage === 'creating'
+                          ? 'var(--ion-color-warning)'
+                          : loadingStage === 'finalizing'
+                            ? 'var(--ion-color-success)'
+                            : 'var(--ion-color-medium)',
                     }}
-                  >
-                    Creating categories and items
+                  />
+                  <div>
+                    <strong>Building Budget Structure</strong>
+                    <div
+                      style={{
+                        fontSize: '0.9rem',
+                        color: 'var(--ion-color-medium)',
+                      }}
+                    >
+                      Creating accounts and categories
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
 
-              {/* Step 3 */}
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  opacity: loadingStage === 'finalizing' ? 1 : 0.5,
-                }}
-              >
-                <IonIcon
-                  icon={loadingStage === 'finalizing' ? sparkles : ellipse}
+              {/* Step 3 - Only show for budget mode */}
+              {mode === 'budget' && (
+                <div
                   style={{
-                    fontSize: '1.5rem',
-                    marginRight: '1rem',
-                    color:
-                      loadingStage === 'finalizing'
-                        ? 'var(--ion-color-warning)'
-                        : 'var(--ion-color-medium)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    opacity: loadingStage === 'finalizing' ? 1 : 0.5,
                   }}
-                />
-                <div>
-                  <strong>Finalizing Setup</strong>
-                  <div
+                >
+                  <IonIcon
+                    icon={loadingStage === 'finalizing' ? sparkles : ellipse}
                     style={{
-                      fontSize: '0.9rem',
-                      color: 'var(--ion-color-medium)',
+                      fontSize: '1.5rem',
+                      marginRight: '1rem',
+                      color:
+                        loadingStage === 'finalizing'
+                          ? 'var(--ion-color-warning)'
+                          : 'var(--ion-color-medium)',
                     }}
-                  >
-                    Setting up accounts and schedules
+                  />
+                  <div>
+                    <strong>Finalizing Setup</strong>
+                    <div
+                      style={{
+                        fontSize: '0.9rem',
+                        color: 'var(--ion-color-medium)',
+                      }}
+                    >
+                      Setting up items and schedules
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
 

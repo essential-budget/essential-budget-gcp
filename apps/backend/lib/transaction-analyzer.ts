@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { aiProvider } from './ai-providers';
-import { calculateGeminiCostRaw } from '@my-eb-app/shared';
 
 // Types and interfaces
 export interface Transaction {
@@ -8,6 +7,7 @@ export interface Transaction {
   description: string;
   amount: number;
   type?: 'debit' | 'credit';
+  hash?: string;
 }
 
 // Import frontend types to maintain consistency
@@ -233,86 +233,6 @@ export type AIMatchResponse = z.infer<typeof AIMatchResponseSchema> & {
 };
 export type ItemResolution = z.infer<typeof ItemResolutionSchema>;
 
-// AI System Prompt for transaction matching
-const TRANSACTION_MATCHER_PROMPT = `You are a transaction matcher. Match bank transactions to scheduled expenses.
-
-IMPORTANT: The 'Bank name' field contains the STABLE part of bank descriptions.
-For example, if a transaction says "DIRECT DEP ABC COMPANY 091825", the bank name might be "DIRECT DEP ABC COMPANY".
-Match if the bank name is CONTAINED IN the transaction description.
-
-Look for obvious matches:
-1. If scheduled expense has a "Bank name" that appears in the transaction description
-2. Amounts match exactly or within $5
-3. Dates match within 3 days
-4. Names are similar (e.g., "PG&E UTILITY PAYMENT" matches "PG&E Bill")
-
-Common matches to find:
-- Payroll/Direct deposits → Paychecks
-- Utility companies → Utility bills
-- Streaming services → Subscriptions
-- Restaurant names → Dining out
-- Grocery stores → Groceries
-
-Always return valid JSON with the exact structure shown in the user prompt.
-
-IMPORTANT Discrepancy Detection (ALWAYS report these):
-- Amount differences:
-  - Low severity: 1-5% variance
-  - Medium severity: 5-15% variance  
-  - High severity: >15% variance
-- Date differences:
-  - Low severity: 1-3 days off
-  - Medium severity: 4-7 days off
-  - High severity: >7 days off
-- Frequency mismatches:
-  - Always HIGH severity (e.g., expected monthly but occurring bi-weekly)
-
-For EVERY match with discrepancies:
-1. Include detailed discrepancy information
-2. Calculate variance (e.g., "+12%" or "-5 days")
-3. Assign severity level
-4. Provide actionable suggestion like:
-   - "Update amount from $50 to $56 (+12%)"
-   - "Shift schedule date from 15th to 12th (-3 days)"
-   - "Change frequency from monthly to bi-weekly"
-
-Even for HIGH confidence matches, ALWAYS report discrepancies so users can update their budgets for better accuracy.
-
-EXAMPLE RESPONSE FORMAT:
-{
-  "matches": [
-    {
-      "itemId": "abc123",
-      "eventPos": 5,
-      "transactionIndex": 2,
-      "confidence": 95,
-      "matchReason": "bank_name",
-      "discrepancies": [
-        {
-          "type": "amount",
-          "expected": 50,
-          "actual": 52.50,
-          "variance": "+5%",
-          "severity": "low",
-          "suggestion": "Update amount from $50 to $52.50"
-        }
-      ]
-    }
-  ],
-  "scheduleAlignments": [...],
-  "discrepancyNotifications": [...],
-  "summary": {
-    "totalTransactions": 10,
-    "matchedCount": 8,
-    "unmatchedCount": 2,
-    "alignmentSuggestions": 3,
-    "discrepanciesFound": 5,
-    "highSeverityCount": 1
-  }
-}
-
-Return ONLY valid JSON, no additional text or markdown formatting.`;
-
 export class TransactionAnalyzer {
   /**
    * Extract transactions from PDF/image using OCR
@@ -360,141 +280,59 @@ export class TransactionAnalyzer {
   }
 
   /**
-   * Match transactions to budget items using AI
-   * Now accepts ItemEvent array directly for cleaner data flow
+   * Match transactions using a prompt provided by the frontend
+   * This allows the frontend to control the prompt format and instructions
    */
-  async matchTransactionsWithAI(
+  async matchTransactionsWithPrompt(
     transactions: Transaction[],
     itemEvents: ItemEvent[],
+    prompt: string,
   ): Promise<AIMatchResponse> {
-    // For backward compatibility, also accept legacy format
-    return this.matchTransactionsWithItemEvents(transactions, itemEvents);
-  }
-
-  /**
-   * New method that works directly with ItemEvent array
-   */
-  async matchTransactionsWithItemEvents(
-    transactions: Transaction[],
-    itemEvents: ItemEvent[],
-  ): Promise<AIMatchResponse> {
-    console.log('matchTransactionsWithItemEvents called with:', {
+    console.log('matchTransactionsWithPrompt called with:', {
       transactionCount: transactions.length,
       itemEventCount: itemEvents.length,
+      promptLength: prompt.length,
     });
 
-    // Convert ItemEvent to the format expected by AI (minimal transformation)
-    const enrichedPlannerEvents = itemEvents.map((event) => ({
-      pos: event.pos,
-      itemId: event.item?.id || event.id,
-      itemName: event.displayName || event.nm,
-      bnk: event.item?.bnk, // Bank statement name if available
-      amount: event.amt / 100, // Convert from cents to dollars
-      date: event.payOn?.toDate?.() ? event.payOn.toDate().toISOString() : new Date().toISOString(),
-      frequency: event.schedule?.rep ? (event.schedule.weekly ? 'weekly' : 'monthly') : 'once',
-      isResolved: event.sts === 'R' || event.sts === 'P',
-    }));
-
-    const prompt = `
-Match bank transactions to scheduled expenses.
-
-BANK TRANSACTIONS:
-${transactions.map((t, i) =>
-  `${i}. ${t.date} | "${t.description}" | $${Math.abs(t.amount).toFixed(2)}`
-).join('\n')}
-
-SCHEDULED EXPENSES:
-${enrichedPlannerEvents.slice(0, 50).map(e => {
-  const parts = [`ID: ${e.itemId}`, `Pos: ${e.pos}`, `${e.date.split('T')[0]}`, `"${e.itemName}"`, `$${Math.abs(e.amount).toFixed(2)}`];
-  if (e.bnk) parts.push(`[Bank text: "${e.bnk}"]`);
-  return parts.join(' | ');
-}).join('\n')}
-
-MATCHING RULES:
-1. If expense has [Bank text], check if it appears IN the transaction description
-   Example: Bank text "DIRECT DEP" matches transaction "DIRECT DEP ABC COMPANY 091825"
-2. Amount within $5 AND date within 3 days
-3. Similar names (e.g., transaction "PG&E UTILITY" matches expense "PG&E Bill")
-
-Find these obvious matches:
-- Transaction "DEPOSIT - PAYROLL" $3245 on 09/18 → should match "Bi-weekly Paycheck" $3245 on 09/18
-- Transaction "WATER COMPANY UTILITY" $78.45 on 09/19 → should match "Water Bill" $78.45 on 09/19
-- Transaction "ORTHODONTIST PAYMENT" $225 on 09/25 → should match "Orthodontist Payment" $225 on 09/25
-
-{
-  "matches": [
-    {
-      "itemId": "actual_id_from_scheduled_expense",
-      "eventPos": 1,
-      "transactionIndex": 3,
-      "confidence": 95,
-      "matchReason": "amount_date"
-    }
-  ],
-  "summary": {
-    "totalTransactions": ${transactions.length},
-    "matchedCount": 0,
-    "unmatchedCount": ${transactions.length}
-  }
-}`;
-
-    console.log('Sending prompt to AI provider. Prompt length:', prompt.length);
-
     let aiResponse;
+    let totalCost = 0;
+
     try {
-      // Call AI with system prompt and user data (using Gemini by default for cost efficiency)
-      console.log('[Transaction Matching] Calling AI provider...');
+      // Call AI with the prompt from frontend (no system prompt, frontend controls everything)
+      console.log('[Transaction Matching] Calling AI provider with frontend prompt...');
       aiResponse = await aiProvider.getCompletion(
         [
-          { role: 'system', content: TRANSACTION_MATCHER_PROMPT },
           { role: 'user', content: prompt },
         ],
         'high', // Use Pro model for best matching accuracy
       );
       console.log('AI provider responded successfully');
+
+      // Calculate cost based on token usage
+      if (aiResponse.tokens) {
+        // Using Gemini 2.5 Pro pricing (as of Sep 2025)
+        const inputCost = (aiResponse.tokens.prompt / 1000000) * 1.25; // $1.25 per 1M input tokens
+        const outputCost = (aiResponse.tokens.completion / 1000000) * 10; // $10 per 1M output tokens
+        totalCost = inputCost + outputCost;
+        console.log(`[Transaction Matching] Token usage: ${aiResponse.tokens.prompt} input, ${aiResponse.tokens.completion} output, cost: $${totalCost.toFixed(6)}`);
+      }
     } catch (error) {
       console.error('AI provider error:', error);
-      console.error('Error details:', {
-        message: error instanceof Error ? error.message : 'Unknown error',
-        stack: error instanceof Error ? error.stack : undefined,
-      });
-      throw new Error(`AI provider failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      throw new Error(`AI processing failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
 
-    // Log token usage and cost
-    console.log('[Transaction Matching] Tokens used:', {
-      prompt: aiResponse.tokens.prompt,
-      completion: aiResponse.tokens.completion,
-      total: aiResponse.tokens.total
-    });
-
-    // Calculate cost using shared calculator
-    const totalCost = calculateGeminiCostRaw(aiResponse.tokens, aiResponse.model);
-
-    console.log(`[Transaction Matching] Model: ${aiResponse.model}`);
-    console.log(`[Transaction Matching] Cost: $${totalCost.toFixed(6)}`);
-
-    // Parse and validate response with Zod
+    // Parse and validate AI response
     let parsedJson: any;
     try {
-      console.log('[Transaction Matching] Raw AI response:', aiResponse.content.substring(0, 500));
-
-      // Clean the response (remove any markdown formatting if present)
-      const cleanedResponse = aiResponse.content
-        .replace(/```json\n?/g, '')
-        .replace(/```\n?/g, '')
-        .trim();
-
+      // The AI response should be in the format specified by the frontend prompt
+      const cleanedResponse = aiResponse.content.replace(/```json\n?/g, '').replace(/```\n?/g, '');
       console.log('[Transaction Matching] Cleaned response:', cleanedResponse.substring(0, 500));
-
       parsedJson = JSON.parse(cleanedResponse);
       console.log('[Transaction Matching] Parsed JSON:', JSON.stringify(parsedJson, null, 2).substring(0, 500));
 
-      const parsed = AIMatchResponseSchema.parse(parsedJson);
-
-      // Add cost and token info to the response
+      // Return the parsed response directly - let frontend handle validation
       return {
-        ...parsed,
+        ...parsedJson,
         tokensUsed: aiResponse.tokens.total,
         model: aiResponse.model,
         cost: totalCost
@@ -506,44 +344,15 @@ Find these obvious matches:
         message: error instanceof Error ? error.message : 'Unknown error',
       });
 
-      // Try to return partial data if we have matches
-      if (parsedJson && parsedJson.matches) {
-        console.log(`[Transaction Matching] Returning ${parsedJson.matches.length} matches despite validation error`);
-        return {
-          matches: parsedJson.matches || [],
-          summary: parsedJson.summary || {
-            totalTransactions: transactions.length,
-            matchedCount: parsedJson.matches?.length || 0,
-            unmatchedCount: transactions.length - (parsedJson.matches?.length || 0),
-          },
-          scheduleAlignments: parsedJson.scheduleAlignments || [],
-          discrepancyNotifications: parsedJson.discrepancyNotifications || [],
-          tokensUsed: aiResponse.tokens.total,
-          model: aiResponse.model,
-          cost: totalCost
-        };
+      // Log the raw response for debugging
+      if (aiResponse?.content) {
+        console.error('[Transaction Matching] Raw AI response that failed parsing:', aiResponse.content.substring(0, 1000));
       }
 
-      // Return a minimal valid response if AI fails completely
-      console.error('[Transaction Matching] Returning empty response due to parsing failure');
-      return {
-        matches: [],
-        scheduleAlignments: [],
-        discrepancyNotifications: [],
-        summary: {
-          totalTransactions: transactions.length,
-          matchedCount: 0,
-          unmatchedCount: transactions.length,
-          alignmentSuggestions: 0,
-          discrepanciesFound: 0,
-          highSeverityCount: 0,
-        },
-        tokensUsed: aiResponse.tokens.total,
-        model: aiResponse.model,
-        cost: totalCost
-      };
+      throw new Error('Failed to parse AI response. The AI returned an invalid format.');
     }
   }
+
 
   /**
    * Redact sensitive information from text

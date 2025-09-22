@@ -1,7 +1,7 @@
 /**
  * AI Configuration - Gemini Exclusive Strategy
  *
- * As of September 2025, all AI features use Gemini Pro 2.5 exclusively.
+ * As of September 2025, all AI features use Gemini 2.5 Pro exclusively.
  * This configuration centralizes all AI-related settings.
  *
  * Decision Date: September 2025
@@ -25,10 +25,10 @@ export const AI_CONFIG = {
   // Gemini-specific settings
   gemini: {
     models: {
-      minimal: 'gemini-2.0-flash-exp',
-      low: 'gemini-2.0-flash-exp',
-      medium: 'gemini-2.0-pro-exp',
-      high: 'gemini-2.0-pro-exp',
+      minimal: 'gemini-2.5-flash',
+      low: 'gemini-2.5-flash',
+      medium: 'gemini-2.5-pro',
+      high: 'gemini-2.5-pro',
     },
     features: {
       caching: true,

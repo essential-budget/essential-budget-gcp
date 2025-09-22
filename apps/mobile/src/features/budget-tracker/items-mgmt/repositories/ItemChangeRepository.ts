@@ -82,8 +82,9 @@ export interface ItemChangeRepository extends Repository<ItemEventChange> {
    * Deletes a specific change
    * @param itemId Item ID
    * @param position Position in the item's schedule
+   * @param batch Optional batch to add the delete operation to
    */
-  deleteChangeForPosition(itemId: string, position: number): Promise<void>;
+  deleteChangeForPosition(itemId: string, position: number, batch?: WriteBatch): Promise<void>;
 
   /**
    * Gets the number of changes for an item

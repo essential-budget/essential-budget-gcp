@@ -432,9 +432,16 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error('User ID not set.');
       }
 
+      // Check if we're already on this budget
+      const isAlreadySelected = this.budgetId === budgetId;
+
       this.budgetId = budgetId;
 
-      this.itemEventsSubject.next([]);
+      // Only reset the itemEventsSubject if we're switching to a different budget
+      // This prevents component remounting when re-selecting the same budget
+      if (!isAlreadySelected) {
+        this.itemEventsSubject.next([]);
+      }
 
       // First set up all the repositories
       await Promise.all([
@@ -1095,6 +1102,10 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    * Resolves a tracked item with transactions atomically in a single batch
    * This ensures all operations (save change, resolve, create history) happen together
    * Also updates the item's transaction hash array for idempotent processing
+   *
+   * NOTE: This method is superseded by batchResolveAllItems() which handles both
+   * tracking and regular items in a single batch for better performance.
+   * Kept for backward compatibility.
    */
   async resolveTrackedItemWithTransactions(
     itemId: string,
@@ -1140,6 +1151,13 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           itemEvent.item.txHsh = [];
         }
         itemEvent.item.txHsh.push(...newHashes);
+        console.log('[BudgetTrackerService] Adding hashes to item:', {
+          itemId: itemEvent.item.id,
+          itemName: itemEvent.item.nm,
+          hashCount: newHashes.length,
+          totalHashes: itemEvent.item.txHsh.length,
+          hashes: newHashes.map(h => `${h.h.substring(0, 8)}...`)
+        });
       }
 
       await this.itemRepository.saveItem(itemEvent.item, batch, false);
@@ -1158,14 +1176,15 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         batch,
       );
 
-      // Commit all operations atomically
-      await batch.commit();
-
-      // Delete the change after successful commit (separate operation)
+      // Delete the change as part of the batch (for atomicity)
       await this.itemChangeRepository.deleteChangeForPosition(
         itemEvent.item.id,
         itemEvent.pos,
+        batch
       );
+
+      // Commit all operations atomically
+      await batch.commit();
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'resolveTrackedItemWithTransactions',
@@ -1179,6 +1198,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   /**
    * Adds transaction hashes to an item without resolving it.
    * Used when tracked items receive transactions that don't fully meet the budget amount.
+   *
+   * NOTE: This functionality is now integrated into batchResolveAllItems()
+   * for better batch performance. Kept for backward compatibility.
    */
   async addTransactionHashes(
     itemId: string,
@@ -1286,11 +1308,12 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         batch,
       );
 
-      // Delete any existing change
+      // Delete any existing change as part of the batch
       if (itemEvent.change) {
         await this.itemChangeRepository.deleteChangeForPosition(
           itemEvent.item.id,
           itemEvent.pos,
+          batch
         );
       }
 
@@ -1308,12 +1331,16 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   /**
    * Batch resolve multiple items at specific positions
    * This is used for transaction matching where we need to resolve multiple items at once
+   *
+   * NOTE: For transaction matching, use batchResolveAllItems() instead which
+   * handles both tracking and regular items in a single atomic batch.
+   *
    * @param resolutions Array of {itemId, position} pairs to resolve
    * @param updateBalance Whether to update account balances (false for matched transactions)
    * @returns Object with success/error counts and any error details
    */
   async batchResolveItems(
-    resolutions: Array<{ itemId: string; position: number }>,
+    resolutions: Array<{ itemId: string; position: number; transactionHash?: string }>,
     updateBalance: boolean = false
   ): Promise<{ successCount: number; errorCount: number; errors: string[] }> {
     try {
@@ -1327,7 +1354,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       let errorCount = 0;
 
       // Process each resolution
-      for (const { itemId, position } of resolutions) {
+      for (const { itemId, position, transactionHash } of resolutions) {
         try {
           // Get the actual ItemEvent using the existing method
           const itemEvent = this.getItemEventByIdAndPosition(itemId, position);
@@ -1366,6 +1393,22 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           if (!itemEvent.item.res.includes(position)) {
             itemEvent.item.res.push(position);
           }
+
+          // Add transaction hash if provided (for transaction matching)
+          if (transactionHash) {
+            if (!itemEvent.item.txHsh) {
+              itemEvent.item.txHsh = [];
+            }
+            const hashEntry = { h: transactionHash, d: Timestamp.now() };
+            itemEvent.item.txHsh.push(hashEntry);
+            console.log('[BudgetTrackerService] Adding hash to regular item:', {
+              itemId: itemEvent.item.id,
+              itemName: itemEvent.item.nm,
+              hash: `${transactionHash.substring(0, 8)}...`,
+              totalHashes: itemEvent.item.txHsh.length
+            });
+          }
+
           await this.itemRepository.saveItem(itemEvent.item, batch, false);
 
           // Get the latest change data to include transactions
@@ -1424,6 +1467,434 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       });
       throw error;
     }
+  }
+
+  /**
+   * Unified batch resolution for both tracking and regular items
+   * Automatically chunks large batches to stay within Firestore limits (500 operations per batch)
+   */
+  async batchResolveAllItems(
+    trackingResolutions: Array<{
+      itemId: string;
+      position: number;
+      transactions: any[];
+      event: ItemEvent;
+    }>,
+    regularResolutions: Array<{
+      itemId: string;
+      position: number;
+      transactionHash?: string;
+    }>
+  ): Promise<{ successCount: number; errorCount: number; errors: string[] }> {
+    try {
+      if (!this.budgetId) {
+        throw new Error('Budget ID not set. Select a budget first.');
+      }
+
+      // Estimate operations per item type
+      const TRACKING_OPS = 4; // item save, change save, history create, balance update
+      const REGULAR_OPS = 4;  // item save, history create, balance update, change delete (if exists)
+      const MAX_OPS_PER_BATCH = 450; // Conservative limit (Firestore max is 500)
+      // Note: Using 4 ops for regular items as worst case (when change exists)
+
+      const totalEstimatedOps =
+        (trackingResolutions.length * TRACKING_OPS) +
+        (regularResolutions.length * REGULAR_OPS);
+
+      console.log(`[batchResolveAllItems] Estimated operations: ${totalEstimatedOps}`);
+
+      // If under the limit, process everything in one batch
+      if (totalEstimatedOps <= MAX_OPS_PER_BATCH) {
+        return await this.processSingleBatch(trackingResolutions, regularResolutions);
+      }
+
+      // Otherwise, chunk the work
+      console.log(`[batchResolveAllItems] Large batch detected, using automatic chunking`);
+      return await this.processInChunks(
+        trackingResolutions,
+        regularResolutions,
+        MAX_OPS_PER_BATCH,
+        TRACKING_OPS,
+        REGULAR_OPS
+      );
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'batchResolveAllItems',
+        entity: 'Item',
+        data: {
+          trackingCount: trackingResolutions.length,
+          regularCount: regularResolutions.length
+        },
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Process items in chunks to stay within Firestore batch limits
+   * If any chunk fails, stops processing and returns error
+   */
+  private async processInChunks(
+    trackingResolutions: Array<{
+      itemId: string;
+      position: number;
+      transactions: any[];
+      event: ItemEvent;
+    }>,
+    regularResolutions: Array<{
+      itemId: string;
+      position: number;
+      transactionHash?: string;
+    }>,
+    maxOpsPerBatch: number,
+    trackingOps: number,
+    regularOps: number
+  ): Promise<{ successCount: number; errorCount: number; errors: string[] }> {
+    let totalSuccess = 0;
+    let totalErrors = 0;
+    const allErrors: string[] = [];
+    const processedChunks: number[] = [];
+
+    let trackingIndex = 0;
+    let regularIndex = 0;
+    let chunkNumber = 1;
+    const totalChunks = Math.ceil(
+      (trackingResolutions.length * trackingOps + regularResolutions.length * regularOps) / maxOpsPerBatch
+    );
+
+    try {
+      while (trackingIndex < trackingResolutions.length || regularIndex < regularResolutions.length) {
+        const trackingChunk: typeof trackingResolutions = [];
+        const regularChunk: typeof regularResolutions = [];
+        let currentOps = 0;
+
+        // Fill chunk with tracking items first (they're more complex)
+        while (trackingIndex < trackingResolutions.length) {
+          if (currentOps + trackingOps > maxOpsPerBatch) break;
+          trackingChunk.push(trackingResolutions[trackingIndex++]);
+          currentOps += trackingOps;
+        }
+
+        // Fill remaining space with regular items
+        while (regularIndex < regularResolutions.length) {
+          if (currentOps + regularOps > maxOpsPerBatch) break;
+          regularChunk.push(regularResolutions[regularIndex++]);
+          currentOps += regularOps;
+        }
+
+        console.log(`[batchResolveAllItems] Processing chunk ${chunkNumber}/${totalChunks}: ${trackingChunk.length} tracking, ${regularChunk.length} regular items`);
+
+        // Process this chunk - will throw if batch fails
+        const result = await this.processSingleBatch(trackingChunk, regularChunk);
+
+        processedChunks.push(chunkNumber);
+        totalSuccess += result.successCount;
+        totalErrors += result.errorCount;
+        allErrors.push(...result.errors);
+
+        chunkNumber++;
+      }
+
+      console.log(`[batchResolveAllItems] Successfully processed all ${totalChunks} chunks`);
+
+    } catch (error) {
+      // A chunk failed - report which chunks succeeded and which failed
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      console.error(`[batchResolveAllItems] Chunk ${chunkNumber} failed:`, errorMessage);
+
+      if (processedChunks.length > 0) {
+        allErrors.unshift(
+          `⚠️ Partial success: ${totalSuccess} items resolved in ${processedChunks.length} batch(es). ` +
+          `Batch ${chunkNumber} failed with error: ${errorMessage}. ` +
+          `Some items may not have been processed. Please review and try again.`
+        );
+      } else {
+        allErrors.unshift(`Failed to process items: ${errorMessage}`);
+      }
+
+      // Set error count to indicate partial failure
+      if (processedChunks.length > 0) {
+        totalErrors = Math.max(1, totalErrors); // Ensure at least 1 error is reported
+      }
+    }
+
+    return {
+      successCount: totalSuccess,
+      errorCount: totalErrors,
+      errors: allErrors
+    };
+  }
+
+  /**
+   * Process a single batch of items (used by both single batch and chunked processing)
+   */
+  private async processSingleBatch(
+    trackingResolutions: Array<{
+      itemId: string;
+      position: number;
+      transactions: any[];
+      event: ItemEvent;
+    }>,
+    regularResolutions: Array<{
+      itemId: string;
+      position: number;
+      transactionHash?: string;
+    }>
+  ): Promise<{ successCount: number; errorCount: number; errors: string[] }> {
+      const batch = writeBatch(this.firestore);
+      const errors: string[] = [];
+      let successCount = 0;
+      const errorCount = 0;
+
+      // Track cumulative balance changes per account to handle multiple items with same account
+      const accountBalanceChanges = new Map<string, number>();
+
+      // Constants for lazy pruning
+      const RETENTION_DAYS = 120;
+      const cutoffDate = new Date();
+      cutoffDate.setDate(cutoffDate.getDate() - RETENTION_DAYS);
+
+      // Process tracking items (no individual try-catch for atomicity)
+      for (const { itemId, position, transactions, event } of trackingResolutions) {
+          // Clone the item to avoid modifying the cached event object
+          // This ensures we're working with a fresh object that can be saved
+          const item = { ...event.item };
+
+          // Ensure item has an ID (it should be the same as itemId)
+          if (!item.id) {
+            item.id = itemId;
+          }
+
+          // Lazy prune old hashes
+          if (item.txHsh) {
+            item.txHsh = item.txHsh.filter(entry => entry.d.toDate() > cutoffDate);
+          } else {
+            item.txHsh = [];
+          }
+
+          // Create a Set of existing hashes for O(1) lookup
+          const existingHashes = new Set(item.txHsh.map(entry => entry.h));
+
+          // Filter out duplicate transactions
+          const uniqueTransactions = transactions.filter(transaction => {
+            const txHash = transaction.hash || transaction.transactionHash;
+            return !txHash || !existingHashes.has(txHash);
+          });
+
+          if (uniqueTransactions.length === 0) {
+            console.log(`All transactions for item '${item.nm}' were duplicates, skipping`);
+            continue;
+          }
+
+          // Get or create change record
+          let change = await this.getChangeFromEvent(event);
+          if (!change) {
+            change = {
+              id: '',
+              budgetId: event.item.bgt,
+              itemId: event.item.id,
+              pos: event.pos,
+              txs: []
+            } as ItemEventChange;
+          }
+
+          if (!change.txs) {
+            change.txs = [];
+          }
+
+          // Add transactions and collect new hashes
+          const newHashes: { h: string; d: Timestamp }[] = [];
+          const MAX_TRANSACTIONS_PER_EVENT = 100; // Reasonable limit
+          const MAX_DESCRIPTION_LENGTH = 500;
+
+          for (const transaction of uniqueTransactions) {
+            if (change.txs.length >= MAX_TRANSACTIONS_PER_EVENT) {
+              break;
+            }
+
+            const txHash = transaction.hash || transaction.transactionHash;
+            let description = transaction.description || '';
+            if (description.length > MAX_DESCRIPTION_LENGTH) {
+              description = description.substring(0, MAX_DESCRIPTION_LENGTH);
+            }
+
+            const transactionAmount = Math.abs(transaction.amount * 100);
+            change.txs.push({
+              id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
+              amount: transactionAmount,
+              date: Timestamp.fromDate(new Date(transaction.date)),
+              description
+            });
+
+            if (txHash) {
+              newHashes.push({ h: txHash, d: Timestamp.now() });
+            }
+          }
+
+          // Check if should resolve
+          const totalAmount = change.txs.reduce((sum, tx) => sum + tx.amount, 0);
+          const shouldResolve = totalAmount >= event.amt;
+
+          if (shouldResolve) {
+            change.sts = 'R' as any; // ItemEventStatus.Resolved
+
+            // Add to item's resolved array
+            if (!item.res) item.res = [];
+            if (!item.res.includes(position)) {
+              item.res.push(position);
+            }
+
+            // Create history item for tracking item resolution
+            const historyItem = {
+              id: doc(collection(this.firestore, 'history')).id,
+              bgtId: this.budgetId!,
+              itmId: itemId,
+              pos: position,
+              typ: 'R' as any,
+              dt: Timestamp.now(),
+              amt: event.amt,
+              bal: totalAmount,
+              chg: change,
+              sts: 'R' as any,
+              nm: item.nm,
+              desc: `Resolved with ${change.txs.length} transaction(s)`,
+              due: event.dueOn,
+              catId: event.item.category?.id || '',
+              catTyp: event.item.category?.typ || 'E',
+              catNm: event.item.category?.nm || '',
+            };
+            await this.historyRepository.createHistoryItem(historyItem, batch);
+          }
+
+          // Update item's txHsh array
+          if (newHashes.length > 0) {
+            item.txHsh.push(...newHashes);
+            console.log('[BudgetTrackerService] Added hashes to tracking item:', {
+              itemId: item.id,
+              itemName: item.nm,
+              newHashesCount: newHashes.length,
+              hashes: newHashes.map(h => `${h.h.substring(0, 8)}...`),
+              totalHashes: item.txHsh.length
+            });
+          } else {
+            console.log('[BudgetTrackerService] No new hashes to add for tracking item:', {
+              itemId: item.id,
+              itemName: item.nm
+            });
+          }
+
+          // Update account balance for tracked items based on actual transactions
+          // For tracked items, update the balance based on the actual bank transactions
+          if (uniqueTransactions.length > 0 && event.item.account) {
+            // Calculate the total of new transactions
+            // Bank transactions come in as negative for debits/expenses, positive for credits/income
+            const totalTransactionAmount = uniqueTransactions.reduce((sum, tx) => {
+              // Convert to cents and keep the sign
+              // Negative values reduce the balance (expenses/debits)
+              // Positive values increase the balance (income/credits)
+              return sum + (tx.amount * 100);
+            }, 0);
+
+            // Accumulate balance changes for this account
+            // This handles multiple tracking items with the same account in one batch
+            const accountId = event.item.account.id;
+            const currentChange = accountBalanceChanges.get(accountId) || 0;
+            accountBalanceChanges.set(accountId, currentChange + totalTransactionAmount);
+          }
+
+          // Save item and change
+          await this.itemRepository.saveItem(item, batch, false);
+          await this.itemChangeRepository.saveChange(change, batch);
+
+          // Count the number of unique transactions processed (not duplicates)
+          successCount += uniqueTransactions.length;
+      }
+
+      // Process regular items (no individual try-catch for atomicity)
+      for (const { itemId, position, transactionHash } of regularResolutions) {
+          const itemEvent = this.getItemEventByIdAndPosition(itemId, position);
+
+          if (!itemEvent) {
+            throw new Error(`Item event not found for item ${itemId} at position ${position}`);
+          }
+
+          if (itemEvent.sts === 'R' || itemEvent.sts === 'P') {
+            throw new Error(`Item ${itemId} at position ${position} is already resolved/paid`);
+          }
+
+          // Clone the item to avoid modifying the cached event object
+          const item = { ...itemEvent.item };
+
+          // Ensure item has an ID (it should be the same as itemId)
+          if (!item.id) {
+            item.id = itemId;
+          }
+
+          if (!item.res) item.res = [];
+          if (!item.res.includes(position)) {
+            item.res.push(position);
+          }
+
+          // Add transaction hash if provided
+          if (transactionHash) {
+            if (!item.txHsh) item.txHsh = [];
+            item.txHsh.push({ h: transactionHash, d: Timestamp.now() });
+          }
+
+          await this.itemRepository.saveItem(item, batch, false);
+
+          // Update account balance for non-tracked items
+          // IMPORTANT: Never update balance for tracked items - the actual transactions already updated it
+          if (!itemEvent.item.trk && itemEvent.item.account) {
+            const isIncome = itemEvent.item.category.typ === 'I';
+            const amountChange = isIncome ? itemEvent.amt : -itemEvent.amt;
+
+            // Accumulate balance changes for this account
+            // This handles multiple items (tracked and regular) with the same account in one batch
+            const accountId = itemEvent.item.account.id;
+            const currentChange = accountBalanceChanges.get(accountId) || 0;
+            accountBalanceChanges.set(accountId, currentChange + amountChange);
+          }
+
+          // Delete any existing change as part of the batch
+          if (itemEvent.change) {
+            await this.itemChangeRepository.deleteChangeForPosition(
+              itemId,
+              position,
+              batch
+            );
+          }
+
+          // Create history item using the existing helper method for consistency
+          const historyItem = await this.createHistoryItemFromEvent(
+            itemEvent,
+            false, // not deleted
+            transactionHash
+          );
+          await this.historyRepository.createHistoryItem(historyItem, batch);
+
+          successCount++;
+      }
+
+      // Apply accumulated balance changes for all accounts
+      // This ensures multiple tracking items with the same account are handled correctly
+      for (const [accountId, totalChange] of accountBalanceChanges.entries()) {
+        // Get the current account to find its current balance
+        const accounts = await firstValueFrom(this.accounts$);
+        const account = accounts?.find((a: Account) => a.id === accountId);
+        if (account) {
+          const newBalance = account.bal + totalChange;
+          await this.accountRepository.updateBalance(accountId, newBalance, batch);
+        }
+      }
+
+      // Commit all operations in a single batch
+      await batch.commit();
+
+      // The Firestore snapshot listener should automatically update items
+      // and trigger recalculation of item events
+
+      return { successCount, errorCount, errors };
   }
 
   /**

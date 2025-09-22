@@ -1,6 +1,25 @@
 import React from 'react';
-import { IonContent, IonText, IonIcon, IonItem, IonLabel, IonList, IonNote, IonChip, IonButton } from '@ionic/react';
-import { warning, trash, folderOpen, pricetagsOutline, calendarOutline, timeOutline, alertCircle, cloudDownloadOutline } from 'ionicons/icons';
+import {
+  IonContent,
+  IonText,
+  IonIcon,
+  IonItem,
+  IonLabel,
+  IonList,
+  IonNote,
+  IonChip,
+  IonButton,
+} from '@ionic/react';
+import {
+  warning,
+  trash,
+  folderOpen,
+  pricetagsOutline,
+  calendarOutline,
+  timeOutline,
+  alertCircle,
+  cloudDownloadOutline,
+} from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import type { Budget } from '@/features/budget-tracker/types';
 
@@ -31,19 +50,21 @@ const BudgetDeleteConfirmDialog: React.FC<BudgetDeleteConfirmDialogProps> = ({
       <IonContent>
         <div className="ion-padding">
           {/* Warning Header with Icon */}
-          <div style={{ 
-            display: 'flex', 
-            alignItems: 'center', 
-            gap: '12px',
-            marginBottom: '20px',
-            padding: '16px',
-            backgroundColor: 'rgba(235, 68, 90, 0.1)',
-            borderRadius: '8px',
-            border: '1px solid rgba(235, 68, 90, 0.2)'
-          }}>
-            <IonIcon 
-              icon={warning} 
-              color="danger" 
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '12px',
+              marginBottom: '20px',
+              padding: '16px',
+              backgroundColor: 'rgba(235, 68, 90, 0.1)',
+              borderRadius: '8px',
+              border: '1px solid rgba(235, 68, 90, 0.2)',
+            }}
+          >
+            <IonIcon
+              icon={warning}
+              color="danger"
               style={{ fontSize: '32px' }}
             />
             <div style={{ flex: 1 }}>
@@ -61,11 +82,18 @@ const BudgetDeleteConfirmDialog: React.FC<BudgetDeleteConfirmDialogProps> = ({
           {/* What will be deleted */}
           <div style={{ marginBottom: '20px' }}>
             <IonText color="dark">
-              <h5 style={{ marginBottom: '12px' }}>The following data will be permanently deleted:</h5>
+              <h5 style={{ marginBottom: '12px' }}>
+                The following data will be permanently deleted:
+              </h5>
             </IonText>
-            
+
             <IonList lines="none" style={{ background: 'transparent' }}>
-              <IonItem style={{ '--background': 'transparent', '--padding-start': '0' }}>
+              <IonItem
+                style={{
+                  '--background': 'transparent',
+                  '--padding-start': '0',
+                }}
+              >
                 <IonIcon icon={folderOpen} color="medium" slot="start" />
                 <IonLabel>
                   <strong>Accounts</strong>
@@ -73,8 +101,13 @@ const BudgetDeleteConfirmDialog: React.FC<BudgetDeleteConfirmDialogProps> = ({
                   <IonNote>All checking, savings, and credit accounts</IonNote>
                 </IonLabel>
               </IonItem>
-              
-              <IonItem style={{ '--background': 'transparent', '--padding-start': '0' }}>
+
+              <IonItem
+                style={{
+                  '--background': 'transparent',
+                  '--padding-start': '0',
+                }}
+              >
                 <IonIcon icon={pricetagsOutline} color="medium" slot="start" />
                 <IonLabel>
                   <strong>Categories</strong>
@@ -82,8 +115,13 @@ const BudgetDeleteConfirmDialog: React.FC<BudgetDeleteConfirmDialogProps> = ({
                   <IonNote>Income and expense categories</IonNote>
                 </IonLabel>
               </IonItem>
-              
-              <IonItem style={{ '--background': 'transparent', '--padding-start': '0' }}>
+
+              <IonItem
+                style={{
+                  '--background': 'transparent',
+                  '--padding-start': '0',
+                }}
+              >
                 <IonIcon icon={calendarOutline} color="medium" slot="start" />
                 <IonLabel>
                   <strong>Items & Schedules</strong>
@@ -91,8 +129,13 @@ const BudgetDeleteConfirmDialog: React.FC<BudgetDeleteConfirmDialogProps> = ({
                   <IonNote>All income, bills, and scheduled events</IonNote>
                 </IonLabel>
               </IonItem>
-              
-              <IonItem style={{ '--background': 'transparent', '--padding-start': '0' }}>
+
+              <IonItem
+                style={{
+                  '--background': 'transparent',
+                  '--padding-start': '0',
+                }}
+              >
                 <IonIcon icon={timeOutline} color="medium" slot="start" />
                 <IonLabel>
                   <strong>History</strong>
@@ -104,16 +147,18 @@ const BudgetDeleteConfirmDialog: React.FC<BudgetDeleteConfirmDialogProps> = ({
           </div>
 
           {/* Backup Reminder */}
-          <div style={{
-            padding: '12px',
-            backgroundColor: 'rgba(33, 150, 243, 0.1)',
-            borderRadius: '8px',
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: '8px',
-            border: '1px solid rgba(33, 150, 243, 0.2)',
-            marginBottom: '20px'
-          }}>
+          <div
+            style={{
+              padding: '12px',
+              backgroundColor: 'rgba(33, 150, 243, 0.1)',
+              borderRadius: '8px',
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '8px',
+              border: '1px solid rgba(33, 150, 243, 0.2)',
+              marginBottom: '20px',
+            }}
+          >
             <IonIcon
               icon={cloudDownloadOutline}
               color="primary"
@@ -125,7 +170,10 @@ const BudgetDeleteConfirmDialog: React.FC<BudgetDeleteConfirmDialogProps> = ({
               </IonText>
               <br />
               <IonText color="medium">
-                <small>You can create a backup before deleting by using the Backup option in the budget menu.</small>
+                <small>
+                  You can create a backup before deleting by using the Backup
+                  icon in the toolbar.
+                </small>
               </IonText>
             </div>
           </div>

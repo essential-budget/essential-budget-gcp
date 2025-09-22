@@ -235,10 +235,12 @@ export class FirestoreItemChangeRepository
 
   /**
    * Deletes a specific change
+   * @param batch Optional batch to add the delete operation to
    */
   async deleteChangeForPosition(
     itemId: string,
     position: number,
+    batch?: WriteBatch,
   ): Promise<void> {
     if (!this.budgetId) {
       throw new Error('Budget ID not set. Call setBudgetId first.');
@@ -247,7 +249,13 @@ export class FirestoreItemChangeRepository
     const change = await this.getByPosition(itemId, position);
     if (!change) return;
 
-    await deleteDoc(doc(this.getCollectionRef(), change.id));
+    if (batch) {
+      // Add delete to batch
+      batch.delete(doc(this.getCollectionRef(), change.id));
+    } else {
+      // Delete immediately
+      await deleteDoc(doc(this.getCollectionRef(), change.id));
+    }
   }
 
   /**

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   IonToolbar,
   IonButtons,
@@ -53,32 +53,45 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   const [showBackupModal, setShowBackupModal] = useState(false);
   const [showRestoreModal, setShowRestoreModal] = useState(false);
   const [showCreateMenu, setShowCreateMenu] = useState<any>(null);
+  const modalTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Auto-open modal for first-time users
   useEffect(() => {
-    if (autoOpenModal && !isModalOpen) {
+    if (autoOpenModal) {
       setBudgetToEdit(undefined);
       setIsModalOpen(true);
       if (onModalOpened) {
         onModalOpened();
       }
     }
-  }, [autoOpenModal, isModalOpen, onModalOpened]);
+  }, [autoOpenModal, onModalOpened]); // Only trigger when autoOpenModal changes
+
+  // Clean up timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (modalTimeoutRef.current) {
+        clearTimeout(modalTimeoutRef.current);
+      }
+    };
+  }, []);
 
   const handleAdd = () => {
     // Close menu and open modal for creating a new budget (manual entry)
     setShowCreateMenu(null);
     setBudgetToEdit(undefined);
 
-    // Notify the page to handle routing changes first
+    // Clear any pending timeout
+    if (modalTimeoutRef.current) {
+      clearTimeout(modalTimeoutRef.current);
+      modalTimeoutRef.current = null;
+    }
+
+    // If there's a method handler, let the parent handle modal opening
     if (onMethodSelected) {
       onMethodSelected('easy');
-      // Delay modal opening slightly to allow route change to complete
-      setTimeout(() => {
-        setIsModalOpen(true);
-      }, 50);
+      // Don't open our own modal - the parent will handle it
     } else {
-      // If no method handler, just open modal directly
+      // If no method handler, open modal directly
       setIsModalOpen(true);
     }
   };
@@ -143,6 +156,11 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   };
 
   const handleClose = () => {
+    // Clear any pending timeout when closing
+    if (modalTimeoutRef.current) {
+      clearTimeout(modalTimeoutRef.current);
+      modalTimeoutRef.current = null;
+    }
     setIsModalOpen(false);
   };
 
@@ -261,6 +279,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
         onSave={handleSave}
         budget={budgetToEdit}
       />
+
 
       {selectedBudget && (
         <BudgetDeleteConfirmDialog

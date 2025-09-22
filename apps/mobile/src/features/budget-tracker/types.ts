@@ -309,6 +309,10 @@ export interface ItemEvent {
   // which stores any attributes modified by the user that
   // override the default generated attributes.
   change?: ItemEventChange;
+  // Period start and end dates for tracking items (trk=true)
+  // These define the date range that transactions should fall within
+  periodStart?: string; // ISO date string (YYYY-MM-DD)
+  periodEnd?: string; // ISO date string (YYYY-MM-DD)
 }
 
 export type GridItemEvent = ItemEvent | ItemEventHeader;

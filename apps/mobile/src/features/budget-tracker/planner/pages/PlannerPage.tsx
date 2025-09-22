@@ -47,10 +47,8 @@ import { SearchUtils } from '@/core/utils/SearchUtils';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import TransactionImporter from '../components/TransactionImporter';
-import TransactionMatcher, { type ItemResolution } from '../components/TransactionMatcher';
 import { useTransactionResolver } from '../hooks/useTransactionResolver';
 import { DateUtils } from '@/core/utils/DateUtils';
-import type { Transaction, PlannerItemEvent } from '@/../../backend/lib/transaction-analyzer';
 
 // Type guard to check if an item is a header
 const isItemEventHeader = (event: GridItemEvent): event is ItemEventHeader => {
@@ -95,7 +93,7 @@ export function findNearestItemEvent(
 }
 
 const PlannerPage: React.FC = () => {
-  const { currency, preferences, canAccessPremiumFeatures } = useApp();
+  const { currency, canAccessPremiumFeatures } = useApp();
 
   const headerOptions = [
     { type: PlannerHeaderType.None, label: 'No Headers' },
@@ -124,6 +122,12 @@ const PlannerPage: React.FC = () => {
     useState<string>('dayGridMonth');
   const [calendarTitle, setCalendarTitle] = useState<string>('');
 
+  // Use ref to track current viewMode for subscriptions
+  const viewModeRef = useRef(viewMode);
+  useEffect(() => {
+    viewModeRef.current = viewMode;
+  }, [viewMode]);
+
   const allColumns: DataGridColumn[] = useMemo(
     () => getColumns(itemEvents, currency),
     [itemEvents, currency],
@@ -148,9 +152,7 @@ const PlannerPage: React.FC = () => {
   const [items, setItems] = useState<Item[]>([]);
 
   // State for Transaction Import (Premium feature)
-  const [isMatcherModalOpen, setIsMatcherModalOpen] = useState(false);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [aiMatches, setAiMatches] = useState<ItemResolution[]>([]);
+  // Removed unused TransactionMatcher state - using AITransactionAnalysis flow instead
   const [previousViewMode, setPreviousViewMode] = useState<'grid' | 'calendar'>('grid');
   const { resolveItems } = useTransactionResolver();
 
@@ -324,6 +326,7 @@ const PlannerPage: React.FC = () => {
       // Watch for recalculated events
       budgetTrackerService.itemEvents$.subscribe({
         next: (events) => {
+
           setItemEvents(events);
           // Update filtered events when all events change
           if (searchQuery.trim()) {
@@ -509,29 +512,26 @@ const PlannerPage: React.FC = () => {
     }
   };
 
-  const handleTransactionsAnalyzed = (
-    transactions: Transaction[],
-    matches: ItemResolution[]
-  ) => {
-    setTransactions(transactions);
-    setAiMatches(matches);
-    // Return to previous view
-    handleViewModeChange(previousViewMode);
-    setIsMatcherModalOpen(true);
-  };
+  // Removed unused handleTransactionsAnalyzed - AITransactionAnalysis handles its own modal
 
-  const handleConfirmMatches = async (resolutions: ItemResolution[], txns?: any[]) => {
+  const handleConfirmMatches = async (resolutions: any[], txns?: any[]) => {
     // Pass ItemEvent data directly without transformation
     const filteredItemEvents = itemEvents
       .filter((event): event is ItemEvent => !isItemEventHeader(event));
 
-    await resolveItems(resolutions, filteredItemEvents, txns || transactions);
-    setIsMatcherModalOpen(false);
-    
-    // Clear state
-    setTransactions([]);
-    setAiMatches([]);
+    await resolveItems(resolutions, filteredItemEvents, txns || []);
+
+    // Important: Do NOT change viewMode here - keep AI import view open
   };
+
+  // Memoize filtered planner events to prevent unnecessary re-renders
+  // MUST be before any early returns to follow React hooks rules
+
+  const filteredPlannerEvents = useMemo(() =>
+    itemEvents.filter((event): event is ItemEvent => !isItemEventHeader(event)),
+    [itemEvents]
+  );
+
 
   if (isLoading) {
     return <DelayedSpinner delay={500} />;
@@ -589,21 +589,21 @@ const PlannerPage: React.FC = () => {
                 />
               )}
               <div className={viewMode === 'ai-import' ? 'ai-import-container' : 'grid-container'}>
-                {viewMode === 'ai-import' ? (
-                    <TransactionImporter
-                      isOpen={true}
-                      onClose={() => handleViewModeChange(previousViewMode)}
-                      aiType={aiImportType}
-                      existingBudgetId={selectedBudgetId}
-                      budgetItems={items}
-                      accounts={accounts}
-                      plannerEvents={itemEvents
-                        .filter((event): event is ItemEvent => !isItemEventHeader(event))
-}
-                      onTransactionsAnalyzed={handleTransactionsAnalyzed}
-                      onConfirm={handleConfirmMatches}
-                    />
-                ) : viewMode === 'grid' ? (
+                {/* Always render TransactionImporter but control visibility with isOpen */}
+                <TransactionImporter
+                  isOpen={viewMode === 'ai-import'}
+                  onClose={() => {
+                    handleViewModeChange(previousViewMode);
+                  }}
+                  aiType={aiImportType}
+                  existingBudgetId={selectedBudgetId}
+                  budgetItems={items}
+                  accounts={accounts}
+                  plannerEvents={filteredPlannerEvents}
+                  // onTransactionsAnalyzed not needed - AITransactionAnalysis handles its own modal
+                  onConfirm={handleConfirmMatches}
+                />
+                {viewMode === 'grid' ? (
                   <>
                     <PlannerGrid
                       events={eventsToDisplay}
@@ -697,7 +697,7 @@ const PlannerPage: React.FC = () => {
                       </IonContent>
                     </IonPopover>
                   </>
-                ) : (
+                ) : viewMode === 'calendar' ? (
                   <PlannerCalendar
                     ref={calendarRef}
                     events={eventsToDisplay}
@@ -716,7 +716,7 @@ const PlannerPage: React.FC = () => {
                     onTitleChange={setCalendarTitle}
                     hideTitle={!isMobile}
                   />
-                )}
+                ) : null}
               </div>
             </>
           )}
@@ -732,16 +732,7 @@ const PlannerPage: React.FC = () => {
         items={items}
       />
 
-      {/* Transaction Matcher Modal (Premium feature) */}
-      {canAccessPremiumFeatures && (
-        <TransactionMatcher
-          isOpen={isMatcherModalOpen}
-          onClose={() => setIsMatcherModalOpen(false)}
-          transactions={transactions}
-          matches={aiMatches}
-          onConfirm={handleConfirmMatches}
-        />
-      )}
+      {/* Transaction matching modal is handled by AITransactionAnalysis component */}
     </IonPage>
   );
 };

@@ -10,21 +10,27 @@ import {
   IonPage,
   IonSpinner,
   IonContent,
+  useIonToast,
 } from '@ionic/react';
 import { useHistory } from 'react-router-dom';
 import { Bot } from 'lucide-react';
 import { arrowBack } from 'ionicons/icons';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { TransactionAnalysisService, type ColorTheme } from '../services/TransactionAnalysisService';
+import {
+  TransactionAnalysisService,
+  type ColorTheme,
+} from '../services/TransactionAnalysisService';
 import { PromptGenerationService } from '../services/PromptGenerationService';
 import { SubscriptionView } from '@/core/features/subscription/components/SubscriptionView';
 import type { User, Budget, ItemEvent } from '@/features/budget-tracker/types';
+import { TransactionParser } from '@/features/budget-tracker/utils/TransactionParser';
 
 // Extracted Components
 import { FileUploadArea } from './FileUploadArea';
 import { AILoadingModal, type LoadingStage } from './AILoadingModal';
 import { AIErrorModal, type AIErrorInfo } from './AIErrorModal';
+import { AIInfoModal } from './AIInfoModal';
 import { BudgetFormSection } from './BudgetFormSection';
 import { IntroCard } from './IntroCard';
 import { PromptCopySection } from './PromptCopySection';
@@ -51,7 +57,10 @@ interface AITransactionAnalysisProps {
   budgetAccounts?: any[];
   plannerItems?: ItemEvent[]; // Now expects ItemEvent array directly
   onCancel?: () => void;
-  onConfirm?: (resolutions: any[], transactions?: any[]) => void; // For planner mode - handle confirmed matches
+  onConfirm?: (
+    resolutions: any[],
+    transactions?: any[],
+  ) => void | Promise<void>; // For planner mode - handle confirmed matches
 }
 
 interface FormData {
@@ -59,7 +68,7 @@ interface FormData {
   cur: string;
 }
 
-export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
+const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
   mode = 'budget',
   aiType = 'CopyPrompt',
   existingBudgetId,
@@ -70,7 +79,9 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
 }) => {
   const history = useHistory();
   const { user } = useAuth();
-  const { budgetTrackerService, firestore, setBudgetCreationSuccess } = useApp();
+  const { budgetTrackerService, firestore, setBudgetCreationSuccess } =
+    useApp();
+  const [presentToast] = useIonToast();
 
   // Core state
   const [budgetUser, setBudgetUser] = useState<User | null>(null);
@@ -89,9 +100,15 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
   const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
+
   const [showMatchReview, setShowMatchReview] = useState(false);
   const [aiMatches, setAiMatches] = useState<TransactionMatch[]>([]);
   const [transactions, setTransactions] = useState<any[]>([]);
+  const [infoMessage, setInfoMessage] = useState<{
+    title: string;
+    message: string;
+    type?: 'info' | 'success' | 'warning';
+  } | null>(null);
 
   const service = TransactionAnalysisService.getInstance();
   const userIsPremium = budgetUser?.subscription?.status === 'premium';
@@ -109,17 +126,21 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
 
   // Subscribe to user and budgets
   useEffect(() => {
-    const subscription = budgetTrackerService.user$.subscribe((user: User | null) => {
-      setBudgetUser(user);
-      setIsLoadingUser(false);
-    });
+    const subscription = budgetTrackerService.user$.subscribe(
+      (user: User | null) => {
+        setBudgetUser(user);
+        setIsLoadingUser(false);
+      },
+    );
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
 
   useEffect(() => {
-    const subscription = budgetTrackerService.budgets$.subscribe((budgetList: Budget[] | null) => {
-      setBudgets(budgetList || []);
-    });
+    const subscription = budgetTrackerService.budgets$.subscribe(
+      (budgetList: Budget[] | null) => {
+        setBudgets(budgetList || []);
+      },
+    );
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
 
@@ -127,7 +148,8 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
   useEffect(() => {
     if (mode === 'budget' && touched.name && formData.name?.trim()) {
       const duplicate = budgets.some(
-        (b) => b.nm.toLowerCase() === formData.name.trim().toLowerCase() && !b.x
+        (b) =>
+          b.nm.toLowerCase() === formData.name.trim().toLowerCase() && !b.x,
       );
       setIsDuplicateName(duplicate);
     } else {
@@ -135,7 +157,12 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
     }
   }, [formData.name, budgets, touched.name, mode]);
 
+
   const handleSkip = () => {
+    // Clear validation state when going back
+    setTouched({ name: false, cur: false });
+    setError('');
+
     if (onCancel) {
       onCancel();
     } else {
@@ -162,65 +189,132 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
 
     const fileSections = fileHandling.fileNames.map((fileName, index) => ({
       fileName,
-      accountName: fileHandling.accountNames[fileName] || `Account ${index + 1}`,
+      accountName:
+        fileHandling.accountNames[fileName] || `Account ${index + 1}`,
       content: fileHandling.fileContents[fileName] || '',
     }));
 
-    const prompt = mode === 'accounts'
-      ? PromptGenerationService.generateAccountImportPrompt(
-          fileHandling.transactionText,
-          colorTheme,
-          formData.name.trim(), // This would be existing budget name for accounts mode
-          formData.cur,
-          fileSections
-        )
-      : PromptGenerationService.generateBudgetPrompt(
-          fileHandling.transactionText,
-          colorTheme,
-          formData.name.trim(),
-          formData.cur,
-          fileSections
-        );
+    const prompt =
+      mode === 'accounts'
+        ? PromptGenerationService.generateAccountImportPrompt(
+            fileHandling.transactionText,
+            colorTheme,
+            formData.name.trim(), // This would be existing budget name for accounts mode
+            formData.cur,
+            fileSections,
+          )
+        : PromptGenerationService.generateBudgetPrompt(
+            fileHandling.transactionText,
+            colorTheme,
+            formData.name.trim(),
+            formData.cur,
+            fileSections,
+          );
 
     setGeneratedPrompt(prompt);
     setError('');
     setStep('prompt');
   };
 
-  const handleGeneratePlannerPrompt = () => {
+  const handleGeneratePlannerPrompt = async () => {
     if (!fileHandling.transactionText.trim()) {
       setError('Please upload a bank transaction file (CSV, TSV, or TXT)');
       return;
     }
 
-    // Build file sections with account information for planner mode
-    const accountSections = fileHandling.fileNames.map((fileName, index) => {
-      const accountId = fileHandling.accountNames[fileName];
-      let accountName = `Account ${index + 1}`;
+    // Parse transactions and filter duplicates BEFORE generating prompt
+    const existingHashes = new Set<string>();
 
-      // Get account name from budgetAccounts
-      if (budgetAccounts && accountId) {
-        const account = budgetAccounts.find((a: any) => a.id === accountId);
-        if (account) {
-          accountName = account.nm;
+    // Collect existing transaction hashes from planner items
+    if (plannerItems) {
+      console.log('!!! [AITransactionAnalysis] Starting duplicate detection');
+      for (const event of plannerItems) {
+        if (event.item?.txHsh && Array.isArray(event.item.txHsh)) {
+          console.log(`!!! Item "${event.item.nm}" has ${event.item.txHsh.length} existing hashes:`,
+            event.item.txHsh.map(h => h.h));
+          for (const hashEntry of event.item.txHsh) {
+            existingHashes.add(hashEntry.h);
+          }
         }
       }
+      console.log(`!!! Total existing hashes collected: ${existingHashes.size}`);
+    }
 
-      // In planner mode, we show ALL scheduled items (not filtered by account)
-      const allItems = plannerItems || [];
-      const accountItems = allItems.slice(0, 100);
+    // Build file sections with filtered transactions
+    const accountSections = await Promise.all(
+      fileHandling.fileNames.map(async (fileName, index) => {
+        const accountId = fileHandling.accountNames[fileName];
+        let accountName = `Account ${index + 1}`;
 
-      return {
-        fileName,
-        accountId,
-        accountName,
-        content: fileHandling.fileContents[fileName] || '',
-        scheduledItems: accountItems,
-      };
-    });
+        // Get account name from budgetAccounts
+        if (budgetAccounts && accountId) {
+          const account = budgetAccounts.find((a: any) => a.id === accountId);
+          if (account) {
+            accountName = account.nm;
+          }
+        }
+
+        // Parse transactions from this file
+        const fileContent = fileHandling.fileContents[fileName] || '';
+        const parseResult = await TransactionParser.parse(fileContent);
+
+        // Filter out duplicates
+        const allTransactions = parseResult.transactions || [];
+        console.log(`!!! [AITransactionAnalysis] Parsed ${allTransactions.length} transactions from file`);
+
+        const duplicateTransactions: any[] = [];
+        const uniqueTransactions = allTransactions.filter((tx: any) => {
+          if (!tx.hash) {
+            console.log('!!! Transaction without hash:', tx);
+            return true;
+          }
+          if (existingHashes.has(tx.hash)) {
+            console.log(`!!! DUPLICATE FOUND in prompt generation: ${tx.description} - hash: ${tx.hash}`);
+            duplicateTransactions.push(tx);
+            return false;
+          }
+          return true;
+        });
+
+        // Log duplicate filtering
+        if (duplicateTransactions.length > 0) {
+          console.log(`!!! [AITransactionAnalysis] Filtered ${duplicateTransactions.length} duplicate(s) from prompt:`);
+          duplicateTransactions.forEach(tx => {
+            console.log(`!!!   - ${tx.date} "${tx.description}" ${tx.amount} hash: ${tx.hash}`);
+          });
+        }
+        console.log(`!!! [AITransactionAnalysis] Keeping ${uniqueTransactions.length} unique transactions for prompt`);
+
+        // Convert unique transactions back to CSV format for the prompt
+        // Add header and then the filtered transactions
+        const header = 'Date,Description,Amount,Hash';
+        const transactionLines = uniqueTransactions.map((tx: any) =>
+          `${tx.date},"${tx.description}",${tx.amount},"${tx.hash}"`
+        ).join('\n');
+        const filteredContent = transactionLines ? `${header}\n${transactionLines}` : header;
+
+        console.log('!!! Filtered content for prompt:');
+        console.log('!!!', filteredContent);
+
+        // In planner mode, we show ALL scheduled items (not filtered by account)
+        const allItems = plannerItems || [];
+        const accountItems = allItems.slice(0, 100);
+
+        return {
+          fileName,
+          accountId,
+          accountName,
+          content: filteredContent, // Use filtered content instead of raw content
+          scheduledItems: accountItems,
+        };
+      })
+    );
 
     // Use the service to generate the prompt with budget currency
-    const prompt = PromptGenerationService.generatePlannerMatchingPrompt(accountSections, budgetCurrency);
+    const prompt = PromptGenerationService.generatePlannerMatchingPrompt(
+      accountSections,
+      budgetCurrency,
+    );
 
     setGeneratedPrompt(prompt);
     setError('');
@@ -228,7 +322,9 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
   };
 
   // Get the current budget's currency for planner mode
-  const currentBudget = existingBudgetId ? budgets.find(b => b.id === existingBudgetId) : null;
+  const currentBudget = existingBudgetId
+    ? budgets.find((b) => b.id === existingBudgetId)
+    : null;
   const budgetCurrency = currentBudget?.cur || 'USD';
 
   const plannerMode = usePlannerMode({
@@ -247,36 +343,75 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
       // Check if the response contains an error (e.g., currency mismatch)
       if (result && typeof result === 'object' && 'error' in result) {
         // Currency mismatch or other AI-detected error
-        const errorMessage = typeof (result as any).error === 'string'
-          ? (result as any).error
-          : 'An error occurred processing the transactions';
+        const errorMessage =
+          typeof (result as any).error === 'string'
+            ? (result as any).error
+            : 'An error occurred processing the transactions';
         plannerMode.setError({
           title: 'Transaction Processing Error',
           message: errorMessage,
           isRetryable: false,
-          originalError: errorMessage
+          originalError: errorMessage,
+        });
+        return;
+      }
+
+      // Check if the response contains a message (e.g., all duplicates)
+      if (
+        result &&
+        typeof result === 'object' &&
+        'message' in result &&
+        !(result as any).matches?.length
+      ) {
+        setInfoMessage({
+          title: 'No New Transactions',
+          message: (result as any).message,
+          type: 'info',
         });
         return;
       }
 
       // Extract matches and transactions from the result
       if (result && typeof result === 'object' && 'matches' in result) {
-        const matchesArray = Array.isArray(result.matches) ? result.matches : [];
-        const transactionsArray = Array.isArray(result.transactions) ? result.transactions : [];
+        const matchesArray = Array.isArray(result.matches)
+          ? result.matches
+          : [];
+        const transactionsArray = Array.isArray(result.transactions)
+          ? result.transactions
+          : [];
 
-        console.log(`Found ${matchesArray.length} matches for ${transactionsArray.length} transactions`);
+        console.log(
+          `Found ${matchesArray.length} matches for ${transactionsArray.length} transactions`,
+        );
+        console.log(
+          '[AITransactionAnalysis] First transaction from backend:',
+          transactionsArray[0],
+        );
+        console.log(
+          '[AITransactionAnalysis] Transaction hashes:',
+          transactionsArray.map((t) => ({
+            desc: t.description?.substring(0, 30),
+            hash: t.hash ? `${t.hash.substring(0, 8)}...` : 'NO HASH',
+          })),
+        );
 
         if (matchesArray.length > 0) {
           setAiMatches(matchesArray);
           setTransactions(transactionsArray);
           setShowMatchReview(true);
         } else {
-          setError('No matches found in the transactions');
+          // Show info modal instead of error for no matches
+          setInfoMessage({
+            title: 'No Matches Found',
+            message:
+              "No matching scheduled items were found for these transactions. This is normal if the transactions don't correspond to any of your scheduled budget items, or if they have already been resolved.",
+            type: 'info',
+          });
         }
       } else {
         setError('Invalid response format from AI');
       }
-    }
+    },
   });
 
   const handleIntegratedAI = async () => {
@@ -303,7 +438,8 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
 
     const fileSections = fileHandling.fileNames.map((fileName, index) => ({
       fileName,
-      accountName: fileHandling.accountNames[fileName] || `Account ${index + 1}`,
+      accountName:
+        fileHandling.accountNames[fileName] || `Account ${index + 1}`,
       content: fileHandling.fileContents[fileName] || '',
     }));
 
@@ -312,11 +448,13 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
       colorTheme,
       formData.name.trim(),
       formData.cur,
-      fileSections
+      fileSections,
     );
 
     const expectedAccountNames = fileHandling.fileNames.map(
-      (fileName) => fileHandling.accountNames[fileName] || `Account ${fileHandling.fileNames.indexOf(fileName) + 1}`
+      (fileName) =>
+        fileHandling.accountNames[fileName] ||
+        `Account ${fileHandling.fileNames.indexOf(fileName) + 1}`,
     );
 
     await aiHandlers.processAIBudgetCreation(
@@ -325,7 +463,7 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
       colorTheme,
       expectedAccountNames,
       formData.name.trim(),
-      formData.cur
+      formData.cur,
     );
   };
 
@@ -334,14 +472,16 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
     setValidationErrors([]);
 
     const expectedAccountNames = fileHandling.fileNames.map(
-      (fileName) => fileHandling.accountNames[fileName] || `Account ${fileHandling.fileNames.indexOf(fileName) + 1}`
+      (fileName) =>
+        fileHandling.accountNames[fileName] ||
+        `Account ${fileHandling.fileNames.indexOf(fileName) + 1}`,
     );
 
     const result = service.validateAIResponse(
       aiResponse,
       expectedAccountNames,
       formData.name.trim(),
-      formData.cur
+      formData.cur,
     );
 
     if (!result.data) {
@@ -364,7 +504,8 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
   };
 
   const handleCopyErrors = async () => {
-    const errorText = PromptGenerationService.generateErrorCorrectionPrompt(validationErrors);
+    const errorText =
+      PromptGenerationService.generateErrorCorrectionPrompt(validationErrors);
 
     try {
       await navigator.clipboard.writeText(errorText);
@@ -379,7 +520,14 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
     return (
       <IonPage>
         <IonContent>
-          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'center',
+              height: '100vh',
+            }}
+          >
             <IonSpinner />
           </div>
         </IonContent>
@@ -388,14 +536,26 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
   }
 
   if (aiType === 'Integrated' && !userIsPremium) {
-    return <SubscriptionView onClose={() => onCancel ? onCancel() : history.push('/tracker/budgets')} />;
+    return (
+      <SubscriptionView
+        onClose={() =>
+          onCancel ? onCancel() : history.push('/tracker/budgets')
+        }
+      />
+    );
   }
 
   const getTitle = () => {
     const titles = {
-      accounts: isPremium ? 'Import Accounts with AI' : 'AI-Assisted Account Import',
-      planner: isPremium ? 'Match & Resolve Transactions with AI' : 'AI-Assisted Transaction Matching',
-      budget: isPremium ? 'Premium AI Assistant' : 'AI-Assisted Budget Creation'
+      accounts: isPremium
+        ? 'Import Accounts with AI'
+        : 'AI-Assisted Account Import',
+      planner: isPremium
+        ? 'Match & Resolve Transactions with AI'
+        : 'AI-Assisted Transaction Matching',
+      budget: isPremium
+        ? 'Premium AI Assistant'
+        : 'AI-Assisted Budget Creation',
     };
     return titles[mode];
   };
@@ -403,8 +563,24 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
   return (
     <div className="ai-budget-creation-view">
       <div className="page-header">
-        <Bot size={48} className="header-icon" style={{ color: isPremium ? 'var(--ion-color-success)' : 'var(--ion-color-primary)' }} />
-        <h1 style={{ color: isPremium ? 'var(--ion-color-success)' : 'var(--ion-color-primary)' }}>{getTitle()}</h1>
+        <Bot
+          size={48}
+          className="header-icon"
+          style={{
+            color: isPremium
+              ? 'var(--ion-color-success)'
+              : 'var(--ion-color-primary)',
+          }}
+        />
+        <h1
+          style={{
+            color: isPremium
+              ? 'var(--ion-color-success)'
+              : 'var(--ion-color-primary)',
+          }}
+        >
+          {getTitle()}
+        </h1>
       </div>
 
       <div className="ion-padding">
@@ -412,8 +588,16 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
           <div className="transaction-import input-step">
             <IonCard>
               <IonCardHeader>
-                <IonCardTitle style={{ color: isPremium ? 'var(--ion-color-success)' : 'var(--ion-color-primary)' }}>
-                  {mode === 'planner' ? 'Match & Resolve Transactions' : 'Import Bank Transactions'}
+                <IonCardTitle
+                  style={{
+                    color: isPremium
+                      ? 'var(--ion-color-success)'
+                      : 'var(--ion-color-primary)',
+                  }}
+                >
+                  {mode === 'planner'
+                    ? 'Match & Resolve Transactions'
+                    : 'Import Bank Transactions'}
                 </IonCardTitle>
               </IonCardHeader>
               <IonCardContent>
@@ -428,11 +612,14 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
                     touched={touched}
                     isDuplicateName={isDuplicateName}
                     onFormChange={(field, value) => {
-                      setFormData(prev => ({ ...prev, [field]: value }));
-                      if (field === 'name') setTouched(prev => ({ ...prev, name: true }));
+                      setFormData((prev) => ({ ...prev, [field]: value }));
+                      if (field === 'name')
+                        setTouched((prev) => ({ ...prev, name: true }));
                     }}
                     onColorThemeChange={setColorTheme}
-                    onFieldBlur={(field) => setTouched(prev => ({ ...prev, [field]: true }))}
+                    onFieldBlur={(field) =>
+                      setTouched((prev) => ({ ...prev, [field]: true }))
+                    }
                   />
                   <FileUploadArea
                     fileNames={fileHandling.fileNames}
@@ -443,32 +630,68 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
                     aiType={aiType}
                     userIsPremium={userIsPremium}
                     isDragging={fileHandling.isDragging}
-                    onFileSelect={(files, append) => fileHandling.handleFileSelect(files, append, mode, budgetAccounts)}
+                    onFileSelect={(files, append) =>
+                      fileHandling.handleFileSelect(
+                        files,
+                        append,
+                        mode,
+                        budgetAccounts,
+                      )
+                    }
                     onRemoveFile={fileHandling.handleRemoveFile}
-                    onAccountNameChange={(fileName, value) => fileHandling.setAccountNames(prev => ({ ...prev, [fileName]: value }))}
+                    onAccountNameChange={(fileName, value) =>
+                      fileHandling.setAccountNames((prev) => ({
+                        ...prev,
+                        [fileName]: value,
+                      }))
+                    }
                     onDragOver={fileHandling.handleDragOver}
                     onDragLeave={fileHandling.handleDragLeave}
                     onDrop={fileHandling.handleDrop}
                   />
                 </div>
                 <div className="action-buttons">
-                  <IonButton fill="outline" onClick={handleSkip} color={isPremium ? 'success' : 'primary'}>
+                  <IonButton
+                    fill="outline"
+                    onClick={handleSkip}
+                    color={isPremium ? 'success' : 'primary'}
+                  >
                     <IonIcon icon={arrowBack} slot="start" />
                     Back
                   </IonButton>
                   <IonButton
-                    onClick={isPremium ? handleIntegratedAI : handleGeneratePrompt}
-                    disabled={!fileHandling.transactionText.trim() || (mode === 'budget' && (!formData.name.trim() || isDuplicateName))}
+                    onClick={
+                      isPremium ? handleIntegratedAI : handleGeneratePrompt
+                    }
+                    disabled={
+                      !fileHandling.transactionText.trim() ||
+                      (mode === 'budget' &&
+                        (!formData.name.trim() || isDuplicateName))
+                    }
                     color={isPremium ? 'success' : 'primary'}
                   >
-                    {isPremium ? (mode === 'planner' ? 'Match Transactions' : mode === 'accounts' ? 'Import Accounts' : 'Create Budget') : 'Generate AI Prompt'}
+                    {isPremium
+                      ? mode === 'planner'
+                        ? 'Match Transactions'
+                        : mode === 'accounts'
+                          ? 'Import Accounts'
+                          : 'Create Budget'
+                      : 'Generate AI Prompt'}
                   </IonButton>
                 </div>
               </IonCardContent>
             </IonCard>
           </div>
         ) : step === 'prompt' ? (
-          <PromptCopySection generatedPrompt={generatedPrompt} copied={copied} onBack={() => { setStep('input'); setCopied(false); }} onCopy={handleCopyPrompt} />
+          <PromptCopySection
+            generatedPrompt={generatedPrompt}
+            copied={copied}
+            onBack={() => {
+              setStep('input');
+              setCopied(false);
+            }}
+            onCopy={handleCopyPrompt}
+          />
         ) : (
           <PasteResponseSection
             aiResponse={aiResponse}
@@ -476,7 +699,12 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
             error={error || fileHandling.error || aiHandlers.error}
             copied={copied}
             mode={mode}
-            onBack={() => { setStep('prompt'); setAiResponse(''); setError(''); setValidationErrors([]); }}
+            onBack={() => {
+              setStep('prompt');
+              setAiResponse('');
+              setError('');
+              setValidationErrors([]);
+            }}
             onProcess={handleProcessResponse}
             onCopyErrors={handleCopyErrors}
             onResponseChange={setAiResponse}
@@ -485,10 +713,19 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
       </div>
 
       <AILoadingModal
-        isOpen={aiHandlers.isCreating || aiHandlers.isProcessingAI || plannerMode.isProcessing}
+        isOpen={
+          aiHandlers.isCreating ||
+          aiHandlers.isProcessingAI ||
+          plannerMode.isProcessing
+        }
         isProcessingAI={aiHandlers.isProcessingAI || plannerMode.isProcessing}
         loadingStage={aiHandlers.loadingStage as LoadingStage}
-        loadingMessage={plannerMode.isProcessing ? plannerMode.loadingMessage : aiHandlers.loadingMessage}
+        mode={mode === 'planner' ? 'planner' : 'budget'}
+        loadingMessage={
+          plannerMode.isProcessing
+            ? plannerMode.loadingMessage
+            : aiHandlers.loadingMessage
+        }
       />
 
       <AIErrorModal
@@ -515,8 +752,27 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
         mode={mode}
       />
 
-      <IonToast isOpen={!!error || !!fileHandling.error || !!aiHandlers.error} onDidDismiss={() => { setError(''); fileHandling.setError(''); aiHandlers.setError(''); }} message={error || fileHandling.error || aiHandlers.error} duration={3000} color="danger" />
-      <IonToast isOpen={!!successMessage || !!aiHandlers.successMessage} onDidDismiss={() => { setSuccessMessage(''); aiHandlers.setSuccessMessage(''); }} message={successMessage || aiHandlers.successMessage} duration={5000} color="success" />
+      <IonToast
+        isOpen={!!error || !!fileHandling.error || !!aiHandlers.error}
+        onDidDismiss={() => {
+          setError('');
+          fileHandling.setError('');
+          aiHandlers.setError('');
+        }}
+        message={error || fileHandling.error || aiHandlers.error}
+        duration={3000}
+        color="danger"
+      />
+      <IonToast
+        isOpen={!!successMessage || !!aiHandlers.successMessage}
+        onDidDismiss={() => {
+          setSuccessMessage('');
+          aiHandlers.setSuccessMessage('');
+        }}
+        message={successMessage || aiHandlers.successMessage}
+        duration={5000}
+        color="success"
+      />
 
       {/* Match Review Modal wrapped in ErrorBoundary */}
       <ErrorBoundary
@@ -533,46 +789,130 @@ export const AITransactionAnalysis: React.FC<AITransactionAnalysisProps> = ({
           matches={aiMatches}
           transactions={transactions}
           itemEvents={plannerItems || []}
-          onConfirm={(selectedMatches) => {
-          console.log('User confirmed matches:', selectedMatches);
-          setShowMatchReview(false);
-          setSuccessMessage(`Resolving ${selectedMatches.length} transactions...`);
+          onConfirm={async (selectedMatches) => {
+            // Call the parent's onConfirm if provided
+            if (onConfirm) {
+              // Convert matches to the resolution format expected by the planner
+              const resolutions = selectedMatches.map((match) => ({
+                itemId: match.itemId,
+                eventPos: match.eventPos,
+                transactionIndex: match.transactionIndex,
+                confidence: match.confidence,
+                matchReason: match.matchReason,
+                transaction: match.transaction, // Include transaction data for tracking items
+              }));
 
-          // Call the parent's onConfirm if provided
-          if (onConfirm) {
-            // Convert matches to the resolution format expected by the planner
-            const resolutions = selectedMatches.map(match => ({
-              itemId: match.itemId,
-              eventPos: match.eventPos,
-              transactionIndex: match.transactionIndex,
-              confidence: match.confidence,
-              matchReason: match.matchReason,
-              transaction: match.transaction, // Include transaction data for tracking items
-            }));
-            onConfirm(resolutions, transactions); // Also pass the full transactions array
-          }
+              try {
+                // Wait for the resolution to complete
+                await onConfirm(resolutions, transactions);
 
-          // Close the modal after a delay
-          if (onCancel) {
-            setTimeout(() => onCancel(), 1500);
-          }
-        }}
-        onCancel={() => {
-          setShowMatchReview(false);
-          setAiMatches([]);
-        }}
-      />
+                // Don't close the modal - let MatchReviewModal handle its own state
+                // The modal will stay open and update its remaining matches
+                // Success toast is handled by useTransactionResolver
+
+                // Update parent state to reflect remaining matches
+                // Filter out the resolved matches from aiMatches
+                const resolvedIndices = new Set(selectedMatches.map(m => m.transactionIndex));
+                const remainingMatches = aiMatches.filter(match =>
+                  !selectedMatches.some(selected =>
+                    selected.itemId === match.itemId &&
+                    selected.eventPos === match.eventPos &&
+                    selected.transactionIndex === match.transactionIndex
+                  )
+                );
+
+                // Update state with remaining matches
+
+                setAiMatches(remainingMatches);
+
+                // ALWAYS keep dialog open after resolution - user can close it manually
+                // The modal should stay open with the updated matches
+              } catch (error) {
+                console.error('Error resolving transactions:', error);
+                // Keep modal open on error
+                // Keep modal open on error and show error message
+                const errorMessage = error instanceof Error ? error.message : 'Failed to resolve transactions. Please try again.';
+                setError(errorMessage);
+                // Show error toast
+                await presentToast({
+                  message: errorMessage,
+                  color: 'danger',
+                  duration: 3000,
+                });
+              }
+            }
+          }}
+          onCancel={() => {
+            setShowMatchReview(false);
+            setAiMatches([]);
+          }}
+        />
+
+        {/* Info Modal for no matches or duplicate messages */}
+        <AIInfoModal
+          isOpen={!!infoMessage}
+          title={infoMessage?.title || ''}
+          message={infoMessage?.message || ''}
+          type={infoMessage?.type}
+          onClose={() => {
+            setInfoMessage(null);
+            if (onCancel) {
+              onCancel();
+            }
+          }}
+        />
       </ErrorBoundary>
     </div>
   );
 };
+
+// Wrap component with React.memo for better performance and to prevent unmounting
+// Only re-render if specific important props change
+export const AITransactionAnalysis = React.memo(AITransactionAnalysisComponent, (prevProps, nextProps) => {
+  // Return true if props are equal (skip re-render)
+  // Return false if props changed (re-render needed)
+
+  // Always re-render if mode changes
+  if (prevProps.mode !== nextProps.mode) return false;
+
+  // Always re-render if aiType changes
+  if (prevProps.aiType !== nextProps.aiType) return false;
+
+  // Always re-render if budgetId changes
+  if (prevProps.existingBudgetId !== nextProps.existingBudgetId) return false;
+
+  // For planner mode, do a deeper comparison of plannerItems
+  if (prevProps.mode === 'planner' && nextProps.mode === 'planner') {
+    // Only re-render if the meaningful content changed
+    const prevItemsSummary = JSON.stringify(prevProps.plannerItems?.map(item => ({
+      id: item.id,
+      status: item.sts,  // Track the status (S/P/R/D)
+      txHshCount: item.item?.txHsh?.length || 0
+    })));
+    const nextItemsSummary = JSON.stringify(nextProps.plannerItems?.map(item => ({
+      id: item.id,
+      status: item.sts,  // Track the status (S/P/R/D)
+      txHshCount: item.item?.txHsh?.length || 0
+    })));
+
+    if (prevItemsSummary !== nextItemsSummary) return false;
+  }
+
+  // For budget accounts, check if reference changed
+  if (prevProps.budgetAccounts !== nextProps.budgetAccounts) return false;
+
+  // Skip re-render for all other cases
+  return true;
+});
 
 // Internal component for the actual implementation
 const AITransactionAnalysisInternal = AITransactionAnalysis;
 
 // Export wrapped with ErrorBoundary
 export { AITransactionAnalysisInternal };
-export default function AITransactionAnalysisWithErrorBoundary(props: AITransactionAnalysisProps) {
+export default function AITransactionAnalysisWithErrorBoundary(
+  props: AITransactionAnalysisProps,
+) {
   return (
     <ErrorBoundary>
       <AITransactionAnalysisInternal {...props} />

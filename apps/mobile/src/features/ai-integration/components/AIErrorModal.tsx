@@ -151,21 +151,18 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
                       </p>
                     </IonLabel>
                   </IonItem>
-                  {isPremium && (
-                    <IonItem lines="none">
-                      <IonIcon
-                        icon={checkmarkCircle}
-                        slot="start"
-                        color="success"
-                      />
-                      <IonLabel className="ion-text-wrap">
-                        <p>
-                          If the issue persists, try the "Easier - Your Own
-                          AI" option
-                        </p>
-                      </IonLabel>
-                    </IonItem>
-                  )}
+                  <IonItem lines="none">
+                    <IonIcon
+                      icon={checkmarkCircle}
+                      slot="start"
+                      color="success"
+                    />
+                    <IonLabel className="ion-text-wrap">
+                      <p>
+                        If the issue persists, try copying the prompt to your own AI
+                      </p>
+                    </IonLabel>
+                  </IonItem>
                 </IonList>
               </IonCardContent>
             </IonCard>

@@ -46,6 +46,7 @@ export async function POST(request: NextRequest) {
     const contentType = request.headers.get('content-type');
     let transactions: Transaction[] = [];
     let itemEvents: ItemEvent[] = [];
+    let prompt: string = '';
 
     if (contentType?.includes('multipart/form-data')) {
       // Handle file upload
@@ -53,14 +54,17 @@ export async function POST(request: NextRequest) {
       const file = formData.get('file') as File | null;
       const textData = formData.get('text') as string | null;
       const itemEventsData = formData.get('itemEvents') as string;
+      const promptData = formData.get('prompt') as string;
 
       // Validate required data
-      if (!itemEventsData) {
+      if (!itemEventsData || !promptData) {
         return NextResponse.json(
-          { error: 'Missing required data: itemEvents' },
+          { error: 'Missing required data: itemEvents and prompt' },
           { status: 400 }
         );
       }
+
+      prompt = promptData;
 
       // Parse user data
       try {
@@ -103,15 +107,16 @@ export async function POST(request: NextRequest) {
       // Handle JSON request
       const body = await request.json();
 
-      if (!body.transactions || !body.itemEvents) {
+      if (!body.transactions || !body.itemEvents || !body.prompt) {
         return NextResponse.json(
-          { error: 'Missing required fields: transactions, itemEvents' },
+          { error: 'Missing required fields: transactions, itemEvents, prompt' },
           { status: 400 }
         );
       }
 
       transactions = body.transactions;
       itemEvents = body.itemEvents;
+      prompt = body.prompt;
     } else {
       return NextResponse.json(
         { error: 'Unsupported content type. Use multipart/form-data or application/json' },
@@ -145,9 +150,10 @@ export async function POST(request: NextRequest) {
     const startTime = Date.now();
 
     const aiResponse = await Promise.race([
-      transactionAnalyzer.matchTransactionsWithItemEvents(
+      transactionAnalyzer.matchTransactionsWithPrompt(
         transactions,
-        itemEvents
+        itemEvents,
+        prompt
       ),
       timeoutPromise
     ]).catch(error => {
@@ -170,26 +176,40 @@ export async function POST(request: NextRequest) {
     console.log(`Transaction analysis completed in ${duration}ms`);
 
     // Log the analysis for audit purposes (no sensitive data)
+    const tokensUsed = (aiResponse as AIMatchResponse).tokensUsed || 0;
+    const model = (aiResponse as AIMatchResponse).model || 'unknown';
+    const cost = (aiResponse as AIMatchResponse).cost || 0;
+
     console.log(`Transaction analysis completed for user ${userId}:`, {
       userId,
       timestamp: new Date().toISOString(),
-      matchCount: (aiResponse as AIMatchResponse).summary?.matchedCount || 0,
-      discrepancyCount: (aiResponse as AIMatchResponse).summary?.discrepanciesFound || 0,
-      tokensUsed: (aiResponse as AIMatchResponse).tokensUsed || 0,
-      cost: (aiResponse as AIMatchResponse).cost ? `$${(aiResponse as AIMatchResponse).cost!.toFixed(6)}` : 'N/A',
+      duration: `${duration}ms`,
+      tokensUsed,
+      model,
+      cost: cost ? `$${cost.toFixed(6)}` : '$0.000000',
+      // Count matches if available
+      matchCount: (() => {
+        if ((aiResponse as any).matches && typeof (aiResponse as any).matches === 'object') {
+          // New hierarchical format - count all matches
+          let count = 0;
+          for (const account in (aiResponse as any).matches) {
+            const events = (aiResponse as any).matches[account];
+            if (Array.isArray(events)) {
+              for (const event of events) {
+                if (event.matches && Array.isArray(event.matches)) {
+                  count += event.matches.length;
+                }
+              }
+            }
+          }
+          return count;
+        }
+        return (aiResponse as AIMatchResponse).summary?.matchedCount || 0;
+      })(),
     });
 
-    // Return both the transactions and the AI response
-    const response = NextResponse.json({
-      transactions, // Include transactions for the UI to display
-      matches: (aiResponse as AIMatchResponse).matches || [],
-      summary: (aiResponse as AIMatchResponse).summary,
-      scheduleAlignments: (aiResponse as AIMatchResponse).scheduleAlignments,
-      discrepancyNotifications: (aiResponse as AIMatchResponse).discrepancyNotifications,
-      tokensUsed: (aiResponse as AIMatchResponse).tokensUsed,
-      model: (aiResponse as AIMatchResponse).model,
-      cost: (aiResponse as AIMatchResponse).cost,
-    });
+    // Return the AI response directly (frontend controls the format)
+    const response = NextResponse.json(aiResponse as AIMatchResponse);
 
     // Clear sensitive data after creating response
     transactions = [];

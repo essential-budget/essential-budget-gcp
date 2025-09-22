@@ -73,7 +73,7 @@ import {
   formatItemEventStatus,
 } from '@/features/budget-tracker/types';
 import { Timestamp } from 'firebase/firestore';
-import { DateUtils } from './DateUtils';
+import { DateUtils, TimeUnit } from './DateUtils';
 
 // Type Definitions
 type GridItemEvent = ItemEvent | ItemEventHeader;
@@ -195,7 +195,16 @@ export const calculateItemEvents = ({
     const accountIndex = accounts.findIndex(
       (a) => a.id === event.item.account.id,
     );
-    const amount = event.change?.amt ?? event.amt;
+    // Get the effective amount, considering tracking items with transactions
+    let amount = event.change?.amt ?? event.amt;
+
+    // For tracking items with transactions, use the higher of budgeted or actual
+    if (event.item.trk && event.change?.txs && event.change.txs.length > 0) {
+      const transactionTotal = event.change.txs.reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
+      const budgetedAmount = Math.abs(amount);
+      amount = Math.sign(amount) * Math.max(budgetedAmount, transactionTotal);
+    }
+
     totals[accountIndex].bal +=
       event.item.category.typ === INCOME_CATEGORY ? amount : -amount;
     event.index = index;
@@ -262,6 +271,17 @@ function createEvent(
   accounts?: Account[],
   categories?: Category[],
 ): ItemEvent {
+  // Resolve account and category objects from their IDs
+  const account = accounts?.find((a) => a.id === item.act);
+  const category = categories?.find((c) => c.id === item.cat);
+
+  // Create a properly resolved item with full account and category objects
+  const resolvedItem: Item = {
+    ...item,
+    account: account as any, // Cast to any to satisfy type - the actual item will have the full object
+    category: category as any, // Cast to any to satisfy type - the actual item will have the full object
+  };
+
   const event: ItemEvent = {
     header: false,
     id: `${item.id}-${position}`,
@@ -277,10 +297,19 @@ function createEvent(
     totals: [],
     dueOn: dueDate,
     payOn: Timestamp.fromMillis(DateUtils.getStartOfDaySeconds(dueDate) * 1000),
-    item,
+    item: resolvedItem,
     schedule,
     change,
   };
+
+  // Calculate period for tracking items
+  if (item.trk) {
+    const period = calculatePeriodForTrackingEvent(schedule, dueDate);
+    if (period) {
+      event.periodStart = period.start;
+      event.periodEnd = period.end;
+    }
+  }
 
   // Apply any existing changes
   if (change) {
@@ -303,6 +332,14 @@ function createEvent(
     if (change.des) event.des = change.des;
     if (change.amt !== undefined) {
       event.amt = change.amt;
+    }
+
+    // For tracking items with transactions, use the higher of budgeted amount or transaction total
+    if (event.item.trk && change.txs && change.txs.length > 0) {
+      const transactionTotal = change.txs.reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
+      const budgetedAmount = change.amt !== undefined ? Math.abs(change.amt) : Math.abs(event.amt);
+      // Use the higher amount for display and calculations
+      event.amt = Math.sign(event.amt) * Math.max(budgetedAmount, transactionTotal);
     }
     if (change.sort !== undefined) {
       // console.log(`>>> changing sort from event.sort ${event.sort} to change.sort ${change.sort}`);
@@ -641,6 +678,93 @@ function getHeaderInfo(
     default:
       return null;
   }
+}
+
+/**
+ * Calculates the period (date range) for a tracking item event
+ * Period starts on the event date and ends the day before the next scheduled occurrence
+ * @param schedule - The schedule configuration
+ * @param dueDate - The due date of the event (start of period)
+ * @returns Object with start and end ISO date strings, or null if not applicable
+ */
+function calculatePeriodForTrackingEvent(
+  schedule: Schedule,
+  dueDate: Timestamp,
+): { start: string; end: string } | null {
+  // Normalize the date to noon UTC to avoid timezone issues
+  const eventDate = DateUtils.toDateAtNoonUTC(dueDate.toDate());
+  const eventDateISO = DateUtils.toISO(eventDate).split('T')[0];
+
+  // For non-repeating schedules, the period is just the single day
+  if (!schedule.rep) {
+    return {
+      start: eventDateISO,
+      end: eventDateISO,
+    };
+  }
+
+  const evy = schedule.evy || 1;
+
+  // Weekly schedules - period starts on event date and extends to day before next occurrence
+  if (schedule.weekly) {
+    const daysInPeriod = evy * 7;
+    // Period ends the day before the next occurrence
+    const periodEndDate = DateUtils.addTime(eventDate, daysInPeriod - 1, TimeUnit.Day);
+    return {
+      start: eventDateISO,
+      end: DateUtils.toISO(periodEndDate).split('T')[0],
+    };
+  }
+
+  // Monthly schedules
+  if (!schedule.weekly) {
+    if (schedule.dts && schedule.dts.length === 1) {
+      // Single day per month schedule
+      const dayOfMonth = schedule.dts[0];
+
+      // Calculate next occurrence date
+      let nextOccurrence = new Date(eventDate);
+      nextOccurrence.setMonth(nextOccurrence.getMonth() + evy);
+
+      // Handle last day of month (32)
+      if (DateUtils.isLastDayIndicator(dayOfMonth)) {
+        nextOccurrence = DateUtils.getLastDayOfMonth(nextOccurrence);
+      } else {
+        // Set to the specific day, adjusting for months with fewer days
+        const lastDayOfNextMonth = DateUtils.getLastDayOfMonthNumber(nextOccurrence);
+        nextOccurrence.setDate(Math.min(dayOfMonth, lastDayOfNextMonth));
+      }
+
+      // Period ends the day before next occurrence
+      const periodEndDate = DateUtils.addTime(nextOccurrence, -1, TimeUnit.Day);
+      return {
+        start: eventDateISO,
+        end: DateUtils.toISO(periodEndDate).split('T')[0],
+      };
+    } else {
+      // Multiple days per month or no specific days - use month boundaries
+      // For simplicity, treat as full month periods
+      if (evy === 1) {
+        // Monthly - use calendar month
+        const monthRange = DateUtils.getMonthDateRange(eventDate);
+        return {
+          start: DateUtils.toISO(monthRange.start).split('T')[0],
+          end: DateUtils.toISO(monthRange.end).split('T')[0],
+        };
+      } else {
+        // Every N months - period extends N months minus 1 day
+        const nextOccurrence = new Date(eventDate);
+        nextOccurrence.setMonth(nextOccurrence.getMonth() + evy);
+        const periodEndDate = DateUtils.addTime(nextOccurrence, -1, TimeUnit.Day);
+        return {
+          start: eventDateISO,
+          end: DateUtils.toISO(periodEndDate).split('T')[0],
+        };
+      }
+    }
+  }
+
+  return null;
 }
 
 /**

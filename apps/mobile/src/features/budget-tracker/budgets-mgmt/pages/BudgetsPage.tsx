@@ -107,17 +107,12 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
   const handleMethodSelection = (method: BudgetCreationMethod) => {
     switch (method) {
       case 'easy':
-        // If we're on the empty state (no budgets), open the create modal directly
-        if (budgets && budgets.length === 0) {
-          setIsCreateModalOpen(true);
-        } else {
-          // Return to grid view (remove ?view param)
-          // The toolbar handles opening the modal itself
-          if (currentView !== 'grid') {
-            // Remove the view param from URL to go back to grid
-            history.replace(ROUTES.BUDGET_TRACKER_BUDGETS);
-          }
-          // Don't set shouldOpenModal here - the toolbar handles its own modal
+        // Always open the create modal here, regardless of budget count
+        // This avoids the toolbar having to manage its own modal
+        setIsCreateModalOpen(true);
+        // If not in grid view, return to it
+        if (currentView !== 'grid') {
+          history.replace(ROUTES.BUDGET_TRACKER_BUDGETS);
         }
         break;
       case 'easier':

@@ -22,21 +22,22 @@ const TransactionImporter: React.FC<TransactionImporterProps> = ({
   plannerEvents,
   onConfirm,
 }) => {
-  if (!isOpen) return null;
-
   // Map the aiType to what AITransactionAnalysis expects
   const mappedAiType = aiType === 'easiest' ? 'Integrated' : 'CopyPrompt';
 
+  // Always render the component but hide it with CSS when not open
   return (
-    <AITransactionAnalysis
-      mode="planner" // Use planner mode for matching transactions to resolve items
-      aiType={mappedAiType}
-      existingBudgetId={existingBudgetId}
-      budgetAccounts={accounts}
-      plannerItems={plannerEvents}
-      onCancel={onClose}
-      onConfirm={onConfirm}
-    />
+    <div style={{ display: isOpen ? 'block' : 'none' }}>
+      <AITransactionAnalysis
+        mode="planner" // Use planner mode for matching transactions to resolve items
+        aiType={mappedAiType}
+        existingBudgetId={existingBudgetId}
+        budgetAccounts={accounts}
+        plannerItems={plannerEvents}
+        onCancel={onClose}
+        onConfirm={onConfirm}
+      />
+    </div>
   );
 };
 
