@@ -4,7 +4,6 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "prebuild": "npm install --package-lock-only --workspaces=false --install-links=false",
     "build": "next build",
     "postbuild": "if [ -d .next/standalone/apps/backend ]; then cp -r .next/standalone/apps/backend/. .next/standalone/ && rm -rf .next/standalone/apps; fi",
     "start": "next start",
