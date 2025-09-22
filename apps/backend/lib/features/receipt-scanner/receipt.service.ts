@@ -10,7 +10,7 @@ import {
   RECEIPT_EVENTS,
   ReceiptCreateSchema,
   ReceiptUpdateSchema
-} from '../../shared';
+} from '@my-eb-app/shared';
 import { ReceiptRepository } from './receipt.repository';
 
 export class ReceiptService {
@@ -135,7 +135,7 @@ export class ReceiptService {
     const receipt = await this.getReceipt(receiptId);
 
     // Update item categories
-    const updatedItems = receipt.items.map((item: any) => {
+    const updatedItems = receipt.items.map(item => {
       const categoryUpdate = itemCategories.find(ic => ic.itemId === item.id);
       if (categoryUpdate) {
         return {
