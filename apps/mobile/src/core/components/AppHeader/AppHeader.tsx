@@ -96,10 +96,16 @@ const AppHeader: React.FC<AppHeaderProps> = ({
               alt="Logo"
               className={`logo ${user && 'authenticated'}`}
             />
+            <div className="title-container">
+              <div className="app-title">Essential Budget</div>
+              {selectedBudget && (
+                <div className="budget-name" title={selectedBudget.nm}>{selectedBudget.nm}</div>
+              )}
+            </div>
           </div>
 
-          <div className="budget-container" title={selectedBudget?.nm}>
-            <div className="budget-name">{selectedBudget?.nm}</div>
+          <div className="budget-container">
+            {/* Empty spacer div for center column */}
           </div>
 
           <div className="right-buttons">

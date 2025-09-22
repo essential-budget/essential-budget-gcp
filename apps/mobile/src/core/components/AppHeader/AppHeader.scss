@@ -18,10 +18,12 @@ ion-button {
 }
 
 .logo {
-  width: 32px;
-  height: 32px;
+  height: 45px;
+  width: auto;
   margin-right: 10px;
   margin-left: 5px;
+  transition: transform 0.3s ease;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1));
   &.authenticated {
     margin-left: initial;
   }
@@ -34,18 +36,48 @@ ion-button {
   grid-column: 1;
 }
 
-// Center section
-.budget-container {
-  padding: 0 8px;
-  grid-column: 2;
+// Title container - next to logo
+.title-container {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
   min-width: 0; // Essential for text truncation
+}
+
+.app-title {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--ion-text-color);
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
 .budget-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  width: 100%;
+  max-width: 250px; // Increased width
+  font-size: 0.9rem; // Larger font
+  font-weight: 500; // Medium weight for better visibility
+  color: white; // White text for contrast
+  line-height: 1.2;
+  margin-top: 3px;
+  padding: 2px 8px; // Add padding
+  background: var(--ion-color-primary); // Solid primary background
+  border-radius: 12px; // More rounded for a pill shape
+  transition: all 0.2s ease; // Smooth transitions
+
+  &:hover {
+    background: var(--ion-color-primary-shade);
+    transform: translateY(-1px);
+  }
+}
+
+// Center section - now just a spacer
+.budget-container {
+  grid-column: 2;
+  min-width: 0;
 }
 
 // Right section
