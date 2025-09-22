@@ -4,7 +4,6 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "prebuild": "cd ../../packages/shared && npm run build && cd - && mkdir -p node_modules/@my-eb-app && cp -r ../../packages/shared node_modules/@my-eb-app/",
     "build": "next build",
     "postbuild": "if [ -d .next/standalone/apps/backend ]; then cp -r .next/standalone/apps/backend/. .next/standalone/ && rm -rf .next/standalone/apps; fi",
     "start": "next start",
