@@ -71,14 +71,14 @@ export const AboutPage: React.FC = () => {
               <IonCardTitle>
                 <div className="section-header">
                   <IonIcon icon={globe} />
-                  <span>Easiest Budget</span>
+                  <span>Essential Budget</span>
                 </div>
               </IonCardTitle>
             </IonCardHeader>
             <IonCardContent>
               <IonText>
                 <p style={{ marginBottom: '24px' }}>
-                  Take control of your finances with the easiest budgeting app
+                  Take control of your finances with the Essential Budget app
                   designed for real life. Schedule one-time or recurring items
                   (income or expense), then see your projected, running bank
                   balances for the next two years. Stay on track by resolving

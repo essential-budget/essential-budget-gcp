@@ -73,8 +73,8 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
         <IonCardContent>
           <IonText>
             <p>
-              You're using the web version of Easiest Budget with free access to
-              all features!
+              You're using the web version of Essential Budget with free access
+              to all features!
             </p>
             <p>
               Mobile apps include subscription billing to support ongoing
@@ -239,7 +239,7 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
       {!hasActiveSubscription && (
         <IonCard className="purchase-card">
           <IonCardHeader>
-            <IonCardTitle>Easiest Budget Premium</IonCardTitle>
+            <IonCardTitle>Essential Budget Premium</IonCardTitle>
           </IonCardHeader>
           <IonCardContent>
             <IonText>
@@ -392,7 +392,7 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
         onDidDismiss={() => setShowCancellationInfo(false)}
         header="How to Cancel Your Subscription"
         subHeader="Follow these steps to cancel:"
-        message="1. Tap 'Manage Subscription' below (or go to Google Play Store)<br/>2. Select 'Easiest Budget' subscription<br/>3. Tap 'Cancel subscription'<br/><br/>Your subscription will remain active until the end of your current billing period."
+        message="1. Tap 'Manage Subscription' below (or go to Google Play Store)<br/>2. Select 'Essential Budget' subscription<br/>3. Tap 'Cancel subscription'<br/><br/>Your subscription will remain active until the end of your current billing period."
         buttons={[
           {
             text: 'OK',

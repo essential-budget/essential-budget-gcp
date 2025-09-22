@@ -1,7 +1,7 @@
 #!/bin/bash
 
 echo "================================================"
-echo "    Easiest Budget - Android Deployment"
+echo "    Essential Budget - Android Deployment"
 echo "================================================"
 echo ""
 

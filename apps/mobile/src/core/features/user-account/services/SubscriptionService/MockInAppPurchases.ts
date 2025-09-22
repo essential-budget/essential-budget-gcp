@@ -43,7 +43,7 @@
 //     // Mock implementation - return fake product data
 //     const products: ProductDetails[] = options.productIds.map((id) => ({
 //       productId: id,
-//       productTitle: 'Easiest Budget Premium',
+//       productTitle: 'Essential Budget Premium',
 //       productDescription: 'Monthly subscription for premium features',
 //       price: '$2.99',
 //       priceAmountMicros: 2990000,

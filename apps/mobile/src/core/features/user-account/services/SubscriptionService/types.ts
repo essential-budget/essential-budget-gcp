@@ -3,7 +3,7 @@ import { Timestamp } from 'firebase/firestore';
 export enum SubscriptionPlatform {
   GooglePlay = 'google_play',
   AppStore = 'app_store',
-  Web = 'web'
+  Web = 'web',
 }
 
 export enum SubscriptionStatus {
@@ -11,7 +11,7 @@ export enum SubscriptionStatus {
   Expired = 'expired',
   Cancelled = 'cancelled',
   None = 'none',
-  PendingVerification = 'pending_verification'
+  PendingVerification = 'pending_verification',
 }
 
 export interface SubscriptionProduct {
@@ -96,9 +96,9 @@ export const SUBSCRIPTION_PRODUCTS: SubscriptionProduct[] = [
     price: '$5.99',
     priceUSD: 5.99,
     billingPeriod: 'Monthly',
-    name: 'Easiest Budget Premium',
-    description: 'Monthly subscription for premium features'
-  }
+    name: 'Essential Budget Premium',
+    description: 'Monthly subscription for premium features',
+  },
 ];
 
 export const SUBSCRIPTION_ERROR_CODES = {
@@ -111,7 +111,7 @@ export const SUBSCRIPTION_ERROR_CODES = {
   DEVELOPER_ERROR: 'developer_error',
   NETWORK_ERROR: 'network_error',
   UNKNOWN_ERROR: 'unknown_error',
-  PLATFORM_NOT_SUPPORTED: 'platform_not_supported'
+  PLATFORM_NOT_SUPPORTED: 'platform_not_supported',
 } as const;
 
 export const GOOGLE_PLAY_POLICY_TEXT = `If you cancel a subscription purchased through Google Play's billing system, you will not receive a refund for the current billing period, but will continue to receive your subscription content for the remainder of the current billing period, regardless of the cancellation date. Your cancellation goes into effect after the current billing period has passed.`;

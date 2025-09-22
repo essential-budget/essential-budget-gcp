@@ -1,7 +1,7 @@
 #!/bin/bash
 
 echo "================================================"
-echo "    Easiest Budget - Release Keystore Setup"
+echo "    Essential Budget - Release Keystore Setup"
 echo "================================================"
 echo ""
 echo "This script will generate your release keystore."

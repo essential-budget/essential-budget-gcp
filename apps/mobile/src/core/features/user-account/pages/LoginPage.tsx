@@ -63,22 +63,23 @@ const LoginPage: React.FC = () => {
           // Record consent for redirect flow
           // Note: We need to retrieve the consent state from session storage
           // since the component state is lost during redirect
-          const storedTermsAccepted = sessionStorage.getItem('termsAccepted') === 'true';
+          const storedTermsAccepted =
+            sessionStorage.getItem('termsAccepted') === 'true';
           const storedIsOver18 = sessionStorage.getItem('isOver18') === 'true';
-          
+
           if (storedTermsAccepted && storedIsOver18) {
             await ConsentManager.recordInitialConsent(
               result.user.uid,
               storedTermsAccepted,
               storedTermsAccepted,
-              storedIsOver18
+              storedIsOver18,
             );
           }
-          
+
           // Clear session storage
           sessionStorage.removeItem('termsAccepted');
           sessionStorage.removeItem('isOver18');
-          
+
           history.push(ROUTES.BUDGET_TRACKER_PLANNER);
         }
       } catch (error: any) {
@@ -117,9 +118,7 @@ const LoginPage: React.FC = () => {
 
     // Check if age verification is confirmed
     if (!isOver18) {
-      showToast(
-        'You must be 18 years or older to use this service',
-      );
+      showToast('You must be 18 years or older to use this service');
       return;
     }
 
@@ -137,7 +136,7 @@ const LoginPage: React.FC = () => {
             auth.currentUser.uid,
             termsAccepted,
             termsAccepted, // Using same value for privacy since they're combined
-            isOver18
+            isOver18,
           );
           history.push(ROUTES.BUDGET_TRACKER_PLANNER);
         } else {
@@ -150,17 +149,17 @@ const LoginPage: React.FC = () => {
           // Try popup first
           const result = await signInWithPopup(auth, provider);
           console.log('Popup signin successful');
-          
+
           // Record consent
           if (result.user) {
             await ConsentManager.recordInitialConsent(
               result.user.uid,
               termsAccepted,
               termsAccepted, // Using same value for privacy since they're combined
-              isOver18
+              isOver18,
             );
           }
-          
+
           history.push(ROUTES.BUDGET_TRACKER_PLANNER);
         } catch (error) {
           const authError = error as AuthError;
@@ -197,9 +196,7 @@ const LoginPage: React.FC = () => {
 
     // Check if age verification is confirmed
     if (!isOver18) {
-      showToast(
-        'You must be 18 years or older to use this service',
-      );
+      showToast('You must be 18 years or older to use this service');
       return;
     }
 
@@ -213,7 +210,7 @@ const LoginPage: React.FC = () => {
           auth.currentUser.uid,
           termsAccepted,
           termsAccepted, // Using same value for privacy since they're combined
-          isOver18
+          isOver18,
         );
         history.push(ROUTES.BUDGET_TRACKER_PLANNER);
       } else {
@@ -242,7 +239,7 @@ const LoginPage: React.FC = () => {
             <IonCol>
               <div className="ion-text-center ion-margin-vertical">
                 <IonText>
-                  <h2>Welcome to the Easiest Budget!</h2>
+                  <h2>Welcome to the Essential Budget!</h2>
                   <p>Sign in to access your personal budgets</p>
                 </IonText>
               </div>

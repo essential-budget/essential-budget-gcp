@@ -431,7 +431,7 @@ export class SubscriptionService {
     const subject = encodeURIComponent('Subscription Support Request');
     const body = encodeURIComponent(`Hello,
 
-I need help with my subscription to the Easiest Budget app.
+I need help with my subscription to the Essential Budget app.
 
 ${userEmail ? `Account Email: ${userEmail}` : ''}
 
