@@ -43,3 +43,6 @@ next-env.d.ts
 # package-lock.json is needed for Firebase App Hosting deployment
 # Commented out to allow committing for deployment
 # package-lock.json
+
+# Firebase Admin SDK private key
+firebase-service-account.json

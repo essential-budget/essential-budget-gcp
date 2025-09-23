@@ -56,13 +56,17 @@ export class StripeService {
    */
   async createPortalSession(returnUrl?: string): Promise<PortalSessionResponse> {
     const user = auth.currentUser;
+    console.log('[StripeService] Creating portal session for user:', user?.uid);
+
     if (!user) {
       throw new Error('User must be authenticated to access customer portal');
     }
 
     const token = await user.getIdToken();
+    const url = buildApiUrl('/api/subscription/portal');
+    console.log('[StripeService] Portal API URL:', url);
 
-    const response = await fetch(buildApiUrl('/api/subscription/portal'), {
+    const response = await fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -71,12 +75,19 @@ export class StripeService {
       body: returnUrl ? JSON.stringify({ returnUrl }) : undefined,
     });
 
+    console.log('[StripeService] Portal response status:', response.status);
+
     if (!response.ok) {
       const error = await response.json();
-      throw new Error(error.error || 'Failed to create portal session');
+      console.error('[StripeService] Portal error response:', error);
+      // Include more detailed error message from backend
+      const errorMessage = error.message || error.error || 'Failed to create portal session';
+      throw new Error(errorMessage);
     }
 
-    return response.json();
+    const result = await response.json();
+    console.log('[StripeService] Portal session response:', result);
+    return result;
   }
 
   /**
@@ -101,14 +112,20 @@ export class StripeService {
    */
   async redirectToPortal(): Promise<void> {
     try {
+      console.log('[StripeService] Starting portal redirect...');
       const session = await this.createPortalSession();
+      console.log('[StripeService] Portal session created:', session);
+
       if (session.url) {
+        console.log('[StripeService] Redirecting to portal URL:', session.url);
         window.location.href = session.url;
       } else {
+        console.error('[StripeService] No portal URL in response:', session);
         throw new Error('No portal URL returned');
       }
     } catch (error) {
-      console.error('Failed to redirect to portal:', error);
+      console.error('[StripeService] Failed to redirect to portal:', error);
+      // Make sure we throw the error to be caught by the component
       throw error;
     }
   }

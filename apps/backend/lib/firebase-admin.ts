@@ -45,28 +45,12 @@ export { Timestamp, FieldValue };
 
 export async function verifyIdToken(token: string) {
   try {
-    // In development with bypass enabled, decode token without verification
-    if (process.env.NODE_ENV === 'development' &&
-        process.env.DEV_BYPASS_SUBSCRIPTION === 'true') {
-      // Decode JWT without verification for local development
-      try {
-        const parts = token.split('.');
-        if (parts.length !== 3) throw new Error('Invalid token format');
-        const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString());
-        return {
-          uid: payload.user_id || payload.sub,
-          email: payload.email,
-        };
-      } catch (decodeError) {
-        console.error('Token decode failed:', decodeError);
-        return null;
-      }
-    }
-
-    // Production: Verify token properly
-    return await adminAuth.verifyIdToken(token, true);
+    // Always verify token properly now that we have service account configured
+    const result = await adminAuth.verifyIdToken(token, true);
+    console.log('[Firebase Admin] Token verified successfully, uid:', result.uid);
+    return result;
   } catch (error) {
-    console.error('Token verification failed:', error);
+    console.error('[Firebase Admin] Token verification failed:', error);
     return null;
   }
 }

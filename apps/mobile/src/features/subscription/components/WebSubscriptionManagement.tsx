@@ -90,6 +90,8 @@ export const WebSubscriptionManagement: React.FC = () => {
     );
 
     // Initial fetch with error handling
+    // Note: refreshSubscriptionStatus doesn't actually fetch anything, it's using real-time updates
+    // The loading state is managed by the subscription service itself
     subscriptionService.refreshSubscriptionStatus().catch(err => {
       console.error('Failed to fetch subscription status:', err);
       setError(`Failed to load subscription status: ${err.message || 'Unknown error'}`);
@@ -151,20 +153,42 @@ export const WebSubscriptionManagement: React.FC = () => {
     } catch (err) {
       console.error('Failed to start checkout:', err);
       setError(err instanceof Error ? err.message : 'Failed to start checkout');
+    } finally {
       setUpgrading(false);
     }
   };
 
   const handleManageSubscription = async () => {
+    console.log('[WebSubscriptionManagement] Starting manage subscription...');
+    console.log('[WebSubscriptionManagement] Current status:', status);
+
     setManaging(true);
     setError(null);
 
     try {
+      console.log('[WebSubscriptionManagement] Calling stripeService.redirectToPortal()...');
       // Redirect to Stripe customer portal
       await stripeService.redirectToPortal();
+      console.log('[WebSubscriptionManagement] Portal redirect should have happened (if we get here, something is wrong)');
     } catch (err) {
-      console.error('Failed to open customer portal:', err);
-      setError(err instanceof Error ? err.message : 'Failed to open customer portal');
+      console.error('[WebSubscriptionManagement] Failed to open customer portal:', err);
+      console.error('[WebSubscriptionManagement] Error type:', typeof err);
+      console.error('[WebSubscriptionManagement] Error instance:', err instanceof Error);
+
+      // Check if the error is due to missing subscription
+      const errorMessage = err instanceof Error ? err.message : 'Failed to open customer portal';
+      console.log('[WebSubscriptionManagement] Error message:', errorMessage);
+
+      if (errorMessage.includes('No subscription found') || errorMessage.includes('404')) {
+        setError('No active subscription found. Please subscribe first to access the customer portal.');
+      } else if (errorMessage.includes('No such customer')) {
+        setError('Your subscription data is outdated. Please contact support or create a new subscription.');
+      } else {
+        setError(errorMessage);
+      }
+    } finally {
+      // Always reset the managing state, even if there's an unexpected error
+      console.log('[WebSubscriptionManagement] Resetting managing state to false (in finally block)');
       setManaging(false);
     }
   };
@@ -327,6 +351,8 @@ export const WebSubscriptionManagement: React.FC = () => {
                 )}
               </IonButton>
             ) : (
+              // Show manage button for premium users
+              // If they don't have a Stripe subscription, they'll see an appropriate error
               <IonButton
                 expand="block"
                 fill="outline"

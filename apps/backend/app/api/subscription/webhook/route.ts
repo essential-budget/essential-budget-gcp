@@ -206,7 +206,22 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
     updatedAt: Timestamp.now(),
   };
 
-  await adminDb.collection('subscriptions').doc(userId).set(subscriptionData, { merge: true });
+  // Check if document exists and has essential fields
+  const existingDoc = await adminDb.collection('subscriptions').doc(userId).get();
+  const hasCompleteData = existingDoc.exists &&
+    existingDoc.data()?.status &&
+    existingDoc.data()?.tier &&
+    existingDoc.data()?.subscriptionId;
+
+  // If document doesn't exist or is missing essential fields, do a full replace
+  // Otherwise, merge to preserve any additional fields
+  if (!hasCompleteData) {
+    console.log(`Creating/replacing incomplete subscription for user ${userId}`);
+    await adminDb.collection('subscriptions').doc(userId).set(subscriptionData);
+  } else {
+    console.log(`Updating existing subscription for user ${userId}`);
+    await adminDb.collection('subscriptions').doc(userId).set(subscriptionData, { merge: true });
+  }
 
   console.log(`Subscription created from checkout for user ${userId}: ${subscription.status}`);
 }
@@ -322,7 +337,22 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
   console.log('Writing subscription to Firestore for user:', userId);
   console.log('Subscription data:', JSON.stringify(subscriptionData, null, 2));
 
-  await adminDb.collection('subscriptions').doc(userId).set(subscriptionData, { merge: true });
+  // Check if document exists and has essential fields
+  const existingDoc = await adminDb.collection('subscriptions').doc(userId).get();
+  const hasCompleteData = existingDoc.exists &&
+    existingDoc.data()?.status &&
+    existingDoc.data()?.tier &&
+    existingDoc.data()?.subscriptionId;
+
+  // If document doesn't exist or is missing essential fields, do a full replace
+  // Otherwise, merge to preserve any additional fields
+  if (!hasCompleteData) {
+    console.log(`Creating/replacing incomplete subscription for user ${userId}`);
+    await adminDb.collection('subscriptions').doc(userId).set(subscriptionData);
+  } else {
+    console.log(`Updating existing subscription for user ${userId}`);
+    await adminDb.collection('subscriptions').doc(userId).set(subscriptionData, { merge: true });
+  }
 
   console.log(`✅ Subscription successfully written to Firestore for user ${userId}: ${subscription.status}`);
   console.log('=== handleSubscriptionUpdated END ===');
