@@ -29,8 +29,13 @@ To learn more about Next.js, take a look at the following resources:
 
 You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
-## Deploy on Vercel
+## Deploy on Google Cloud Run
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+This backend is automatically deployed to Google Cloud Run via GitHub Actions when changes are pushed to the main branch.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### Automatic Deployment
+- Triggered on push to `main` branch
+- Deployed to: https://backend-[hash]-uc.a.run.app
+- Configuration via GitHub Variables and Secrets
+
+See `.github/workflows/README.md` for setup instructions.
