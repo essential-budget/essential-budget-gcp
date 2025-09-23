@@ -64,7 +64,7 @@ export const getOrCreateCustomer = async (
       const data = subscriptionDoc.data();
       existingCustomerId = data?.stripeCustomerId || null;
     }
-  } catch (error) {
+  } catch {
     // Document doesn't exist yet, which is fine for new users
     console.log(`No existing subscription document for user ${userId}, will create one`);
   }
@@ -76,7 +76,7 @@ export const getOrCreateCustomer = async (
       if (!customer.deleted) {
         return customer as Stripe.Customer;
       }
-    } catch (error) {
+    } catch {
       console.log('Customer not found in Stripe, creating new one');
     }
   }

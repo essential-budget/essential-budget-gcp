@@ -61,10 +61,11 @@ export async function POST(request: NextRequest) {
 
     event = stripe.webhooks.constructEvent(body, signature, webhookSecret);
     console.log(`✅ Webhook event verified: ${event.type}`);
-  } catch (err: any) {
+  } catch (err) {
+    const error = err as Error & { type?: string };
     console.error(`Webhook signature verification failed:`, {
-      error: err.message,
-      type: err.type,
+      error: error.message,
+      type: error.type,
       signature: signature?.substring(0, 20),
     });
     return NextResponse.json(
@@ -174,7 +175,7 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
     console.error('Missing billing period fields:', {
       subscriptionId: subscription.id,
       itemPeriod: { start: subscriptionItem?.current_period_start, end: subscriptionItem?.current_period_end },
-      subPeriod: { start: (subscription as any).current_period_start, end: (subscription as any).current_period_end }
+      subPeriod: { start: (subscription as Stripe.Subscription & {current_period_start?: number, current_period_end?: number}).current_period_start, end: (subscription as Stripe.Subscription & {current_period_start?: number, current_period_end?: number}).current_period_end }
     });
     throw new Error('Stripe webhook missing current_period_start/end');
   }
@@ -289,7 +290,7 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
     console.error('Missing billing period fields:', {
       subscriptionId: subscription.id,
       itemPeriod: { start: subscriptionItem?.current_period_start, end: subscriptionItem?.current_period_end },
-      subPeriod: { start: (subscription as any).current_period_start, end: (subscription as any).current_period_end }
+      subPeriod: { start: (subscription as Stripe.Subscription & {current_period_start?: number, current_period_end?: number}).current_period_start, end: (subscription as Stripe.Subscription & {current_period_start?: number, current_period_end?: number}).current_period_end }
     });
     throw new Error('Stripe webhook missing current_period_start/end');
   }
@@ -400,6 +401,6 @@ async function handlePaymentFailed(invoice: Stripe.Invoice) {
 }
 
 // Handle CORS preflight requests
-export async function OPTIONS(request: NextRequest) {
+export async function OPTIONS(_request: NextRequest) {
   return new NextResponse(null, { status: 200 });
 }

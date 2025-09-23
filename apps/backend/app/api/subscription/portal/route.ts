@@ -30,13 +30,13 @@ export async function POST(request: NextRequest) {
     }
 
     // Get user's Stripe customer ID from subscriptions collection
-    let subscriptionData: any = null;
+    let subscriptionData: { stripeCustomerId?: string } | null = null;
     try {
       const subscriptionDoc = await adminDb.collection('subscriptions').doc(decodedToken.uid).get();
       if (subscriptionDoc.exists) {
-        subscriptionData = subscriptionDoc.data();
+        subscriptionData = subscriptionDoc.data() || null;
       }
-    } catch (error) {
+    } catch {
       console.log(`No subscription found for user ${decodedToken.uid}`);
     }
 
@@ -102,6 +102,6 @@ export async function POST(request: NextRequest) {
 }
 
 // Handle CORS preflight requests
-export async function OPTIONS(request: NextRequest) {
+export async function OPTIONS(_request: NextRequest) {
   return new NextResponse(null, { status: 200 });
 }

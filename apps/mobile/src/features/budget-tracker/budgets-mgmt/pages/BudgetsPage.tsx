@@ -95,7 +95,6 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
       // Redirect to subscription page if non-premium user tries to access integrated AI
       setCurrentView('subscription');
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentView, isPremium]);
 
   // when budgets is no longer null, the data is loaded

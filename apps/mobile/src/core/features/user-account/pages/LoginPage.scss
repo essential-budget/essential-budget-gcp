@@ -58,11 +58,13 @@
     overflow: hidden;
     backdrop-filter: blur(10px);
     width: 100%;
+    margin-bottom: 4rem;
 
     @media (min-width: 768px) {
       display: grid;
       grid-template-columns: 1fr;
       gap: 0;
+      margin-bottom: 0;
     }
 
     @media (min-width: 1024px) {
@@ -207,11 +209,16 @@
           color: rgba(255, 255, 255, 0.9);
           font-size: 1.05rem;
           animation: fadeInLeft 1.2s ease-out;
+          text-align: left;
 
           ion-icon {
             font-size: 1.5rem;
             color: var(--sky-blue);
             flex-shrink: 0;
+          }
+
+          span {
+            text-align: left;
           }
         }
       }
@@ -391,6 +398,7 @@
     align-items: center;
     gap: 1rem;
     animation: fadeInLeft 1.2s ease-out;
+    text-align: left;
 
     ion-icon {
       font-size: 1.5rem;
@@ -402,6 +410,7 @@
       font-size: 0.95rem;
       color: #4a5568;
       line-height: 1.4;
+      text-align: left;
     }
   }
 }

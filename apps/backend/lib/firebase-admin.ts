@@ -22,7 +22,7 @@ if (!getApps().length) {
           projectId: process.env.FIREBASE_PROJECT_ID,
         });
         console.log('Firebase Admin: Initialized with Application Default Credentials');
-      } catch (error) {
+      } catch {
         console.warn('Firebase Admin: Failed to initialize with ADC, using limited mode');
         initializeApp({
           projectId: process.env.FIREBASE_PROJECT_ID,

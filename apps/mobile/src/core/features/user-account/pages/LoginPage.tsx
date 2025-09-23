@@ -10,7 +10,7 @@ import {
   IonCard,
   IonCardContent,
 } from '@ionic/react';
-import { checkmarkCircle, shieldCheckmark, sparkles } from 'ionicons/icons';
+import { checkmarkCircle, shieldCheckmark, sparkles, time } from 'ionicons/icons';
 import { useState, useEffect, useCallback } from 'react';
 import { useHistory } from 'react-router-dom';
 import {
@@ -201,19 +201,25 @@ const LoginPage: React.FC = () => {
                   <div className="feature-item">
                     <IonIcon icon={sparkles} />
                     <span>
-                      AI automatically creates and maintains your budget
+                      AI intelligently matches your transactions to budget events
                     </span>
                   </div>
                   <div className="feature-item">
                     <IonIcon icon={checkmarkCircle} />
                     <span>
-                      Track money across all your accounts effortlessly
+                      Fine-tune your budget with an intuitive drag and drop interface
                     </span>
                   </div>
                   <div className="feature-item">
                     <IonIcon icon={shieldCheckmark} />
                     <span>
-                      Your data is private and secure with bank-level encryption
+                      View your future running balances from paycheck to paycheck
+                    </span>
+                  </div>
+                  <div className="feature-item">
+                    <IonIcon icon={time} />
+                    <span>
+                      Manage your complete budget in just a few minutes each week
                     </span>
                   </div>
                 </div>
@@ -284,17 +290,23 @@ const LoginPage: React.FC = () => {
                 <div className="login-page__feature-item">
                   <IonIcon icon={sparkles} />
                   <span>
-                    AI automatically creates and maintains your budget
+                    AI intelligently matches your transactions to budget events
                   </span>
                 </div>
                 <div className="login-page__feature-item">
                   <IonIcon icon={checkmarkCircle} />
-                  <span>Track money across all your accounts effortlessly</span>
+                  <span>Fine-tune your budget with an intuitive drag and drop interface</span>
                 </div>
                 <div className="login-page__feature-item">
                   <IonIcon icon={shieldCheckmark} />
                   <span>
-                    Your data is private and secure with bank-level encryption
+                    View your future running balances from paycheck to paycheck
+                  </span>
+                </div>
+                <div className="login-page__feature-item">
+                  <IonIcon icon={time} />
+                  <span>
+                    Manage your complete budget in just a few minutes each week
                   </span>
                 </div>
               </div>
