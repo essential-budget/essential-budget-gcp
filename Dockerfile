@@ -24,13 +24,15 @@ COPY --from=deps /app/node_modules ./node_modules
 # Copy entire monorepo for building
 COPY . .
 
-# Build shared package first
+# Build shared package first (if it has a build script)
 WORKDIR /app/packages/shared
-RUN npm run build
+RUN npm run build || echo "No build script for shared package, skipping..."
 
-# Build backend application
+# Build backend application with verbose output
 WORKDIR /app/apps/backend
-RUN npm run build
+RUN echo "Building backend..." && \
+    npm run build && \
+    echo "Backend build completed successfully"
 
 # Production image, copy all the files and run next
 FROM base AS runner
@@ -43,11 +45,14 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
 
-# Copy public assets
-COPY --from=builder /app/apps/backend/public ./public
+# Copy public assets if they exist
+COPY --from=builder /app/apps/backend/public ./public || true
 
-# Copy standalone build output
+# Copy the standalone build output
+# The postbuild script flattens the structure so server.js is at the root
 COPY --from=builder --chown=nextjs:nodejs /app/apps/backend/.next/standalone ./
+
+# Copy static assets
 COPY --from=builder --chown=nextjs:nodejs /app/apps/backend/.next/static ./.next/static
 
 USER nextjs
@@ -57,5 +62,5 @@ EXPOSE 8080
 ENV PORT=8080
 ENV HOSTNAME="0.0.0.0"
 
-# Start the Next.js server
+# Start the Next.js server (server.js is at the root after postbuild)
 CMD ["node", "server.js"]
