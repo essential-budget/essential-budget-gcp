@@ -6,6 +6,9 @@ on:
       - main
     paths:
       - 'apps/backend/**'
+      - 'packages/shared/**'
+      - 'Dockerfile'
+      - '.gcloudignore'
       - '.github/workflows/deploy-backend.yml'
   workflow_dispatch: # Allow manual trigger
 
