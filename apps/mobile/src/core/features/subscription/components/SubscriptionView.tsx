@@ -13,7 +13,16 @@ import {
   IonLoading,
   IonText,
 } from '@ionic/react';
-import { checkmarkCircleOutline, barChartOutline, timeOutline, sparkles, card, pricetag, camera, wallet } from 'ionicons/icons';
+import {
+  checkmarkCircleOutline,
+  barChartOutline,
+  timeOutline,
+  sparkles,
+  card,
+  pricetag,
+  camera,
+  wallet,
+} from 'ionicons/icons';
 import { Bot } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { User } from '@/features/budget-tracker/types';
@@ -26,22 +35,28 @@ interface SubscriptionViewProps {
   onClose?: () => void;
 }
 
-export const SubscriptionView: React.FC<SubscriptionViewProps> = ({ onClose }) => {
+export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
+  onClose,
+}) => {
   const { budgetTrackerService } = useApp();
   const [user, setUser] = useState<User | null>(null);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [portalLoading, setPortalLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  
-  const subscriptionStatus = useObservable(subscriptionService.getSubscriptionStatus());
+
+  const subscriptionStatus = useObservable(
+    subscriptionService.getSubscriptionStatus(),
+  );
   const subscriptionLoading = useObservable(subscriptionService.isLoading());
-  
+
   useEffect(() => {
     const subscription = budgetTrackerService.user$.subscribe(setUser);
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
-  
-  const isPremium = subscriptionStatus?.tier === 'premium' || user?.subscription?.status === 'premium';
+
+  // Use subscription service as the single source of truth for premium status
+  // The subscription service checks the actual Stripe subscription status in Firestore
+  const isPremium = subscriptionStatus?.tier === 'premium';
 
   const premiumFeatures = [
     {
@@ -79,13 +94,13 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({ onClose }) =
   const handleUpgrade = async () => {
     setCheckoutLoading(true);
     setError(null);
-    
+
     try {
       const priceId = import.meta.env.VITE_STRIPE_PRICE_ID;
       if (!priceId) {
         throw new Error('Stripe price ID not configured');
       }
-      
+
       await stripeService.redirectToCheckout(priceId);
     } catch (err) {
       console.error('Upgrade failed:', err);
@@ -97,12 +112,14 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({ onClose }) =
   const handleManageSubscription = async () => {
     setPortalLoading(true);
     setError(null);
-    
+
     try {
       await stripeService.redirectToPortal();
     } catch (err) {
       console.error('Failed to open customer portal:', err);
-      setError(err instanceof Error ? err.message : 'Failed to open customer portal');
+      setError(
+        err instanceof Error ? err.message : 'Failed to open customer portal',
+      );
       setPortalLoading(false);
     }
   };
@@ -129,12 +146,15 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({ onClose }) =
               <p>You have access to all premium features.</p>
               {user?.subscription?.expiresAt && (
                 <p className="expiry">
-                  Renews on: {new Date(user.subscription.expiresAt.toDate()).toLocaleDateString()}
+                  Renews on:{' '}
+                  {new Date(
+                    user.subscription.expiresAt.toDate(),
+                  ).toLocaleDateString()}
                 </p>
               )}
-              <IonButton 
-                expand="block" 
-                fill="outline" 
+              <IonButton
+                expand="block"
+                fill="outline"
                 color="success"
                 onClick={handleManageSubscription}
                 className="ion-margin-top"
@@ -144,8 +164,8 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({ onClose }) =
                 Manage Subscription
               </IonButton>
               {onClose && (
-                <IonButton 
-                  expand="block" 
+                <IonButton
+                  expand="block"
                   fill="clear"
                   onClick={handleBack}
                   className="ion-margin-top"
@@ -170,12 +190,18 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({ onClose }) =
                 </IonCardTitle>
               </IonCardHeader>
               <IonCardContent>
-                <p className="price" style={{ color: 'var(--ion-color-success)' }}>
-                  <strong>$5.99</strong> / month
+                <p
+                  className="price"
+                  style={{ color: 'var(--ion-color-success)' }}
+                >
+                  <strong>$9.99</strong> / month
                 </p>
-                <p>Unlock all premium features and take control of your budget with AI-powered insights.</p>
-                <IonButton 
-                  expand="block" 
+                <p>
+                  Unlock all premium features and take control of your budget
+                  with AI-powered insights.
+                </p>
+                <IonButton
+                  expand="block"
                   color="success"
                   onClick={handleUpgrade}
                   className="ion-margin-top"
@@ -185,8 +211,8 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({ onClose }) =
                   Upgrade Now
                 </IonButton>
                 {onClose && (
-                  <IonButton 
-                    expand="block" 
+                  <IonButton
+                    expand="block"
                     fill="outline"
                     onClick={handleBack}
                     className="ion-margin-top"
@@ -196,7 +222,9 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({ onClose }) =
                 )}
                 {error && (
                   <IonText color="danger">
-                    <p style={{ marginTop: '10px', fontSize: '14px' }}>{error}</p>
+                    <p style={{ marginTop: '10px', fontSize: '14px' }}>
+                      {error}
+                    </p>
                   </IonText>
                 )}
               </IonCardContent>
@@ -208,18 +236,27 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({ onClose }) =
                 {premiumFeatures.map((feature, index) => (
                   <IonItem key={index} lines="none">
                     {feature.icon === 'bot' ? (
-                      <Bot 
-                        size={24} 
-                        style={{ marginRight: '16px', color: 'var(--ion-color-success)' }}
+                      <Bot
+                        size={24}
+                        style={{
+                          marginRight: '16px',
+                          color: 'var(--ion-color-success)',
+                        }}
                       />
                     ) : (
-                      <IonIcon icon={feature.icon} slot="start" color="success" />
+                      <IonIcon
+                        icon={feature.icon}
+                        slot="start"
+                        color="success"
+                      />
                     )}
                     <IonLabel>
                       <h2>{feature.title}</h2>
                       <p>{feature.description}</p>
                     </IonLabel>
-                    <IonBadge color="success" slot="end">Premium</IonBadge>
+                    <IonBadge color="success" slot="end">
+                      Premium
+                    </IonBadge>
                   </IonItem>
                 ))}
               </IonList>
@@ -227,14 +264,16 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({ onClose }) =
           </>
         )}
       </div>
-      
-      <IonLoading 
-        isOpen={checkoutLoading || portalLoading || subscriptionLoading} 
+
+      <IonLoading
+        isOpen={checkoutLoading || portalLoading || subscriptionLoading}
         message={
-          checkoutLoading ? 'Redirecting to checkout...' : 
-          portalLoading ? 'Opening customer portal...' :
-          'Loading subscription...'
-        } 
+          checkoutLoading
+            ? 'Redirecting to checkout...'
+            : portalLoading
+              ? 'Opening customer portal...'
+              : 'Loading subscription...'
+        }
       />
     </div>
   );

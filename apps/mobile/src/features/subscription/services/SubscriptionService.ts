@@ -3,12 +3,11 @@
  * Manages subscription state and feature access
  */
 
-import { auth } from '@/core/config/firebase-config';
+import { auth, db } from '@/core/config/firebase-config';
 import type { User } from 'firebase/auth';
+import { doc, onSnapshot, Unsubscribe } from 'firebase/firestore';
 import { BehaviorSubject, Observable } from 'rxjs';
 import type { SubscriptionData, SubscriptionTier, PremiumFeature } from '../types';
-
-const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3000';
 
 interface SubscriptionStatus {
   tier: SubscriptionTier;
@@ -34,13 +33,21 @@ export class SubscriptionService {
   private subscriptionStatus$ = new BehaviorSubject<SubscriptionStatus | null>(null);
   private loading$ = new BehaviorSubject<boolean>(false);
   private error$ = new BehaviorSubject<string | null>(null);
+  private firestoreUnsubscribe: Unsubscribe | null = null;
 
   constructor() {
+    console.log('[SubscriptionService] Constructor called - setting up auth listener');
     // Listen for auth state changes
     auth.onAuthStateChanged((user: User | null) => {
+      console.log('[SubscriptionService] Auth state changed - user:', user?.uid || 'null');
+      console.log('[SubscriptionService] User email:', user?.email || 'null');
+
       if (user) {
-        this.refreshSubscriptionStatus();
+        console.log('[SubscriptionService] Auth state changed - user authenticated with UID:', user.uid);
+        this.subscribeToSubscriptionStatus(user.uid);
       } else {
+        console.log('[SubscriptionService] Auth state changed - user logged out');
+        this.unsubscribeFromFirestore();
         this.subscriptionStatus$.next(null);
       }
     });
@@ -72,7 +79,11 @@ export class SubscriptionService {
     }
 
     const status = this.subscriptionStatus$.value;
-    return status?.tier === 'premium';
+    console.log('[SubscriptionService] isPremium check - Current status:', status);
+    console.log('[SubscriptionService] isPremium check - Tier:', status?.tier);
+    const isPremium = status?.tier === 'premium';
+    console.log('[SubscriptionService] isPremium result:', isPremium);
+    return isPremium;
   }
 
   /**
@@ -104,14 +115,11 @@ export class SubscriptionService {
   }
 
   /**
-   * Refresh subscription status from backend
+   * Subscribe to subscription status from Firestore
    */
-  async refreshSubscriptionStatus(): Promise<void> {
-    const user = auth.currentUser;
-    if (!user) {
-      this.subscriptionStatus$.next(null);
-      return;
-    }
+  private subscribeToSubscriptionStatus(userId: string): void {
+    // Unsubscribe from any existing subscription
+    this.unsubscribeFromFirestore();
 
     // Development bypass for testing premium features
     if (import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
@@ -135,50 +143,117 @@ export class SubscriptionService {
     this.loading$.next(true);
     this.error$.next(null);
 
-    try {
-      const token = await user.getIdToken();
+    console.log('[SubscriptionService] Setting up Firestore subscription for user:', userId);
 
-      const response = await fetch(`${API_BASE_URL}/api/subscription/status`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
+    // Subscribe to the subscription document in Firestore
+    const subscriptionRef = doc(db, 'subscriptions', userId);
+    console.log('[SubscriptionService] Subscription document path:', subscriptionRef.path);
 
-      if (!response.ok) {
-        throw new Error('Failed to fetch subscription status');
+    this.firestoreUnsubscribe = onSnapshot(
+      subscriptionRef,
+      (snapshot) => {
+        console.log('[SubscriptionService] Firestore subscription update received');
+        console.log('[SubscriptionService] Snapshot exists:', snapshot.exists());
+        console.log('[SubscriptionService] Snapshot ID:', snapshot.id);
+
+        if (!snapshot.exists()) {
+          console.log('[SubscriptionService] No subscription document found - user is on free tier');
+          console.log('[SubscriptionService] Document path checked:', snapshot.ref.path);
+          this.subscriptionStatus$.next({
+            tier: 'free',
+            status: 'none',
+            features: {
+              aiAssistant: false,
+              advancedCharts: false,
+              dataExport: false,
+              priceIntelligence: false,
+              unlimitedBudgets: false,
+              receiptScanning: false,
+            },
+          });
+          this.loading$.next(false);
+          return;
+        }
+
+        const data = snapshot.data();
+        console.log('[SubscriptionService] Raw subscription data from Firestore:', JSON.stringify(data, null, 2));
+        console.log('[SubscriptionService] Subscription status field:', data.status);
+        console.log('[SubscriptionService] Subscription ID:', data.subscriptionId);
+        console.log('[SubscriptionService] Stripe Customer ID:', data.stripeCustomerId);
+
+        // Check if subscription is active
+        const isActive = ['active', 'trialing'].includes(data.status);
+        console.log('[SubscriptionService] Is subscription active?', isActive, 'Status:', data.status);
+
+        // Convert Firestore Timestamps to Date objects
+        const currentPeriodEnd = data.currentPeriodEnd?.toDate?.() || null;
+        const nextBillingDate = currentPeriodEnd;
+        console.log('[SubscriptionService] Current period end:', currentPeriodEnd);
+
+        const status: SubscriptionStatus = {
+          tier: isActive ? 'premium' : 'free',
+          status: data.status || 'none',
+          subscriptionId: data.subscriptionId,
+          currentPeriodEnd,
+          cancelAtPeriodEnd: data.cancelAtPeriodEnd || false,
+          features: {
+            aiAssistant: isActive,
+            advancedCharts: isActive,
+            dataExport: isActive,
+            priceIntelligence: isActive,
+            unlimitedBudgets: isActive,
+            receiptScanning: isActive,
+          },
+          billing: isActive ? {
+            nextBillingDate,
+            priceId: data.priceId,
+          } : undefined,
+        };
+
+        console.log('[SubscriptionService] Final status object:', JSON.stringify(status, null, 2));
+        this.subscriptionStatus$.next(status);
+        this.loading$.next(false);
+        console.log('[SubscriptionService] Status updated from Firestore successfully, tier:', status.tier);
+      },
+      (error) => {
+        console.error('[SubscriptionService] Firestore subscription error:', error);
+        this.error$.next(error instanceof Error ? error.message : 'Failed to subscribe to updates');
+
+        // Set default free tier on error
+        this.subscriptionStatus$.next({
+          tier: 'free',
+          status: 'none',
+          features: {
+            aiAssistant: false,
+            advancedCharts: false,
+            dataExport: false,
+            priceIntelligence: false,
+            unlimitedBudgets: false,
+            receiptScanning: false,
+          },
+        });
+        this.loading$.next(false);
       }
+    );
+  }
 
-      const status: SubscriptionStatus = await response.json();
-
-      // Convert date strings to Date objects
-      if (status.currentPeriodEnd) {
-        status.currentPeriodEnd = new Date(status.currentPeriodEnd);
-      }
-      if (status.billing?.nextBillingDate) {
-        status.billing.nextBillingDate = new Date(status.billing.nextBillingDate);
-      }
-
-      this.subscriptionStatus$.next(status);
-    } catch (error) {
-      console.error('Failed to refresh subscription status:', error);
-      this.error$.next(error instanceof Error ? error.message : 'Unknown error');
-
-      // Set default free tier on error
-      this.subscriptionStatus$.next({
-        tier: 'free',
-        status: 'none',
-        features: {
-          aiAssistant: false,
-          advancedCharts: false,
-          dataExport: false,
-          priceIntelligence: false,
-          unlimitedBudgets: false,
-          receiptScanning: false,
-        },
-      });
-    } finally {
-      this.loading$.next(false);
+  /**
+   * Unsubscribe from Firestore updates
+   */
+  private unsubscribeFromFirestore(): void {
+    if (this.firestoreUnsubscribe) {
+      console.log('[SubscriptionService] Unsubscribing from Firestore');
+      this.firestoreUnsubscribe();
+      this.firestoreUnsubscribe = null;
     }
+  }
+
+  /**
+   * Refresh subscription status (kept for backward compatibility)
+   * This now just logs that real-time updates are active
+   */
+  async refreshSubscriptionStatus(): Promise<void> {
+    console.log('[SubscriptionService] Real-time subscription is active, no manual refresh needed');
   }
 
   /**
@@ -242,13 +317,21 @@ export class SubscriptionService {
    * Handle post-checkout success
    */
   async handleCheckoutSuccess(sessionId?: string): Promise<void> {
-    // Refresh subscription status after successful checkout
-    await this.refreshSubscriptionStatus();
-    
-    // Optional: Log successful conversion
+    // If we have a session ID, process it with the backend first
     if (sessionId) {
-      console.log('Checkout successful:', sessionId);
+      console.log('Processing checkout success for session:', sessionId);
+      try {
+        const { stripeService } = await import('./StripeService');
+        await stripeService.processCheckoutSuccess(sessionId);
+        console.log('Checkout success processed, subscription created');
+      } catch (error) {
+        console.error('Failed to process checkout success:', error);
+        // Continue - Firestore subscription will update automatically
+      }
     }
+
+    // Firestore subscription will automatically update when webhook processes the payment
+    console.log('Waiting for Firestore subscription to update...');
   }
 
   /**

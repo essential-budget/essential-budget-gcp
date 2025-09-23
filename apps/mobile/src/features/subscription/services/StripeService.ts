@@ -4,13 +4,12 @@
  */
 
 import { auth } from '@/core/config/firebase-config';
-import type { 
-  CheckoutSessionRequest, 
-  CheckoutSessionResponse, 
-  PortalSessionResponse 
+import type {
+  CheckoutSessionRequest,
+  CheckoutSessionResponse,
+  PortalSessionResponse
 } from '../types';
-
-const API_BASE_URL = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3000';
+import { buildApiUrl } from '@/config/api';
 
 export class StripeService {
   /**
@@ -35,7 +34,7 @@ export class StripeService {
       ...options,
     };
 
-    const response = await fetch(`${API_BASE_URL}/api/subscription/checkout`, {
+    const response = await fetch(buildApiUrl('/api/subscription/checkout'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -63,7 +62,7 @@ export class StripeService {
 
     const token = await user.getIdToken();
 
-    const response = await fetch(`${API_BASE_URL}/api/subscription/portal`, {
+    const response = await fetch(buildApiUrl('/api/subscription/portal'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -112,6 +111,34 @@ export class StripeService {
       console.error('Failed to redirect to portal:', error);
       throw error;
     }
+  }
+
+  /**
+   * Process checkout success - fallback for webhook failures
+   */
+  async processCheckoutSuccess(sessionId: string): Promise<void> {
+    const user = auth.currentUser;
+    if (!user) {
+      throw new Error('User must be authenticated to process checkout');
+    }
+
+    const token = await user.getIdToken();
+
+    const response = await fetch(buildApiUrl('/api/subscription/checkout-success'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+      body: JSON.stringify({ sessionId }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error || 'Failed to process checkout success');
+    }
+
+    return response.json();
   }
 }
 

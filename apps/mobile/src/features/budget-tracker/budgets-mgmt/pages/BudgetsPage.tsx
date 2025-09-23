@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   IonPage,
   IonContent,
@@ -89,6 +89,15 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
     history.replace(`${location.pathname}${search ? `?${search}` : ''}`);
   };
 
+  // Check if non-premium user is trying to access integrated-ai view
+  React.useEffect(() => {
+    if (currentView === 'integrated-ai' && !isPremium) {
+      // Redirect to subscription page if non-premium user tries to access integrated AI
+      setCurrentView('subscription');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentView, isPremium]);
+
   // when budgets is no longer null, the data is loaded
   console.log('>>> budgets in BudgetsPage', budgets);
 
@@ -119,7 +128,12 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
         setCurrentView('ai');
         break;
       case 'easiest':
-        setCurrentView('integrated-ai');
+        // Check if user is premium before allowing access to integrated AI
+        if (!isPremium) {
+          setCurrentView('subscription');
+        } else {
+          setCurrentView('integrated-ai');
+        }
         break;
       case 'premium-upgrade':
         setCurrentView('subscription');

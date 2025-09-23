@@ -32,6 +32,7 @@ import {
 import { format } from 'date-fns';
 import './SubscriptionManagement.scss';
 import { SubscriptionService } from '../../services/SubscriptionService/SubscriptionService';
+import { WebSubscriptionManagement } from '@/features/subscription/components/WebSubscriptionManagement';
 
 interface SubscriptionManagementProps {
   compact?: boolean;
@@ -59,31 +60,9 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
   const [showPolicyAlert, setShowPolicyAlert] = React.useState(false);
   const [showCancellationInfo, setShowCancellationInfo] = React.useState(false);
 
+  // For web users, show Stripe subscription management
   if (!SubscriptionService.shouldShowSubscriptionManagement()) {
-    return (
-      <IonCard>
-        <IonCardHeader>
-          <IonCardTitle>
-            <div className="section-header">
-              <IonIcon icon={card} />
-              <span>Subscription</span>
-            </div>
-          </IonCardTitle>
-        </IonCardHeader>
-        <IonCardContent>
-          <IonText>
-            <p>
-              You're using the web version of Essential Budget with free access
-              to all features!
-            </p>
-            <p>
-              Mobile apps include subscription billing to support ongoing
-              development.
-            </p>
-          </IonText>
-        </IonCardContent>
-      </IonCard>
-    );
+    return <WebSubscriptionManagement />;
   }
 
   const getStatusIcon = () => {
@@ -280,7 +259,7 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
                     <IonSpinner name="dots" /> Purchasing...
                   </>
                 ) : (
-                  'Subscribe for $5.99/month'
+                  'Subscribe for $9.99/month'
                 )}
               </IonButton>
             )}

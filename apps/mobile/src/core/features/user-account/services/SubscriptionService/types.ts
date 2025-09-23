@@ -93,7 +93,7 @@ export const SUBSCRIPTION_PRODUCTS: SubscriptionProduct[] = [
     id: 'easiest_budget_monthly',
     googlePlayId: 'easiest_budget_monthly',
     appStoreId: 'easiest_budget_monthly',
-    price: '$5.99',
+    price: '$9.99',
     priceUSD: 5.99,
     billingPeriod: 'Monthly',
     name: 'Essential Budget Premium',

@@ -15,6 +15,7 @@ import { securityMiddleware } from './middleware/security';
 const PUBLIC_ROUTES = [
   '/api/health',
   '/api/openapi.json',
+  '/api/subscription/webhook', // Stripe webhooks need to be public
 ];
 
 // Routes that require auth but not subscription (free tier)

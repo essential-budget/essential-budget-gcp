@@ -40,6 +40,7 @@ interface DraggableSplitPaneProps {
 
 const DraggableSplitPane: React.FC<DraggableSplitPaneProps> = ({
   contentId,
+  when,
   menu,
   children,
   minWidth = MIN_MENU_WIDTH,
@@ -123,8 +124,8 @@ const DraggableSplitPane: React.FC<DraggableSplitPaneProps> = ({
     }
   };
 
-  // Never show split pane on mobile devices or login page
-  if (!preferences.isMenuOpen || location.pathname === ROUTES.LOGIN || isMobile) {
+  // Never show split pane on mobile devices, login page, or when prop is false
+  if (!when || location.pathname === ROUTES.LOGIN || isMobile) {
     return <>{children}</>;
   }
 
@@ -132,7 +133,7 @@ const DraggableSplitPane: React.FC<DraggableSplitPaneProps> = ({
     <IonPage>
       <IonSplitPane
         contentId={contentId}
-        when={preferences.isMenuOpen && !isMobile}
+        when={true}
         style={{
           '--side-width': `${menuWidth}px`,
           '--side-max-width': `${menuWidth}px`,
@@ -142,7 +143,7 @@ const DraggableSplitPane: React.FC<DraggableSplitPaneProps> = ({
         {menu}
         {children}
       </IonSplitPane>
-      {preferences.isMenuOpen && (
+      {(
         <div
           ref={dragHandleRef}
           role="separator"

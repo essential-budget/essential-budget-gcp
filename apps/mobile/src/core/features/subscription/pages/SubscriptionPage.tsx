@@ -18,7 +18,16 @@ import {
   IonLoading,
   IonText,
 } from '@ionic/react';
-import { checkmarkCircleOutline, barChartOutline, timeOutline, sparkles, card, pricetag, camera, wallet } from 'ionicons/icons';
+import {
+  checkmarkCircleOutline,
+  barChartOutline,
+  timeOutline,
+  sparkles,
+  card,
+  pricetag,
+  camera,
+  wallet,
+} from 'ionicons/icons';
 import { Bot } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
@@ -37,16 +46,18 @@ const SubscriptionPage: React.FC = () => {
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [portalLoading, setPortalLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  
+
   // Get subscription status from service
-  const subscriptionStatus = useObservable(subscriptionService.getSubscriptionStatus());
+  const subscriptionStatus = useObservable(
+    subscriptionService.getSubscriptionStatus(),
+  );
   const subscriptionLoading = useObservable(subscriptionService.isLoading());
-  
+
   useEffect(() => {
     const subscription = budgetTrackerService.user$.subscribe(setUser);
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
-  
+
   // Check for checkout success/cancel in URL params
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -66,8 +77,9 @@ const SubscriptionPage: React.FC = () => {
       history.replace('/account/subscription');
     }
   }, [location, history]);
-  
-  const isPremium = subscriptionStatus?.tier === 'premium' || user?.subscription?.status === 'premium';
+
+  // Use subscription service as the single source of truth for premium status
+  const isPremium = subscriptionStatus?.tier === 'premium';
 
   const premiumFeatures = [
     {
@@ -105,14 +117,14 @@ const SubscriptionPage: React.FC = () => {
   const handleUpgrade = async () => {
     setCheckoutLoading(true);
     setError(null);
-    
+
     try {
       // Get price ID from environment
       const priceId = import.meta.env.VITE_STRIPE_PRICE_ID;
       if (!priceId) {
         throw new Error('Stripe price ID not configured');
       }
-      
+
       // Redirect to Stripe checkout
       await stripeService.redirectToCheckout(priceId);
     } catch (err) {
@@ -125,19 +137,21 @@ const SubscriptionPage: React.FC = () => {
   const handleManageSubscription = async () => {
     setPortalLoading(true);
     setError(null);
-    
+
     try {
       await stripeService.redirectToPortal();
     } catch (err) {
       console.error('Failed to open customer portal:', err);
-      setError(err instanceof Error ? err.message : 'Failed to open customer portal');
+      setError(
+        err instanceof Error ? err.message : 'Failed to open customer portal',
+      );
       setPortalLoading(false);
     }
   };
 
   return (
     <IonPage className="subscription-page">
-      <AppHeader 
+      <AppHeader
         additionalToolbar={
           <IonToolbar>
             <IonButtons slot="start">
@@ -165,12 +179,15 @@ const SubscriptionPage: React.FC = () => {
                 <p>You have access to all premium features.</p>
                 {user?.subscription?.expiresAt && (
                   <p className="expiry">
-                    Renews on: {new Date(user.subscription.expiresAt.toDate()).toLocaleDateString()}
+                    Renews on:{' '}
+                    {new Date(
+                      user.subscription.expiresAt.toDate(),
+                    ).toLocaleDateString()}
                   </p>
                 )}
-                <IonButton 
-                  expand="block" 
-                  fill="outline" 
+                <IonButton
+                  expand="block"
+                  fill="outline"
                   color="success"
                   onClick={handleManageSubscription}
                   className="ion-margin-top"
@@ -181,7 +198,9 @@ const SubscriptionPage: React.FC = () => {
                 </IonButton>
                 {error && (
                   <IonText color="danger">
-                    <p style={{ marginTop: '10px', fontSize: '14px' }}>{error}</p>
+                    <p style={{ marginTop: '10px', fontSize: '14px' }}>
+                      {error}
+                    </p>
                   </IonText>
                 )}
               </IonCardContent>
@@ -196,12 +215,18 @@ const SubscriptionPage: React.FC = () => {
                   </IonCardTitle>
                 </IonCardHeader>
                 <IonCardContent>
-                  <p className="price" style={{ color: 'var(--ion-color-success)' }}>
-                    <strong>$5.99</strong> / month
+                  <p
+                    className="price"
+                    style={{ color: 'var(--ion-color-success)' }}
+                  >
+                    <strong>$9.99</strong> / month
                   </p>
-                  <p>Unlock all premium features and take control of your budget with AI-powered insights.</p>
-                  <IonButton 
-                    expand="block" 
+                  <p>
+                    Unlock all premium features and take control of your budget
+                    with AI-powered insights.
+                  </p>
+                  <IonButton
+                    expand="block"
                     color="success"
                     onClick={handleUpgrade}
                     className="ion-margin-top"
@@ -212,7 +237,9 @@ const SubscriptionPage: React.FC = () => {
                   </IonButton>
                   {error && (
                     <IonText color="danger">
-                      <p style={{ marginTop: '10px', fontSize: '14px' }}>{error}</p>
+                      <p style={{ marginTop: '10px', fontSize: '14px' }}>
+                        {error}
+                      </p>
                     </IonText>
                   )}
                 </IonCardContent>
@@ -224,18 +251,27 @@ const SubscriptionPage: React.FC = () => {
                   {premiumFeatures.map((feature, index) => (
                     <IonItem key={index} lines="none">
                       {feature.icon === 'bot' ? (
-                        <Bot 
-                          size={24} 
-                          style={{ marginRight: '16px', color: 'var(--ion-color-success)' }}
+                        <Bot
+                          size={24}
+                          style={{
+                            marginRight: '16px',
+                            color: 'var(--ion-color-success)',
+                          }}
                         />
                       ) : (
-                        <IonIcon icon={feature.icon} slot="start" color="success" />
+                        <IonIcon
+                          icon={feature.icon}
+                          slot="start"
+                          color="success"
+                        />
                       )}
                       <IonLabel>
                         <h2>{feature.title}</h2>
                         <p>{feature.description}</p>
                       </IonLabel>
-                      <IonBadge color="success" slot="end">Premium</IonBadge>
+                      <IonBadge color="success" slot="end">
+                        Premium
+                      </IonBadge>
                     </IonItem>
                   ))}
                 </IonList>
@@ -243,14 +279,16 @@ const SubscriptionPage: React.FC = () => {
             </>
           )}
         </div>
-        
-        <IonLoading 
-          isOpen={checkoutLoading || portalLoading || subscriptionLoading} 
+
+        <IonLoading
+          isOpen={checkoutLoading || portalLoading || subscriptionLoading}
           message={
-            checkoutLoading ? "Starting checkout..." : 
-            portalLoading ? "Opening customer portal..." : 
-            "Loading subscription..."
-          } 
+            checkoutLoading
+              ? 'Starting checkout...'
+              : portalLoading
+                ? 'Opening customer portal...'
+                : 'Loading subscription...'
+          }
         />
       </IonContent>
     </IonPage>

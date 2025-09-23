@@ -7,22 +7,10 @@ import {
   // persistentMultipleTabManager,
 } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
-
-const firebaseConfig = {
-  apiKey: 'REMOVED_API_KEY',
-  // Custom domain configuration for production
-  authDomain:
-    import.meta.env.PROD
-      ? 'my.eb.app'
-      : 'your-firebase-app.firebaseapp.com',
-  projectId: 'your-firebase-app',
-  storageBucket: 'your-firebase-app.firebasestorage.app',
-  messagingSenderId: '000000000000',
-  appId: '1:000000000000:web:your-firebase-app-id',
-};
+import { environment } from './environment';
 
 // Initialize Firebase and Auth first
-const app = initializeApp(firebaseConfig);
+const app = initializeApp(environment.firebase);
 const auth = getAuth(app);
 
 // Google Auth Provider (kept for web fallback scenarios)
@@ -33,9 +21,11 @@ provider.setCustomParameters({
   prompt: 'select_account',
 });
 
-// Initialize Firestore
-// Using simple getFirestore for now - you can enable persistent cache later if needed
-const db = getFirestore(app, 'my-eb-app-db');
+// Initialize Firestore with optional database ID from environment
+// If databaseId is not specified, it defaults to '(default)'
+const db = environment.firebase.databaseId
+  ? getFirestore(app, environment.firebase.databaseId)
+  : getFirestore(app);
 
 // Initialize Storage
 const storage = getStorage(app);

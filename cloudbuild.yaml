@@ -1,0 +1,106 @@
+# Cloud Build configuration for deploying backend to Cloud Run
+# This file orchestrates the build and deployment process for the monorepo
+
+substitutions:
+  _SERVICE_NAME: backend
+  _REGION: us-central1
+  _IMAGE_NAME: my-eb-app-backend
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+  machineType: 'E2_HIGHCPU_8'
+
+steps:
+  # Step 1: Build Docker image with caching
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'build-image'
+    args:
+      - 'build'
+      - '--cache-from'
+      - 'gcr.io/$PROJECT_ID/${_IMAGE_NAME}:latest'
+      - '-f'
+      - 'apps/backend/Dockerfile'
+      - '-t'
+      - 'gcr.io/$PROJECT_ID/${_IMAGE_NAME}:$COMMIT_SHA'
+      - '-t'
+      - 'gcr.io/$PROJECT_ID/${_IMAGE_NAME}:latest'
+      - '--build-arg'
+      - 'BUILDKIT_INLINE_CACHE=1'
+      - '.'
+
+  # Step 2: Push image to Container Registry
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'push-image'
+    args:
+      - 'push'
+      - '--all-tags'
+      - 'gcr.io/$PROJECT_ID/${_IMAGE_NAME}'
+    waitFor: ['build-image']
+
+  # Step 3: Deploy to Cloud Run
+  - name: 'gcr.io/cloud-builders/gcloud'
+    id: 'deploy-cloud-run'
+    args:
+      - 'run'
+      - 'deploy'
+      - '${_SERVICE_NAME}'
+      - '--image'
+      - 'gcr.io/$PROJECT_ID/${_IMAGE_NAME}:$COMMIT_SHA'
+      - '--region'
+      - '${_REGION}'
+      - '--platform'
+      - 'managed'
+      - '--allow-unauthenticated'
+      - '--port'
+      - '8080'
+      - '--cpu'
+      - '2'
+      - '--memory'
+      - '2Gi'
+      - '--min-instances'
+      - '0'
+      - '--max-instances'
+      - '100'
+      - '--concurrency'
+      - '1000'
+      - '--timeout'
+      - '60'
+      - '--service-account'
+      - '${PROJECT_ID}@appspot.gserviceaccount.com'
+      - '--set-env-vars'
+      - 'NODE_ENV=production,FRONTEND_URL=https://your-firebase-app.web.app,FIREBASE_PROJECT_ID=${PROJECT_ID}'
+    waitFor: ['push-image']
+
+  # Step 4: Configure secrets from Secret Manager
+  - name: 'gcr.io/cloud-builders/gcloud'
+    id: 'configure-secrets'
+    args:
+      - 'run'
+      - 'services'
+      - 'update'
+      - '${_SERVICE_NAME}'
+      - '--region'
+      - '${_REGION}'
+      - '--update-secrets'
+      - 'STRIPE_SECRET_KEY=stripe-secret-key:latest,STRIPE_WEBHOOK_SECRET=stripe-webhook-secret:latest,GEMINI_API_KEY=gemini-api-key:latest'
+    waitFor: ['deploy-cloud-run']
+
+  # Step 5: Tag latest successful build
+  - name: 'gcr.io/cloud-builders/gcloud'
+    id: 'tag-success'
+    args:
+      - 'container'
+      - 'images'
+      - 'add-tag'
+      - 'gcr.io/$PROJECT_ID/${_IMAGE_NAME}:$COMMIT_SHA'
+      - 'gcr.io/$PROJECT_ID/${_IMAGE_NAME}:stable'
+    waitFor: ['configure-secrets']
+
+# Build timeout (20 minutes)
+timeout: 1200s
+
+# Artifacts to store
+images:
+  - 'gcr.io/$PROJECT_ID/${_IMAGE_NAME}:$COMMIT_SHA'
+  - 'gcr.io/$PROJECT_ID/${_IMAGE_NAME}:latest'
+  - 'gcr.io/$PROJECT_ID/${_IMAGE_NAME}:stable'

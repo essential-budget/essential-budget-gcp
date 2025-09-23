@@ -9,7 +9,7 @@ import {
   PaginatedResponse,
   NotFoundError,
   ForbiddenError
-} from '../../shared';
+} from '@my-eb-app/shared';
 
 export class ReceiptRepository extends BaseRepository<Receipt, ReceiptCreate, ReceiptUpdate> {
   protected collection = FIRESTORE_COLLECTIONS.RECEIPTS;
