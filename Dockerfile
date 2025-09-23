@@ -1,35 +1,22 @@
-# Simple Dockerfile for Next.js Cloud Run deployment
+# Minimal Dockerfile for debugging Cloud Run deployment
 FROM node:22-alpine
 
-# Set working directory
 WORKDIR /app
 
-# Copy package files
-COPY package.json package-lock.json ./
-COPY apps/backend/package.json ./apps/backend/
-COPY packages/shared/package.json ./packages/shared/
-
-# Install dependencies
-RUN npm ci --production=false
-
-# Copy all source code
+# Copy everything
 COPY . .
 
-# Build shared package if needed
-WORKDIR /app/packages/shared
-RUN npm run build || true
-
-# Build backend
+# Just run npm install in the backend directory
 WORKDIR /app/apps/backend
-RUN npm run build
 
-# Set production environment
+# Install only production dependencies
+RUN npm install --production
+
 ENV NODE_ENV=production
 ENV PORT=8080
 ENV HOSTNAME="0.0.0.0"
 
-# Expose port
 EXPOSE 8080
 
-# Start the application
-CMD ["npm", "start"]
+# Use a simple node command to start
+CMD ["npx", "next", "start"]
