@@ -1,0 +1,29 @@
+# Ignore files for Cloud Build
+node_modules/
+.git/
+.gitignore
+*.md
+.env*
+.DS_Store
+.vscode/
+.idea/
+*.log
+dist/
+build/
+.next/
+# Don't ignore the backend's .next build output
+!apps/backend/.next/
+# iOS/Android builds
+ios/
+android/
+# Test files
+*.test.ts
+*.test.tsx
+*.spec.ts
+*.spec.tsx
+coverage/
+# Development files
+*.dev.ts
+*.dev.tsx
+# Mobile app files (not needed for backend)
+apps/mobile/
