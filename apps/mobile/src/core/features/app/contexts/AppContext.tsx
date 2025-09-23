@@ -78,7 +78,8 @@ interface AppContextType {
 }
 
 const checkForMobile = () => {
-  return isPlatform('mobile');
+  // Check if it's a real mobile device OR if the browser width is mobile-sized
+  return isPlatform('mobile') || isPlatform('mobileweb') || window.innerWidth <= 768;
 };
 
 const checkForIPhone = () => {
@@ -269,16 +270,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 
   // Platform detection
   useEffect(() => {
-    setIsMobile(checkForMobile());
-    setIsIPhone(checkForIPhone());
-
-    const checkOrientation = () => {
+    const checkPlatform = () => {
+      setIsMobile(checkForMobile());
+      setIsIPhone(checkForIPhone());
       setIsPortrait(checkForPortrait());
     };
 
-    window.addEventListener('resize', checkOrientation);
+    // Check initially
+    checkPlatform();
+
+    // Check on resize
+    window.addEventListener('resize', checkPlatform);
     return () => {
-      window.removeEventListener('resize', checkOrientation);
+      window.removeEventListener('resize', checkPlatform);
     };
   }, []);
 

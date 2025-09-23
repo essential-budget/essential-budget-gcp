@@ -28,7 +28,7 @@ import TabsContainer from '@/features/budget-tracker/budgets-mgmt/components/Tab
 import LoginPage from '@/core/features/user-account/pages/LoginPage';
 import DraggableSplitPane from '@/core/features/app/components/DraggableSplitPane';
 import { PlatformIconProvider } from '@/core/features/platform/contexts/PlatformIconContext';
-import SideMenu from '@/core/features/app/components/SideMenu';
+import HamburgerMenu from '@/core/features/app/components/HamburgerMenu';
 import { ROUTES } from '@/core/features/app/Routes';
 
 /* Core CSS required for Ionic components to work properly */
@@ -198,8 +198,13 @@ const configureStatusBarImmediate = async (isDark: boolean) => {
 const AppContent: React.FC = () => {
   const history = useHistory();
   const { user, loading } = useAuth();
-  const { budgetTrackerService, preferences, budgets, selectedBudget } =
-    useApp();
+  const {
+    budgetTrackerService,
+    preferences,
+    budgets,
+    selectedBudget,
+    isMobile,
+  } = useApp();
 
   // Handle app lifecycle events to refresh data when app becomes active
   useAppLifecycle();
@@ -314,8 +319,8 @@ const AppContent: React.FC = () => {
   return (
     <DraggableSplitPane
       contentId="main-content"
-      when={Boolean(user && preferences.isMenuOpen)}
-      menu={<SideMenu />}
+      when={Boolean(user && preferences.isMenuOpen && !isMobile)}
+      menu={!isMobile ? <HamburgerMenu /> : null}
     >
       {renderPage()}
     </DraggableSplitPane>

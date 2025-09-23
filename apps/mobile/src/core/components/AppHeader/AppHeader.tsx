@@ -6,13 +6,14 @@ import {
   IonIcon,
   IonSearchbar,
   IonBadge,
+  IonPopover,
 } from '@ionic/react';
 import {
   chevronBack,
-  chevronForward,
   swapHorizontal,
   arrowForward,
   search,
+  menu,
 } from 'ionicons/icons';
 import { ReactNode, useEffect, useState } from 'react';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
@@ -20,6 +21,7 @@ import { Budget } from '@/features/budget-tracker/types';
 import { ThemeToggle } from '@/core/components/ThemeToggle';
 import { useHistory, useLocation } from 'react-router';
 import { ROUTES } from '@/core/features/app/Routes';
+import HamburgerMenu from '@/core/features/app/components/HamburgerMenu';
 import './AppHeader.scss';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 
@@ -40,12 +42,14 @@ const AppHeader: React.FC<AppHeaderProps> = ({
     preferences,
     preferencesActions: { toggleMenu },
     budgetTrackerService,
+    isMobile,
   } = useApp();
   const { user } = useAuth();
   const history = useHistory();
   const location = useLocation();
   const [showSearch, setShowSearch] = useState(false);
   const [selectedBudget, setSelectedBudget] = useState<Budget | undefined>();
+  const [showPopover, setShowPopover] = useState<any>(null);
   const isInBudgetsRoute = location.pathname === ROUTES.BUDGET_TRACKER_BUDGETS;
 
   // console.log('>>> filteredCount', filteredCount);
@@ -64,6 +68,20 @@ const AppHeader: React.FC<AppHeaderProps> = ({
     };
   }, []);
 
+  // Close popover on window resize
+  useEffect(() => {
+    const handleResize = () => {
+      if (showPopover) {
+        setShowPopover(null);
+      }
+    };
+
+    window.addEventListener('resize', handleResize);
+    return () => {
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [showPopover]);
+
   const swapBudget = () => {
     if (isInBudgetsRoute) {
       history.push(ROUTES.BUDGET_TRACKER_ACCOUNTS);
@@ -72,34 +90,41 @@ const AppHeader: React.FC<AppHeaderProps> = ({
     }
   };
 
+  const handleMenuToggle = (e: React.MouseEvent) => {
+    if (isMobile) {
+      // On mobile, show popover using native event for proper positioning
+      setShowPopover(e.nativeEvent);
+    } else {
+      // On desktop, toggle the split pane
+      toggleMenu();
+    }
+  };
+
   return (
     <IonHeader>
       <IonToolbar>
         <IonButtons slot="start" className="header-buttons">
           <div className="left-section">
-            {user && (
-              <IonButton
-                onClick={toggleMenu}
-                style={{ marginRight: '10px' }}
-                aria-label={
-                  preferences.isMenuOpen ? 'Collapse menu' : 'Expand menu'
-                }
-              >
-                <IonIcon
-                  slot="icon-only"
-                  icon={preferences.isMenuOpen ? chevronBack : chevronForward}
-                />
-              </IonButton>
-            )}
             <img
               src="/logo.png"
               alt="Logo"
               className={`logo ${user && 'authenticated'}`}
             />
             <div className="title-container">
-              <div className="app-title">Essential Budget</div>
+              <div
+                className={`app-title desktop-only ${selectedBudget && 'budget-selected'}`}
+              >
+                Essential Budget
+              </div>
               {selectedBudget && (
-                <div className="budget-name" title={selectedBudget.nm}>{selectedBudget.nm}</div>
+                <div className="budget-name" title={selectedBudget.nm}>
+                  <span className="budget-chip desktop-only">
+                    {selectedBudget.nm}
+                  </span>
+                  <span className="budget-text mobile-only">
+                    {selectedBudget.nm}
+                  </span>
+                </div>
               )}
             </div>
           </div>
@@ -137,8 +162,42 @@ const AppHeader: React.FC<AppHeaderProps> = ({
               </div>
             )}
             <ThemeToggle />
+            {user && (
+              <IonButton
+                onClick={handleMenuToggle}
+                aria-label={
+                  preferences.isMenuOpen ? 'Collapse menu' : 'Expand menu'
+                }
+              >
+                <IonIcon
+                  slot="icon-only"
+                  icon={
+                    preferences.isMenuOpen && !isMobile ? chevronBack : menu
+                  }
+                />
+              </IonButton>
+            )}
           </div>
         </IonButtons>
+
+        {/* Popover menu for mobile */}
+        {isMobile && (
+          <IonPopover
+            isOpen={!!showPopover}
+            event={showPopover}
+            onDidDismiss={() => setShowPopover(null)}
+            showBackdrop={true}
+            dismissOnSelect={true}
+            keepContentsMounted={true}
+            side="bottom"
+            alignment="end"
+          >
+            <HamburgerMenu
+              isPopover={true}
+              onDismiss={() => setShowPopover(null)}
+            />
+          </IonPopover>
+        )}
       </IonToolbar>
       {showSearch && (
         <IonToolbar>

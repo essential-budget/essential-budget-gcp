@@ -163,6 +163,19 @@ ion-toolbar ion-button {
   min-height: 48px;
   width: 48px;
   height: 48px;
+
+  // Ensure round backgrounds for buttons with Lucide icons
+  --border-radius: 50%;
+
+  // Center Lucide icons within the button
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  // Style for Lucide React icons (svg elements)
+  svg {
+    display: block;
+  }
 }
 
 /* Ensures that popovers do not have text wrapping */

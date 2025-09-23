@@ -18,10 +18,14 @@ ion-button {
 }
 
 .logo {
-  height: 45px;
-  width: auto;
+  // height: 45px;
+  // width: 47px;
+  // min-width: 47px;
+  height: 40px;
+  width: 42px;
+  min-width: 42px;
   margin-right: 10px;
-  margin-left: 5px;
+  margin-left: 4px !important;
   transition: transform 0.3s ease;
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1));
   &.authenticated {
@@ -51,26 +55,98 @@ ion-button {
   color: var(--ion-text-color);
   line-height: 1.2;
   white-space: nowrap;
+  &.budget-selected {
+    font-size: 1rem;
+  }
 }
 
 .budget-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 250px; // Increased width
-  font-size: 0.9rem; // Larger font
-  font-weight: 500; // Medium weight for better visibility
-  color: white; // White text for contrast
-  line-height: 1.2;
-  margin-top: 3px;
-  padding: 2px 8px; // Add padding
-  background: var(--ion-color-primary); // Solid primary background
-  border-radius: 12px; // More rounded for a pill shape
-  transition: all 0.2s ease; // Smooth transitions
+  width: 100%;
 
-  &:hover {
-    background: var(--ion-color-primary-shade);
-    transform: translateY(-1px);
+  // Desktop chip style
+  .budget-chip {
+    display: inline-block;
+    max-width: 250px;
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: white;
+    line-height: 1.2;
+    margin-top: 3px;
+    padding: 2px 8px;
+    background: var(--ion-color-primary);
+    border-radius: 12px;
+    transition: all 0.2s ease;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &:hover {
+      background: var(--ion-color-primary-shade);
+      transform: translateY(-1px);
+    }
+  }
+
+  // Mobile text style
+  .budget-text {
+    font-size: 1.1rem;
+    font-weight: 500;
+    color: var(--ion-text-color);
+    line-height: 1.4;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+}
+
+// Hide/show based on screen size
+.desktop-only {
+  display: initial;
+}
+
+.mobile-only {
+  display: none;
+}
+
+// Mobile styles
+@media (max-width: 768px) {
+  .desktop-only {
+    display: none !important;
+  }
+
+  .mobile-only {
+    display: initial !important;
+  }
+
+  // Shrink logo to 75% on mobile
+  .logo {
+    height: 34px;
+    width: 35px;
+    min-width: 35px;
+    // width: auto;
+    margin-left: 6px !important; // Add left margin on mobile
+  }
+
+  .title-container {
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    max-width: calc(100vw - 180px); // More space for budget name
+  }
+
+  .budget-name {
+    margin-top: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+
+    .budget-text {
+      max-width: calc(100vw - 200px); // Allow wider text before truncation
+    }
   }
 }
 

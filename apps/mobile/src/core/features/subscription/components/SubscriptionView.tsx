@@ -77,17 +77,8 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
     {
       icon: camera,
       title: 'Receipt Scanning',
-      description: 'Scan and track receipts automatically',
-    },
-    {
-      icon: pricetag,
-      title: 'Price Intelligence',
-      description: 'Get smart shopping recommendations',
-    },
-    {
-      icon: wallet,
-      title: 'Unlimited Budgets',
-      description: 'Create as many budgets as you need',
+      description:
+        'Scan receipts, track price trends, and generation optimized shopping lists',
     },
   ];
 
