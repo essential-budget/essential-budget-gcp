@@ -1,29 +1,64 @@
 # Ignore files for Cloud Build
-node_modules/
-.git/
-.gitignore
-*.md
-.env*
-.DS_Store
-.vscode/
-.idea/
-*.log
-dist/
-build/
-.next/
-# Don't ignore the backend's .next build output
-!apps/backend/.next/
+**/node_modules
+**/.git
+**/.gitignore
+**/*.md
+**/.env*
+**/.DS_Store
+**/.vscode
+**/.idea
+**/*.log
+**/dist
+**/build
+**/.next
+**/coverage
+**/.turbo
+**/.cache
+**/tmp
+**/.temp
+
 # iOS/Android builds
-ios/
-android/
+**/ios
+**/android
+**/*.ipa
+**/*.apk
+**/*.aab
+
 # Test files
-*.test.ts
-*.test.tsx
-*.spec.ts
-*.spec.tsx
-coverage/
+**/*.test.ts
+**/*.test.tsx
+**/*.spec.ts
+**/*.spec.tsx
+**/__tests__
+**/__mocks__
+
 # Development files
-*.dev.ts
-*.dev.tsx
-# Mobile app files (not needed for backend)
+**/*.dev.ts
+**/*.dev.tsx
+**/.eslintrc*
+**/.prettierrc*
+**/jest.config.*
+**/vitest.config.*
+
+# Mobile app - we don't need this for backend deployment
 apps/mobile/
+
+# Documentation
+docs/
+README.md
+LICENSE
+CHANGELOG.md
+
+# Local build artifacts
+apps/backend/.next/
+packages/shared/dist/
+
+# Keep only source files needed for build
+!package.json
+!package-lock.json
+!apps/backend/package.json
+!packages/shared/package.json
+!turbo.json
+!tsconfig.json
+!apps/backend/tsconfig.json
+!packages/shared/tsconfig.json

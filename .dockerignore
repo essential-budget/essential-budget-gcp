@@ -1,0 +1,54 @@
+# Docker build ignore file
+**/node_modules
+**/.git
+**/.gitignore
+**/*.md
+**/.env*
+**/.DS_Store
+**/.vscode
+**/.idea
+**/*.log
+**/dist
+**/build
+**/.next
+**/coverage
+**/.turbo
+**/.cache
+**/tmp
+**/.temp
+
+# iOS/Android builds
+**/ios
+**/android
+**/*.ipa
+**/*.apk
+**/*.aab
+
+# Test files
+**/*.test.ts
+**/*.test.tsx
+**/*.spec.ts
+**/*.spec.tsx
+**/__tests__
+**/__mocks__
+
+# Development files
+**/*.dev.ts
+**/*.dev.tsx
+**/.eslintrc*
+**/.prettierrc*
+**/jest.config.*
+**/vitest.config.*
+
+# Mobile app - not needed for backend
+apps/mobile/
+
+# Documentation
+docs/
+README.md
+LICENSE
+CHANGELOG.md
+
+# Local build artifacts
+apps/backend/.next/
+packages/shared/dist/
