@@ -26,9 +26,7 @@ import { subscriptionService } from '@/features/subscription/services/Subscripti
 import PrivateRoute from '@/core/route-guards/PrivateRoute';
 import TabsContainer from '@/features/budget-tracker/budgets-mgmt/components/TabsContainer';
 import LoginPage from '@/core/features/user-account/pages/LoginPage';
-import DraggableSplitPane from '@/core/features/app/components/DraggableSplitPane';
 import { PlatformIconProvider } from '@/core/features/platform/contexts/PlatformIconContext';
-import HamburgerMenu from '@/core/features/app/components/HamburgerMenu';
 import { ROUTES } from '@/core/features/app/Routes';
 
 /* Core CSS required for Ionic components to work properly */
@@ -316,15 +314,7 @@ const AppContent: React.FC = () => {
   };
 
   // Always render the same structure to prevent remounting
-  return (
-    <DraggableSplitPane
-      contentId="main-content"
-      when={Boolean(user && preferences.isMenuOpen && !isMobile)}
-      menu={!isMobile ? <HamburgerMenu /> : null}
-    >
-      {renderPage()}
-    </DraggableSplitPane>
-  );
+  return renderPage();
 };
 
 const App: React.FC = () => {

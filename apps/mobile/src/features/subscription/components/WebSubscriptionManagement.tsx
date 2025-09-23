@@ -26,17 +26,13 @@ import {
   checkmarkCircle,
   closeCircle,
   sparkles,
-  statsChart,
-  download,
-  pricetag,
-  wallet,
-  camera,
   card,
   arrowForward,
 } from 'ionicons/icons';
+import { PREMIUM_FEATURES } from '@my-eb-app/shared';
 import { subscriptionService } from '../services/SubscriptionService';
 import { stripeService } from '../services/StripeService';
-import type { SubscriptionTier, PremiumFeature } from '../types';
+import type { SubscriptionTier } from '../types';
 
 interface SubscriptionStatus {
   tier: SubscriptionTier;
@@ -193,51 +189,12 @@ export const WebSubscriptionManagement: React.FC = () => {
     }
   };
 
-  const getPremiumFeatures = (): PremiumFeature[] => {
-    return [
-      {
-        id: 'ai-assistant',
-        name: 'AI Assistant',
-        description: 'Smart transaction categorization and budget insights',
-        icon: sparkles,
-        available: status?.features.aiAssistant || false,
-      },
-      {
-        id: 'advanced-charts',
-        name: 'Advanced Charts',
-        description: 'Visualize spending patterns with detailed analytics',
-        icon: statsChart,
-        available: status?.features.advancedCharts || false,
-      },
-      {
-        id: 'data-export',
-        name: 'Data Export',
-        description: 'Export your data in CSV and other formats',
-        icon: download,
-        available: status?.features.dataExport || false,
-      },
-      {
-        id: 'price-intelligence',
-        name: 'Price Intelligence',
-        description: 'Get smart shopping recommendations and price tracking',
-        icon: pricetag,
-        available: status?.features.priceIntelligence || false,
-      },
-      {
-        id: 'unlimited-budgets',
-        name: 'Unlimited Budgets',
-        description: 'Create as many budgets as you need',
-        icon: wallet,
-        available: status?.features.unlimitedBudgets || false,
-      },
-      {
-        id: 'receipt-scanning',
-        name: 'Receipt Scanning',
-        description: 'Scan and automatically process receipts',
-        icon: camera,
-        available: status?.features.receiptScanning || false,
-      },
-    ];
+  const getPremiumFeatures = () => {
+    // Map the shared features to include runtime availability status
+    return PREMIUM_FEATURES.map(feature => ({
+      ...feature,
+      available: status?.tier === 'premium' || false,
+    }));
   };
 
   if (loading) {

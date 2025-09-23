@@ -57,3 +57,6 @@ export const ERROR_CODES = {
   OCR_FAILED: 'OCR_FAILED',
   RECEIPT_PROCESSING_FAILED: 'RECEIPT_PROCESSING_FAILED',
 } as const;
+
+// Export premium features
+export * from './premium-features';

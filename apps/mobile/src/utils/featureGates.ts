@@ -1,5 +1,6 @@
 import { User } from '@/features/budget-tracker/types';
 import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
+import { PREMIUM_FEATURES } from '@my-eb-app/shared';
 
 export interface Feature {
   id: string;
@@ -8,62 +9,50 @@ export interface Feature {
   isPremium: boolean;
 }
 
-export const FEATURES = {
-  AI_CHAT: {
-    id: 'ai_chat',
-    name: 'AI Assistant',
-    description: 'Get personalized budget insights and recommendations',
-    isPremium: true,
-  },
-  HISTORY: {
-    id: 'history',
-    name: 'History',
-    description: 'View and analyze your spending history',
-    isPremium: true,
-  },
-  CHARTS: {
-    id: 'charts',
-    name: 'Charts & Analytics',
-    description: 'Visualize your budget with advanced charts',
-    isPremium: true,
-  },
-  EXPORT: {
-    id: 'export',
-    name: 'Export Data',
-    description: 'Export your budget data to CSV or PDF',
-    isPremium: true,
-  },
-  RECEIPT_SCANNING: {
-    id: 'receipt_scanning',
-    name: 'Receipt Scanning',
-    description: 'Scan and track receipts automatically',
-    isPremium: true,
-  },
-  PRICE_INTELLIGENCE: {
-    id: 'price_intelligence',
-    name: 'Price Intelligence',
-    description: 'Get smart shopping recommendations',
-    isPremium: true,
-  },
-  UNLIMITED_BUDGETS: {
-    id: 'unlimited_budgets',
-    name: 'Unlimited Budgets',
-    description: 'Create unlimited budgets',
-    isPremium: true,
-  },
-  PLANNER: {
+// Build FEATURES object dynamically from shared PREMIUM_FEATURES
+const buildFeaturesFromShared = (): Record<string, Feature> => {
+  const features: Record<string, Feature> = {};
+
+  // Add premium features from shared library using id as the key
+  PREMIUM_FEATURES.forEach(feature => {
+    features[feature.id] = {
+      id: feature.id,
+      name: feature.name,
+      description: feature.description,
+      isPremium: feature.isPremium,
+    };
+  });
+
+  // Add non-premium features that aren't in the shared library
+  features.PLANNER = {
     id: 'planner',
     name: 'Budget Planner',
     description: 'Plan your budget and track upcoming expenses',
     isPremium: false,
-  },
-  DASHBOARD: {
+  };
+
+  features.DASHBOARD = {
     id: 'dashboard',
     name: 'Dashboard',
     description: 'Overview of your budget status',
     isPremium: false,
-  },
-} as const;
+  };
+
+  return features;
+};
+
+// Create the FEATURES object with proper TypeScript typing
+export const FEATURES = buildFeaturesFromShared() as {
+  readonly AI_CHAT: Feature;
+  readonly HISTORY: Feature;
+  readonly CHARTS: Feature;
+  readonly EXPORT: Feature;
+  readonly RECEIPT_SCANNING: Feature;
+  readonly PRICE_INTELLIGENCE: Feature;
+  readonly UNLIMITED_BUDGETS: Feature;
+  readonly PLANNER: Feature;
+  readonly DASHBOARD: Feature;
+};
 
 export type FeatureId = keyof typeof FEATURES;
 

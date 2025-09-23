@@ -1,6 +1,4 @@
 import {
-  IonMenu,
-  IonPopover,
   IonContent,
   IonList,
   IonItem,
@@ -11,7 +9,6 @@ import {
   IonItemDivider,
   useIonRouter,
 } from '@ionic/react';
-import { menuController } from '@ionic/core/components';
 import {
   personCircle,
   logOut,
@@ -25,20 +22,14 @@ import { auth } from '@/core/config/firebase-config';
 import { signOut } from 'firebase/auth';
 import { ROUTES } from '@/core/features/app/Routes';
 import { useState, useEffect } from 'react';
-import { useApp } from '@/core/features/app/contexts/AppContext';
 import './HamburgerMenu.scss';
 
 interface HamburgerMenuProps {
-  isPopover?: boolean;
   onDismiss?: () => void;
 }
 
-const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
-  isPopover = false,
-  onDismiss,
-}) => {
+const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
   const { user } = useAuth();
-  const { isMobile } = useApp();
   const ionRouter = useIonRouter();
   const [imageLoadError, setImageLoadError] = useState(false);
 
@@ -48,19 +39,15 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
   }, [user?.photoURL]);
 
   const closeMenuAndNavigate = async (route: string) => {
-    if (isPopover && onDismiss) {
+    if (onDismiss) {
       onDismiss();
-    } else {
-      await menuController.close();
     }
     ionRouter.push(route, 'forward', 'replace');
   };
 
   const handleSignOut = async () => {
-    if (isPopover && onDismiss) {
+    if (onDismiss) {
       onDismiss();
-    } else {
-      await menuController.close();
     }
     signOut(auth);
   };
@@ -81,8 +68,8 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
     closeMenuAndNavigate(ROUTES.BUDGET_TRACKER_BUDGETS);
   };
 
-  const menuContent = (
-    <IonContent className={isPopover ? 'popover-menu-content' : ''}>
+  return (
+    <IonContent className="popover-menu-content">
       <IonList className="ion-no-padding">
         <IonItem
           lines="full"
@@ -254,33 +241,6 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({
         </IonItem>
       </IonList>
     </IonContent>
-  );
-
-  // If used as popover content, return just the content
-  if (isPopover) {
-    return menuContent;
-  }
-
-  // Otherwise, wrap in IonMenu for desktop
-  return (
-    <IonMenu
-      contentId="main-content"
-      type={isMobile ? 'overlay' : 'push'}
-      style={
-        isMobile
-          ? {
-              '--width': '280px',
-              '--max-width': '280px',
-            }
-          : {
-              '--width': '100%',
-              '--min-width': '100%',
-              '--max-width': '100%',
-            }
-      }
-    >
-      {menuContent}
-    </IonMenu>
   );
 };
 

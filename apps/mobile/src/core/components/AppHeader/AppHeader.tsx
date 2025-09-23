@@ -9,7 +9,6 @@ import {
   IonPopover,
 } from '@ionic/react';
 import {
-  chevronBack,
   swapHorizontal,
   arrowForward,
   search,
@@ -38,12 +37,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   searchQuery = '',
   filteredCount = 0,
 }) => {
-  const {
-    preferences,
-    preferencesActions: { toggleMenu },
-    budgetTrackerService,
-    isMobile,
-  } = useApp();
+  const { budgetTrackerService } = useApp();
   const { user } = useAuth();
   const history = useHistory();
   const location = useLocation();
@@ -91,13 +85,8 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   };
 
   const handleMenuToggle = (e: React.MouseEvent) => {
-    if (isMobile) {
-      // On mobile, show popover using native event for proper positioning
-      setShowPopover(e.nativeEvent);
-    } else {
-      // On desktop, toggle the split pane
-      toggleMenu();
-    }
+    // Always show popover using native event for proper positioning
+    setShowPopover(e.nativeEvent);
   };
 
   return (
@@ -163,41 +152,26 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             )}
             <ThemeToggle />
             {user && (
-              <IonButton
-                onClick={handleMenuToggle}
-                aria-label={
-                  preferences.isMenuOpen ? 'Collapse menu' : 'Expand menu'
-                }
-              >
-                <IonIcon
-                  slot="icon-only"
-                  icon={
-                    preferences.isMenuOpen && !isMobile ? chevronBack : menu
-                  }
-                />
+              <IonButton onClick={handleMenuToggle} aria-label="Open menu">
+                <IonIcon slot="icon-only" icon={menu} />
               </IonButton>
             )}
           </div>
         </IonButtons>
 
-        {/* Popover menu for mobile */}
-        {isMobile && (
-          <IonPopover
-            isOpen={!!showPopover}
-            event={showPopover}
-            onDidDismiss={() => setShowPopover(null)}
-            showBackdrop={true}
-            dismissOnSelect={true}
-            keepContentsMounted={true}
-            side="bottom"
-            alignment="end"
-          >
-            <HamburgerMenu
-              isPopover={true}
-              onDismiss={() => setShowPopover(null)}
-            />
-          </IonPopover>
-        )}
+        {/* Popover menu */}
+        <IonPopover
+          isOpen={!!showPopover}
+          event={showPopover}
+          onDidDismiss={() => setShowPopover(null)}
+          showBackdrop={true}
+          dismissOnSelect={true}
+          keepContentsMounted={true}
+          side="bottom"
+          alignment="end"
+        >
+          <HamburgerMenu onDismiss={() => setShowPopover(null)} />
+        </IonPopover>
       </IonToolbar>
       {showSearch && (
         <IonToolbar>

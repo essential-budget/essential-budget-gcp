@@ -20,15 +20,11 @@ import {
 } from '@ionic/react';
 import {
   checkmarkCircleOutline,
-  barChartOutline,
-  timeOutline,
   sparkles,
   card,
-  pricetag,
-  camera,
-  wallet,
 } from 'ionicons/icons';
 import { Bot } from 'lucide-react';
+import { PREMIUM_FEATURES } from '@my-eb-app/shared';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { User } from '@/features/budget-tracker/types';
@@ -80,39 +76,6 @@ const SubscriptionPage: React.FC = () => {
 
   // Use subscription service as the single source of truth for premium status
   const isPremium = subscriptionStatus?.tier === 'premium';
-
-  const premiumFeatures = [
-    {
-      icon: 'bot',
-      title: 'AI Assistant',
-      description: 'Get personalized budget insights and recommendations',
-    },
-    {
-      icon: timeOutline,
-      title: 'Transaction History',
-      description: 'View and analyze all your past transactions',
-    },
-    {
-      icon: barChartOutline,
-      title: 'Advanced Charts',
-      description: 'Visualize your spending with detailed analytics',
-    },
-    {
-      icon: camera,
-      title: 'Receipt Scanning',
-      description: 'Scan and track receipts automatically',
-    },
-    {
-      icon: pricetag,
-      title: 'Price Intelligence',
-      description: 'Get smart shopping recommendations',
-    },
-    {
-      icon: wallet,
-      title: 'Unlimited Budgets',
-      description: 'Create as many budgets as you need',
-    },
-  ];
 
   const handleUpgrade = async () => {
     setCheckoutLoading(true);
@@ -248,8 +211,8 @@ const SubscriptionPage: React.FC = () => {
               <div className="features-section">
                 <h3>Premium Features</h3>
                 <IonList>
-                  {premiumFeatures.map((feature, index) => (
-                    <IonItem key={index} lines="none">
+                  {PREMIUM_FEATURES.map((feature) => (
+                    <IonItem key={feature.id} lines="none">
                       {feature.icon === 'bot' ? (
                         <Bot
                           size={24}

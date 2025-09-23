@@ -7,7 +7,8 @@ import { auth, db } from '@/core/config/firebase-config';
 import type { User } from 'firebase/auth';
 import { doc, onSnapshot, Unsubscribe } from 'firebase/firestore';
 import { BehaviorSubject, Observable } from 'rxjs';
-import type { SubscriptionData, SubscriptionTier, PremiumFeature } from '../types';
+import { PREMIUM_FEATURES, PremiumFeature } from '@my-eb-app/shared';
+import type { SubscriptionData, SubscriptionTier } from '../types';
 
 interface SubscriptionStatus {
   tier: SubscriptionTier;
@@ -267,50 +268,46 @@ export class SubscriptionService {
     const bypassEnabled = import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
                           window.location.hostname === 'localhost';
 
-    return [
-      {
-        id: 'ai-assistant',
-        name: 'AI Assistant',
-        description: 'Get intelligent budget suggestions and insights',
-        icon: 'sparkles',
-        available: bypassEnabled || status?.features.aiAssistant || false,
-      },
-      {
-        id: 'advanced-charts',
-        name: 'Advanced Charts',
-        description: 'Visualize your spending with detailed analytics',
-        icon: 'statsChart',
-        available: bypassEnabled || status?.features.advancedCharts || false,
-      },
-      {
-        id: 'data-export',
-        name: 'Data Export',
-        description: 'Export your data in various formats',
-        icon: 'download',
-        available: bypassEnabled || status?.features.dataExport || false,
-      },
-      {
-        id: 'price-intelligence',
-        name: 'Price Intelligence',
-        description: 'Get smart shopping recommendations',
-        icon: 'pricetag',
-        available: bypassEnabled || status?.features.priceIntelligence || false,
-      },
-      {
-        id: 'unlimited-budgets',
-        name: 'Unlimited Budgets',
-        description: 'Create as many budgets as you need',
-        icon: 'wallet',
-        available: bypassEnabled || status?.features.unlimitedBudgets || false,
-      },
-      {
-        id: 'receipt-scanning',
-        name: 'Receipt Scanning',
-        description: 'Scan and track receipts automatically',
-        icon: 'camera',
-        available: bypassEnabled || status?.features.receiptScanning || false,
-      },
-    ];
+    // Map shared premium features to include runtime availability based on subscription status
+    return PREMIUM_FEATURES.map(feature => {
+      // Check if feature is enabled based on feature key mapping
+      let isAvailable = bypassEnabled || isPremium;
+
+      // Map feature IDs to subscription status feature flags for more granular control if needed
+      if (!bypassEnabled && status?.features) {
+        switch (feature.id) {
+          case 'AI_CHAT':
+            isAvailable = status.features.aiAssistant || false;
+            break;
+          case 'CHARTS':
+            isAvailable = status.features.advancedCharts || false;
+            break;
+          case 'EXPORT':
+            isAvailable = status.features.dataExport || false;
+            break;
+          case 'PRICE_INTELLIGENCE':
+            isAvailable = status.features.priceIntelligence || false;
+            break;
+          case 'UNLIMITED_BUDGETS':
+            isAvailable = status.features.unlimitedBudgets || false;
+            break;
+          case 'RECEIPT_SCANNING':
+            isAvailable = status.features.receiptScanning || false;
+            break;
+          case 'HISTORY':
+            // Transaction history doesn't have a specific flag, use premium status
+            isAvailable = isPremium;
+            break;
+          default:
+            isAvailable = isPremium;
+        }
+      }
+
+      return {
+        ...feature,
+        available: isAvailable,
+      };
+    });
   }
 
   /**

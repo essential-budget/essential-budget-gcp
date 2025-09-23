@@ -15,15 +15,11 @@ import {
 } from '@ionic/react';
 import {
   checkmarkCircleOutline,
-  barChartOutline,
-  timeOutline,
   sparkles,
   card,
-  pricetag,
-  camera,
-  wallet,
 } from 'ionicons/icons';
 import { Bot } from 'lucide-react';
+import { CORE_PREMIUM_FEATURES } from '@my-eb-app/shared';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { User } from '@/features/budget-tracker/types';
 import { stripeService } from '@/features/subscription/services/StripeService';
@@ -57,30 +53,6 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
   // Use subscription service as the single source of truth for premium status
   // The subscription service checks the actual Stripe subscription status in Firestore
   const isPremium = subscriptionStatus?.tier === 'premium';
-
-  const premiumFeatures = [
-    {
-      icon: 'bot',
-      title: 'AI Assistant',
-      description: 'Get personalized budget insights and recommendations',
-    },
-    {
-      icon: timeOutline,
-      title: 'Transaction History',
-      description: 'View and analyze all your past transactions',
-    },
-    {
-      icon: barChartOutline,
-      title: 'Advanced Charts',
-      description: 'Visualize your spending with detailed analytics',
-    },
-    {
-      icon: camera,
-      title: 'Receipt Scanning',
-      description:
-        'Scan receipts, track price trends, and generation optimized shopping lists',
-    },
-  ];
 
   const handleUpgrade = async () => {
     setCheckoutLoading(true);
@@ -224,8 +196,8 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
             <div className="features-section">
               <h3>Premium Features</h3>
               <IonList>
-                {premiumFeatures.map((feature, index) => (
-                  <IonItem key={index} lines="none">
+                {CORE_PREMIUM_FEATURES.map((feature) => (
+                  <IonItem key={feature.id} lines="none">
                     {feature.icon === 'bot' ? (
                       <Bot
                         size={24}
