@@ -1,0 +1,75 @@
+name: Deploy Backend to Cloud Run
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/backend/**'
+      - '.github/workflows/deploy-backend.yml'
+  workflow_dispatch: # Allow manual trigger
+
+env:
+  PROJECT_ID: your-firebase-app
+  SERVICE: backend
+  REGION: us-central1
+
+jobs:
+  deploy:
+    name: Deploy Backend
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write # Required for Workload Identity Federation
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Google Cloud Auth
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: '${{ secrets.GCP_SA_KEY }}'
+
+      - name: Setup Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: |
+          gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev
+
+      - name: Build and Deploy to Cloud Run
+        run: |
+          gcloud run deploy ${{ env.SERVICE }} \
+            --source apps/backend \
+            --region ${{ env.REGION }} \
+            --platform managed \
+            --allow-unauthenticated \
+            --port 8080 \
+            --cpu 2 \
+            --memory 2Gi \
+            --min-instances 0 \
+            --max-instances 100 \
+            --timeout 60 \
+            --service-account ${{ env.PROJECT_ID }}@appspot.gserviceaccount.com \
+            --set-env-vars "NODE_ENV=production,FRONTEND_URL=https://your-firebase-app.web.app,FIREBASE_PROJECT_ID=${{ env.PROJECT_ID }},FIREBASE_DATABASE_ID=my-eb-app-db,STRIPE_SECRET_KEY=${{ secrets.STRIPE_SECRET_KEY }},STRIPE_WEBHOOK_SECRET=${{ secrets.STRIPE_WEBHOOK_SECRET }},GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}" \
+            --project ${{ env.PROJECT_ID }} \
+            --quiet
+
+      - name: Get Service URL
+        run: |
+          SERVICE_URL=$(gcloud run services describe ${{ env.SERVICE }} \
+            --region ${{ env.REGION }} \
+            --project ${{ env.PROJECT_ID }} \
+            --format 'value(status.url)')
+          echo "Backend deployed to: $SERVICE_URL"
+          echo "SERVICE_URL=$SERVICE_URL" >> $GITHUB_ENV
+
+      - name: Deployment Summary
+        run: |
+          echo "✅ Backend successfully deployed!"
+          echo "Service URL: ${{ env.SERVICE_URL }}"
+          echo ""
+          echo "To view logs:"
+          echo "gcloud run logs read --service=${{ env.SERVICE }} --region=${{ env.REGION }} --project=${{ env.PROJECT_ID }}"
