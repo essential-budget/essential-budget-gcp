@@ -27,6 +27,20 @@ service cloud.firestore {
                       request.auth.uid == request.resource.data.userId;
     }
     
+    // Subscriptions collection - CRITICAL SECURITY
+    // Users can ONLY READ their own subscription
+    // Users CANNOT write/update/delete subscriptions (only backend via Admin SDK)
+    match /subscriptions/{userId} {
+      allow read: if isAuthenticated(userId);
+      allow write: if false; // Never allow client writes - only backend/webhooks can modify
+    }
+
+    // Webhook events collection - internal use only
+    // No client access allowed
+    match /webhook_events/{eventId} {
+      allow read, write: if false; // Backend only
+    }
+
     // Allow users to access their own user document (always allowed for subscription management)
     match /users/{userId} {
       allow read, write: if isAuthenticated(userId);

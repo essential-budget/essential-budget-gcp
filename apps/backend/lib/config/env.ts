@@ -8,6 +8,7 @@ interface EnvConfig {
   nodeEnv: 'development' | 'test' | 'production';
   firebase: {
     projectId: string;
+    databaseId?: string;
     storageBucket?: string;
   };
   stripe: {
@@ -43,8 +44,9 @@ export const config: EnvConfig = {
 
   // Firebase configuration
   firebase: {
-    projectId: process.env.FIREBASE_PROJECT_ID || 'your-firebase-app',
-    storageBucket: process.env.FIREBASE_STORAGE_BUCKET || 'your-firebase-app.appspot.com',
+    projectId: process.env.FIREBASE_PROJECT_ID || '',
+    databaseId: process.env.FIREBASE_DATABASE_ID, // Optional: defaults to '(default)' if not specified
+    storageBucket: process.env.FIREBASE_STORAGE_BUCKET,
   },
 
   // Stripe configuration (from Secret Manager in production)
@@ -65,11 +67,7 @@ export const config: EnvConfig = {
 
   // Frontend URL for CORS configuration
   frontend: {
-    url: process.env.FRONTEND_URL || (
-      process.env.NODE_ENV === 'production'
-        ? 'https://your-firebase-app.web.app'
-        : 'http://localhost:4000'
-    ),
+    url: process.env.FRONTEND_URL || 'http://localhost:4000',
   },
 
   // Cloud Run specific configuration

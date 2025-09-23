@@ -9,6 +9,7 @@ import path from 'path';
 export default defineConfig({
   server: {
     port: 4000,
+    strictPort: true, // Fail if port is already in use instead of auto-incrementing
   },
   plugins: [react(), legacy()],
   test: {

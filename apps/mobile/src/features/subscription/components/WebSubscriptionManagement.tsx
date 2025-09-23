@@ -97,7 +97,28 @@ export const WebSubscriptionManagement: React.FC = () => {
 
     // Check URL params for Stripe redirect
     const urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.get('success') === 'true') {
+    const sessionId = urlParams.get('session_id');
+
+    if (sessionId) {
+      // Process checkout success with fallback
+      setLoading(true);
+      stripeService.processCheckoutSuccess(sessionId)
+        .then(() => {
+          setShowSuccessAlert(true);
+          // Refresh subscription status
+          return subscriptionService.refreshSubscriptionStatus();
+        })
+        .catch(err => {
+          console.error('Failed to process checkout:', err);
+          // Still try to refresh status in case webhook worked
+          subscriptionService.refreshSubscriptionStatus();
+        })
+        .finally(() => {
+          setLoading(false);
+          // Clean up URL
+          window.history.replaceState({}, document.title, window.location.pathname);
+        });
+    } else if (urlParams.get('success') === 'true') {
       setShowSuccessAlert(true);
       // Refresh subscription status after successful checkout
       setTimeout(() => {
@@ -272,19 +293,16 @@ export const WebSubscriptionManagement: React.FC = () => {
           </IonList>
 
           {error && (
-            <IonText color="danger">
-              <div style={{
-                marginTop: '16px',
-                padding: '12px',
-                backgroundColor: 'var(--ion-color-danger-tint)',
-                borderRadius: '8px',
-                border: '1px solid var(--ion-color-danger)'
-              }}>
-                <strong>Error:</strong> {error}
-                <br />
-                <small>Please check the browser console for more details.</small>
-              </div>
-            </IonText>
+            <div style={{
+              marginTop: '16px',
+              padding: '12px',
+              backgroundColor: '#ffebee',
+              borderRadius: '8px',
+              border: '1px solid #ef5350',
+              color: '#c62828'
+            }}>
+              <strong>Error:</strong> {error}
+            </div>
           )}
 
           {/* Action Buttons */}

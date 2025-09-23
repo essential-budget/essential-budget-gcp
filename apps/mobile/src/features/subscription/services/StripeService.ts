@@ -112,6 +112,34 @@ export class StripeService {
       throw error;
     }
   }
+
+  /**
+   * Process checkout success - fallback for webhook failures
+   */
+  async processCheckoutSuccess(sessionId: string): Promise<void> {
+    const user = auth.currentUser;
+    if (!user) {
+      throw new Error('User must be authenticated to process checkout');
+    }
+
+    const token = await user.getIdToken();
+
+    const response = await fetch(buildApiUrl('/api/subscription/checkout-success'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+      body: JSON.stringify({ sessionId }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.error || 'Failed to process checkout success');
+    }
+
+    return response.json();
+  }
 }
 
 export const stripeService = new StripeService();

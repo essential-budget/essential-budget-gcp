@@ -28,7 +28,7 @@ interface UpgradePromptProps {
 export const UpgradePrompt: React.FC<UpgradePromptProps> = ({
   title = 'Upgrade to Premium',
   description = 'Unlock all features and get the most out of your budget tracking',
-  priceText = '$5.99/month',
+  priceText = '$9.99/month',
   buttonText = 'Upgrade Now',
   compact = false,
 }) => {
@@ -38,14 +38,14 @@ export const UpgradePrompt: React.FC<UpgradePromptProps> = ({
   const handleUpgrade = async () => {
     setLoading(true);
     setError(null);
-    
+
     try {
       // Get price ID from environment
       const priceId = import.meta.env.VITE_STRIPE_PRICE_ID;
       if (!priceId) {
         throw new Error('Stripe price ID not configured');
       }
-      
+
       // Redirect to Stripe checkout
       await stripeService.redirectToCheckout(priceId);
     } catch (err) {
@@ -88,12 +88,12 @@ export const UpgradePrompt: React.FC<UpgradePromptProps> = ({
         </IonCardHeader>
         <IonCardContent>
           <p>{description}</p>
-          
+
           <div style={{ marginTop: '20px', textAlign: 'center' }}>
             <IonText>
               <h2 style={{ margin: '10px 0' }}>{priceText}</h2>
             </IonText>
-            
+
             <IonButton
               expand="block"
               color="primary"
@@ -104,7 +104,7 @@ export const UpgradePrompt: React.FC<UpgradePromptProps> = ({
               <IonIcon icon={sparkles} slot="start" />
               {buttonText}
             </IonButton>
-            
+
             {error && (
               <IonText color="danger">
                 <p style={{ marginTop: '10px', fontSize: '14px' }}>{error}</p>
@@ -113,7 +113,7 @@ export const UpgradePrompt: React.FC<UpgradePromptProps> = ({
           </div>
         </IonCardContent>
       </IonCard>
-      
+
       <IonLoading isOpen={loading} message="Starting checkout..." />
     </>
   );

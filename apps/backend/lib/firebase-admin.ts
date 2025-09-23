@@ -12,14 +12,22 @@ if (!getApps().length) {
       const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_KEY);
       initializeApp({
         credential: cert(serviceAccount),
-        projectId: process.env.FIREBASE_PROJECT_ID || 'your-firebase-app',
+        projectId: process.env.FIREBASE_PROJECT_ID,
       });
     } else {
-      // Fallback: Initialize with project ID only (limited functionality)
-      console.warn('Firebase Admin: No service account found. Token verification may not work locally.');
-      initializeApp({
-        projectId: process.env.FIREBASE_PROJECT_ID || 'your-firebase-app',
-      });
+      // Use Application Default Credentials (ADC)
+      // This works after running: gcloud auth application-default login
+      try {
+        initializeApp({
+          projectId: process.env.FIREBASE_PROJECT_ID,
+        });
+        console.log('Firebase Admin: Initialized with Application Default Credentials');
+      } catch (error) {
+        console.warn('Firebase Admin: Failed to initialize with ADC, using limited mode');
+        initializeApp({
+          projectId: process.env.FIREBASE_PROJECT_ID,
+        });
+      }
     }
   } else {
     // Production: Firebase App Hosting auto-initializes
@@ -28,7 +36,11 @@ if (!getApps().length) {
 }
 
 export const adminAuth = getAuth();
-export const adminDb = getFirestore();
+
+// Use the database ID from environment variable, default to '(default)' if not specified
+// This allows easy switching between environments (dev, staging, prod)
+const databaseId = process.env.FIREBASE_DATABASE_ID || '(default)';
+export const adminDb = getFirestore(databaseId);
 export { Timestamp, FieldValue };
 
 export async function verifyIdToken(token: string) {

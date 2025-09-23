@@ -5,12 +5,9 @@ const nextConfig = {
   output: 'standalone',
   outputFileTracingRoot: path.join(__dirname, '../../'),
 
-  // Configure for Cloud Run deployment
-  experimental: {
-    // Optimize for serverless environments
-    outputFileTracingIncludes: {
-      '/api/*': ['./node_modules/**/*'],
-    },
+  // Optimize for serverless environments
+  outputFileTracingIncludes: {
+    '/api/*': ['./node_modules/**/*'],
   },
 
   // Environment-aware CORS configuration

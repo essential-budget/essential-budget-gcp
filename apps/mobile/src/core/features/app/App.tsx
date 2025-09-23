@@ -21,6 +21,8 @@ import {
   useAuth,
 } from '@/core/features/user-account/contexts/AuthContext';
 import { AppProvider, useApp } from '@/core/features/app/contexts/AppContext';
+// Initialize subscription service early to check status on app load
+import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
 import PrivateRoute from '@/core/route-guards/PrivateRoute';
 import TabsContainer from '@/features/budget-tracker/budgets-mgmt/components/TabsContainer';
 import LoginPage from '@/core/features/user-account/pages/LoginPage';
@@ -74,6 +76,11 @@ const ThemeContext = createContext<ThemeContextType>({
 export const useTheme = (): ThemeContextType => useContext(ThemeContext);
 
 setupIonicReact();
+
+// Force subscription service initialization to check status on app load
+// The service constructor sets up auth listener that checks subscription on login
+console.log('[App] Initializing subscription service');
+void subscriptionService;
 
 const THEME_PREFERENCE_KEY = 'budgetAppTheme';
 
@@ -197,6 +204,9 @@ const AppContent: React.FC = () => {
   // Handle app lifecycle events to refresh data when app becomes active
   useAppLifecycle();
 
+  // The subscription service already checks status on auth state change
+  // No need to duplicate the call here
+
   // Load translations when user changes
   useEffect(() => {
     if (!user) return;
@@ -300,21 +310,16 @@ const AppContent: React.FC = () => {
     );
   };
 
-  const shouldShowSplitPane = Boolean(user && preferences.isMenuOpen);
-
-  if (!shouldShowSplitPane) {
-    return renderPage();
-  } else {
-    return (
-      <DraggableSplitPane
-        contentId="main-content"
-        when={true}
-        menu={<SideMenu />}
-      >
-        {renderPage()}
-      </DraggableSplitPane>
-    );
-  }
+  // Always render the same structure to prevent remounting
+  return (
+    <DraggableSplitPane
+      contentId="main-content"
+      when={Boolean(user && preferences.isMenuOpen)}
+      menu={<SideMenu />}
+    >
+      {renderPage()}
+    </DraggableSplitPane>
+  );
 };
 
 const App: React.FC = () => {

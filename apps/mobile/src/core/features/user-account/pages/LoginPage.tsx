@@ -1,18 +1,16 @@
 import {
   IonContent,
-  IonHeader,
   IonPage,
-  IonToolbar,
-  IonGrid,
-  IonRow,
-  IonCol,
   useIonToast,
   IonText,
-  IonButtons,
   IonCheckbox,
   IonItem,
   IonLabel,
+  IonIcon,
+  IonCard,
+  IonCardContent,
 } from '@ionic/react';
+import { checkmarkCircle, shieldCheckmark, sparkles } from 'ionicons/icons';
 import { useState, useEffect, useCallback } from 'react';
 import { useHistory } from 'react-router-dom';
 import {
@@ -22,18 +20,18 @@ import {
   AuthError,
 } from 'firebase/auth';
 import { auth, provider } from '@/core/config/firebase-config';
-import { ThemeToggle } from '@/core/components/ThemeToggle';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
+import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { PlatformService } from '@/core/features/platform/services/PlatformService';
 import { ROUTES } from '@/core/features/app/Routes';
 import { ConsentManager } from '@/features/legal-compliance';
 import GoogleSignInButton from '@/core/features/user-account/components/GoogleSignInButton';
 // import AppleSignInButton from '@/core/features/user-account/components/AppleSignInButton';
+import './LoginPage.scss';
 
 const LoginPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
-  const [termsAccepted, setTermsAccepted] = useState(false);
-  const [isOver18, setIsOver18] = useState(false);
+  const [consentAccepted, setConsentAccepted] = useState(false);
   const history = useHistory();
   const [present] = useIonToast();
 
@@ -63,22 +61,20 @@ const LoginPage: React.FC = () => {
           // Record consent for redirect flow
           // Note: We need to retrieve the consent state from session storage
           // since the component state is lost during redirect
-          const storedTermsAccepted =
-            sessionStorage.getItem('termsAccepted') === 'true';
-          const storedIsOver18 = sessionStorage.getItem('isOver18') === 'true';
+          const storedConsentAccepted =
+            sessionStorage.getItem('consentAccepted') === 'true';
 
-          if (storedTermsAccepted && storedIsOver18) {
+          if (storedConsentAccepted) {
             await ConsentManager.recordInitialConsent(
               result.user.uid,
-              storedTermsAccepted,
-              storedTermsAccepted,
-              storedIsOver18,
+              true, // termsAccepted
+              true, // privacyAccepted
+              true, // isOver18
             );
           }
 
           // Clear session storage
-          sessionStorage.removeItem('termsAccepted');
-          sessionStorage.removeItem('isOver18');
+          sessionStorage.removeItem('consentAccepted');
 
           history.push(ROUTES.BUDGET_TRACKER_PLANNER);
         }
@@ -108,17 +104,11 @@ const LoginPage: React.FC = () => {
   };
 
   const handleGoogleSignIn = async () => {
-    // Check if terms are accepted before proceeding
-    if (!termsAccepted) {
+    // Check if consent is accepted before proceeding
+    if (!consentAccepted) {
       showToast(
-        'Please accept our Terms of Service and Privacy Policy to continue',
+        'Please accept the terms and confirm you meet the requirements to continue',
       );
-      return;
-    }
-
-    // Check if age verification is confirmed
-    if (!isOver18) {
-      showToast('You must be 18 years or older to use this service');
       return;
     }
 
@@ -134,9 +124,9 @@ const LoginPage: React.FC = () => {
           // Record consent
           await ConsentManager.recordInitialConsent(
             auth.currentUser.uid,
-            termsAccepted,
-            termsAccepted, // Using same value for privacy since they're combined
-            isOver18,
+            true, // termsAccepted
+            true, // privacyAccepted
+            true, // isOver18
           );
           history.push(ROUTES.BUDGET_TRACKER_PLANNER);
         } else {
@@ -154,9 +144,9 @@ const LoginPage: React.FC = () => {
           if (result.user) {
             await ConsentManager.recordInitialConsent(
               result.user.uid,
-              termsAccepted,
-              termsAccepted, // Using same value for privacy since they're combined
-              isOver18,
+              true, // termsAccepted
+              true, // privacyAccepted
+              true, // isOver18
             );
           }
 
@@ -168,8 +158,7 @@ const LoginPage: React.FC = () => {
           if (authError.code === 'auth/popup-blocked') {
             console.log('Popup blocked, trying redirect');
             // Store consent state for redirect flow
-            sessionStorage.setItem('termsAccepted', termsAccepted.toString());
-            sessionStorage.setItem('isOver18', isOver18.toString());
+            sessionStorage.setItem('consentAccepted', 'true');
             await signInWithRedirect(auth, provider);
             // Don't navigate here - redirect will handle it
           } else {
@@ -185,135 +174,133 @@ const LoginPage: React.FC = () => {
     }
   };
 
-  const handleAppleSignIn = async () => {
-    // Check if terms are accepted before proceeding
-    if (!termsAccepted) {
-      showToast(
-        'Please accept our Terms of Service and Privacy Policy to continue',
-      );
-      return;
-    }
-
-    // Check if age verification is confirmed
-    if (!isOver18) {
-      showToast('You must be 18 years or older to use this service');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const result = await AuthService.signInWithApple();
-
-      if (result.success && auth.currentUser) {
-        // Record consent
-        await ConsentManager.recordInitialConsent(
-          auth.currentUser.uid,
-          termsAccepted,
-          termsAccepted, // Using same value for privacy since they're combined
-          isOver18,
-        );
-        history.push(ROUTES.BUDGET_TRACKER_PLANNER);
-      } else {
-        showToast(result.error || 'Apple sign-in failed', true);
-      }
-    } catch (error: any) {
-      console.error('Apple sign-in error:', error);
-      showToast(error.message || 'Apple sign-in failed', true);
-    }
-    setLoading(false);
-  };
-
   return (
-    <IonPage>
-      <IonHeader>
-        <IonToolbar>
-          {/* <IonTitle>Sign In</IonTitle> */}
-          <IonButtons slot="end">
-            <ThemeToggle />
-          </IonButtons>
-        </IonToolbar>
-      </IonHeader>
-      <IonContent className="ion-padding account-mgmt-content">
-        <IonGrid>
-          <IonRow>
-            <IonCol>
-              <div className="ion-text-center ion-margin-vertical">
-                <IonText>
-                  <h2>Welcome to the Essential Budget!</h2>
-                  <p>Sign in to access your personal budgets</p>
-                </IonText>
+    <IonPage className="login-page">
+      <AppHeader />
+      <IonContent fullscreen className="login-page__content">
+        <div className="login-page__container">
+          <IonCard className="login-page__card">
+            <div className="login-page__header">
+              <div className="login-page__logo">
+                <img src="/logo.png" alt="Essential Budget Logo" />
+              </div>
+              <IonText>
+                <h1 className="login-page__title">Essential Budget</h1>
+                <p className="login-page__subtitle">
+                  Your AI-Powered Budget Assistant
+                </p>
+                <p className="login-page__tagline">
+                  Experience revolutionary budgeting where AI handles the
+                  complexity, while you maintain full control
+                </p>
+              </IonText>
+
+              {/* Desktop-only features section */}
+              <div className="login-page__desktop-features">
+                <div className="feature-list">
+                  <div className="feature-item">
+                    <IonIcon icon={sparkles} />
+                    <span>
+                      AI automatically creates and maintains your budget
+                    </span>
+                  </div>
+                  <div className="feature-item">
+                    <IonIcon icon={checkmarkCircle} />
+                    <span>
+                      Track money across all your accounts effortlessly
+                    </span>
+                  </div>
+                  <div className="feature-item">
+                    <IonIcon icon={shieldCheckmark} />
+                    <span>
+                      Your data is private and secure with bank-level encryption
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <IonCardContent className="login-page__body">
+              <div className="login-page__consent-section">
+                {/* Combined Consent */}
+                <IonItem lines="none" className="login-page__consent-item">
+                  <IonCheckbox
+                    slot="start"
+                    checked={consentAccepted}
+                    onIonChange={(e) => setConsentAccepted(e.detail.checked)}
+                  />
+                  <IonLabel className="ion-text-wrap">
+                    <IonText>
+                      I confirm that I am <strong>18 years or older</strong>,
+                      accessing this service from{' '}
+                      <strong>within the United States</strong>, and accept the{' '}
+                      <a
+                        href="https://eb.app/terms-of-service.html"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Terms of Service
+                      </a>{' '}
+                      and{' '}
+                      <a
+                        href="https://eb.app/privacy-policy.html"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Privacy Policy
+                      </a>
+                    </IonText>
+                  </IonLabel>
+                </IonItem>
               </div>
 
-              {/* Terms and Privacy Policy Consent */}
-              <IonItem lines="none" className="ion-margin-bottom">
-                <IonCheckbox
-                  slot="start"
-                  checked={termsAccepted}
-                  onIonChange={(e) => setTermsAccepted(e.detail.checked)}
-                />
-                <IonLabel className="ion-text-wrap">
-                  <IonText style={{ fontSize: '14px' }}>
-                    <strong>
-                      I confirm that I am accessing this service from within the
-                      United States
-                    </strong>{' '}
-                    and accept the{' '}
-                    <a
-                      href="https://eb.app/terms-of-service.html"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Terms of Service
-                    </a>{' '}
-                    and{' '}
-                    <a
-                      href="https://eb.app/privacy-policy.html"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      Privacy Policy
-                    </a>
-                    .
-                  </IonText>
-                </IonLabel>
-              </IonItem>
+              <div className="login-page__divider">Sign in with</div>
 
-              {/* Age Verification */}
-              <IonItem lines="none" className="ion-margin-bottom">
-                <IonCheckbox
-                  slot="start"
-                  checked={isOver18}
-                  onIonChange={(e) => setIsOver18(e.detail.checked)}
-                />
-                <IonLabel className="ion-text-wrap">
-                  <IonText style={{ fontSize: '14px' }}>
-                    <strong>I confirm that I am 18 years or older</strong>
-                  </IonText>
-                </IonLabel>
-              </IonItem>
-
-              <GoogleSignInButton
-                onClick={handleGoogleSignIn}
-                disabled={loading}
-                loading={loading}
-                size="large"
-                expand="block"
-                className="ion-margin-top"
-              />
-
-              {/* {PlatformService.supportsAppleSignIn() && (
-                <AppleSignInButton
-                  onClick={handleAppleSignIn}
+              <div className="login-page__sign-in-section">
+                <GoogleSignInButton
+                  onClick={handleGoogleSignIn}
                   disabled={loading}
                   loading={loading}
                   size="large"
                   expand="block"
-                  className="ion-margin-top"
+                  className="login-page__google-button"
                 />
-              )} */}
-            </IonCol>
-          </IonRow>
-        </IonGrid>
+
+                {/* {PlatformService.supportsAppleSignIn() && (
+                  <AppleSignInButton
+                    onClick={handleAppleSignIn}
+                    disabled={loading}
+                    loading={loading}
+                    size="large"
+                    expand="block"
+                    className="ion-margin-top"
+                  />
+                )} */}
+              </div>
+            </IonCardContent>
+
+            <div className="login-page__features">
+              <div className="login-page__feature-list">
+                <div className="login-page__feature-item">
+                  <IonIcon icon={sparkles} />
+                  <span>
+                    AI automatically creates and maintains your budget
+                  </span>
+                </div>
+                <div className="login-page__feature-item">
+                  <IonIcon icon={checkmarkCircle} />
+                  <span>Track money across all your accounts effortlessly</span>
+                </div>
+                <div className="login-page__feature-item">
+                  <IonIcon icon={shieldCheckmark} />
+                  <span>
+                    Your data is private and secure with bank-level encryption
+                  </span>
+                </div>
+              </div>
+            </div>
+          </IonCard>
+        </div>
       </IonContent>
     </IonPage>
   );

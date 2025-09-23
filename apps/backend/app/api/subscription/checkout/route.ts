@@ -71,6 +71,8 @@ export async function POST(request: NextRequest) {
       mode: 'subscription',
       success_url: successUrl,
       cancel_url: cancelUrl,
+      // Add client_reference_id for additional user tracking
+      client_reference_id: decodedToken.uid,
       // Allow promotion codes
       allow_promotion_codes: true,
       // Collect tax automatically if configured
@@ -111,7 +113,7 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error('Checkout session creation error:', error);
-    
+
     // Handle validation errors
     if (error instanceof z.ZodError) {
       return NextResponse.json(
@@ -119,22 +121,26 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-    
+
     // Handle Stripe errors
     if (error instanceof Error && 'type' in error) {
       const stripeError = error as Stripe.errors.StripeError;
       return NextResponse.json(
-        { 
-          error: 'Stripe error',
+        {
+          error: stripeError.message || 'Payment processing error',
           code: stripeError.code,
-          message: stripeError.message,
         },
         { status: 400 }
       );
     }
-    
+
+    // Generic error with more helpful message
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
     return NextResponse.json(
-      { error: 'Failed to create checkout session' },
+      {
+        error: 'Unable to start checkout process. Please try again or contact support.',
+        details: errorMessage
+      },
       { status: 500 }
     );
   }

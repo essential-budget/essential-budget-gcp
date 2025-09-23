@@ -12,7 +12,7 @@ export { PremiumFeaturesList } from './components/PremiumFeaturesList';
 export { UpgradePrompt } from './components/UpgradePrompt';
 
 // Pages
-export { SubscriptionPage } from './pages/SubscriptionPage';
+// export { SubscriptionPage } from './pages/SubscriptionPage'; // Removed - page deleted
 
 // Types
 export type {

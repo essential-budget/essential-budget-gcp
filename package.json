@@ -23,6 +23,7 @@
     "dev:backend": "cd apps/backend && npm run dev",
     "build:backend": "cd apps/backend && npm run build",
     "dev": "concurrently --kill-others --names 'BACKEND,MOBILE' --prefix-colors 'yellow,cyan' 'npm run dev:backend' 'npm run dev:mobile'",
+    "dev:webhook": "echo 'Webhook listener not configured'",
     "dev:all": "npm run dev",
     "deploy:frontend": "unset npm_config_prefix && source ~/.nvm/nvm.sh && nvm use && npm run build:mobile && firebase deploy --only hosting",
     "verify": "npm run lint && npm run type-check && npm run build && npm run test",
@@ -41,6 +42,7 @@
   "packageManager": "npm@10.2.4",
   "dependencies": {
     "@types/papaparse": "^5.3.16",
+    "firebase": "^12.3.0",
     "papaparse": "^5.5.3"
   }
 }
