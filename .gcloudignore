@@ -49,9 +49,9 @@ README.md
 LICENSE
 CHANGELOG.md
 
-# Local build artifacts
-apps/backend/.next/
-packages/shared/dist/
+# Local build artifacts - NEEDED for deployment
+# apps/backend/.next/
+# packages/shared/dist/
 
 # Keep only source files needed for build
 !package.json
