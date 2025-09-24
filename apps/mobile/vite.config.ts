@@ -6,12 +6,25 @@ import { defineConfig } from 'vite';
 import path from 'path';
 
 // https://vitejs.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   server: {
     port: 4000,
     strictPort: true, // Fail if port is already in use instead of auto-incrementing
   },
-  plugins: [react(), legacy()],
+  plugins: [
+    react(),
+    legacy(),
+    {
+      name: 'html-transform',
+      transformIndexHtml(html: string) {
+        // In production build, remove localhost from connect-src
+        if (mode === 'production') {
+          return html.replace('http://localhost:* ', '');
+        }
+        return html;
+      },
+    },
+  ],
   test: {
     globals: true,
     environment: 'jsdom',
@@ -32,4 +45,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));
