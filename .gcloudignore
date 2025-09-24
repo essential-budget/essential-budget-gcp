@@ -8,9 +8,13 @@
 **/.vscode
 **/.idea
 **/*.log
-**/dist
+# Don't ignore shared package dist - needed for deployment
+# **/dist
+apps/mobile/dist
 **/build
-**/.next
+# Don't ignore backend's built files - needed for deployment
+# **/.next
+apps/mobile/.next
 **/coverage
 **/.turbo
 **/.cache
@@ -49,9 +53,7 @@ README.md
 LICENSE
 CHANGELOG.md
 
-# Local build artifacts - NEEDED for deployment
-# apps/backend/.next/
-# packages/shared/dist/
+# Note: Backend's .next and shared's dist are NOT ignored - needed for deployment
 
 # Keep only source files needed for build
 !package.json
