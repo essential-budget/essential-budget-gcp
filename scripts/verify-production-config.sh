@@ -3,13 +3,41 @@
 # Production Configuration Verification Script
 # This script checks all environment variables and secrets in the production Cloud Run backend
 #
-# Usage: ./scripts/verify-production-config.sh
+# Usage:
+#   ./scripts/verify-production-config.sh           # Shows redacted secrets (default)
+#   ./scripts/verify-production-config.sh --secrets # Shows complete secret values
 #
 # Prerequisites:
 # - gcloud CLI installed
 # - Proper permissions to access the project and secrets
 
 set -e
+
+# Parse command line arguments
+SHOW_SECRETS=false
+for arg in "$@"; do
+    case $arg in
+        --secrets)
+            SHOW_SECRETS=true
+            shift
+            ;;
+        --help|-h)
+            echo "Usage: $0 [OPTIONS]"
+            echo ""
+            echo "Options:"
+            echo "  --secrets    Show complete secret values (CAUTION: displays sensitive data)"
+            echo "  --help, -h   Show this help message"
+            echo ""
+            echo "By default, secret values are redacted for security."
+            exit 0
+            ;;
+        *)
+            echo "Unknown option: $arg"
+            echo "Use --help to see available options"
+            exit 1
+            ;;
+    esac
+done
 
 # Configuration
 PROJECT_ID="your-firebase-app"
@@ -28,6 +56,13 @@ echo -e "${BLUE}================================================${NC}"
 echo -e "${BLUE}  Production Configuration Verification Script  ${NC}"
 echo -e "${BLUE}================================================${NC}"
 echo ""
+
+# Show warning if displaying secrets
+if [ "$SHOW_SECRETS" = true ]; then
+    echo -e "${RED}⚠ WARNING: Secret values will be displayed in full!${NC}"
+    echo -e "${RED}Make sure you are in a secure environment.${NC}"
+    echo ""
+fi
 
 # Step 1: Login to Google Cloud
 echo -e "${YELLOW}Step 1: Authenticating with Google Cloud...${NC}"
@@ -83,8 +118,8 @@ else
         # Get value from Cloud Run
         ACTUAL_VALUE=$(echo "$ENV_VARS_JSON" | jq -r --arg name "$VAR_NAME" '.[] | select(.name == $name) | .value // "NOT_SET"')
 
-        # Get expected value from YAML
-        EXPECTED_VALUE=$(grep "^${VAR_NAME}:" "$ENV_YAML_FILE" | sed 's/^[^:]*: *//')
+        # Get expected value from YAML (strip quotes if present)
+        EXPECTED_VALUE=$(grep "^${VAR_NAME}:" "$ENV_YAML_FILE" | sed 's/^[^:]*: *//' | sed 's/^"\(.*\)"$/\1/')
 
         if [ "$ACTUAL_VALUE" = "NOT_SET" ]; then
             echo -e "${RED}✗ ${VAR_NAME}:${NC} Not set in production"
@@ -100,11 +135,15 @@ fi
 
 echo ""
 
-# Step 4: Check for additional env vars not in YAML
+# Step 4: Check for additional configuration not in YAML
 echo -e "${BLUE}================================================${NC}"
-echo -e "${BLUE}  Additional Environment Variables in Production  ${NC}"
+echo -e "${BLUE}  Additional Configuration in Production  ${NC}"
 echo -e "${BLUE}================================================${NC}"
 echo ""
+
+# Separate environment variables from secrets
+ADDITIONAL_ENV_VARS=""
+CONFIGURED_SECRETS=""
 
 ALL_PROD_VARS=$(echo "$ENV_VARS_JSON" | jq -r '.[].name' | sort)
 for PROD_VAR in $ALL_PROD_VARS; do
@@ -113,22 +152,47 @@ for PROD_VAR in $ALL_PROD_VARS; do
         SECRET_REF=$(echo "$ENV_VARS_JSON" | jq -r --arg name "$PROD_VAR" '.[] | select(.name == $name) | .valueFrom.secretKeyRef.name // ""')
 
         if [ -n "$SECRET_REF" ]; then
-            echo -e "${GREEN}🔐 ${PROD_VAR}:${NC} → Secret Manager (${SECRET_REF})"
+            CONFIGURED_SECRETS="${CONFIGURED_SECRETS}${PROD_VAR}:${SECRET_REF};"
         else
-            echo -e "${YELLOW}+ ${PROD_VAR}:${NC} ${VALUE}"
+            ADDITIONAL_ENV_VARS="${ADDITIONAL_ENV_VARS}${PROD_VAR}:${VALUE};"
         fi
     fi
 done
 
+# Display additional environment variables
+if [ -n "$ADDITIONAL_ENV_VARS" ]; then
+    echo -e "${YELLOW}Additional Environment Variables:${NC}"
+    IFS=';' read -ra VARS <<< "$ADDITIONAL_ENV_VARS"
+    for VAR_PAIR in "${VARS[@]}"; do
+        if [ -n "$VAR_PAIR" ]; then
+            IFS=':' read -r VAR_NAME VAR_VALUE <<< "$VAR_PAIR"
+            echo -e "  ${YELLOW}+ ${VAR_NAME}:${NC} ${VAR_VALUE}"
+        fi
+    done
+    echo ""
+fi
+
+# Display configured secrets
+if [ -n "$CONFIGURED_SECRETS" ]; then
+    echo -e "${GREEN}Configured Secrets (from Secret Manager):${NC}"
+    IFS=';' read -ra SECRETS <<< "$CONFIGURED_SECRETS"
+    for SECRET_PAIR in "${SECRETS[@]}"; do
+        if [ -n "$SECRET_PAIR" ]; then
+            IFS=':' read -r SECRET_NAME SECRET_REF <<< "$SECRET_PAIR"
+            echo -e "  ${GREEN}🔐 ${SECRET_NAME}${NC} → ${SECRET_REF}"
+        fi
+    done
+fi
+
 echo ""
 
-# Step 4.5: Show ALL environment variables in production
+# Step 4.5: Show ALL configuration in production
 echo -e "${BLUE}================================================${NC}"
-echo -e "${BLUE}  Complete List of Production Environment Variables  ${NC}"
+echo -e "${BLUE}  Complete Production Configuration  ${NC}"
 echo -e "${BLUE}================================================${NC}"
 echo ""
 
-echo -e "${YELLOW}All environment variables currently set in Cloud Run:${NC}"
+echo -e "${YELLOW}All configuration currently set in Cloud Run:${NC}"
 echo ""
 
 # Get and display all env vars with their values or secret references
@@ -187,8 +251,22 @@ MODEL_CONFIG_VARS="GEMINI_MODEL_HIGH GEMINI_MODEL_LOW GEMINI_MODEL_MEDIUM GEMINI
 FIREBASE_NON_SECRET_VARS="__FIREBASE_DEFAULTS__ FIREBASE_CLIENT_EMAIL FIREBASE_STORAGE_BUCKET GOOGLE_APPLICATION_CREDENTIALS"
 BOOK_VARS="BOOK_LANG"
 
+# Variables that are referenced in code but not needed in production Cloud Run
+# These are handled automatically by Cloud Run's Application Default Credentials
+SKIP_IN_PRODUCTION_VARS=""
+# FIREBASE_PRIVATE_KEY - Not needed in Cloud Run, uses Application Default Credentials
+SKIP_IN_PRODUCTION_VARS="$SKIP_IN_PRODUCTION_VARS FIREBASE_PRIVATE_KEY"
+# FIREBASE_SERVICE_ACCOUNT_KEY - Only needed for local development, Cloud Run uses ADC
+SKIP_IN_PRODUCTION_VARS="$SKIP_IN_PRODUCTION_VARS FIREBASE_SERVICE_ACCOUNT_KEY"
+# GOOGLE_CLOUD_CREDENTIALS - Cloud Run automatically provides these via ADC
+SKIP_IN_PRODUCTION_VARS="$SKIP_IN_PRODUCTION_VARS GOOGLE_CLOUD_CREDENTIALS"
+# GOOGLE_CLOUD_KEYFILE - Cloud Run automatically provides credentials via ADC
+SKIP_IN_PRODUCTION_VARS="$SKIP_IN_PRODUCTION_VARS GOOGLE_CLOUD_KEYFILE"
+# STRIPE_PORTAL_CONFIG_ID - Optional, Stripe uses default portal configuration if not set
+SKIP_IN_PRODUCTION_VARS="$SKIP_IN_PRODUCTION_VARS STRIPE_PORTAL_CONFIG_ID"
+
 # Combine all non-secret patterns
-ALL_NON_SECRETS="$SYSTEM_VARS $FRAMEWORK_VARS $CLOUD_RUN_VARS $FIREBASE_EMULATOR_VARS $PUBLIC_CONFIG_VARS $MODEL_CONFIG_VARS $FIREBASE_NON_SECRET_VARS $BOOK_VARS"
+ALL_NON_SECRETS="$SYSTEM_VARS $FRAMEWORK_VARS $CLOUD_RUN_VARS $FIREBASE_EMULATOR_VARS $PUBLIC_CONFIG_VARS $MODEL_CONFIG_VARS $FIREBASE_NON_SECRET_VARS $BOOK_VARS $SKIP_IN_PRODUCTION_VARS"
 
 # Filter out non-secret variables to get the secret variables
 SECRET_ENV_VARS=""
@@ -235,9 +313,22 @@ for VAR in $ALL_ENV_VARS_IN_CODE; do
 done
 
 echo -e "${BLUE}Detected secret environment variables (not in ${ENV_YAML_FILE}):${NC}"
-for SECRET_VAR in $SECRET_ENV_VARS; do
-    echo "  - $SECRET_VAR"
-done
+if [ -z "$SECRET_ENV_VARS" ]; then
+    echo "  (None - all secrets are properly configured)"
+else
+    for SECRET_VAR in $SECRET_ENV_VARS; do
+        echo "  - $SECRET_VAR"
+    done
+fi
+echo ""
+
+# Show which variables are intentionally skipped
+echo -e "${BLUE}Variables referenced in code but not needed in production:${NC}"
+echo "  ${YELLOW}FIREBASE_PRIVATE_KEY${NC} - Uses Application Default Credentials in Cloud Run"
+echo "  ${YELLOW}FIREBASE_SERVICE_ACCOUNT_KEY${NC} - Only for local development, Cloud Run uses ADC"
+echo "  ${YELLOW}GOOGLE_CLOUD_CREDENTIALS${NC} - Automatically provided by Cloud Run"
+echo "  ${YELLOW}GOOGLE_CLOUD_KEYFILE${NC} - Automatically provided by Cloud Run"
+echo "  ${YELLOW}STRIPE_PORTAL_CONFIG_ID${NC} - Optional, Stripe uses default if not set"
 echo ""
 
 # Get all secrets that exist in Secret Manager
@@ -289,11 +380,19 @@ for SECRET_VAR in $SECRET_ENV_VARS; do
             echo -e "  Created: ${CREATED}"
             echo -e "  Latest version: ${LATEST_VERSION}"
 
-            # Option to view secret value (commented out for security)
-            # Uncomment the following lines if you need to view actual secret values
-            echo -e "  Value: [REDACTED - Uncomment script to view]"
-            SECRET_VALUE=$(gcloud secrets versions access latest --secret=${MATCHED_SECRET} --project=${PROJECT_ID})
-            echo -e "  Value: ${SECRET_VALUE:0:20}..." # Show first 20 chars only
+            # Show secret value based on command line flag
+            if [ "$SHOW_SECRETS" = true ]; then
+                SECRET_VALUE=$(gcloud secrets versions access latest --secret=${MATCHED_SECRET} --project=${PROJECT_ID})
+                echo -e "  Value: ${YELLOW}${SECRET_VALUE}${NC}"
+            else
+                # Show redacted version for security
+                SECRET_VALUE=$(gcloud secrets versions access latest --secret=${MATCHED_SECRET} --project=${PROJECT_ID})
+                if [ ${#SECRET_VALUE} -gt 20 ]; then
+                    echo -e "  Value: ${SECRET_VALUE:0:20}... [REDACTED - Use --secrets flag to show full value]"
+                else
+                    echo -e "  Value: [${#SECRET_VALUE} characters - Use --secrets flag to show]"
+                fi
+            fi
         else
             echo -e "${YELLOW}⚠ ${SECRET_VAR}:${NC} Secret exists but latest version is ${VERSION_STATUS}"
         fi
@@ -308,19 +407,47 @@ echo ""
 # List all secrets in the project for reference
 echo -e "${BLUE}All Secrets in Project:${NC}"
 ALL_SECRETS=$(gcloud secrets list --project=${PROJECT_ID} --format="value(name)" 2>/dev/null)
+
+# Track which secrets were actually matched/found above
+CHECKED_SECRETS=""
+for SECRET_VAR in $SECRET_ENV_VARS; do
+    # Find which secret name was actually matched
+    KEBAB_CASE=$(echo "$SECRET_VAR" | tr '[:upper:]' '[:lower:]' | tr '_' '-')
+    LOWER_SNAKE=$(echo "$SECRET_VAR" | tr '[:upper:]' '[:lower:]')
+
+    for POSSIBLE_NAME in "$SECRET_VAR" "$KEBAB_CASE" "$LOWER_SNAKE"; do
+        if echo "$ALL_SECRETS" | grep -q "^${POSSIBLE_NAME}$"; then
+            CHECKED_SECRETS="$CHECKED_SECRETS $POSSIBLE_NAME"
+            break
+        fi
+    done
+done
+
 for SECRET in $ALL_SECRETS; do
     # Check if this secret was already checked
     CHECKED=false
-    for SECRET_ENTRY in "${EXPECTED_SECRETS[@]}"; do
-        IFS=':' read -r CHECK_NAME _ <<< "${SECRET_ENTRY}"
-        if [ "$CHECK_NAME" = "$SECRET" ]; then
+    for CHECKED_SECRET in $CHECKED_SECRETS; do
+        if [ "$CHECKED_SECRET" = "$SECRET" ]; then
             CHECKED=true
             break
         fi
     done
 
     if [ "$CHECKED" = false ]; then
-        echo -e "${YELLOW}• ${SECRET}${NC} (not in expected list)"
+        # Determine if this is an expected system secret or unused
+        case "$SECRET" in
+            apphosting-github-conn-*|firebase-service-account|OPENAI_API_KEY)
+                echo -e "${BLUE}• ${SECRET}${NC} (system secret)"
+                ;;
+            gemini-api-key)
+                echo -e "${YELLOW}• ${SECRET}${NC} (duplicate/old - consider removing)"
+                ;;
+            *)
+                echo -e "${YELLOW}• ${SECRET}${NC} (unknown secret)"
+                ;;
+        esac
+    else
+        echo -e "${GREEN}• ${SECRET}${NC} (in use)"
     fi
 done
 
@@ -411,5 +538,13 @@ echo "- Service: ${SERVICE_NAME}"
 echo "- Region: ${REGION}"
 echo "- Service URL: ${SERVICE_URL}"
 echo ""
-echo -e "${YELLOW}Note:${NC} To view actual secret values, uncomment the relevant lines in this script."
+
+# Display appropriate note based on whether secrets are shown
+if [ "$SHOW_SECRETS" = true ]; then
+    echo -e "${RED}⚠ WARNING:${NC} Sensitive secret values are being displayed!"
+    echo -e "Make sure you're in a secure environment."
+else
+    echo -e "${YELLOW}Note:${NC} Secret values are redacted for security."
+    echo -e "To view complete secret values, run: $0 --secrets"
+fi
 echo ""

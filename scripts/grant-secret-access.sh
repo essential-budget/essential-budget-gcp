@@ -26,11 +26,11 @@ echo "Service Account: ${SERVICE_ACCOUNT}"
 echo ""
 
 # List of secrets that need access
+# Using consistent uppercase naming for all secrets
 SECRETS=(
-    "stripe-secret-key"
-    "stripe-webhook-secret"
+    "STRIPE_SECRET_KEY"
+    "STRIPE_WEBHOOK_SECRET"
     "GEMINI_API_KEY"
-    "gemini-api-key"  # In case both exist
 )
 
 # Grant access to each secret

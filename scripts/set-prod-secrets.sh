@@ -59,8 +59,9 @@ echo -e "${GREEN}✓ Project set to ${PROJECT_ID}${NC}"
 echo ""
 
 # Define secrets to manage (using parallel arrays for bash 3 compatibility)
+# Using consistent uppercase naming for both environment variables and secret names
 SECRET_ENV_VARS=("STRIPE_SECRET_KEY" "STRIPE_WEBHOOK_SECRET" "GEMINI_API_KEY")
-SECRET_NAMES=("stripe-secret-key" "stripe-webhook-secret" "GEMINI_API_KEY")
+SECRET_NAMES=("STRIPE_SECRET_KEY" "STRIPE_WEBHOOK_SECRET" "GEMINI_API_KEY")
 SECRET_DESCRIPTIONS=("Stripe API Secret Key" "Stripe Webhook Endpoint Secret" "Google Gemini API Key")
 SECRET_HELP_TEXTS=("Get from https://dashboard.stripe.com/apikeys" "Get from https://dashboard.stripe.com/webhooks" "Get from https://aistudio.google.com/apikey")
 
