@@ -158,7 +158,9 @@ echo ""
 echo -e "${YELLOW}Detecting secrets used by the application...${NC}"
 
 # Find all process.env references in backend TypeScript files
-ALL_ENV_VARS_IN_CODE=$(grep -r "process\.env\." apps/backend --include="*.ts" --include="*.js" 2>/dev/null | \
+# Exclude test files and type definition files
+ALL_ENV_VARS_IN_CODE=$(grep -r "process\.env\." apps/backend --include="*.ts" --include="*.js" \
+    --exclude="*.test.ts" --exclude="*.spec.ts" --exclude="*.d.ts" 2>/dev/null | \
     grep -oE "process\.env\.[A-Z_][A-Z0-9_]*" | \
     sed 's/process\.env\.//' | \
     sort -u)
@@ -166,16 +168,58 @@ ALL_ENV_VARS_IN_CODE=$(grep -r "process\.env\." apps/backend --include="*.ts" --
 # Get variables defined in backend.env.yaml (these are not secrets)
 NON_SECRET_VARS=$(grep -E '^[A-Z_]+:' "$ENV_YAML_FILE" 2>/dev/null | cut -d':' -f1)
 
+# Common system/framework variables that are never secrets
+SYSTEM_VARS="NODE_ENV PORT HOST PATH HOME USER SHELL TERM LANG TZ TMPDIR"
+FRAMEWORK_VARS="NODE_COMPILE_CACHE NODE_UNIQUE_ID __NEXT_BUILD_ID NEXT_SERVER_ACTIONS_ENCRYPTION_KEY"
+CLOUD_RUN_VARS="K_SERVICE K_REVISION K_CONFIGURATION CLOUD_RUN_JOB CLOUD_RUN_EXECUTION CLOUD_RUN_TASK_INDEX CLOUD_RUN_TASK_ATTEMPT CLOUD_RUN_TASK_COUNT"
+FIREBASE_EMULATOR_VARS="FIREBASE_DATABASE_EMULATOR_HOST FIREBASE_DATA_CONNECT_EMULATOR_HOST FIREBASE_AUTH_EMULATOR_HOST FIREBASE_FIRESTORE_EMULATOR_HOST FIREBASE_STORAGE_EMULATOR_HOST"
+PUBLIC_CONFIG_VARS="NEXT_PUBLIC_FIREBASE_PROJECT_ID CLOUD_RUN_SERVICE_URL CLOUD_RUN_REGION ENABLE_CLOUD_VISION AI_LOG_LEVEL DEV_BYPASS_SUBSCRIPTION"
+MODEL_CONFIG_VARS="GEMINI_MODEL_HIGH GEMINI_MODEL_LOW GEMINI_MODEL_MEDIUM GEMINI_MODEL_MINIMAL"
+FIREBASE_NON_SECRET_VARS="__FIREBASE_DEFAULTS__ FIREBASE_CLIENT_EMAIL FIREBASE_STORAGE_BUCKET GOOGLE_APPLICATION_CREDENTIALS"
+BOOK_VARS="BOOK_LANG"
+
+# Combine all non-secret patterns
+ALL_NON_SECRETS="$SYSTEM_VARS $FRAMEWORK_VARS $CLOUD_RUN_VARS $FIREBASE_EMULATOR_VARS $PUBLIC_CONFIG_VARS $MODEL_CONFIG_VARS $FIREBASE_NON_SECRET_VARS $BOOK_VARS"
+
 # Filter out non-secret variables to get the secret variables
 SECRET_ENV_VARS=""
 for VAR in $ALL_ENV_VARS_IN_CODE; do
     IS_SECRET=true
+
+    # Check if it's in backend.env.yaml
     for NON_SECRET in $NON_SECRET_VARS; do
         if [ "$VAR" = "$NON_SECRET" ]; then
             IS_SECRET=false
             break
         fi
     done
+
+    # Check if it's a known non-secret pattern
+    if [ "$IS_SECRET" = true ]; then
+        for NON_SECRET_PATTERN in $ALL_NON_SECRETS; do
+            if [ "$VAR" = "$NON_SECRET_PATTERN" ]; then
+                IS_SECRET=false
+                break
+            fi
+        done
+    fi
+
+    # Only consider it a secret if it ends with _KEY, _SECRET, _TOKEN, _PASSWORD, or contains API_KEY
+    if [ "$IS_SECRET" = true ]; then
+        case "$VAR" in
+            *_KEY|*_SECRET|*_TOKEN|*_PASSWORD|*API_KEY*)
+                # Keep it as a secret
+                ;;
+            STRIPE_*|FIREBASE_PRIVATE_KEY|FIREBASE_SERVICE_ACCOUNT_KEY|GOOGLE_CLOUD_CREDENTIALS|GOOGLE_CLOUD_KEYFILE)
+                # These are also secrets even without the standard suffixes
+                ;;
+            *)
+                # Not a secret pattern
+                IS_SECRET=false
+                ;;
+        esac
+    fi
+
     if [ "$IS_SECRET" = true ]; then
         SECRET_ENV_VARS="$SECRET_ENV_VARS $VAR"
     fi
@@ -219,7 +263,9 @@ for SECRET_VAR in $SECRET_ENV_VARS; do
             --limit=1 \
             --format="value(state)" 2>/dev/null)
 
-        if [[ "${VERSION_STATUS,,}" = "enabled" ]]; then
+        # Convert to lowercase for comparison (compatible with older bash)
+        VERSION_STATUS_LOWER=$(echo "$VERSION_STATUS" | tr '[:upper:]' '[:lower:]')
+        if [ "$VERSION_STATUS_LOWER" = "enabled" ]; then
             # Get creation and update times
             CREATED=$(gcloud secrets describe ${MATCHED_SECRET} \
                 --project=${PROJECT_ID} \
