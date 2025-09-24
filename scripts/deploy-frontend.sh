@@ -32,7 +32,8 @@ fi
 
 # Step 3: Build the frontend for production
 echo "Building frontend for production..."
-npm run build:mobile:production
+cd apps/mobile && npm run build:production
+cd ../.. # Return to project root for Firebase deployment
 
 # Step 4: Deploy to Firebase Hosting
 echo "Deploying to Firebase Hosting..."
