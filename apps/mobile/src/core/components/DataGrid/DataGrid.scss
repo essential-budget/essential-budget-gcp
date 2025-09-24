@@ -383,6 +383,45 @@
         opacity: 0.9;
         line-height: 20px;
       }
+
+      // Mobile-specific styles
+      &.mobile-header {
+        .mobile-stats-trigger {
+          display: flex;
+          align-items: center;
+          padding: 4px 0;
+          font-size: 0.9em;
+          opacity: 0.9;
+          cursor: pointer;
+          user-select: none;
+          -webkit-tap-highlight-color: transparent;
+
+          span {
+            margin-right: 4px;
+          }
+
+          ion-icon {
+            vertical-align: middle;
+          }
+
+          &:active {
+            opacity: 0.7;
+          }
+        }
+      }
+    }
+  }
+
+  // Popover stat styles
+  .popover-stat {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    padding: 8px 16px;
+    font-size: 0.9em;
+
+    span:first-child {
+      font-weight: 500;
     }
   }
 

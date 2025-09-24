@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useRef } from 'react';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
 import {
   GridItemEvent,
@@ -8,6 +8,8 @@ import {
 import { OrderedEntityWithId } from '@/core/types';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { IonIcon, IonPopover, IonContent, IonList, IonItem } from '@ionic/react';
+import { arrowUp, arrowDown, chevronDown } from 'ionicons/icons';
 
 // Type guard to check if an item is a header
 function isItemEventHeader(item: GridItemEvent): item is ItemEventHeader {
@@ -157,12 +159,56 @@ export const getColumns = (
   return [...baseColumns, ...totalColumns];
 };
 
+// Shared popover state for all headers
+let setPopoverData: React.Dispatch<React.SetStateAction<{ headerData: ItemEventHeader | null; event: Event | null }>> | null = null;
+
 const GroupHeader: React.FC<{ data: Record<string, any> }> = ({ data }) => {
-  const { currency } = useApp();
+  const { currency, isMobile } = useApp();
+  const triggerRef = useRef<HTMLDivElement>(null);
 
   // Use type assertion to ensure 'data' is treated as ItemEventHeader
   const headerData = data as ItemEventHeader;
 
+  const handleClick = (e: React.MouseEvent) => {
+    if (isMobile && setPopoverData) {
+      e.stopPropagation();
+      setPopoverData({ headerData, event: e.nativeEvent });
+    }
+  };
+
+  // Mobile view
+  if (isMobile) {
+    return (
+      <div className="group-header mobile-header">
+        <div className="group-title">{headerData.nm}</div>
+        <div
+          className="mobile-stats-trigger"
+          onClick={handleClick}
+          ref={triggerRef}
+        >
+          <IonIcon
+            icon={headerData.diff >= 0 ? arrowUp : arrowDown}
+            style={{
+              color: headerData.diff >= 0 ? 'var(--ion-color-success)' : 'var(--ion-color-danger)',
+              marginRight: '8px',
+              fontSize: '16px'
+            }}
+          />
+          <span>Net Flow</span>
+          <IonIcon
+            icon={chevronDown}
+            style={{
+              marginLeft: '8px',
+              fontSize: '16px',
+              opacity: 0.7
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  // Desktop view - unchanged
   return (
     <div className="group-header">
       <div className="group-title">{headerData.nm}</div>
@@ -210,6 +256,20 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
   columns,
   disableDragging = false,
 }) => {
+  const { currency } = useApp();
+  const [popoverData, setPopoverDataState] = useState<{ headerData: ItemEventHeader | null; event: Event | null }>({
+    headerData: null,
+    event: null
+  });
+
+  // Set the global setter so GroupHeader instances can use it
+  React.useEffect(() => {
+    setPopoverData = setPopoverDataState;
+    return () => {
+      setPopoverData = null;
+    };
+  }, []);
+
   const preparedRows = useMemo(() => {
     return events.map((event, index) => {
       if (isItemEventHeader(event)) {
@@ -241,18 +301,83 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
   }, [events]);
 
   return (
-    <DataGrid
-      columns={columns}
-      rows={preparedRows}
-      onReorder={onReorder}
-      onRowClick={(row) => onSelect?.(row as ItemEvent)}
-      onRowDoubleClick={(row) => onRowDoubleClick?.(row as ItemEvent)}
-      className={className}
-      groupHeaderRenderer={GroupHeader}
-      selectedRow={selectedItemEvent}
-      disableDragging={disableDragging}
-      gridId="planner"
-    />
+    <>
+      <DataGrid
+        columns={columns}
+        rows={preparedRows}
+        onReorder={onReorder}
+        onRowClick={(row) => onSelect?.(row as ItemEvent)}
+        onRowDoubleClick={(row) => onRowDoubleClick?.(row as ItemEvent)}
+        className={className}
+        groupHeaderRenderer={GroupHeader}
+        selectedRow={selectedItemEvent}
+        disableDragging={disableDragging}
+        gridId="planner"
+      />
+      <IonPopover
+        isOpen={!!popoverData.headerData}
+        event={popoverData.event || undefined}
+        onDidDismiss={() => setPopoverDataState({ headerData: null, event: null })}
+        dismissOnSelect={true}
+        showBackdrop={true}
+        side="bottom"
+        alignment="center"
+        keepContentsMounted={true}
+        style={{
+          '--min-width': '260px',
+          '--max-width': '320px',
+          '--offset-x': '0px',
+          '--offset-y': '8px'
+        }}
+      >
+        <IonContent>
+          <IonList>
+            {popoverData.headerData && (
+              <>
+                <IonItem lines="none" style={{ minHeight: '30px' }}>
+                  <div className="popover-stat" style={{ display: 'flex', width: '100%', padding: '2px 16px' }}>
+                    <span style={{ minWidth: '90px', textAlign: 'left' }}>Income:</span>
+                    <span style={{ flex: 1, textAlign: 'right', paddingLeft: '16px' }}>
+                      {NumberUtils.formatCurrency(popoverData.headerData.inc, currency)}
+                    </span>
+                  </div>
+                </IonItem>
+                <IonItem lines="none" style={{ minHeight: '30px', marginTop: '-8px' }}>
+                  <div className="popover-stat" style={{ display: 'flex', width: '100%', padding: '2px 16px' }}>
+                    <span style={{ minWidth: '90px', textAlign: 'left' }}>Expenses:</span>
+                    <span style={{ flex: 1, textAlign: 'right', paddingLeft: '16px' }}>
+                      {NumberUtils.formatCurrency(popoverData.headerData.exp, currency)}
+                    </span>
+                  </div>
+                </IonItem>
+                <IonItem lines="none" style={{ padding: '0px 16px', marginTop: '-8px', marginBottom: '-8px' }}>
+                  <div style={{
+                    width: '100%',
+                    height: '1px',
+                    backgroundColor: 'white'
+                  }}></div>
+                </IonItem>
+                <IonItem lines="none" style={{ minHeight: '30px' }}>
+                  <div className="popover-stat" style={{ display: 'flex', width: '100%', padding: '2px 16px 4px' }}>
+                    <span style={{ minWidth: '90px', textAlign: 'left' }}>Net Flow:</span>
+                    <span style={{
+                      flex: 1,
+                      textAlign: 'right',
+                      paddingLeft: '16px',
+                      color: popoverData.headerData.diff < 0 ? 'var(--ion-color-danger)' :
+                             popoverData.headerData.diff > 0 ? 'var(--ion-color-success)' : undefined,
+                      fontWeight: 600
+                    }}>
+                      {NumberUtils.formatCurrency(popoverData.headerData.diff, currency)}
+                    </span>
+                  </div>
+                </IonItem>
+              </>
+            )}
+          </IonList>
+        </IonContent>
+      </IonPopover>
+    </>
   );
 };
 
