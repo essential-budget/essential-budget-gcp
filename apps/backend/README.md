@@ -57,11 +57,25 @@ Push or merge to the `main` branch - GitHub Actions handles everything.
 Production environment variables must be set directly on the Cloud Run service:
 
 **Option 1: Using the Script (Recommended)**
+
+The `backend.env.yaml` file is a template for non-sensitive environment variables. Edit it with your values:
+
+```yaml
+# backend.env.yaml - Template for Cloud Run environment variables
+# IMPORTANT: Only put non-sensitive configuration here, NO SECRETS!
+NODE_ENV: production
+FRONTEND_URL: https://my.eb.app
+FIREBASE_PROJECT_ID: your-project-id
+FIREBASE_DATABASE_ID: your-database-id
+ALLOWED_ORIGINS: https://my.eb.app,https://your-domain.web.app,http://localhost:4000
+```
+
+Then apply to Cloud Run:
 ```bash
-# Edit backend.env.yaml with your environment variables
-# Then run:
 ./scripts/update-backend-env-vars.sh
 ```
+
+Why use YAML? It handles special characters (like commas in ALLOWED_ORIGINS) that would break command-line parsing.
 
 **Option 2: Using gcloud CLI**
 ```bash
