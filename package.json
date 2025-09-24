@@ -15,7 +15,11 @@
     "deploy:frontend": "./scripts/deploy-frontend.sh",
     "cloud-run:rollback": "./scripts/rollback.sh",
     "cloud-run:logs": "gcloud run logs tail backend --region us-central1",
-    "health-check": "curl -H \"Authorization: Bearer $(gcloud auth print-identity-token)\" https://your-backend.a.run.app/health"
+    "auth-check": "echo 'Usage: npm run auth-check:firebase --email=test@example.com --password=testpass123'",
+    "auth-check:firebase": "TOKEN=$(node scripts/get-firebase-token.js $npm_config_email $npm_config_password) && curl -s -H \"Authorization: Bearer $TOKEN\" https://your-backend.a.run.app/api/auth-verify-9m2p4v | python3 -m json.tool",
+    "auth-check:local": "TOKEN=$(node scripts/get-firebase-token.js $npm_config_email $npm_config_password) && curl -s -H \"Authorization: Bearer $TOKEN\" http://localhost:3000/api/auth-verify-9m2p4v | python3 -m json.tool",
+    "auth-check:with-token": "curl -s -H \"Authorization: Bearer $TOKEN\" https://your-backend.a.run.app/api/auth-verify-9m2p4v | python3 -m json.tool",
+    "health-check": "curl -s https://your-backend.a.run.app/api/sys-check-7f3x9k | python3 -m json.tool"
   },
   "devDependencies": {
     "@types/uuid": "^10.0.0",
