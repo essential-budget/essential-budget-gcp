@@ -6,8 +6,8 @@ import { transactionAnalyzer, type Transaction, type ItemEvent, type AIMatchResp
 // Maximum file size: 5MB
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
-// Rate limit: 10 analyses per day per user
-const DAILY_ANALYSIS_LIMIT = 10;
+// Rate limit: 100 analyses per day per user
+const DAILY_ANALYSIS_LIMIT = 100;
 
 export async function POST(request: NextRequest) {
   try {
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
 
     const userId = decodedToken.uid;
 
-    // Check rate limit (10 analyses per day)
+    // Check rate limit (100 analyses per day)
     // const rateLimitKey = `transaction-analysis:${userId}`; // Not used directly
     const isAllowed = await rateLimiter.checkLimit(
       userId,
