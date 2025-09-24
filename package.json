@@ -33,7 +33,8 @@
     "cloud-run:test-local": "./scripts/test-local-docker.sh",
     "cloud-run:rollback": "./scripts/rollback.sh",
     "cloud-run:build": "docker build --platform linux/amd64 -f apps/backend/Dockerfile -t my-eb-app-backend .",
-    "cloud-run:logs": "gcloud run logs tail backend --region us-central1"
+    "cloud-run:logs": "gcloud run logs tail backend --region us-central1",
+    "health-check": "curl -H \"Authorization: Bearer $(gcloud auth print-identity-token)\" https://your-backend.a.run.app/health"
   },
   "devDependencies": {
     "@types/uuid": "^10.0.0",
