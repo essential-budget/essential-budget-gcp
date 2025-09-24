@@ -111,6 +111,8 @@ async function main() {
     console.error('Expires in:', result.expiresIn, 'seconds');
     console.error('\nTo test the auth endpoint:');
     console.error(`curl -s -H "Authorization: Bearer ${result.idToken.substring(0, 20)}..." https://your-backend.a.run.app/api/auth-verify-9m2p4v | python3 -m json.tool`);
+    console.error('\nTo test the checkout endpoint (POST):');
+    console.error(`curl -X POST -H "Authorization: Bearer ${result.idToken.substring(0, 20)}..." -H "Content-Type: application/json" -d '{"priceId":"price_123","successUrl":"https://my.eb.app/success","cancelUrl":"https://my.eb.app/cancel"}' https://your-backend.a.run.app/api/subscription/checkout`);
   } catch (error) {
     console.error('Error:', error.message);
     process.exit(1);
