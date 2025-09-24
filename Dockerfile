@@ -1,52 +1,32 @@
-# Build stage - compile the application
-FROM node:22-alpine AS builder
+# Single stage build with all dependencies
+FROM node:22-alpine
 
 WORKDIR /app
 
-# Copy package files
-COPY package.json package-lock.json ./
-COPY apps/backend/package.json ./apps/backend/
-COPY packages/shared/package.json ./packages/shared/
-
-# Install all dependencies (including dev)
-RUN npm ci
-
-# Copy source code
+# Copy all files first
 COPY . .
 
-# Build the shared package and backend
-RUN npm run build:shared || true
-RUN npm run build:backend
+# Install dependencies at root level
+RUN npm ci
 
-# Production stage - minimal runtime image
-FROM node:22-alpine AS runner
+# Build shared package first
+WORKDIR /app/packages/shared
+RUN npm run build
 
-WORKDIR /app
-
-# Copy package files
-COPY package.json package-lock.json ./
-COPY apps/backend/package.json ./apps/backend/
-COPY packages/shared/package.json ./packages/shared/
-
-# Install only production dependencies
-RUN npm ci --production
-
-# Copy built application from builder stage
-COPY --from=builder /app/apps/backend/.next ./apps/backend/.next
-COPY --from=builder /app/apps/backend/public ./apps/backend/public
-COPY --from=builder /app/apps/backend/next.config.js ./apps/backend/
-COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
-
-# Copy necessary source files
-COPY apps/backend/lib ./apps/backend/lib
-COPY apps/backend/app ./apps/backend/app
-
+# Copy shared to backend's node_modules
 WORKDIR /app/apps/backend
+RUN mkdir -p node_modules/@my-eb-app && \
+    cp -r ../../packages/shared node_modules/@my-eb-app/
 
+# Build backend (skip prebuild since we handled it manually)
+RUN npx next build
+
+# Set production environment
 ENV NODE_ENV=production
 ENV PORT=8080
 ENV HOSTNAME="0.0.0.0"
 
 EXPOSE 8080
 
+# Start the application
 CMD ["npm", "start"]

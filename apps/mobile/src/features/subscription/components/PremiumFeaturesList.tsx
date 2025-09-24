@@ -16,6 +16,7 @@ import {
   close,
 } from 'ionicons/icons';
 import { subscriptionService } from '../services/SubscriptionService';
+import { getIonicon } from '../utils/icon-mapper';
 
 export const PremiumFeaturesList: React.FC = () => {
   const features = subscriptionService.getPremiumFeatures();
@@ -25,7 +26,7 @@ export const PremiumFeaturesList: React.FC = () => {
       {features.map(feature => (
         <IonItem key={feature.id}>
           <IonIcon
-            icon={feature.icon}
+            icon={getIonicon(feature.icon)}
             slot="start"
             color={feature.available ? 'success' : 'medium'}
           />

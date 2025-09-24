@@ -1,20 +1,9 @@
-import {
-  barChartOutline,
-  timeOutline,
-  sparkles,
-  camera,
-  wallet,
-  download,
-  pricetag,
-  statsChart
-} from 'ionicons/icons';
-
 export interface PremiumFeature {
   id: string;
   name: string;
   title: string; // Alias for backward compatibility
   description: string;
-  icon: string; // Icon identifier (ionicon reference or 'bot' for custom)
+  icon: string; // Icon identifier (ionicon name or 'bot' for custom)
   isPremium: boolean;
   available?: boolean; // For runtime availability checks
 }
@@ -22,6 +11,10 @@ export interface PremiumFeature {
 /**
  * Single source of truth for all premium features in the Essential Budget app.
  * This list is used across web, mobile, and backend to ensure consistency.
+ *
+ * Icon names map to ionicons in the frontend:
+ * - 'bot' is a custom icon (Lucide Bot component)
+ * - Others map to ionicons (e.g., 'time-outline' -> timeOutline)
  */
 export const PREMIUM_FEATURES: PremiumFeature[] = [
   {
@@ -37,7 +30,7 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
     name: 'Transaction History',
     title: 'Transaction History',
     description: 'View and analyze all your past transactions',
-    icon: timeOutline as string,
+    icon: 'time-outline',
     isPremium: true,
   },
   {
@@ -45,7 +38,7 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
     name: 'Advanced Charts',
     title: 'Advanced Charts',
     description: 'Visualize your spending with detailed analytics',
-    icon: barChartOutline as string,
+    icon: 'bar-chart-outline',
     isPremium: true,
   },
   {
@@ -53,7 +46,7 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
     name: 'Receipt Scanning',
     title: 'Receipt Scanning',
     description: 'Scan receipts, track price trends, and generate optimized shopping lists',
-    icon: camera as string,
+    icon: 'camera',
     isPremium: true,
   },
   {
@@ -61,7 +54,7 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
     name: 'Data Export',
     title: 'Export Data',
     description: 'Export your budget data to CSV or PDF',
-    icon: download as string,
+    icon: 'download',
     isPremium: true,
   },
   {
@@ -69,7 +62,7 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
     name: 'Price Intelligence',
     title: 'Price Intelligence',
     description: 'Get smart shopping recommendations and price tracking',
-    icon: pricetag as string,
+    icon: 'pricetag',
     isPremium: true,
   },
   {
@@ -77,7 +70,7 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
     name: 'Unlimited Budgets',
     title: 'Unlimited Budgets',
     description: 'Create unlimited budgets',
-    icon: wallet as string,
+    icon: 'wallet',
     isPremium: true,
   },
 ];
