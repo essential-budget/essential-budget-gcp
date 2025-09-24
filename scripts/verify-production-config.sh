@@ -116,6 +116,35 @@ done
 
 echo ""
 
+# Step 4.5: Show ALL environment variables in production
+echo -e "${BLUE}================================================${NC}"
+echo -e "${BLUE}  Complete List of Production Environment Variables  ${NC}"
+echo -e "${BLUE}================================================${NC}"
+echo ""
+
+echo -e "${YELLOW}All environment variables currently set in Cloud Run:${NC}"
+echo ""
+
+# Get and display all env vars with their values
+ALL_ENV_VARS=$(echo "$ENV_VARS_JSON" | jq -r '.[] | "\(.name)=\(.value)"' | sort)
+if [ -n "$ALL_ENV_VARS" ]; then
+    while IFS= read -r line; do
+        VAR_NAME="${line%%=*}"
+        VAR_VALUE="${line#*=}"
+
+        # Truncate long values for display
+        if [ ${#VAR_VALUE} -gt 100 ]; then
+            echo -e "${BLUE}${VAR_NAME}:${NC} ${VAR_VALUE:0:100}..."
+        else
+            echo -e "${BLUE}${VAR_NAME}:${NC} ${VAR_VALUE}"
+        fi
+    done <<< "$ALL_ENV_VARS"
+else
+    echo -e "${RED}No environment variables found${NC}"
+fi
+
+echo ""
+
 # Step 5: List and verify secrets
 echo -e "${BLUE}================================================${NC}"
 echo -e "${BLUE}  Google Secret Manager Secrets  ${NC}"
