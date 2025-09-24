@@ -37,7 +37,8 @@ interface EnvConfig {
  */
 export const config: EnvConfig = {
   // Cloud Run provides PORT env variable, default to 8080
-  port: process.env.PORT!,
+  // Cloud Run sets PORT automatically, use 8080 as fallback for local dev
+  port: process.env.PORT || '8080',
 
   // Node environment
   nodeEnv: process.env.NODE_ENV as EnvConfig['nodeEnv'],
