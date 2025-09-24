@@ -58,12 +58,11 @@ fi
 echo -e "${GREEN}✓ Project set to ${PROJECT_ID}${NC}"
 echo ""
 
-# Define secrets to manage
-declare -A SECRETS=(
-    ["STRIPE_SECRET_KEY"]="stripe-secret-key|Stripe API Secret Key|Get from https://dashboard.stripe.com/apikeys"
-    ["STRIPE_WEBHOOK_SECRET"]="stripe-webhook-secret|Stripe Webhook Endpoint Secret|Get from https://dashboard.stripe.com/webhooks"
-    ["GEMINI_API_KEY"]="GEMINI_API_KEY|Google Gemini API Key|Get from https://aistudio.google.com/apikey"
-)
+# Define secrets to manage (using parallel arrays for bash 3 compatibility)
+SECRET_ENV_VARS=("STRIPE_SECRET_KEY" "STRIPE_WEBHOOK_SECRET" "GEMINI_API_KEY")
+SECRET_NAMES=("stripe-secret-key" "stripe-webhook-secret" "GEMINI_API_KEY")
+SECRET_DESCRIPTIONS=("Stripe API Secret Key" "Stripe Webhook Endpoint Secret" "Google Gemini API Key")
+SECRET_HELP_TEXTS=("Get from https://dashboard.stripe.com/apikeys" "Get from https://dashboard.stripe.com/webhooks" "Get from https://aistudio.google.com/apikey")
 
 echo -e "${BLUE}================================================${NC}"
 echo -e "${BLUE}  Step 2: Update Secrets  ${NC}"
@@ -79,9 +78,13 @@ echo ""
 SECRETS_TO_LINK=""
 
 # Process each secret
-for ENV_VAR in "${!SECRETS[@]}"; do
-    IFS='|' read -r SECRET_NAME DESCRIPTION HELP_TEXT <<< "${SECRETS[$ENV_VAR]}"
+for i in "${!SECRET_ENV_VARS[@]}"; do
+    ENV_VAR="${SECRET_ENV_VARS[$i]}"
+    SECRET_NAME="${SECRET_NAMES[$i]}"
+    DESCRIPTION="${SECRET_DESCRIPTIONS[$i]}"
+    HELP_TEXT="${SECRET_HELP_TEXTS[$i]}"
 
+    echo ""
     echo -e "${YELLOW}─────────────────────────────────────────${NC}"
     echo -e "${BLUE}${DESCRIPTION}${NC}"
     if [ -n "$HELP_TEXT" ]; then
