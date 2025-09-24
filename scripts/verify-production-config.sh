@@ -154,54 +154,97 @@ echo ""
 echo -e "${YELLOW}Fetching secrets from Secret Manager...${NC}"
 echo ""
 
-# List of expected secrets (add more as needed)
-# Format: "SECRET_NAME:DISPLAY_NAME" where SECRET_NAME is the actual name in Secret Manager
-EXPECTED_SECRETS=(
-    "stripe-secret-key:STRIPE_SECRET_KEY"
-    "stripe-webhook-secret:STRIPE_WEBHOOK_SECRET"
-    "OPENAI_API_KEY:OPENAI_API_KEY"
-    "GEMINI_API_KEY:GEMINI_API_KEY"
-    "gemini-api-key:GEMINI_API_KEY_LOWERCASE"
-)
+# Dynamically detect secrets from the backend code
+echo -e "${YELLOW}Detecting secrets used by the application...${NC}"
 
-# Check if secrets exist and get their versions
-for SECRET_ENTRY in "${EXPECTED_SECRETS[@]}"; do
-    # Split the entry into actual name and display name
-    IFS=':' read -r SECRET_NAME DISPLAY_NAME <<< "${SECRET_ENTRY}"
+# Find all process.env references in backend TypeScript files
+ALL_ENV_VARS_IN_CODE=$(grep -r "process\.env\." apps/backend --include="*.ts" --include="*.js" 2>/dev/null | \
+    grep -oE "process\.env\.[A-Z_][A-Z0-9_]*" | \
+    sed 's/process\.env\.//' | \
+    sort -u)
 
-    # Check if secret exists
-    if gcloud secrets describe ${SECRET_NAME} --project=${PROJECT_ID} &>/dev/null; then
-        # Get latest version status
-        VERSION_STATUS=$(gcloud secrets versions list ${SECRET_NAME} \
+# Get variables defined in backend.env.yaml (these are not secrets)
+NON_SECRET_VARS=$(grep -E '^[A-Z_]+:' "$ENV_YAML_FILE" 2>/dev/null | cut -d':' -f1)
+
+# Filter out non-secret variables to get the secret variables
+SECRET_ENV_VARS=""
+for VAR in $ALL_ENV_VARS_IN_CODE; do
+    IS_SECRET=true
+    for NON_SECRET in $NON_SECRET_VARS; do
+        if [ "$VAR" = "$NON_SECRET" ]; then
+            IS_SECRET=false
+            break
+        fi
+    done
+    if [ "$IS_SECRET" = true ]; then
+        SECRET_ENV_VARS="$SECRET_ENV_VARS $VAR"
+    fi
+done
+
+echo -e "${BLUE}Detected secret environment variables (not in ${ENV_YAML_FILE}):${NC}"
+for SECRET_VAR in $SECRET_ENV_VARS; do
+    echo "  - $SECRET_VAR"
+done
+echo ""
+
+# Get all secrets that exist in Secret Manager
+EXISTING_SECRETS=$(gcloud secrets list --project=${PROJECT_ID} --format="value(name)" 2>/dev/null)
+
+echo -e "${BLUE}Checking Secret Manager for each detected secret:${NC}"
+echo ""
+
+# Check each detected secret env var
+for SECRET_VAR in $SECRET_ENV_VARS; do
+    FOUND=false
+    MATCHED_SECRET=""
+
+    # Try different naming conventions to find the secret
+    # Convert SNAKE_CASE to kebab-case and try variations
+    KEBAB_CASE=$(echo "$SECRET_VAR" | tr '[:upper:]' '[:lower:]' | tr '_' '-')
+    LOWER_SNAKE=$(echo "$SECRET_VAR" | tr '[:upper:]' '[:lower:]')
+
+    # Check various possible secret names
+    for POSSIBLE_NAME in "$SECRET_VAR" "$KEBAB_CASE" "$LOWER_SNAKE"; do
+        if echo "$EXISTING_SECRETS" | grep -q "^${POSSIBLE_NAME}$"; then
+            FOUND=true
+            MATCHED_SECRET="$POSSIBLE_NAME"
+            break
+        fi
+    done
+
+    if [ "$FOUND" = true ]; then
+        # Get secret details
+        VERSION_STATUS=$(gcloud secrets versions list ${MATCHED_SECRET} \
             --project=${PROJECT_ID} \
             --limit=1 \
             --format="value(state)" 2>/dev/null)
 
         if [[ "${VERSION_STATUS,,}" = "enabled" ]]; then
             # Get creation and update times
-            CREATED=$(gcloud secrets describe ${SECRET_NAME} \
+            CREATED=$(gcloud secrets describe ${MATCHED_SECRET} \
                 --project=${PROJECT_ID} \
                 --format="value(createTime)" 2>/dev/null | cut -d'T' -f1)
 
-            LATEST_VERSION=$(gcloud secrets versions list ${SECRET_NAME} \
+            LATEST_VERSION=$(gcloud secrets versions list ${MATCHED_SECRET} \
                 --project=${PROJECT_ID} \
                 --limit=1 \
                 --format="value(name)" 2>/dev/null)
 
-            echo -e "${GREEN}✓ ${DISPLAY_NAME}${NC} (${SECRET_NAME})"
+            echo -e "${GREEN}✓ ${SECRET_VAR}${NC} → ${MATCHED_SECRET}"
             echo -e "  Created: ${CREATED}"
             echo -e "  Latest version: ${LATEST_VERSION}"
 
             # Option to view secret value (commented out for security)
             # Uncomment the following lines if you need to view actual secret values
             echo -e "  Value: [REDACTED - Uncomment script to view]"
-            SECRET_VALUE=$(gcloud secrets versions access latest --secret=${SECRET_NAME} --project=${PROJECT_ID})
+            SECRET_VALUE=$(gcloud secrets versions access latest --secret=${MATCHED_SECRET} --project=${PROJECT_ID})
             echo -e "  Value: ${SECRET_VALUE:0:20}..." # Show first 20 chars only
         else
-            echo -e "${YELLOW}⚠ ${DISPLAY_NAME}:${NC} Secret exists but latest version is ${VERSION_STATUS}"
+            echo -e "${YELLOW}⚠ ${SECRET_VAR}:${NC} Secret exists but latest version is ${VERSION_STATUS}"
         fi
     else
-        echo -e "${RED}✗ ${DISPLAY_NAME}:${NC} Secret not found (looking for: ${SECRET_NAME})"
+        echo -e "${RED}✗ ${SECRET_VAR}:${NC} Not found in Secret Manager"
+        echo -e "  Tried: $SECRET_VAR, $KEBAB_CASE, $LOWER_SNAKE"
     fi
 done
 
