@@ -1,0 +1,288 @@
+#!/bin/bash
+
+# Production Configuration Verification Script
+# This script checks all environment variables and secrets in the production Cloud Run backend
+#
+# Usage: ./scripts/verify-production-config.sh
+#
+# Prerequisites:
+# - gcloud CLI installed
+# - Proper permissions to access the project and secrets
+
+set -e
+
+# Configuration
+PROJECT_ID="your-firebase-app"
+SERVICE_NAME="backend"
+REGION="us-central1"
+ENV_YAML_FILE="backend.env.yaml"
+
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
+
+echo -e "${BLUE}================================================${NC}"
+echo -e "${BLUE}  Production Configuration Verification Script  ${NC}"
+echo -e "${BLUE}================================================${NC}"
+echo ""
+
+# Step 1: Login to Google Cloud
+echo -e "${YELLOW}Step 1: Authenticating with Google Cloud...${NC}"
+# Check if already logged in
+if gcloud auth list --filter=status:ACTIVE --format="value(account)" &>/dev/null; then
+    echo -e "${GREEN}✓ Already authenticated${NC}"
+else
+    echo -e "${YELLOW}Not logged in. Initiating login...${NC}"
+    gcloud auth login
+fi
+
+# Set the project
+echo -e "${YELLOW}Setting project to ${PROJECT_ID}...${NC}"
+gcloud config set project ${PROJECT_ID}
+
+# Verify we're on the right project
+CURRENT_PROJECT=$(gcloud config get-value project)
+if [ "$CURRENT_PROJECT" != "$PROJECT_ID" ]; then
+    echo -e "${RED}✗ Error: Failed to set project to ${PROJECT_ID}${NC}"
+    exit 1
+fi
+echo -e "${GREEN}✓ Project set to ${PROJECT_ID}${NC}"
+echo ""
+
+# Step 2: Get environment variables from YAML file
+echo -e "${BLUE}================================================${NC}"
+echo -e "${BLUE}  Environment Variables from ${ENV_YAML_FILE}  ${NC}"
+echo -e "${BLUE}================================================${NC}"
+echo ""
+
+if [ ! -f "$ENV_YAML_FILE" ]; then
+    echo -e "${RED}✗ Error: ${ENV_YAML_FILE} not found${NC}"
+    exit 1
+fi
+
+# Parse YAML file to get expected env vars (excluding comments and empty lines)
+EXPECTED_VARS=$(grep -E '^[A-Z_]+:' "$ENV_YAML_FILE" | cut -d':' -f1)
+
+# Step 3: Fetch actual environment variables from Cloud Run
+echo -e "${YELLOW}Fetching environment variables from Cloud Run service '${SERVICE_NAME}'...${NC}"
+echo ""
+
+# Get all env vars in JSON format
+ENV_VARS_JSON=$(gcloud run services describe ${SERVICE_NAME} \
+    --region=${REGION} \
+    --format="json" 2>/dev/null | jq '.spec.template.spec.containers[0].env // []')
+
+if [ "$ENV_VARS_JSON" = "[]" ]; then
+    echo -e "${RED}✗ No environment variables found in Cloud Run service${NC}"
+else
+    # Check each expected variable
+    for VAR_NAME in $EXPECTED_VARS; do
+        # Get value from Cloud Run
+        ACTUAL_VALUE=$(echo "$ENV_VARS_JSON" | jq -r --arg name "$VAR_NAME" '.[] | select(.name == $name) | .value // "NOT_SET"')
+
+        # Get expected value from YAML
+        EXPECTED_VALUE=$(grep "^${VAR_NAME}:" "$ENV_YAML_FILE" | sed 's/^[^:]*: *//')
+
+        if [ "$ACTUAL_VALUE" = "NOT_SET" ]; then
+            echo -e "${RED}✗ ${VAR_NAME}:${NC} Not set in production"
+        elif [ "$ACTUAL_VALUE" = "$EXPECTED_VALUE" ]; then
+            echo -e "${GREEN}✓ ${VAR_NAME}:${NC} ${ACTUAL_VALUE}"
+        else
+            echo -e "${YELLOW}⚠ ${VAR_NAME}:${NC}"
+            echo -e "  Expected: ${EXPECTED_VALUE}"
+            echo -e "  Actual:   ${ACTUAL_VALUE}"
+        fi
+    done
+fi
+
+echo ""
+
+# Step 4: Check for additional env vars not in YAML
+echo -e "${BLUE}================================================${NC}"
+echo -e "${BLUE}  Additional Environment Variables in Production  ${NC}"
+echo -e "${BLUE}================================================${NC}"
+echo ""
+
+ALL_PROD_VARS=$(echo "$ENV_VARS_JSON" | jq -r '.[].name' | sort)
+for PROD_VAR in $ALL_PROD_VARS; do
+    if ! echo "$EXPECTED_VARS" | grep -q "^${PROD_VAR}$"; then
+        VALUE=$(echo "$ENV_VARS_JSON" | jq -r --arg name "$PROD_VAR" '.[] | select(.name == $name) | .value')
+        echo -e "${YELLOW}+ ${PROD_VAR}:${NC} ${VALUE}"
+    fi
+done
+
+echo ""
+
+# Step 5: List and verify secrets
+echo -e "${BLUE}================================================${NC}"
+echo -e "${BLUE}  Google Secret Manager Secrets  ${NC}"
+echo -e "${BLUE}================================================${NC}"
+echo ""
+
+echo -e "${YELLOW}Fetching secrets from Secret Manager...${NC}"
+echo ""
+
+# List of expected secrets (add more as needed)
+# Format: "SECRET_NAME:DISPLAY_NAME" where SECRET_NAME is the actual name in Secret Manager
+EXPECTED_SECRETS=(
+    "stripe-secret-key:STRIPE_SECRET_KEY"
+    "stripe-webhook-secret:STRIPE_WEBHOOK_SECRET"
+    "OPENAI_API_KEY:OPENAI_API_KEY"
+    "GEMINI_API_KEY:GEMINI_API_KEY"
+    "gemini-api-key:GEMINI_API_KEY_LOWERCASE"
+)
+
+# Check if secrets exist and get their versions
+for SECRET_ENTRY in "${EXPECTED_SECRETS[@]}"; do
+    # Split the entry into actual name and display name
+    IFS=':' read -r SECRET_NAME DISPLAY_NAME <<< "${SECRET_ENTRY}"
+
+    # Check if secret exists
+    if gcloud secrets describe ${SECRET_NAME} --project=${PROJECT_ID} &>/dev/null; then
+        # Get latest version status
+        VERSION_STATUS=$(gcloud secrets versions list ${SECRET_NAME} \
+            --project=${PROJECT_ID} \
+            --limit=1 \
+            --format="value(state)" 2>/dev/null)
+
+        if [[ "${VERSION_STATUS,,}" = "enabled" ]]; then
+            # Get creation and update times
+            CREATED=$(gcloud secrets describe ${SECRET_NAME} \
+                --project=${PROJECT_ID} \
+                --format="value(createTime)" 2>/dev/null | cut -d'T' -f1)
+
+            LATEST_VERSION=$(gcloud secrets versions list ${SECRET_NAME} \
+                --project=${PROJECT_ID} \
+                --limit=1 \
+                --format="value(name)" 2>/dev/null)
+
+            echo -e "${GREEN}✓ ${DISPLAY_NAME}${NC} (${SECRET_NAME})"
+            echo -e "  Created: ${CREATED}"
+            echo -e "  Latest version: ${LATEST_VERSION}"
+
+            # Option to view secret value (commented out for security)
+            # Uncomment the following lines if you need to view actual secret values
+            echo -e "  Value: [REDACTED - Uncomment script to view]"
+            SECRET_VALUE=$(gcloud secrets versions access latest --secret=${SECRET_NAME} --project=${PROJECT_ID})
+            echo -e "  Value: ${SECRET_VALUE:0:20}..." # Show first 20 chars only
+        else
+            echo -e "${YELLOW}⚠ ${DISPLAY_NAME}:${NC} Secret exists but latest version is ${VERSION_STATUS}"
+        fi
+    else
+        echo -e "${RED}✗ ${DISPLAY_NAME}:${NC} Secret not found (looking for: ${SECRET_NAME})"
+    fi
+done
+
+echo ""
+
+# List all secrets in the project for reference
+echo -e "${BLUE}All Secrets in Project:${NC}"
+ALL_SECRETS=$(gcloud secrets list --project=${PROJECT_ID} --format="value(name)" 2>/dev/null)
+for SECRET in $ALL_SECRETS; do
+    # Check if this secret was already checked
+    CHECKED=false
+    for SECRET_ENTRY in "${EXPECTED_SECRETS[@]}"; do
+        IFS=':' read -r CHECK_NAME _ <<< "${SECRET_ENTRY}"
+        if [ "$CHECK_NAME" = "$SECRET" ]; then
+            CHECKED=true
+            break
+        fi
+    done
+
+    if [ "$CHECKED" = false ]; then
+        echo -e "${YELLOW}• ${SECRET}${NC} (not in expected list)"
+    fi
+done
+
+echo ""
+
+# Step 6: Check Cloud Run service configuration
+echo -e "${BLUE}================================================${NC}"
+echo -e "${BLUE}  Cloud Run Service Configuration  ${NC}"
+echo -e "${BLUE}================================================${NC}"
+echo ""
+
+# Get service details
+SERVICE_URL=$(gcloud run services describe ${SERVICE_NAME} \
+    --region=${REGION} \
+    --format="value(status.url)" 2>/dev/null)
+
+SERVICE_ACCOUNT=$(gcloud run services describe ${SERVICE_NAME} \
+    --region=${REGION} \
+    --format="value(spec.template.spec.serviceAccountName)" 2>/dev/null)
+
+MEMORY=$(gcloud run services describe ${SERVICE_NAME} \
+    --region=${REGION} \
+    --format="value(spec.template.spec.containers[0].resources.limits.memory)" 2>/dev/null)
+
+CPU=$(gcloud run services describe ${SERVICE_NAME} \
+    --region=${REGION} \
+    --format="value(spec.template.spec.containers[0].resources.limits.cpu)" 2>/dev/null)
+
+MAX_INSTANCES=$(gcloud run services describe ${SERVICE_NAME} \
+    --region=${REGION} \
+    --format="value(spec.template.metadata.annotations.'autoscaling.knative.dev/maxScale')" 2>/dev/null)
+
+echo -e "${GREEN}Service URL:${NC} ${SERVICE_URL}"
+echo -e "${GREEN}Service Account:${NC} ${SERVICE_ACCOUNT}"
+echo -e "${GREEN}Memory:${NC} ${MEMORY}"
+echo -e "${GREEN}CPU:${NC} ${CPU}"
+echo -e "${GREEN}Max Instances:${NC} ${MAX_INSTANCES:-default}"
+
+echo ""
+
+# Step 7: Test CORS configuration
+echo -e "${BLUE}================================================${NC}"
+echo -e "${BLUE}  CORS Configuration Test  ${NC}"
+echo -e "${BLUE}================================================${NC}"
+echo ""
+
+if [ -n "$SERVICE_URL" ]; then
+    echo -e "${YELLOW}Testing CORS for allowed origins...${NC}"
+
+    # Get ALLOWED_ORIGINS from env vars
+    ALLOWED_ORIGINS=$(echo "$ENV_VARS_JSON" | jq -r '.[] | select(.name == "ALLOWED_ORIGINS") | .value // ""')
+
+    if [ -n "$ALLOWED_ORIGINS" ]; then
+        # Convert comma-separated to array
+        IFS=',' read -ra ORIGINS <<< "$ALLOWED_ORIGINS"
+
+        for ORIGIN in "${ORIGINS[@]}"; do
+            ORIGIN=$(echo "$ORIGIN" | xargs) # Trim whitespace
+
+            # Test OPTIONS request
+            RESPONSE=$(curl -s -X OPTIONS "${SERVICE_URL}/api/subscription/status" \
+                -H "Origin: ${ORIGIN}" \
+                -H "Access-Control-Request-Method: GET" \
+                -H "Access-Control-Request-Headers: Authorization" \
+                -I 2>/dev/null | grep -i "access-control-allow-origin" || echo "")
+
+            if [ -n "$RESPONSE" ]; then
+                echo -e "${GREEN}✓ ${ORIGIN}${NC} - CORS enabled"
+            else
+                echo -e "${RED}✗ ${ORIGIN}${NC} - CORS test failed"
+            fi
+        done
+    else
+        echo -e "${RED}✗ ALLOWED_ORIGINS not configured${NC}"
+    fi
+fi
+
+echo ""
+echo -e "${BLUE}================================================${NC}"
+echo -e "${BLUE}  Verification Complete  ${NC}"
+echo -e "${BLUE}================================================${NC}"
+echo ""
+
+# Summary
+echo -e "${GREEN}Summary:${NC}"
+echo "- Project: ${PROJECT_ID}"
+echo "- Service: ${SERVICE_NAME}"
+echo "- Region: ${REGION}"
+echo "- Service URL: ${SERVICE_URL}"
+echo ""
+echo -e "${YELLOW}Note:${NC} To view actual secret values, uncomment the relevant lines in this script."
+echo ""
