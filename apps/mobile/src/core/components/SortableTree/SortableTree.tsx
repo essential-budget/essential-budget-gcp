@@ -91,12 +91,19 @@ export function SortableTree({
     {},
   );
   const [optimisticItems, setOptimisticItems] = useState<TreeItem[] | null>(null);
+  const [isReady, setIsReady] = useState(false);
 
   const { isDark } = useTheme();
 
   // Clear optimistic state when items change from parent
   useEffect(() => {
     setOptimisticItems(null);
+    // Set ready state after items are loaded with a small delay for smooth transition
+    if (items.length > 0) {
+      setTimeout(() => setIsReady(true), 50);
+    } else {
+      setIsReady(true); // Show immediately if empty
+    }
   }, [items]);
 
   // Use optimistic items if available, otherwise use regular items
@@ -213,7 +220,14 @@ export function SortableTree({
     >
       <div
         className={`sortable-tree-wrapper ${isDark ? 'dark-theme' : 'light-theme'}`}
+        style={{
+          opacity: isReady ? 1 : 0,
+          transition: 'opacity 0.5s ease-in'
+        }}
       >
+        <div className="sortable-tree-header">
+          <div className="sortable-tree-header-text">Categories</div>
+        </div>
         <SortableContext
           items={sortedIds}
           strategy={verticalListSortingStrategy}

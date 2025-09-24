@@ -73,7 +73,7 @@
   position: relative;
   display: flex;
   align-items: center;
-  padding: var(--vertical-padding) 10px;
+  padding: var(--vertical-padding) 12px;
   box-sizing: border-box;
 
   &:hover {
@@ -84,7 +84,7 @@
 
 .text {
   flex-grow: 1;
-  padding-left: 0.5rem;
+  padding-left: 3px;
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;

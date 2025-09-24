@@ -4,6 +4,23 @@
 .sortable-tree-wrapper {
   width: 100%;
 
+  // Header styles to match DataGrid headers
+  .sortable-tree-header {
+    display: flex;
+    align-items: center;
+    height: 48px;
+    background-color: var(--ion-toolbar-background);
+
+    .sortable-tree-header-text {
+      padding-left: 5px; // Match the indent of tree items which have icons
+      padding-right: 12px;
+      font-weight: 500;
+      color: var(--ion-text-color);
+      width: 100%;
+      margin-left: 55px;
+    }
+  }
+
   // Prevent opacity changes during drop animation
   [data-dnd-kit-disabled] {
     opacity: 1 !important;
@@ -20,6 +37,12 @@
     --border-color-normal: black;
     --border-color-inverted: black;
 
+    .sortable-tree-header {
+      border-top: 1px solid #1e1e1e2c;
+      border-bottom: 1px solid #1e1e1e2c;
+      background-color: darken(#f4f5f8, 10%); // $medium-gray
+    }
+
     .tree-item {
       border-bottom: 1px solid #1e1e1e2c;
       color: black;
@@ -30,6 +53,12 @@
   &.dark-theme {
     --border-color-normal: white;
     --border-color-inverted: black;
+
+    .sortable-tree-header {
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      border-bottom: 1px solid lighten(#1f1f1f, 20%); // $light-slate
+      background-color: var(--ion-background-color);
+    }
 
     .tree-item {
       border-bottom: 1px solid $light-slate;
