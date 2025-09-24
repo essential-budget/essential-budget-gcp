@@ -14,9 +14,8 @@ export function getApiBaseUrl(): string {
 
   // Production: Use Cloud Run URL
   if (import.meta.env.PROD) {
-    // This will be replaced with actual Cloud Run URL after deployment
-    // Format: https://backend-xxxxx-uc.a.run.app
-    return import.meta.env.VITE_CLOUD_RUN_URL || 'https://backend-xxxxx-uc.a.run.app';
+    // Use actual Cloud Run URL for production
+    return import.meta.env.VITE_CLOUD_RUN_URL || 'https://your-backend.a.run.app';
   }
 
   // Development: Use local backend

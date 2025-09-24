@@ -50,7 +50,7 @@ const production: Environment = {
     appId: '1:000000000000:web:your-firebase-app-id',
     databaseId: 'my-eb-app-db', // Specify the named database
   },
-  backendUrl: 'https://api.eb.app', // Update this to your production backend URL
+  backendUrl: 'https://your-backend.a.run.app', // Cloud Run backend URL
 };
 
 /**
