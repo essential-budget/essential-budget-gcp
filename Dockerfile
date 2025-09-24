@@ -1,28 +1,46 @@
-# Use pre-built backend - assumes npm run build has been run locally
-FROM node:22-alpine
+# Build stage - compile the application
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
-# Copy package files for dependency installation
+# Copy package files
 COPY package.json package-lock.json ./
 COPY apps/backend/package.json ./apps/backend/
 COPY packages/shared/package.json ./packages/shared/
 
-# Install production dependencies only
+# Install all dependencies (including dev)
+RUN npm ci
+
+# Copy source code
+COPY . .
+
+# Build the shared package and backend
+RUN npm run build:shared || true
+RUN npm run build:backend
+
+# Production stage - minimal runtime image
+FROM node:22-alpine AS runner
+
+WORKDIR /app
+
+# Copy package files
+COPY package.json package-lock.json ./
+COPY apps/backend/package.json ./apps/backend/
+COPY packages/shared/package.json ./packages/shared/
+
+# Install only production dependencies
 RUN npm ci --production
 
-# Copy the pre-built backend
-COPY apps/backend/.next ./apps/backend/.next
-COPY apps/backend/public ./apps/backend/public
-COPY apps/backend/next.config.js ./apps/backend/
+# Copy built application from builder stage
+COPY --from=builder /app/apps/backend/.next ./apps/backend/.next
+COPY --from=builder /app/apps/backend/public ./apps/backend/public
+COPY --from=builder /app/apps/backend/next.config.js ./apps/backend/
+COPY --from=builder /app/packages/shared/dist ./packages/shared/dist
+
+# Copy necessary source files
 COPY apps/backend/lib ./apps/backend/lib
 COPY apps/backend/app ./apps/backend/app
 
-# Copy shared package built files
-COPY packages/shared/dist ./packages/shared/dist
-COPY packages/shared/package.json ./packages/shared/
-
-# Set working directory to backend
 WORKDIR /app/apps/backend
 
 ENV NODE_ENV=production

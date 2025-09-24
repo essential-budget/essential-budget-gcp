@@ -8,13 +8,9 @@
 **/.vscode
 **/.idea
 **/*.log
-# Don't ignore shared package dist - needed for deployment
-# **/dist
-apps/mobile/dist
+**/dist
 **/build
-# Don't ignore backend's built files - needed for deployment
-# **/.next
-apps/mobile/.next
+**/.next
 **/coverage
 **/.turbo
 **/.cache
