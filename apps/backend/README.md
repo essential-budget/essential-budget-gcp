@@ -54,13 +54,44 @@ Push or merge to the `main` branch - GitHub Actions handles everything.
 
 ### Environment Variables in Production
 
-Production environment variables are managed in two places:
-1. **Non-sensitive**: `cloudbuild.yaml` line 71
-2. **Secrets**: Google Secret Manager (referenced in `cloudbuild.yaml` line 85)
+Production environment variables must be set directly on the Cloud Run service:
 
-To add new variables:
-- **Non-sensitive**: Edit `cloudbuild.yaml` and push to main
-- **Secrets**: Create in Secret Manager, add to `cloudbuild.yaml`, push to main
+**Option 1: Using the Script (Recommended)**
+```bash
+# Edit backend.env.yaml with your environment variables
+# Then run:
+./scripts/update-backend-env-vars.sh
+```
+
+**Option 2: Using gcloud CLI**
+```bash
+# For simple values without special characters:
+gcloud run services update backend \
+  --region=us-central1 \
+  --update-env-vars KEY1=value1,KEY2=value2
+
+# For values with commas or special characters, use env-vars-file:
+gcloud run services update backend \
+  --region=us-central1 \
+  --env-vars-file=backend.env.yaml
+```
+
+**Option 3: Using Google Cloud Console**
+1. Go to [Cloud Run Console](https://console.cloud.google.com/run)
+2. Click on the `backend` service
+3. Click "Edit & Deploy New Revision"
+4. Go to "Variables & Secrets" tab
+5. Add/update environment variables
+6. Click "Deploy"
+
+**Secrets** are managed via Google Secret Manager and configured separately:
+```bash
+gcloud run services update backend \
+  --region=us-central1 \
+  --update-secrets KEY=secret-name:latest
+```
+
+**Note**: The GitHub Actions workflow (`.github/workflows/deploy-backend.yml`) does NOT set environment variables during deployment. All env vars must be configured directly on the Cloud Run service as shown above.
 
 ## Architecture
 
