@@ -39,7 +39,7 @@ export const adminAuth = getAuth();
 
 // Use the database ID from environment variable, default to '(default)' if not specified
 // This allows easy switching between environments (dev, staging, prod)
-const databaseId = process.env.FIREBASE_DATABASE_ID || '(default)';
+const databaseId = process.env.FIREBASE_DATABASE_ID!;
 export const adminDb = getFirestore(databaseId);
 export { Timestamp, FieldValue };
 

@@ -10,24 +10,9 @@ const nextConfig = {
     '/api/*': ['./node_modules/**/*'],
   },
 
-  // Environment-aware CORS configuration
+  // Headers configuration (CORS is handled by middleware, not here)
   async headers() {
-    const isDevelopment = process.env.NODE_ENV !== 'production';
-    const allowedOrigin = isDevelopment
-      ? 'http://localhost:4000'
-      : process.env.FRONTEND_URL || 'https://your-firebase-app.web.app';
-
     return [
-      {
-        // Apply to all API routes
-        source: '/api/:path*',
-        headers: [
-          { key: 'Access-Control-Allow-Credentials', value: 'true' },
-          { key: 'Access-Control-Allow-Origin', value: allowedOrigin },
-          { key: 'Access-Control-Allow-Methods', value: 'GET,DELETE,PATCH,POST,PUT,OPTIONS' },
-          { key: 'Access-Control-Allow-Headers', value: 'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization' },
-        ],
-      },
       {
         // Health check endpoint
         source: '/health',

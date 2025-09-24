@@ -152,16 +152,4 @@ export async function POST(request: NextRequest) {
 }
 
 // Handle CORS preflight requests
-export async function OPTIONS(_request: NextRequest) {
-  return new NextResponse(null, {
-    status: 200,
-    headers: {
-      'Access-Control-Allow-Origin': process.env.NODE_ENV === 'development'
-        ? 'http://localhost:4000'
-        : process.env.FRONTEND_URL || 'https://your-firebase-app.web.app',
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-      'Access-Control-Allow-Credentials': 'true',
-    },
-  });
-}
+// OPTIONS is handled by middleware, no need for a separate handler

@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
     const stripe = getStripeClient();
 
     // Parse optional return URL from request body
-    let returnUrl = `${process.env.FRONTEND_URL || 'http://localhost:4000'}/subscription`;
+    let returnUrl = `${process.env.FRONTEND_URL}/subscription`;
     
     try {
       const body = await request.json();

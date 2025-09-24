@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
     );
 
     // Define URLs with fallbacks
-    const baseUrl = process.env.FRONTEND_URL || 'http://localhost:4000';
+    const baseUrl = process.env.FRONTEND_URL!;
     const successUrl = validatedData.successUrl || `${baseUrl}/subscription?success=true&session_id={CHECKOUT_SESSION_ID}`;
     const cancelUrl = validatedData.cancelUrl || `${baseUrl}/subscription?canceled=true`;
 

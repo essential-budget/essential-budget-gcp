@@ -10,7 +10,7 @@ import { getAuth } from 'firebase-admin/auth';
 // Initialize Firebase Admin SDK if not already initialized
 if (getApps().length === 0) {
   // Use environment variables for Firebase Admin config
-  const projectId = process.env.FIREBASE_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+  const projectId = process.env.FIREBASE_PROJECT_ID!;
   const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
   const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
   

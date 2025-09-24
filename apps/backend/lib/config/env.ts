@@ -37,14 +37,14 @@ interface EnvConfig {
  */
 export const config: EnvConfig = {
   // Cloud Run provides PORT env variable, default to 8080
-  port: process.env.PORT || '8080',
+  port: process.env.PORT!,
 
   // Node environment
-  nodeEnv: (process.env.NODE_ENV || 'development') as EnvConfig['nodeEnv'],
+  nodeEnv: process.env.NODE_ENV as EnvConfig['nodeEnv'],
 
   // Firebase configuration
   firebase: {
-    projectId: process.env.FIREBASE_PROJECT_ID || '',
+    projectId: process.env.FIREBASE_PROJECT_ID!,
     databaseId: process.env.FIREBASE_DATABASE_ID, // Optional: defaults to '(default)' if not specified
     storageBucket: process.env.FIREBASE_STORAGE_BUCKET,
   },
@@ -67,13 +67,13 @@ export const config: EnvConfig = {
 
   // Frontend URL for CORS configuration
   frontend: {
-    url: process.env.FRONTEND_URL || 'http://localhost:4000',
+    url: process.env.FRONTEND_URL!,
   },
 
   // Cloud Run specific configuration
   cloudRun: {
     serviceUrl: process.env.CLOUD_RUN_SERVICE_URL,
-    region: process.env.CLOUD_RUN_REGION || 'us-central1',
+    region: process.env.CLOUD_RUN_REGION!,
   },
 };
 

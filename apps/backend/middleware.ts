@@ -41,9 +41,9 @@ export function middleware(request: NextRequest) {
 
       if (origin && allowedOrigins.includes(origin)) {
         response.headers.set('Access-Control-Allow-Origin', origin);
-      } else if (allowedOrigins.length > 0) {
-        response.headers.set('Access-Control-Allow-Origin', allowedOrigins[0]);
       }
+      // Note: We don't set a fallback origin if the origin isn't allowed
+      // This will cause CORS to fail for unauthorized origins, which is the correct behavior
 
       response.headers.set('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
       response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');

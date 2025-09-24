@@ -15,10 +15,10 @@ export const AI_BACKEND_CONFIG = {
   // Model mapping for reasoning levels
   models: {
     gemini: {
-      minimal: process.env.GEMINI_MODEL_MINIMAL || 'gemini-2.5-flash',
-      low: process.env.GEMINI_MODEL_LOW || 'gemini-2.5-flash',
-      medium: process.env.GEMINI_MODEL_MEDIUM || 'gemini-2.5-pro',
-      high: process.env.GEMINI_MODEL_HIGH || 'gemini-2.5-pro',
+      minimal: process.env.GEMINI_MODEL_MINIMAL!,
+      low: process.env.GEMINI_MODEL_LOW!,
+      medium: process.env.GEMINI_MODEL_MEDIUM!,
+      high: process.env.GEMINI_MODEL_HIGH!,
     },
   },
 
@@ -67,7 +67,7 @@ export const AI_BACKEND_CONFIG = {
   // Monitoring and metrics
   monitoring: {
     enabled: true,
-    logLevel: process.env.AI_LOG_LEVEL || 'info',
+    logLevel: process.env.AI_LOG_LEVEL!,
     metricsNamespace: 'ai.gemini',
     trackCost: true,
     trackLatency: true,
