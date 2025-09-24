@@ -34,12 +34,12 @@ export function securityMiddleware(request: NextRequest) {
     ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim())
     : ['http://localhost:4000', 'http://localhost:4001'];
 
+  // Only set the Access-Control-Allow-Origin header if the origin is in our allow list
   if (origin && allowedOrigins.includes(origin)) {
     response.headers.set('Access-Control-Allow-Origin', origin);
-  } else if (allowedOrigins.length > 0) {
-    // Fallback to first allowed origin if current origin not in list
-    response.headers.set('Access-Control-Allow-Origin', allowedOrigins[0]);
   }
+  // Note: We don't set a fallback origin if the origin isn't allowed
+  // This will cause CORS to fail for unauthorized origins, which is the correct behavior
 
   response.headers.set('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
   response.headers.set(
