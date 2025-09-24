@@ -1,10 +1,10 @@
 /**
  * @swagger
- * /api/health:
+ * /api/sys-check-7f3x9k:
  *   get:
- *     summary: Health check endpoint
- *     description: Returns the health status of the API
- *     tags: [Health]
+ *     summary: System check endpoint
+ *     description: Returns the system status of the API
+ *     tags: [System]
  *     responses:
  *       200:
  *         description: API is healthy

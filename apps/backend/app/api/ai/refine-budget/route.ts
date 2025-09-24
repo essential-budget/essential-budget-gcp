@@ -10,6 +10,7 @@ import { verifyIdToken } from '@/lib/firebase-admin';
 import { subscriptionService } from '@/lib/services/subscription.service';
 import { aiProvider } from '@/lib/ai-providers';
 import type { AIMessage } from '@/lib/ai-providers';
+import { rateLimiter } from '@/lib/security/rate-limiter';
 
 // Export OPTIONS handler for CORS preflight
 export async function OPTIONS() {
@@ -37,8 +38,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const userId = decodedToken.uid;
+
+    // Check rate limit (200 refinements per day - higher since refinement is iterative)
+    const isAllowed = await rateLimiter.checkLimit(
+      userId,
+      'ai-refine-budget',
+      { maxRequests: 200, windowMs: 24 * 60 * 60 * 1000 } // 24 hours
+    );
+
+    if (!isAllowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Maximum 200 budget refinements per day.' },
+        { status: 429 }
+      );
+    }
+
     // Check if user has premium subscription
-    const isPremium = await subscriptionService.isPremiumUser(decodedToken.uid);
+    const isPremium = await subscriptionService.isPremiumUser(userId);
     if (!isPremium) {
       return NextResponse.json(
         { error: 'Premium subscription required for AI budget creation' },

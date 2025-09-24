@@ -38,27 +38,42 @@ class RateLimiter {
     
     // If no entry or window expired, create new entry
     if (!entry || now > entry.resetTime) {
+      // Log if this is a window reset (not first time)
+      if (entry && now > entry.resetTime) {
+        console.log(`[RATE LIMIT RESET] User: ${userId}, Endpoint: ${endpoint}, Previous usage: ${entry.count}/${options.maxRequests}`);
+      }
+
       entry = {
         count: 1,
         resetTime: now + options.windowMs
       };
       this.limits.set(key, entry);
-      
+
       // Clean up old entries periodically
       this.cleanup();
-      
+
       return true;
     }
     
     // Check if limit exceeded
     if (entry.count >= options.maxRequests) {
+      // Log rate limit hit
+      const resetInMs = entry.resetTime - now;
+      const resetInMinutes = Math.ceil(resetInMs / 60000);
+      console.log(`[RATE LIMIT HIT] User: ${userId}, Endpoint: ${endpoint}, Count: ${entry.count}/${options.maxRequests}, Reset in: ${resetInMinutes} minutes`);
       return false;
     }
     
     // Increment count
     entry.count++;
     this.limits.set(key, entry);
-    
+
+    // Log warning when approaching limit (80% threshold)
+    const usagePercent = (entry.count / options.maxRequests) * 100;
+    if (usagePercent >= 80 && usagePercent < 100) {
+      console.log(`[RATE LIMIT WARNING] User: ${userId}, Endpoint: ${endpoint}, Usage: ${entry.count}/${options.maxRequests} (${usagePercent.toFixed(0)}%)`);
+    }
+
     return true;
   }
   

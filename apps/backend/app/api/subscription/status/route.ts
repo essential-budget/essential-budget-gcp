@@ -11,6 +11,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyIdToken, adminDb, Timestamp } from '@/lib/firebase-admin';
 import { getStripeClient } from '@/lib/services/stripe-client';
+import { rateLimiter } from '@/lib/security/rate-limiter';
 
 export async function GET(request: NextRequest) {
   try {
@@ -25,7 +26,7 @@ export async function GET(request: NextRequest) {
 
     const token = authHeader.replace('Bearer ', '');
     const decodedToken = await verifyIdToken(token);
-    
+
     if (!decodedToken) {
       return NextResponse.json(
         { error: 'Invalid authentication token' },
@@ -33,9 +34,25 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    const userId = decodedToken.uid;
+
+    // Check rate limit (100 status checks per day - reasonable for subscription monitoring)
+    const isAllowed = await rateLimiter.checkLimit(
+      userId,
+      'subscription-status',
+      { maxRequests: 100, windowMs: 24 * 60 * 60 * 1000 } // 24 hours
+    );
+
+    if (!isAllowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Maximum 100 status checks per day.' },
+        { status: 429 }
+      );
+    }
+
     // Development bypass for testing premium features
     if (process.env.DEV_BYPASS_SUBSCRIPTION === 'true' && process.env.NODE_ENV !== 'production') {
-      console.log(`[DEV] Subscription bypass enabled for user ${decodedToken.uid}`);
+      console.log(`[DEV] Subscription bypass enabled for user ${userId}`);
       return NextResponse.json({
         tier: 'premium',
         status: 'active',
@@ -73,12 +90,12 @@ export async function GET(request: NextRequest) {
       updatedAt?: Timestamp;
     } | null = null;
     try {
-      const subscriptionDoc = await adminDb.collection('subscriptions').doc(decodedToken.uid).get();
+      const subscriptionDoc = await adminDb.collection('subscriptions').doc(userId).get();
       if (subscriptionDoc.exists) {
         subscriptionData = subscriptionDoc.data() || null;
       }
     } catch {
-      console.log(`No subscription found for user ${decodedToken.uid}`);
+      console.log(`No subscription found for user ${userId}`);
     }
 
     // If no subscription in Firestore, check Stripe directly
@@ -105,7 +122,7 @@ export async function GET(request: NextRequest) {
 
           if (subscriptions.data.length > 0) {
             const subscription = subscriptions.data[0];
-            console.log(`Found active Stripe subscription for user ${decodedToken.uid}, creating in Firestore`);
+            console.log(`Found active Stripe subscription for user ${userId}, creating in Firestore`);
 
             /**
              * CRITICAL: Stripe API Version 2025-08-27.basil Object Model
@@ -180,7 +197,7 @@ export async function GET(request: NextRequest) {
 
             // Try to save to Firestore for future use (cache for performance)
             try {
-              await adminDb.collection('subscriptions').doc(decodedToken.uid).set(subscriptionData, { merge: true });
+              await adminDb.collection('subscriptions').doc(userId).set(subscriptionData, { merge: true });
               console.log('Successfully cached subscription in Firestore');
             } catch (firestoreError) {
               // Log the error but don't fail - we have the data from Stripe
@@ -226,7 +243,7 @@ export async function GET(request: NextRequest) {
 
         // Update local status if different
         if (stripeSubscription.status !== subscriptionData.status) {
-          await adminDb.collection('subscriptions').doc(decodedToken.uid).update({
+          await adminDb.collection('subscriptions').doc(userId).update({
             status: stripeSubscription.status,
             updatedAt: new Date(),
           });

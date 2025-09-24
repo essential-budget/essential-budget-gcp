@@ -81,15 +81,15 @@ export async function POST(request: NextRequest) {
     
     try {
 
-    // Check rate limits
-    const allowed = await rateLimiter.checkLimit(userId, 'ocr', {
+    // Check rate limits (100 per day - matches receipt creation limit)
+    const allowed = await rateLimiter.checkLimit(userId, 'ocr-extract', {
       maxRequests: 100,
-      windowMs: 60 * 60 * 1000 // 100 requests per hour
+      windowMs: 24 * 60 * 60 * 1000 // 100 requests per day
     });
 
     if (!allowed) {
       return NextResponse.json(
-        { error: 'Rate limit exceeded. Please try again later.' },
+        { error: 'Rate limit exceeded. Maximum 100 OCR extractions per day.' },
         { status: 429 }
       );
     }

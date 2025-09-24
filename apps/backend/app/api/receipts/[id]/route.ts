@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withPremiumAuth } from '@/lib/auth/route-protection';
 import { dataConnectService } from '@/lib/services/dataconnect.service';
+import { rateLimiter } from '@/lib/security/rate-limiter';
 
 interface RouteParams {
   params: Promise<{
@@ -22,7 +23,21 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   
   return withPremiumAuth(request, async (user) => {
     const userId = user.uid;
-    
+
+    // Check rate limit (shares with receipt list reads)
+    const isAllowed = await rateLimiter.checkLimit(
+      userId,
+      'receipts-read',
+      { maxRequests: 200, windowMs: 24 * 60 * 60 * 1000 } // 24 hours
+    );
+
+    if (!isAllowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Maximum 200 receipt reads per day.' },
+        { status: 429 }
+      );
+    }
+
     try {
 
     // Get receipt from PostgreSQL
@@ -55,7 +70,21 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
   
   return withPremiumAuth(request, async (user) => {
     const userId = user.uid;
-    
+
+    // Check rate limit (100 updates per day - reasonable for corrections)
+    const isAllowed = await rateLimiter.checkLimit(
+      userId,
+      'receipts-update',
+      { maxRequests: 100, windowMs: 24 * 60 * 60 * 1000 } // 24 hours
+    );
+
+    if (!isAllowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Maximum 100 receipt updates per day.' },
+        { status: 429 }
+      );
+    }
+
     try {
 
       const body = await request.json();
@@ -88,7 +117,21 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
   
   return withPremiumAuth(request, async (user) => {
     const userId = user.uid;
-    
+
+    // Check rate limit (100 deletes per day - reasonable for cleanup)
+    const isAllowed = await rateLimiter.checkLimit(
+      userId,
+      'receipts-delete',
+      { maxRequests: 100, windowMs: 24 * 60 * 60 * 1000 } // 24 hours
+    );
+
+    if (!isAllowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Maximum 100 receipt deletes per day.' },
+        { status: 429 }
+      );
+    }
+
     try {
       // Delete would be handled via Data Connect mutation
       // For now, return placeholder

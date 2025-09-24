@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getStripeClient } from '@/lib/services/stripe-client';
 import { verifyIdToken, adminDb } from '@/lib/firebase-admin';
 import type Stripe from 'stripe';
+import { rateLimiter } from '@/lib/security/rate-limiter';
 
 export async function POST(request: NextRequest) {
   try {
@@ -22,7 +23,7 @@ export async function POST(request: NextRequest) {
 
     const token = authHeader.replace('Bearer ', '');
     const decodedToken = await verifyIdToken(token);
-    
+
     if (!decodedToken) {
       return NextResponse.json(
         { error: 'Invalid authentication token' },
@@ -30,15 +31,31 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const userId = decodedToken.uid;
+
+    // Check rate limit (100 portal sessions per day - reasonable for subscription management)
+    const isAllowed = await rateLimiter.checkLimit(
+      userId,
+      'subscription-portal',
+      { maxRequests: 100, windowMs: 24 * 60 * 60 * 1000 } // 24 hours
+    );
+
+    if (!isAllowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Maximum 100 portal sessions per day.' },
+        { status: 429 }
+      );
+    }
+
     // Get user's Stripe customer ID from subscriptions collection
     let subscriptionData: { stripeCustomerId?: string } | null = null;
     try {
-      const subscriptionDoc = await adminDb.collection('subscriptions').doc(decodedToken.uid).get();
+      const subscriptionDoc = await adminDb.collection('subscriptions').doc(userId).get();
       if (subscriptionDoc.exists) {
         subscriptionData = subscriptionDoc.data() || null;
       }
     } catch {
-      console.log(`No subscription found for user ${decodedToken.uid}`);
+      console.log(`No subscription found for user ${userId}`);
     }
 
     if (!subscriptionData?.stripeCustomerId) {

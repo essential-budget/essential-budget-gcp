@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { withPremiumAuth } from '@/lib/auth/route-protection';
 import { aiProvider, type AIMessage, type ReasoningLevel } from '@/lib/ai-providers';
 import { sessionManager } from '@/lib/session-manager';
+import { rateLimiter } from '@/lib/security/rate-limiter';
 
 export const runtime = 'nodejs';
 
@@ -78,7 +79,21 @@ export async function POST(request: NextRequest) {
   // withPremiumAuth returns NextResponse, but we need Response for streaming
   return withPremiumAuth<Response>(request, async (user) => {
     const userId = user.uid;
-    
+
+    // Check rate limit (200 requests per day - balanced with token limits)
+    const isAllowed = await rateLimiter.checkLimit(
+      userId,
+      'chat-stream',
+      { maxRequests: 200, windowMs: 24 * 60 * 60 * 1000 } // 24 hours
+    );
+
+    if (!isAllowed) {
+      return new Response(
+        JSON.stringify({ error: 'Rate limit exceeded. Maximum 200 chat requests per day.' }),
+        { status: 429, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+
     try {
     const body: ChatRequest = await request.json();
     const { messages, reasoningLevel = 'medium', sessionId } = body;

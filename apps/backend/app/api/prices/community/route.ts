@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withPremiumAuth } from '@/lib/auth/route-protection';
 import { dataConnectService, type PriceData } from '@/lib/services/dataconnect.service';
+import { rateLimiter } from '@/lib/security/rate-limiter';
 
 interface PriceSubmissionItem {
   productName: string;
@@ -65,6 +66,22 @@ interface PriceSubmissionItem {
 export async function GET(request: NextRequest) {
   // Reading community prices is a premium feature
   return withPremiumAuth(request, async (user) => {
+    const userId = user.uid;
+
+    // Check rate limit (200 lookups per day - reasonable for price checking)
+    const isAllowed = await rateLimiter.checkLimit(
+      userId,
+      'prices-community-read',
+      { maxRequests: 200, windowMs: 24 * 60 * 60 * 1000 } // 24 hours
+    );
+
+    if (!isAllowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Maximum 200 price lookups per day.' },
+        { status: 429 }
+      );
+    }
+
     try {
     const searchParams = request.nextUrl.searchParams;
     const product = searchParams.get('product');
@@ -86,10 +103,10 @@ export async function GET(request: NextRequest) {
     );
 
     // Log usage for analytics (no PII)
-    console.log('Community price lookup', { 
-      userId: user.uid, 
-      product: product?.substring(0, 20), 
-      state 
+    console.log('Community price lookup', {
+      userId: userId,
+      product: product?.substring(0, 20),
+      state
     });
 
     // Calculate statistics
@@ -197,7 +214,22 @@ export async function POST(request: NextRequest) {
   // Submitting community prices is a premium feature
   return withPremiumAuth(request, async (user) => {
     // Note: userId is used for rate limiting logging but not stored with price data
-    
+    const userId = user.uid;
+
+    // Check rate limit (100 submissions per day - encourage community contribution)
+    const isAllowed = await rateLimiter.checkLimit(
+      userId,
+      'prices-community-submit',
+      { maxRequests: 100, windowMs: 24 * 60 * 60 * 1000 } // 24 hours
+    );
+
+    if (!isAllowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Maximum 100 price submissions per day.' },
+        { status: 429 }
+      );
+    }
+
     try {
 
     // Parse request body
@@ -239,7 +271,7 @@ export async function POST(request: NextRequest) {
 
     // Log submission for rate limiting and analytics (no PII)
     console.log('Community price submission', {
-      userId: user.uid,
+      userId: userId,
       itemCount: submissions.length,
       timestamp: new Date().toISOString()
     });

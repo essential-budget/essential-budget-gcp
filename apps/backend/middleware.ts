@@ -13,7 +13,7 @@ import { securityMiddleware } from './middleware/security';
 
 // Routes that don't require any authentication (truly public)
 const PUBLIC_ROUTES = [
-  '/api/health',
+  '/api/sys-check-7f3x9k', // Health check (obfuscated)
   '/api/subscription/webhook', // Stripe webhooks need to be public
 ];
 

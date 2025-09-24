@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withPremiumAuth } from '@/lib/auth/route-protection';
 import { dataConnectService, type GroceryItem } from '@/lib/services/dataconnect.service';
+import { rateLimiter } from '@/lib/security/rate-limiter';
 
 /**
  * @swagger
@@ -59,7 +60,21 @@ export async function POST(request: NextRequest) {
   return withPremiumAuth(request, async (user) => {
     const startTime = Date.now();
     const userId = user.uid;
-    
+
+    // Check rate limit (100 per day - AI-powered but should be accessible)
+    const isAllowed = await rateLimiter.checkLimit(
+      userId,
+      'grocery-lists-smart',
+      { maxRequests: 100, windowMs: 24 * 60 * 60 * 1000 } // 24 hours
+    );
+
+    if (!isAllowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Maximum 100 smart grocery lists per day.' },
+        { status: 429 }
+      );
+    }
+
     try {
 
     // Parse request body

@@ -13,6 +13,7 @@ import { verifyIdToken } from '@/lib/firebase-admin';
 import { adminDb, Timestamp } from '@/lib/firebase-admin';
 import { getStripeClient } from '@/lib/services/stripe-client';
 import type Stripe from 'stripe';
+import { rateLimiter } from '@/lib/security/rate-limiter';
 
 export async function POST(request: NextRequest) {
   try {
@@ -37,6 +38,20 @@ export async function POST(request: NextRequest) {
 
     const userId = decodedToken.uid;
     const email = decodedToken.email || '';
+
+    // Check rate limit (100 per day - reasonable for checkout success fallback)
+    const isAllowed = await rateLimiter.checkLimit(
+      userId,
+      'subscription-checkout-success',
+      { maxRequests: 100, windowMs: 24 * 60 * 60 * 1000 } // 24 hours
+    );
+
+    if (!isAllowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Maximum 100 checkout success calls per day.' },
+        { status: 429 }
+      );
+    }
 
     // Get the session ID from the request
     const { sessionId } = await request.json();

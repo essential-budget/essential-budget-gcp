@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withPremiumAuth } from '@/lib/auth/route-protection';
 import { dataConnectService, type SearchResult } from '@/lib/services/dataconnect.service';
+import { rateLimiter } from '@/lib/security/rate-limiter';
 
 /**
  * @swagger
@@ -71,7 +72,21 @@ export async function GET(request: NextRequest) {
   
   return withPremiumAuth(request, async (user) => {
     const userId = user.uid;
-    
+
+    // Check rate limit (100 searches per day - reasonable for finding receipts)
+    const isAllowed = await rateLimiter.checkLimit(
+      userId,
+      'receipts-search',
+      { maxRequests: 100, windowMs: 24 * 60 * 60 * 1000 } // 24 hours
+    );
+
+    if (!isAllowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Maximum 100 receipt searches per day.' },
+        { status: 429 }
+      );
+    }
+
     try {
 
     // Get search parameters

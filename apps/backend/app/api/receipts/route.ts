@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withPremiumAuth } from '@/lib/auth/route-protection';
 import { dataConnectService } from '@/lib/services/dataconnect.service';
+import { rateLimiter } from '@/lib/security/rate-limiter';
 
 /**
  * @swagger
@@ -53,7 +54,21 @@ import { dataConnectService } from '@/lib/services/dataconnect.service';
 export async function GET(request: NextRequest) {
   return withPremiumAuth(request, async (user) => {
     const userId = user.uid;
-    
+
+    // Check rate limit (200 reads per day - reasonable for viewing receipts)
+    const isAllowed = await rateLimiter.checkLimit(
+      userId,
+      'receipts-read',
+      { maxRequests: 200, windowMs: 24 * 60 * 60 * 1000 } // 24 hours
+    );
+
+    if (!isAllowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Maximum 200 receipt reads per day.' },
+        { status: 429 }
+      );
+    }
+
     try {
 
     // Get query parameters
@@ -142,7 +157,21 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   return withPremiumAuth(request, async (user) => {
     const userId = user.uid;
-    
+
+    // Check rate limit (100 creates per day - reasonable for receipt scanning)
+    const isAllowed = await rateLimiter.checkLimit(
+      userId,
+      'receipts-create',
+      { maxRequests: 100, windowMs: 24 * 60 * 60 * 1000 } // 24 hours
+    );
+
+    if (!isAllowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Maximum 100 receipt creates per day.' },
+        { status: 429 }
+      );
+    }
+
     try {
 
     // Parse request body

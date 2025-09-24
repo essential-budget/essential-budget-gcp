@@ -8,6 +8,7 @@ import { getStripeClient, getOrCreateCustomer } from '@/lib/services/stripe-clie
 import { verifyIdToken } from '@/lib/firebase-admin';
 import { z } from 'zod';
 import type Stripe from 'stripe';
+import { rateLimiter } from '@/lib/security/rate-limiter';
 
 // Request validation schema
 const CheckoutRequestSchema = z.object({
@@ -29,11 +30,27 @@ export async function POST(request: NextRequest) {
 
     const token = authHeader.replace('Bearer ', '');
     const decodedToken = await verifyIdToken(token);
-    
+
     if (!decodedToken) {
       return NextResponse.json(
         { error: 'Invalid authentication token' },
         { status: 401 }
+      );
+    }
+
+    const userId = decodedToken.uid;
+
+    // Check rate limit (10 checkout sessions per day - prevent abuse)
+    const isAllowed = await rateLimiter.checkLimit(
+      userId,
+      'subscription-checkout',
+      { maxRequests: 10, windowMs: 24 * 60 * 60 * 1000 } // 24 hours
+    );
+
+    if (!isAllowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Maximum 10 checkout attempts per day.' },
+        { status: 429 }
       );
     }
 

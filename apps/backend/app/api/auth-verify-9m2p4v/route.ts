@@ -3,9 +3,9 @@ import { withPremiumAuth } from '@/lib/auth/route-protection';
 
 /**
  * @swagger
- * /api/test-auth:
+ * /api/auth-verify-9m2p4v:
  *   get:
- *     summary: Test authentication endpoint
+ *     summary: Authentication verification endpoint
  *     description: Verifies Firebase authentication token and returns user information
  *     tags: [Authentication]
  *     security:

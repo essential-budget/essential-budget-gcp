@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { withPremiumAuth } from '@/lib/auth/route-protection';
 import { GroceryListService } from '@/lib/features/grocery-list/grocery-list.service';
 import type { GroceryList } from '@/lib/services/dataconnect.service';
+import { rateLimiter } from '@/lib/security/rate-limiter';
 
 /**
  * @swagger
@@ -31,8 +32,24 @@ import type { GroceryList } from '@/lib/services/dataconnect.service';
  */
 export async function GET(request: NextRequest) {
   return withPremiumAuth(request, async (user) => {
-    const _service = new GroceryListService(user.uid);
-    
+    const userId = user.uid;
+
+    // Check rate limit (100 reads per day - reasonable for viewing lists)
+    const isAllowed = await rateLimiter.checkLimit(
+      userId,
+      'grocery-lists-read',
+      { maxRequests: 100, windowMs: 24 * 60 * 60 * 1000 } // 24 hours
+    );
+
+    if (!isAllowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Maximum 100 grocery list reads per day.' },
+        { status: 429 }
+      );
+    }
+
+    const _service = new GroceryListService(userId);
+
     try {
       const lists: GroceryList[] = [];
       
@@ -105,8 +122,24 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   return withPremiumAuth(request, async (user) => {
-    const service = new GroceryListService(user.uid);
-    
+    const userId = user.uid;
+
+    // Check rate limit (100 creates per day - reasonable for shopping planning)
+    const isAllowed = await rateLimiter.checkLimit(
+      userId,
+      'grocery-lists-create',
+      { maxRequests: 100, windowMs: 24 * 60 * 60 * 1000 } // 24 hours
+    );
+
+    if (!isAllowed) {
+      return NextResponse.json(
+        { error: 'Rate limit exceeded. Maximum 100 grocery list creates per day.' },
+        { status: 429 }
+      );
+    }
+
+    const service = new GroceryListService(userId);
+
     try {
       const body = await request.json();
       
