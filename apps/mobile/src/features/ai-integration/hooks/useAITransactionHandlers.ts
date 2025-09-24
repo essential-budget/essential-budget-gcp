@@ -6,6 +6,7 @@ import { TransactionAnalysisService } from '../services/TransactionAnalysisServi
 import { BackupRestoreService, type BackupData } from '@/services/BackupRestoreService';
 import type { ValidatedBackupData } from '@/services/BackupValidationSchema';
 import * as AILogger from '@/utils/aiDebugLogger';
+import { buildApiUrl } from '@/config/api';
 
 export interface AIHandlerConfig {
   mode: 'budget' | 'accounts' | 'planner';
@@ -153,12 +154,12 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
       const timeoutId = setTimeout(() => controller.abort(), 300000); // 5 minute timeout
 
       console.log('[AI Budget] Starting fetch request to backend...');
-      console.log('[AI Budget] Backend URL:', import.meta.env.VITE_BACKEND_URL);
+      console.log('[AI Budget] Backend URL:', buildApiUrl('/api/ai/create-budget'));
       console.log('[AI Budget] Token present:', !!token);
 
       try {
         const response = await fetch(
-          `${import.meta.env.VITE_BACKEND_URL}/api/ai/create-budget`,
+          buildApiUrl('/api/ai/create-budget'),
           {
             method: 'POST',
             headers: {

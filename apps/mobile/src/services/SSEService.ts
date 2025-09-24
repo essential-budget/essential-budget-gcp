@@ -1,4 +1,5 @@
 import { auth } from '@/core/config/firebase-config';
+import { getApiBaseUrl } from '@/config/api';
 
 export interface SSEMessage {
   type: 'content' | 'token_usage' | 'error' | 'done';
@@ -27,9 +28,8 @@ export class SSEService {
   private accumulatedContent: string = '';
 
   constructor(baseUrl?: string) {
-    // For Vite, use import.meta.env instead of process.env
-    // VITE_ prefix is required for Vite to expose the env variable
-    this.baseUrl = baseUrl || (import.meta.env.VITE_BACKEND_URL as string) || 'http://localhost:3000';
+    // Use the centralized API base URL configuration
+    this.baseUrl = baseUrl || getApiBaseUrl();
   }
 
   async startStream(options: StreamOptions): Promise<void> {

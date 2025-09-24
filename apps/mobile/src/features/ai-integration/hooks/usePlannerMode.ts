@@ -9,6 +9,7 @@ import type {
 import { TransactionParser } from '@/features/budget-tracker/utils/TransactionParser';
 import { PromptGenerationService } from '../services/PromptGenerationService';
 import { DateUtils, TimeUnit } from '@/core/utils/DateUtils';
+import { buildApiUrl } from '@/config/api';
 
 // Transaction type for backend communication
 interface Transaction {
@@ -584,7 +585,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
 
 
         const response = await fetch(
-          `${import.meta.env.VITE_BACKEND_URL}/api/transactions/analyze`,
+          buildApiUrl('/api/transactions/analyze'),
           {
             method: 'POST',
             headers: {

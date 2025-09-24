@@ -7,15 +7,9 @@
  * Get the backend API base URL based on the current environment
  */
 export function getApiBaseUrl(): string {
-  // Check for environment variable first (for local development)
-  if (import.meta.env.VITE_BACKEND_URL) {
-    return import.meta.env.VITE_BACKEND_URL;
-  }
-
   // Production: Use Cloud Run URL
   if (import.meta.env.PROD) {
-    // Use actual Cloud Run URL for production
-    return import.meta.env.VITE_CLOUD_RUN_URL || 'https://your-backend.a.run.app';
+    return 'https://your-backend.a.run.app';
   }
 
   // Development: Use local backend

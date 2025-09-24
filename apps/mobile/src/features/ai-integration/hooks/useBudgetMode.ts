@@ -5,6 +5,7 @@ import { BackupRestoreService } from '@/services/BackupRestoreService';
 import type { ValidatedBackupData } from '@/services/BackupValidationSchema';
 import { DateUtils } from '@/core/utils/DateUtils';
 import * as AILogger from '@/utils/aiDebugLogger';
+import { buildApiUrl } from '@/config/api';
 
 export interface BudgetModeConfig {
   formData: { name: string; cur: string };
@@ -147,7 +148,7 @@ export function useBudgetMode(config: BudgetModeConfig) {
       // Call backend
       setLoadingMessage('Processing with AI to identify recurring expenses...');
       const response = await fetch(
-        `${import.meta.env.VITE_BACKEND_URL}/api/ai/create-budget`,
+        buildApiUrl('/api/ai/create-budget'),
         {
           method: 'POST',
           headers: {
