@@ -181,11 +181,11 @@ echo ""
 if [ -n "$SECRETS_TO_LINK" ]; then
     echo -e "${YELLOW}Updating Cloud Run service to use secrets from Secret Manager...${NC}"
 
-    # First remove any environment variables that should be secrets
+    # Update the service to use secrets from Secret Manager
+    # Note: We don't remove env vars in case they don't exist (would cause error)
     gcloud run services update ${SERVICE_NAME} \
         --region=${REGION} \
         --project=${PROJECT_ID} \
-        --remove-env-vars=STRIPE_SECRET_KEY,STRIPE_WEBHOOK_SECRET,GEMINI_API_KEY \
         ${SECRETS_TO_LINK} \
         --quiet
 
