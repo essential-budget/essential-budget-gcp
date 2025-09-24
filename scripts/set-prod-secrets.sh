@@ -1,7 +1,9 @@
 #!/bin/bash
 
-# Script to update secrets in Google Secret Manager and link them to Cloud Run backend
-# This script will:
+# Set Production Secrets Script
+#
+# This script manages secrets in Google Secret Manager and links them to Cloud Run.
+# It will:
 # 1. Sign you into Google Cloud
 # 2. Prompt for each secret value
 # 3. Update Secret Manager

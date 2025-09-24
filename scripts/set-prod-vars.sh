@@ -1,7 +1,9 @@
 #!/bin/bash
 
-# Script to update environment variables on the deployed Cloud Run backend service
-# This applies the environment variables that should have been set during deployment
+# Set Production Environment Variables Script
+#
+# This script sets non-secret environment variables on the deployed Cloud Run
+# backend service using the values from backend.env.yaml
 
 set -e
 
