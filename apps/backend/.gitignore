@@ -48,3 +48,7 @@ next-env.d.ts
 
 # Firebase Admin SDK private key
 firebase-service-account.json
+
+# Generated documentation (can be regenerated with npm run generate:api-docs)
+docs/openapi.json
+docs/api-docs.md

@@ -236,19 +236,7 @@ export async function POST(request: NextRequest) {
       model: aiResponse.model,
       temperature: aiResponse.temperature, // Include temperature used
     });
-    const origin = request.headers.get('origin');
-    if (
-      origin === 'http://localhost:4000' ||
-      origin === 'http://localhost:4001'
-    ) {
-      response.headers.set('Access-Control-Allow-Origin', origin);
-    } else {
-      response.headers.set(
-        'Access-Control-Allow-Origin',
-        'http://localhost:4000',
-      );
-    }
-    response.headers.set('Access-Control-Allow-Credentials', 'true');
+    // CORS headers are handled by middleware.ts
     return response;
   } catch (error) {
     console.error('AI budget creation error:', error);
@@ -265,19 +253,7 @@ export async function POST(request: NextRequest) {
       },
       { status: 500 },
     );
-    const origin = request.headers.get('origin');
-    if (
-      origin === 'http://localhost:4000' ||
-      origin === 'http://localhost:4001'
-    ) {
-      response.headers.set('Access-Control-Allow-Origin', origin);
-    } else {
-      response.headers.set(
-        'Access-Control-Allow-Origin',
-        'http://localhost:4000',
-      );
-    }
-    response.headers.set('Access-Control-Allow-Credentials', 'true');
+    // CORS headers are handled by middleware.ts
     return response;
   }
 }
