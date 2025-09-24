@@ -49,7 +49,11 @@ class OCRService {
   private baseUrl: string;
 
   constructor() {
-    this.baseUrl = import.meta.env.VITE_API_URL || '/api';
+    // VITE_BACKEND_URL is required - no fallbacks
+    if (!import.meta.env.VITE_BACKEND_URL) {
+      throw new Error('VITE_BACKEND_URL environment variable is required. Please set it in your .env file.');
+    }
+    this.baseUrl = import.meta.env.VITE_BACKEND_URL;
   }
 
   /**

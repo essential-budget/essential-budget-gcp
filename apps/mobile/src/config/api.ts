@@ -4,16 +4,15 @@
  */
 
 /**
- * Get the backend API base URL based on the current environment
+ * Get the backend API base URL from environment variable
+ * VITE_BACKEND_URL must be set in .env for all environments
  */
 export function getApiBaseUrl(): string {
-  // Production: Use Cloud Run URL
-  if (import.meta.env.PROD) {
-    return 'https://your-backend.a.run.app';
+  // VITE_BACKEND_URL is required - no fallbacks
+  if (!import.meta.env.VITE_BACKEND_URL) {
+    throw new Error('VITE_BACKEND_URL environment variable is required. Please set it in your .env file.');
   }
-
-  // Development: Use local backend
-  return 'http://localhost:3000';
+  return import.meta.env.VITE_BACKEND_URL;
 }
 
 /**
