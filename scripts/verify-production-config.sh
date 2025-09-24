@@ -109,8 +109,14 @@ echo ""
 ALL_PROD_VARS=$(echo "$ENV_VARS_JSON" | jq -r '.[].name' | sort)
 for PROD_VAR in $ALL_PROD_VARS; do
     if ! echo "$EXPECTED_VARS" | grep -q "^${PROD_VAR}$"; then
-        VALUE=$(echo "$ENV_VARS_JSON" | jq -r --arg name "$PROD_VAR" '.[] | select(.name == $name) | .value')
-        echo -e "${YELLOW}+ ${PROD_VAR}:${NC} ${VALUE}"
+        VALUE=$(echo "$ENV_VARS_JSON" | jq -r --arg name "$PROD_VAR" '.[] | select(.name == $name) | .value // "null"')
+        SECRET_REF=$(echo "$ENV_VARS_JSON" | jq -r --arg name "$PROD_VAR" '.[] | select(.name == $name) | .valueFrom.secretKeyRef.name // ""')
+
+        if [ -n "$SECRET_REF" ]; then
+            echo -e "${GREEN}🔐 ${PROD_VAR}:${NC} → Secret Manager (${SECRET_REF})"
+        else
+            echo -e "${YELLOW}+ ${PROD_VAR}:${NC} ${VALUE}"
+        fi
     fi
 done
 
@@ -125,20 +131,23 @@ echo ""
 echo -e "${YELLOW}All environment variables currently set in Cloud Run:${NC}"
 echo ""
 
-# Get and display all env vars with their values
-ALL_ENV_VARS=$(echo "$ENV_VARS_JSON" | jq -r '.[] | "\(.name)=\(.value)"' | sort)
-if [ -n "$ALL_ENV_VARS" ]; then
-    while IFS= read -r line; do
-        VAR_NAME="${line%%=*}"
-        VAR_VALUE="${line#*=}"
+# Get and display all env vars with their values or secret references
+if [ -n "$ENV_VARS_JSON" ]; then
+    echo "$ENV_VARS_JSON" | jq -r '.[] | @base64' | while read -r encoded; do
+        # Decode the JSON object
+        ENV_VAR=$(echo "$encoded" | base64 -d)
+        VAR_NAME=$(echo "$ENV_VAR" | jq -r '.name')
+        VAR_VALUE=$(echo "$ENV_VAR" | jq -r '.value // "null"')
+        SECRET_REF=$(echo "$ENV_VAR" | jq -r '.valueFrom.secretKeyRef.name // ""')
 
-        # Truncate long values for display
-        if [ ${#VAR_VALUE} -gt 100 ]; then
+        if [ -n "$SECRET_REF" ]; then
+            echo -e "${BLUE}${VAR_NAME}:${NC} ${GREEN}[Secret: ${SECRET_REF}]${NC}"
+        elif [ ${#VAR_VALUE} -gt 100 ]; then
             echo -e "${BLUE}${VAR_NAME}:${NC} ${VAR_VALUE:0:100}..."
         else
             echo -e "${BLUE}${VAR_NAME}:${NC} ${VAR_VALUE}"
         fi
-    done <<< "$ALL_ENV_VARS"
+    done | sort
 else
     echo -e "${RED}No environment variables found${NC}"
 fi
