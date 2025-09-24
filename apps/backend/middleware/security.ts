@@ -30,9 +30,10 @@ export function securityMiddleware(request: NextRequest) {
   const origin = request.headers.get('origin');
 
   // Parse allowed origins from environment variable (comma-separated)
+  // ALLOWED_ORIGINS must be explicitly set in environment variables (no fallback for security)
   const allowedOrigins = process.env.ALLOWED_ORIGINS
     ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim())
-    : ['http://localhost:4000', 'http://localhost:4001'];
+    : [];
 
   // Only set the Access-Control-Allow-Origin header if the origin is in our allow list
   if (origin && allowedOrigins.includes(origin)) {
