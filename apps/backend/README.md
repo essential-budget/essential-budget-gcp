@@ -86,8 +86,8 @@ npm run type-check
 # Build test
 npm run build:backend
 
-# Local Docker test
-npm run cloud-run:test-local
+# Local development server
+npm run dev:backend
 ```
 
 ## Monitoring
