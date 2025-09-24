@@ -58,8 +58,8 @@ jobs:
 
       - name: Deploy to Cloud Run (Production Mode)
         run: |
-          # Deploy with only non-secret environment variables
-          # Secrets are managed via Google Secret Manager and configured separately
+          # Deploy without setting any environment variables
+          # All env vars (secrets and config) are managed directly in Cloud Run
           gcloud run deploy ${{ env.SERVICE }} \
             --image ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }} \
             --region ${{ env.REGION }} \
@@ -72,7 +72,6 @@ jobs:
             --max-instances 100 \
             --timeout 60 \
             --service-account ${{ env.PROJECT_ID }}@appspot.gserviceaccount.com \
-            --update-env-vars "NODE_ENV=production,FRONTEND_URL=${{ env.FRONTEND_URL }},FIREBASE_PROJECT_ID=${{ env.PROJECT_ID }},FIREBASE_DATABASE_ID=${{ env.DATABASE_ID }}" \
             --project ${{ env.PROJECT_ID }} \
             --quiet
 
