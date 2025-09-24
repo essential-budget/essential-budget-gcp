@@ -1,41 +1,107 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Essential Budget App - Backend
 
-## Getting Started
+Next.js backend API for the Essential Budget mobile application.
 
-First, run the development server:
+## Overview
 
+This backend provides:
+- REST API endpoints for the mobile app
+- AI integration (Gemini/OpenAI)
+- Stripe subscription management
+- Firebase authentication and Firestore integration
+- Automatic deployment to Google Cloud Run
+
+## Development
+
+### Prerequisites
+
+1. Copy `.env.example` to `.env.local`
+2. Fill in required environment variables (see below)
+
+### Environment Variables
+
+See `.env.example` for all required variables:
+- **Stripe**: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`
+- **AI**: `GEMINI_API_KEY`
+- **Firebase**: `FIREBASE_SERVICE_ACCOUNT_KEY` (see .env.example for instructions)
+- **CORS**: `ALLOWED_ORIGINS` (defaults work for localhost)
+
+### Run Locally
+
+From the monorepo root:
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run dev  # Runs both frontend and backend
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Or run just the backend:
+```bash
+npm run dev:backend  # Runs on http://localhost:3000
+```
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## API Endpoints
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `GET /health` - Health check
+- `POST /api/ai/process-transactions` - Process transactions with AI
+- `POST /api/subscription/checkout` - Create Stripe checkout session
+- `POST /api/subscription/portal` - Access Stripe customer portal
+- `POST /api/subscription/webhook` - Stripe webhook handler
 
-## Learn More
+## Deployment
 
-To learn more about Next.js, take a look at the following resources:
+### Automatic Deployment (Recommended)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Push or merge to the `main` branch - GitHub Actions handles everything.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### Environment Variables in Production
 
-## Deploy on Google Cloud Run
+Production environment variables are managed in two places:
+1. **Non-sensitive**: `cloudbuild.yaml` line 71
+2. **Secrets**: Google Secret Manager (referenced in `cloudbuild.yaml` line 85)
 
-This backend is automatically deployed to Google Cloud Run via GitHub Actions when changes are pushed to the main branch.
+To add new variables:
+- **Non-sensitive**: Edit `cloudbuild.yaml` and push to main
+- **Secrets**: Create in Secret Manager, add to `cloudbuild.yaml`, push to main
 
-### Automatic Deployment
-- Triggered on push to `main` branch
-- Deployed to: https://backend-[hash]-uc.a.run.app
-- Configuration via GitHub Variables and Secrets
+## Architecture
 
-See `.github/workflows/README.md` for setup instructions.
+- **Framework**: Next.js 15 with App Router
+- **Authentication**: Firebase Admin SDK
+- **Database**: Firestore
+- **Deployment**: Docker container on Google Cloud Run
+- **CI/CD**: GitHub Actions
+
+## Security
+
+- All API routes require Firebase authentication (except `/health` and webhooks)
+- Premium features require active subscription
+- CORS configured for specific origins only
+- Secrets stored in Google Secret Manager
+
+## Testing
+
+```bash
+# Type checking
+npm run type-check
+
+# Build test
+npm run build:backend
+
+# Local Docker test
+npm run cloud-run:test-local
+```
+
+## Monitoring
+
+```bash
+# View production logs
+npm run cloud-run:logs
+
+# Check service status
+gcloud run services describe backend --region us-central1
+```
+
+## Related Documentation
+
+- [Main README](../../README.md) - Project overview
+- [GitHub Actions Setup](.github/workflows/README.md) - CI/CD configuration
+- [Cloud Run Deployment](../../docs/CLOUD_RUN_DEPLOYMENT.md) - Deployment details

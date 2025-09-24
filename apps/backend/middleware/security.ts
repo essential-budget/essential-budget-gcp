@@ -26,12 +26,19 @@ export function securityMiddleware(request: NextRequest) {
   // CORS headers for API
   response.headers.set('Access-Control-Allow-Credentials', 'true');
 
-  // Allow both localhost:4000 and localhost:4001 for development
+  // Allow origins based on environment configuration
   const origin = request.headers.get('origin');
-  if (origin === 'http://localhost:4000' || origin === 'http://localhost:4001') {
+
+  // Parse allowed origins from environment variable (comma-separated)
+  const allowedOrigins = process.env.ALLOWED_ORIGINS
+    ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim())
+    : ['http://localhost:4000', 'http://localhost:4001'];
+
+  if (origin && allowedOrigins.includes(origin)) {
     response.headers.set('Access-Control-Allow-Origin', origin);
-  } else {
-    response.headers.set('Access-Control-Allow-Origin', process.env.ALLOWED_ORIGIN || 'http://localhost:4000');
+  } else if (allowedOrigins.length > 0) {
+    // Fallback to first allowed origin if current origin not in list
+    response.headers.set('Access-Control-Allow-Origin', allowedOrigins[0]);
   }
 
   response.headers.set('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
