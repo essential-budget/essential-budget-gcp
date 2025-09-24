@@ -56,10 +56,11 @@ jobs:
           docker push ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }}
           docker push ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:latest
 
-      - name: Deploy to Cloud Run
+      - name: Deploy to Cloud Run (Production Mode)
         run: |
-          # First try to deploy with updated env vars
-          if ! gcloud run deploy ${{ env.SERVICE }} \
+          # Deploy with only non-secret environment variables
+          # Secrets are managed via Google Secret Manager and configured separately
+          gcloud run deploy ${{ env.SERVICE }} \
             --image ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }} \
             --region ${{ env.REGION }} \
             --platform managed \
@@ -72,34 +73,8 @@ jobs:
             --timeout 60 \
             --service-account ${{ env.PROJECT_ID }}@appspot.gserviceaccount.com \
             --update-env-vars "NODE_ENV=production,FRONTEND_URL=${{ env.FRONTEND_URL }},FIREBASE_PROJECT_ID=${{ env.PROJECT_ID }},FIREBASE_DATABASE_ID=${{ env.DATABASE_ID }}" \
-            --set-env-vars "STRIPE_SECRET_KEY=${{ secrets.STRIPE_SECRET_KEY }},STRIPE_WEBHOOK_SECRET=${{ secrets.STRIPE_WEBHOOK_SECRET }},GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}" \
             --project ${{ env.PROJECT_ID }} \
-            --quiet 2>&1; then
-
-            # If that fails due to secret type conflict, remove secrets and retry
-            echo "Initial deployment failed, removing secret references and retrying..."
-            gcloud run services update ${{ env.SERVICE }} \
-              --region ${{ env.REGION }} \
-              --remove-env-vars STRIPE_SECRET_KEY,STRIPE_WEBHOOK_SECRET,GEMINI_API_KEY \
-              --project ${{ env.PROJECT_ID }}
-
-            # Retry deployment with all env vars
-            gcloud run deploy ${{ env.SERVICE }} \
-              --image ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }} \
-              --region ${{ env.REGION }} \
-              --platform managed \
-              --allow-unauthenticated \
-              --port 8080 \
-              --cpu 2 \
-              --memory 2Gi \
-              --min-instances 0 \
-              --max-instances 100 \
-              --timeout 60 \
-              --service-account ${{ env.PROJECT_ID }}@appspot.gserviceaccount.com \
-              --set-env-vars "NODE_ENV=production,FRONTEND_URL=${{ env.FRONTEND_URL }},FIREBASE_PROJECT_ID=${{ env.PROJECT_ID }},FIREBASE_DATABASE_ID=${{ env.DATABASE_ID }},STRIPE_SECRET_KEY=${{ secrets.STRIPE_SECRET_KEY }},STRIPE_WEBHOOK_SECRET=${{ secrets.STRIPE_WEBHOOK_SECRET }},GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}" \
-              --project ${{ env.PROJECT_ID }} \
-              --quiet
-          fi
+            --quiet
 
       - name: Get Service URL
         run: |
