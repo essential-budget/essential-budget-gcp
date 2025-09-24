@@ -13,11 +13,9 @@ on:
   workflow_dispatch: # Allow manual trigger
 
 env:
-  PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID || 'your-firebase-app' }}
-  SERVICE: ${{ vars.SERVICE_NAME || 'backend' }}
-  REGION: ${{ vars.GCP_REGION || 'us-central1' }}
-  DATABASE_ID: ${{ vars.FIREBASE_DATABASE_ID || 'my-eb-app-db' }}
-  FRONTEND_URL: ${{ vars.FRONTEND_URL || 'https://your-firebase-app.web.app' }}
+  PROJECT_ID: your-firebase-app
+  SERVICE: backend
+  REGION: us-central1
 
 jobs:
   deploy:

@@ -1,6 +1,6 @@
 /**
  * Next.js Middleware
- * 
+ *
  * SECURITY BY DEFAULT:
  * - ALL API routes require authentication
  * - ALL API routes require premium subscription
@@ -36,8 +36,8 @@ export function middleware(request: NextRequest) {
 
       // Parse allowed origins from environment variable (comma-separated)
       const allowedOrigins = process.env.ALLOWED_ORIGINS
-        ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim())
-        : ['http://localhost:4000', 'http://localhost:4001'];
+        ? process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim())
+        : [];
 
       if (origin && allowedOrigins.includes(origin)) {
         response.headers.set('Access-Control-Allow-Origin', origin);
@@ -45,8 +45,14 @@ export function middleware(request: NextRequest) {
       // Note: We don't set a fallback origin if the origin isn't allowed
       // This will cause CORS to fail for unauthorized origins, which is the correct behavior
 
-      response.headers.set('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
-      response.headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      response.headers.set(
+        'Access-Control-Allow-Methods',
+        'GET,OPTIONS,PATCH,DELETE,POST,PUT',
+      );
+      response.headers.set(
+        'Access-Control-Allow-Headers',
+        'Content-Type, Authorization',
+      );
       response.headers.set('Access-Control-Allow-Credentials', 'true');
       response.headers.set('Access-Control-Max-Age', '86400');
       return response;
@@ -56,27 +62,30 @@ export function middleware(request: NextRequest) {
     const securityResponse = securityMiddleware(request);
 
     // Check if route is public
-    if (PUBLIC_ROUTES.some(route => pathname.startsWith(route))) {
+    if (PUBLIC_ROUTES.some((route) => pathname.startsWith(route))) {
       return securityResponse;
     }
 
     // Check for authentication header
-    const authHeader = request.headers.get('authorization') || request.headers.get('Authorization');
+    const authHeader =
+      request.headers.get('authorization') ||
+      request.headers.get('Authorization');
 
     if (!authHeader?.startsWith('Bearer ')) {
       return NextResponse.json(
         {
           error: 'Authentication required',
           code: 'AUTH_REQUIRED',
-          message: 'This endpoint requires authentication. Please provide a valid Bearer token.',
+          message:
+            'This endpoint requires authentication. Please provide a valid Bearer token.',
           timestamp: new Date().toISOString(),
         },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
     // Pass through the request with security headers
-    return NextResponse.next();
+    return securityResponse;
   }
 
   const response = NextResponse.next();
