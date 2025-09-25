@@ -81,9 +81,19 @@ export async function POST(request: NextRequest) {
   try {
     // Handle the event
     console.log(`Processing event type: ${event.type}`);
+    console.log(`Event ID: ${event.id}`);
+    console.log(`Event created: ${new Date(event.created * 1000).toISOString()}`);
+    console.log(`Event data object type: ${event.data.object.object}`);
+
     switch (event.type) {
       case 'checkout.session.completed':
         console.log('Processing checkout.session.completed');
+        console.log('Session object preview:', {
+          id: (event.data.object as any).id,
+          customer: (event.data.object as any).customer,
+          metadata: (event.data.object as any).metadata,
+          client_reference_id: (event.data.object as any).client_reference_id,
+        });
         await handleCheckoutCompleted(event.data.object as Stripe.Checkout.Session);
         break;
 
@@ -130,10 +140,21 @@ export async function POST(request: NextRequest) {
  * Handle checkout session completed
  */
 async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
+  console.log('=== CHECKOUT COMPLETED HANDLER START ===');
+  console.log('Session ID:', session.id);
+  console.log('Session metadata:', JSON.stringify(session.metadata, null, 2));
+  console.log('Client reference ID:', session.client_reference_id);
+  console.log('Customer:', session.customer);
+  console.log('Customer email:', session.customer_email);
+  console.log('Subscription ID:', session.subscription);
+
   // Get the Firebase user ID from the session metadata
   const userId = session.metadata?.userId || session.client_reference_id;
+  console.log('Extracted userId:', userId);
+
   if (!userId) {
     console.error('No userId found in checkout session - will retry');
+    console.error('Full session object:', JSON.stringify(session, null, 2));
     throw new Error('Missing userId in checkout session metadata');
   }
 
@@ -206,24 +227,41 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
     updatedAt: Timestamp.now(),
   };
 
-  // Check if document exists and has essential fields
-  const existingDoc = await adminDb.collection('subscriptions').doc(userId).get();
-  const hasCompleteData = existingDoc.exists &&
-    existingDoc.data()?.status &&
-    existingDoc.data()?.tier &&
-    existingDoc.data()?.subscriptionId;
+  console.log('Subscription data to write:', JSON.stringify(subscriptionData, null, 2));
+  console.log('Writing to Firestore path: subscriptions/' + userId);
 
-  // If document doesn't exist or is missing essential fields, do a full replace
-  // Otherwise, merge to preserve any additional fields
-  if (!hasCompleteData) {
-    console.log(`Creating/replacing incomplete subscription for user ${userId}`);
-    await adminDb.collection('subscriptions').doc(userId).set(subscriptionData);
-  } else {
-    console.log(`Updating existing subscription for user ${userId}`);
-    await adminDb.collection('subscriptions').doc(userId).set(subscriptionData, { merge: true });
+  // Check if document exists and has essential fields
+  try {
+    const existingDoc = await adminDb.collection('subscriptions').doc(userId).get();
+    console.log('Existing subscription found:', existingDoc.exists);
+    if (existingDoc.exists) {
+      console.log('Existing data:', JSON.stringify(existingDoc.data(), null, 2));
+    }
+
+    const hasCompleteData = existingDoc.exists &&
+      existingDoc.data()?.status &&
+      existingDoc.data()?.tier &&
+      existingDoc.data()?.subscriptionId;
+
+    // If document doesn't exist or is missing essential fields, do a full replace
+    // Otherwise, merge to preserve any additional fields
+    if (!hasCompleteData) {
+      console.log(`Creating/replacing incomplete subscription for user ${userId}`);
+      await adminDb.collection('subscriptions').doc(userId).set(subscriptionData);
+      console.log('✅ Subscription created/replaced successfully');
+    } else {
+      console.log(`Updating existing subscription for user ${userId}`);
+      await adminDb.collection('subscriptions').doc(userId).set(subscriptionData, { merge: true });
+      console.log('✅ Subscription updated successfully');
+    }
+
+    console.log(`Subscription created from checkout for user ${userId}: ${subscription.status}`);
+  } catch (firestoreError) {
+    console.error('❌ Firestore write error:', firestoreError);
+    throw firestoreError;
   }
 
-  console.log(`Subscription created from checkout for user ${userId}: ${subscription.status}`);
+  console.log('=== CHECKOUT COMPLETED HANDLER END ===');
 }
 
 /**
