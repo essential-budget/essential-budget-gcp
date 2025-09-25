@@ -187,10 +187,9 @@ export class SubscriptionService {
         console.log('[SubscriptionService] Is subscription active?', isActive, 'Status:', data.status);
         console.log('[SubscriptionService] Tier from Firestore:', data.tier);
 
-        // Use the tier from Firestore directly, or determine based on status
-        // The tier field in Firestore is the source of truth
-        const tier = data.tier || (isActive ? 'premium' : 'free');
-        const isPremium = tier === 'premium';
+        // Premium only if BOTH active AND tier is premium
+        const isPremium = isActive && data.tier === 'premium';
+        const tier = isPremium ? 'premium' : 'free';
         console.log('[SubscriptionService] Final tier determination:', tier, 'isPremium:', isPremium);
 
         // Convert Firestore Timestamps to Date objects
