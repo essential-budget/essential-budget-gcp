@@ -185,6 +185,13 @@ export class SubscriptionService {
         // Check if subscription is active
         const isActive = ['active', 'trialing'].includes(data.status);
         console.log('[SubscriptionService] Is subscription active?', isActive, 'Status:', data.status);
+        console.log('[SubscriptionService] Tier from Firestore:', data.tier);
+
+        // Use the tier from Firestore directly, or determine based on status
+        // The tier field in Firestore is the source of truth
+        const tier = data.tier || (isActive ? 'premium' : 'free');
+        const isPremium = tier === 'premium';
+        console.log('[SubscriptionService] Final tier determination:', tier, 'isPremium:', isPremium);
 
         // Convert Firestore Timestamps to Date objects
         const currentPeriodEnd = data.currentPeriodEnd?.toDate?.() || null;
@@ -192,20 +199,20 @@ export class SubscriptionService {
         console.log('[SubscriptionService] Current period end:', currentPeriodEnd);
 
         const status: SubscriptionStatus = {
-          tier: isActive ? 'premium' : 'free',
+          tier: tier as 'free' | 'premium',
           status: data.status || 'none',
           subscriptionId: data.subscriptionId,
           currentPeriodEnd,
           cancelAtPeriodEnd: data.cancelAtPeriodEnd || false,
           features: {
-            aiAssistant: isActive,
-            advancedCharts: isActive,
-            dataExport: isActive,
-            priceIntelligence: isActive,
-            unlimitedBudgets: isActive,
-            receiptScanning: isActive,
+            aiAssistant: isPremium,
+            advancedCharts: isPremium,
+            dataExport: isPremium,
+            priceIntelligence: isPremium,
+            unlimitedBudgets: isPremium,
+            receiptScanning: isPremium,
           },
-          billing: isActive ? {
+          billing: isPremium ? {
             nextBillingDate,
             priceId: data.priceId,
           } : undefined,
