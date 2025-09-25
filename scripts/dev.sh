@@ -113,6 +113,9 @@ if [ "$SKIP_STRIPE" = false ]; then
 fi
 echo ""
 
+# Add bun to PATH
+export PATH="$HOME/.bun/bin:$PATH"
+
 # Start services based on whether Stripe is available
 if [ "$SKIP_STRIPE" = false ]; then
     # Start all three services
@@ -120,8 +123,8 @@ if [ "$SKIP_STRIPE" = false ]; then
         --kill-others \
         --names 'BACKEND,FRONTEND,STRIPE' \
         --prefix-colors 'yellow,cyan,magenta' \
-        "cd apps/backend && npm run dev" \
-        "cd apps/mobile && npm run dev" \
+        "cd apps/backend && bun run dev" \
+        "cd apps/mobile && bun run dev" \
         "stripe listen --forward-to localhost:3000/api/subscription/webhook"
 else
     # Start just backend and frontend
@@ -129,6 +132,6 @@ else
         --kill-others \
         --names 'BACKEND,FRONTEND' \
         --prefix-colors 'yellow,cyan' \
-        "cd apps/backend && npm run dev" \
-        "cd apps/mobile && npm run dev"
+        "cd apps/backend && bun run dev" \
+        "cd apps/mobile && bun run dev"
 fi

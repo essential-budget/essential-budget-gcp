@@ -1,7 +1,7 @@
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useIonToast } from '@ionic/react';
 import { take } from 'rxjs/operators';
-import type { ItemResolution } from '@/../../backend/lib/transaction-analyzer';
+import type { ItemResolution } from '@/../../backend/src/lib/transaction-analyzer';
 import type { ItemEvent } from '@/features/budget-tracker/types';
 
 export function useTransactionResolver() {
