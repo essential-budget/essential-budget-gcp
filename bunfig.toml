@@ -1,0 +1,15 @@
+[install]
+# Enable text-based lockfile for easier version control
+saveTextLockfile = true
+
+# Mirror packages from npm
+registry = "https://registry.npmjs.org/"
+
+# Set the default install behavior
+auto = "fallback"
+
+# Cache is managed globally by Bun, not per-project
+
+[install.lockfile]
+# Save exact versions
+save = true

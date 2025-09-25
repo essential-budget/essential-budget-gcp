@@ -2,43 +2,31 @@
   "name": "@my-eb-app/backend",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
-    "dev": "next dev",
-    "prebuild": "cd ../../packages/shared && npm run build && cd - && mkdir -p node_modules/@my-eb-app && cp -r ../../packages/shared node_modules/@my-eb-app/",
-    "build": "next build",
-    "postbuild": "if [ -d .next/standalone/apps/backend ]; then cp -r .next/standalone/apps/backend/. .next/standalone/ && rm -rf .next/standalone/apps; fi",
-    "start": "next start",
+    "dev": "~/.bun/bin/bun run --hot src/index.ts",
+    "build": "~/.bun/bin/bun build src/index.ts --target=bun --outdir=dist",
+    "start": "~/.bun/bin/bun run dist/index.js",
     "type-check": "echo '🔍 TypeScript: Checking backend types...' && tsc --noEmit --pretty && echo '✅ TypeScript: No type errors found in backend!'",
-    "lint": "next lint",
-    "generate:api-docs": "tsx scripts/generate-api-docs.mts"
+    "lint": "eslint . --ext .ts,.tsx"
   },
   "dependencies": {
+    "hono": "^4.9.8",
     "@google-cloud/vision": "^5.3.3",
     "@google/generative-ai": "^0.24.1",
     "@my-eb-app/shared": "*",
     "dotenv": "^17.2.2",
     "firebase": "^12.3.0",
     "firebase-admin": "^13.5.0",
-    "next": "15.5.2",
-    "react": "19.1.0",
-    "react-dom": "19.1.0",
     "stripe": "^18.5.0",
-    "swagger-jsdoc": "^6.2.8",
     "zod": "^4.1.11"
   },
   "devDependencies": {
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "@types/swagger-jsdoc": "^6.0.4",
+    "@eslint/js": "^9.36.0",
     "@typescript-eslint/eslint-plugin": "^8.43.0",
     "@typescript-eslint/parser": "^8.43.0",
+    "bun-types": "^1.2.22",
     "eslint": "^9.35.0",
-    "eslint-config-next": "^15.5.2",
-    "openapi-types": "^12.1.3",
     "typescript": "^5"
-  },
-  "overrides": {
-    "picomatch": "^3.0.0"
   }
 }
