@@ -1,4 +1,5 @@
 // Schemas
+export * from './schemas';
 export * from './schemas/receipt-scanner/receipt.schema';
 export * from './schemas/receipt-scanner/ocr.schema';
 

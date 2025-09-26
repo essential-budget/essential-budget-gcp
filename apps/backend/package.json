@@ -8,25 +8,33 @@
     "build": "~/.bun/bin/bun build src/index.ts --target=bun --outdir=dist",
     "start": "~/.bun/bin/bun run dist/index.js",
     "type-check": "echo '🔍 TypeScript: Checking backend types...' && tsc --noEmit --pretty && echo '✅ TypeScript: No type errors found in backend!'",
-    "lint": "eslint . --ext .ts,.tsx"
+    "lint": "eslint . --ext .ts,.tsx",
+    "db:migrate": "~/.bun/bin/bun run src/db/migrate.ts",
+    "db:generate-types": "~/.bun/bin/bun run scripts/generate-types.ts",
+    "db:seed": "~/.bun/bin/bun run scripts/seed.ts",
+    "migrate:firestore": "~/.bun/bin/bun run src/scripts/migrate-firestore-to-pg.ts"
   },
   "dependencies": {
-    "hono": "^4.9.8",
     "@google-cloud/vision": "^5.3.3",
     "@google/generative-ai": "^0.24.1",
     "@my-eb-app/shared": "*",
     "dotenv": "^17.2.2",
     "firebase": "^12.3.0",
     "firebase-admin": "^13.5.0",
+    "hono": "^4.9.8",
+    "postgres": "^3.4.7",
     "stripe": "^18.5.0",
     "zod": "^4.1.11"
   },
   "devDependencies": {
+    "@databases/pg-typed": "^4.4.1",
     "@eslint/js": "^9.36.0",
     "@typescript-eslint/eslint-plugin": "^8.43.0",
     "@typescript-eslint/parser": "^8.43.0",
     "bun-types": "^1.2.22",
     "eslint": "^9.35.0",
+    "kysely-codegen": "^0.19.0",
+    "pg-to-ts": "^4.1.1",
     "typescript": "^5"
   }
 }

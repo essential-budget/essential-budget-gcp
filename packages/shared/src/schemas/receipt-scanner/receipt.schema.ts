@@ -29,7 +29,7 @@ export const ReceiptSchema = z.object({
   updatedAt: z.string().datetime(),
   budgetId: z.string().optional(),
   confidence: z.number().min(0).max(1).optional(),
-  metadata: z.record(z.unknown()).optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const ReceiptCreateSchema = ReceiptSchema.omit({

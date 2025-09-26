@@ -1,0 +1,414 @@
+import { initializeApp, cert } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
+import { sql } from '../db/config';
+import { userQueries, subscriptionQueries, budgetQueries, accountQueries, itemWithRelationsQueries } from '../db/query-helpers';
+
+// Initialize Firebase Admin
+initializeApp({
+  credential: cert({
+    projectId: process.env.FIREBASE_PROJECT_ID,
+    clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+    privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
+  }),
+});
+
+const firestore = getFirestore();
+
+// Progress tracking
+let totalMigrated = {
+  users: 0,
+  subscriptions: 0,
+  budgets: 0,
+  accounts: 0,
+  categories: 0,
+  items: 0,
+};
+
+async function migrateUsers() {
+  console.log('🔄 Migrating users...');
+  const usersSnapshot = await firestore.collection('users').get();
+
+  for (const doc of usersSnapshot.docs) {
+    const data = doc.data();
+
+    try {
+      const user = await userQueries.create({
+        firebase_uid: doc.id,
+        email: data.email || '',
+        display_name: data.displayName || null,
+        photo_url: data.photoUrl || null,
+      });
+      totalMigrated.users++;
+
+      // Migrate subscription data from user document (if exists)
+      if (data.stripeCustomerId || data.subscriptionStatus) {
+        try {
+          await subscriptionQueries.create({
+            user_id: user.id,
+            stripe_customer_id: data.stripeCustomerId || null,
+            stripe_subscription_id: null, // Will be migrated from subscriptions collection
+            status: data.subscriptionStatus || 'free',
+            tier: data.subscriptionTier || 'free',
+            source: null,
+            current_period_start: null,
+            current_period_end: null,
+            cancel_at: null,
+            canceled_at: null,
+            trial_start: null,
+            trial_end: null,
+            metadata: null,
+          });
+          totalMigrated.subscriptions++;
+        } catch (subError) {
+          console.error(`Failed to migrate subscription for user ${doc.id}:`, subError);
+        }
+      }
+    } catch (error) {
+      console.error(`Failed to migrate user ${doc.id}:`, error);
+    }
+  }
+
+  console.log(`✅ Migrated ${totalMigrated.users} users`);
+  console.log(`✅ Migrated ${totalMigrated.subscriptions} subscriptions`);
+}
+
+async function migrateSubscriptions() {
+  console.log('🔄 Migrating subscriptions collection...');
+
+  // Get all subscriptions from the dedicated collection
+  const subscriptionsSnapshot = await firestore.collection('subscriptions').get();
+
+  for (const doc of subscriptionsSnapshot.docs) {
+    const data = doc.data();
+
+    try {
+      // Find the user by their firebase UID
+      const user = await userQueries.findByFirebaseUid(data.userId);
+
+      if (user) {
+        // Update or create subscription for this user
+        await subscriptionQueries.create({
+          user_id: user.id,
+          stripe_customer_id: data.stripeCustomerId || null,
+          stripe_subscription_id: data.stripeSubscriptionId || null,
+          status: data.status || 'free',
+          tier: data.tier || 'free',
+          source: data.source || null,
+          current_period_start: data.currentPeriodStart?.toDate() || null,
+          current_period_end: data.currentPeriodEnd?.toDate() || null,
+          cancel_at: data.cancelAt?.toDate() || null,
+          canceled_at: data.canceledAt?.toDate() || null,
+          trial_start: data.trialStart?.toDate() || null,
+          trial_end: data.trialEnd?.toDate() || null,
+          metadata: data.metadata || null,
+        });
+        totalMigrated.subscriptions++;
+      }
+    } catch (error) {
+      console.error(`Failed to migrate subscription ${doc.id}:`, error);
+    }
+  }
+
+  console.log(`✅ Migrated ${totalMigrated.subscriptions} subscriptions from collection`);
+}
+
+async function migrateBudgets() {
+  console.log('🔄 Migrating budgets...');
+  const usersSnapshot = await firestore.collection('users').get();
+
+  for (const userDoc of usersSnapshot.docs) {
+    // Get user from PostgreSQL
+    const pgUser = await userQueries.findByFirebaseUid(userDoc.id);
+    if (!pgUser) {
+      console.warn(`User ${userDoc.id} not found in PostgreSQL`);
+      continue;
+    }
+
+    const budgetsSnapshot = await firestore
+      .collection('users')
+      .doc(userDoc.id)
+      .collection('budgets')
+      .get();
+
+    for (const budgetDoc of budgetsSnapshot.docs) {
+      const data = budgetDoc.data();
+
+      try {
+        await budgetQueries.create(pgUser.id, {
+          name: data.name || 'Unnamed Budget',
+          description: data.description || null,
+          amount: parseFloat(data.amount) || 0,
+          currency: data.currency || 'USD',
+          period: data.period || 'monthly',
+          start_date: data.startDate?.toDate() || new Date(),
+          end_date: data.endDate?.toDate() || null,
+          color: data.color || null,
+          icon: data.icon || null,
+          is_active: data.isActive ?? true,
+          metadata: data.metadata || null,
+        });
+        totalMigrated.budgets++;
+      } catch (error) {
+        console.error(`Failed to migrate budget ${budgetDoc.id}:`, error);
+      }
+    }
+  }
+
+  console.log(`✅ Migrated ${totalMigrated.budgets} budgets`);
+}
+
+async function migrateAccounts() {
+  console.log('🔄 Migrating accounts...');
+  const usersSnapshot = await firestore.collection('users').get();
+
+  for (const userDoc of usersSnapshot.docs) {
+    const pgUser = await userQueries.findByFirebaseUid(userDoc.id);
+    if (!pgUser) continue;
+
+    const accountsSnapshot = await firestore
+      .collection('users')
+      .doc(userDoc.id)
+      .collection('accounts')
+      .get();
+
+    for (const accountDoc of accountsSnapshot.docs) {
+      const data = accountDoc.data();
+
+      try {
+        await accountQueries.create(pgUser.id, {
+          name: data.name || 'Unnamed Account',
+          type: data.type || 'checking',
+          balance: parseFloat(data.balance) || 0,
+          currency: data.currency || 'USD',
+          institution_name: data.institutionName || null,
+          last_four: data.lastFour || null,
+          color: data.color || null,
+          is_active: data.isActive ?? true,
+          metadata: data.metadata || null,
+        });
+        totalMigrated.accounts++;
+      } catch (error) {
+        console.error(`Failed to migrate account ${accountDoc.id}:`, error);
+      }
+    }
+  }
+
+  console.log(`✅ Migrated ${totalMigrated.accounts} accounts`);
+}
+
+async function migrateCategories() {
+  console.log('🔄 Migrating categories...');
+  const usersSnapshot = await firestore.collection('users').get();
+
+  for (const userDoc of usersSnapshot.docs) {
+    const pgUser = await userQueries.findByFirebaseUid(userDoc.id);
+    if (!pgUser) continue;
+
+    const categoriesSnapshot = await firestore
+      .collection('users')
+      .doc(userDoc.id)
+      .collection('categories')
+      .get();
+
+    for (const categoryDoc of categoriesSnapshot.docs) {
+      const data = categoryDoc.data();
+
+      try {
+        // Note: categoryQueries.create needs to be implemented
+        // For now, using direct SQL
+        await sql`
+          INSERT INTO categories (
+            user_id, budget_id, name, type, color, icon,
+            parent_id, sort_order, is_system
+          ) VALUES (
+            ${pgUser.id}, ${data.budgetId}, ${data.name}, ${data.type},
+            ${data.color}, ${data.icon}, ${data.parentId},
+            ${data.sortOrder}, ${data.isSystem}
+          )`;
+        totalMigrated.categories++;
+      } catch (error) {
+        console.error(`Failed to migrate category ${categoryDoc.id}:`, error);
+      }
+    }
+  }
+
+  console.log(`✅ Migrated ${totalMigrated.categories} categories`);
+}
+
+async function migrateItems() {
+  console.log('🔄 Migrating items...');
+  const usersSnapshot = await firestore.collection('users').get();
+
+  for (const userDoc of usersSnapshot.docs) {
+    const pgUser = await userQueries.findByFirebaseUid(userDoc.id);
+    if (!pgUser) continue;
+
+    // Get items from both budgets and standalone items collections
+    const budgetsSnapshot = await firestore
+      .collection('users')
+      .doc(userDoc.id)
+      .collection('budgets')
+      .get();
+
+    for (const budgetDoc of budgetsSnapshot.docs) {
+      const itemsSnapshot = await firestore
+        .collection('users')
+        .doc(userDoc.id)
+        .collection('budgets')
+        .doc(budgetDoc.id)
+        .collection('items')
+        .get();
+
+      for (const itemDoc of itemsSnapshot.docs) {
+        const data = itemDoc.data();
+
+        try {
+          // Preserve transaction hashes for duplicate detection
+          let txHash = null;
+          if (data.txHsh && Array.isArray(data.txHsh)) {
+            txHash = data.txHsh.map((hash: { h: string; t?: { toDate: () => Date } }) => ({
+              h: hash.h,
+              t: hash.t?.toDate() || new Date(),
+            }));
+          }
+
+          // Extract normalized data
+          const tags = data.tags || [];
+          const attachments = data.attachments || [];
+          const transactionHash = txHash?.[0]?.h || null;
+
+          await itemWithRelationsQueries.create(pgUser.id, {
+            budget_id: budgetDoc.id,
+            account_id: data.accountId || null,
+            category_id: data.categoryId || null,
+            name: data.name || 'Unnamed Item',
+            amount: parseFloat(data.amount) || 0,
+            type: data.type || 'expense',
+            date: data.date?.toDate() || new Date(),
+            is_recurring: data.isRecurring || false,
+            recurring_schedule: data.recurringSchedule || null,
+            status: data.status || 'pending',
+            notes: data.notes || null,
+            // Note: tags, attachments, tx_hash moved to relations
+            tags,
+            attachments,
+            transaction_hash: transactionHash || undefined,
+            metadata: data.metadata || null,
+          });
+          totalMigrated.items++;
+        } catch (error) {
+          console.error(`Failed to migrate item ${itemDoc.id}:`, error);
+        }
+      }
+    }
+
+    // Also migrate standalone items
+    const standaloneItemsSnapshot = await firestore
+      .collection('users')
+      .doc(userDoc.id)
+      .collection('items')
+      .get();
+
+    for (const itemDoc of standaloneItemsSnapshot.docs) {
+      const data = itemDoc.data();
+
+      try {
+        let txHash = null;
+        if (data.txHsh && Array.isArray(data.txHsh)) {
+          txHash = data.txHsh.map((hash: any) => ({
+            h: hash.h,
+            t: hash.t?.toDate() || new Date(),
+          }));
+        }
+
+        // Extract normalized data
+        const tags = data.tags || [];
+        const attachments = data.attachments || [];
+        const transactionHash = txHash?.[0]?.h || null;
+
+        await itemWithRelationsQueries.create(pgUser.id, {
+          budget_id: data.budgetId || null,
+          account_id: data.accountId || null,
+          category_id: data.categoryId || null,
+          name: data.name || 'Unnamed Item',
+          amount: parseFloat(data.amount) || 0,
+          type: data.type || 'expense',
+          date: data.date?.toDate() || new Date(),
+          is_recurring: data.isRecurring || false,
+          recurring_schedule: data.recurringSchedule || null,
+          status: data.status || 'pending',
+          notes: data.notes || null,
+          // Note: tags, attachments, tx_hash moved to relations
+          tags,
+          attachments,
+          transaction_hash: transactionHash,
+          metadata: data.metadata || null,
+        });
+        totalMigrated.items++;
+      } catch (error) {
+        console.error(`Failed to migrate item ${itemDoc.id}:`, error);
+      }
+    }
+  }
+
+  console.log(`✅ Migrated ${totalMigrated.items} items`);
+}
+
+// Verification functions
+async function verifyMigration() {
+  console.log('\n📊 Verifying migration...');
+
+  // Count Firestore records
+  const firestoreUsers = await firestore.collection('users').get();
+  console.log(`Firestore users: ${firestoreUsers.size}`);
+
+  // Count PostgreSQL records
+  const pgUsersCount = await sql`SELECT COUNT(*) as count FROM users`;
+  const pgBudgetsCount = await sql`SELECT COUNT(*) as count FROM budgets`;
+  const pgItemsCount = await sql`SELECT COUNT(*) as count FROM items`;
+
+  console.log(`PostgreSQL users: ${pgUsersCount[0].count}`);
+  console.log(`PostgreSQL budgets: ${pgBudgetsCount[0].count}`);
+  console.log(`PostgreSQL items: ${pgItemsCount[0].count}`);
+
+  console.log('\n✨ Migration Summary:');
+  console.log(`Users migrated: ${totalMigrated.users}`);
+  console.log(`Subscriptions migrated: ${totalMigrated.subscriptions}`);
+  console.log(`Budgets migrated: ${totalMigrated.budgets}`);
+  console.log(`Accounts migrated: ${totalMigrated.accounts}`);
+  console.log(`Categories migrated: ${totalMigrated.categories}`);
+  console.log(`Items migrated: ${totalMigrated.items}`);
+}
+
+// Main migration function
+export async function migrateAllData() {
+  console.log('🚀 Starting Firestore to PostgreSQL migration...\n');
+
+  try {
+    // Run migrations in sequence to maintain relationships
+    await migrateUsers();
+    await migrateSubscriptions(); // Migrate subscriptions after users
+    await migrateBudgets();
+    await migrateAccounts();
+    await migrateCategories();
+    await migrateItems();
+
+    // Verify the migration
+    await verifyMigration();
+
+    console.log('\n✅ Migration completed successfully!');
+  } catch (error) {
+    console.error('\n❌ Migration failed:', error);
+    throw error;
+  } finally {
+    await sql.end();
+  }
+}
+
+// Run if called directly
+if (import.meta.main) {
+  migrateAllData().catch(error => {
+    console.error('Fatal error:', error);
+    process.exit(1);
+  });
+}
