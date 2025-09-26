@@ -434,18 +434,62 @@ This backend does NOT implement dual-write or gradual migration:
 
 ## Development
 
+### Prerequisites
+
+#### Bun Runtime (macOS)
+
+Bun is a fast JavaScript runtime and package manager that replaces Node.js and npm.
+
+```bash
+# Install Bun
+curl -fsSL https://bun.sh/install | bash
+
+# Add Bun to your PATH in ~/.zshrc (default macOS shell)
+echo 'export PATH="$HOME/.bun/bin:$PATH"' >> ~/.zshrc
+
+# Add Bun completions for autocomplete (optional but recommended)
+echo '[ -s "$HOME/.bun/_bun" ] && source "$HOME/.bun/_bun"' >> ~/.zshrc
+
+# If you also use bash, add to ~/.bashrc
+echo 'export PATH="$HOME/.bun/bin:$PATH"' >> ~/.bashrc
+
+# Reload your shell configuration
+source ~/.zshrc  # or source ~/.bashrc
+
+# Verify installation
+bun --version
+```
+
+Note: The installer may have already added these lines. Check your shell configuration files to avoid duplicates.
+
+#### PostgreSQL Setup (macOS)
+
+1. **Install PostgreSQL 17**
+   - Download from [PostgresApp.com](https://postgresapp.com/downloads.html)
+   - Direct link: [PostgreSQL 17 DMG](https://github.com/PostgresApp/PostgresApp/releases/download/v2.8.5/Postgres-2.8.5-17.dmg)
+   - Double-click the DMG file
+   - Drag Postgres.app to your Applications folder
+   - Launch Postgres.app and click "Initialize"
+   - The PostgreSQL server will now auto-start when you log in
+
+2. **Install pgAdmin (Optional - GUI for database management)**
+   - Download from [pgAdmin.org](https://www.pgadmin.org/download/pgadmin-4-macos/)
+   - Double-click the DMG file
+   - Drag pgAdmin to your Applications folder
+   - Launch pgAdmin and connect to server "localhost" (no password needed for local development)
+
 ### Environment Setup
 
 ```bash
 # Install dependencies
 bun install
 
-# Set up environment variables
-cp .env.example .env
-# Edit .env with your values
+# Set up local PostgreSQL database
+npm run db:setup:local
 
-# Run database migrations
-bun run migrate
+# Set up environment variables
+cp .env.example .env.local
+# Edit .env.local with your configuration
 
 # Start development server
 bun run dev
@@ -461,13 +505,20 @@ The backend uses a **separated testing strategy** for fast development cycles:
 ```bash
 # Quick testing during development
 npm run test              # Unit tests only (fast)
-npm run verify            # Lint + type-check + build + unit tests
+npm run lint              # Check code style
+npm run type-check        # TypeScript type checking
 
-# Integration testing (requires database)
-npm run test:integration  # Full integration suite
-npm run test:db          # Direct database tests
-npm run test:api         # API endpoint tests
+# Full integration testing (creates test database)
+npm run test:integration  # Complete test suite with database setup/teardown
 ```
+
+The integration test script:
+- Creates a fresh test database (`my_eb_app_test`)
+- Runs all migrations
+- Starts a test server on port 3456
+- Executes all tests
+- Preserves the test database for debugging
+- Cleans up on next run
 
 See [TESTING.md](./TESTING.md) for complete testing documentation.
 

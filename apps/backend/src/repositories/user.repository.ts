@@ -102,7 +102,7 @@ export class UserRepository extends BaseRepository<User> {
   async update(userId: string, updates: Partial<User>): Promise<User | null> {
     const params: UpdateUserParams = {
       p_user_id: userId,
-      p_display_name: (updates as any).displayName || null,
+      p_display_name: updates.nm || null,
       p_locale: updates.loc || null,
       p_email_preferences: updates.emlPref ? JSON.stringify(updates.emlPref) : null,
       p_ai_preferences: updates.aiPreferences ? JSON.stringify(updates.aiPreferences) : null,
