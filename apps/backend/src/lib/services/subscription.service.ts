@@ -1,11 +1,12 @@
 /**
  * Subscription Service
- * 
- * Manages user subscription status and tier verification.
+ *
+ * Manages user subscription status and tier verification using PostgreSQL.
  * ALL routes are PREMIUM by default unless explicitly marked as free.
  */
 
-import { adminDb } from '../firebase-admin';
+import { subscriptionRepository } from '../../repositories/subscription.repository';
+import { userRepository } from '../../repositories/user.repository';
 
 export type SubscriptionTier = 'free' | 'premium' | 'pro' | 'enterprise';
 
@@ -41,291 +42,185 @@ class SubscriptionService {
     }
 
     try {
-      // Use 'subscriptions' collection directly
-      const doc = await adminDb
-        .collection('subscriptions')
-        .doc(userId)
-        .get();
+      // Get subscription from PostgreSQL
+      const subscription = await subscriptionRepository.findByUserId(userId);
 
-      if (!doc.exists) {
-        // No subscription = free tier with no features
-        return this.getDefaultFreeSubscription(userId);
+      if (!subscription) {
+        return this.getFreeTierSubscription(userId);
       }
 
-      const data = doc.data()!;
+      // Map from database to service format
       return {
         userId,
-        tier: data.tier || 'free',
-        status: data.status || 'expired',
-        startDate: data.createdAt?.toDate() || data.startDate?.toDate() || new Date(),
-        endDate: data.currentPeriodEnd?.toDate() || data.endDate?.toDate(),
-        trialEndDate: data.trialEndDate?.toDate(),
-        features: data.features || [],
-        paymentMethod: data.paymentMethod,
-        stripeCustomerId: data.stripeCustomerId,
-        stripeSubscriptionId: data.subscriptionId || data.stripeSubscriptionId,
+        tier: (subscription.tier || 'free') as SubscriptionTier,
+        status: this.mapStatus(subscription.status),
+        startDate: new Date(subscription.currentPeriodStart || Date.now()),
+        endDate: subscription.currentPeriodEnd ? new Date(subscription.currentPeriodEnd) : undefined,
+        trialEndDate: subscription.trialEnd ? new Date(subscription.trialEnd) : undefined,
+        features: this.getFeaturesForTier((subscription.tier || 'free') as SubscriptionTier),
+        stripeCustomerId: subscription.stripeCustomerId,
+        stripeSubscriptionId: subscription.stripeSubscriptionId,
       };
     } catch (error) {
       console.error('Error fetching subscription:', error);
-      // On error, return free tier for safety
-      return this.getDefaultFreeSubscription(userId);
+      return this.getFreeTierSubscription(userId);
     }
   }
 
   /**
-   * Check if user has active premium subscription
-   * This is the primary check for all premium routes
+   * Map subscription status from database to service format
    */
-  async isPremiumUser(userId: string): Promise<boolean> {
-    // Development bypass for testing premium features
-    if (process.env.DEV_BYPASS_SUBSCRIPTION === 'true' && process.env.NODE_ENV !== 'production') {
-      console.log(`[DEV] Subscription bypass enabled for user ${userId}`);
-      return true;
+  private mapStatus(status?: string): 'active' | 'canceled' | 'expired' | 'trial' {
+    switch (status) {
+      case 'active':
+      case 'trialing':
+        return 'active';
+      case 'canceled':
+      case 'incomplete_expired':
+        return 'canceled';
+      case 'past_due':
+      case 'unpaid':
+        return 'expired';
+      default:
+        return 'expired';
     }
-
-    const subscription = await this.getUserSubscription(userId);
-
-    // Check if subscription is active and not free tier
-    if (subscription.status !== 'active' && subscription.status !== 'trial') {
-      return false;
-    }
-
-    // Check if tier is premium or higher
-    if (subscription.tier === 'free') {
-      return false;
-    }
-
-    // Check if subscription hasn't expired
-    if (subscription.endDate && subscription.endDate < new Date()) {
-      return false;
-    }
-
-    // Check if trial hasn't expired
-    if (subscription.status === 'trial' && subscription.trialEndDate) {
-      if (subscription.trialEndDate < new Date()) {
-        return false;
-      }
-    }
-
-    return true;
   }
 
   /**
-   * Get subscription status for auth checks
+   * Check if user has premium access
    */
   async getSubscriptionStatus(userId: string): Promise<{
     isPremium: boolean;
     tier: SubscriptionTier;
+    features: string[];
   }> {
-    try {
-      // Check the subscriptions collection - the single source of truth
-      const subscriptionDoc = await adminDb.collection('subscriptions').doc(userId).get();
-
-      if (!subscriptionDoc.exists) {
-        // No subscription document means free tier
-        return {
-          isPremium: false,
-          tier: 'free'
-        };
-      }
-
-      const data = subscriptionDoc.data()!;
-      const tier = data.tier || 'free';
-      const status = data.status || 'inactive';
-
-      const isPremium = tier === 'premium' && status === 'active';
-
-      return {
-        isPremium,
-        tier
-      };
-    } catch (error) {
-      console.error('Error getting subscription status:', error);
-      return {
-        isPremium: false,
-        tier: 'free'
-      };
-    }
-  }
-
-  /**
-   * Check if user has access to a specific feature
-   */
-  async hasFeatureAccess(userId: string, feature: string): Promise<boolean> {
-    // Development bypass for testing premium features
-    if (process.env.DEV_BYPASS_SUBSCRIPTION === 'true' && process.env.NODE_ENV !== 'production') {
-      return true;
-    }
-
     const subscription = await this.getUserSubscription(userId);
 
-    // Free tier has no features
-    if (subscription.tier === 'free') {
-      return false;
-    }
-
-    // Check if subscription is active
-    if (subscription.status !== 'active' && subscription.status !== 'trial') {
-      return false;
-    }
-
-    // Check feature list
-    return subscription.features.includes(feature) ||
-           subscription.features.includes('all');
-  }
-
-  /**
-   * Get feature limits for user's tier
-   */
-  async getFeatureLimits(userId: string): Promise<Record<string, number>> {
-    const subscription = await this.getUserSubscription(userId);
-    
-    const limits: Record<string, Record<string, number>> = {
-      free: {
-        receipts_per_month: 0,
-        ai_requests_per_day: 0,
-        grocery_lists: 0,
-        ocr_scans_per_month: 0,
-        smart_lists_per_month: 0,
-        community_price_submissions: 0,
-      },
-      premium: {
-        receipts_per_month: 100,
-        ai_requests_per_day: 50,
-        grocery_lists: 10,
-        ocr_scans_per_month: 100,
-        smart_lists_per_month: 20,
-        community_price_submissions: 100,
-      },
-      pro: {
-        receipts_per_month: 500,
-        ai_requests_per_day: 200,
-        grocery_lists: 50,
-        ocr_scans_per_month: 500,
-        smart_lists_per_month: 100,
-        community_price_submissions: 500,
-      },
-      enterprise: {
-        receipts_per_month: -1, // Unlimited
-        ai_requests_per_day: -1,
-        grocery_lists: -1,
-        ocr_scans_per_month: -1,
-        smart_lists_per_month: -1,
-        community_price_submissions: -1,
-      },
+    return {
+      isPremium: subscription.tier !== 'free' && subscription.status === 'active',
+      tier: subscription.tier,
+      features: subscription.features,
     };
-
-    return limits[subscription.tier] || limits.free;
   }
 
   /**
-   * Update subscription (admin only)
+   * Update user's subscription (called from Stripe webhook)
    */
   async updateSubscription(
     userId: string,
-    updates: Partial<UserSubscription>
+    stripeCustomerId: string,
+    stripeSubscriptionId: string,
+    status: string,
+    tier: SubscriptionTier
   ): Promise<void> {
-    await adminDb
-      .collection('subscriptions')
-      .doc(userId)
-      .set(
-        {
-          ...updates,
-          updatedAt: new Date(),
-        },
-        { merge: true }
+    try {
+      // Ensure user exists in PostgreSQL
+      const user = await userRepository.findByFirebaseUid(userId);
+      if (!user) {
+        console.error(`User ${userId} not found when updating subscription`);
+        return;
+      }
+
+      // Update subscription in PostgreSQL
+      await subscriptionRepository.updateStripeInfo(
+        user.id,
+        stripeCustomerId,
+        stripeSubscriptionId,
+        status,
+        tier
       );
+
+      console.log(`Updated subscription for user ${userId}: ${tier} (${status})`);
+    } catch (error) {
+      console.error('Error updating subscription:', error);
+      throw error;
+    }
   }
 
   /**
-   * Start a trial subscription
-   */
-  async startTrial(userId: string, daysLength: number = 14): Promise<UserSubscription> {
-    const trialEndDate = new Date();
-    trialEndDate.setDate(trialEndDate.getDate() + daysLength);
-
-    const subscription: Partial<UserSubscription> = {
-      userId,
-      tier: 'premium',
-      status: 'trial',
-      startDate: new Date(),
-      trialEndDate,
-      features: this.getPremiumFeatures(),
-    };
-
-    await this.updateSubscription(userId, subscription);
-    return this.getUserSubscription(userId);
-  }
-
-  /**
-   * Cancel subscription
+   * Cancel user's subscription
    */
   async cancelSubscription(userId: string): Promise<void> {
-    await this.updateSubscription(userId, {
-      status: 'canceled',
-      endDate: new Date(),
-    });
+    try {
+      const user = await userRepository.findByFirebaseUid(userId);
+      if (!user) {
+        throw new Error('User not found');
+      }
+
+      const subscription = await subscriptionRepository.findByUserId(user.id);
+      if (!subscription) {
+        throw new Error('No subscription found');
+      }
+
+      // Update status to canceled
+      await subscriptionRepository.upsert({
+        user_id: user.id,
+        status: 'canceled',
+        canceledAt: new Date(),
+      });
+
+      console.log(`Canceled subscription for user ${userId}`);
+    } catch (error) {
+      console.error('Error canceling subscription:', error);
+      throw error;
+    }
   }
 
   /**
-   * Get default free subscription object
+   * Get features for a tier
    */
-  private getDefaultFreeSubscription(userId: string): UserSubscription {
+  private getFeaturesForTier(tier: SubscriptionTier): string[] {
+    switch (tier) {
+      case 'premium':
+        return this.getPremiumFeatures();
+      case 'pro':
+        return [...this.getPremiumFeatures(), 'advanced-analytics', 'priority-support'];
+      case 'enterprise':
+        return [...this.getPremiumFeatures(), 'advanced-analytics', 'priority-support', 'custom-integrations'];
+      default:
+        return this.getFreeFeatures();
+    }
+  }
+
+  /**
+   * Get free tier features
+   */
+  private getFreeFeatures(): string[] {
+    return [
+      'budget-tracking',
+      'basic-reports',
+      '3-budgets-max',
+    ];
+  }
+
+  /**
+   * Get premium tier features
+   */
+  private getPremiumFeatures(): string[] {
+    return [
+      'budget-tracking',
+      'unlimited-budgets',
+      'advanced-reports',
+      'ai-insights',
+      'receipt-scanning',
+      'bank-sync',
+      'export-data',
+      'priority-support',
+    ];
+  }
+
+  /**
+   * Get free tier subscription object
+   */
+  private getFreeTierSubscription(userId: string): UserSubscription {
     return {
       userId,
       tier: 'free',
       status: 'active',
       startDate: new Date(),
-      features: [], // No features for free tier
+      features: this.getFreeFeatures(),
     };
-  }
-
-  /**
-   * Get premium feature list
-   */
-  private getPremiumFeatures(): string[] {
-    return [
-      'receipt_scanning',
-      'ocr_extraction',
-      'ai_chat',
-      'smart_grocery_lists',
-      'receipt_search',
-      'community_prices',
-      'budget_insights',
-      'export_data',
-      'multi_device_sync',
-    ];
-  }
-
-  /**
-   * Check if a specific route requires subscription
-   * ALL routes are premium by default
-   */
-  isRouteProtected(pathname: string): boolean {
-    // These are the ONLY public routes
-    const publicRoutes = [
-      '/api/health',
-      '/api/openapi.json',
-    ];
-
-    // These are free tier routes (require auth but not subscription)
-    // Currently NONE - all authenticated routes are premium
-    const freeTierRoutes: string[] = [];
-
-    // Check if route is public
-    if (publicRoutes.some(route => pathname.startsWith(route))) {
-      return false;
-    }
-
-    // Check if route is free tier
-    if (freeTierRoutes.some(route => pathname.startsWith(route))) {
-      return false;
-    }
-
-    // ALL other routes are premium by default
-    return true;
   }
 }
 
-// Export singleton instance
 export const subscriptionService = new SubscriptionService();

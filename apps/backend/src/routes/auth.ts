@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { requireAuth } from '../middleware/auth';
 import { subscriptionService } from '../lib/services/subscription.service';
-import { adminDb } from '../lib/firebase-admin';
+import { sql } from '../db/config';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
 // Hono convention: create typed app with Variables
@@ -14,15 +14,21 @@ const app = new Hono<{ Variables: Variables }>();
 // Health check endpoint (no auth required)
 app.get('/sys-check-7f3x9k', async (c) => {
   try {
-    const testDoc = await adminDb.collection('system').doc('health').get();
-    const firestoreOk = testDoc.exists || !testDoc.exists;
+    // Test PostgreSQL connection
+    let databaseOk = false;
+    try {
+      const result = await sql`SELECT 1 as test`;
+      databaseOk = result?.[0]?.test === 1;
+    } catch {
+      databaseOk = false;
+    }
 
     return c.json({
       status: 'healthy',
       timestamp: new Date().toISOString(),
       services: {
         api: 'operational',
-        firestore: firestoreOk ? 'operational' : 'degraded',
+        database: databaseOk ? 'operational' : 'degraded',
         authentication: 'operational',
         stripe: process.env.STRIPE_SECRET_KEY ? 'configured' : 'not_configured',
         gemini: process.env.GEMINI_API_KEY ? 'configured' : 'not_configured',

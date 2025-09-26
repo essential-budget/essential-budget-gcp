@@ -20,6 +20,6 @@
     },
     "allowImportingTsExtensions": true
   },
-  "include": ["src/**/*.ts"],
+  "include": ["src/**/*.ts", "*.ts", "scripts/**/*.ts", "integration-tests/**/*.ts"],
   "exclude": ["node_modules", "dist"]
 }

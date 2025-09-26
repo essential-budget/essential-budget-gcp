@@ -4,7 +4,8 @@
  */
 
 import Stripe from 'stripe';
-import { adminDb, Timestamp } from '@/lib/firebase-admin';
+import { subscriptionRepository } from '../../repositories/subscription.repository';
+import { userRepository } from '../../repositories/user.repository';
 
 let _stripe: Stripe | null = null;
 
@@ -56,17 +57,22 @@ export const getOrCreateCustomer = async (
 ): Promise<Stripe.Customer> => {
   const stripe = getStripeClient();
 
-  // Check if customer already exists in Firestore
+  // Get user from PostgreSQL
+  const user = await userRepository.findByFirebaseUid(userId);
+  if (!user) {
+    throw new Error(`User ${userId} not found`);
+  }
+
+  // Check if customer already exists in PostgreSQL
   let existingCustomerId: string | null = null;
   try {
-    const subscriptionDoc = await adminDb.collection('subscriptions').doc(userId).get();
-    if (subscriptionDoc.exists) {
-      const data = subscriptionDoc.data();
-      existingCustomerId = data?.stripeCustomerId || null;
+    const subscription = await subscriptionRepository.findByUserId(user.id);
+    if (subscription?.stripeCustomerId) {
+      existingCustomerId = subscription.stripeCustomerId;
     }
   } catch {
-    // Document doesn't exist yet, which is fine for new users
-    console.log(`No existing subscription document for user ${userId}, will create one`);
+    // No subscription yet, which is fine for new users
+    console.log(`No existing subscription for user ${userId}, will create one`);
   }
 
   // Try to retrieve existing customer from Stripe
@@ -90,16 +96,16 @@ export const getOrCreateCustomer = async (
   if (existingCustomers.data.length > 0) {
     const customer = existingCustomers.data[0];
 
-    // Store customer ID in Firestore
+    // Store customer ID in PostgreSQL
     try {
-      await adminDb.collection('subscriptions').doc(userId).set({
+      await subscriptionRepository.upsert({
+        user_id: user.id,
         stripeCustomerId: customer.id,
         email,
-        updatedAt: Timestamp.now(),
-      }, { merge: true });
-      console.log(`Updated subscription document for user ${userId} with existing Stripe customer ${customer.id}`);
-    } catch (firestoreError) {
-      console.error('Failed to update customer in Firestore:', firestoreError);
+      });
+      console.log(`Updated subscription for user ${userId} with existing Stripe customer ${customer.id}`);
+    } catch (error) {
+      console.error('Failed to update customer in PostgreSQL:', error);
       // Continue anyway - the customer exists in Stripe
     }
 
@@ -115,21 +121,20 @@ export const getOrCreateCustomer = async (
     },
   });
 
-  // Store customer ID in Firestore
+  // Store customer ID in PostgreSQL
   try {
-    await adminDb.collection('subscriptions').doc(userId).set({
+    await subscriptionRepository.upsert({
+      user_id: user.id,
       stripeCustomerId: customer.id,
       email,
       tier: 'free',
       status: 'none',
-      createdAt: Timestamp.now(),
-      updatedAt: Timestamp.now(),
-    }, { merge: true });
-    console.log(`Created subscription document for user ${userId} with Stripe customer ${customer.id}`);
-  } catch (firestoreError) {
-    console.error('Failed to store customer in Firestore:', firestoreError);
+    });
+    console.log(`Created subscription for user ${userId} with Stripe customer ${customer.id}`);
+  } catch (error) {
+    console.error('Failed to store customer in PostgreSQL:', error);
     // Continue anyway - the customer was created in Stripe
-    console.log('Customer was created in Stripe but not stored in Firestore. Continuing...');
+    console.log('Customer was created in Stripe but not stored in PostgreSQL. Continuing...');
   }
 
   return customer;

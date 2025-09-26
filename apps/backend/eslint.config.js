@@ -11,7 +11,8 @@ export default [
       parserOptions: {
         ecmaVersion: 'latest',
         sourceType: 'module',
-        project: './tsconfig.json',
+        project: ['./tsconfig.json', './tsconfig.scripts.json'],
+        tsconfigRootDir: import.meta.dirname,
       },
       globals: {
         process: 'readonly',

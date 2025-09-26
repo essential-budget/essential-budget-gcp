@@ -39,7 +39,7 @@ export class ReceiptService {
     const validationResult = ReceiptCreateSchema.safeParse(data);
     
     if (!validationResult.success) {
-      throw new ValidationError('Invalid receipt data', validationResult.error.errors);
+      throw new ValidationError('Invalid receipt data', validationResult.error.issues);
     }
 
     const receipt = await this.repository.create(validationResult.data);
@@ -55,7 +55,7 @@ export class ReceiptService {
     const validationResult = ReceiptUpdateSchema.safeParse(data);
     
     if (!validationResult.success) {
-      throw new ValidationError('Invalid receipt update data', validationResult.error.errors);
+      throw new ValidationError('Invalid receipt update data', validationResult.error.issues);
     }
 
     const receipt = await this.repository.update(id, validationResult.data);

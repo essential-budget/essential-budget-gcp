@@ -1,0 +1,215 @@
+import { sql } from '../db/config';
+import type { EventEmitter } from 'events';
+import { mappers } from '../utils/field-mappers';
+import type { QueryConditions } from '../types/repository-types';
+
+export interface RepositoryOptions {
+  eventEmitter?: EventEmitter;
+}
+
+export abstract class BaseRepository<T> {
+  protected eventEmitter?: EventEmitter;
+
+  constructor(options?: RepositoryOptions) {
+    this.eventEmitter = options?.eventEmitter;
+  }
+
+  /**
+   * Execute a SELECT query using a view and return mapped results
+   */
+  protected async queryView<R = T>(
+    viewName: string,
+    conditions: QueryConditions = {},
+    orderBy?: string,
+    limit?: number
+  ): Promise<R[]> {
+    let query = `SELECT * FROM ${viewName}`;
+
+    const whereClauses: string[] = [];
+    const values: Array<string | number | boolean | Date | null> = [];
+    let paramIndex = 1;
+
+    // Build WHERE clause
+    for (const [key, value] of Object.entries(conditions)) {
+      if (value !== undefined) {
+        whereClauses.push(`${key} = $${paramIndex}`);
+        values.push(value);
+        paramIndex++;
+      }
+    }
+
+    if (whereClauses.length > 0) {
+      query += ` WHERE ${whereClauses.join(' AND ')}`;
+    }
+
+    if (orderBy) {
+      query += ` ORDER BY ${orderBy}`;
+    }
+
+    if (limit) {
+      query += ` LIMIT ${limit}`;
+    }
+
+    const results = await sql.unsafe(query, values);
+    return results as unknown as R[];
+  }
+
+  /**
+   * Execute a stored procedure
+   */
+  protected async callProcedure<TResult = unknown, TParams = Record<string, unknown>>(
+    procedureName: string,
+    params: TParams
+  ): Promise<TResult> {
+    const paramRecord = params as Record<string, unknown>;
+    const paramNames = Object.keys(paramRecord);
+    const paramPlaceholders = paramNames.map((_, i) => `$${i + 1}`).join(', ');
+    const query = `CALL ${procedureName}(${paramPlaceholders})`;
+
+    const values = Object.values(paramRecord);
+    const result = await sql.unsafe(query, values as Array<string | number | boolean | Date | null>);
+
+    // Emit event for real-time updates
+    if (this.eventEmitter) {
+      this.eventEmitter.emit(`${procedureName}:complete`, result);
+    }
+
+    return result as TResult;
+  }
+
+  /**
+   * Execute a stored procedure that returns data
+   */
+  protected async callFunction<R>(
+    functionName: string,
+    params: Array<string | number | boolean | Date | null> = []
+  ): Promise<R> {
+    const paramPlaceholders = params.map((_, i) => `$${i + 1}`).join(', ');
+    const query = `SELECT ${functionName}(${paramPlaceholders})`;
+
+    const result = await sql.unsafe(query, params);
+    return result[0][functionName] as R;
+  }
+
+  /**
+   * Check if user has access to a resource
+   */
+  protected async checkAccess(
+    userId: string,
+    budgetId: string,
+    permission: 'view' | 'edit' | 'admin' = 'view'
+  ): Promise<boolean> {
+    return this.callFunction<boolean>(
+      'fn_user_can_access_budget',
+      [userId, budgetId, permission]
+    );
+  }
+
+  /**
+   * Begin a transaction
+   */
+  protected async beginTransaction() {
+    await sql`BEGIN`;
+  }
+
+  /**
+   * Commit a transaction
+   */
+  protected async commitTransaction() {
+    await sql`COMMIT`;
+  }
+
+  /**
+   * Rollback a transaction
+   */
+  protected async rollbackTransaction() {
+    await sql`ROLLBACK`;
+  }
+
+  /**
+   * Execute multiple operations in a transaction
+   */
+  protected async transaction<R>(
+    callback: () => Promise<R>
+  ): Promise<R> {
+    try {
+      await this.beginTransaction();
+      const result = await callback();
+      await this.commitTransaction();
+      return result;
+    } catch (error) {
+      await this.rollbackTransaction();
+      throw error;
+    }
+  }
+
+  /**
+   * Map fields from backend to frontend format
+   */
+  protected mapToFrontend<F>(
+    data: unknown,
+    entityType: keyof typeof mappers
+  ): F {
+    return mappers[entityType].toFrontend(data) as F;
+  }
+
+  /**
+   * Map fields from frontend to backend format
+   */
+  protected mapToBackend<B>(
+    data: unknown,
+    entityType: keyof typeof mappers
+  ): B {
+    return mappers[entityType].toBackend(data) as B;
+  }
+
+  /**
+   * Map array of results to frontend format
+   */
+  protected mapArrayToFrontend<F>(
+    data: unknown[],
+    entityType: keyof typeof mappers
+  ): F[] {
+    return data.map(item => this.mapToFrontend<F>(item, entityType));
+  }
+
+  /**
+   * Emit an event for real-time updates
+   */
+  protected emit(event: string, data: unknown): void {
+    if (this.eventEmitter) {
+      this.eventEmitter.emit(event, data);
+    }
+  }
+
+  /**
+   * Get next sort order for a collection
+   */
+  protected async getNextSortOrder(
+    tableName: string,
+    filterColumn: string,
+    filterValue: string
+  ): Promise<number> {
+    return this.callFunction<number>(
+      'fn_get_next_sort_order',
+      [tableName, filterColumn, filterValue]
+    );
+  }
+
+  /**
+   * Generate entity hash for change detection
+   */
+  protected async generateEntityHash(data: unknown): Promise<string> {
+    return this.callFunction<string>(
+      'fn_generate_entity_hash',
+      [JSON.stringify(data)]
+    );
+  }
+
+  /**
+   * Clean up resources
+   */
+  public dispose(): void {
+    // Override in subclasses if needed
+  }
+}
