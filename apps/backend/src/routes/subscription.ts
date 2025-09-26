@@ -1,14 +1,16 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { getStripeClient } from '../lib/services/stripe-client';
-import { adminDb, Timestamp } from '../lib/firebase-admin';
 import { requireAuth, requirePremium } from '../middleware/auth';
+import { subscriptionRepository } from '../repositories/subscription.repository';
+import { userRepository } from '../repositories/user.repository';
 import type Stripe from 'stripe';
 import type { AuthenticatedUser } from '../middleware/auth';
+import type { DecodedIdToken } from 'firebase-admin/auth';
 
 // Type-safe Hono app
 type Variables = {
-  user: AuthenticatedUser;
+  user: AuthenticatedUser | DecodedIdToken;
 };
 
 const app = new Hono<{ Variables: Variables }>();
@@ -79,22 +81,28 @@ app.post('/webhook', async (c) => {
         // const billingPeriodStart = subscriptionItem?.current_period_start;
         const billingPeriodEnd = subscriptionItem?.current_period_end;
 
-        const subscriptionDoc = {
+        // Get user from PostgreSQL
+        const user = await userRepository.findByFirebaseUid(userId);
+        if (!user) {
+          console.error('User not found in PostgreSQL:', userId);
+          break;
+        }
+
+        const subscriptionData = {
+          user_id: user.id,
           stripeCustomerId: customerId,
+          stripeSubscriptionId: subscription.id,
           status: 'active',
-          subscriptionId: subscription.id,
-          tier: 'premium',
-          currentPeriodEnd: billingPeriodEnd ? Timestamp.fromMillis(billingPeriodEnd * 1000) : null,
-          currentPeriodStart: Timestamp.now(),
-          createdAt: Timestamp.now(),
-          updatedAt: Timestamp.now(),
+          tier: 'premium' as const,
+          currentPeriodEnd: billingPeriodEnd ? new Date(billingPeriodEnd * 1000) : undefined,
+          currentPeriodStart: new Date(),
           cancelAtPeriodEnd: false,
-          email: customer.email,
+          email: customer.email || undefined,
         };
 
-        // Create or update subscription document
-        await adminDb.collection('subscriptions').doc(userId).set(subscriptionDoc, { merge: true });
-        console.log('Created/updated subscription document for:', userId);
+        // Create or update subscription in PostgreSQL
+        await subscriptionRepository.upsert(subscriptionData);
+        console.log('Created/updated subscription for:', userId);
         break;
       }
 
@@ -117,32 +125,38 @@ app.post('/webhook', async (c) => {
         const subscriptionItem = subscription.items.data[0];
         const billingPeriodEnd = subscriptionItem?.current_period_end;
 
-        const updateDoc: Record<string, unknown> = {
+        // Get user from PostgreSQL
+        const user = await userRepository.findByFirebaseUid(userId);
+        if (!user) {
+          console.error('User not found in PostgreSQL:', userId);
+          break;
+        }
+
+        const updateData: Record<string, unknown> = {
+          user_id: user.id,
+          stripeSubscriptionId: subscription.id,
           status: subscription.status,
-          subscriptionId: subscription.id,
-          updatedAt: Timestamp.now(),
           cancelAtPeriodEnd: subscription.cancel_at_period_end,
         };
 
         if (billingPeriodEnd) {
-          updateDoc.currentPeriodEnd = Timestamp.fromMillis(billingPeriodEnd * 1000);
+          updateData.currentPeriodEnd = new Date(billingPeriodEnd * 1000);
         }
 
         // Update tier based on status
         if (subscription.status === 'active') {
-          updateDoc.tier = 'premium';
+          updateData.tier = 'premium';
         } else if (['canceled', 'past_due', 'unpaid'].includes(subscription.status)) {
-          updateDoc.tier = 'free';
+          updateData.tier = 'free';
         }
 
         // If subscription is set to cancel at period end, it's still active until then
         if (subscription.cancel_at_period_end && subscription.status === 'active') {
-          updateDoc.status = 'active'; // Keep as active until period ends
-          updateDoc.canceledAt = Timestamp.now();
+          updateData.canceledAt = new Date();
         }
 
-        // Update the subscriptions collection (not users)
-        await adminDb.collection('subscriptions').doc(userId).update(updateDoc);
+        // Update subscription in PostgreSQL
+        await subscriptionRepository.upsert(updateData);
         console.log('Updated subscription for user:', userId, 'Status:', subscription.status, 'Cancel at period end:', subscription.cancel_at_period_end);
         break;
       }
@@ -163,14 +177,19 @@ app.post('/webhook', async (c) => {
           break;
         }
 
-        const updateDoc = {
+        // Get user from PostgreSQL
+        const user = await userRepository.findByFirebaseUid(userId);
+        if (!user) {
+          console.error('User not found in PostgreSQL:', userId);
+          break;
+        }
+
+        // Update subscription in PostgreSQL
+        await subscriptionRepository.upsert({
+          user_id: user.id,
           status: 'canceled',
           tier: 'free',
-          updatedAt: Timestamp.now(),
-        };
-
-        // Update the subscriptions collection
-        await adminDb.collection('subscriptions').doc(userId).update(updateDoc);
+        });
         console.log('Subscription canceled for user:', userId);
         break;
       }
@@ -200,11 +219,17 @@ app.post('/webhook', async (c) => {
           break;
         }
 
-        // Update the subscriptions collection
-        await adminDb.collection('subscriptions').doc(userId).update({
+        // Get user from PostgreSQL
+        const user = await userRepository.findByFirebaseUid(userId);
+        if (!user) {
+          console.error('User not found in PostgreSQL:', userId);
+          break;
+        }
+
+        // Update subscription in PostgreSQL
+        await subscriptionRepository.upsert({
+          user_id: user.id,
           status: 'past_due',
-          updatedAt: Timestamp.now(),
-          lastPaymentFailure: Timestamp.now(),
         });
         console.log('Set subscription to past_due for user:', userId);
         break;
@@ -234,12 +259,17 @@ app.post('/checkout', requireAuth, async (c) => {
   try {
     let customerId: string;
 
-    // Check subscriptions collection for existing customer ID
-    const subscriptionDoc = await adminDb.collection('subscriptions').doc(user.uid).get();
-    const subscriptionData = subscriptionDoc.exists ? subscriptionDoc.data() : null;
+    // Get user from PostgreSQL
+    const dbUser = await userRepository.findByFirebaseUid(user.uid);
+    if (!dbUser) {
+      throw new HTTPException(404, { message: 'User not found' });
+    }
 
-    if (subscriptionData?.stripeCustomerId) {
-      customerId = subscriptionData.stripeCustomerId;
+    // Check subscriptions table for existing customer ID
+    const subscription = await subscriptionRepository.findByUserId(dbUser.id);
+
+    if (subscription?.stripeCustomerId) {
+      customerId = subscription.stripeCustomerId;
     } else {
       const customer = await stripe.customers.create({
         email: user.email,
@@ -249,15 +279,14 @@ app.post('/checkout', requireAuth, async (c) => {
       });
       customerId = customer.id;
 
-      // Store customer ID in subscriptions collection
-      await adminDb.collection('subscriptions').doc(user.uid).set({
+      // Store customer ID in PostgreSQL
+      await subscriptionRepository.upsert({
+        user_id: dbUser.id,
         stripeCustomerId: customerId,
         email: user.email,
-        createdAt: Timestamp.now(),
-        updatedAt: Timestamp.now(),
         tier: 'free',
         status: 'inactive',
-      }, { merge: true });
+      });
     }
 
     const session = await stripe.checkout.sessions.create({
@@ -290,21 +319,20 @@ app.post('/portal', requirePremium, async (c) => {
   const user = c.get('user');
 
   try {
-    // Get stripeCustomerId from subscriptions collection
-    const subscriptionDoc = await adminDb.collection('subscriptions').doc(user.uid).get();
+    // Get user from PostgreSQL
+    const dbUser = await userRepository.findByFirebaseUid(user.uid);
+    if (!dbUser) {
+      throw new HTTPException(404, { message: 'User not found' });
+    }
 
-    if (!subscriptionDoc.exists) {
+    // Get subscription from PostgreSQL
+    const subscription = await subscriptionRepository.findByUserId(dbUser.id);
+    if (!subscription?.stripeCustomerId) {
       throw new HTTPException(404, { message: 'No subscription found' });
     }
 
-    const subscriptionData = subscriptionDoc.data()!;
-
-    if (!subscriptionData.stripeCustomerId) {
-      throw new HTTPException(404, { message: 'No customer found' });
-    }
-
     const session = await stripe.billingPortal.sessions.create({
-      customer: subscriptionData.stripeCustomerId,
+      customer: subscription.stripeCustomerId,
       return_url: `${process.env.FRONTEND_URL}/subscription`,
     });
 
@@ -320,10 +348,21 @@ app.get('/status', requirePremium, async (c) => {
   const user = c.get('user');
 
   try {
-    // Read from subscriptions collection
-    const subscriptionDoc = await adminDb.collection('subscriptions').doc(user.uid).get();
+    // Get user from PostgreSQL
+    const dbUser = await userRepository.findByFirebaseUid(user.uid);
+    if (!dbUser) {
+      // No user means free tier
+      return c.json({
+        subscriptionStatus: 'none',
+        subscriptionTier: 'free',
+        isPremium: false,
+        subscriptionPeriodEnd: null,
+      });
+    }
 
-    if (!subscriptionDoc.exists) {
+    // Get subscription from PostgreSQL
+    const subscription = await subscriptionRepository.findByUserId(dbUser.id);
+    if (!subscription) {
       // No subscription means free tier
       return c.json({
         subscriptionStatus: 'none',
@@ -333,16 +372,15 @@ app.get('/status', requirePremium, async (c) => {
       });
     }
 
-    const data = subscriptionDoc.data()!;
-    const isPremium = data.tier === 'premium' && data.status === 'active';
+    const isPremium = subscription.tier === 'premium' && subscription.status === 'active';
 
     return c.json({
-      subscriptionStatus: data.status || 'none',
-      subscriptionTier: data.tier || 'free',
+      subscriptionStatus: subscription.status || 'none',
+      subscriptionTier: subscription.tier || 'free',
       isPremium,
-      subscriptionPeriodEnd: data.currentPeriodEnd?.toDate() || null,
-      cancelAtPeriodEnd: data.cancelAtPeriodEnd || false,
-      subscriptionId: data.subscriptionId || null,
+      subscriptionPeriodEnd: subscription.currentPeriodEnd || null,
+      cancelAtPeriodEnd: subscription.cancelAtPeriodEnd || false,
+      subscriptionId: subscription.stripeSubscriptionId || null,
     });
   } catch (error) {
     console.error('Error getting subscription status:', error);

@@ -1,28 +1,24 @@
-import { BaseRepository } from './base.repository';
+import { sql } from '../db/config';
 import { BehaviorSubject, Observable } from 'rxjs';
-import type { Budget } from '../types/frontend-types';
-import type {
-  BudgetViewResult,
-  BudgetCompleteViewResult,
-  UserAccessibleBudgetViewResult,
-  DashboardSummaryViewResult,
-  CreateBudgetParams,
-  UpdateBudgetParams,
-  DeleteBudgetParams,
-  ReorderBudgetsParams,
-  ShareBudgetParams,
-  AcceptShareParams,
-  CreateBudgetResult,
-  ShareBudgetResult,
-  CreateBudgetDto,
-  UpdateBudgetDto,
-  BudgetShareEvent
-} from '../types/repository-types';
 
-export class BudgetRepository extends BaseRepository<Budget> {
+// Frontend Budget type - exact match for Firestore structure
+interface Budget {
+  id: string;
+  usr: string;
+  nm: string;
+  cur: string;
+  sort: number;
+  x?: boolean;
+  ddt?: string;
+  ai?: boolean;
+  int?: boolean;
+}
+
+type SqlParameter = string | number | boolean | Date | null;
+
+export class BudgetRepository {
   private budgets$ = new BehaviorSubject<Budget[] | null>(null);
   private selectedBudget$ = new BehaviorSubject<Budget | null>(null);
-  private currentUserId: string | null = null;
 
   /**
    * Get observable stream of all budgets
@@ -39,178 +35,306 @@ export class BudgetRepository extends BaseRepository<Budget> {
   }
 
   /**
-   * Find budgets by user ID (alias for loadBudgets for compatibility)
+   * Load all budgets for a user (owned and shared)
+   * Returns data in exact Firestore format
    */
   async findByUserId(userId: string): Promise<Budget[]> {
-    return this.loadBudgets(userId);
+    // Query normalized tables and assemble into Firestore format
+    const budgets = await sql<Array<{
+      id: string;
+      user_id: string;
+      name: string;
+      currency: string;
+      sort_order: number;
+      is_deleted: boolean | null;
+      deleted_at: Date | null;
+      is_ai_generated: boolean | null;
+      is_integrated_ai: boolean | null;
+    }>>`
+      SELECT
+        id,
+        user_id,
+        name,
+        currency,
+        sort_order,
+        is_deleted,
+        deleted_at,
+        is_ai_generated,
+        is_integrated_ai
+      FROM budgets
+      WHERE user_id = ${userId}
+        AND (is_deleted = false OR is_deleted IS NULL)
+      ORDER BY sort_order, name
+    `;
+
+    // Transform to frontend format (exact Firestore structure)
+    const frontendBudgets: Budget[] = budgets.map(b => ({
+      id: b.id,
+      usr: b.user_id,
+      nm: b.name,
+      cur: b.currency,
+      sort: b.sort_order,
+      ...(b.is_deleted && { x: b.is_deleted }),
+      ...(b.deleted_at && { ddt: b.deleted_at.toISOString() }),
+      ...(b.is_ai_generated && { ai: b.is_ai_generated }),
+      ...(b.is_integrated_ai && { int: b.is_integrated_ai }),
+    }));
+
+    this.budgets$.next(frontendBudgets);
+    return frontendBudgets;
   }
 
   /**
-   * Load all budgets for a user (owned and shared)
+   * Alias for compatibility with Firestore repository
    */
   async loadBudgets(userId: string): Promise<Budget[]> {
-    this.currentUserId = userId;
-
-    const budgets = await this.queryView<UserAccessibleBudgetViewResult>(
-      'v_user_accessible_budgets',
-      { viewer_user_id: userId },
-      'sort, nm'
-    ) as unknown as Budget[];
-
-    this.budgets$.next(budgets);
-    this.emit('budgets:loaded', budgets);
-
-    return budgets;
+    return this.findByUserId(userId);
   }
 
   /**
-   * Get budget by ID with access check
+   * Get budget by ID
+   * Returns data in exact Firestore format
    */
   async findById(budgetId: string, userId: string): Promise<Budget | null> {
-    const hasAccess = await this.checkAccess(userId, budgetId, 'view');
+    const [budget] = await sql<Array<{
+      id: string;
+      user_id: string;
+      name: string;
+      currency: string;
+      sort_order: number;
+      is_deleted: boolean | null;
+      deleted_at: Date | null;
+      is_ai_generated: boolean | null;
+      is_integrated_ai: boolean | null;
+    }>>`
+      SELECT
+        id,
+        user_id,
+        name,
+        currency,
+        sort_order,
+        is_deleted,
+        deleted_at,
+        is_ai_generated,
+        is_integrated_ai
+      FROM budgets
+      WHERE id = ${budgetId}
+        AND user_id = ${userId}
+        AND (is_deleted = false OR is_deleted IS NULL)
+    `;
 
-    if (!hasAccess) {
-      throw new Error('User does not have access to this budget');
-    }
-
-    const results = await this.queryView<BudgetViewResult>('v_budgets', { id: budgetId });
-
-    if (results.length === 0) {
+    if (!budget) {
       return null;
     }
 
-    const budget = results[0] as unknown as Budget;
-    this.selectedBudget$.next(budget);
+    // Transform to frontend format
+    const frontendBudget: Budget = {
+      id: budget.id,
+      usr: budget.user_id,
+      nm: budget.name,
+      cur: budget.currency,
+      sort: budget.sort_order,
+      ...(budget.is_deleted && { x: budget.is_deleted }),
+      ...(budget.deleted_at && { ddt: budget.deleted_at.toISOString() }),
+      ...(budget.is_ai_generated && { ai: budget.is_ai_generated }),
+      ...(budget.is_integrated_ai && { int: budget.is_integrated_ai }),
+    };
 
-    return budget;
-  }
-
-  /**
-   * Get budget with all related data (alias for getBudgetComplete)
-   */
-  async getBudgetWithRelations(budgetId: string, userId: string): Promise<BudgetCompleteViewResult | null> {
-    return this.getBudgetComplete(budgetId, userId);
-  }
-
-  /**
-   * Get budget with all related data
-   */
-  async getBudgetComplete(budgetId: string, userId: string): Promise<BudgetCompleteViewResult | null> {
-    const hasAccess = await this.checkAccess(userId, budgetId, 'view');
-
-    if (!hasAccess) {
-      throw new Error('User does not have access to this budget');
-    }
-
-    const results = await this.queryView<BudgetCompleteViewResult>(
-      'v_budget_complete',
-      { id: budgetId }
-    );
-
-    if (results.length === 0) {
-      return null;
-    }
-
-    return results[0];
-  }
-
-  /**
-   * Create a new budget (accepts data object for compatibility)
-   */
-  async create(userId: string, data: CreateBudgetDto): Promise<Budget> {
-    const { name, nm, currency, cur } = data;
-    const budgetName = name || nm || 'Unnamed Budget';
-    const budgetCurrency = currency || cur || 'USD';
-    const isAiGenerated = data.ai || false;
-    const isIntegratedAi = data.int || false;
-
-    return this.createBudget(userId, budgetName, budgetCurrency, isAiGenerated, isIntegratedAi);
+    this.selectedBudget$.next(frontendBudget);
+    return frontendBudget;
   }
 
   /**
    * Create a new budget
+   * Accepts data in Firestore format, saves to normalized tables
    */
-  async createBudget(
-    userId: string,
-    name: string,
-    currency: string = 'USD',
-    isAiGenerated: boolean = false,
-    isIntegratedAi: boolean = false
-  ): Promise<Budget> {
-    const params: CreateBudgetParams = {
-      p_user_id: userId,
-      p_name: name,
-      p_currency: currency,
-      p_is_ai_generated: isAiGenerated,
-      p_is_integrated_ai: isIntegratedAi
+  async create(userId: string, data: Partial<Budget>): Promise<Budget> {
+    // Get next sort order
+    const [maxSort] = await sql<[{ max: number | null }]>`
+      SELECT MAX(sort_order) as max
+      FROM budgets
+      WHERE user_id = ${userId}
+    `;
+    const nextSort = (maxSort.max || 0) + 1;
+
+    // Insert into normalized table
+    const [inserted] = await sql<Array<{
+      id: string;
+      user_id: string;
+      name: string;
+      currency: string;
+      sort_order: number;
+      is_ai_generated: boolean | null;
+      is_integrated_ai: boolean | null;
+    }>>`
+      INSERT INTO budgets (
+        user_id,
+        name,
+        currency,
+        sort_order,
+        is_deleted,
+        is_ai_generated,
+        is_integrated_ai
+      ) VALUES (
+        ${userId},
+        ${data.nm || 'New Budget'},
+        ${data.cur || 'USD'},
+        ${nextSort},
+        false,
+        ${data.ai || false},
+        ${data.int || false}
+      )
+      RETURNING *
+    `;
+
+    // Return in frontend format
+    const budget: Budget = {
+      id: inserted.id,
+      usr: inserted.user_id,
+      nm: inserted.name,
+      cur: inserted.currency,
+      sort: inserted.sort_order,
+      ...(inserted.is_ai_generated && { ai: inserted.is_ai_generated }),
+      ...(inserted.is_integrated_ai && { int: inserted.is_integrated_ai }),
     };
 
-    const result = await this.callProcedure<CreateBudgetResult[], CreateBudgetParams>('sp_create_budget', params);
+    // Reload all budgets to update the stream
+    await this.findByUserId(userId);
 
-    const budgetId = result[0].p_budget_id;
-
-    // Reload budgets
-    await this.loadBudgets(userId);
-
-    // Select the new budget
-    const budget = await this.findById(budgetId, userId);
-
-    if (budget) {
-      this.emit('budget:created', budget);
-    }
-
-    return budget!;
+    return budget;
   }
 
   /**
-   * Update budget (parameter order for compatibility)
+   * Save budget (create or update)
+   * Mimics Firestore repository behavior
    */
-  async update(
-    budgetId: string,
-    userId: string,
-    updates: UpdateBudgetDto
-  ): Promise<Budget | null> {
-    const params: UpdateBudgetParams = {
-      p_user_id: userId,
-      p_budget_id: budgetId,
-      p_name: updates.name || updates.nm || null,
-      p_currency: updates.currency || updates.cur || null
+  async saveBudget(budget: Budget, select: boolean = false): Promise<void> {
+    if (!budget.id) {
+      // Create new budget
+      const created = await this.create(budget.usr, budget);
+      budget.id = created.id;
+      budget.sort = created.sort;
+    } else {
+      // Update existing budget
+      await this.update(budget.id, budget.usr, budget);
+    }
+
+    if (select) {
+      await this.selectBudget(budget.id);
+    }
+  }
+
+  /**
+   * Update budget
+   * Accepts data in Firestore format
+   */
+  async update(budgetId: string, userId: string, updates: Partial<Budget>): Promise<Budget | null> {
+    // Build dynamic update query
+    const updateFields: string[] = [];
+    const values: SqlParameter[] = [];
+    let paramIndex = 1;
+
+    if (updates.nm !== undefined) {
+      updateFields.push(`name = $${paramIndex++}`);
+      values.push(updates.nm);
+    }
+    if (updates.cur !== undefined) {
+      updateFields.push(`currency = $${paramIndex++}`);
+      values.push(updates.cur);
+    }
+    if (updates.sort !== undefined) {
+      updateFields.push(`sort_order = $${paramIndex++}`);
+      values.push(updates.sort);
+    }
+    if (updates.x !== undefined) {
+      updateFields.push(`is_deleted = $${paramIndex++}`);
+      values.push(updates.x);
+    }
+    if (updates.ddt !== undefined) {
+      updateFields.push(`deleted_at = $${paramIndex++}`);
+      values.push(new Date(updates.ddt));
+    }
+    if (updates.ai !== undefined) {
+      updateFields.push(`is_ai_generated = $${paramIndex++}`);
+      values.push(updates.ai);
+    }
+    if (updates.int !== undefined) {
+      updateFields.push(`is_integrated_ai = $${paramIndex++}`);
+      values.push(updates.int);
+    }
+
+    if (updateFields.length === 0) {
+      return this.findById(budgetId, userId);
+    }
+
+    // Add WHERE clause parameters
+    values.push(budgetId);
+    values.push(userId);
+
+    const query = `
+      UPDATE budgets
+      SET ${updateFields.join(', ')}
+      WHERE id = $${paramIndex++}
+        AND user_id = $${paramIndex}
+      RETURNING *
+    `;
+
+    const [updated] = await sql.unsafe(query, values) as Array<{
+      id: string;
+      user_id: string;
+      name: string;
+      currency: string;
+      sort_order: number;
+      is_deleted: boolean | null;
+      deleted_at: Date | null;
+      is_ai_generated: boolean | null;
+      is_integrated_ai: boolean | null;
+    }>;
+
+    if (!updated) {
+      return null;
+    }
+
+    // Return in frontend format
+    const budget: Budget = {
+      id: updated.id,
+      usr: updated.user_id,
+      nm: updated.name,
+      cur: updated.currency,
+      sort: updated.sort_order,
+      ...(updated.is_deleted && { x: updated.is_deleted }),
+      ...(updated.deleted_at && { ddt: updated.deleted_at.toISOString() }),
+      ...(updated.is_ai_generated && { ai: updated.is_ai_generated }),
+      ...(updated.is_integrated_ai && { int: updated.is_integrated_ai }),
     };
 
-    await this.callProcedure<void, UpdateBudgetParams>('sp_update_budget', params);
-
-    // Reload budget
-    const budget = await this.findById(budgetId, userId);
-
-    if (budget) {
-      // Update in list
-      const budgets = this.budgets$.value;
-      if (budgets) {
-        const index = budgets.findIndex(b => b.id === budgetId);
-        if (index !== -1) {
-          budgets[index] = budget;
-          this.budgets$.next([...budgets]);
-        }
+    // Update in stream
+    const budgets = this.budgets$.value;
+    if (budgets) {
+      const index = budgets.findIndex(b => b.id === budgetId);
+      if (index !== -1) {
+        budgets[index] = budget;
+        this.budgets$.next([...budgets]);
       }
-
-      this.emit('budget:updated', budget);
     }
 
     return budget;
   }
 
   /**
-   * Delete budget (soft delete)
+   * Soft delete budget (matches Firestore behavior)
    */
-  async delete(budgetId: string, userId: string): Promise<boolean> {
-    const params: DeleteBudgetParams = {
-      p_user_id: userId,
-      p_budget_id: budgetId
-    };
+  async softDelete(budgetId: string, userId: string): Promise<void> {
+    await sql`
+      UPDATE budgets
+      SET
+        is_deleted = true,
+        deleted_at = CURRENT_TIMESTAMP
+      WHERE id = ${budgetId}
+        AND user_id = ${userId}
+    `;
 
-    await this.callProcedure<void, DeleteBudgetParams>('sp_delete_budget', params);
-
-    // Remove from list
+    // Remove from stream
     const budgets = this.budgets$.value;
     if (budgets) {
       const filtered = budgets.filter(b => b.id !== budgetId);
@@ -221,142 +345,99 @@ export class BudgetRepository extends BaseRepository<Budget> {
     if (this.selectedBudget$.value?.id === budgetId) {
       this.selectedBudget$.next(null);
     }
+  }
 
-    this.emit('budget:deleted', budgetId);
-
+  /**
+   * Delete budget (alias for softDelete)
+   */
+  async delete(budgetId: string, userId: string): Promise<boolean> {
+    await this.softDelete(budgetId, userId);
     return true;
+  }
+
+  /**
+   * Change budget sort order
+   */
+  async changeBudgetSort(budgetId: string, newPosition: number, userId: string): Promise<void> {
+    // Get current budgets in sort order
+    const budgets = await this.findByUserId(userId);
+    const sortedBudgets = [...budgets].sort((a, b) => a.sort - b.sort);
+
+    const draggedBudget = sortedBudgets.find(b => b.id === budgetId);
+    if (!draggedBudget) return;
+
+    const oldPosition = sortedBudgets.findIndex(b => b.id === budgetId);
+    if (oldPosition === newPosition) return;
+
+    // Remove from current position and insert at new position
+    sortedBudgets.splice(oldPosition, 1);
+    sortedBudgets.splice(newPosition, 0, draggedBudget);
+
+    // Update sort orders
+    const updates: Array<{ id: string; sort: number }> = [];
+    for (let i = 0; i < sortedBudgets.length; i++) {
+      if (sortedBudgets[i].sort !== i + 1) {
+        updates.push({ id: sortedBudgets[i].id, sort: i + 1 });
+      }
+    }
+
+    // Batch update sort orders
+    if (updates.length > 0) {
+      await sql.begin(async sql => {
+        for (const update of updates) {
+          await sql`
+            UPDATE budgets
+            SET sort_order = ${update.sort}
+            WHERE id = ${update.id}
+              AND user_id = ${userId}
+          `;
+        }
+      });
+
+      // Reload budgets
+      await this.findByUserId(userId);
+    }
   }
 
   /**
    * Reorder budgets
    */
-  async reorderBudgets(userId: string, budgetIds: string[]): Promise<void> {
-    const params: ReorderBudgetsParams = {
-      p_user_id: userId,
-      p_budget_ids: budgetIds
-    };
-
-    await this.callProcedure<void, ReorderBudgetsParams>('sp_reorder_budgets', params);
-
-    // Reload budgets
-    await this.loadBudgets(userId);
-
-    this.emit('budgets:reordered', budgetIds);
+  async reorder(budgetId: string, newPosition: number, userId: string): Promise<void> {
+    return this.changeBudgetSort(budgetId, newPosition, userId);
   }
 
   /**
    * Select a budget
    */
-  selectBudget(budget: Budget | null): void {
-    this.selectedBudget$.next(budget);
-
-    if (budget) {
-      this.emit('budget:selected', budget);
-    }
+  async selectBudget(budgetId: string): Promise<void> {
+    const budget = (this.budgets$.value ?? []).find(b => b.id === budgetId);
+    this.selectedBudget$.next(budget || null);
   }
 
   /**
-   * Get currently selected budget
+   * Get selected budget
    */
   getSelectedBudget(): Budget | null {
     return this.selectedBudget$.value;
   }
 
   /**
-   * Get all budgets from stream
+   * Get all budgets
    */
   getBudgets(): Budget[] | null {
     return this.budgets$.value;
   }
 
   /**
-   * Share budget with another user
+   * Set user ID (for compatibility)
    */
-  async shareBudget(
-    userId: string,
-    budgetId: string,
-    shareWithEmail: string,
-    permission: 'view' | 'edit' | 'admin' = 'view',
-    expiresInDays?: number
-  ): Promise<string> {
-    const params: ShareBudgetParams = {
-      p_user_id: userId,
-      p_budget_id: budgetId,
-      p_share_with_email: shareWithEmail,
-      p_permission: permission,
-      p_expires_in_days: expiresInDays || null
-    };
-
-    const result = await this.callProcedure<ShareBudgetResult[], ShareBudgetParams>('sp_share_budget', params);
-    const shareId = result[0].p_share_id;
-
-    const shareEvent: BudgetShareEvent = {
-      budgetId,
-      shareWithEmail,
-      permission,
-      shareId
-    };
-
-    this.emit('budget:shared', shareEvent);
-
-    return shareId;
-  }
-
-  /**
-   * Accept a budget share invitation
-   */
-  async acceptShare(userId: string, shareId: string): Promise<void> {
-    const params: AcceptShareParams = {
-      p_user_id: userId,
-      p_share_id: shareId
-    };
-
-    await this.callProcedure<void, AcceptShareParams>('sp_accept_budget_share', params);
-
-    // Reload budgets to include the newly shared one
-    await this.loadBudgets(userId);
-
-    this.emit('share:accepted', shareId);
-  }
-
-  /**
-   * Check if user has access to budget
-   */
-  async hasAccess(
-    userId: string,
-    budgetId: string,
-    permission: 'view' | 'edit' | 'admin' = 'view'
-  ): Promise<boolean> {
-    return this.checkAccess(userId, budgetId, permission);
-  }
-
-  /**
-   * Get budget summary (alias for getDashboardSummary)
-   */
-  async getBudgetSummary(budgetId: string, userId: string): Promise<DashboardSummaryViewResult | null> {
-    return this.getDashboardSummary(budgetId, userId);
-  }
-
-  /**
-   * Get dashboard summary for a budget
-   */
-  async getDashboardSummary(budgetId: string, userId: string): Promise<DashboardSummaryViewResult | null> {
-    const hasAccess = await this.checkAccess(userId, budgetId, 'view');
-
-    if (!hasAccess) {
-      throw new Error('User does not have access to this budget');
+  async setUserId(userId: string | null): Promise<void> {
+    if (userId) {
+      await this.findByUserId(userId);
+    } else {
+      this.budgets$.next(null);
+      this.selectedBudget$.next(null);
     }
-
-    const results = await this.queryView<DashboardSummaryViewResult>(
-      'v_dashboard_summary',
-      { budget_id: budgetId }
-    );
-
-    if (results.length === 0) {
-      return null;
-    }
-
-    return results[0];
   }
 
   /**
@@ -365,6 +446,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
   dispose(): void {
     this.budgets$.complete();
     this.selectedBudget$.complete();
-    this.currentUserId = null;
   }
 }
+
+// Export singleton instance
+export const budgetRepository = new BudgetRepository();

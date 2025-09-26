@@ -206,3 +206,6 @@ export class UserRepository extends BaseRepository<User> {
     this.settings$.complete();
   }
 }
+
+// Export singleton instance
+export const userRepository = new UserRepository();

@@ -1,47 +1,17 @@
 /**
  * AI Session Service
- * 
+ *
  * Single responsibility: Managing AI chat sessions and token usage.
- * Uses Firestore as the persistence layer for session data.
+ * Uses PostgreSQL as the persistence layer for session data.
  */
 
-import { adminDb } from '../firebase-admin';
-import type { AIMessage } from '../ai-providers';
+import { aiSessionRepository } from '../../repositories/ai-session.repository';
+import type { AISession, AISessionData, UserTokenUsage } from '../../repositories/ai-session.repository';
 
-export interface AISession {
-  id: string;
-  userId: string;
-  messages: AIMessage[];
-  tokensUsed: number;
-  createdAt: Date;
-  updatedAt: Date;
-  status: 'active' | 'completed' | 'expired';
-  metadata?: {
-    reasoningLevel?: string;
-    provider?: string;
-    model?: string;
-  };
-}
-
-export interface AISessionData {
-  userId: string;
-  messages?: AIMessage[];
-  tokensUsed?: number;
-  metadata?: AISession['metadata'];
-}
-
-export interface UserTokenUsage {
-  userId: string;
-  date: string;
-  tokensUsed: number;
-  sessionsCount: number;
-  lastUpdated: Date;
-}
+// Re-export types
+export type { AISession, AISessionData, UserTokenUsage };
 
 class AISessionService {
-  private readonly sessionsCollection = 'ai-sessions';
-  private readonly tokenUsageCollection = 'user-token-usage';
-
   // ============================================
   // AI SESSION OPERATIONS
   // ============================================
@@ -50,27 +20,7 @@ class AISessionService {
    * Create a new AI session
    */
   async createAISession(data: AISessionData): Promise<AISession> {
-    const sessionRef = adminDb.collection(this.sessionsCollection).doc();
-    const now = new Date();
-    
-    const session: AISession = {
-      id: sessionRef.id,
-      userId: data.userId,
-      messages: data.messages || [],
-      tokensUsed: data.tokensUsed || 0,
-      createdAt: now,
-      updatedAt: now,
-      status: 'active',
-      metadata: data.metadata
-    };
-    
-    await sessionRef.set({
-      ...session,
-      createdAt: now.toISOString(),
-      updatedAt: now.toISOString()
-    });
-    
-    return session;
+    return aiSessionRepository.createAISession(data);
   }
 
   /**
@@ -78,87 +28,36 @@ class AISessionService {
    * Includes user verification for security
    */
   async getAISession(sessionId: string, userId: string): Promise<AISession | null> {
-    const sessionDoc = await adminDb
-      .collection(this.sessionsCollection)
-      .doc(sessionId)
-      .get();
-    
-    if (!sessionDoc.exists) {
+    const session = await aiSessionRepository.getAISession(sessionId, userId);
+
+    if (!session) {
       return null;
     }
-    
-    const data = sessionDoc.data()!;
-    
+
     // Security: Verify user owns this session
-    if (data.userId !== userId) {
+    if (session.userId !== userId) {
       throw new Error('Unauthorized access to session');
     }
-    
-    return {
-      id: sessionDoc.id,
-      userId: data.userId,
-      messages: data.messages || [],
-      tokensUsed: data.tokensUsed || 0,
-      createdAt: new Date(data.createdAt),
-      updatedAt: new Date(data.updatedAt),
-      status: data.status,
-      metadata: data.metadata
-    };
+
+    return session;
   }
 
   /**
    * Update an AI session
    */
   async updateAISession(sessionId: string, updates: Partial<AISession>): Promise<void> {
-    const updateData: Record<string, unknown> = {
-      ...updates,
-      updatedAt: new Date().toISOString()
-    };
-    
-    // Convert Date objects to ISO strings
-    if (updates.createdAt) {
-      updateData.createdAt = updates.createdAt.toISOString();
-    }
-    
-    await adminDb
-      .collection(this.sessionsCollection)
-      .doc(sessionId)
-      .update(updateData);
+    return aiSessionRepository.updateAISession(sessionId, updates);
   }
 
   /**
    * List user's AI sessions
    */
   async listUserSessions(
-    userId: string, 
+    userId: string,
     limit: number = 10,
     status?: AISession['status']
   ): Promise<AISession[]> {
-    let query = adminDb
-      .collection(this.sessionsCollection)
-      .where('userId', '==', userId)
-      .orderBy('createdAt', 'desc')
-      .limit(limit);
-    
-    if (status) {
-      query = query.where('status', '==', status);
-    }
-    
-    const snapshot = await query.get();
-    
-    return snapshot.docs.map(doc => {
-      const data = doc.data();
-      return {
-        id: doc.id,
-        userId: data.userId,
-        messages: data.messages || [],
-        tokensUsed: data.tokensUsed || 0,
-        createdAt: new Date(data.createdAt),
-        updatedAt: new Date(data.updatedAt),
-        status: data.status,
-        metadata: data.metadata
-      };
-    });
+    return aiSessionRepository.listUserSessions(userId, limit, status);
   }
 
   // ============================================
@@ -169,56 +68,14 @@ class AISessionService {
    * Get token usage for a user on a specific date
    */
   async getTokenUsage(userId: string, date: string): Promise<UserTokenUsage | null> {
-    const docId = `${userId}_${date}`;
-    const usageDoc = await adminDb
-      .collection(this.tokenUsageCollection)
-      .doc(docId)
-      .get();
-    
-    if (!usageDoc.exists) {
-      return null;
-    }
-    
-    const data = usageDoc.data()!;
-    return {
-      userId: data.userId,
-      date: data.date,
-      tokensUsed: data.tokensUsed || 0,
-      sessionsCount: data.sessionsCount || 0,
-      lastUpdated: new Date(data.lastUpdated)
-    };
+    return aiSessionRepository.getTokenUsage(userId, date);
   }
 
   /**
    * Update token usage for a user
    */
   async updateTokenUsage(userId: string, date: string, tokensToAdd: number): Promise<void> {
-    const docId = `${userId}_${date}`;
-    const usageRef = adminDb.collection(this.tokenUsageCollection).doc(docId);
-    
-    const doc = await usageRef.get();
-    
-    if (doc.exists) {
-      const currentUsage = doc.data()!;
-      await usageRef.update({
-        tokensUsed: (currentUsage.tokensUsed || 0) + tokensToAdd,
-        sessionsCount: (currentUsage.sessionsCount || 0) + 1,
-        lastUpdated: new Date().toISOString()
-      });
-    } else {
-      const usage: UserTokenUsage = {
-        userId,
-        date,
-        tokensUsed: tokensToAdd,
-        sessionsCount: 1,
-        lastUpdated: new Date()
-      };
-      
-      await usageRef.set({
-        ...usage,
-        lastUpdated: usage.lastUpdated.toISOString()
-      });
-    }
+    return aiSessionRepository.updateTokenUsage(userId, date, tokensToAdd);
   }
 
   // ============================================
@@ -230,29 +87,7 @@ class AISessionService {
    * Returns the number of sessions expired
    */
   async expireOldSessions(cutoffDate: Date): Promise<number> {
-    const snapshot = await adminDb
-      .collection(this.sessionsCollection)
-      .where('status', '==', 'active')
-      .where('updatedAt', '<', cutoffDate.toISOString())
-      .limit(100)
-      .get();
-    
-    if (snapshot.empty) {
-      return 0;
-    }
-    
-    const batch = adminDb.batch();
-    
-    snapshot.docs.forEach(doc => {
-      batch.update(doc.ref, {
-        status: 'expired',
-        updatedAt: new Date().toISOString()
-      });
-    });
-    
-    await batch.commit();
-    
-    return snapshot.size;
+    return aiSessionRepository.expireOldSessions(cutoffDate);
   }
 }
 

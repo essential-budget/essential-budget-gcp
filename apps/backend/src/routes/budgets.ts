@@ -1,11 +1,12 @@
 import { Hono } from 'hono';
-import { BudgetRepository } from '../repositories/budget.repository';
+import { budgetRepository } from '../repositories/budget.repository';
 import { UserRepository } from '../repositories/user.repository';
-import { FirestoreBudgetService } from '../services/firestore-budget.service';
-import { createBudgetDto, updateBudgetDto } from '@my-eb-app/shared';
 import { z } from 'zod';
 
-// Type for user context
+// Initialize user repository
+const userRepository = new UserRepository();
+
+// Type for user context from auth middleware
 interface UserContext {
   user?: {
     uid: string;
@@ -15,57 +16,20 @@ interface UserContext {
 
 const budgetRoutes = new Hono<{ Variables: UserContext }>();
 
-// Initialize repositories and services
-const pgBudgetRepo = new BudgetRepository();
-const pgUserRepo = new UserRepository();
-const firestoreService = new FirestoreBudgetService();
-
-// Feature flag for gradual rollout
-const usePostgres = (userId: string): boolean => {
-  // Environment variable override
-  if (process.env.USE_POSTGRES === 'true') return true;
-  if (process.env.USE_POSTGRES === 'false') return false;
-
-  // Percentage-based rollout (e.g., 10% of users)
-  if (process.env.POSTGRES_ROLLOUT_PERCENTAGE) {
-    const percentage = parseInt(process.env.POSTGRES_ROLLOUT_PERCENTAGE, 10);
-    const hash = userId.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-    return (hash % 100) < percentage;
-  }
-
-  // Specific user allowlist
-  if (process.env.POSTGRES_USER_ALLOWLIST) {
-    const allowlist = process.env.POSTGRES_USER_ALLOWLIST.split(',');
-    return allowlist.includes(userId);
-  }
-
-  // Default to Firestore
-  return false;
-};
-
-// Middleware to get or create PostgreSQL user
+// Middleware to get or create PostgreSQL user from Firebase auth
 async function ensurePostgresUser(firebaseUid: string, email: string) {
-  return pgUserRepo.findOrCreate(firebaseUid, email);
+  return userRepository.findOrCreate(firebaseUid, email);
 }
 
 // GET /api/budgets - Get all budgets for the authenticated user
 budgetRoutes.get('/', async (c) => {
-  const user = c.get('user'); // Assumes auth middleware sets this
+  const user = c.get('user'); // Auth middleware sets this
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
-  const firebaseUid = user.uid;
-  const email = user.email;
 
   try {
-    if (usePostgres(firebaseUid)) {
-      // Use PostgreSQL
-      const pgUser = await ensurePostgresUser(firebaseUid, email);
-      const budgets = await pgBudgetRepo.findByUserId(pgUser.id);
-      return c.json({ budgets, source: 'postgresql' });
-    } else {
-      // Use Firestore
-      const budgets = await firestoreService.findByUserId(firebaseUid);
-      return c.json({ budgets, source: 'firestore' });
-    }
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
+    const budgets = await budgetRepository.findByUserId(pgUser.id);
+    return c.json(budgets);
   } catch (error) {
     console.error('Error fetching budgets:', error);
     return c.json({ error: 'Failed to fetch budgets' }, 500);
@@ -76,31 +40,17 @@ budgetRoutes.get('/', async (c) => {
 budgetRoutes.get('/:id', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
-  const firebaseUid = user.uid;
-  const email = user.email;
   const budgetId = c.req.param('id');
 
   try {
-    if (usePostgres(firebaseUid)) {
-      // Use PostgreSQL
-      const pgUser = await ensurePostgresUser(firebaseUid, email);
-      const budget = await pgBudgetRepo.getBudgetWithRelations(budgetId, pgUser.id);
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
+    const budget = await budgetRepository.findById(budgetId, pgUser.id);
 
-      if (!budget) {
-        return c.json({ error: 'Budget not found' }, 404);
-      }
-
-      return c.json({ budget, source: 'postgresql' });
-    } else {
-      // Use Firestore
-      const budget = await firestoreService.findById(firebaseUid, budgetId);
-
-      if (!budget) {
-        return c.json({ error: 'Budget not found' }, 404);
-      }
-
-      return c.json({ budget, source: 'firestore' });
+    if (!budget) {
+      return c.json({ error: 'Budget not found' }, 404);
     }
+
+    return c.json(budget);
   } catch (error) {
     console.error('Error fetching budget:', error);
     return c.json({ error: 'Failed to fetch budget' }, 500);
@@ -111,35 +61,14 @@ budgetRoutes.get('/:id', async (c) => {
 budgetRoutes.post('/', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
-  const firebaseUid = user.uid;
-  const email = user.email;
 
   try {
     const body = await c.req.json();
-    const validatedData = createBudgetDto.parse(body);
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
 
-    let budget;
-
-    if (usePostgres(firebaseUid)) {
-      // Use PostgreSQL
-      const pgUser = await ensurePostgresUser(firebaseUid, email);
-      budget = await pgBudgetRepo.create(pgUser.id, validatedData);
-
-      // Dual-write to Firestore for consistency during migration
-      if (process.env.ENABLE_DUAL_WRITE === 'true') {
-        try {
-          await firestoreService.create(firebaseUid, validatedData);
-        } catch (dualWriteError) {
-          console.error('Dual-write to Firestore failed:', dualWriteError);
-          // Don't fail the request if dual-write fails
-        }
-      }
-    } else {
-      // Use Firestore
-      budget = await firestoreService.create(firebaseUid, validatedData);
-    }
-
-    return c.json({ budget }, 201);
+    // Create budget with Firestore-compatible structure
+    const budget = await budgetRepository.create(pgUser.id, body);
+    return c.json(budget, 201);
   } catch (error) {
     if (error instanceof z.ZodError) {
       return c.json({ error: 'Invalid input', details: error.issues }, 400);
@@ -153,43 +82,18 @@ budgetRoutes.post('/', async (c) => {
 budgetRoutes.put('/:id', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
-  const firebaseUid = user.uid;
-  const email = user.email;
   const budgetId = c.req.param('id');
 
   try {
     const body = await c.req.json();
-    const validatedData = updateBudgetDto.parse(body);
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
+    const budget = await budgetRepository.update(budgetId, pgUser.id, body);
 
-    let budget;
-
-    if (usePostgres(firebaseUid)) {
-      // Use PostgreSQL
-      const pgUser = await ensurePostgresUser(firebaseUid, email);
-      budget = await pgBudgetRepo.update(budgetId, pgUser.id, validatedData);
-
-      if (!budget) {
-        return c.json({ error: 'Budget not found' }, 404);
-      }
-
-      // Dual-write to Firestore for consistency
-      if (process.env.ENABLE_DUAL_WRITE === 'true') {
-        try {
-          await firestoreService.update(firebaseUid, budgetId, validatedData);
-        } catch (dualWriteError) {
-          console.error('Dual-write to Firestore failed:', dualWriteError);
-        }
-      }
-    } else {
-      // Use Firestore
-      budget = await firestoreService.update(firebaseUid, budgetId, validatedData);
-
-      if (!budget) {
-        return c.json({ error: 'Budget not found' }, 404);
-      }
+    if (!budget) {
+      return c.json({ error: 'Budget not found' }, 404);
     }
 
-    return c.json({ budget });
+    return c.json(budget);
   } catch (error) {
     if (error instanceof z.ZodError) {
       return c.json({ error: 'Invalid input', details: error.issues }, 400);
@@ -199,34 +103,15 @@ budgetRoutes.put('/:id', async (c) => {
   }
 });
 
-// DELETE /api/budgets/:id - Delete a budget
+// DELETE /api/budgets/:id - Soft delete a budget
 budgetRoutes.delete('/:id', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
-  const firebaseUid = user.uid;
-  const email = user.email;
   const budgetId = c.req.param('id');
 
   try {
-    let success;
-
-    if (usePostgres(firebaseUid)) {
-      // Use PostgreSQL
-      const pgUser = await ensurePostgresUser(firebaseUid, email);
-      success = await pgBudgetRepo.delete(budgetId, pgUser.id);
-
-      // Dual-write deletion to Firestore
-      if (process.env.ENABLE_DUAL_WRITE === 'true' && success) {
-        try {
-          await firestoreService.delete(firebaseUid, budgetId);
-        } catch (dualWriteError) {
-          console.error('Dual-write deletion to Firestore failed:', dualWriteError);
-        }
-      }
-    } else {
-      // Use Firestore
-      success = await firestoreService.delete(firebaseUid, budgetId);
-    }
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
+    const success = await budgetRepository.delete(budgetId, pgUser.id);
 
     if (!success) {
       return c.json({ error: 'Budget not found' }, 404);
@@ -239,32 +124,50 @@ budgetRoutes.delete('/:id', async (c) => {
   }
 });
 
-// GET /api/budgets/:id/summary - Get budget summary with aggregations
-budgetRoutes.get('/:id/summary', async (c) => {
+// POST /api/budgets/:id/select - Select a budget as current
+budgetRoutes.post('/:id/select', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
-  const firebaseUid = user.uid;
-  const email = user.email;
   const budgetId = c.req.param('id');
 
   try {
-    if (usePostgres(firebaseUid)) {
-      // Use PostgreSQL
-      const pgUser = await ensurePostgresUser(firebaseUid, email);
-      const summary = await pgBudgetRepo.getBudgetSummary(budgetId, pgUser.id);
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
 
-      if (!summary) {
-        return c.json({ error: 'Budget not found' }, 404);
-      }
-
-      return c.json({ summary, source: 'postgresql' });
-    } else {
-      // For Firestore, we'd need to implement similar aggregation logic
-      return c.json({ error: 'Summary not available for Firestore' }, 501);
+    // Verify user has access to this budget
+    const budget = await budgetRepository.findById(budgetId, pgUser.id);
+    if (!budget) {
+      return c.json({ error: 'Budget not found' }, 404);
     }
+
+    // Select the budget
+    await budgetRepository.selectBudget(budgetId);
+    return c.json({ message: 'Budget selected' });
   } catch (error) {
-    console.error('Error fetching budget summary:', error);
-    return c.json({ error: 'Failed to fetch budget summary' }, 500);
+    console.error('Error selecting budget:', error);
+    return c.json({ error: 'Failed to select budget' }, 500);
+  }
+});
+
+// POST /api/budgets/reorder - Reorder budgets
+budgetRoutes.post('/reorder', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  try {
+    const body = await c.req.json();
+    const { budgetId, newPosition } = body;
+
+    if (!budgetId || typeof newPosition !== 'number') {
+      return c.json({ error: 'Invalid input. Required: budgetId, newPosition' }, 400);
+    }
+
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
+    await budgetRepository.changeBudgetSort(budgetId, newPosition, pgUser.id);
+
+    return c.json({ message: 'Budget reordered successfully' });
+  } catch (error) {
+    console.error('Error reordering budgets:', error);
+    return c.json({ error: 'Failed to reorder budgets' }, 500);
   }
 });
 

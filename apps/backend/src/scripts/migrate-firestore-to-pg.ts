@@ -1,7 +1,7 @@
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { sql } from '../db/config';
-import { userQueries, subscriptionQueries, budgetQueries, accountQueries, itemWithRelationsQueries } from '../db/query-helpers';
+import { userQueries, subscriptionQueries, budgetQueries, accountQueries, itemQueries, scheduleQueries, transactionHashQueries } from '../db/query-helpers';
 
 // Initialize Firebase Admin
 initializeApp({
@@ -43,20 +43,19 @@ async function migrateUsers() {
       // Migrate subscription data from user document (if exists)
       if (data.stripeCustomerId || data.subscriptionStatus) {
         try {
-          await subscriptionQueries.create({
+          await subscriptionQueries.upsert({
             user_id: user.id,
             stripe_customer_id: data.stripeCustomerId || null,
-            stripe_subscription_id: null, // Will be migrated from subscriptions collection
+            stripe_subscription_id: undefined, // Will be migrated from subscriptions collection
             status: data.subscriptionStatus || 'free',
             tier: data.subscriptionTier || 'free',
-            source: null,
-            current_period_start: null,
-            current_period_end: null,
-            cancel_at: null,
-            canceled_at: null,
-            trial_start: null,
-            trial_end: null,
-            metadata: null,
+            source: undefined,
+            current_period_start: undefined,
+            current_period_end: undefined,
+            cancel_at: undefined,
+            canceled_at: undefined,
+            trial_start: undefined,
+            trial_end: undefined,
           });
           totalMigrated.subscriptions++;
         } catch (subError) {
@@ -87,7 +86,7 @@ async function migrateSubscriptions() {
 
       if (user) {
         // Update or create subscription for this user
-        await subscriptionQueries.create({
+        await subscriptionQueries.upsert({
           user_id: user.id,
           stripe_customer_id: data.stripeCustomerId || null,
           stripe_subscription_id: data.stripeSubscriptionId || null,
@@ -100,7 +99,6 @@ async function migrateSubscriptions() {
           canceled_at: data.canceledAt?.toDate() || null,
           trial_start: data.trialStart?.toDate() || null,
           trial_end: data.trialEnd?.toDate() || null,
-          metadata: data.metadata || null,
         });
         totalMigrated.subscriptions++;
       }
@@ -136,16 +134,10 @@ async function migrateBudgets() {
       try {
         await budgetQueries.create(pgUser.id, {
           name: data.name || 'Unnamed Budget',
-          description: data.description || null,
-          amount: parseFloat(data.amount) || 0,
           currency: data.currency || 'USD',
-          period: data.period || 'monthly',
-          start_date: data.startDate?.toDate() || new Date(),
-          end_date: data.endDate?.toDate() || null,
-          color: data.color || null,
-          icon: data.icon || null,
-          is_active: data.isActive ?? true,
-          metadata: data.metadata || null,
+          sort_order: data.sortOrder || 0,
+          is_ai_generated: data.isAiGenerated ?? false,
+          is_integrated_ai: data.isIntegratedAi ?? false,
         });
         totalMigrated.budgets++;
       } catch (error) {
@@ -177,14 +169,12 @@ async function migrateAccounts() {
       try {
         await accountQueries.create(pgUser.id, {
           name: data.name || 'Unnamed Account',
-          type: data.type || 'checking',
+          description: data.description || null,
           balance: parseFloat(data.balance) || 0,
-          currency: data.currency || 'USD',
-          institution_name: data.institutionName || null,
-          last_four: data.lastFour || null,
-          color: data.color || null,
-          is_active: data.isActive ?? true,
-          metadata: data.metadata || null,
+          foreground_color: data.foregroundColor || null,
+          background_color: data.backgroundColor || null,
+          icon_name: data.iconName || null,
+          sort_order: data.sortOrder || 0,
         });
         totalMigrated.accounts++;
       } catch (error) {
@@ -272,29 +262,44 @@ async function migrateItems() {
             }));
           }
 
-          // Extract normalized data
-          const tags = data.tags || [];
-          const attachments = data.attachments || [];
+          // Extract transaction hash for duplicate detection
           const transactionHash = txHash?.[0]?.h || null;
 
-          await itemWithRelationsQueries.create(pgUser.id, {
+          // Create the item first
+          const item = await itemQueries.create({
             budget_id: budgetDoc.id,
-            account_id: data.accountId || null,
-            category_id: data.categoryId || null,
-            name: data.name || 'Unnamed Item',
-            amount: parseFloat(data.amount) || 0,
-            type: data.type || 'expense',
-            date: data.date?.toDate() || new Date(),
-            is_recurring: data.isRecurring || false,
-            recurring_schedule: data.recurringSchedule || null,
-            status: data.status || 'pending',
-            notes: data.notes || null,
-            // Note: tags, attachments, tx_hash moved to relations
-            tags,
-            attachments,
-            transaction_hash: transactionHash || undefined,
-            metadata: data.metadata || null,
+            account_id: data.act || data.accountId || null,
+            category_id: data.cat || data.categoryId || null,
+            name: data.nm || data.name || 'Unnamed Item',
+            description: data.des || data.description || null,
+            bank_description: data.bnk || data.bankDescription || null,
+            track_actuals: data.trk ?? data.trackActuals ?? false,
+            auto_pay: data.auto ?? data.autoPay ?? false,
+            sort_order: data.sort ?? data.sortOrder ?? 0,
           });
+
+          // Add transaction hash if present
+          if (transactionHash) {
+            await transactionHashQueries.create(item.id, transactionHash, 'migration');
+          }
+
+          // Create schedules if present
+          if (data.sch && Array.isArray(data.sch)) {
+            for (const schedule of data.sch) {
+              await scheduleQueries.create(item.id, {
+                amount: schedule.amt,
+                is_repeating: schedule.rep || false,
+                is_weekly: schedule.weekly || false,
+                interval_every: schedule.evy || null,
+                one_time_date: schedule.on || null,
+                start_date: schedule.beg || null,
+                has_end: schedule.hasEnd || false,
+                end_date: schedule.end || null,
+                monthly_dates: schedule.dts || [],
+                week_days: schedule.dys || [],
+              });
+            }
+          }
           totalMigrated.items++;
         } catch (error) {
           console.error(`Failed to migrate item ${itemDoc.id}:`, error);
@@ -315,35 +320,50 @@ async function migrateItems() {
       try {
         let txHash = null;
         if (data.txHsh && Array.isArray(data.txHsh)) {
-          txHash = data.txHsh.map((hash: any) => ({
+          txHash = data.txHsh.map((hash: { h: string; t?: { toDate: () => Date } }) => ({
             h: hash.h,
             t: hash.t?.toDate() || new Date(),
           }));
         }
 
-        // Extract normalized data
-        const tags = data.tags || [];
-        const attachments = data.attachments || [];
+        // Extract transaction hash for duplicate detection
         const transactionHash = txHash?.[0]?.h || null;
 
-        await itemWithRelationsQueries.create(pgUser.id, {
-          budget_id: data.budgetId || null,
-          account_id: data.accountId || null,
-          category_id: data.categoryId || null,
-          name: data.name || 'Unnamed Item',
-          amount: parseFloat(data.amount) || 0,
-          type: data.type || 'expense',
-          date: data.date?.toDate() || new Date(),
-          is_recurring: data.isRecurring || false,
-          recurring_schedule: data.recurringSchedule || null,
-          status: data.status || 'pending',
-          notes: data.notes || null,
-          // Note: tags, attachments, tx_hash moved to relations
-          tags,
-          attachments,
-          transaction_hash: transactionHash,
-          metadata: data.metadata || null,
+        // Create the item first
+        const item = await itemQueries.create({
+          budget_id: data.bgt || data.budgetId || null,
+          account_id: data.act || data.accountId || null,
+          category_id: data.cat || data.categoryId || null,
+          name: data.nm || data.name || 'Unnamed Item',
+          description: data.des || data.description || null,
+          bank_description: data.bnk || data.bankDescription || null,
+          track_actuals: data.trk ?? data.trackActuals ?? false,
+          auto_pay: data.auto ?? data.autoPay ?? false,
+          sort_order: data.sort ?? data.sortOrder ?? 0,
         });
+
+        // Add transaction hash if present
+        if (transactionHash) {
+          await transactionHashQueries.create(item.id, transactionHash, 'migration');
+        }
+
+        // Create schedules if present
+        if (data.sch && Array.isArray(data.sch)) {
+          for (const schedule of data.sch) {
+            await scheduleQueries.create(item.id, {
+              amount: schedule.amt,
+              is_repeating: schedule.rep || false,
+              is_weekly: schedule.weekly || false,
+              interval_every: schedule.evy || null,
+              one_time_date: schedule.on || null,
+              start_date: schedule.beg || null,
+              has_end: schedule.hasEnd || false,
+              end_date: schedule.end || null,
+              monthly_dates: schedule.dts || [],
+              week_days: schedule.dys || [],
+            });
+          }
+        }
         totalMigrated.items++;
       } catch (error) {
         console.error(`Failed to migrate item ${itemDoc.id}:`, error);

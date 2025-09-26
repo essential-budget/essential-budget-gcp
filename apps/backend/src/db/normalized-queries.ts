@@ -479,7 +479,7 @@ export async function upsertItemEventChange(
 
   if (existing) {
     // Update existing change
-    const updates: any = {};
+    const updates: Record<string, unknown> = {};
     if (changeData.name !== undefined) updates.name = changeData.name;
     if (changeData.description !== undefined) updates.description = changeData.description;
     if (changeData.categoryId !== undefined) updates.category_id = changeData.categoryId;
@@ -684,7 +684,31 @@ export async function getHistoryItems(
  */
 export async function resolveOrDeleteItemEvent(
   budgetId: string,
-  itemEvent: any, // ItemEvent from frontend
+  itemEvent: {
+    id: string;
+    pos: number;
+    dueOn?: Date;
+    amt?: number;
+    schedule?: {
+      amt?: number;
+    };
+    item: {
+      id: string;
+      nm?: string;
+      des?: string;
+      act?: string;
+      cat?: string;
+    };
+    change?: {
+      id?: string;
+      nm?: string;
+      des?: string;
+      amt?: number;
+      act?: string;
+      cat?: string;
+      pdOn?: Date;
+    };
+  },
   status: 'R' | 'D'
 ) {
   const { item, change } = itemEvent;
@@ -692,12 +716,12 @@ export async function resolveOrDeleteItemEvent(
   return await sql.begin(async sql => {
     // Get current account and category info with additional fields for history
     const [account] = await sql`
-      SELECT id, name FROM accounts WHERE id = ${change?.act || item.act}
+      SELECT id, name FROM accounts WHERE id = ${change?.act || item.act || null}
     `;
 
     const [category] = await sql`
       SELECT id, name, type, foreground_color, background_color, icon_name
-      FROM categories WHERE id = ${change?.cat || item.cat}
+      FROM categories WHERE id = ${change?.cat || item.cat || null}
     `;
 
     // If there's a change record, mark it as in history
@@ -740,11 +764,11 @@ export async function resolveOrDeleteItemEvent(
         ${itemEvent.pos},
         ${status},
         ${new Date()},
-        ${itemEvent.dueOn},
-        ${change?.nm || item.nm},
-        ${change?.des || item.des},
-        ${change?.amt || itemEvent.amt},
-        ${itemEvent.schedule?.amt || itemEvent.amt},
+        ${itemEvent.dueOn || null},
+        ${change?.nm || item.nm || null},
+        ${change?.des || item.des || null},
+        ${change?.amt || itemEvent.amt || null},
+        ${itemEvent.schedule?.amt || itemEvent.amt || null},
         ${change?.pdOn || null},
         ${account?.id || null},
         ${account?.name || null},
@@ -776,7 +800,7 @@ export async function resolveOrDeleteItemEvent(
 
     // If resolved, update account balance
     if (status === 'R' && account) {
-      const balanceChange = category?.type === 'I' ? itemEvent.amt : -itemEvent.amt;
+      const balanceChange = category?.type === 'I' ? (itemEvent.amt || 0) : -(itemEvent.amt || 0);
       await sql`
         UPDATE accounts
         SET balance = balance + ${balanceChange}
@@ -793,7 +817,21 @@ export async function resolveOrDeleteItemEvent(
  */
 export async function createHistoryEntry(
   budgetId: string,
-  itemEvent: any,
+  itemEvent: {
+    id: string;
+    pos: number;
+    nm?: string;
+    des?: string;
+    amt?: number;
+    payOn?: Date;
+    pdOn?: Date;
+    sts?: string;
+    item: {
+      id: string;
+      act?: string;
+      cat?: string;
+    };
+  },
   status: 'R' | 'D'
 ) {
   return resolveOrDeleteItemEvent(budgetId, itemEvent, status);
@@ -945,7 +983,32 @@ export async function undoHistoryItem(historyId: string) {
 /**
  * Create or update user with all preferences
  */
-export async function upsertUserComplete(firebaseUid: string, userData: any) {
+export async function upsertUserComplete(firebaseUid: string, userData: {
+  email: string;
+  displayName?: string;
+  photoUrl?: string;
+  provider?: string;
+  locale?: string;
+  lastLogin?: Date;
+  emailPreferences?: {
+    optOut?: boolean;
+    svcUpdates?: boolean;
+    features?: boolean;
+  };
+  aiPreferences?: {
+    aiEnabled?: boolean;
+    provider?: string;
+    reasoningLevel?: string;
+  };
+  subscription?: {
+    status?: string;
+    tier?: string;
+    source?: string;
+    expiresAt?: Date;
+    stripeCustomerId?: string;
+    stripeSubscriptionId?: string;
+  };
+}) {
   // Use a transaction to ensure consistency
   return await sql.begin(async sql => {
     // Upsert user
@@ -959,11 +1022,11 @@ export async function upsertUserComplete(firebaseUid: string, userData: any) {
         last_login
       ) VALUES (
         ${firebaseUid},
-        ${userData.eml},
-        ${userData.nm},
-        ${userData.prv},
-        ${userData.loc || 'en-US'},
-        ${userData.in || null}
+        ${userData.email},
+        ${userData.displayName || null},
+        ${userData.provider || null},
+        ${userData.locale || 'en-US'},
+        ${userData.lastLogin || null}
       )
       ON CONFLICT (firebase_uid) DO UPDATE SET
         email = EXCLUDED.email,
@@ -976,7 +1039,7 @@ export async function upsertUserComplete(firebaseUid: string, userData: any) {
     `;
 
     // Upsert email preferences if provided
-    if (userData.emlPref) {
+    if (userData.emailPreferences) {
       await sql`
         INSERT INTO email_preferences (
           user_id,
@@ -985,9 +1048,9 @@ export async function upsertUserComplete(firebaseUid: string, userData: any) {
           opt_out_features
         ) VALUES (
           ${user.id},
-          ${userData.emlPref.optOut || false},
-          ${userData.emlPref.svcUpdates || false},
-          ${userData.emlPref.features || false}
+          ${userData.emailPreferences.optOut || false},
+          ${userData.emailPreferences.svcUpdates || false},
+          ${userData.emailPreferences.features || false}
         )
         ON CONFLICT (user_id) DO UPDATE SET
           opt_out_all = EXCLUDED.opt_out_all,
@@ -1008,8 +1071,8 @@ export async function upsertUserComplete(firebaseUid: string, userData: any) {
         ) VALUES (
           ${user.id},
           ${userData.aiPreferences.aiEnabled || false},
-          ${userData.aiPreferences.provider},
-          ${userData.aiPreferences.reasoningLevel}
+          ${userData.aiPreferences.provider || null},
+          ${userData.aiPreferences.reasoningLevel || null}
         )
         ON CONFLICT (user_id) DO UPDATE SET
           ai_enabled = EXCLUDED.ai_enabled,
@@ -1034,10 +1097,10 @@ export async function upsertUserComplete(firebaseUid: string, userData: any) {
           ${user.id},
           ${userData.subscription.status === 'premium' ? 'active' : 'free'},
           ${userData.subscription.status === 'premium' ? 'premium' : 'free'},
-          ${userData.subscription.source},
-          ${userData.subscription.expiresAt},
-          ${userData.subscription.stripeCustomerId},
-          ${userData.subscription.stripeSubscriptionId}
+          ${userData.subscription.source || null},
+          ${userData.subscription.expiresAt || null},
+          ${userData.subscription.stripeCustomerId || null},
+          ${userData.subscription.stripeSubscriptionId || null}
         )
         ON CONFLICT (user_id) DO UPDATE SET
           status = EXCLUDED.status,

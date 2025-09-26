@@ -284,6 +284,63 @@ CREATE INDEX idx_shares_budget_id ON budget_shares(budget_id);
 CREATE INDEX idx_shares_shared_with ON budget_shares(shared_with_user_id) WHERE shared_with_user_id IS NOT NULL;
 
 -- ============================================================================
+-- AI SESSIONS AND TOKEN USAGE TABLES
+-- ============================================================================
+
+-- AI Sessions table for managing chat sessions
+CREATE TABLE ai_sessions (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed', 'expired')),
+  tokens_used INTEGER NOT NULL DEFAULT 0,
+
+  -- Metadata for the session
+  reasoning_level VARCHAR(50),
+  provider VARCHAR(50),
+  model VARCHAR(100),
+
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Indexes for AI sessions
+CREATE INDEX idx_ai_sessions_user_id ON ai_sessions(user_id);
+CREATE INDEX idx_ai_sessions_status ON ai_sessions(status);
+CREATE INDEX idx_ai_sessions_created_at ON ai_sessions(created_at DESC);
+CREATE INDEX idx_ai_sessions_user_status ON ai_sessions(user_id, status);
+
+-- AI Messages within sessions
+CREATE TABLE ai_messages (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  session_id UUID NOT NULL REFERENCES ai_sessions(id) ON DELETE CASCADE,
+  role VARCHAR(20) NOT NULL CHECK (role IN ('user', 'assistant', 'system')),
+  content TEXT NOT NULL,
+  tokens INTEGER,
+  sequence_number INTEGER NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Indexes for AI messages
+CREATE INDEX idx_ai_messages_session_id ON ai_messages(session_id);
+CREATE INDEX idx_ai_messages_sequence ON ai_messages(session_id, sequence_number);
+
+-- User token usage tracking (daily aggregates)
+CREATE TABLE user_token_usage (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  usage_date DATE NOT NULL,
+  tokens_used INTEGER NOT NULL DEFAULT 0,
+  sessions_count INTEGER NOT NULL DEFAULT 0,
+  last_updated TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT unique_user_date UNIQUE (user_id, usage_date)
+);
+
+-- Indexes for token usage
+CREATE INDEX idx_token_usage_user_id ON user_token_usage(user_id);
+CREATE INDEX idx_token_usage_date ON user_token_usage(usage_date);
+CREATE INDEX idx_token_usage_user_date ON user_token_usage(user_id, usage_date);
+
+-- ============================================================================
 -- HISTORY TABLE (For resolved/deleted budget items)
 -- ============================================================================
 
@@ -382,6 +439,8 @@ CREATE TRIGGER update_schedules_updated_at BEFORE UPDATE ON schedules
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 CREATE TRIGGER update_item_event_changes_updated_at BEFORE UPDATE ON item_event_changes
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+CREATE TRIGGER update_ai_sessions_updated_at BEFORE UPDATE ON ai_sessions
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
 -- Function to generate search terms for history full text search
 CREATE OR REPLACE FUNCTION generate_search_terms(
@@ -452,6 +511,22 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER populate_history_search_terms_trigger
 AFTER INSERT ON history
 FOR EACH ROW EXECUTE FUNCTION populate_history_search_terms();
+
+-- Function to expire old AI sessions (can be called periodically)
+CREATE OR REPLACE FUNCTION expire_old_ai_sessions(cutoff_timestamp TIMESTAMPTZ)
+RETURNS INTEGER AS $$
+DECLARE
+  expired_count INTEGER;
+BEGIN
+  UPDATE ai_sessions
+  SET status = 'expired', updated_at = NOW()
+  WHERE status = 'active'
+    AND updated_at < cutoff_timestamp;
+
+  GET DIAGNOSTICS expired_count = ROW_COUNT;
+  RETURN expired_count;
+END;
+$$ LANGUAGE plpgsql;
 
 -- ============================================================================
 -- VIEWS FOR EFFICIENT DATA RETRIEVAL
