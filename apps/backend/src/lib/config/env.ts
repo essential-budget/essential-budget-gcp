@@ -89,7 +89,7 @@ export const config: EnvConfig = {
   // Cloud Run specific configuration
   cloudRun: {
     serviceUrl: getOptionalEnv('CLOUD_RUN_SERVICE_URL'),
-    region: getRequiredEnv('CLOUD_RUN_REGION'),
+    region: getOptionalEnv('CLOUD_RUN_REGION') || 'us-central1',
   },
 };
 
