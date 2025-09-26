@@ -575,6 +575,110 @@ gcloud run deploy eb-backend \
   --region us-central1
 ```
 
+### Cloud SQL Production Setup
+
+#### Prerequisites
+- Google Cloud project with billing enabled
+- gcloud CLI installed and authenticated
+- Appropriate IAM permissions (Cloud SQL Admin)
+
+#### Option 1: Automated Setup (Recommended)
+
+Use the provided script for automated Cloud SQL setup:
+
+```bash
+# Run the automated setup script
+npm run db:setup:cloud
+
+# Or run directly
+./scripts/setup-cloud-sql.sh
+```
+
+The script will:
+1. Create a Cloud SQL PostgreSQL 17 instance
+2. Configure connection settings
+3. Run all database migrations
+4. Set up Cloud Run connection
+5. Configure environment variables
+
+#### Option 2: Manual Setup via Console
+
+1. **Navigate to Cloud SQL**
+   ```
+   https://console.cloud.google.com/sql/instances?project=your-firebase-app
+   ```
+
+2. **Create Instance**
+   - Click "CREATE INSTANCE"
+   - Choose PostgreSQL
+   - Select PostgreSQL 17
+   - Instance ID: `my-eb-app-db`
+   - Password: Set a strong root password
+   - Region: us-central1
+   - Zone: Single zone (us-central1-a)
+
+3. **Configure Instance**
+   - Machine type: Lightweight (1 vCPU, 3.75 GB)
+   - Storage: 10GB SSD
+   - Connections: Private IP (VPC)
+   - Backups: Daily at 3:00 AM
+
+4. **Create Database**
+   ```sql
+   CREATE DATABASE my_eb_app_production;
+   ```
+
+5. **Run Migrations**
+   ```bash
+   # Connect to instance
+   gcloud sql connect my-eb-app-db --user=postgres
+
+   # Run migrations
+   for file in migrations/*.sql; do
+     psql -U postgres -d my_eb_app_production -f "$file"
+   done
+   ```
+
+6. **Configure Cloud Run Connection**
+   ```bash
+   # Add Cloud SQL connection to Cloud Run service
+   gcloud run services update eb-backend \
+     --add-cloudsql-instances=your-firebase-app:us-central1:my-eb-app-db \
+     --region=us-central1
+   ```
+
+7. **Set Environment Variables**
+   ```bash
+   # Set production database URL
+   gcloud run services update eb-backend \
+     --set-env-vars="DATABASE_URL=postgresql://postgres:PASSWORD@/my_eb_app_production?host=/cloudsql/your-firebase-app:us-central1:my-eb-app-db" \
+     --region=us-central1
+   ```
+
+#### Maintenance Commands
+
+```bash
+# Connect to production database
+gcloud sql connect my-eb-app-db --user=postgres --database=my_eb_app_production
+
+# Backup database
+gcloud sql backups create --instance=my-eb-app-db
+
+# View recent backups
+gcloud sql backups list --instance=my-eb-app-db
+
+# Monitor instance
+gcloud sql operations list --instance=my-eb-app-db
+```
+
+#### Security Best Practices
+
+1. **Never expose public IP** - Use Private IP or Cloud SQL Proxy
+2. **Use SSL connections** - Enforce SSL for all connections
+3. **Rotate passwords regularly** - Use Secret Manager for credentials
+4. **Enable automated backups** - Configure point-in-time recovery
+5. **Monitor slow queries** - Enable Query Insights
+
 ### Production Configuration
 
 - Minimum instances: 1 (avoid cold starts)
