@@ -107,7 +107,7 @@ CREATE TABLE accounts (
   budget_id UUID NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   description TEXT,
-  balance DECIMAL(12, 2) NOT NULL DEFAULT 0,
+  balance INTEGER NOT NULL DEFAULT 0, -- Amount in minor units (cents)
   foreground_color TEXT,
   background_color TEXT,
   icon_name TEXT,
@@ -180,7 +180,7 @@ CREATE TABLE item_resolved_positions (
 CREATE TABLE schedules (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   item_id UUID NOT NULL REFERENCES items(id) ON DELETE CASCADE,
-  amount DECIMAL(12, 2) NOT NULL,
+  amount INTEGER NOT NULL, -- Amount in minor units (cents)
   is_repeating BOOLEAN DEFAULT false,
   is_weekly BOOLEAN DEFAULT false, -- false means monthly
   interval_every INTEGER, -- Every N weeks/months
@@ -225,7 +225,7 @@ CREATE TABLE item_event_changes (
   category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
   account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
   sort_order INTEGER,
-  amount DECIMAL(12, 2),
+  amount INTEGER, -- Amount in minor units (cents)
   status CHAR(1) CHECK (status IN ('S', 'P', 'R', 'D')), -- Scheduled/Paid/Resolved/Deleted
   pay_on_date DATE,
   paid_date DATE,
@@ -244,7 +244,7 @@ CREATE INDEX idx_event_changes_active ON item_event_changes(item_id, is_in_histo
 CREATE TABLE transactions (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   item_event_change_id UUID NOT NULL REFERENCES item_event_changes(id) ON DELETE CASCADE,
-  amount DECIMAL(12, 2) NOT NULL,
+  amount INTEGER NOT NULL, -- Amount in minor units (cents)
   date DATE NOT NULL,
   description TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -356,8 +356,8 @@ CREATE TABLE history (
   -- Item/change data at time of resolution/deletion
   name TEXT NOT NULL,
   description TEXT,
-  amount DECIMAL(12, 2) NOT NULL, -- Actual amount (from transactions or user-modified)
-  budgeted_amount DECIMAL(12, 2), -- Original budgeted amount from schedule
+  amount INTEGER NOT NULL, -- Actual amount in minor units (cents)
+  budgeted_amount INTEGER, -- Original budgeted amount in minor units (cents)
   paid_date DATE,
 
   -- Account info at time of resolution
@@ -475,7 +475,7 @@ BEGIN
   END IF;
 
   -- Remove duplicates and empty strings
-  terms := ARRAY(SELECT DISTINCT unnest(terms) WHERE unnest(terms) != '');
+  terms := ARRAY(SELECT DISTINCT u FROM unnest(terms) u WHERE u != '');
 
   RETURN terms;
 END;

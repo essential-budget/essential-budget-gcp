@@ -451,6 +451,26 @@ bun run migrate
 bun run dev
 ```
 
+### Testing
+
+The backend uses a **separated testing strategy** for fast development cycles:
+
+- **Unit Tests** (`npm run test`): Fast tests that run without database connection
+- **Integration Tests** (`npm run test:integration`): Comprehensive tests against real PostgreSQL
+
+```bash
+# Quick testing during development
+npm run test              # Unit tests only (fast)
+npm run verify            # Lint + type-check + build + unit tests
+
+# Integration testing (requires database)
+npm run test:integration  # Full integration suite
+npm run test:db          # Direct database tests
+npm run test:api         # API endpoint tests
+```
+
+See [TESTING.md](./TESTING.md) for complete testing documentation.
+
 ### Environment Variables
 
 ```env

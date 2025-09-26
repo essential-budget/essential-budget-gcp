@@ -178,10 +178,10 @@ $$ LANGUAGE plpgsql IMMUTABLE;
 CREATE OR REPLACE FUNCTION fn_calculate_account_balance(
   p_account_id UUID,
   p_as_of_date DATE DEFAULT NULL
-) RETURNS DECIMAL(12, 2) AS $$
+) RETURNS INTEGER AS $$ -- Returns amount in minor units (cents)
 DECLARE
-  v_balance DECIMAL(12, 2);
-  v_transactions_sum DECIMAL(12, 2);
+  v_balance INTEGER;
+  v_transactions_sum INTEGER;
 BEGIN
   -- Get base account balance
   SELECT balance INTO v_balance FROM accounts WHERE id = p_account_id;
@@ -210,20 +210,8 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- Function to format currency amount for display
-CREATE OR REPLACE FUNCTION fn_format_currency(
-  p_amount DECIMAL(12, 2),
-  p_currency TEXT DEFAULT 'USD'
-) RETURNS TEXT AS $$
-BEGIN
-  -- Simple formatting, can be enhanced with locale support
-  IF p_currency = 'USD' THEN
-    RETURN '$' || TO_CHAR(p_amount, 'FM999,999,990.00');
-  ELSE
-    RETURN p_currency || ' ' || TO_CHAR(p_amount, 'FM999,999,990.00');
-  END IF;
-END;
-$$ LANGUAGE plpgsql IMMUTABLE;
+-- Currency formatting is handled by the frontend
+-- Backend stores and returns all currency values as integers (minor units)
 
 -- Function to check if a transaction hash already exists
 CREATE OR REPLACE FUNCTION fn_transaction_hash_exists(

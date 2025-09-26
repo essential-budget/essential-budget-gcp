@@ -1,15 +1,22 @@
 import postgres from 'postgres'; // v3.4.7
 
-// Direct connection to Cloud SQL instance
+// Database connection string
 const connectionString = process.env.DATABASE_URL ||
-  `postgresql://${process.env.DB_USER}:${process.env.DB_PASSWORD}@${process.env.DB_HOST}/${process.env.DB_NAME}?sslmode=require`;
+  `postgresql://${process.env.DB_USER}:${process.env.DB_PASSWORD}@${process.env.DB_HOST}/${process.env.DB_NAME}`;
+
+// Determine if we're connecting to localhost (local development)
+const isLocalhost = connectionString.includes('localhost') || connectionString.includes('127.0.0.1');
 
 // Optimized postgres v3.4.7 configuration for performance
 export const sql = postgres(connectionString, {
   max: 25, // Connection pool size for Cloud Run
   idle_timeout: 20,
   connect_timeout: 10,
-  ssl: 'require', // v3.4.x recommends this over sslmode in URL
+  // SSL configuration:
+  // - Local development (localhost): no SSL needed
+  // - Cloud SQL via proxy (localhost:5433): no SSL needed (proxy handles encryption)
+  // - Production Cloud Run: SSL required (unix socket connection)
+  ssl: isLocalhost ? false : 'require',
 
   // Performance optimizations
   prepare: true, // Use prepared statements
@@ -20,7 +27,7 @@ export const sql = postgres(connectionString, {
   // Transform for consistent date handling
   transform: {
     undefined: null, // Convert undefined to null
-    ...postgres.camel, // Optional: camelCase transformation
+    // Don't use camelCase transformation for now - it interferes with database column names
   },
 
   debug: process.env.NODE_ENV === 'development',

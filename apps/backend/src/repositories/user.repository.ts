@@ -1,5 +1,4 @@
 import { BaseRepository } from './base.repository';
-import { BehaviorSubject, Observable } from 'rxjs';
 import type { User, Settings } from '../types/frontend-types';
 import type {
   UserViewResult,
@@ -9,40 +8,31 @@ import type {
   CreateUserResult
 } from '../types/repository-types';
 
+/**
+ * UserRepository - Stateless backend repository for user operations
+ *
+ * Note: This repository is stateless and does not maintain any in-memory state.
+ * For SSE (Server-Sent Events), the EventEmitter from BaseRepository can be used
+ * to emit events that SSE endpoints can listen to.
+ */
 export class UserRepository extends BaseRepository<User> {
-  private currentUser$ = new BehaviorSubject<User | null>(null);
-  private settings$ = new BehaviorSubject<Settings | null>(null);
-
   /**
-   * Get observable stream of current user
-   */
-  get user$(): Observable<User | null> {
-    return this.currentUser$.asObservable();
-  }
-
-  /**
-   * Get observable stream of user settings
-   */
-  get userSettings$(): Observable<Settings | null> {
-    return this.settings$.asObservable();
-  }
-
-  /**
-   * Find user by Firebase UID and load into stream
+   * Find user by Firebase UID
    */
   async findByFirebaseUid(firebaseUid: string): Promise<User | null> {
     const results = await this.queryView<UserViewResult>('v_users', { firebase_uid: firebaseUid });
 
     if (results.length === 0) {
-      this.currentUser$.next(null);
       return null;
     }
 
     const user = results[0] as unknown as User;
-    this.currentUser$.next(user);
 
     // Load settings
     await this.loadSettings(user.id);
+
+    // Emit event for SSE if needed
+    this.emit('user:loaded', user);
 
     return user;
   }
@@ -58,8 +48,6 @@ export class UserRepository extends BaseRepository<User> {
     }
 
     const user = results[0] as unknown as User;
-    this.currentUser$.next(user);
-
     return user;
   }
 
@@ -90,6 +78,7 @@ export class UserRepository extends BaseRepository<User> {
       throw new Error('Failed to create user');
     }
 
+    // Emit event for SSE
     this.emit('user:created', user);
     return user;
   }
@@ -97,26 +86,23 @@ export class UserRepository extends BaseRepository<User> {
   /**
    * Find or create user
    */
-  async findOrCreate(firebaseUid: string, email: string, displayName?: string | null): Promise<User> {
-    // Try to find existing user
-    let user = await this.findByFirebaseUid(firebaseUid);
+  async findOrCreate(firebaseUid: string, email: string, displayName?: string): Promise<User> {
+    const existingUser = await this.findByFirebaseUid(firebaseUid);
 
-    if (!user) {
-      // Create new user if not found
-      user = await this.create(firebaseUid, email, displayName || undefined);
+    if (existingUser) {
+      return existingUser;
     }
 
-    return user;
+    return this.create(firebaseUid, email, displayName);
   }
 
   /**
-   * Update user profile and preferences
+   * Update user fields and preferences
    */
   async update(userId: string, updates: Partial<User>): Promise<User | null> {
-    // Map frontend fields to procedure parameters
     const params: UpdateUserParams = {
       p_user_id: userId,
-      p_display_name: updates.nm || null,
+      p_display_name: (updates as any).displayName || null,
       p_locale: updates.loc || null,
       p_email_preferences: updates.emlPref ? JSON.stringify(updates.emlPref) : null,
       p_ai_preferences: updates.aiPreferences ? JSON.stringify(updates.aiPreferences) : null,
@@ -128,7 +114,7 @@ export class UserRepository extends BaseRepository<User> {
     const user = await this.findById(userId);
 
     if (user) {
-      this.currentUser$.next(user);
+      // Emit event for SSE
       this.emit('user:updated', user);
     }
 
@@ -153,6 +139,7 @@ export class UserRepository extends BaseRepository<User> {
     const updatedSettings = await this.loadSettings(userId);
 
     if (updatedSettings) {
+      // Emit event for SSE
       this.emit('settings:updated', updatedSettings);
     }
 
@@ -160,52 +147,33 @@ export class UserRepository extends BaseRepository<User> {
   }
 
   /**
-   * Load user settings into stream
+   * Load user settings
    */
   async loadSettings(userId: string): Promise<Settings | null> {
-    const results = await this.queryView<SettingsViewResult>('v_settings', { id: userId });
+    const results = await this.queryView<SettingsViewResult>('v_settings', { user_id: userId });
 
     if (results.length === 0) {
-      this.settings$.next(null);
       return null;
     }
 
     const settings = results[0] as unknown as Settings;
-    this.settings$.next(settings);
+
+    // Emit event for SSE if needed
+    this.emit('settings:loaded', settings);
 
     return settings;
   }
 
   /**
-   * Get current user from stream
+   * Delete user (soft delete)
    */
-  getCurrentUser(): User | null {
-    return this.currentUser$.value;
-  }
+  async delete(userId: string): Promise<void> {
+    await this.callProcedure<void, { p_user_id: string }>('sp_delete_user', { p_user_id: userId });
 
-  /**
-   * Get current settings from stream
-   */
-  getCurrentSettings(): Settings | null {
-    return this.settings$.value;
-  }
-
-  /**
-   * Clear user data from streams
-   */
-  clearUser(): void {
-    this.currentUser$.next(null);
-    this.settings$.next(null);
-  }
-
-  /**
-   * Clean up resources
-   */
-  dispose(): void {
-    this.currentUser$.complete();
-    this.settings$.complete();
+    // Emit event for SSE
+    this.emit('user:deleted', { userId });
   }
 }
 
-// Export singleton instance
+// Export singleton instance for backend use
 export const userRepository = new UserRepository();

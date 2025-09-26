@@ -12,13 +12,13 @@
 CREATE OR REPLACE PROCEDURE sp_create_user(
   p_firebase_uid TEXT,
   p_email TEXT,
+  OUT p_user_id UUID,
   p_display_name TEXT DEFAULT NULL,
   p_provider TEXT DEFAULT NULL,
   p_locale TEXT DEFAULT 'en-US',
   p_photo_url TEXT DEFAULT NULL,
   p_email_preferences JSONB DEFAULT NULL,
-  p_ai_preferences JSONB DEFAULT NULL,
-  OUT p_user_id UUID
+  p_ai_preferences JSONB DEFAULT NULL
 )
 LANGUAGE plpgsql
 AS $$
@@ -141,10 +141,10 @@ $$;
 CREATE OR REPLACE PROCEDURE sp_create_budget(
   p_user_id UUID,
   p_name TEXT,
+  OUT p_budget_id UUID,
   p_currency TEXT DEFAULT 'USD',
   p_is_ai_generated BOOLEAN DEFAULT false,
-  p_is_integrated_ai BOOLEAN DEFAULT false,
-  OUT p_budget_id UUID
+  p_is_integrated_ai BOOLEAN DEFAULT false
 )
 LANGUAGE plpgsql
 AS $$
@@ -247,12 +247,12 @@ CREATE OR REPLACE PROCEDURE sp_create_account(
   p_user_id UUID,
   p_budget_id UUID,
   p_name TEXT,
+  OUT p_account_id UUID,
   p_description TEXT DEFAULT NULL,
-  p_balance DECIMAL(12, 2) DEFAULT 0,
+  p_balance INTEGER DEFAULT 0, -- Amount in minor units (cents)
   p_foreground_color TEXT DEFAULT NULL,
   p_background_color TEXT DEFAULT NULL,
-  p_icon_name TEXT DEFAULT NULL,
-  OUT p_account_id UUID
+  p_icon_name TEXT DEFAULT NULL
 )
 LANGUAGE plpgsql
 AS $$
@@ -288,12 +288,12 @@ CREATE OR REPLACE PROCEDURE sp_create_category(
   p_budget_id UUID,
   p_type CHAR(1),
   p_name TEXT,
+  OUT p_category_id UUID,
   p_description TEXT DEFAULT NULL,
   p_parent_id UUID DEFAULT NULL,
   p_icon_name TEXT DEFAULT NULL,
   p_foreground_color TEXT DEFAULT NULL,
-  p_background_color TEXT DEFAULT NULL,
-  OUT p_category_id UUID
+  p_background_color TEXT DEFAULT NULL
 )
 LANGUAGE plpgsql
 AS $$
@@ -330,12 +330,12 @@ CREATE OR REPLACE PROCEDURE sp_create_item_with_schedules(
   p_name TEXT,
   p_account_id UUID,
   p_category_id UUID,
+  OUT p_item_id UUID,
   p_description TEXT DEFAULT NULL,
   p_bank_description TEXT DEFAULT NULL,
   p_track_actuals BOOLEAN DEFAULT false,
   p_auto_pay BOOLEAN DEFAULT false,
-  p_schedules JSONB DEFAULT '[]'::JSONB,
-  OUT p_item_id UUID
+  p_schedules JSONB DEFAULT '[]'::JSONB
 )
 LANGUAGE plpgsql
 AS $$
@@ -380,7 +380,7 @@ BEGIN
       one_time_date, start_date, has_end, end_date
     ) VALUES (
       p_item_id,
-      (v_schedule->>'amt')::DECIMAL(12, 2),
+      (v_schedule->>'amt')::INTEGER,
       COALESCE((v_schedule->>'rep')::BOOLEAN, false),
       COALESCE((v_schedule->>'weekly')::BOOLEAN, false),
       (v_schedule->>'evy')::INTEGER,
@@ -525,7 +525,7 @@ BEGIN
     (p_change_data->>'cat')::UUID,
     (p_change_data->>'act')::UUID,
     (p_change_data->>'sort')::INTEGER,
-    (p_change_data->>'amt')::DECIMAL(12, 2),
+    (p_change_data->>'amt')::INTEGER,
     p_change_data->>'sts',
     (p_change_data->>'payOn')::DATE,
     (p_change_data->>'pdOn')::DATE
@@ -552,7 +552,7 @@ BEGIN
     INSERT INTO transactions (item_event_change_id, amount, date, description)
     SELECT
       p_change_id,
-      (tx->>'amount')::DECIMAL(12, 2),
+      (tx->>'amount')::INTEGER,
       (tx->>'date')::DATE,
       tx->>'description'
     FROM jsonb_array_elements(p_change_data->'txs') AS tx;
@@ -571,8 +571,8 @@ CREATE OR REPLACE PROCEDURE sp_resolve_or_delete_item_event(
   p_item_id UUID,
   p_position INTEGER,
   p_status CHAR(1), -- 'R' for resolved, 'D' for deleted
-  p_resolution_date DATE DEFAULT CURRENT_DATE,
-  OUT p_history_id UUID
+  OUT p_history_id UUID,
+  p_resolution_date DATE DEFAULT CURRENT_DATE
 )
 LANGUAGE plpgsql
 AS $$
@@ -581,8 +581,8 @@ DECLARE
   v_change RECORD;
   v_category RECORD;
   v_account RECORD;
-  v_actual_amount DECIMAL(12, 2);
-  v_budgeted_amount DECIMAL(12, 2);
+  v_actual_amount INTEGER; -- Amount in minor units (cents)
+  v_budgeted_amount INTEGER; -- Amount in minor units (cents)
   v_search_terms TEXT[];
 BEGIN
   -- Verify user can edit the budget
@@ -824,9 +824,9 @@ CREATE OR REPLACE PROCEDURE sp_share_budget(
   p_user_id UUID,
   p_budget_id UUID,
   p_share_with_email TEXT,
+  OUT p_share_id UUID,
   p_permission TEXT DEFAULT 'view',
-  p_expires_in_days INTEGER DEFAULT NULL,
-  OUT p_share_id UUID
+  p_expires_in_days INTEGER DEFAULT NULL
 )
 LANGUAGE plpgsql
 AS $$

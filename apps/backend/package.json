@@ -9,9 +9,13 @@
     "start": "~/.bun/bin/bun run dist/index.js",
     "type-check": "echo '🔍 TypeScript: Checking backend types...' && tsc --noEmit --pretty && echo '✅ TypeScript: No type errors found in backend!'",
     "lint": "eslint . --ext .ts,.tsx",
+    "test": "~/.bun/bin/bun test src",
+    "test:integration": "./scripts/test-api-integration.sh",
     "db:migrate": "~/.bun/bin/bun run src/db/migrate.ts",
     "db:generate-types": "~/.bun/bin/bun run scripts/generate-types.ts",
     "db:seed": "~/.bun/bin/bun run scripts/seed.ts",
+    "db:setup:local": "./scripts/setup-local-postgres.sh",
+    "db:setup:cloud": "./scripts/setup-cloud-sql.sh",
     "migrate:firestore": "~/.bun/bin/bun run src/scripts/migrate-firestore-to-pg.ts"
   },
   "dependencies": {
