@@ -12,9 +12,70 @@ This backend service is a **direct replacement for Firebase/Firestore**, providi
 4. **Firebase Auth Only**: Firebase Admin SDK is used ONLY for JWT token verification
 
 **Critical Requirements**:
+
 - Backend returns data in Firestore format for compatibility
 - Backend NEVER accesses Firestore for data (PostgreSQL only)
 - Firebase Admin SDK is used ONLY for authentication, not data access
+
+## Quickstart
+
+Copy .env.local and .env.production files from KeePass database "eb-app-james.kdbx", items "\_backend .env.local" and "\_frontend .env.local and .env.production".
+
+### PostgreSQL Setup (macOS)
+
+1. **Install PostgreSQL 17**
+
+   Download PostgreSQL 17 from:
+   https://github.com/PostgresApp/PostgresApp/releases/download/v2.8.5/Postgres-2.8.5-17.dmg
+   (That link is from this download page: https://postgresapp.com/downloads.html)
+   - Double click the dmg file
+   - Drag the icon into the Applications folder
+   - Open the app and click "Initialize"
+   - The PostgreSQL server will now auto-start when you log in
+
+2. **Install pgAdmin (Optional - GUI for database management)**
+
+   Download the pgAdmin UI from:
+   https://www.pgadmin.org/download/pgadmin-4-macos/
+   - Double click the dmg file
+   - Drag the icon into the Applications folder
+   - Connect to server "localhost" (no password needed for local development)
+
+3. **Install bun**
+
+   ```bash
+   # Install Bun runtime
+   curl -fsSL https://bun.sh/install | bash
+   echo 'export PATH="$HOME/.bun/bin:$PATH"' >> ~/.zshrc
+   source ~/.zshrc
+   ```
+
+   Open new terminal.
+
+   ```bash
+   bun install
+   ```
+
+4. **Create Local Database**
+
+   ```bash
+   # Set up local PostgreSQL database
+   npm run db:setup:local
+   ```
+
+5. **Run the App**
+
+   ```bash
+   # Start development server
+   bun run dev
+   ```
+
+### PostgreSQL Integration Tests
+
+```bash
+# Run integration tests (creates test database)
+npm run test:integration
+```
 
 ## Architecture
 
@@ -50,12 +111,14 @@ This backend service is a **direct replacement for Firebase/Firestore**, providi
 **Decision**: All database access is encapsulated within repository classes. There are no separate "query-helpers" or "database utilities".
 
 **Why**:
+
 - Maintains clean separation of concerns
 - Each repository owns its data access logic
 - Easier to test and maintain
 - Follows established enterprise patterns
 
 **Implementation**:
+
 ```typescript
 // Each repository contains ALL its SQL queries
 export class BudgetRepository {
@@ -71,15 +134,18 @@ export class BudgetRepository {
 ### 2. Data Format Transformation
 
 **Decision**: The repository layer transforms between two formats:
+
 - **Database Format**: Snake_case, descriptive names (e.g., `user_id`, `is_deleted`, `created_at`)
 - **Frontend Format**: Abbreviated names matching Firestore (e.g., `usr`, `x`, `up`)
 
 **Why**:
+
 - Frontend expects Firestore's abbreviated format (reduces bandwidth/storage)
 - Database uses clear, self-documenting column names
 - Transformation happens in one place (repository layer)
 
 **Example Transformation**:
+
 ```typescript
 // Database returns:
 {
@@ -109,6 +175,7 @@ export class BudgetRepository {
 **Decision**: PostgreSQL database is fully normalized with NO JSON/JSONB columns anywhere.
 
 **Why**:
+
 - Better query performance
 - Referential integrity
 - Easier migrations
@@ -116,6 +183,7 @@ export class BudgetRepository {
 - Type safety at database level
 
 **Structure Example**:
+
 ```sql
 -- Instead of storing schedules as JSON in items table
 -- We have a separate normalized schedules table
@@ -134,6 +202,7 @@ CREATE TABLE schedules (
 **Decision**: Repositories use direct SQL queries via the `postgres` library, not an ORM.
 
 **Why**:
+
 - Full control over query optimization
 - Predictable performance
 - No ORM overhead or magic
@@ -141,6 +210,7 @@ CREATE TABLE schedules (
 - Type-safe with TypeScript generics
 
 **Example**:
+
 ```typescript
 const budgets = await sql<BudgetRow[]>`
   SELECT * FROM budgets
@@ -152,12 +222,14 @@ const budgets = await sql<BudgetRow[]>`
 ### 5. Exact Firestore Compatibility
 
 **Decision**: The API returns the EXACT same data structures as Firestore, including:
+
 - Same field names (abbreviated)
 - Same data types
 - Same nested structures
 - Same optional fields behavior
 
 **Why**:
+
 - Zero frontend changes required
 - Can switch between Firestore and PostgreSQL seamlessly
 - Reduces migration risk
@@ -227,6 +299,7 @@ apps/backend/
 ### Repository Responsibilities
 
 Each repository handles:
+
 - Direct SQL queries to normalized tables
 - Data transformation (database ↔ frontend format)
 - Relationship assembly (joining normalized data)
@@ -249,14 +322,14 @@ export class BudgetRepository {
     `;
 
     // 2. Transform to frontend format (Firestore structure)
-    const frontendBudgets = budgets.map(b => ({
+    const frontendBudgets = budgets.map((b) => ({
       id: b.id,
-      usr: b.user_id,        // user_id → usr
-      nm: b.name,            // name → nm
-      cur: b.currency,       // currency → cur
-      sort: b.sort_order,    // sort_order → sort
-      ...(b.is_deleted && { x: true }),  // Conditional fields
-      ...(b.is_ai_generated && { ai: true })
+      usr: b.user_id, // user_id → usr
+      nm: b.name, // name → nm
+      cur: b.currency, // currency → cur
+      sort: b.sort_order, // sort_order → sort
+      ...(b.is_deleted && { x: true }), // Conditional fields
+      ...(b.is_ai_generated && { ai: true }),
     }));
 
     // 3. Update observable stream
@@ -283,7 +356,7 @@ export const budgetFieldMap = {
     sort: 'sort_order',
     x: 'is_deleted',
     ai: 'is_ai_generated',
-    int: 'is_integrated_ai'
+    int: 'is_integrated_ai',
   },
   toFrontend: {
     user_id: 'usr',
@@ -292,14 +365,15 @@ export const budgetFieldMap = {
     sort_order: 'sort',
     is_deleted: 'x',
     is_ai_generated: 'ai',
-    is_integrated_ai: 'int'
-  }
+    is_integrated_ai: 'int',
+  },
 };
 ```
 
 ### Why Abbreviated Names?
 
 Firestore uses abbreviated field names to:
+
 - Reduce document size (billing is based on document size)
 - Reduce bandwidth usage
 - Minimize storage costs
@@ -349,13 +423,13 @@ All endpoints return data in Firestore format:
 // Returns: Budget[] with Firestore field names
 [
   {
-    "id": "123",
-    "usr": "user456",
-    "nm": "Monthly Budget",
-    "cur": "USD",
-    "sort": 1
-  }
-]
+    id: '123',
+    usr: 'user456',
+    nm: 'Monthly Budget',
+    cur: 'USD',
+    sort: 1,
+  },
+];
 ```
 
 ### Server-Sent Events (SSE)
@@ -373,6 +447,7 @@ data: {"type":"budget:updated","data":{"id":"123","nm":"Updated Budget"}}
 ### One-Time Data Migration
 
 The `migrate-firestore-to-pg.ts` script is for **one-time migration only**:
+
 - Reads from Firestore collections
 - Transforms to normalized structure
 - Inserts into PostgreSQL tables
@@ -384,6 +459,7 @@ The `migrate-firestore-to-pg.ts` script is for **one-time migration only**:
 ### No Dual-Write Strategy
 
 This backend does NOT implement dual-write or gradual migration:
+
 - **Clean cutover**: When deployed, this backend uses PostgreSQL exclusively
 - **No Firestore fallback**: The application has no ability to read from or write to Firestore
 - **Migration is one-way**: Use the migration script to move data, then switch frontends to use this API
@@ -462,22 +538,6 @@ bun --version
 
 Note: The installer may have already added these lines. Check your shell configuration files to avoid duplicates.
 
-#### PostgreSQL Setup (macOS)
-
-1. **Install PostgreSQL 17**
-   - Download from [PostgresApp.com](https://postgresapp.com/downloads.html)
-   - Direct link: [PostgreSQL 17 DMG](https://github.com/PostgresApp/PostgresApp/releases/download/v2.8.5/Postgres-2.8.5-17.dmg)
-   - Double-click the DMG file
-   - Drag Postgres.app to your Applications folder
-   - Launch Postgres.app and click "Initialize"
-   - The PostgreSQL server will now auto-start when you log in
-
-2. **Install pgAdmin (Optional - GUI for database management)**
-   - Download from [pgAdmin.org](https://www.pgadmin.org/download/pgadmin-4-macos/)
-   - Double-click the DMG file
-   - Drag pgAdmin to your Applications folder
-   - Launch pgAdmin and connect to server "localhost" (no password needed for local development)
-
 ### Environment Setup
 
 ```bash
@@ -513,6 +573,7 @@ npm run test:integration  # Complete test suite with database setup/teardown
 ```
 
 The integration test script:
+
 - Creates a fresh test database (`my_eb_app_test`)
 - Runs all migrations
 - Starts a test server on port 3456
@@ -578,6 +639,7 @@ gcloud run deploy eb-backend \
 ### Cloud SQL Production Setup
 
 #### Prerequisites
+
 - Google Cloud project with billing enabled
 - gcloud CLI installed and authenticated
 - Appropriate IAM permissions (Cloud SQL Admin)
@@ -595,6 +657,7 @@ npm run db:setup:cloud
 ```
 
 The script will:
+
 1. Create a Cloud SQL PostgreSQL 17 instance
 2. Configure connection settings
 3. Run all database migrations
@@ -604,6 +667,7 @@ The script will:
 #### Option 2: Manual Setup via Console
 
 1. **Navigate to Cloud SQL**
+
    ```
    https://console.cloud.google.com/sql/instances?project=your-firebase-app
    ```
@@ -624,11 +688,13 @@ The script will:
    - Backups: Daily at 3:00 AM
 
 4. **Create Database**
+
    ```sql
    CREATE DATABASE my_eb_app_production;
    ```
 
 5. **Run Migrations**
+
    ```bash
    # Connect to instance
    gcloud sql connect my-eb-app-db --user=postgres
@@ -640,6 +706,7 @@ The script will:
    ```
 
 6. **Configure Cloud Run Connection**
+
    ```bash
    # Add Cloud SQL connection to Cloud Run service
    gcloud run services update eb-backend \
@@ -734,16 +801,19 @@ gcloud sql operations list --instance=my-eb-app-db
 ### Common Issues
 
 #### Frontend not receiving updates
+
 - Check SSE connection is established
 - Verify user authentication
 - Check Cloud Run logs for errors
 
 #### Data format mismatches
+
 - Verify field mappings in repositories
 - Check transformation logic
 - Compare with Firestore format
 
 #### Performance issues
+
 - Check database indexes
 - Analyze slow query log
 - Verify connection pool settings
@@ -778,152 +848,152 @@ This comprehensive reference shows the mapping between frontend (Firestore) fiel
 
 ### User Fields
 
-| Frontend (Firestore) | Backend (PostgreSQL) | Description |
-|---------------------|---------------------|-------------|
-| id | id | User ID |
-| eml | email | Email address |
-| nm | display_name | Display name |
-| prv | provider | Auth provider (google, apple, etc.) |
-| loc | locale | User locale (en-US, etc.) |
-| in | last_login | Last login timestamp |
-| up | created_at | Sign up timestamp |
-| x | is_deleted | Soft delete flag |
-| ddt | deleted_at | Deletion timestamp |
-| emlPref | email_preferences | Email preferences object |
-| aiPreferences | ai_preferences | AI preferences object |
-| subscription | - | Subscription object (see Subscription Fields) |
+| Frontend (Firestore) | Backend (PostgreSQL) | Description                                   |
+| -------------------- | -------------------- | --------------------------------------------- |
+| id                   | id                   | User ID                                       |
+| eml                  | email                | Email address                                 |
+| nm                   | display_name         | Display name                                  |
+| prv                  | provider             | Auth provider (google, apple, etc.)           |
+| loc                  | locale               | User locale (en-US, etc.)                     |
+| in                   | last_login           | Last login timestamp                          |
+| up                   | created_at           | Sign up timestamp                             |
+| x                    | is_deleted           | Soft delete flag                              |
+| ddt                  | deleted_at           | Deletion timestamp                            |
+| emlPref              | email_preferences    | Email preferences object                      |
+| aiPreferences        | ai_preferences       | AI preferences object                         |
+| subscription         | -                    | Subscription object (see Subscription Fields) |
 
 ### Budget Fields
 
-| Frontend (Firestore) | Backend (PostgreSQL) | Description |
-|---------------------|---------------------|-------------|
-| id | id | Budget ID |
-| usr | user_id | Owner user ID |
-| nm | name | Budget name |
-| cur | currency | Currency code (USD, EUR, etc.) |
-| sort | sort_order | Display order |
-| x | is_deleted | Soft delete flag |
-| ddt | deleted_at | Deletion timestamp |
-| ai | is_ai_generated | AI-generated flag |
-| int | is_integrated_ai | Integrated AI flag |
+| Frontend (Firestore) | Backend (PostgreSQL) | Description                    |
+| -------------------- | -------------------- | ------------------------------ |
+| id                   | id                   | Budget ID                      |
+| usr                  | user_id              | Owner user ID                  |
+| nm                   | name                 | Budget name                    |
+| cur                  | currency             | Currency code (USD, EUR, etc.) |
+| sort                 | sort_order           | Display order                  |
+| x                    | is_deleted           | Soft delete flag               |
+| ddt                  | deleted_at           | Deletion timestamp             |
+| ai                   | is_ai_generated      | AI-generated flag              |
+| int                  | is_integrated_ai     | Integrated AI flag             |
 
 ### Account Fields
 
-| Frontend (Firestore) | Backend (PostgreSQL) | Description |
-|---------------------|---------------------|-------------|
-| id | id | Account ID |
-| usr | user_id | Owner user ID |
-| bgt | budget_id | Parent budget ID |
-| nm | name | Account name |
-| tp | type | Account type (checking, savings, etc.) |
-| des | description | Account description |
-| bal | balance | Current balance |
-| clr | foreground_color | Icon foreground color (hex) |
-| bg | background_color | Icon background color (hex) |
-| icn | icon_name | Icon name |
-| x | is_deleted | Soft delete flag |
-| ddt | deleted_at | Deletion timestamp |
+| Frontend (Firestore) | Backend (PostgreSQL) | Description                            |
+| -------------------- | -------------------- | -------------------------------------- |
+| id                   | id                   | Account ID                             |
+| usr                  | user_id              | Owner user ID                          |
+| bgt                  | budget_id            | Parent budget ID                       |
+| nm                   | name                 | Account name                           |
+| tp                   | type                 | Account type (checking, savings, etc.) |
+| des                  | description          | Account description                    |
+| bal                  | balance              | Current balance                        |
+| clr                  | foreground_color     | Icon foreground color (hex)            |
+| bg                   | background_color     | Icon background color (hex)            |
+| icn                  | icon_name            | Icon name                              |
+| x                    | is_deleted           | Soft delete flag                       |
+| ddt                  | deleted_at           | Deletion timestamp                     |
 
 ### Category Fields
 
-| Frontend (Firestore) | Backend (PostgreSQL) | Description |
-|---------------------|---------------------|-------------|
-| id | id | Category ID |
-| usr | user_id | Owner user ID |
-| bgt | budget_id | Parent budget ID |
-| nm | name | Category name |
-| typ | type | Category type ('I' for income, 'E' for expense) |
-| des | description | Category description |
-| clr | color | Icon foreground color |
-| bg | background_color | Icon background color |
-| icn | icon | Icon name |
-| x | is_deleted | Soft delete flag |
+| Frontend (Firestore) | Backend (PostgreSQL) | Description                                     |
+| -------------------- | -------------------- | ----------------------------------------------- |
+| id                   | id                   | Category ID                                     |
+| usr                  | user_id              | Owner user ID                                   |
+| bgt                  | budget_id            | Parent budget ID                                |
+| nm                   | name                 | Category name                                   |
+| typ                  | type                 | Category type ('I' for income, 'E' for expense) |
+| des                  | description          | Category description                            |
+| clr                  | color                | Icon foreground color                           |
+| bg                   | background_color     | Icon background color                           |
+| icn                  | icon                 | Icon name                                       |
+| x                    | is_deleted           | Soft delete flag                                |
 
 ### Item Fields
 
-| Frontend (Firestore) | Backend (PostgreSQL) | Description |
-|---------------------|---------------------|-------------|
-| id | id | Item ID |
-| usr | user_id | Owner user ID |
-| bgt | budget_id | Parent budget ID |
-| act | account_id | Associated account ID |
-| cat | category_id | Category ID |
-| nm | name | Item name |
-| des | description | Item description |
-| am | amount | Amount |
-| tp | type | Item type |
-| dt | date | Date |
-| auto | auto_pay | Auto-pay flag |
-| sort | sort_order | Display order |
-| bnk | bank_description | Bank transaction description |
-| trk | track_actuals | Track actuals flag |
-| nts | notes | Notes |
-| st | status | Status |
-| sch | schedules | Schedule array (see Schedule Fields) |
-| del | deleted_positions | Deleted positions array |
-| res | resolved_positions | Resolved positions array |
-| txHsh | transaction_hashes | Transaction hashes array |
-| tg | tags | Tags array |
-| att | attachments | Attachments array |
+| Frontend (Firestore) | Backend (PostgreSQL) | Description                          |
+| -------------------- | -------------------- | ------------------------------------ |
+| id                   | id                   | Item ID                              |
+| usr                  | user_id              | Owner user ID                        |
+| bgt                  | budget_id            | Parent budget ID                     |
+| act                  | account_id           | Associated account ID                |
+| cat                  | category_id          | Category ID                          |
+| nm                   | name                 | Item name                            |
+| des                  | description          | Item description                     |
+| am                   | amount               | Amount                               |
+| tp                   | type                 | Item type                            |
+| dt                   | date                 | Date                                 |
+| auto                 | auto_pay             | Auto-pay flag                        |
+| sort                 | sort_order           | Display order                        |
+| bnk                  | bank_description     | Bank transaction description         |
+| trk                  | track_actuals        | Track actuals flag                   |
+| nts                  | notes                | Notes                                |
+| st                   | status               | Status                               |
+| sch                  | schedules            | Schedule array (see Schedule Fields) |
+| del                  | deleted_positions    | Deleted positions array              |
+| res                  | resolved_positions   | Resolved positions array             |
+| txHsh                | transaction_hashes   | Transaction hashes array             |
+| tg                   | tags                 | Tags array                           |
+| att                  | attachments          | Attachments array                    |
 
 ### Schedule Fields (sub-object of Item)
 
-| Frontend (Firestore) | Backend (PostgreSQL) | Description |
-|---------------------|---------------------|-------------|
-| amt | amount | Schedule amount |
-| rep | is_repeating | Repeating flag |
-| weekly | is_weekly | Weekly flag (false = monthly) |
-| evy | interval_every | Repeat interval |
-| on | one_time_date | One-time occurrence date |
-| dts | monthly_dates | Monthly dates array (e.g., [1, 15] for 1st and 15th) |
-| beg | start_date | Start date |
-| hasEnd | has_end | Has end date flag |
-| end | end_date | End date |
-| dys | week_days | Week days array (0-6, Sunday-Saturday) |
+| Frontend (Firestore) | Backend (PostgreSQL) | Description                                          |
+| -------------------- | -------------------- | ---------------------------------------------------- |
+| amt                  | amount               | Schedule amount                                      |
+| rep                  | is_repeating         | Repeating flag                                       |
+| weekly               | is_weekly            | Weekly flag (false = monthly)                        |
+| evy                  | interval_every       | Repeat interval                                      |
+| on                   | one_time_date        | One-time occurrence date                             |
+| dts                  | monthly_dates        | Monthly dates array (e.g., [1, 15] for 1st and 15th) |
+| beg                  | start_date           | Start date                                           |
+| hasEnd               | has_end              | Has end date flag                                    |
+| end                  | end_date             | End date                                             |
+| dys                  | week_days            | Week days array (0-6, Sunday-Saturday)               |
 
 ### Subscription Fields
 
-| Frontend (Firestore) | Backend (PostgreSQL) | Description |
-|---------------------|---------------------|-------------|
-| id | id | Subscription ID |
-| userId | user_id | User ID |
-| stripeCustomerId | stripe_customer_id | Stripe customer ID |
-| stripeSubscriptionId | stripe_subscription_id | Stripe subscription ID |
-| status | status | Subscription status (free, premium, etc.) |
-| tier | tier | Subscription tier |
-| source | source | Payment source (stripe, google_play, app_store) |
-| currentPeriodStart | current_period_start | Current billing period start |
-| currentPeriodEnd | current_period_end | Current billing period end |
-| cancelAt | cancel_at | Scheduled cancellation date |
-| canceledAt | canceled_at | Actual cancellation date |
-| trialStart | trial_start | Trial start date |
-| trialEnd | trial_end | Trial end date |
+| Frontend (Firestore) | Backend (PostgreSQL)   | Description                                     |
+| -------------------- | ---------------------- | ----------------------------------------------- |
+| id                   | id                     | Subscription ID                                 |
+| userId               | user_id                | User ID                                         |
+| stripeCustomerId     | stripe_customer_id     | Stripe customer ID                              |
+| stripeSubscriptionId | stripe_subscription_id | Stripe subscription ID                          |
+| status               | status                 | Subscription status (free, premium, etc.)       |
+| tier                 | tier                   | Subscription tier                               |
+| source               | source                 | Payment source (stripe, google_play, app_store) |
+| currentPeriodStart   | current_period_start   | Current billing period start                    |
+| currentPeriodEnd     | current_period_end     | Current billing period end                      |
+| cancelAt             | cancel_at              | Scheduled cancellation date                     |
+| canceledAt           | canceled_at            | Actual cancellation date                        |
+| trialStart           | trial_start            | Trial start date                                |
+| trialEnd             | trial_end              | Trial end date                                  |
 
 ### Transaction Hash Fields (sub-object of Item)
 
-| Frontend (Firestore) | Backend (PostgreSQL) | Description |
-|---------------------|---------------------|-------------|
-| h | hash | SHA256 hash of transaction |
-| d | processed_date | Date processed |
-| s | source | Import source |
+| Frontend (Firestore) | Backend (PostgreSQL) | Description                |
+| -------------------- | -------------------- | -------------------------- |
+| h                    | hash                 | SHA256 hash of transaction |
+| d                    | processed_date       | Date processed             |
+| s                    | source               | Import source              |
 
 ### Item Position Fields (sub-object of Item)
 
-| Frontend (Firestore) | Backend (PostgreSQL) | Description |
-|---------------------|---------------------|-------------|
-| del | deleted_positions | Array of deleted position numbers |
-| res | resolved_positions | Array of resolved position numbers |
+| Frontend (Firestore) | Backend (PostgreSQL) | Description                        |
+| -------------------- | -------------------- | ---------------------------------- |
+| del                  | deleted_positions    | Array of deleted position numbers  |
+| res                  | resolved_positions   | Array of resolved position numbers |
 
 ### Common Fields Across Multiple Objects
 
-| Frontend (Firestore) | Backend (PostgreSQL) | Description |
-|---------------------|---------------------|-------------|
-| id | id | Unique identifier (UUID) |
-| x | is_deleted | Soft delete flag |
-| ddt | deleted_at | Deletion timestamp |
-| sort | sort_order | Display order |
-| nm | name | Object name |
-| des | description | Object description |
+| Frontend (Firestore) | Backend (PostgreSQL) | Description              |
+| -------------------- | -------------------- | ------------------------ |
+| id                   | id                   | Unique identifier (UUID) |
+| x                    | is_deleted           | Soft delete flag         |
+| ddt                  | deleted_at           | Deletion timestamp       |
+| sort                 | sort_order           | Display order            |
+| nm                   | name                 | Object name              |
+| des                  | description          | Object description       |
 
 ### Special Considerations
 
