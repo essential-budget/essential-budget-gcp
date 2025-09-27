@@ -26,12 +26,10 @@ import sseApp from './routes/sse';
 // Import placeholder apps (to be implemented)
 import { stripeRoutes } from './routes/stripe';
 import { geminiRoutes } from './routes/gemini';
-import { transactionRoutes } from './routes/transactions';
 import { receiptsRoutes } from './routes/receipts';
 import { groceryListRoutes } from './routes/grocery-lists';
 import { pricesRoutes } from './routes/prices';
 import { ocrRoutes } from './routes/ocr';
-import { aiRoutes } from './routes/ai';
 import { securityMiddleware } from './middleware/security';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import type { AuthenticatedUser } from './middleware/auth';
@@ -105,12 +103,10 @@ app.route('/api', sseApp); // Routes are /api/sse/budgets/:budgetId
 // Legacy routes (to be refactored)
 app.route('/api/stripe', stripeRoutes);
 app.route('/api/gemini', geminiRoutes);
-app.route('/api/transactions', transactionRoutes);
 app.route('/api/receipts', receiptsRoutes);
 app.route('/api/grocery-lists', groceryListRoutes);
 app.route('/api/prices', pricesRoutes);
 app.route('/api/ocr', ocrRoutes);
-app.route('/api/ai', aiRoutes);
 
 // 404 handler (Hono convention)
 app.notFound((c) => {

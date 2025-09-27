@@ -74,10 +74,19 @@ changesApp.post('/budgets/:budgetId/changes', async (c) => {
     const body = await c.req.json();
     const validated = UpsertChangeSchema.parse(body);
 
+    // Extract transactions from validated data
+    const { transactions, ...changeData } = validated;
+
+    // Create/update the change
     const change = await itemEventChangeRepository.upsert({
       budgetId,
-      ...validated,
+      ...changeData,
     } as Parameters<typeof itemEventChangeRepository.upsert>[0]);
+
+    // If transactions are provided, store them and update hash registry
+    if (transactions && transactions.length > 0) {
+      await itemEventChangeRepository.updateTransactions(change.id, change.itemId, transactions);
+    }
 
     return c.json(change, 201);
   } catch (error) {
@@ -103,13 +112,21 @@ changesApp.put('/budgets/:budgetId/changes/:id', async (c) => {
       return c.json({ error: 'Change not found' }, 404);
     }
 
+    // Extract transactions from validated data
+    const { transactions, ...changeData } = validated;
+
     const change = await itemEventChangeRepository.upsert({
       id: changeId,
       budgetId,
       itemId: existingChange.itemId,
       pos: existingChange.pos,
-      ...validated,
+      ...changeData,
     } as Parameters<typeof itemEventChangeRepository.upsert>[0]);
+
+    // If transactions are provided, update them and hash registry
+    if (transactions && transactions.length > 0) {
+      await itemEventChangeRepository.updateTransactions(changeId, existingChange.itemId, transactions);
+    }
 
     return c.json(change);
   } catch (error) {

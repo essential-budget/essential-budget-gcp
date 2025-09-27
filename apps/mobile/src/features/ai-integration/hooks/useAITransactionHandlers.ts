@@ -154,12 +154,12 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
       const timeoutId = setTimeout(() => controller.abort(), 300000); // 5 minute timeout
 
       console.log('[AI Budget] Starting fetch request to backend...');
-      console.log('[AI Budget] Backend URL:', buildApiUrl('/api/ai/create-budget'));
+      console.log('[AI Budget] Backend URL:', buildApiUrl('/api/budgets/create-with-ai'));
       console.log('[AI Budget] Token present:', !!token);
 
       try {
         const response = await fetch(
-          buildApiUrl('/api/ai/create-budget'),
+          buildApiUrl('/api/budgets/create-with-ai'),
           {
             method: 'POST',
             headers: {

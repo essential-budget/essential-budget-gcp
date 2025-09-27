@@ -397,6 +397,80 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   }
 
   /**
+   * Update transactions for a change and update item hash registry
+   * Uses normalized database structure - transactions in separate table
+   */
+  async updateTransactions(
+    changeId: string,
+    itemId: string,
+    transactions: Array<{
+      date: string;
+      description: string;
+      amount: number;
+      hash?: string;
+    }>
+  ): Promise<void> {
+    await sql.begin(async (tx) => {
+      // First, clear existing transactions for this change
+      await tx`
+        DELETE FROM transactions
+        WHERE item_event_change_id = ${changeId}
+      `;
+
+      // Insert new transactions into the normalized transactions table
+      if (transactions.length > 0) {
+        const transactionRows = transactions.map(t => ({
+          item_event_change_id: changeId,
+          amount: t.amount,
+          date: t.date,
+          description: t.description || null
+        }));
+
+        await tx`
+          INSERT INTO transactions (item_event_change_id, amount, date, description)
+          SELECT * FROM ${tx(transactionRows)}
+        `;
+      }
+
+      // Update item hash registry if hashes are provided
+      const hashesToAdd = transactions
+        .filter(t => t.hash)
+        .map(t => ({
+          item_id: itemId,
+          hash: t.hash!,
+          created_at: new Date()
+        }));
+
+      if (hashesToAdd.length > 0) {
+        // Check which hashes already exist
+        const existingHashes = await tx`
+          SELECT hash
+          FROM transaction_hashes
+          WHERE item_id = ${itemId}
+            AND hash = ANY(${hashesToAdd.map(h => h.hash)})
+        `;
+
+        const existingHashSet = new Set(existingHashes.map(h => h.hash));
+
+        // Only insert new hashes that don't already exist
+        const newHashes = hashesToAdd.filter(h => !existingHashSet.has(h.hash));
+
+        if (newHashes.length > 0) {
+          await tx`
+            INSERT INTO transaction_hashes (item_id, hash)
+            SELECT * FROM ${tx(newHashes.map(h => ({ item_id: h.item_id, hash: h.hash })))}
+          `;
+        }
+
+        // No need to update items table - transaction_hashes table is the source of truth
+        // The item repository handles assembling txHsh from the transaction_hashes table
+      }
+    });
+
+    this.emit('transactions:updated', { changeId, itemId, count: transactions.length });
+  }
+
+  /**
    * Mark change as in history (when resolved/deleted)
    */
   async markAsInHistory(changeId: string): Promise<void> {

@@ -28,8 +28,18 @@ export const ChangeSchema = ChangeBaseSchema.extend({
   budgetId: z.string(),
 });
 
+// Transaction schema for changes
+export const TransactionSchema = z.object({
+  date: z.string(),  // Date string in format YYYY-MM-DD
+  description: z.string(),
+  amount: z.number(),  // Amount in cents
+  hash: z.string().optional(),  // SHA256 hash for duplicate detection
+});
+
 // Change creation/update schema (for API)
-export const UpsertChangeSchema = ChangeBaseSchema.omit({ inHist: true, tx: true });
+export const UpsertChangeSchema = ChangeBaseSchema.omit({ inHist: true, tx: true }).extend({
+  transactions: z.array(TransactionSchema).optional(),  // Include transactions in payload
+});
 
 // Change update schema (for API)
 export const UpdateChangeSchema = UpsertChangeSchema.partial().omit({ itemId: true, pos: true });

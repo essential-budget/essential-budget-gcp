@@ -585,7 +585,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
 
 
         const response = await fetch(
-          buildApiUrl('/api/transactions/analyze'),
+          buildApiUrl('/api/budgets/match-transactions'),
           {
             method: 'POST',
             headers: {
@@ -593,9 +593,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
               Authorization: `Bearer ${token}`,
             },
             body: JSON.stringify({
-              transactions: uniqueTransactions, // Only send non-duplicate transactions
-              itemEvents,
-              prompt: generatedPromptText, // Send the generated prompt to backend
+              prompt: generatedPromptText, // Only send the prompt - it already contains transactions and events
             }),
             signal: controller.signal,
           },

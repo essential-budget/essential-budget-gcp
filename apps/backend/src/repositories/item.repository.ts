@@ -164,10 +164,11 @@ export class ItemRepository {
       dys: schedule.week_days || [],
     }));
 
-    // Transform transaction hashes
+    // Transform transaction hashes to frontend format
+    // Frontend expects: { h: hash, t: timestamp }
     const txHsh = ((item.transaction_hashes as Array<Record<string, unknown>>) || []).map(hash => ({
       h: hash.hash,
-      d: hash.processed_date,
+      t: hash.processed_date, // Use 't' for timestamp, not 'd'
     }));
 
     return {
