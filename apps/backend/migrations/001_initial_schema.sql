@@ -2,6 +2,10 @@
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
+-- Extensions for receipt tracking and grocery optimization
+CREATE EXTENSION IF NOT EXISTS "pg_trgm";  -- For fuzzy text search
+CREATE EXTENSION IF NOT EXISTS "unaccent"; -- For accent-insensitive search
+
 -- ============================================================================
 -- CORE TABLES
 -- ============================================================================
@@ -586,3 +590,463 @@ SELECT
 FROM items i
 LEFT JOIN schedules s ON i.id = s.item_id
 GROUP BY i.id;
+
+-- ============================================================================
+-- RECEIPT TRACKING TABLES
+-- ============================================================================
+
+-- Main receipts table
+CREATE TABLE IF NOT EXISTS receipts (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+
+  -- Merchant data
+  merchant VARCHAR(255) NOT NULL,
+  merchant_normalized VARCHAR(255) GENERATED ALWAYS AS (lower(trim(merchant))) STORED,
+  merchant_category VARCHAR(50),
+  store_location_id UUID,
+
+  -- Geographic data for price analysis
+  latitude DECIMAL(10,8),
+  longitude DECIMAL(11,8),
+  city VARCHAR(100),
+  state VARCHAR(50),
+  zip VARCHAR(10),
+  country VARCHAR(2) DEFAULT 'US',
+
+  -- Transaction data
+  transaction_date DATE NOT NULL,
+  transaction_time TIME,
+  total INTEGER NOT NULL CHECK (total >= 0), -- Amount in minor units (cents)
+  subtotal INTEGER, -- Amount in minor units (cents)
+  tax INTEGER, -- Amount in minor units (cents)
+  tip INTEGER, -- Amount in minor units (cents)
+  payment_method VARCHAR(50),
+
+  -- Full content preservation for indefinite storage
+  image_url TEXT NOT NULL,              -- High-res image in Firebase Storage
+  image_path TEXT NOT NULL,             -- Storage path for deletion
+  ocr_text TEXT,                        -- Complete OCR text preserved
+  ai_parsed_json JSONB,                 -- Full AI parsing result
+
+  -- Metadata
+  created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+  ocr_confidence DECIMAL(3,2),
+  ai_confidence DECIMAL(3,2),
+  processing_version VARCHAR(20),
+
+  -- Search optimization
+  search_vector tsvector GENERATED ALWAYS AS (
+    setweight(to_tsvector('english', coalesce(merchant, '')), 'A') ||
+    setweight(to_tsvector('english', coalesce(ocr_text, '')), 'B')
+  ) STORED
+);
+
+-- Receipt items table
+CREATE TABLE IF NOT EXISTS receipt_items (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  receipt_id UUID NOT NULL,
+
+  -- Product identification
+  product_name TEXT NOT NULL,
+  product_normalized VARCHAR(255) GENERATED ALWAYS AS
+    (lower(regexp_replace(product_name, '[^a-zA-Z0-9 ]', '', 'g'))) STORED,
+  brand VARCHAR(100),
+  category VARCHAR(50),
+  barcode VARCHAR(50),
+
+  -- Pricing for trend analysis
+  quantity DECIMAL(10,3) DEFAULT 1,
+  unit_type VARCHAR(20),  -- 'each', 'lb', 'oz', 'gallon', etc.
+  price INTEGER, -- Amount in minor units (cents)
+  unit_price INTEGER GENERATED ALWAYS AS (CASE WHEN quantity = 0 OR quantity IS NULL THEN NULL ELSE (price::DECIMAL / quantity)::INTEGER END) STORED, -- Price per unit in minor units
+  total_price INTEGER, -- Amount in minor units (cents)
+  discount INTEGER, -- Amount in minor units (cents)
+
+  -- Metadata
+  confidence_score DECIMAL(3,2),
+  created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+
+  CONSTRAINT fk_receipt_items_receipt
+    FOREIGN KEY (receipt_id) REFERENCES receipts(id) ON DELETE CASCADE
+);
+
+-- Store locations table
+CREATE TABLE IF NOT EXISTS store_locations (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  merchant_normalized VARCHAR(255) NOT NULL,
+
+  -- Location details
+  street_address TEXT,
+  city VARCHAR(100),
+  state VARCHAR(50),
+  zip VARCHAR(10),
+  country VARCHAR(2) DEFAULT 'US',
+  latitude DECIMAL(10,8),
+  longitude DECIMAL(11,8),
+
+  -- Store metadata
+  phone VARCHAR(20),
+  store_number VARCHAR(50),
+  is_verified BOOLEAN DEFAULT false,
+
+  created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+
+  CONSTRAINT unique_store_location
+    UNIQUE(merchant_normalized, street_address, city, state)
+);
+
+-- Triggers for receipt tables
+CREATE TRIGGER update_receipts_updated_at BEFORE UPDATE ON receipts
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+
+CREATE TRIGGER update_store_locations_updated_at BEFORE UPDATE ON store_locations
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+
+-- ============================================================================
+-- GROCERY LIST TABLES
+-- ============================================================================
+
+-- Main grocery lists table
+CREATE TABLE IF NOT EXISTS grocery_lists (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+
+  -- List metadata
+  name VARCHAR(255) NOT NULL,
+  description TEXT,
+  list_type VARCHAR(50) DEFAULT 'manual', -- 'manual', 'auto', 'smart', 'recurring'
+
+  -- Optimization settings
+  optimize_for VARCHAR(50) DEFAULT 'balanced', -- 'price', 'time', 'balanced'
+  max_stores INTEGER DEFAULT 2,
+  max_distance DECIMAL(5,2) DEFAULT 5.0, -- miles
+  include_alternatives BOOLEAN DEFAULT true,
+  use_community_data BOOLEAN DEFAULT true,
+
+  -- Status and timing
+  status VARCHAR(50) DEFAULT 'active', -- 'active', 'shopping', 'completed', 'archived'
+  created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+  completed_at TIMESTAMPTZ,
+
+  -- Generation metadata
+  generation_method VARCHAR(50), -- 'manual', 'auto', 'ai_assisted'
+  generation_time_ms INTEGER, -- Time taken to generate in milliseconds
+  time_saved_minutes INTEGER, -- Estimated time saved vs manual creation
+
+  -- Optimization results
+  total_items INTEGER DEFAULT 0,
+  estimated_cost INTEGER, -- Amount in minor units (cents)
+  estimated_savings INTEGER, -- Amount in minor units (cents)
+
+  CONSTRAINT check_positive_values CHECK (
+    max_stores > 0 AND
+    max_distance > 0
+  )
+);
+
+-- Grocery list items
+CREATE TABLE IF NOT EXISTS grocery_items (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  list_id UUID NOT NULL,
+
+  -- Product identification
+  product_name VARCHAR(255) NOT NULL,
+  product_normalized VARCHAR(255) GENERATED ALWAYS AS
+    (lower(regexp_replace(product_name, '[^a-zA-Z0-9 ]', '', 'g'))) STORED,
+  brand VARCHAR(100),
+  category VARCHAR(50),
+
+  -- Quantity and units
+  quantity DECIMAL(10,3) DEFAULT 1,
+  unit_type VARCHAR(20), -- 'each', 'lb', 'oz', etc.
+
+  -- Status
+  checked BOOLEAN DEFAULT false,
+  checked_at TIMESTAMPTZ,
+
+  -- How it was added
+  added_by VARCHAR(50) DEFAULT 'manual', -- 'manual', 'auto', 'suggested', 'recurring'
+  suggestion_reason TEXT, -- Why it was suggested
+  confidence_score DECIMAL(3,2), -- Confidence in the suggestion (0-1)
+
+  -- Price intelligence
+  user_historical_price INTEGER, -- User's average price for this item in minor units (cents)
+  community_avg_price INTEGER, -- Community average price in minor units (cents)
+  current_best_price INTEGER, -- Best current price found in minor units (cents)
+  recommended_store VARCHAR(255), -- Where to buy for best price
+
+  -- Alternative products
+  alternatives JSONB, -- Array of alternative products with prices
+
+  -- Metadata
+  created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+  notes TEXT,
+
+  CONSTRAINT fk_grocery_items_list
+    FOREIGN KEY (list_id) REFERENCES grocery_lists(id) ON DELETE CASCADE
+);
+
+-- Purchase patterns for predictive suggestions
+CREATE TABLE IF NOT EXISTS purchase_patterns (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  product_normalized VARCHAR(255) NOT NULL,
+
+  -- Purchase frequency analysis
+  purchase_count INTEGER DEFAULT 0,
+  first_purchased DATE,
+  last_purchased DATE,
+  avg_frequency_days DECIMAL(10,2), -- Average days between purchases
+  frequency_stddev DECIMAL(10,2), -- Standard deviation for consistency
+
+  -- Quantity patterns
+  typical_quantity DECIMAL(10,3),
+  quantity_stddev DECIMAL(10,3),
+  preferred_brand VARCHAR(100),
+  preferred_store VARCHAR(255),
+
+  -- Price patterns
+  avg_price INTEGER, -- Average price in minor units (cents)
+  min_price INTEGER, -- Minimum price in minor units (cents)
+  max_price INTEGER, -- Maximum price in minor units (cents)
+  last_price INTEGER, -- Last price in minor units (cents)
+
+  -- Seasonal patterns
+  seasonal_pattern JSONB, -- Monthly purchase frequency
+  peak_months INTEGER[], -- Months with highest purchase frequency
+  holiday_correlation VARCHAR(50)[], -- Holidays when frequently purchased
+
+  -- Prediction scores
+  days_since_last_purchase INTEGER, -- Will be calculated by application
+  purchase_probability DECIMAL(3,2), -- Current probability of needing item
+
+  -- Metadata
+  created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+
+  CONSTRAINT unique_user_product_pattern
+    UNIQUE(user_id, product_normalized)
+);
+
+-- Suggested items (items system thinks user might need)
+CREATE TABLE IF NOT EXISTS suggested_items (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+
+  -- Product info
+  product_normalized VARCHAR(255) NOT NULL,
+  brand VARCHAR(100),
+  typical_quantity DECIMAL(10,3),
+  unit_type VARCHAR(20),
+
+  -- Suggestion reasoning
+  suggestion_type VARCHAR(50), -- 'pattern', 'seasonal', 'trending', 'complementary'
+  suggestion_reason TEXT,
+  confidence_score DECIMAL(3,2),
+  urgency_score DECIMAL(3,2), -- How urgent/overdue the item is
+
+  -- Price info
+  last_price INTEGER, -- Last price in minor units (cents)
+  current_best_price INTEGER, -- Current best price in minor units (cents)
+
+  -- User interaction
+  status VARCHAR(50) DEFAULT 'pending', -- 'pending', 'accepted', 'dismissed', 'snoozed'
+  responded_at TIMESTAMPTZ,
+  snooze_until DATE,
+
+  -- Metadata
+  created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+  expires_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP + INTERVAL '7 days',
+
+  CONSTRAINT unique_active_suggestion
+    UNIQUE(user_id, product_normalized, status)
+);
+
+-- Create partial unique index for pending suggestions
+CREATE UNIQUE INDEX idx_unique_pending_suggestions
+  ON suggested_items(user_id, product_normalized)
+  WHERE status = 'pending';
+
+-- Update triggers for grocery tables
+CREATE TRIGGER update_grocery_lists_updated_at BEFORE UPDATE ON grocery_lists
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+
+CREATE TRIGGER update_grocery_items_updated_at BEFORE UPDATE ON grocery_items
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+
+CREATE TRIGGER update_purchase_patterns_updated_at BEFORE UPDATE ON purchase_patterns
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+
+-- ============================================================================
+-- COMMUNITY DATA TABLES
+-- ============================================================================
+
+-- Anonymous price data
+CREATE TABLE IF NOT EXISTS community_prices (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+
+  -- Product data (normalized and anonymized)
+  product_normalized VARCHAR(255) NOT NULL,
+  brand VARCHAR(100),
+  category VARCHAR(50),
+
+  -- Price data
+  price INTEGER NOT NULL, -- Price in minor units (cents)
+  unit_price INTEGER, -- Unit price in minor units (cents)
+  quantity DECIMAL(10,3),
+  unit_type VARCHAR(20),
+
+  -- Location (generalized based on privacy settings)
+  state VARCHAR(2),
+  city VARCHAR(100),           -- Only if user allows
+  zip_prefix VARCHAR(3),        -- First 3 digits only
+
+  -- Store (normalized)
+  merchant_normalized VARCHAR(255),
+  merchant_category VARCHAR(50),
+
+  -- Temporal (rounded for privacy)
+  scanned_date DATE NOT NULL,  -- Rounded to week for privacy
+  scanned_week DATE, -- Will be calculated in application for privacy
+
+  -- Metadata
+  confidence_score DECIMAL(3,2),
+  data_quality_score DECIMAL(3,2),
+  created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+
+  CONSTRAINT unique_price_point UNIQUE (
+    product_normalized, merchant_normalized,
+    state, city, scanned_week
+  ),
+  CONSTRAINT check_price_positive CHECK (price > 0),
+  CONSTRAINT check_scores CHECK (
+    confidence_score >= 0 AND confidence_score <= 1 AND
+    data_quality_score >= 0 AND data_quality_score <= 1
+  )
+);
+
+-- Trending products (what's popular in the community)
+CREATE TABLE IF NOT EXISTS trending_products (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+
+  product_normalized VARCHAR(255) NOT NULL,
+  category VARCHAR(50),
+
+  -- Trend metrics
+  purchase_count INTEGER DEFAULT 0,
+  unique_users INTEGER DEFAULT 0, -- Approximate count for privacy
+  growth_rate DECIMAL(5,2), -- Week-over-week growth percentage
+
+  -- Location
+  state VARCHAR(2),
+  city VARCHAR(100),
+
+  -- Time period
+  trend_week DATE NOT NULL,
+
+  -- Metadata
+  created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+
+  CONSTRAINT unique_trending_product
+    UNIQUE(product_normalized, state, city, trend_week)
+);
+
+-- ============================================================================
+-- INDEXES FOR RECEIPT TRACKING AND GROCERY LISTS
+-- ============================================================================
+
+-- Receipt indexes
+CREATE INDEX IF NOT EXISTS idx_receipts_user_date
+  ON receipts(user_id, transaction_date DESC);
+
+CREATE INDEX IF NOT EXISTS idx_receipts_merchant
+  ON receipts(merchant_normalized, transaction_date DESC);
+
+CREATE INDEX IF NOT EXISTS idx_receipts_search
+  ON receipts USING GIN(search_vector);
+
+CREATE INDEX IF NOT EXISTS idx_receipts_location
+  ON receipts(state, city, transaction_date DESC);
+
+CREATE INDEX IF NOT EXISTS idx_receipts_recent
+  ON receipts(user_id, transaction_date DESC)
+  WHERE transaction_date > '2024-01-01';
+
+-- Receipt items indexes
+CREATE INDEX IF NOT EXISTS idx_items_receipt
+  ON receipt_items(receipt_id);
+
+CREATE INDEX IF NOT EXISTS idx_items_price_analysis
+  ON receipt_items(product_normalized, unit_price, quantity);
+
+CREATE INDEX IF NOT EXISTS idx_items_brand_price
+  ON receipt_items(brand, product_normalized, unit_price)
+  WHERE brand IS NOT NULL;
+
+-- Store locations indexes
+CREATE INDEX IF NOT EXISTS idx_store_locations_merchant
+  ON store_locations(merchant_normalized);
+
+-- High value receipts index
+CREATE INDEX IF NOT EXISTS idx_receipts_high_value
+  ON receipts(user_id, transaction_date DESC)
+  WHERE total > 100;
+
+CREATE INDEX IF NOT EXISTS idx_items_discounted
+  ON receipt_items(product_normalized, discount)
+  WHERE discount > 0;
+
+-- Grocery list indexes
+CREATE INDEX IF NOT EXISTS idx_grocery_lists_user
+  ON grocery_lists(user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_grocery_lists_active
+  ON grocery_lists(user_id, status)
+  WHERE status = 'active';
+
+CREATE INDEX IF NOT EXISTS idx_grocery_items_list
+  ON grocery_items(list_id);
+
+CREATE INDEX IF NOT EXISTS idx_grocery_items_unchecked
+  ON grocery_items(list_id)
+  WHERE checked = false;
+
+-- Purchase patterns indexes
+CREATE INDEX IF NOT EXISTS idx_purchase_patterns_user_product
+  ON purchase_patterns(user_id, product_normalized);
+
+CREATE INDEX IF NOT EXISTS idx_purchase_patterns_probability
+  ON purchase_patterns(user_id, purchase_probability DESC)
+  WHERE purchase_probability > 0.5;
+
+-- Suggested items indexes
+CREATE INDEX IF NOT EXISTS idx_suggested_items_user_pending
+  ON suggested_items(user_id, urgency_score DESC)
+  WHERE status = 'pending';
+
+-- Community data indexes
+CREATE INDEX IF NOT EXISTS idx_community_prices_product
+  ON community_prices(product_normalized, scanned_week DESC);
+
+CREATE INDEX IF NOT EXISTS idx_community_prices_location
+  ON community_prices(state, city, product_normalized)
+  WHERE city IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_community_prices_merchant
+  ON community_prices(merchant_normalized, product_normalized);
+
+CREATE INDEX IF NOT EXISTS idx_community_prices_quality
+  ON community_prices(product_normalized, data_quality_score DESC)
+  WHERE data_quality_score > 0.7;
+
+-- Trending products indexes
+CREATE INDEX IF NOT EXISTS idx_trending_products_week
+  ON trending_products(trend_week DESC, growth_rate DESC);
+
+CREATE INDEX IF NOT EXISTS idx_trending_products_location
+  ON trending_products(state, city, trend_week DESC);
