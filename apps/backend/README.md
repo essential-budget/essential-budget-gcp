@@ -2,7 +2,37 @@
 
 ## Overview
 
-This backend service is a **direct replacement for Firebase/Firestore**, providing the exact same data structures to the frontend while using a completely different underlying architecture. The backend is designed to be a drop-in replacement that maintains 100% API compatibility with the existing Firestore-based frontend.
+This backend service is a **direct replacement for Firebase/Firestore**, providing the exact same data structures to the frontend while using PostgreSQL. The backend maintains 100% API compatibility with the existing Firestore-based frontend.
+
+### Architecture Philosophy
+
+We use a **pragmatic, simplified architecture** that prioritizes security, maintainability, and developer productivity over enterprise patterns. Our approach provides enterprise-grade security without unnecessary complexity.
+
+**Key Principles:**
+
+- **Simpler is Better** - Less code = fewer bugs = more secure
+- **Security First** - All queries parameterized, all access verified
+- **Direct & Traceable** - Easy to follow data flow
+- **Production Ready** - Battle-tested patterns that work
+
+### Quick Architecture Overview
+
+```
+Routes → Repositories → Database
+```
+
+- **Routes**: HTTP handling, auth, validation (no separate controllers)
+- **Repositories**: Data access, transformations (no separate service layer)
+- **Database**: PostgreSQL with stored procedures for complex logic
+
+This simplified pattern is **equally secure** as complex enterprise architectures while being easier to understand, test, and maintain.
+
+### Documentation
+
+- 📐 [ARCHITECTURE.md](./docs/ARCHITECTURE.md) - Detailed architecture explanation and patterns
+- 🔒 [SECURITY.md](./docs/SECURITY.md) - Security implementation and best practices
+- 🛠️ [DEVELOPMENT.md](./docs/DEVELOPMENT.md) - Developer guide for adding features
+- 🧪 [TESTING.md](./docs/TESTING.md) - Testing strategy and examples
 
 ### Key Architecture Decisions
 
@@ -10,12 +40,14 @@ This backend service is a **direct replacement for Firebase/Firestore**, providi
 2. **PostgreSQL Only**: ALL data storage uses our Cloud SQL PostgreSQL instance
 3. **No Firestore Dependencies**: The running application has ZERO Firestore dependencies
 4. **Firebase Auth Only**: Firebase Admin SDK is used ONLY for JWT token verification
+5. **Simplified Architecture**: Routes + Repositories only (no unnecessary layers)
 
 **Critical Requirements**:
 
 - Backend returns data in Firestore format for compatibility
 - Backend NEVER accesses Firestore for data (PostgreSQL only)
 - Firebase Admin SDK is used ONLY for authentication, not data access
+- Security through correct implementation, not architectural complexity
 
 ## Quickstart
 
@@ -581,7 +613,7 @@ The integration test script:
 - Preserves the test database for debugging
 - Cleans up on next run
 
-See [TESTING.md](./TESTING.md) for complete testing documentation.
+See [TESTING.md](./docs/TESTING.md) for complete testing documentation.
 
 ### Environment Variables
 
