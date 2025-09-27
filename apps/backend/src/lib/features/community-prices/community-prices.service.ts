@@ -5,11 +5,36 @@
  * No user data is stored - complete privacy preservation.
  */
 
-import { dataConnectService } from '../../services/dataconnect.service';
-import type { 
-  AnonymousPriceData,
-  PriceData
-} from '../../services/dataconnect.service';
+// Data Connect service has been removed - these features need PostgreSQL repositories
+// TODO: Implement with direct PostgreSQL repositories when needed
+
+export interface AnonymousPriceData {
+  productNormalized: string;
+  price: number;
+  unit?: string;
+  merchant: string;
+  state: string;
+  city?: string;
+  zipPrefix?: string;
+  scannedDate: Date;
+}
+
+export interface PriceData {
+  productNormalized: string;
+  avgPrice: number;
+  minPrice: number;
+  maxPrice: number;
+  sampleCount: number;
+  lastUpdated: Date;
+  priceByLocation?: {
+    state: string;
+    city?: string;
+    avgPrice: number;
+    sampleCount: number;
+  }[];
+  confidence?: number;
+  reliability?: 'high' | 'medium' | 'low';
+}
 
 export interface PriceSubmission {
   items: Array<{
@@ -81,8 +106,9 @@ export class CommunityPricesService {
           scannedDate: new Date()
         };
 
-        await dataConnectService.submitCommunityPrice(priceData);
-        results.submitted++;
+        // TODO: Implement with PostgreSQL repository
+        console.log('Community price submission not yet implemented:', priceData);
+        throw new Error('Community price submission not yet implemented');
       } catch (error) {
         console.error(`Failed to submit price for ${item.productName}:`, error);
         results.failed++;
@@ -105,20 +131,24 @@ export class CommunityPricesService {
   ): Promise<PriceData[]> {
     const normalizedProduct = this.normalizeProductName(product);
     
-    const prices = await dataConnectService.getCommunityPrices(
-      normalizedProduct,
-      state.toUpperCase(),
-      city
-    );
+    // TODO: Implement with PostgreSQL repository
+    console.log('Getting community prices not yet implemented:', normalizedProduct, state, city);
 
+    // const prices = await communityPricesRepository.getCommunityPrices(
+    //   normalizedProduct,
+    //   state.toUpperCase(),
+    //   city
+    // );
+
+    // TODO: Implement when PostgreSQL repository is available
     // Add confidence scoring based on sample size
-    const enhancedPrices = prices.map(price => ({
-      ...price,
-      confidence: this.calculateConfidence(price.sampleCount),
-      reliability: this.getReliabilityRating(price.sampleCount, price.lastUpdated)
-    }));
+    // const enhancedPrices = prices.map(price => ({
+    //   ...price,
+    //   confidence: this.calculateConfidence(price.sampleCount),
+    //   reliability: this.getReliabilityRating(price.sampleCount, price.lastUpdated)
+    // }));
 
-    return enhancedPrices;
+    return [];
   }
 
   /**

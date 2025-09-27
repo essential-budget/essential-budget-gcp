@@ -3,7 +3,7 @@ import { HTTPException } from 'hono/http-exception';
 import { budgetRepository } from '../repositories/budget.repository';
 import { UserRepository } from '../repositories/user.repository';
 import { requirePremium } from '../middleware/auth';
-import { aiProvider } from '../lib/ai-providers';
+import { trackedAIProvider } from '../lib/services/ai-provider-tracked.service';
 import type { AIMessage } from '../lib/ai-providers';
 import { rateLimiter } from '../lib/security/rate-limiter';
 import { z } from 'zod';
@@ -236,7 +236,12 @@ budgetRoutes.post('/create-with-ai', requirePremium, async (c) => {
 
     let aiResponse;
     try {
-      aiResponse = await aiProvider.getCompletion(messages, 'high');
+      aiResponse = await trackedAIProvider.getCompletion(
+        userId,
+        'budget-create',
+        messages,
+        'high'
+      );
       console.log('[AI Create Budget] AI response received');
     } catch (aiError) {
       console.error('[AI Create Budget] AI provider error:', aiError);
@@ -420,7 +425,12 @@ No markdown, no backticks, just raw JSON.`,
 
     let aiResponse;
     try {
-      aiResponse = await aiProvider.getCompletion(messages, 'medium');
+      aiResponse = await trackedAIProvider.getCompletion(
+        userId,
+        'transaction-match',
+        messages,
+        'medium'
+      );
       console.log('[Match Transactions] AI response received');
     } catch (aiError) {
       console.error('[Match Transactions] AI provider error:', aiError);

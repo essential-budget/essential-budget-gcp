@@ -13,6 +13,7 @@ export { HistoryRepository } from './history.repository';
 export { ItemEventChangeRepository } from './item-event-change.repository';
 export { SubscriptionRepository } from './subscription.repository';
 export { AISessionRepository } from './ai-session.repository';
+export { AIUsageRepository } from './ai-usage.repository';
 export { BaseRepository } from './base.repository';
 
 // Export singleton instances where they exist
@@ -25,3 +26,4 @@ export { historyRepository } from './history.repository';
 export { itemEventChangeRepository } from './item-event-change.repository';
 export { subscriptionRepository } from './subscription.repository';
 export { aiSessionRepository } from './ai-session.repository';
+export { aiUsageRepository } from './ai-usage.repository';

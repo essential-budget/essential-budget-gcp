@@ -13,13 +13,9 @@ import {
   IonLoading,
   IonText,
 } from '@ionic/react';
-import {
-  checkmarkCircleOutline,
-  sparkles,
-  card,
-} from 'ionicons/icons';
+import { checkmarkCircleOutline, sparkles, card } from 'ionicons/icons';
 import { Bot } from 'lucide-react';
-import { CORE_PREMIUM_FEATURES } from '@my-eb-app/shared';
+import { PREMIUM_FEATURES } from '@my-eb-app/shared';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { User } from '@/features/budget-tracker/types';
 import { stripeService } from '@/features/subscription/services/StripeService';
@@ -110,9 +106,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
               {user?.subscription?.expiresAt && (
                 <p className="expiry">
                   Renews on:{' '}
-                  {new Date(
-                    user.subscription.expiresAt,
-                  ).toLocaleDateString()}
+                  {new Date(user.subscription.expiresAt).toLocaleDateString()}
                 </p>
               )}
               <IonButton
@@ -196,7 +190,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
             <div className="features-section">
               <h3>Premium Features</h3>
               <IonList>
-                {CORE_PREMIUM_FEATURES.map((feature) => (
+                {PREMIUM_FEATURES.map((feature) => (
                   <IonItem key={feature.id} lines="none">
                     {feature.icon === 'bot' ? (
                       <Bot

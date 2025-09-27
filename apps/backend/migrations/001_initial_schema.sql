@@ -328,21 +328,104 @@ CREATE TABLE ai_messages (
 CREATE INDEX idx_ai_messages_session_id ON ai_messages(session_id);
 CREATE INDEX idx_ai_messages_sequence ON ai_messages(session_id, sequence_number);
 
--- User token usage tracking (daily aggregates)
-CREATE TABLE user_token_usage (
+-- ============================================================================
+-- AI USAGE TRACKING
+-- Track token usage, costs, and enforce monthly limits per user
+-- ============================================================================
+
+-- AI usage tracking table
+CREATE TABLE ai_usage (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  usage_date DATE NOT NULL,
-  tokens_used INTEGER NOT NULL DEFAULT 0,
-  sessions_count INTEGER NOT NULL DEFAULT 0,
-  last_updated TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  CONSTRAINT unique_user_date UNIQUE (user_id, usage_date)
+
+  -- Request details
+  endpoint TEXT NOT NULL, -- e.g., 'budget-create', 'transaction-match'
+  model TEXT NOT NULL, -- e.g., 'gemini-2.0-flash-exp', 'gemini-1.5-pro'
+  reasoning_level TEXT CHECK (reasoning_level IN ('minimal', 'low', 'medium', 'high')),
+
+  -- Token metrics
+  prompt_tokens INTEGER NOT NULL,
+  completion_tokens INTEGER NOT NULL,
+  total_tokens INTEGER NOT NULL,
+
+  -- Performance metrics
+  response_time_ms INTEGER NOT NULL,
+
+  -- Cost tracking (in USD cents to avoid floating point issues)
+  prompt_cost_cents INTEGER NOT NULL,
+  completion_cost_cents INTEGER NOT NULL,
+  total_cost_cents INTEGER NOT NULL,
+
+  -- Additional context
+  request_id TEXT, -- For correlation with logs
+  error TEXT, -- If the request failed
+  metadata JSONB, -- Additional data like temperature, etc.
+
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Indexes for token usage
-CREATE INDEX idx_token_usage_user_id ON user_token_usage(user_id);
-CREATE INDEX idx_token_usage_date ON user_token_usage(usage_date);
-CREATE INDEX idx_token_usage_user_date ON user_token_usage(user_id, usage_date);
+-- Indexes for efficient querying
+CREATE INDEX idx_ai_usage_user_id ON ai_usage(user_id);
+CREATE INDEX idx_ai_usage_created_at ON ai_usage(created_at DESC);
+CREATE INDEX idx_ai_usage_user_month ON ai_usage(user_id, date_trunc('month', created_at));
+CREATE INDEX idx_ai_usage_endpoint ON ai_usage(endpoint);
+CREATE INDEX idx_ai_usage_model ON ai_usage(model);
+
+-- Monthly aggregated view for quick limit checking
+CREATE MATERIALIZED VIEW ai_usage_monthly AS
+SELECT
+  user_id,
+  date_trunc('month', created_at) AS month,
+  COUNT(*) AS request_count,
+  SUM(total_tokens) AS total_tokens,
+  SUM(prompt_tokens) AS prompt_tokens,
+  SUM(completion_tokens) AS completion_tokens,
+  SUM(total_cost_cents) AS total_cost_cents,
+  AVG(response_time_ms) AS avg_response_time_ms,
+  MAX(created_at) AS last_request_at
+FROM ai_usage
+GROUP BY user_id, date_trunc('month', created_at);
+
+-- Index for fast lookups
+CREATE UNIQUE INDEX idx_ai_usage_monthly_user_month ON ai_usage_monthly(user_id, month);
+
+-- Function to refresh the materialized view (call this periodically or after inserts)
+CREATE OR REPLACE FUNCTION refresh_ai_usage_monthly()
+RETURNS void AS $$
+BEGIN
+  REFRESH MATERIALIZED VIEW CONCURRENTLY ai_usage_monthly;
+END;
+$$ LANGUAGE plpgsql;
+
+-- Function to get current month's usage for a user
+CREATE OR REPLACE FUNCTION get_user_monthly_ai_usage(p_user_id UUID)
+RETURNS TABLE (
+  total_tokens BIGINT,
+  prompt_tokens BIGINT,
+  completion_tokens BIGINT,
+  total_requests INTEGER,
+  total_cost_cents BIGINT,
+  prompt_cost_cents BIGINT,
+  completion_cost_cents BIGINT,
+  last_request_at TIMESTAMPTZ
+) AS $$
+BEGIN
+  RETURN QUERY
+  SELECT
+    COALESCE(SUM(au.total_tokens), 0)::BIGINT AS total_tokens,
+    COALESCE(SUM(au.prompt_tokens), 0)::BIGINT AS prompt_tokens,
+    COALESCE(SUM(au.completion_tokens), 0)::BIGINT AS completion_tokens,
+    COALESCE(COUNT(*)::INTEGER, 0) AS total_requests,
+    COALESCE(SUM(au.total_cost_cents), 0)::BIGINT AS total_cost_cents,
+    COALESCE(SUM(au.prompt_cost_cents), 0)::BIGINT AS prompt_cost_cents,
+    COALESCE(SUM(au.completion_cost_cents), 0)::BIGINT AS completion_cost_cents,
+    MAX(au.created_at) AS last_request_at
+  FROM ai_usage au
+  WHERE au.user_id = p_user_id
+    AND au.created_at >= date_trunc('month', CURRENT_TIMESTAMP)
+    AND au.created_at < date_trunc('month', CURRENT_TIMESTAMP) + INTERVAL '1 month';
+END;
+$$ LANGUAGE plpgsql;
 
 -- ============================================================================
 -- HISTORY TABLE (For resolved/deleted budget items)
