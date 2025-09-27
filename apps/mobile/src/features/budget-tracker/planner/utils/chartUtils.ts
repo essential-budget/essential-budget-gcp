@@ -48,7 +48,7 @@ export function getDateRangeForPeriod(
             return category?.typ === 'I';
           })
           .forEach(event => {
-            const date = event.dueOn.toDate();
+            const date = event.dueOn;
             const dateKey = date.toISOString().split('T')[0];
             if (!incomeEventsMap.has(dateKey)) {
               incomeEventsMap.set(dateKey, date);
@@ -217,7 +217,7 @@ export function filterEventsByPeriod(
   const { startDate, endDate } = getDateRangeForPeriod(period, baseDate, events, categories, offset);
   
   return events.filter(event => {
-    const eventDate = event.dueOn.toDate();
+    const eventDate = event.dueOn;
     return eventDate >= startDate && eventDate < endDate;
   });
 }
@@ -285,7 +285,7 @@ export function hasDataInPeriod(
   const { startDate, endDate } = getDateRangeForPeriod(period, DateUtils.toDateAtNoonUTC(new Date()), events, categories, offset);
   
   return events.some(event => {
-    const eventDate = event.dueOn.toDate();
+    const eventDate = event.dueOn;
     return eventDate >= startDate && eventDate < endDate;
   });
 }
@@ -318,7 +318,7 @@ export function canNavigateToPreviousPeriod(
     const { startDate, endDate } = getDateRangeForPeriod(period, DateUtils.toDateAtNoonUTC(new Date()), events, categories, offset - 1);
     
     return events.some(event => {
-      const eventDate = event.dueOn.toDate();
+      const eventDate = event.dueOn;
       if (!(eventDate >= startDate && eventDate < endDate)) return false;
       if (event.sts === ItemEventStatus.Deleted) return false;
       
@@ -354,7 +354,7 @@ export function canNavigateToNextPeriod(
     const { startDate } = getDateRangeForPeriod(period, DateUtils.toDateAtNoonUTC(new Date()), events, categories, offset + 1);
     
     return events.some(event => {
-      const eventDate = event.dueOn.toDate();
+      const eventDate = event.dueOn;
       if (eventDate < startDate) return false;
       if (event.sts === ItemEventStatus.Deleted) return false;
       
@@ -376,7 +376,7 @@ export function canNavigateToNextPeriod(
   const { startDate, endDate } = getDateRangeForPeriod(period, DateUtils.toDateAtNoonUTC(new Date()), events, categories, offset + 1);
   
   return events.some(event => {
-    const eventDate = event.dueOn.toDate();
+    const eventDate = event.dueOn;
     if (!(eventDate >= startDate && eventDate < endDate)) return false;
     if (event.sts === ItemEventStatus.Deleted) return false;
     

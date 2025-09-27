@@ -351,7 +351,7 @@ export class FirestoreItemChangeRepository
       // first item below a Pay Period Header
       if (
         headerType === PlannerHeaderType.PayPeriod &&
-        draggedEvent.item.category.typ === EXPENSE_CATEGORY &&
+        draggedEvent.item.category?.typ === EXPENSE_CATEGORY &&
         newEvents[toIndex - 1]?.header
       ) {
         // Use the sort of the item (the pay item) below the Pay Period Header as the
@@ -367,7 +367,7 @@ export class FirestoreItemChangeRepository
           if (event.header) continue;
           const itemEvent = event as ItemEvent;
           if (
-            DateUtils.compareTimestampDates(itemEvent.payOn, newPayOn) !== 0
+            itemEvent.payOn?.getTime() !== newPayOn?.getTime()
           ) {
             break;
           } else if (itemEvent.sort !== draggedEvent.sort) {
@@ -383,7 +383,7 @@ export class FirestoreItemChangeRepository
           if (event.header) continue;
           const itemEvent = event as ItemEvent;
           if (
-            DateUtils.compareTimestampDates(itemEvent.payOn, newPayOn) !== 0
+            itemEvent.payOn?.getTime() !== newPayOn?.getTime()
           ) {
             break;
           } else if (itemEvent.sort !== draggedEvent.sort) {
@@ -399,7 +399,7 @@ export class FirestoreItemChangeRepository
           if (event.header) continue;
           const itemEvent = event as ItemEvent;
           if (
-            DateUtils.compareTimestampDates(itemEvent.payOn, newPayOn) !== 0
+            itemEvent.payOn?.getTime() !== newPayOn?.getTime()
           ) {
             break;
           } else if (itemEvent.sort !== draggedEvent.sort) {

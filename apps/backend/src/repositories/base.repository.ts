@@ -1,5 +1,5 @@
 import { sql } from '../db/config';
-import type { EventEmitter } from 'events';
+import { EventEmitter } from 'events';
 import { mappers } from '../utils/field-mappers';
 import type { QueryConditions } from '../types/repository-types';
 
@@ -7,11 +7,16 @@ export interface RepositoryOptions {
   eventEmitter?: EventEmitter;
 }
 
-export abstract class BaseRepository<T> {
-  protected eventEmitter?: EventEmitter;
+export abstract class BaseRepository<T> extends EventEmitter {
+  private externalEventEmitter?: EventEmitter;
 
   constructor(options?: RepositoryOptions) {
-    this.eventEmitter = options?.eventEmitter;
+    super();
+    // Allow external event emitter for centralized event handling
+    if (options?.eventEmitter) {
+      this.externalEventEmitter = options.eventEmitter;
+      this.setMaxListeners(100); // Increase listener limit for SSE connections
+    }
   }
 
   /**
@@ -70,8 +75,8 @@ export abstract class BaseRepository<T> {
     const result = await sql.unsafe(query, values as Array<string | number | boolean | Date | null>);
 
     // Emit event for real-time updates
-    if (this.eventEmitter) {
-      this.eventEmitter.emit(`${procedureName}:complete`, result);
+    if (this.externalEventEmitter) {
+      this.externalEventEmitter.emit(`${procedureName}:complete`, result);
     }
 
     return result as TResult;
@@ -174,12 +179,15 @@ export abstract class BaseRepository<T> {
   }
 
   /**
-   * Emit an event for real-time updates
+   * Emit an event for real-time updates (overrides EventEmitter.emit)
    */
-  protected emit(event: string, data: unknown): void {
-    if (this.eventEmitter) {
-      this.eventEmitter.emit(event, data);
+  public emit(event: string | symbol, ...args: unknown[]): boolean {
+    // Emit on both internal and external event emitters
+    const internalResult = super.emit(event, ...args);
+    if (this.externalEventEmitter && typeof event === 'string') {
+      this.externalEventEmitter.emit(event, ...args);
     }
+    return internalResult;
   }
 
   /**

@@ -132,7 +132,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
         accountItems = accountItems.filter((event) => {
           if (!event.dueOn) return false;
 
-          const eventDate = event.dueOn.toDate();
+          const eventDate = event.dueOn;
           const bufferDays = getFrequencyBuffer(event);
 
           // Expand date range based on event's frequency
@@ -147,8 +147,8 @@ export function usePlannerMode(config: PlannerModeConfig) {
 
       // Sort by date
       accountItems = accountItems.sort((a, b) => {
-        const dateA = a.dueOn ? a.dueOn.toDate().getTime() : 0;
-        const dateB = b.dueOn ? b.dueOn.toDate().getTime() : 0;
+        const dateA = a.dueOn ? a.dueOn.getTime() : 0;
+        const dateB = b.dueOn ? b.dueOn.getTime() : 0;
         return dateA - dateB;
       });
 
@@ -229,7 +229,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
           amount: event.amt,
           amt: event.amt,
           date: event.dueOn
-            ? event.dueOn.toDate().toISOString().split('T')[0]
+            ? event.dueOn.toISOString().split('T')[0]
             : 'Unknown',
           itemId: event.item?.id || event.id,
           pos: event.pos,
@@ -425,7 +425,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
 
           // Then check if event date is within range (if dates are valid)
           if (event.dueOn && transactionDates.length > 0) {
-            const eventDate = event.dueOn.toDate();
+            const eventDate = event.dueOn;
             const frequency = getItemFrequency(event);
             const bufferDays = getDateBuffer(frequency);
 

@@ -1,28 +1,8 @@
 import { itemQueries, scheduleQueries, itemPositionQueries, getItemWithRelations } from '../db/query-helpers';
+import { Item } from '@my-eb-app/shared/types/budget-tracker';
 
-// Frontend item data structure
-interface FrontendItemData {
-  nm: string;
-  des?: string;
-  act: string;
-  cat: string;
-  auto?: boolean;
-  sort?: number;
-  bnk?: string;
-  trk?: boolean;
-  sch?: Array<{
-    amt: number;
-    rep?: boolean;
-    weekly?: boolean;
-    evy?: number;
-    on?: Date;
-    dts?: number[];
-    beg?: Date;
-    hasEnd?: boolean;
-    end?: Date;
-    dys?: number[];
-  }>;
-}
+// Type alias for item data without runtime fields
+type FrontendItemData = Omit<Item, 'id' | 'bgt' | 'category' | 'account'>;
 
 /**
  * Item repository that transforms between database format and frontend format
@@ -132,6 +112,36 @@ export class ItemRepository {
    */
   async addResolvedPosition(itemId: string, position: number) {
     await itemPositionQueries.addResolvedPosition(itemId, position);
+  }
+
+  /**
+   * Mark item position as resolved
+   */
+  async markResolved(itemId: string, position: number) {
+    await this.addResolvedPosition(itemId, position);
+  }
+
+  /**
+   * Mark item position as deleted
+   */
+  async markDeleted(itemId: string, position: number) {
+    await this.addDeletedPosition(itemId, position);
+  }
+
+  /**
+   * Add transaction hash for duplicate detection
+   */
+  async addTransactionHash(_itemId: string, _hash: string, _date: Date) {
+    // This would need to be implemented in query-helpers
+    // For now, using direct SQL would be needed
+    // await itemQueries.addTransactionHash(itemId, hash, date);
+  }
+
+  /**
+   * Delete an item
+   */
+  async delete(itemId: string) {
+    await itemQueries.delete(itemId);
   }
 
   /**

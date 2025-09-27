@@ -357,6 +357,15 @@ export const itemQueries = {
 
     const result = await sql.unsafe(queryText, values as SqlParameters);
     return result[0] || null;
+  },
+
+  async delete(id: string) {
+    const result = await sql`
+      DELETE FROM items
+      WHERE id = ${id}
+      RETURNING id
+    `;
+    return result.length > 0;
   }
 };
 

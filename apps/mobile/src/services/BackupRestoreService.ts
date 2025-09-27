@@ -7,11 +7,8 @@ import {
   Item,
   Schedule,
 } from '../features/budget-tracker/types';
-import {
-  validateBackupData,
-  correctScheduleStartDate,
-} from './BackupValidationSchema';
-import type { ValidatedBackupSchedule } from './BackupValidationSchema';
+import { BackupSchema } from '@my-eb-app/shared/schemas';
+import type { Backup, ScheduleBase } from '@my-eb-app/shared/schemas';
 import { DateUtils } from '@/core/utils/DateUtils';
 import {
   Timestamp,
@@ -27,6 +24,35 @@ import {
   where,
   setDoc,
 } from 'firebase/firestore';
+
+// Helper function to correct schedule start dates
+function correctScheduleStartDate(schedule: ScheduleBase): ScheduleBase {
+  if (!schedule.rep || !schedule.beg) {
+    return schedule;
+  }
+
+  const startDate = typeof schedule.beg === 'string'
+    ? DateUtils.toDateAtNoonUTC(schedule.beg)
+    : schedule.beg;
+
+  if (schedule.weekly && schedule.dys && schedule.dys.length > 0) {
+    // For weekly schedules, align to the correct day of week
+    const targetDay = schedule.dys[0]; // Use first day in array
+    const currentDay = startDate.getDay();
+    const daysToAdd = (targetDay - currentDay + 7) % 7;
+
+    if (daysToAdd > 0) {
+      const correctedDate = new Date(startDate);
+      correctedDate.setDate(startDate.getDate() + daysToAdd);
+      return {
+        ...schedule,
+        beg: correctedDate
+      };
+    }
+  }
+
+  return schedule;
+}
 
 export interface BackupOptions {
   budgetId: string;
@@ -72,7 +98,7 @@ export interface BackupData {
 export interface BackupBudget {
   nm: string;
   cur: string;
-  sort: number;
+  sort?: number;
   // AI-generated budget indicator (exists for both copy prompt and integrated AI)
   ai?: boolean;
   // Integrated AI indicator (only exists for integrated AI, not copy prompt)
@@ -81,7 +107,7 @@ export interface BackupBudget {
 
 export interface BackupAccount {
   nm: string;
-  des: string;
+  des?: string;
   bal?: number;
   clr?: string;
   bg?: string;
@@ -104,24 +130,27 @@ export interface BackupItem {
   nm: string;
   des?: string;
   bnk?: string;
-  accountName: string;
-  categoryName: string;
+  act?: string;  // account ID
+  cat?: string;  // category ID
   auto: boolean;
-  trk?: boolean;
+  trk: boolean;
   sort: number;
-  schedule?: BackupSchedule;
+  del?: number[];
+  res?: number[];
+  txHsh?: { h: string; d: Date }[];
+  sch?: BackupSchedule[];
 }
 
 export interface BackupSchedule {
   amt: number;
-  rep?: boolean;
-  weekly?: boolean;
+  rep: boolean;
+  weekly: boolean;
+  hasEnd: boolean;
   evy?: number;
-  on?: string;
+  on?: Date;
   dts?: number[];
-  beg?: string;
-  hasEnd?: boolean;
-  end?: string;
+  beg?: Date;
+  end?: Date;
   dys?: number[];
 }
 
@@ -268,7 +297,7 @@ export class BackupRestoreService {
       }
 
       // Now validate with Zod schema
-      const validationResult = validateBackupData(parsedData);
+      const validationResult = BackupSchema.safeParse(parsedData);
 
       if (validationResult.success && validationResult.data) {
         const data = validationResult.data;
@@ -288,7 +317,7 @@ export class BackupRestoreService {
           itemCount: 0,
           accounts: [],
           categories: [],
-          errors: validationResult.errors || ['Unknown validation error'],
+          errors: validationResult.error ? [validationResult.error.message] : ['Unknown validation error'],
         };
       }
     } catch (error: any) {
@@ -324,7 +353,7 @@ export class BackupRestoreService {
 
       // Parse again and use validated data
       const parsedData = JSON.parse(text);
-      const validatedResult = validateBackupData(parsedData);
+      const validatedResult = BackupSchema.safeParse(parsedData);
 
       if (!validatedResult.success || !validatedResult.data) {
         return {
@@ -333,7 +362,7 @@ export class BackupRestoreService {
           itemCount: 0,
           newAccounts: [],
           newCategories: [],
-          errors: validatedResult.errors || ['Validation failed'],
+          errors: validatedResult.error ? [validatedResult.error.message] : ['Validation failed'],
         };
       }
 
@@ -551,13 +580,13 @@ export class BackupRestoreService {
 
     for (const backupItem of data.items) {
       try {
-        const accountId = accountIdMap[backupItem.accountName];
-        const categoryId = categoryIdMap[backupItem.categoryName];
+        const accountId = backupItem.act ? accountIdMap[backupItem.act] : undefined;
+        const categoryId = backupItem.cat ? categoryIdMap[backupItem.cat] : undefined;
 
         if (!accountId || !categoryId) {
           console.error(`Missing mapping for item: ${backupItem.nm}`, {
-            accountName: backupItem.accountName,
-            categoryName: backupItem.categoryName,
+            accountName: backupItem.act || 'Unknown Account',
+            categoryName: backupItem.cat || 'Unknown Category',
             accountIdMap,
             categoryIdMap,
           });
@@ -566,27 +595,37 @@ export class BackupRestoreService {
         }
 
         let schedules: Schedule[] = [];
-        if (backupItem.schedule) {
+        if (backupItem.sch) {
           const todayDateString = DateUtils.toDateAtNoonUTC(scheduleStartDate)
             .toISOString()
             .split('T')[0];
 
-          const backupScheduleWithDate: ValidatedBackupSchedule = {
-            ...backupItem.schedule,
-            beg: todayDateString,
+          const firstSchedule = backupItem.sch[0];
+          const backupScheduleWithDate: ScheduleBase = {
+            amt: firstSchedule.amt,
+            rep: firstSchedule.rep || false,
+            weekly: firstSchedule.weekly || false,
+            hasEnd: firstSchedule.hasEnd || false,
+            evy: firstSchedule.evy,
+            on: firstSchedule.on,
+            dts: firstSchedule.dts,
+            beg: DateUtils.toDateAtNoonUTC(todayDateString),
+            end: firstSchedule.end,
+            dys: firstSchedule.dys,
           };
 
           console.log(
             `Item "${backupItem.nm}": Setting start date to ${todayDateString} (${scheduleStartDate.toLocaleDateString('en-US', { weekday: 'long' })})`,
           );
-          if (backupItem.schedule.weekly && backupItem.schedule.dys) {
+          const firstSchedule2 = backupItem.sch[0];
+          if (firstSchedule2.weekly && firstSchedule2.dys) {
             console.log(
-              `  Weekly schedule on days: ${backupItem.schedule.dys.join(', ')}`,
+              `  Weekly schedule on days: ${firstSchedule2.dys.join(', ')}`,
             );
           }
-          if (!backupItem.schedule.weekly && backupItem.schedule.dts) {
+          if (!firstSchedule2.weekly && firstSchedule2.dts) {
             console.log(
-              `  Monthly schedule on dates: ${backupItem.schedule.dts.join(', ')}`,
+              `  Monthly schedule on dates: ${firstSchedule2.dts.join(', ')}`,
             );
           }
 
@@ -597,7 +636,7 @@ export class BackupRestoreService {
 
           if (
             correctedSchedule.beg &&
-            correctedSchedule.beg !== todayDateString
+            correctedSchedule.beg.toISOString().split('T')[0] !== todayDateString
           ) {
             const correctedDate = DateUtils.toDateAtNoonUTC(
               correctedSchedule.beg,
@@ -619,11 +658,11 @@ export class BackupRestoreService {
           if (correctedSchedule.evy !== undefined)
             schedule.evy = correctedSchedule.evy;
           if (correctedSchedule.on)
-            schedule.on = this.isoToTimestamp(correctedSchedule.on);
+            schedule.on = correctedSchedule.on instanceof Date ? correctedSchedule.on : new Date(correctedSchedule.on);
           if (correctedSchedule.dts) schedule.dts = correctedSchedule.dts;
           if (correctedSchedule.beg) {
             // Use the corrected begin date
-            schedule.beg = this.isoToTimestamp(correctedSchedule.beg);
+            schedule.beg = correctedSchedule.beg instanceof Date ? correctedSchedule.beg : new Date(correctedSchedule.beg);
           }
           if (correctedSchedule.hasEnd !== undefined)
             schedule.hasEnd = correctedSchedule.hasEnd;
@@ -636,14 +675,14 @@ export class BackupRestoreService {
               correctedSchedule.beg || scheduleStartDate,
             );
             const originalBeg = DateUtils.toDateAtNoonUTC(
-              backupItem.schedule.beg ||
+              backupItem.sch[0].beg ||
                 DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
             );
             const duration = originalEnd.getTime() - originalBeg.getTime();
             const newEnd = DateUtils.toDateAtNoonUTC(
               new Date(correctedBeg.getTime() + duration),
             );
-            schedule.end = Timestamp.fromDate(newEnd);
+            schedule.end = newEnd;
           }
           if (correctedSchedule.dys) schedule.dys = correctedSchedule.dys;
 
@@ -829,19 +868,21 @@ export class BackupRestoreService {
 
     const sanitized: BackupItem = {
       nm: item.nm,
-      accountName: account?.nm || '',
-      categoryName: category?.nm || '',
       auto: item.auto,
       sort: item.sort,
+      trk: item.trk || false,
     };
 
     if (item.des) sanitized.des = item.des;
     if (item.bnk) sanitized.bnk = item.bnk;
-    if (item.trk) sanitized.trk = item.trk;
+    if (item.act) sanitized.act = item.act;
+    if (item.cat) sanitized.cat = item.cat;
+    if (item.del) sanitized.del = item.del;
+    if (item.res) sanitized.res = item.res;
+    if (item.txHsh) sanitized.txHsh = item.txHsh;
 
     if (item.sch && item.sch.length > 0) {
-      const schedule = item.sch[0];
-      sanitized.schedule = this.sanitizeSchedule(schedule);
+      sanitized.sch = item.sch.map(schedule => this.sanitizeSchedule(schedule));
     }
 
     return sanitized;
@@ -850,28 +891,30 @@ export class BackupRestoreService {
   private sanitizeSchedule(schedule: Schedule): BackupSchedule {
     const sanitized: BackupSchedule = {
       amt: schedule.amt,
+      rep: schedule.rep || false,
+      weekly: schedule.weekly || false,
+      hasEnd: schedule.hasEnd || false,
     };
 
-    if (schedule.rep !== undefined) sanitized.rep = schedule.rep;
-    if (schedule.weekly !== undefined) sanitized.weekly = schedule.weekly;
     if (schedule.evy !== undefined) sanitized.evy = schedule.evy;
-    if (schedule.on) sanitized.on = this.timestampToISO(schedule.on);
+    if (schedule.on) sanitized.on = schedule.on;
     if (schedule.dts) sanitized.dts = schedule.dts;
-    if (schedule.beg) sanitized.beg = this.timestampToISO(schedule.beg);
-    if (schedule.hasEnd !== undefined) sanitized.hasEnd = schedule.hasEnd;
-    if (schedule.end) sanitized.end = this.timestampToISO(schedule.end);
+    if (schedule.beg) sanitized.beg = schedule.beg;
+    if (schedule.end) sanitized.end = schedule.end;
     if (schedule.dys) sanitized.dys = schedule.dys;
 
     return sanitized;
   }
 
-  private timestampToISO(timestamp: Timestamp): string {
-    return timestamp.toDate().toISOString();
+  private timestampToISO(timestamp: Date | Timestamp): string {
+    if (timestamp instanceof Date) {
+      return timestamp.toISOString();
+    }
+    return (timestamp as any).toDate().toISOString();
   }
 
-  private isoToTimestamp(iso: string): Timestamp {
-    const dateAtNoonUTC = DateUtils.toDateAtNoonUTC(iso);
-    return Timestamp.fromDate(dateAtNoonUTC);
+  private isoToTimestamp(iso: string): Date {
+    return DateUtils.toDateAtNoonUTC(iso);
   }
 
   private getReferencedAccounts(
@@ -1128,13 +1171,13 @@ export class BackupRestoreService {
     categoryIdMap: Record<string, string>,
     scheduleStartDate: Date,
   ): Promise<Item | null> {
-    const accountId = accountIdMap[backupItem.accountName];
-    const categoryId = categoryIdMap[backupItem.categoryName];
+    const accountId = accountIdMap[backupItem.act || ''];
+    const categoryId = categoryIdMap[backupItem.cat || ''];
 
     if (!accountId || !categoryId) {
       console.error(`Missing mapping for item: ${backupItem.nm}`, {
-        accountName: backupItem.accountName,
-        categoryName: backupItem.categoryName,
+        accountName: backupItem.act || 'Unknown Account',
+        categoryName: backupItem.cat || 'Unknown Category',
         accountIdMap,
         categoryIdMap,
       });
@@ -1142,14 +1185,23 @@ export class BackupRestoreService {
     }
 
     let schedules: Schedule[] = [];
-    if (backupItem.schedule) {
+    if (backupItem.sch) {
       const todayDateString = DateUtils.toDateAtNoonUTC(scheduleStartDate)
         .toISOString()
         .split('T')[0];
 
-      const backupScheduleWithDate: ValidatedBackupSchedule = {
-        ...backupItem.schedule,
-        beg: todayDateString,
+      const firstSchedule = backupItem.sch[0];
+      const backupScheduleWithDate: ScheduleBase = {
+        amt: firstSchedule.amt,
+        rep: firstSchedule.rep || false,
+        weekly: firstSchedule.weekly || false,
+        hasEnd: firstSchedule.hasEnd || false,
+        evy: firstSchedule.evy,
+        on: firstSchedule.on,
+        dts: firstSchedule.dts,
+        beg: DateUtils.toDateAtNoonUTC(todayDateString),
+        end: firstSchedule.end,
+        dys: firstSchedule.dys,
       };
 
       // Apply date correction to align with weekly/monthly schedules
@@ -1169,11 +1221,11 @@ export class BackupRestoreService {
       if (correctedSchedule.evy !== undefined)
         schedule.evy = correctedSchedule.evy;
       if (correctedSchedule.on)
-        schedule.on = this.isoToTimestamp(correctedSchedule.on);
+        schedule.on = correctedSchedule.on instanceof Date ? correctedSchedule.on : new Date(correctedSchedule.on);
       if (correctedSchedule.dts) schedule.dts = correctedSchedule.dts;
       if (correctedSchedule.beg) {
         // Use the corrected begin date
-        schedule.beg = this.isoToTimestamp(correctedSchedule.beg);
+        schedule.beg = correctedSchedule.beg instanceof Date ? correctedSchedule.beg : new Date(correctedSchedule.beg);
       }
       if (correctedSchedule.hasEnd !== undefined)
         schedule.hasEnd = correctedSchedule.hasEnd;
@@ -1184,14 +1236,14 @@ export class BackupRestoreService {
           correctedSchedule.beg || scheduleStartDate,
         );
         const originalBeg = DateUtils.toDateAtNoonUTC(
-          backupItem.schedule.beg ||
+          backupItem.sch[0].beg ||
             DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
         );
         const duration = originalEnd.getTime() - originalBeg.getTime();
         const newEnd = DateUtils.toDateAtNoonUTC(
           new Date(correctedBeg.getTime() + duration),
         );
-        schedule.end = Timestamp.fromDate(newEnd);
+        schedule.end = newEnd;
       }
       if (correctedSchedule.dys) schedule.dys = correctedSchedule.dys;
 

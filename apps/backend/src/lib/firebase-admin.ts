@@ -1,33 +1,19 @@
-import { initializeApp, getApps, cert } from 'firebase-admin/app';
+import { initializeApp, getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 
 // Initialize Firebase Admin SDK for Authentication ONLY
 // No Firestore - we use PostgreSQL for data storage
+// Uses Application Default Credentials (ADC) - see README for setup
 if (!getApps().length) {
   if (process.env.NODE_ENV === 'development') {
-    // Try to use service account if available
-    if (process.env.FIREBASE_SERVICE_ACCOUNT_KEY) {
-      const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_KEY);
-      initializeApp({
-        credential: cert(serviceAccount),
-        projectId: process.env.FIREBASE_PROJECT_ID,
-      });
-    } else {
-      // Use Application Default Credentials (ADC)
-      try {
-        initializeApp({
-          projectId: process.env.FIREBASE_PROJECT_ID,
-        });
-        console.log('Firebase Admin: Initialized with Application Default Credentials');
-      } catch {
-        console.warn('Firebase Admin: Failed to initialize with ADC, using limited mode');
-        initializeApp({
-          projectId: process.env.FIREBASE_PROJECT_ID,
-        });
-      }
-    }
+    // Development: Use Application Default Credentials (ADC)
+    // Run 'gcloud auth application-default login' once on your machine
+    initializeApp({
+      projectId: process.env.FIREBASE_PROJECT_ID,
+    });
+    console.log('Firebase Admin: Initialized with Application Default Credentials');
   } else {
-    // Production: auto-initializes with default credentials
+    // Production: Cloud Run provides credentials automatically
     initializeApp();
   }
 }

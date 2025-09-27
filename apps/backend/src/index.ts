@@ -15,6 +15,13 @@ import { HTTPException } from 'hono/http-exception';
 import authApp from './routes/auth';
 import subscriptionApp from './routes/subscription';
 import chatApp from './routes/chat';
+import budgetsApp from './routes/budgets';
+import accountsApp from './routes/accounts';
+import categoriesApp from './routes/categories';
+import itemsApp from './routes/items';
+import historyApp from './routes/history';
+import changesApp from './routes/changes';
+import sseApp from './routes/sse';
 
 // Import placeholder apps (to be implemented)
 import { stripeRoutes } from './routes/stripe';
@@ -83,6 +90,17 @@ app.get('/health', (c) => c.json({
 app.route('/api', authApp);
 app.route('/api/subscription', subscriptionApp);
 app.route('/api/chat', chatApp);
+app.route('/api/budgets', budgetsApp);
+
+// Mount core budget tracker APIs
+app.route('/api', accountsApp); // Routes are /api/budgets/:budgetId/accounts
+app.route('/api', categoriesApp); // Routes are /api/budgets/:budgetId/categories
+app.route('/api', itemsApp); // Routes are /api/budgets/:budgetId/items
+app.route('/api', historyApp); // Routes are /api/budgets/:budgetId/history
+app.route('/api', changesApp); // Routes are /api/budgets/:budgetId/changes
+
+// Mount SSE for real-time updates
+app.route('/api', sseApp); // Routes are /api/sse/budgets/:budgetId
 
 // Legacy routes (to be refactored)
 app.route('/api/stripe', stripeRoutes);

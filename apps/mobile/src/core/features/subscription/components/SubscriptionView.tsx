@@ -111,7 +111,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
                 <p className="expiry">
                   Renews on:{' '}
                   {new Date(
-                    user.subscription.expiresAt.toDate(),
+                    user.subscription.expiresAt,
                   ).toLocaleDateString()}
                 </p>
               )}

@@ -108,3 +108,6 @@ export const requirePremium = createMiddleware<{
   c.set('user', user);
   await next();
 });
+
+// Export alias for compatibility with existing routes
+export const authMiddleware = requireAuth;

@@ -1,18 +1,6 @@
 import { sql } from '../db/config';
 import { BaseRepository } from './base.repository';
-
-// Frontend Budget type - exact match for Firestore structure
-interface Budget {
-  id: string;
-  usr: string;
-  nm: string;
-  cur: string;
-  sort: number;
-  x?: boolean;
-  ddt?: string;
-  ai?: boolean;
-  int?: boolean;
-}
+import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 
 /**
  * BudgetRepository - Stateless backend repository for budget operations

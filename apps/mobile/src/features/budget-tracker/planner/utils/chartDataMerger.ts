@@ -251,8 +251,8 @@ export function mergeResolvedItemsIntoEvents(
 
   // Sort by due date
   allEvents.sort((a, b) => {
-    const dateA = a.dueOn.toDate();
-    const dateB = b.dueOn.toDate();
+    const dateA = a.dueOn;
+    const dateB = b.dueOn;
     return dateA.getTime() - dateB.getTime();
   });
 

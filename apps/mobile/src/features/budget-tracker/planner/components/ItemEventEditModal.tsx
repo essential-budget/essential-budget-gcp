@@ -15,7 +15,6 @@ import {
 } from '@ionic/react';
 import { add } from 'ionicons/icons';
 import { Trash } from 'lucide-react';
-import { Timestamp } from 'firebase/firestore';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
   ItemEvent,
@@ -51,7 +50,7 @@ interface FormData {
 interface Transaction {
   id: string;
   amount: number;
-  date: Timestamp;
+  date: Date;
   description?: string;
 }
 
@@ -168,17 +167,21 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         setFormData({
           nm: itemEvent.nm, // Use effective name (already has changes applied)
           amt: formattedAmt, // Use effective amount (already has changes applied)
-          payOn: itemEvent.payOn.toDate().toISOString(), // Use effective payOn (already has changes applied)
-          act: itemEvent.item.account.id, // Use effective account (already has changes applied)
-          cat: itemEvent.item.category.id, // Use effective category (already has changes applied)
+          payOn: itemEvent.payOn?.toISOString() || '', // Use effective payOn (already has changes applied)
+          act: itemEvent.item.account?.id || '', // Use effective account (already has changes applied)
+          cat: itemEvent.item.category?.id || '',
           sts: itemEvent.sts, // Use effective status (already has changes applied)
           des: itemEvent.des || '', // Use effective description (already has changes applied)
         });
 
         // Load transactions if tracking is enabled
         if (itemEvent.item.trk && itemEvent.change?.txs) {
-          setTransactions(itemEvent.change.txs);
-          setOriginalTransactions(itemEvent.change.txs);
+          const txs = itemEvent.change.txs.map(tx => ({
+            ...tx,
+            date: tx.date instanceof Date ? tx.date : new Date(tx.date as any)
+          }));
+          setTransactions(txs);
+          setOriginalTransactions(txs);
         } else {
           setTransactions([]);
           setOriginalTransactions([]);
@@ -308,10 +311,10 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       // If form matches effective and it's not the original, keep existing override
 
       // Compare against current effective payOn date
-      if (formData.payOn !== itemEvent.payOn.toDate().toISOString()) {
+      if (formData.payOn !== itemEvent.payOn?.toISOString()) {
         // Check if user is actually reverting to the original date
         const formDateStartOfDay = DateUtils.getStartOfDaySeconds(
-          Timestamp.fromDate(new Date(formData.payOn)),
+          new Date(formData.payOn),
         );
         const originalDateStartOfDay = DateUtils.getStartOfDaySeconds(
           itemEvent.dueOn,
@@ -333,10 +336,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
           // User is changing to a genuinely different date
           // Ensure the date is always normalized to noon UTC for consistency
           const payOnDate = new Date(formData.payOn);
-          change.payOn = Timestamp.fromMillis(
-            DateUtils.getStartOfDaySeconds(Timestamp.fromDate(payOnDate)) *
-              1000,
-          );
+          change.payOn = DateUtils.toDateAtNoonUTC(payOnDate);
 
           // When date changes via form field, position item above first item on new date
           // This mimics dragging to the top of the new date group
@@ -347,7 +347,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
             (event) =>
               !event.header &&
               event.id !== itemEvent.id &&
-              new Date((event as ItemEvent).payOn.toDate()).toDateString() ===
+              new Date((event as ItemEvent).payOn).toDateString() ===
                 payOnDate.toDateString(),
           ) as ItemEvent[];
 
@@ -374,7 +374,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         if (change.act) {
           delete change.act;
         }
-      } else if (formData.act !== itemEvent.item.account.id) {
+      } else if (formData.act !== itemEvent.item.account?.id) {
         // User selected a different account - add/update override
         change.act = formData.act;
       }
@@ -387,7 +387,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         if (change.cat) {
           delete change.cat;
         }
-      } else if (formData.cat !== itemEvent.item.category.id) {
+      } else if (formData.cat !== itemEvent.item.category?.id) {
         // User selected a different category - add/update override
         change.cat = formData.cat;
       }
@@ -445,7 +445,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
           if (difference !== 0 && !isResolving) {
             needsBalanceUpdate = true;
             // For expense categories, deduct from balance; for income, add to balance
-            const isIncome = itemEvent.item.category.typ === INCOME_CATEGORY;
+            const isIncome = itemEvent.item.category?.typ === INCOME_CATEGORY;
             balanceAdjustment = isIncome ? difference : -difference;
           }
 
@@ -457,7 +457,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
           if (oldTotal > 0 && !isResolving) {
             needsBalanceUpdate = true;
             // Restore the balance by reversing the old transactions
-            const isIncome = itemEvent.item.category.typ === INCOME_CATEGORY;
+            const isIncome = itemEvent.item.category?.typ === INCOME_CATEGORY;
             balanceAdjustment = isIncome ? -oldTotal : oldTotal;
           }
         }
@@ -488,7 +488,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         // Update account balance if needed (for tracked items with transaction changes)
         if (needsBalanceUpdate && balanceAdjustment !== 0) {
           // Get the current account from the accounts list
-          const currentAccount = accounts.find(a => a.id === itemEvent.item.account.id);
+          const currentAccount = accounts.find(a => a.id === itemEvent.item.account?.id);
           if (currentAccount) {
             // Calculate new balance
             const newBalance = currentAccount.bal + balanceAdjustment;
@@ -578,7 +578,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       return originalTx &&
         tx.id === originalTx.id &&
         tx.amount === originalTx.amount &&
-        tx.date.seconds === originalTx.date.seconds &&
+        tx.date.getTime() === originalTx.date.getTime() &&
         tx.description === originalTx.description;
     });
   };
@@ -631,7 +631,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
     setIsAddingTransaction(false);
     setTransactionFormData({
       amount: NumberUtils.formatCurrency(transaction.amount, currency),
-      date: transaction.date.toDate().toISOString(),
+      date: transaction.date instanceof Date ? transaction.date.toISOString() : new Date(transaction.date as any).toISOString(),
       description: transaction.description || '',
     });
     setTransactionTouched({ amount: false, date: false });
@@ -686,7 +686,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
           const updated: Transaction = {
             ...t,
             amount,
-            date: Timestamp.fromDate(new Date(transactionFormData.date)),
+            date: new Date(transactionFormData.date),
             description: transactionFormData.description.trim() || undefined,
           };
           // Remove undefined fields before saving
@@ -700,7 +700,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       const newTransaction: Transaction = {
         id: `tx_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`,
         amount,
-        date: Timestamp.fromDate(new Date(transactionFormData.date)),
+        date: new Date(transactionFormData.date),
         description: transactionFormData.description.trim() || undefined,
       };
       // Remove undefined fields before saving
@@ -1280,7 +1280,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                             >
                               <div style={{ flex: 1, minWidth: 0 }}>
                                 <IonText>
-                                  <small>{DateUtils.formatDate(tx.date.toDate())}</small>
+                                  <small>{DateUtils.formatDate(tx.date instanceof Date ? tx.date : new Date(tx.date as any))}</small>
                                 </IonText>
                                 {tx.description && (
                                   <div style={{
