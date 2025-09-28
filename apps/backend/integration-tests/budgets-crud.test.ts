@@ -498,6 +498,7 @@ describe('Real API Integration Tests', () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'X-Correlation-Id': generateTestCorrelationId('malformed-json'),
           Authorization: `Bearer ${testUser1.token}`,
         },
         body: '{ invalid json }', // Malformed JSON

@@ -77,10 +77,12 @@ async function apiRequest(options: {
   body?: any;
   expectedStatus?: number;
 }): Promise<{ status: number; data: any }> {
+  const correlationId = `test-journey-${Date.now()}-${Math.random().toString(36).substring(7)}`;
   const response = await fetch(`${BASE_URL}${options.path}`, {
     method: options.method,
     headers: {
       'Content-Type': 'application/json',
+      'X-Correlation-Id': correlationId,
       ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
     },
     body: options.body ? JSON.stringify(options.body) : undefined,

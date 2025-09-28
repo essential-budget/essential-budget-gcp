@@ -71,7 +71,8 @@ describe('Comprehensive Auth & Security Tests', () => {
       const response = await fetch(`${BASE_URL}/api/budgets`, {
         headers: {
           'Authorization': 'Bearer invalid-token-12345',
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          'X-Correlation-Id': `test-invalid-token-${Date.now()}`
         }
       });
 

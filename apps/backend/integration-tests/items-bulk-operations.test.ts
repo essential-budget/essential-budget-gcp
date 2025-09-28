@@ -30,8 +30,10 @@ async function apiCall(options: {
   expectedStatus?: number;
 }): Promise<{ status: number; data: unknown }> {
   const url = `${BASE_URL}${options.path}`;
+  const correlationId = `test-items-${Date.now()}-${Math.random().toString(36).substring(7)}`;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'X-Correlation-Id': correlationId,
   };
 
   if (options.token) {
