@@ -16,6 +16,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
+import { createTestUser, cleanupTestUsers, type TestUser } from './utils/test-auth';
 
 const BASE_URL = 'http://localhost:3456';
 
@@ -56,19 +57,8 @@ async function apiCall(options: {
 }
 
 describe('Real API Integration Tests', () => {
-  // Use simple test tokens that the test mode will accept
-  const testUser1 = {
-    uid: 'test-user-1',
-    email: 'test-user-1@test.com',
-    token: 'test-user-1',
-  };
-
-  const testUser2 = {
-    uid: 'test-user-2',
-    email: 'test-user-2@test.com',
-    token: 'test-user-2',
-  };
-
+  let testUser1: TestUser;
+  let testUser2: TestUser;
   let budgetId: string;
   let accountId: string;
   let categoryId: string;
@@ -76,12 +66,28 @@ describe('Real API Integration Tests', () => {
 
   beforeAll(async () => {
     console.log('\n🚀 Starting REAL API Integration Tests\n');
-    console.log('📝 Using test mode tokens (emulator bypass)');
+    console.log('📝 Creating test users with Firebase Auth...');
+
+    // Create test users with real Firebase Auth tokens
+    testUser1 = await createTestUser({
+      email: 'test-user-1@test.com',
+      displayName: 'Test User 1'
+    });
+
+    testUser2 = await createTestUser({
+      email: 'test-user-2@test.com',
+      displayName: 'Test User 2'
+    });
+
     console.log(`✅ Test user 1: ${testUser1.email}`);
     console.log(`✅ Test user 2: ${testUser2.email}\n`);
   });
 
   afterAll(async () => {
+    // Clean up test users
+    if (testUser1 && testUser2) {
+      await cleanupTestUsers([testUser1, testUser2]);
+    }
     console.log('\n✅ Tests complete');
   });
 

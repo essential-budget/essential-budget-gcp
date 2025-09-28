@@ -250,19 +250,33 @@ main() {
     echo "=========================================="
     echo ""
 
-    # Choose which test file to run (default or parameter)
-    TEST_FILE="${1:-full-stack.test.ts}"
+    # Choose which test file to run
+    # If no argument provided, run ALL integration tests
+    # If argument provided, run specific test file
+    cd "$BACKEND_DIR"
 
-    # Check if the test suite file exists
-    if [ ! -f "$BACKEND_DIR/integration-tests/$TEST_FILE" ]; then
-        log_warning "Test file not found: $TEST_FILE"
-        log_info "Using default test suite: full-stack.test.ts"
-        TEST_FILE="full-stack.test.ts"
+    if [ -n "${1:-}" ]; then
+        # Specific test file requested
+        TEST_FILE="$1"
+
+        # Check if the test suite file exists
+        if [ ! -f "$BACKEND_DIR/integration-tests/$TEST_FILE" ]; then
+            log_error "Test file not found: $TEST_FILE"
+            log_info "Available test files:"
+            ls -1 "$BACKEND_DIR/integration-tests"/*.test.ts 2>/dev/null | xargs -n1 basename
+            exit 1
+        fi
+
+        log_info "Running specific test file: $TEST_FILE"
+        TEST_PATTERN="./integration-tests/$TEST_FILE"
+    else
+        # No argument - run ALL integration tests
+        log_info "Running ALL integration tests"
+        TEST_PATTERN="./integration-tests"
     fi
 
-    # Use bun test to run the test suite with emulator environment
-    cd "$BACKEND_DIR"
-    if USE_FIREBASE_EMULATOR=true FIREBASE_AUTH_EMULATOR_HOST=localhost:$EMULATOR_PORT TEST_DATABASE=$TEST_DATABASE ~/.bun/bin/bun test ./integration-tests/$TEST_FILE; then
+    # Use bun test to run the test suite(s) with emulator environment
+    if USE_FIREBASE_EMULATOR=true FIREBASE_AUTH_EMULATOR_HOST=localhost:$EMULATOR_PORT TEST_DATABASE=$TEST_DATABASE ~/.bun/bin/bun test $TEST_PATTERN; then
         echo ""
         echo "=========================================="
         log_success "All API integration tests passed!"

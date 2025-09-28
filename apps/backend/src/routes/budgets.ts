@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { budgetRepository } from '../repositories/budget.repository';
 import { UserRepository } from '../repositories/user.repository';
+import { accountRepository, categoryRepository, itemRepository } from '../repositories';
 import { requirePremium, authMiddleware } from '../middleware/auth';
 import { trackedAIProvider } from '../lib/services/ai-provider-tracked.service';
 import type { AIMessage } from '../lib/ai-providers';
@@ -9,6 +10,8 @@ import { rateLimiter } from '../lib/security/rate-limiter';
 import { ZodError } from 'zod';
 import { CreateBudgetSchema, UpdateBudgetSchema } from '@my-eb-app/shared/schemas';
 import type { DecodedIdToken } from 'firebase-admin/auth';
+import { sql } from '../db/config';
+import admin from 'firebase-admin';
 
 // Initialize user repository
 const userRepository = new UserRepository();
@@ -173,10 +176,10 @@ budgetRoutes.patch('/:id', async (c) => {
     const validated = UpdateBudgetSchema.parse(body);
     const pgUser = await ensurePostgresUser(user.uid, user.email);
 
-    // Check if user has access to this budget
-    const hasAccess = await budgetRepository.userHasAccess(pgUser.id, budgetId);
-    if (!hasAccess) {
-      return c.json({ error: 'Access denied' }, 403);
+    // Check if user has edit permission for this budget
+    const canEdit = await budgetRepository.canAccess(pgUser.id, budgetId, 'edit');
+    if (!canEdit) {
+      return c.json({ error: 'You do not have permission to edit this budget' }, 403);
     }
 
     const updateData: Record<string, unknown> = {};
@@ -212,8 +215,20 @@ budgetRoutes.delete('/:id', async (c) => {
   }
 
   try {
-    const _pgUser = await ensurePostgresUser(user.uid, user.email);
-    await budgetRepository.delete(_pgUser.id, budgetId);
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
+
+    // Only budget owners can delete budgets (not shared users)
+    const [owner] = await sql`
+      SELECT 1 FROM budgets
+      WHERE id = ${budgetId}::uuid
+      AND user_id = ${pgUser.id}::uuid
+    `;
+
+    if (!owner) {
+      return c.json({ error: 'Only budget owners can delete budgets' }, 403);
+    }
+
+    await budgetRepository.delete(pgUser.id, budgetId);
 
     return c.json({ message: 'Budget deleted successfully' });
   } catch (error) {
@@ -612,6 +627,428 @@ No markdown, no backticks, just raw JSON.`,
       },
       500
     );
+  }
+});
+
+// POST /api/budgets/ai-create - Create budget from AI data
+budgetRoutes.post('/ai-create', requirePremium, async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  try {
+    const body = await c.req.json();
+
+    // Validate the AI data structure
+    if (!body.budget || !body.categories || !body.items) {
+      return c.json({
+        error: 'Invalid AI data structure',
+        required: ['budget', 'categories', 'items', 'accounts']
+      }, 400);
+    }
+
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
+
+    // Create budget
+    const budget = await budgetRepository.create(pgUser.id, {
+      nm: body.budget.name,
+      cur: body.budget.currency || 'USD',
+    });
+
+    // Create accounts
+    const accountMap = new Map();
+    if (body.accounts && Array.isArray(body.accounts)) {
+      for (const accountData of body.accounts) {
+        const account = await accountRepository.create({
+          bgt: budget.id,
+          nm: accountData.name,
+          des: accountData.description,
+          bal: accountData.balance || 0,
+          sort: 0,  // Will be updated if needed
+        });
+        accountMap.set(accountData.id || accountData.name, account.id);
+      }
+    }
+
+    // Create categories
+    const categoryMap = new Map();
+    if (Array.isArray(body.categories)) {
+      for (const categoryData of body.categories) {
+        const category = await categoryRepository.create({
+          bgt: budget.id,
+          nm: categoryData.name,
+          typ: categoryData.type === 'income' ? 'I' : 'E',
+          icn: categoryData.icon,
+          sort: 0,  // Will be updated if needed
+        });
+        categoryMap.set(categoryData.id || categoryData.name, category.id);
+      }
+    }
+
+    // Create items with schedules
+    const items = [];
+    if (Array.isArray(body.items)) {
+      for (const itemData of body.items) {
+        // Map account and category IDs
+        const accountId = accountMap.get(itemData.accountId) || '';
+        const categoryId = categoryMap.get(itemData.categoryId) || '';
+
+        const item = await itemRepository.create(budget.id, {
+          nm: itemData.name,
+          des: itemData.description,
+          act: accountId,
+          cat: categoryId,
+          auto: itemData.autoPay || false,
+          trk: itemData.trackActuals || false,
+          bnk: itemData.bankDescription,
+          sch: itemData.schedules || [],
+          sort: 0,  // Required field - will be updated if reordering is needed
+        });
+        items.push(item);
+      }
+    }
+
+    return c.json({
+      success: true,
+      budget,
+      stats: {
+        accountsCreated: accountMap.size,
+        categoriesCreated: categoryMap.size,
+        itemsCreated: items.length,
+      }
+    }, 201);
+  } catch (error) {
+    console.error('Error creating AI budget:', error);
+    return c.json({
+      error: 'Failed to create budget from AI data',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    }, 500);
+  }
+});
+
+// POST /api/budgets/:id/restore - Restore a budget with all entities
+budgetRoutes.post('/:id/restore', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const budgetId = c.req.param('id');
+
+  try {
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
+
+    // Check if user has access to this budget
+    const hasAccess = await budgetRepository.userHasAccess(pgUser.id, budgetId);
+    if (!hasAccess) {
+      return c.json({ error: 'Access denied' }, 403);
+    }
+
+    // Get the budget
+    const budget = await budgetRepository.findById(budgetId);
+    if (!budget) {
+      return c.json({ error: 'Budget not found' }, 404);
+    }
+
+    // Check if budget is deleted
+    if (!budget.x) {
+      return c.json({ error: 'Budget is not deleted' }, 400);
+    }
+
+    // Restore the budget - remove the 'x' field as it's not in the budget schema
+    await budgetRepository.update(pgUser.id, budgetId, {
+      // Restore logic will be handled differently once we have soft delete support
+    });
+
+    // TODO: Restore all related entities (items, categories, accounts)
+    // This would need to be implemented in repositories
+
+    return c.json({
+      success: true,
+      message: 'Budget restored successfully'
+    });
+  } catch (error) {
+    console.error('Error restoring budget:', error);
+    return c.json({
+      error: 'Failed to restore budget',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    }, 500);
+  }
+});
+
+// DELETE /api/budgets/:id/cascade - Cascade delete a budget
+budgetRoutes.delete('/:id/cascade', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const budgetId = c.req.param('id');
+
+  try {
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
+
+    // Check if user has access to this budget
+    const hasAccess = await budgetRepository.userHasAccess(pgUser.id, budgetId);
+    if (!hasAccess) {
+      return c.json({ error: 'Access denied' }, 403);
+    }
+
+    // Perform cascade deletion
+    // This should delete: items, categories, accounts, changes, history
+    // TODO: Implement in a transaction for atomicity
+
+    // For now, just mark the budget as deleted - remove the 'x' field as it's not in the budget schema
+    await budgetRepository.update(pgUser.id, budgetId, {
+      // Delete logic will be handled differently once we have soft delete support
+    });
+
+    return c.json({
+      success: true,
+      message: 'Budget and all related data deleted'
+    });
+  } catch (error) {
+    console.error('Error deleting budget:', error);
+    return c.json({
+      error: 'Failed to delete budget',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    }, 500);
+  }
+});
+
+// ============================================================================
+// SHARING ENDPOINTS
+// ============================================================================
+
+// POST /api/budgets/:id/share - Share a budget with another user
+budgetRoutes.post('/:id/share', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const budgetId = c.req.param('id');
+
+  try {
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
+
+    // Check if user owns the budget or has admin permission
+    const canShare = await budgetRepository.canAccess(pgUser.id, budgetId, 'admin');
+    if (!canShare) {
+      return c.json({ error: 'Only budget owners or admins can share' }, 403);
+    }
+
+    const body = await c.req.json() as { email: string; permission?: 'view' | 'edit' | 'admin' };
+
+    if (!body.email) {
+      return c.json({ error: 'Email is required' }, 400);
+    }
+
+    // Cannot share with yourself
+    if (body.email.toLowerCase() === user.email?.toLowerCase()) {
+      return c.json({ error: 'Cannot share budget with yourself' }, 400);
+    }
+
+    // Check if the user we're sharing with exists in Firebase Auth
+    // If they exist, ensure they have a PostgreSQL user record
+    let sharedWithUserId: string | null = null;
+    try {
+      // Try to get the Firebase user by email
+      const firebaseUser = await admin.auth().getUserByEmail(body.email);
+      if (firebaseUser) {
+        // Ensure PostgreSQL user exists for this Firebase user
+        const sharedPgUser = await ensurePostgresUser(firebaseUser.uid, firebaseUser.email || body.email);
+        sharedWithUserId = sharedPgUser.id;
+      }
+    } catch {
+      // User doesn't exist in Firebase yet, that's okay
+      // They'll be invited and can accept later
+      console.log(`User ${body.email} not found in Firebase, will create invitation`);
+    }
+
+    const share = await budgetRepository.shareBudgetWithUser(
+      budgetId,
+      pgUser.id,
+      body.email,
+      sharedWithUserId,
+      body.permission || 'view'
+    );
+
+    return c.json({
+      success: true,
+      share
+    }, 201);
+  } catch (error) {
+    console.error('Error sharing budget:', error);
+    return c.json({
+      error: 'Failed to share budget',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    }, 500);
+  }
+});
+
+// GET /api/budgets/:id/shares - Get all shares for a budget
+budgetRoutes.get('/:id/shares', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const budgetId = c.req.param('id');
+
+  try {
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
+
+    // Check if user has access to the budget
+    const hasAccess = await budgetRepository.userHasAccess(pgUser.id, budgetId);
+    if (!hasAccess) {
+      return c.json({ error: 'Access denied' }, 403);
+    }
+
+    const shares = await budgetRepository.getBudgetShares(budgetId);
+    return c.json(shares);
+  } catch (error) {
+    console.error('Error fetching budget shares:', error);
+    return c.json({
+      error: 'Failed to fetch budget shares',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    }, 500);
+  }
+});
+
+// PATCH /api/budgets/:id/share/:shareUserId - Update share permission
+budgetRoutes.patch('/:id/share/:shareUserId', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const budgetId = c.req.param('id');
+  const shareUserFirebaseUid = c.req.param('shareUserId');
+
+  try {
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
+
+    // Only budget owner can update permissions
+    const [owner] = await sql`
+      SELECT 1 FROM budgets
+      WHERE id = ${budgetId}::uuid
+      AND user_id = ${pgUser.id}::uuid
+    `;
+
+    if (!owner) {
+      return c.json({ error: 'Only budget owners can update share permissions' }, 403);
+    }
+
+    const body = await c.req.json() as { permission: 'view' | 'edit' | 'admin' };
+
+    if (!body.permission) {
+      return c.json({ error: 'Permission is required' }, 400);
+    }
+
+    // Look up the shared user's PostgreSQL ID from their Firebase UID
+    // First try firebase_uid, then try id (in case it's already a PostgreSQL ID)
+    const [sharedPgUser] = await sql`
+      SELECT id FROM users
+      WHERE firebase_uid = ${shareUserFirebaseUid}
+         OR id::text = ${shareUserFirebaseUid}
+    `;
+
+    if (!sharedPgUser) {
+      // User might not exist yet - try to find by email in budget_shares
+      const [shareByEmail] = await sql`
+        SELECT shared_with_email FROM budget_shares
+        WHERE budget_id = ${budgetId}::uuid
+          AND (shared_with_user_id::text = ${shareUserFirebaseUid}
+               OR shared_with_email IN (
+                 SELECT email FROM users WHERE firebase_uid = ${shareUserFirebaseUid}
+               ))
+      `;
+
+      if (!shareByEmail) {
+        return c.json({ error: 'Share not found' }, 404);
+      }
+
+      // Create/ensure the user exists
+      const sharedUser = await ensurePostgresUser(shareUserFirebaseUid, shareByEmail.shared_with_email);
+
+      const updated = await budgetRepository.updateSharePermission(
+        budgetId,
+        sharedUser.id,
+        body.permission
+      );
+
+      if (!updated) {
+        return c.json({ error: 'Failed to update share permission' }, 500);
+      }
+
+      return c.json({
+        success: true,
+        share: updated
+      });
+    }
+
+    const updated = await budgetRepository.updateSharePermission(
+      budgetId,
+      sharedPgUser.id,
+      body.permission
+    );
+
+    if (!updated) {
+      return c.json({ error: 'Share not found' }, 404);
+    }
+
+    return c.json({
+      success: true,
+      share: updated
+    });
+  } catch (error) {
+    console.error('Error updating share permission:', error);
+    return c.json({
+      error: 'Failed to update share permission',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    }, 500);
+  }
+});
+
+// DELETE /api/budgets/:id/share/:shareUserId - Revoke share
+budgetRoutes.delete('/:id/share/:shareUserId', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const budgetId = c.req.param('id');
+  const shareUserFirebaseUid = c.req.param('shareUserId');
+
+  try {
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
+
+    // Only budget owner can revoke shares
+    const [owner] = await sql`
+      SELECT 1 FROM budgets
+      WHERE id = ${budgetId}::uuid
+      AND user_id = ${pgUser.id}::uuid
+    `;
+
+    if (!owner) {
+      return c.json({ error: 'Only budget owners can revoke shares' }, 403);
+    }
+
+    // Look up the shared user's PostgreSQL ID from their Firebase UID
+    const [sharedPgUser] = await sql`
+      SELECT id FROM users
+      WHERE firebase_uid = ${shareUserFirebaseUid}
+         OR id::text = ${shareUserFirebaseUid}
+    `;
+
+    if (!sharedPgUser) {
+      return c.json({ error: 'Shared user not found' }, 404);
+    }
+
+    const deleted = await budgetRepository.revokeShare(budgetId, sharedPgUser.id);
+
+    if (!deleted) {
+      return c.json({ error: 'Share not found' }, 404);
+    }
+
+    return c.json({
+      success: true,
+      message: 'Share revoked successfully'
+    });
+  } catch (error) {
+    console.error('Error revoking share:', error);
+    return c.json({
+      error: 'Failed to revoke share',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    }, 500);
   }
 });
 

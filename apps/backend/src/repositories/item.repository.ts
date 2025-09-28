@@ -1,5 +1,6 @@
 import { itemQueries, scheduleQueries, itemPositionQueries, getItemWithRelations } from '../db/query-helpers';
 import { Item } from '@my-eb-app/shared/types/budget-tracker';
+import { sql } from '../db/config';
 
 // Type alias for item data without runtime fields
 type FrontendItemData = Omit<Item, 'id' | 'bgt' | 'category' | 'account'>;
@@ -24,6 +25,40 @@ export class ItemRepository {
    */
   async findByBudgetId(budgetId: string) {
     const items = await itemQueries.findByBudgetId(budgetId);
+
+    // Get all relations for each item
+    const itemsWithRelations = await Promise.all(
+      items.map(item => getItemWithRelations(item.id))
+    );
+
+    // Transform to frontend format
+    return itemsWithRelations
+      .filter(item => item !== null)
+      .map(item => this.transformToFrontend(item));
+  }
+
+  /**
+   * Find items by account ID and return in frontend format
+   */
+  async findByAccountId(budgetId: string, accountId: string) {
+    const items = await itemQueries.findByAccountId(budgetId, accountId);
+
+    // Get all relations for each item
+    const itemsWithRelations = await Promise.all(
+      items.map(item => getItemWithRelations(item.id))
+    );
+
+    // Transform to frontend format
+    return itemsWithRelations
+      .filter(item => item !== null)
+      .map(item => this.transformToFrontend(item));
+  }
+
+  /**
+   * Find items by category ID and return in frontend format
+   */
+  async findByCategoryId(budgetId: string, categoryId: string) {
+    const items = await itemQueries.findByCategoryId(budgetId, categoryId);
 
     // Get all relations for each item
     const itemsWithRelations = await Promise.all(
@@ -131,10 +166,64 @@ export class ItemRepository {
   /**
    * Add transaction hash for duplicate detection
    */
-  async addTransactionHash(_itemId: string, _hash: string, _date: Date) {
-    // This would need to be implemented in query-helpers
-    // For now, using direct SQL would be needed
-    // await itemQueries.addTransactionHash(itemId, hash, date);
+  async addTransactionHash(itemId: string, hash: string, date: Date) {
+    // Insert transaction hash for duplicate detection
+    // Using UPSERT to handle duplicates gracefully
+    await sql`
+      INSERT INTO transaction_hashes (item_id, hash, processed_date)
+      VALUES (${itemId}, ${hash}, ${date})
+      ON CONFLICT (item_id, hash) DO NOTHING
+    `;
+  }
+
+  /**
+   * Reorder items within a budget
+   */
+  async reorderItems(budgetId: string, itemOrders: Array<{ id: string; sort: number }>) {
+    // Update sort order for multiple items in a transaction
+    const promises = itemOrders.map(({ id, sort }) =>
+      itemQueries.update(id, { sort_order: sort })
+    );
+    const results = await Promise.all(promises);
+    // Count only successful updates (non-null results)
+    const updatedCount = results.filter(result => result !== null).length;
+    return updatedCount;
+  }
+
+  /**
+   * Bulk update account references
+   */
+  async updateAccountReferences(budgetId: string, oldAccountId: string, newAccountId?: string) {
+    // Find all items with the old account ID
+    const items = await itemQueries.findByAccountId(budgetId, oldAccountId);
+
+    // Update each item with the new account ID (or empty string if removing)
+    const promises = items.map(item =>
+      itemQueries.update(item.id, { account_id: newAccountId || '' })
+    );
+    const results = await Promise.all(promises);
+
+    // Count only successful updates (non-null results)
+    const updatedCount = results.filter(result => result !== null).length;
+    return updatedCount;
+  }
+
+  /**
+   * Bulk update category references
+   */
+  async updateCategoryReferences(budgetId: string, oldCategoryId: string, newCategoryId?: string) {
+    // Find all items with the old category ID
+    const items = await itemQueries.findByCategoryId(budgetId, oldCategoryId);
+
+    // Update each item with the new category ID (or empty string if removing)
+    const promises = items.map(item =>
+      itemQueries.update(item.id, { category_id: newCategoryId || '' })
+    );
+    const results = await Promise.all(promises);
+
+    // Count only successful updates (non-null results)
+    const updatedCount = results.filter(result => result !== null).length;
+    return updatedCount;
   }
 
   /**

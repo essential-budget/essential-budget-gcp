@@ -19,6 +19,8 @@ import budgetsApp from './routes/budgets';
 import accountsApp from './routes/accounts';
 import categoriesApp from './routes/categories';
 import itemsApp from './routes/items';
+import itemEventsApp from './routes/item-events';
+import transactionsApp from './routes/transactions';
 import historyApp from './routes/history';
 import changesApp from './routes/changes';
 import sseApp from './routes/sse';
@@ -107,6 +109,7 @@ app.route('/api', authApp);
 app.route('/api/subscription', subscriptionApp);
 app.route('/api/chat', chatApp);
 app.route('/api/budgets', budgetsApp);
+app.route('/api', transactionsApp); // Routes are /api/transactions
 app.route('/api/ai-usage', aiUsageApp);
 app.route('/api/ai-usage-admin', aiUsageAdminApp);
 
@@ -114,6 +117,7 @@ app.route('/api/ai-usage-admin', aiUsageAdminApp);
 app.route('/api', accountsApp); // Routes are /api/budgets/:budgetId/accounts
 app.route('/api', categoriesApp); // Routes are /api/budgets/:budgetId/categories
 app.route('/api', itemsApp); // Routes are /api/budgets/:budgetId/items
+app.route('/api', itemEventsApp); // Routes are /api/budgets/:budgetId/item-events
 app.route('/api', historyApp); // Routes are /api/budgets/:budgetId/history
 app.route('/api', changesApp); // Routes are /api/budgets/:budgetId/changes
 
