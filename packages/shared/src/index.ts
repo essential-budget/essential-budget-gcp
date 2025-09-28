@@ -8,6 +8,9 @@ export * from './schemas/receipt-scanner/ocr.schema';
 // Don't re-export all schemas to avoid conflicts - import them directly when needed
 // Users should import from '@my-eb-app/shared/schemas' for schema types
 
+// Export specific schemas needed by backend
+export { CreateItemSchema, UpdateItemSchema } from './schemas/budget-tracker/item.schema';
+
 // Constants
 export * from './constants';
 

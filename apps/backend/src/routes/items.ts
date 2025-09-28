@@ -1,21 +1,18 @@
 import { Hono } from 'hono';
-import { ItemRepository } from '../repositories/item.repository';
 import { authMiddleware } from '../middleware/auth';
-import {
-  CreateItemSchema,
-  UpdateItemSchema,
-  MarkPositionSchema,
-  AddTransactionHashSchema
-} from '@my-eb-app/shared/schemas';
+import { itemRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { ZodError } from 'zod';
+import { z, ZodError } from 'zod';
+import { CreateItemSchema, UpdateItemSchema } from '@my-eb-app/shared';
+
+// Additional schemas
+const MarkPositionSchema = z.object({ position: z.number() });
+const AddTransactionHashSchema = z.object({ hash: z.string(), date: z.date() });
 
 const itemsApp = new Hono<{ Variables: { user: DecodedIdToken } }>();
-const itemRepository = new ItemRepository();
 
 // Apply auth middleware to all routes
 itemsApp.use('*', authMiddleware);
-
 
 // GET /api/budgets/:budgetId/items - Get all items for a budget
 itemsApp.get('/budgets/:budgetId/items', async (c) => {
@@ -30,7 +27,114 @@ itemsApp.get('/budgets/:budgetId/items', async (c) => {
   }
 });
 
-// GET /api/budgets/:budgetId/items/:id - Get a specific item
+// IMPORTANT: Specific routes MUST come before generic :id routes
+
+// GET /api/budgets/:budgetId/items/by-account/:accountId - Get items by account
+itemsApp.get('/budgets/:budgetId/items/by-account/:accountId', async (c) => {
+  const budgetId = c.req.param('budgetId');
+  const accountId = c.req.param('accountId');
+
+  try {
+    const items = await itemRepository.findByAccountId(budgetId, accountId);
+    return c.json(items);  // Return array directly, not wrapped in object
+  } catch (error) {
+    console.error('Error fetching items by account:', error);
+    return c.json({ error: 'Failed to fetch items by account' }, 500);
+  }
+});
+
+// GET /api/budgets/:budgetId/items/by-category/:categoryId - Get items by category
+itemsApp.get('/budgets/:budgetId/items/by-category/:categoryId', async (c) => {
+  const budgetId = c.req.param('budgetId');
+  const categoryId = c.req.param('categoryId');
+
+  try {
+    const items = await itemRepository.findByCategoryId(budgetId, categoryId);
+    return c.json(items);  // Return array directly, not wrapped in object
+  } catch (error) {
+    console.error('Error fetching items by category:', error);
+    return c.json({ error: 'Failed to fetch items by category' }, 500);
+  }
+});
+
+// PUT /api/budgets/:budgetId/items/reorder - Reorder items
+itemsApp.put('/budgets/:budgetId/items/reorder', async (c) => {
+  const budgetId = c.req.param('budgetId');
+
+  try {
+    const body = await c.req.json();
+
+    // Validate input
+    if (!Array.isArray(body.items)) {
+      return c.json({ error: 'Invalid input: items must be an array' }, 400);
+    }
+
+    // Each item should have id and sort
+    for (const item of body.items) {
+      if (!item.id || typeof item.sort !== 'number') {
+        return c.json({ error: 'Invalid input: each item must have id and sort number' }, 400);
+      }
+    }
+
+    const updatedCount = await itemRepository.reorderItems(budgetId, body.items);
+    return c.json({ success: true, updated: updatedCount });
+  } catch (error) {
+    console.error('Error reordering items:', error);
+    return c.json({ error: 'Failed to reorder items' }, 500);
+  }
+});
+
+// PUT /api/budgets/:budgetId/items/update-account-refs - Bulk update account references
+itemsApp.put('/budgets/:budgetId/items/update-account-refs', async (c) => {
+  const budgetId = c.req.param('budgetId');
+
+  try {
+    const body = await c.req.json();
+
+    // Validate input
+    if (!body.oldAccountId) {
+      return c.json({ error: 'oldAccountId is required' }, 400);
+    }
+
+    const updatedCount = await itemRepository.updateAccountReferences(
+      budgetId,
+      body.oldAccountId,
+      body.newAccountId
+    );
+
+    return c.json({ success: true, updatedCount });
+  } catch (error) {
+    console.error('Error updating account references:', error);
+    return c.json({ error: 'Failed to update account references' }, 500);
+  }
+});
+
+// PUT /api/budgets/:budgetId/items/update-category-refs - Bulk update category references
+itemsApp.put('/budgets/:budgetId/items/update-category-refs', async (c) => {
+  const budgetId = c.req.param('budgetId');
+
+  try {
+    const body = await c.req.json();
+
+    // Validate input
+    if (!body.oldCategoryId) {
+      return c.json({ error: 'oldCategoryId is required' }, 400);
+    }
+
+    const updatedCount = await itemRepository.updateCategoryReferences(
+      budgetId,
+      body.oldCategoryId,
+      body.newCategoryId
+    );
+
+    return c.json({ success: true, updatedCount });
+  } catch (error) {
+    console.error('Error updating category references:', error);
+    return c.json({ error: 'Failed to update category references' }, 500);
+  }
+});
+
+// GET /api/budgets/:budgetId/items/:id - Get a specific item (MUST come after specific routes)
 itemsApp.get('/budgets/:budgetId/items/:id', async (c) => {
   const itemId = c.req.param('id');
 

@@ -19,7 +19,17 @@ import type {
   CreateAccount
 } from '@my-eb-app/shared/schemas/budget-tracker';
 
-export const TEST_BASE_URL = `http://localhost:${process.env.PORT || 3456}`;
+export const TEST_BASE_URL = process.env.API_URL || `http://localhost:${process.env.TEST_PORT || process.env.PORT || 3456}`;
+
+/**
+ * Generate a correlation ID for test requests
+ */
+function generateTestCorrelationId(testName?: string): string {
+  const timestamp = Date.now();
+  const random = Math.random().toString(36).substring(7);
+  const prefix = testName ? testName.replace(/\s+/g, '-').toLowerCase() : 'test';
+  return `${prefix}-${timestamp}-${random}`;
+}
 
 /**
  * API Request wrapper with better error handling
@@ -30,15 +40,22 @@ export async function apiRequest<T = unknown>(options: {
   body?: unknown;
   headers?: Record<string, string>;
   user?: TestUser;
+  correlationId?: string;
+  testName?: string;
 }): Promise<{
   status: number;
   data: T;
   headers: Headers;
+  correlationId: string;
 }> {
   const url = `${TEST_BASE_URL}${options.path}`;
 
+  // Generate or use provided correlation ID
+  const correlationId = options.correlationId || generateTestCorrelationId(options.testName);
+
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'X-Correlation-Id': correlationId,
     ...options.headers,
   };
 
@@ -68,10 +85,14 @@ export async function apiRequest<T = unknown>(options: {
     data = await response.blob();
   }
 
+  // Get the correlation ID from response headers
+  const responseCorrelationId = response.headers.get('x-correlation-id');
+
   return {
     status: response.status,
     data: data as T,
     headers: response.headers,
+    correlationId: responseCorrelationId || correlationId,
   };
 }
 

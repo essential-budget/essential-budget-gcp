@@ -299,6 +299,22 @@ export const itemQueries = {
     return result[0] || null;
   },
 
+  async findByAccountId(budgetId: string, accountId: string) {
+    return await sql`
+      SELECT * FROM items
+      WHERE budget_id = ${budgetId} AND account_id = ${accountId}
+      ORDER BY sort_order, name
+    `;
+  },
+
+  async findByCategoryId(budgetId: string, categoryId: string) {
+    return await sql`
+      SELECT * FROM items
+      WHERE budget_id = ${budgetId} AND category_id = ${categoryId}
+      ORDER BY sort_order, name
+    `;
+  },
+
   async create(data: {
     budget_id: string;
     account_id: string;
@@ -332,6 +348,8 @@ export const itemQueries = {
     track_actuals: boolean;
     auto_pay: boolean;
     sort_order: number;
+    account_id: string;
+    category_id: string;
   }>) {
     const setClauses: string[] = [];
     const values: SqlParameter[] = [id];

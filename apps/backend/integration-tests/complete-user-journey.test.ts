@@ -10,7 +10,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 
-const BASE_URL = 'http://localhost:3456'; // Test server port from script
+const BASE_URL = process.env.API_URL || process.env.TEST_PORT ? `http://localhost:${process.env.TEST_PORT}` : 'http://localhost:3456';
 const AUTH_EMULATOR_HOST = 'localhost:9099';
 
 interface TestUser {

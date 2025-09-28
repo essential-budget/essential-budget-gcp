@@ -99,7 +99,10 @@ export async function createTestUser(options: {
     }
 
     // Create a custom token for testing
-    const token = await admin.auth().createCustomToken(uid, options.customClaims);
+    const customToken = await admin.auth().createCustomToken(uid, options.customClaims);
+
+    // Exchange custom token for ID token
+    const idToken = await getIdToken(customToken);
 
     if (USE_EMULATOR) {
       console.log(`  ✅ Created test user in emulator: ${email}`);
@@ -109,7 +112,7 @@ export async function createTestUser(options: {
       uid,
       email,
       displayName,
-      token,
+      token: idToken,  // Return ID token instead of custom token
       customClaims: options.customClaims,
     };
   } catch (error) {
@@ -167,10 +170,38 @@ export function getAuthHeaders(user: TestUser): Record<string, string> {
  * Note: This requires hitting the Firebase Auth REST API
  */
 export async function getIdToken(customToken: string): Promise<string> {
+  // When using emulator, exchange custom token for ID token via emulator endpoint
+  if (USE_EMULATOR) {
+    const emulatorHost = process.env.FIREBASE_AUTH_EMULATOR_HOST || 'localhost:9099';
+    const url = `http://${emulatorHost}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=fake-api-key`;
+
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token: customToken,
+          returnSecureToken: true,
+        }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.text();
+        throw new Error(`Failed to exchange token: ${response.statusText} - ${errorData}`);
+      }
+
+      const data = await response.json() as { idToken: string };
+      return data.idToken;
+    } catch (error) {
+      console.error('Failed to exchange custom token for ID token:', error);
+      throw error;
+    }
+  }
+
+  // For real Firebase
   const apiKey = process.env.FIREBASE_API_KEY;
   if (!apiKey) {
-    // For tests, we'll use the custom token directly as Firebase Admin accepts it
-    return customToken;
+    throw new Error('FIREBASE_API_KEY required when not using emulator');
   }
 
   try {
@@ -192,9 +223,9 @@ export async function getIdToken(customToken: string): Promise<string> {
 
     const data = await response.json() as { idToken: string };
     return data.idToken;
-  } catch {
-    console.warn('Failed to exchange custom token for ID token, using custom token directly');
-    return customToken;
+  } catch (error) {
+    console.error('Failed to exchange custom token for ID token:', error);
+    throw error;
   }
 }
 

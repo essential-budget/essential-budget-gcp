@@ -1,6 +1,7 @@
 import { sql } from '../db/config';
 import { BaseRepository } from './base.repository';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
+import { createBudgetChangeEvent, createCompositeChangeEvent } from '../types/events';
 
 /**
  * BudgetRepository - Stateless backend repository for budget operations
@@ -74,22 +75,54 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ...(b.is_integrated_ai && { int: true })
     }));
 
-    // Emit event for SSE if needed
-    this.emit('budgets:loaded', { userId, budgets: transformed });
+    // Don't publish events for read operations
+    // this.emit('budgets:loaded', { userId, budgets: transformed });
 
     return transformed;
   }
 
   /**
-   * Check if a user has access to a budget
+   * Check if a user has access to a budget (owned or shared)
+   * Also automatically accepts pending invitations
    */
   async userHasAccess(userId: string, budgetId: string): Promise<boolean> {
+    // First check for pending invitations and accept them
+    const [user] = await sql`
+      SELECT email FROM users WHERE id = ${userId}::uuid
+    `;
+
+    if (user?.email) {
+      // Auto-accept any pending invitations for this user
+      await sql`
+        UPDATE budget_shares
+        SET
+          shared_with_user_id = ${userId}::uuid,
+          accepted_at = NOW()
+        WHERE budget_id = ${budgetId}::uuid
+          AND LOWER(shared_with_email) = LOWER(${user.email})
+          AND accepted_at IS NULL
+      `;
+    }
+
+    // Now check access
     const [result] = await sql`
       SELECT EXISTS(
+        -- User owns the budget
         SELECT 1 FROM budgets
         WHERE id = ${budgetId}::uuid
         AND user_id = ${userId}::uuid
-        AND is_deleted = false
+        AND (is_deleted = false OR is_deleted IS NULL)
+
+        UNION
+
+        -- User has the budget shared with them
+        SELECT 1 FROM budget_shares bs
+        JOIN budgets b ON b.id = bs.budget_id
+        WHERE bs.budget_id = ${budgetId}::uuid
+        AND bs.shared_with_user_id = ${userId}::uuid
+        AND bs.accepted_at IS NOT NULL
+        AND (bs.expires_at IS NULL OR bs.expires_at > NOW())
+        AND (b.is_deleted = false OR b.is_deleted IS NULL)
       ) as has_access
     `;
     return result?.has_access || false;
@@ -130,8 +163,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ...(budget.is_integrated_ai && { int: true })
     };
 
-    // Emit event for SSE if needed
-    this.emit('budget:loaded', transformed);
+    // Don't publish events for read operations
+    // this.emit('budget:loaded', transformed);
 
     return transformed;
   }
@@ -161,8 +194,17 @@ export class BudgetRepository extends BaseRepository<Budget> {
       throw new Error('Failed to create budget');
     }
 
-    // Emit event for SSE
-    this.emit('budget:created', budget);
+    // Publish event to Pub/Sub for SSE distribution
+    await this.publishEvent(
+      createBudgetChangeEvent(
+        'created',
+        userId,
+        budget.id,
+        budget,
+        undefined, // No shared users yet for new budgets
+        this.correlationId
+      )
+    );
 
     return budget;
   }
@@ -184,8 +226,20 @@ export class BudgetRepository extends BaseRepository<Budget> {
     const budget = await this.findById(budgetId);
 
     if (budget) {
-      // Emit event for SSE
-      this.emit('budget:updated', budget);
+      // Get shared users for this budget
+      const sharedUsers = await this.getSharedUserIds(budgetId);
+
+      // Publish event to Pub/Sub for SSE distribution
+      await this.publishEvent(
+        createBudgetChangeEvent(
+          'updated',
+          userId,
+          budget.id,
+          budget,
+          sharedUsers,
+          this.correlationId
+        )
+      );
     }
 
     return budget;
@@ -202,8 +256,28 @@ export class BudgetRepository extends BaseRepository<Budget> {
       )
     `;
 
-    // Emit event for SSE
-    this.emit('budget:deleted', { budgetId });
+    // Get shared users before deletion
+    const sharedUsers = await this.getSharedUserIds(budgetId);
+
+    // Publish composite event for cascade deletion
+    await this.publishEvent(
+      createCompositeChangeEvent(
+        'deleted',
+        userId,
+        budgetId,
+        {
+          budgets: [budgetId],
+          // The stored procedure handles cascading deletes
+        },
+        {
+          action: 'budget-cascade-delete',
+          primaryEntityId: budgetId,
+          description: 'Budget and all related data deleted',
+        },
+        sharedUsers,
+        this.correlationId
+      )
+    );
   }
 
   /**
@@ -217,23 +291,217 @@ export class BudgetRepository extends BaseRepository<Budget> {
       )
     `;
 
-    // Emit event for SSE
-    this.emit('budgets:reordered', { userId, budgetIds });
+    // Don't publish bulk events for reordering - handled client-side
+    // this.emit('budgets:reordered', { userId, budgetIds });
   }
 
   /**
-   * Check if user can access budget
+   * Get list of user IDs that have access to a budget (for event distribution)
    */
-  async canAccess(userId: string, budgetId: string, permission: 'view' | 'edit' | 'admin' = 'view'): Promise<boolean> {
-    const [result] = await sql<Array<{ can_access: boolean }>>`
-      SELECT fn_user_can_access_budget(
-        ${userId}::uuid,
-        ${budgetId}::uuid,
-        ${permission}::text
-      ) as can_access
+  async getSharedUserIds(budgetId: string): Promise<string[]> {
+    const shares = await sql<Array<{ shared_with_user_id: string }>>`
+      SELECT DISTINCT shared_with_user_id
+      FROM budget_shares
+      WHERE budget_id = ${budgetId}::uuid
+        AND shared_with_user_id IS NOT NULL
+        AND accepted_at IS NOT NULL
+        AND (expires_at IS NULL OR expires_at > NOW())
     `;
 
-    return result?.can_access || false;
+    return shares.map(s => s.shared_with_user_id);
+  }
+
+  /**
+   * Check if user can access budget with specific permission
+   * Also automatically accepts pending invitations
+   */
+  async canAccess(userId: string, budgetId: string, permission: 'view' | 'edit' | 'admin' = 'view'): Promise<boolean> {
+    // First check if user owns the budget
+    const [owner] = await sql`
+      SELECT 1 FROM budgets
+      WHERE id = ${budgetId}::uuid
+      AND user_id = ${userId}::uuid
+      AND (is_deleted = false OR is_deleted IS NULL)
+    `;
+
+    if (owner) return true; // Owners have all permissions
+
+    // Check for and accept pending invitations
+    const [user] = await sql`
+      SELECT email FROM users WHERE id = ${userId}::uuid
+    `;
+
+    if (user?.email) {
+      // Auto-accept any pending invitations for this user
+      await sql`
+        UPDATE budget_shares
+        SET
+          shared_with_user_id = ${userId}::uuid,
+          accepted_at = NOW()
+        WHERE budget_id = ${budgetId}::uuid
+          AND LOWER(shared_with_email) = LOWER(${user.email})
+          AND accepted_at IS NULL
+      `;
+    }
+
+    // Check shared permissions
+    const [share] = await sql`
+      SELECT permission FROM budget_shares
+      WHERE budget_id = ${budgetId}::uuid
+      AND shared_with_user_id = ${userId}::uuid
+      AND accepted_at IS NOT NULL
+      AND (expires_at IS NULL OR expires_at > NOW())
+    `;
+
+    if (!share) return false;
+
+    // Check permission hierarchy: admin > edit > view
+    if (permission === 'view') return true; // Any share allows viewing
+    if (permission === 'edit') return share.permission === 'edit' || share.permission === 'admin';
+    if (permission === 'admin') return share.permission === 'admin';
+
+    return false;
+  }
+
+  /**
+   * Share a budget with another user (deprecated - use shareBudgetWithUser)
+   */
+  async shareBudget(budgetId: string, sharedByUserId: string, email: string, permission: 'view' | 'edit' | 'admin' = 'view') {
+    // Check if user exists by email
+    const [sharedWithUser] = await sql`
+      SELECT id FROM users WHERE LOWER(email) = LOWER(${email})
+    `;
+
+    return this.shareBudgetWithUser(
+      budgetId,
+      sharedByUserId,
+      email,
+      sharedWithUser?.id || null,
+      permission
+    );
+  }
+
+  /**
+   * Share a budget with a user (with proper user ID handling)
+   */
+  async shareBudgetWithUser(
+    budgetId: string,
+    sharedByUserId: string,
+    email: string,
+    sharedWithUserId: string | null,
+    permission: 'view' | 'edit' | 'admin' = 'view'
+  ) {
+    const shareData = {
+      budget_id: budgetId,
+      shared_by_user_id: sharedByUserId,
+      shared_with_email: email,
+      shared_with_user_id: sharedWithUserId,
+      permission,
+      accepted_at: sharedWithUserId ? new Date() : null // Auto-accept if user exists
+    };
+
+    const [share] = await sql`
+      INSERT INTO budget_shares (
+        budget_id, shared_by_user_id, shared_with_email,
+        shared_with_user_id, permission, accepted_at
+      )
+      VALUES (
+        ${shareData.budget_id}::uuid,
+        ${shareData.shared_by_user_id}::uuid,
+        ${shareData.shared_with_email},
+        ${shareData.shared_with_user_id}::uuid,
+        ${shareData.permission},
+        ${shareData.accepted_at}
+      )
+      ON CONFLICT (budget_id, shared_with_email)
+      DO UPDATE SET
+        permission = EXCLUDED.permission,
+        shared_with_user_id = COALESCE(EXCLUDED.shared_with_user_id, budget_shares.shared_with_user_id),
+        accepted_at = CASE
+          WHEN EXCLUDED.shared_with_user_id IS NOT NULL AND budget_shares.shared_with_user_id IS NULL
+          THEN NOW()  -- Set accepted when user is linked for first time
+          ELSE COALESCE(budget_shares.accepted_at, EXCLUDED.accepted_at)
+        END
+      RETURNING *
+    `;
+
+    this.emit('budget:shared', { budgetId, sharedWithEmail: email, permission, sharedWithUserId });
+    return share;
+  }
+
+  /**
+   * Accept a budget share invitation
+   */
+  async acceptShare(budgetId: string, userId: string, email: string) {
+    const [updated] = await sql`
+      UPDATE budget_shares
+      SET
+        shared_with_user_id = ${userId}::uuid,
+        accepted_at = NOW()
+      WHERE budget_id = ${budgetId}::uuid
+        AND LOWER(shared_with_email) = LOWER(${email})
+        AND accepted_at IS NULL
+      RETURNING *
+    `;
+
+    if (updated) {
+      this.emit('budget:share-accepted', { budgetId, userId, email });
+    }
+
+    return updated;
+  }
+
+  /**
+   * Update share permission
+   */
+  async updateSharePermission(budgetId: string, sharedWithUserId: string, permission: 'view' | 'edit' | 'admin') {
+    const [updated] = await sql`
+      UPDATE budget_shares
+      SET permission = ${permission}
+      WHERE budget_id = ${budgetId}::uuid
+      AND shared_with_user_id = ${sharedWithUserId}::uuid
+      RETURNING *
+    `;
+
+    if (updated) {
+      this.emit('budget:share-updated', { budgetId, sharedWithUserId, permission });
+    }
+
+    return updated;
+  }
+
+  /**
+   * Revoke budget share
+   */
+  async revokeShare(budgetId: string, sharedWithUserId: string) {
+    const [deleted] = await sql`
+      DELETE FROM budget_shares
+      WHERE budget_id = ${budgetId}::uuid
+      AND shared_with_user_id = ${sharedWithUserId}::uuid
+      RETURNING *
+    `;
+
+    if (deleted) {
+      this.emit('budget:share-revoked', { budgetId, sharedWithUserId });
+    }
+
+    return deleted;
+  }
+
+  /**
+   * Get all shares for a budget
+   */
+  async getBudgetShares(budgetId: string) {
+    return await sql`
+      SELECT
+        bs.*,
+        u.email as user_email,
+        u.name as user_name
+      FROM budget_shares bs
+      LEFT JOIN users u ON u.id = bs.shared_with_user_id
+      WHERE bs.budget_id = ${budgetId}::uuid
+      ORDER BY bs.created_at DESC
+    `;
   }
 }
 

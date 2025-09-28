@@ -19,11 +19,14 @@ import budgetsApp from './routes/budgets';
 import accountsApp from './routes/accounts';
 import categoriesApp from './routes/categories';
 import itemsApp from './routes/items';
+import itemEventsApp from './routes/item-events';
+import transactionsApp from './routes/transactions';
 import historyApp from './routes/history';
 import changesApp from './routes/changes';
 import sseApp from './routes/sse';
 import aiUsageApp from './routes/ai-usage';
 import aiUsageAdminApp from './routes/ai-usage-admin';
+import internalApp from './routes/internal';
 
 // Import placeholder apps (to be implemented)
 import { stripeRoutes } from './routes/stripe';
@@ -32,17 +35,21 @@ import { groceryListRoutes } from './routes/grocery-lists';
 import { pricesRoutes } from './routes/prices';
 import { ocrRoutes } from './routes/ocr';
 import { securityMiddleware } from './middleware/security';
+import { correlationIdMiddleware } from './middleware/correlationId';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import type { AuthenticatedUser } from './middleware/auth';
 
 // Create main app with proper typing
 type Variables = {
   user?: DecodedIdToken | AuthenticatedUser;
+  correlationId?: string;
+  startTime?: number;
 };
 
 const app = new Hono<{ Variables: Variables }>();
 
 // Global middleware (Hono convention: apply in order)
+app.use('*', correlationIdMiddleware); // Add correlation ID first
 app.use('*', logger());
 // Compression handled by Cloud Run/Load Balancer in production
 // Bun doesn't support CompressionStream API yet (required by Hono's compress middleware)
@@ -107,6 +114,7 @@ app.route('/api', authApp);
 app.route('/api/subscription', subscriptionApp);
 app.route('/api/chat', chatApp);
 app.route('/api/budgets', budgetsApp);
+app.route('/api', transactionsApp); // Routes are /api/transactions
 app.route('/api/ai-usage', aiUsageApp);
 app.route('/api/ai-usage-admin', aiUsageAdminApp);
 
@@ -114,11 +122,15 @@ app.route('/api/ai-usage-admin', aiUsageAdminApp);
 app.route('/api', accountsApp); // Routes are /api/budgets/:budgetId/accounts
 app.route('/api', categoriesApp); // Routes are /api/budgets/:budgetId/categories
 app.route('/api', itemsApp); // Routes are /api/budgets/:budgetId/items
+app.route('/api', itemEventsApp); // Routes are /api/budgets/:budgetId/item-events
 app.route('/api', historyApp); // Routes are /api/budgets/:budgetId/history
 app.route('/api', changesApp); // Routes are /api/budgets/:budgetId/changes
 
 // Mount SSE for real-time updates
-app.route('/api', sseApp); // Routes are /api/sse/budgets/:budgetId
+app.route('/api', sseApp); // Routes are /api/sse/events
+
+// Mount internal routes (for Pub/Sub, health checks, etc.)
+app.route('/internal', internalApp); // Routes are /internal/*
 
 // Legacy routes (to be refactored)
 app.route('/api/stripe', stripeRoutes);

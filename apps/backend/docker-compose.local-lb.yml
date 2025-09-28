@@ -1,0 +1,138 @@
+version: '3.8'
+
+services:
+  # Nginx as Load Balancer (simulates Google Cloud Load Balancer)
+  nginx-lb:
+    image: nginx:alpine
+    container_name: eb-load-balancer
+    ports:
+      - "8080:80"  # Public facing port
+    volumes:
+      - ./nginx-lb.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend1
+      - backend2
+      - backend3
+    networks:
+      - eb-network
+
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: eb-postgres
+    environment:
+      POSTGRES_USER: ebuser
+      POSTGRES_PASSWORD: ebpass
+      POSTGRES_DB: ebdb
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - eb-network
+
+  # Redis for Pub/Sub (alternative to Google Pub/Sub for local)
+  redis:
+    image: redis:7-alpine
+    container_name: eb-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - eb-network
+
+  # Backend Instance 1
+  backend1:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: eb-backend-1
+    environment:
+      PORT: 3000
+      NODE_ENV: development
+      INSTANCE_ID: backend-1
+      DATABASE_URL: postgresql://ebuser:ebpass@postgres:5432/ebdb
+      REDIS_URL: redis://redis:6379
+      PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
+    depends_on:
+      - postgres
+      - redis
+      - pubsub-emulator
+    networks:
+      - eb-network
+
+  # Backend Instance 2
+  backend2:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: eb-backend-2
+    environment:
+      PORT: 3000
+      NODE_ENV: development
+      INSTANCE_ID: backend-2
+      DATABASE_URL: postgresql://ebuser:ebpass@postgres:5432/ebdb
+      REDIS_URL: redis://redis:6379
+      PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
+    depends_on:
+      - postgres
+      - redis
+      - pubsub-emulator
+    networks:
+      - eb-network
+
+  # Backend Instance 3
+  backend3:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: eb-backend-3
+    environment:
+      PORT: 3000
+      NODE_ENV: development
+      INSTANCE_ID: backend-3
+      DATABASE_URL: postgresql://ebuser:ebpass@postgres:5432/ebdb
+      REDIS_URL: redis://redis:6379
+      PUBSUB_EMULATOR_HOST: pubsub-emulator:8085
+    depends_on:
+      - postgres
+      - redis
+      - pubsub-emulator
+    networks:
+      - eb-network
+
+  # Google Pub/Sub Emulator
+  pubsub-emulator:
+    image: gcr.io/google.com/cloudsdktool/cloud-sdk:emulators
+    container_name: eb-pubsub-emulator
+    command: gcloud beta emulators pubsub start --host-port=0.0.0.0:8085
+    ports:
+      - "8085:8085"
+    networks:
+      - eb-network
+
+  # Monitoring with Prometheus (optional)
+  prometheus:
+    image: prom/prometheus
+    container_name: eb-prometheus
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    ports:
+      - "9090:9090"
+    networks:
+      - eb-network
+
+  # Grafana for visualization (optional)
+  grafana:
+    image: grafana/grafana
+    container_name: eb-grafana
+    ports:
+      - "3001:3000"
+    networks:
+      - eb-network
+
+networks:
+  eb-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
