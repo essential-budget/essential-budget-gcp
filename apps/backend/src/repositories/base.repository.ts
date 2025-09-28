@@ -1,18 +1,22 @@
-import { sql } from '../db/config';
+import { sql, transaction } from '../db/config';
 import { EventEmitter } from 'events';
 import { mappers } from '../utils/field-mappers';
 import { pubsubService } from '../services/pubsub';
 import type { QueryConditions } from '../types/repository-types';
 import type { DataChangeEvent } from '../types/events';
+import type postgres from 'postgres';
 
 export interface RepositoryOptions {
   eventEmitter?: EventEmitter;
   correlationId?: string;
+  transactionClient?: postgres.TransactionSql;
 }
 
 export abstract class BaseRepository<T> extends EventEmitter {
   private externalEventEmitter?: EventEmitter;
   protected correlationId?: string;
+  protected transactionClient?: postgres.TransactionSql;
+  protected sqlClient: postgres.Sql | postgres.TransactionSql;
 
   constructor(options?: RepositoryOptions) {
     super();
@@ -22,6 +26,9 @@ export abstract class BaseRepository<T> extends EventEmitter {
       this.setMaxListeners(100); // Increase listener limit for SSE connections
     }
     this.correlationId = options?.correlationId;
+    this.transactionClient = options?.transactionClient;
+    // Use transaction client if provided, otherwise use the default sql client
+    this.sqlClient = options?.transactionClient || sql;
   }
 
   /**
@@ -90,7 +97,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
       query += ` LIMIT ${limit}`;
     }
 
-    const results = await sql.unsafe(query, values);
+    const results = await this.sqlClient.unsafe(query, values);
     return results as unknown as R[];
   }
 
@@ -112,7 +119,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
     const query = `SELECT * FROM ${procedureName}(${paramPlaceholders})`;
 
     const values = Object.values(paramRecord);
-    const result = await sql.unsafe(query, values as Array<string | number | boolean | Date | null>);
+    const result = await this.sqlClient.unsafe(query, values as Array<string | number | boolean | Date | null>);
 
     // Emit event for real-time updates
     if (this.externalEventEmitter) {
@@ -132,7 +139,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
     const paramPlaceholders = params.map((_, i) => `$${i + 1}`).join(', ');
     const query = `SELECT ${functionName}(${paramPlaceholders})`;
 
-    const result = await sql.unsafe(query, params);
+    const result = await this.sqlClient.unsafe(query, params);
     return result[0][functionName] as R;
   }
 
@@ -151,41 +158,74 @@ export abstract class BaseRepository<T> extends EventEmitter {
   }
 
   /**
-   * Begin a transaction
-   */
-  protected async beginTransaction() {
-    await sql`BEGIN`;
-  }
-
-  /**
-   * Commit a transaction
-   */
-  protected async commitTransaction() {
-    await sql`COMMIT`;
-  }
-
-  /**
-   * Rollback a transaction
-   */
-  protected async rollbackTransaction() {
-    await sql`ROLLBACK`;
-  }
-
-  /**
    * Execute multiple operations in a transaction
+   * This method properly manages PostgreSQL client for the transaction
    */
-  protected async transaction<R>(
-    callback: () => Promise<R>
+  protected async executeInTransaction<R>(
+    callback: (txClient: postgres.TransactionSql) => Promise<R>
   ): Promise<R> {
-    try {
-      await this.beginTransaction();
-      const result = await callback();
-      await this.commitTransaction();
-      return result;
-    } catch (error) {
-      await this.rollbackTransaction();
-      throw error;
+    // If we're already in a transaction, use the existing client
+    if (this.transactionClient) {
+      return callback(this.transactionClient);
     }
+
+    // Otherwise, start a new transaction
+    return transaction(async (txClient) => {
+      // Create a new instance of this repository with the transaction client
+      this.createTransactionalInstance(txClient);
+      // Execute the callback with the transaction client
+      return callback(txClient);
+    });
+  }
+
+  /**
+   * Create a new instance of this repository with a transaction client
+   * This allows all repository methods to use the same transaction
+   */
+  protected createTransactionalInstance(txClient: postgres.TransactionSql): this {
+    // Get the constructor of the current class
+    const RepositoryClass = this.constructor as new (options: RepositoryOptions) => this;
+
+    // Create a new instance with the transaction client
+    return new RepositoryClass({
+      eventEmitter: this.externalEventEmitter,
+      correlationId: this.correlationId,
+      transactionClient: txClient
+    });
+  }
+
+  /**
+   * Helper to check if we're in a transaction
+   */
+  protected isInTransaction(): boolean {
+    return !!this.transactionClient;
+  }
+
+  /**
+   * Execute a raw SQL query with proper client management
+   */
+  protected async executeQuery<R>(
+    query: string,
+    values: Array<string | number | boolean | Date | null> = []
+  ): Promise<R[]> {
+    return this.sqlClient.unsafe(query, values) as Promise<R[]>;
+  }
+
+  /**
+   * Static method to execute operations in a transaction across multiple repositories
+   * This is useful for complex operations that span multiple repositories
+   */
+  public static async withTransaction<R>(
+    callback: (txClient: postgres.TransactionSql, options: RepositoryOptions) => Promise<R>,
+    options?: Omit<RepositoryOptions, 'transactionClient'>
+  ): Promise<R> {
+    return transaction(async (txClient) => {
+      const txOptions: RepositoryOptions = {
+        ...options,
+        transactionClient: txClient
+      };
+      return callback(txClient, txOptions);
+    });
   }
 
   /**

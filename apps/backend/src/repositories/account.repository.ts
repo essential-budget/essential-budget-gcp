@@ -1,12 +1,16 @@
 import { sql } from '../db/config';
-import { BaseRepository } from './base.repository';
+import { BaseRepository, RepositoryOptions } from './base.repository';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
+import { createAccountEvent, createBulkEvent } from '../types/events';
 
 /**
  * AccountRepository - Backend repository for account operations
  * Returns data in exact Firestore format for frontend compatibility
  */
 export class AccountRepository extends BaseRepository<Account> {
+  constructor(options?: RepositoryOptions) {
+    super(options);
+  }
   /**
    * Get all accounts for a budget
    * Returns data in exact Firestore format
@@ -132,7 +136,7 @@ export class AccountRepository extends BaseRepository<Account> {
       RETURNING *
     `;
 
-    return {
+    const result = {
       id: created.id,
       bgt: created.budget_id,
       nm: created.name,
@@ -143,6 +147,11 @@ export class AccountRepository extends BaseRepository<Account> {
       ...(created.icon_name && { icn: created.icon_name }),
       sort: created.sort_order,
     };
+
+    // Publish event
+    await this.publishEvent(createAccountEvent('create', account.bgt, created.id, result, this.correlationId));
+
+    return result;
   }
 
   /**
@@ -197,6 +206,9 @@ export class AccountRepository extends BaseRepository<Account> {
     // Emit event for SSE
     this.emit('account:updated', result);
 
+    // Publish event
+    await this.publishEvent(createAccountEvent('update', updated.budget_id, accountId, result, this.correlationId));
+
     return result;
   }
 
@@ -213,6 +225,9 @@ export class AccountRepository extends BaseRepository<Account> {
     const account = await this.findById(accountId);
     if (account) {
       this.emit('account:balance-updated', account);
+
+      // Publish event
+      await this.publishEvent(createAccountEvent('update', account.bgt, accountId, account, this.correlationId));
     }
   }
 
@@ -229,6 +244,9 @@ export class AccountRepository extends BaseRepository<Account> {
     const account = await this.findById(accountId);
     if (account) {
       this.emit('account:sort-updated', account);
+
+      // Publish event
+      await this.publishEvent(createAccountEvent('update', account.bgt, accountId, account, this.correlationId));
     }
   }
 
@@ -236,12 +254,19 @@ export class AccountRepository extends BaseRepository<Account> {
    * Delete an account
    */
   async delete(accountId: string): Promise<void> {
+    // Get account details before deletion
+    const account = await this.findById(accountId);
+    if (!account) return;
+
     await sql`
       DELETE FROM accounts
       WHERE id = ${accountId}
     `;
 
     this.emit('account:deleted', { accountId });
+
+    // Publish event
+    await this.publishEvent(createAccountEvent('delete', account.bgt, accountId, {} as Account, this.correlationId));
   }
 
   /**
@@ -259,8 +284,29 @@ export class AccountRepository extends BaseRepository<Account> {
     });
 
     this.emit('accounts:sort-updated', updates);
+
+    // Get budget ID from first account
+    if (updates.length > 0) {
+      const firstAccount = await this.findById(updates[0].id);
+      if (firstAccount) {
+        // Publish bulk event
+        await this.publishEvent(createBulkEvent(
+          'account',
+          'updateSortOrders',
+          firstAccount.bgt,
+          updates.map(u => u.id),
+          { updates },
+          this.correlationId
+        ));
+      }
+    }
   }
 }
 
 // Export singleton instance
 export const accountRepository = new AccountRepository();
+
+// Factory function to create repository with options
+export function createAccountRepository(options?: RepositoryOptions): AccountRepository {
+  return new AccountRepository(options);
+}

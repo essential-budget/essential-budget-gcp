@@ -22,7 +22,7 @@ export class TraceLogger {
   /**
    * Log debug information
    */
-  debug(message: string, data?: any): void {
+  debug(message: string, data?: unknown): void {
     if (!this.enabled) return;
     console.log(this.format('DEBUG', message), data ? JSON.stringify(data) : '');
   }
@@ -30,7 +30,7 @@ export class TraceLogger {
   /**
    * Log informational messages
    */
-  info(message: string, data?: any): void {
+  info(message: string, data?: unknown): void {
     if (!this.enabled) return;
     console.log(this.format('INFO', message), data ? JSON.stringify(data) : '');
   }
@@ -38,14 +38,14 @@ export class TraceLogger {
   /**
    * Log warnings
    */
-  warn(message: string, data?: any): void {
+  warn(message: string, data?: unknown): void {
     console.warn(this.format('WARN', message), data ? JSON.stringify(data) : '');
   }
 
   /**
    * Log errors
    */
-  error(message: string, error?: any): void {
+  error(message: string, error?: unknown): void {
     console.error(this.format('ERROR', message), error);
   }
 
@@ -60,7 +60,7 @@ export class TraceLogger {
   /**
    * Log database queries
    */
-  query(sql: string, params?: any[], duration?: number): void {
+  query(sql: string, params?: unknown[], duration?: number): void {
     if (!this.enabled) return;
     const message = duration
       ? `SQL Query executed in ${duration}ms`

@@ -1,6 +1,8 @@
 import { itemQueries, scheduleQueries, itemPositionQueries, getItemWithRelations } from '../db/query-helpers';
 import { Item } from '@my-eb-app/shared/types/budget-tracker';
 import { sql } from '../db/config';
+import { BaseRepository, RepositoryOptions } from './base.repository';
+import { createItemEvent, createBulkEvent } from '../types/events';
 
 // Type alias for item data without runtime fields
 type FrontendItemData = Omit<Item, 'id' | 'bgt' | 'category' | 'account'>;
@@ -8,7 +10,10 @@ type FrontendItemData = Omit<Item, 'id' | 'bgt' | 'category' | 'account'>;
 /**
  * Item repository that transforms between database format and frontend format
  */
-export class ItemRepository {
+export class ItemRepository extends BaseRepository<Item> {
+  constructor(options?: RepositoryOptions) {
+    super(options);
+  }
   /**
    * Find item by ID and return in frontend format
    */
@@ -111,7 +116,12 @@ export class ItemRepository {
 
     // Return complete item in frontend format
     const itemWithRelations = await getItemWithRelations(item.id);
-    return this.transformToFrontend(itemWithRelations);
+    const frontendItem = this.transformToFrontend(itemWithRelations);
+
+    // Publish event
+    await this.publishEvent(createItemEvent('create', budgetId, item.id, frontendItem as Item, this.correlationId));
+
+    return frontendItem;
   }
 
   /**
@@ -132,7 +142,15 @@ export class ItemRepository {
     if (!updated) return null;
 
     const itemWithRelations = await getItemWithRelations(itemId);
-    return this.transformToFrontend(itemWithRelations);
+    const frontendItem = this.transformToFrontend(itemWithRelations);
+
+    // Get budget ID from the updated item (it's in the spread item data)
+    const budgetId = updated.budget_id;
+
+    // Publish event
+    await this.publishEvent(createItemEvent('update', budgetId, itemId, frontendItem as Item, this.correlationId));
+
+    return frontendItem;
   }
 
   /**
@@ -187,6 +205,19 @@ export class ItemRepository {
     const results = await Promise.all(promises);
     // Count only successful updates (non-null results)
     const updatedCount = results.filter(result => result !== null).length;
+
+    // Publish bulk event
+    if (updatedCount > 0) {
+      await this.publishEvent(createBulkEvent(
+        'item',
+        'reorder',
+        budgetId,
+        itemOrders.map(o => o.id),
+        { itemOrders },
+        this.correlationId
+      ));
+    }
+
     return updatedCount;
   }
 
@@ -205,6 +236,19 @@ export class ItemRepository {
 
     // Count only successful updates (non-null results)
     const updatedCount = results.filter(result => result !== null).length;
+
+    // Publish bulk event
+    if (updatedCount > 0) {
+      await this.publishEvent(createBulkEvent(
+        'item',
+        'updateAccountReferences',
+        budgetId,
+        items.map(i => i.id),
+        { oldAccountId, newAccountId },
+        this.correlationId
+      ));
+    }
+
     return updatedCount;
   }
 
@@ -223,6 +267,19 @@ export class ItemRepository {
 
     // Count only successful updates (non-null results)
     const updatedCount = results.filter(result => result !== null).length;
+
+    // Publish bulk event
+    if (updatedCount > 0) {
+      await this.publishEvent(createBulkEvent(
+        'item',
+        'updateCategoryReferences',
+        budgetId,
+        items.map(i => i.id),
+        { oldCategoryId, newCategoryId },
+        this.correlationId
+      ));
+    }
+
     return updatedCount;
   }
 
@@ -230,13 +287,20 @@ export class ItemRepository {
    * Delete an item
    */
   async delete(itemId: string) {
+    // Get item to know budget ID before deletion
+    const item = await itemQueries.findById(itemId);
+    if (!item) return;
+
     await itemQueries.delete(itemId);
+
+    // Publish event
+    await this.publishEvent(createItemEvent('delete', item.budget_id, itemId, {} as Item, this.correlationId));
   }
 
   /**
    * Transform database item to frontend format
    */
-  private transformToFrontend(item: Record<string, unknown> | null) {
+  private transformToFrontend(item: Record<string, unknown> | null): Item | null {
     if (!item) return null;
 
     // Transform schedules
@@ -275,8 +339,13 @@ export class ItemRepository {
       res: item.resolved_positions || [],
       txHsh: txHsh.length > 0 ? txHsh : undefined,
       sch: schedules,
-    };
+    } as Item;
   }
 }
 
 export const itemRepository = new ItemRepository();
+
+// Factory function to create repository with options
+export function createItemRepository(options?: RepositoryOptions): ItemRepository {
+  return new ItemRepository(options);
+}

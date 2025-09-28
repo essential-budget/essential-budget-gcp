@@ -1,6 +1,7 @@
 import { sql } from '../db/config';
-import { BaseRepository } from './base.repository';
+import { BaseRepository, RepositoryOptions } from './base.repository';
 import { HistoryItem, ItemEventStatus } from '@my-eb-app/shared/types/budget-tracker';
+import { createCompositeEvent } from '../types/events';
 
 // Backend-specific types
 interface HistoryOptions {
@@ -18,6 +19,9 @@ interface HistoryOptions {
  * Returns data in exact Firestore format for frontend compatibility
  */
 export class HistoryRepository extends BaseRepository<HistoryItem> {
+  constructor(options?: RepositoryOptions) {
+    super(options);
+  }
   /**
    * Load history items with search and pagination
    */
@@ -320,6 +324,18 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       }
 
       this.emit('history:created', { historyId: history.id, status });
+
+      // Publish composite event for resolution/deletion
+      await this.publishEvent(createCompositeEvent(
+        status === ItemEventStatus.Resolved ? 'itemResolved' : 'itemDeleted',
+        budgetId,
+        [
+          { entityType: 'item', entityId: item.id },
+          { entityType: 'history', entityId: history.id }
+        ],
+        this.correlationId
+      ));
+
       return history.id;
     });
   }
@@ -341,6 +357,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     });
 
     this.emit('history:deleted', { historyId });
+
+    // Note: We don't publish an event here as this is typically part of an undo operation
   }
 
   /**
@@ -423,6 +441,18 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       };
 
       this.emit('history:undone', result);
+
+      // Publish composite event for undo
+      await this.publishEvent(createCompositeEvent(
+        'historyUndone',
+        history.budget_id,
+        [
+          { entityType: 'history', entityId: historyId },
+          { entityType: 'item', entityId: history.item_id }
+        ],
+        this.correlationId
+      ));
+
       return result;
     });
   }
@@ -540,3 +570,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
 // Export singleton instance
 export const historyRepository = new HistoryRepository();
+
+// Factory function to create repository with options
+export function createHistoryRepository(options?: RepositoryOptions): HistoryRepository {
+  return new HistoryRepository(options);
+}

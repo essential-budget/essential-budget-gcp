@@ -48,7 +48,7 @@ budgetRoutes.get('/', async (c) => {
     const _pgUser = await ensurePostgresUser(user.uid, user.email);
 
     // Pass correlation ID to repository for event tracing
-    budgetRepository.correlationId = correlationId;
+    budgetRepository.setCorrelationId(correlationId);
     const budgets = await budgetRepository.findByUserId(_pgUser.id);
 
     logger.info(`Found ${budgets.length} budgets`);
@@ -114,7 +114,7 @@ budgetRoutes.post('/', async (c) => {
     const _pgUser = await ensurePostgresUser(user.uid, user.email);
 
     // Pass correlation ID to repository for event tracing
-    budgetRepository.correlationId = correlationId;
+    budgetRepository.setCorrelationId(correlationId);
 
     // Create budget with validated data
     const budget = await budgetRepository.create(_pgUser.id, {

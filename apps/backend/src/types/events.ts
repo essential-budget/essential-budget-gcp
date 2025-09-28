@@ -314,6 +314,157 @@ export function createCompositeChangeEvent(
 }
 
 /**
+ * Helper function to create an account change event
+ */
+export function createAccountEvent(
+  action: 'create' | 'update' | 'delete',
+  budgetId: string,
+  accountId: string,
+  data: Account,
+  correlationId?: string
+): DataChangeEvent {
+  const operation: BaseChangeEvent['operation'] =
+    action === 'create' ? 'created' :
+    action === 'update' ? 'updated' : 'deleted';
+
+  return {
+    ...createBaseEvent('account', operation, '', undefined, correlationId),
+    eventType: 'account',
+    entityId: accountId,
+    entityType: 'account',
+    budgetId,
+    data,
+  } as DataChangeEvent;
+}
+
+/**
+ * Helper function to create a category change event
+ */
+export function createCategoryEvent(
+  action: 'create' | 'update' | 'delete',
+  budgetId: string,
+  categoryId: string,
+  data: Category,
+  correlationId?: string
+): DataChangeEvent {
+  const operation: BaseChangeEvent['operation'] =
+    action === 'create' ? 'created' :
+    action === 'update' ? 'updated' : 'deleted';
+
+  return {
+    ...createBaseEvent('category', operation, '', undefined, correlationId),
+    eventType: 'category',
+    entityId: categoryId,
+    entityType: 'category',
+    budgetId,
+    data,
+  } as DataChangeEvent;
+}
+
+/**
+ * Helper function to create an item change event
+ */
+export function createItemEvent(
+  action: 'create' | 'update' | 'delete',
+  budgetId: string,
+  itemId: string,
+  data: Item,
+  correlationId?: string
+): ItemChangeEvent {
+  const operation: BaseChangeEvent['operation'] =
+    action === 'create' ? 'created' :
+    action === 'update' ? 'updated' : 'deleted';
+
+  return createItemChangeEvent(
+    operation,
+    '',  // userId not available in repository context
+    itemId,
+    budgetId,
+    data || {} as Item,
+    undefined,
+    correlationId
+  );
+}
+
+/**
+ * Helper function to create a generic bulk event
+ */
+export function createBulkEvent(
+  entityType: string,
+  operation: string,
+  budgetId: string,
+  entityIds: string[],
+  context: unknown,
+  correlationId?: string
+): BulkChangeEvent {
+  // Format changes based on entity type
+  const changes: BulkChangeEvent['changes'] = entityIds.map(id => ({
+    entityType: entityType as BulkChangeEvent['changes'][0]['entityType'],
+    entityId: id,
+    data: null,  // Data not available in this context
+  }));
+
+  return createBulkChangeEvent(
+    '',  // userId not available in repository context
+    budgetId,
+    changes,
+    context as BulkChangeEvent['context'],
+    undefined,
+    correlationId
+  );
+}
+
+/**
+ * Helper function to create a composite event
+ */
+export function createCompositeEvent(
+  operation: string,
+  budgetId: string,
+  affectedEntities: CompositeChangeEvent['affectedEntities'] | Array<{entityType: string; entityId: string}>,
+  correlationId?: string
+): CompositeChangeEvent {
+  // Convert the simple array format to the expected format
+  const formattedEntities: CompositeChangeEvent['affectedEntities'] = {};
+
+  if (Array.isArray(affectedEntities)) {
+    for (const entity of affectedEntities) {
+      const key = entity.entityType === 'item' ? 'items' :
+                  entity.entityType === 'history' ? 'history' :
+                  entity.entityType === 'account' ? 'accounts' :
+                  entity.entityType === 'category' ? 'categories' : 'items';
+      if (!formattedEntities[key]) {
+        formattedEntities[key] = [];
+      }
+      formattedEntities[key]!.push(entity.entityId);
+    }
+  } else {
+    Object.assign(formattedEntities, affectedEntities);
+  }
+
+  const validOperation = ['created', 'updated', 'deleted'].includes(operation) ?
+    operation as BaseChangeEvent['operation'] : 'updated';
+
+  // Create a valid context object
+  const context: CompositeChangeEvent['context'] = {
+    action: (operation === 'itemResolved' ? 'resolve-event' :
+             operation === 'itemDeleted' ? 'delete-event' :
+             operation === 'historyUndone' ? 'batch-resolve' :
+             'batch-resolve'),
+    primaryEntityId: budgetId || '',
+  };
+
+  return createCompositeChangeEvent(
+    validOperation,
+    '',  // userId not available in repository context
+    budgetId,
+    formattedEntities,
+    context,
+    undefined,
+    correlationId
+  );
+}
+
+/**
  * Event metadata for debugging and monitoring
  */
 export interface EventMetadata {

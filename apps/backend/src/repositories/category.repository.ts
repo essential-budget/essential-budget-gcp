@@ -1,12 +1,16 @@
 import { sql } from '../db/config';
-import { BaseRepository } from './base.repository';
+import { BaseRepository, RepositoryOptions } from './base.repository';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
+import { createCategoryEvent } from '../types/events';
 
 /**
  * CategoryRepository - Backend repository for category operations
  * Returns data in exact Firestore format with hierarchical structure
  */
 export class CategoryRepository extends BaseRepository<Category> {
+  constructor(options?: RepositoryOptions) {
+    super(options);
+  }
   /**
    * Get all categories for a budget with hierarchy
    * Returns data in exact Firestore format with children populated
@@ -207,6 +211,10 @@ export class CategoryRepository extends BaseRepository<Category> {
     };
 
     this.emit('category:created', categoryResult);
+
+    // Publish event
+    await this.publishEvent(createCategoryEvent('create', category.bgt, created.id, categoryResult, this.correlationId));
+
     return categoryResult;
   }
 
@@ -296,6 +304,10 @@ export class CategoryRepository extends BaseRepository<Category> {
     };
 
     this.emit('category:updated', result);
+
+    // Publish event
+    await this.publishEvent(createCategoryEvent('update', updated.budget_id, categoryId, result, this.correlationId));
+
     return result;
   }
 
@@ -312,6 +324,9 @@ export class CategoryRepository extends BaseRepository<Category> {
     const category = await this.findById(categoryId);
     if (category) {
       this.emit('category:sort-updated', category);
+
+      // Publish event
+      await this.publishEvent(createCategoryEvent('update', category.bgt, categoryId, category, this.correlationId));
     }
   }
 
@@ -319,6 +334,10 @@ export class CategoryRepository extends BaseRepository<Category> {
    * Delete a category and all its children
    */
   async delete(categoryId: string): Promise<void> {
+    // Get category details before deletion
+    const category = await this.findById(categoryId);
+    if (!category) return;
+
     await sql.begin(async sql => {
       // Delete children first
       await sql`
@@ -334,6 +353,9 @@ export class CategoryRepository extends BaseRepository<Category> {
     });
 
     this.emit('category:deleted', { categoryId });
+
+    // Publish event
+    await this.publishEvent(createCategoryEvent('delete', category.bgt, categoryId, {} as Category, this.correlationId));
   }
 
   /**
@@ -383,3 +405,8 @@ export class CategoryRepository extends BaseRepository<Category> {
 
 // Export singleton instance
 export const categoryRepository = new CategoryRepository();
+
+// Factory function to create repository with options
+export function createCategoryRepository(options?: RepositoryOptions): CategoryRepository {
+  return new CategoryRepository(options);
+}

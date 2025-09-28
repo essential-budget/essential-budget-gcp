@@ -1,12 +1,16 @@
 import { sql } from '../db/config';
-import { BaseRepository } from './base.repository';
-import { ItemEventChange } from '@my-eb-app/shared/types/budget-tracker';
+import { BaseRepository, RepositoryOptions } from './base.repository';
+import { ItemEventChange, ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
+import { createItemEventChangeEvent } from '../types/events';
 
 /**
  * ItemEventChangeRepository - Backend repository for item event change operations
  * Returns data in exact Firestore format for frontend compatibility
  */
 export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
+  constructor(options?: RepositoryOptions) {
+    super(options);
+  }
   /**
    * Get all changes for a budget
    */
@@ -245,6 +249,19 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       };
 
       this.emit('change:updated', result);
+
+      // Publish event
+      await this.publishEvent(createItemEventChangeEvent(
+        'updated',
+        '',  // userId not available at repository level
+        result.id,
+        change.budgetId,
+        change.itemId,
+        result as unknown as ItemEvent,
+        undefined,
+        this.correlationId
+      ));
+
       return result;
     } else {
       // Create new
@@ -298,6 +315,19 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       };
 
       this.emit('change:created', result);
+
+      // Publish event
+      await this.publishEvent(createItemEventChangeEvent(
+        'created',
+        '',  // userId not available at repository level
+        result.id,
+        result.budgetId,
+        result.itemId,
+        result as unknown as ItemEvent,
+        undefined,
+        this.correlationId
+      ));
+
       return result;
     }
   }
@@ -348,24 +378,56 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
    * Delete a change
    */
   async delete(changeId: string): Promise<void> {
+    // Get change details before deletion
+    const change = await this.findById(changeId);
+    if (!change) return;
+
     await sql`
       DELETE FROM item_event_changes
       WHERE id = ${changeId}
     `;
 
     this.emit('change:deleted', { changeId });
+
+    // Publish event
+    await this.publishEvent(createItemEventChangeEvent(
+      'deleted',
+      '',  // userId not available at repository level
+      changeId,
+      change.budgetId,
+      change.itemId,
+      {} as ItemEvent,  // Empty data for deletion
+      undefined,
+      this.correlationId
+    ));
   }
 
   /**
    * Delete changes for an item position
    */
   async deleteByPosition(itemId: string, position: number): Promise<void> {
+    // Get change details before deletion
+    const change = await this.findByPosition(itemId, position);
+    if (!change) return;
+
     await sql`
       DELETE FROM item_event_changes
       WHERE item_id = ${itemId} AND position = ${position}
     `;
 
     this.emit('change:deleted', { itemId, position });
+
+    // Publish event
+    await this.publishEvent(createItemEventChangeEvent(
+      'deleted',
+      '',  // userId not available at repository level
+      change.id,
+      change.budgetId,
+      itemId,
+      {} as ItemEvent,  // Empty data for deletion
+      undefined,
+      this.correlationId
+    ));
   }
 
   /**
@@ -468,6 +530,22 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     });
 
     this.emit('transactions:updated', { changeId, itemId, count: transactions.length });
+
+    // Get change details for event
+    const change = await this.findById(changeId);
+    if (change) {
+      // Publish event
+      await this.publishEvent(createItemEventChangeEvent(
+        'updated',
+        '',  // userId not available at repository level
+        changeId,
+        change.budgetId,
+        itemId,
+        change as unknown as ItemEvent,
+        undefined,
+        this.correlationId
+      ));
+    }
   }
 
   /**
@@ -499,3 +577,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
 // Export singleton instance
 export const itemEventChangeRepository = new ItemEventChangeRepository();
+
+// Factory function to create repository with options
+export function createItemEventChangeRepository(options?: RepositoryOptions): ItemEventChangeRepository {
+  return new ItemEventChangeRepository(options);
+}
