@@ -4,7 +4,7 @@ import { createTestUser, cleanupTestUsers } from './utils/test-auth';
 import { apiRequest } from './utils/test-helpers';
 import type { TestUser } from './utils/test-auth';
 
-const BASE_URL = 'http://localhost:3456';
+const BASE_URL = process.env.API_URL || process.env.TEST_PORT ? `http://localhost:${process.env.TEST_PORT}` : 'http://localhost:3456';
 
 interface TestBudget {
   id: string;

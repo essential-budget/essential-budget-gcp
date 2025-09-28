@@ -1,14 +1,18 @@
 import { sql } from '../db/config';
 import { EventEmitter } from 'events';
 import { mappers } from '../utils/field-mappers';
+import { pubsubService } from '../services/pubsub';
 import type { QueryConditions } from '../types/repository-types';
+import type { DataChangeEvent } from '../types/events';
 
 export interface RepositoryOptions {
   eventEmitter?: EventEmitter;
+  correlationId?: string;
 }
 
 export abstract class BaseRepository<T> extends EventEmitter {
   private externalEventEmitter?: EventEmitter;
+  protected correlationId?: string;
 
   constructor(options?: RepositoryOptions) {
     super();
@@ -17,6 +21,37 @@ export abstract class BaseRepository<T> extends EventEmitter {
       this.externalEventEmitter = options.eventEmitter;
       this.setMaxListeners(100); // Increase listener limit for SSE connections
     }
+    this.correlationId = options?.correlationId;
+  }
+
+  /**
+   * Publish a data change event to Pub/Sub
+   * This method should be called instead of emit() for events that need to be broadcast
+   */
+  protected async publishEvent(event: DataChangeEvent): Promise<void> {
+    try {
+      // Add correlation ID if available
+      if (this.correlationId) {
+        event.correlationId = this.correlationId;
+      }
+
+      // Publish to Pub/Sub for distribution
+      await pubsubService.publishEvent(event);
+
+      // Also emit locally for backward compatibility
+      this.emit(event.eventType, event);
+    } catch (error) {
+      console.error('Failed to publish event to Pub/Sub:', error);
+      // Still emit locally even if Pub/Sub fails
+      this.emit(event.eventType, event);
+    }
+  }
+
+  /**
+   * Set correlation ID for tracing
+   */
+  public setCorrelationId(correlationId: string): void {
+    this.correlationId = correlationId;
   }
 
   /**

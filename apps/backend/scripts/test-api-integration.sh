@@ -207,6 +207,7 @@ main() {
     # Add test environment flags
     echo "" >> "$TEST_ENV_FILE"
     echo "# Test Environment Configuration" >> "$TEST_ENV_FILE"
+    echo "ENABLE_TRACING=true" >> "$TEST_ENV_FILE"
     echo "IS_TEST_ENVIRONMENT=true" >> "$TEST_ENV_FILE"
     echo "NODE_ENV=test" >> "$TEST_ENV_FILE"
     echo "USE_FIREBASE_EMULATOR=true" >> "$TEST_ENV_FILE"

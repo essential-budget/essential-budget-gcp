@@ -26,6 +26,7 @@ import changesApp from './routes/changes';
 import sseApp from './routes/sse';
 import aiUsageApp from './routes/ai-usage';
 import aiUsageAdminApp from './routes/ai-usage-admin';
+import internalApp from './routes/internal';
 
 // Import placeholder apps (to be implemented)
 import { stripeRoutes } from './routes/stripe';
@@ -34,17 +35,21 @@ import { groceryListRoutes } from './routes/grocery-lists';
 import { pricesRoutes } from './routes/prices';
 import { ocrRoutes } from './routes/ocr';
 import { securityMiddleware } from './middleware/security';
+import { correlationIdMiddleware } from './middleware/correlationId';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import type { AuthenticatedUser } from './middleware/auth';
 
 // Create main app with proper typing
 type Variables = {
   user?: DecodedIdToken | AuthenticatedUser;
+  correlationId?: string;
+  startTime?: number;
 };
 
 const app = new Hono<{ Variables: Variables }>();
 
 // Global middleware (Hono convention: apply in order)
+app.use('*', correlationIdMiddleware); // Add correlation ID first
 app.use('*', logger());
 // Compression handled by Cloud Run/Load Balancer in production
 // Bun doesn't support CompressionStream API yet (required by Hono's compress middleware)
@@ -122,7 +127,10 @@ app.route('/api', historyApp); // Routes are /api/budgets/:budgetId/history
 app.route('/api', changesApp); // Routes are /api/budgets/:budgetId/changes
 
 // Mount SSE for real-time updates
-app.route('/api', sseApp); // Routes are /api/sse/budgets/:budgetId
+app.route('/api', sseApp); // Routes are /api/sse/events
+
+// Mount internal routes (for Pub/Sub, health checks, etc.)
+app.route('/internal', internalApp); // Routes are /internal/*
 
 // Legacy routes (to be refactored)
 app.route('/api/stripe', stripeRoutes);

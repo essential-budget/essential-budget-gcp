@@ -10,11 +10,16 @@
     "type-check": "echo '🔍 TypeScript: Checking backend types...' && tsc --noEmit --pretty && echo '✅ TypeScript: No type errors found in backend!'",
     "lint": "eslint . --ext .ts,.tsx",
     "test": "~/.bun/bin/bun test src",
-    "test:integration": "./scripts/test-api-integration.sh",
-    "test:integration:items": "./scripts/test-api-integration.sh items-bulk-operations.test.ts",
-    "test:integration:budgets": "./scripts/test-api-integration.sh budgets-crud.test.ts",
-    "test:integration:auth": "./scripts/test-api-integration.sh auth-security.test.ts",
-    "test:integration:journey": "./scripts/test-api-integration.sh complete-user-journey.test.ts",
+    "test:integration": "./scripts/test-distributed-integration.sh",
+    "test:integration:items": "./scripts/test-distributed-integration.sh items-bulk-operations.test.ts",
+    "test:integration:budgets": "./scripts/test-distributed-integration.sh budgets-crud.test.ts",
+    "test:integration:auth": "./scripts/test-distributed-integration.sh auth-security.test.ts",
+    "test:integration:journey": "./scripts/test-distributed-integration.sh complete-user-journey.test.ts",
+    "test:simple": "./scripts/test-api-integration.sh",
+    "test:simple:items": "./scripts/test-api-integration.sh items-bulk-operations.test.ts",
+    "test:simple:budgets": "./scripts/test-api-integration.sh budgets-crud.test.ts",
+    "test:simple:auth": "./scripts/test-api-integration.sh auth-security.test.ts",
+    "test:simple:journey": "./scripts/test-api-integration.sh complete-user-journey.test.ts",
     "db:migrate": "~/.bun/bin/bun run src/db/migrate.ts",
     "db:generate-types": "~/.bun/bin/bun run scripts/generate-types.ts",
     "db:seed": "~/.bun/bin/bun run scripts/seed.ts",
@@ -23,6 +28,7 @@
     "migrate:firestore": "~/.bun/bin/bun run src/scripts/migrate-firestore-to-pg.ts"
   },
   "dependencies": {
+    "@google-cloud/pubsub": "^5.2.0",
     "@google-cloud/vision": "^5.3.3",
     "@google/generative-ai": "^0.24.1",
     "@my-eb-app/shared": "*",
@@ -31,6 +37,7 @@
     "hono": "^4.9.8",
     "postgres": "^3.4.7",
     "stripe": "^18.5.0",
+    "uuid": "^13.0.0",
     "zod": "^4.1.11"
   },
   "devDependencies": {

@@ -18,7 +18,15 @@
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
 import { createTestUser, cleanupTestUsers, type TestUser } from './utils/test-auth';
 
-const BASE_URL = 'http://localhost:3456';
+const BASE_URL = process.env.API_URL || process.env.TEST_PORT ? `http://localhost:${process.env.TEST_PORT}` : 'http://localhost:3456';
+
+// Helper to generate correlation ID for each test
+function generateTestCorrelationId(testName?: string): string {
+  const timestamp = Date.now();
+  const random = Math.random().toString(36).substring(7);
+  const prefix = testName ? testName.replace(/\s+/g, '-').toLowerCase() : 'test';
+  return `${prefix}-${timestamp}-${random}`;
+}
 
 // Helper to make REAL API requests
 async function apiCall(options: {
@@ -27,11 +35,15 @@ async function apiCall(options: {
   body?: any;
   token?: string;
   expectedStatus?: number;
-}): Promise<{ status: number; data: any }> {
+  correlationId?: string;
+}): Promise<{ status: number; data: any; correlationId?: string }> {
+  const correlationId = options.correlationId || generateTestCorrelationId();
+
   const response = await fetch(`${BASE_URL}${options.path}`, {
     method: options.method,
     headers: {
       'Content-Type': 'application/json',
+      'X-Correlation-Id': correlationId,
       ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
     },
     body: options.body ? JSON.stringify(options.body) : undefined,
@@ -45,6 +57,9 @@ async function apiCall(options: {
     data = await response.text();
   }
 
+  // Get the correlation ID from response headers
+  const responseCorrelationId = response.headers.get('x-correlation-id');
+
   // If we expect a specific status, verify it
   if (options.expectedStatus !== undefined) {
     if (response.status !== options.expectedStatus) {
@@ -53,7 +68,7 @@ async function apiCall(options: {
     expect(response.status).toBe(options.expectedStatus);
   }
 
-  return { status: response.status, data };
+  return { status: response.status, data, correlationId: responseCorrelationId || correlationId };
 }
 
 describe('Real API Integration Tests', () => {

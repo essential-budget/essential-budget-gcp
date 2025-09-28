@@ -12,6 +12,8 @@ import { CreateBudgetSchema, UpdateBudgetSchema } from '@my-eb-app/shared/schema
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { sql } from '../db/config';
 import admin from 'firebase-admin';
+import { TraceLogger } from '../utils/trace-logger';
+import { getCorrelationId } from '../middleware/correlationId';
 
 // Initialize user repository
 const userRepository = new UserRepository();
@@ -19,6 +21,8 @@ const userRepository = new UserRepository();
 // Type for user context from auth middleware
 interface UserContext {
   user: DecodedIdToken;
+  correlationId?: string;
+  startTime?: number;
 }
 
 const budgetRoutes = new Hono<{ Variables: UserContext }>();
@@ -36,12 +40,21 @@ budgetRoutes.get('/', async (c) => {
   const user = c.get('user'); // Auth middleware sets this
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
+  const correlationId = getCorrelationId(c);
+  const logger = TraceLogger.create(correlationId, 'budgets.getAll');
+
   try {
+    logger.debug('Fetching budgets for user', { userId: user.uid });
     const _pgUser = await ensurePostgresUser(user.uid, user.email);
+
+    // Pass correlation ID to repository for event tracing
+    budgetRepository.correlationId = correlationId;
     const budgets = await budgetRepository.findByUserId(_pgUser.id);
+
+    logger.info(`Found ${budgets.length} budgets`);
     return c.json({ budgets });
   } catch (error) {
-    console.error('Error fetching budgets:', error);
+    logger.error('Failed to fetch budgets', error);
     return c.json({ error: 'Failed to fetch budgets' }, 500);
   }
 });
@@ -84,6 +97,9 @@ budgetRoutes.post('/', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
+  const correlationId = getCorrelationId(c);
+  const logger = TraceLogger.create(correlationId, 'budgets.create');
+
   let body: unknown;
   try {
     body = await c.req.json();
@@ -93,19 +109,27 @@ budgetRoutes.post('/', async (c) => {
 
   try {
     const validated = CreateBudgetSchema.parse(body);
+    logger.debug('Creating budget', { name: validated.nm });
+
     const _pgUser = await ensurePostgresUser(user.uid, user.email);
+
+    // Pass correlation ID to repository for event tracing
+    budgetRepository.correlationId = correlationId;
 
     // Create budget with validated data
     const budget = await budgetRepository.create(_pgUser.id, {
       nm: validated.nm,
       cur: validated.curr
     });
+
+    logger.info('Budget created successfully', { budgetId: budget.id });
     return c.json(budget, 201);
   } catch (error) {
     if (error instanceof ZodError) {
+      logger.warn('Validation error', { errors: error.issues });
       return c.json({ error: 'Invalid input', details: error.issues }, 400);
     }
-    console.error('Error creating budget:', error);
+    logger.error('Failed to create budget', error);
     return c.json({ error: 'Failed to create budget' }, 500);
   }
 });

@@ -73,3 +73,9 @@ packages/*/lib
 /server.js
 /app
 /public
+
+# Test artifacts
+apps/backend/.pids/
+apps/backend/logs/*.log
+apps/backend/test-run.log
+apps/backend/nginx-test.conf

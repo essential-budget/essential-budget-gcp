@@ -8,7 +8,7 @@ import { sql } from '../src/db/config';
 // import type { DecodedIdToken } from 'firebase-admin/auth'; // Unused import
 
 // Test configuration
-const BASE_URL = `http://localhost:${process.env.PORT || 3456}`;
+const BASE_URL = process.env.API_URL || `http://localhost:${process.env.TEST_PORT || process.env.PORT || 3456}`;
 const USE_EMULATOR = process.env.USE_FIREBASE_EMULATOR === 'true';
 
 // Test data storage

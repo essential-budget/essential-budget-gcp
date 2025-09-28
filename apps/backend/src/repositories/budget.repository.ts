@@ -1,6 +1,7 @@
 import { sql } from '../db/config';
 import { BaseRepository } from './base.repository';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
+import { createBudgetChangeEvent, createCompositeChangeEvent } from '../types/events';
 
 /**
  * BudgetRepository - Stateless backend repository for budget operations
@@ -74,8 +75,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ...(b.is_integrated_ai && { int: true })
     }));
 
-    // Emit event for SSE if needed
-    this.emit('budgets:loaded', { userId, budgets: transformed });
+    // Don't publish events for read operations
+    // this.emit('budgets:loaded', { userId, budgets: transformed });
 
     return transformed;
   }
@@ -162,8 +163,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ...(budget.is_integrated_ai && { int: true })
     };
 
-    // Emit event for SSE if needed
-    this.emit('budget:loaded', transformed);
+    // Don't publish events for read operations
+    // this.emit('budget:loaded', transformed);
 
     return transformed;
   }
@@ -193,8 +194,17 @@ export class BudgetRepository extends BaseRepository<Budget> {
       throw new Error('Failed to create budget');
     }
 
-    // Emit event for SSE
-    this.emit('budget:created', budget);
+    // Publish event to Pub/Sub for SSE distribution
+    await this.publishEvent(
+      createBudgetChangeEvent(
+        'created',
+        userId,
+        budget.id,
+        budget,
+        undefined, // No shared users yet for new budgets
+        this.correlationId
+      )
+    );
 
     return budget;
   }
@@ -216,8 +226,20 @@ export class BudgetRepository extends BaseRepository<Budget> {
     const budget = await this.findById(budgetId);
 
     if (budget) {
-      // Emit event for SSE
-      this.emit('budget:updated', budget);
+      // Get shared users for this budget
+      const sharedUsers = await this.getSharedUserIds(budgetId);
+
+      // Publish event to Pub/Sub for SSE distribution
+      await this.publishEvent(
+        createBudgetChangeEvent(
+          'updated',
+          userId,
+          budget.id,
+          budget,
+          sharedUsers,
+          this.correlationId
+        )
+      );
     }
 
     return budget;
@@ -234,8 +256,28 @@ export class BudgetRepository extends BaseRepository<Budget> {
       )
     `;
 
-    // Emit event for SSE
-    this.emit('budget:deleted', { budgetId });
+    // Get shared users before deletion
+    const sharedUsers = await this.getSharedUserIds(budgetId);
+
+    // Publish composite event for cascade deletion
+    await this.publishEvent(
+      createCompositeChangeEvent(
+        'deleted',
+        userId,
+        budgetId,
+        {
+          budgets: [budgetId],
+          // The stored procedure handles cascading deletes
+        },
+        {
+          action: 'budget-cascade-delete',
+          primaryEntityId: budgetId,
+          description: 'Budget and all related data deleted',
+        },
+        sharedUsers,
+        this.correlationId
+      )
+    );
   }
 
   /**
@@ -249,8 +291,24 @@ export class BudgetRepository extends BaseRepository<Budget> {
       )
     `;
 
-    // Emit event for SSE
-    this.emit('budgets:reordered', { userId, budgetIds });
+    // Don't publish bulk events for reordering - handled client-side
+    // this.emit('budgets:reordered', { userId, budgetIds });
+  }
+
+  /**
+   * Get list of user IDs that have access to a budget (for event distribution)
+   */
+  async getSharedUserIds(budgetId: string): Promise<string[]> {
+    const shares = await sql<Array<{ shared_with_user_id: string }>>`
+      SELECT DISTINCT shared_with_user_id
+      FROM budget_shares
+      WHERE budget_id = ${budgetId}::uuid
+        AND shared_with_user_id IS NOT NULL
+        AND accepted_at IS NOT NULL
+        AND (expires_at IS NULL OR expires_at > NOW())
+    `;
+
+    return shares.map(s => s.shared_with_user_id);
   }
 
   /**
