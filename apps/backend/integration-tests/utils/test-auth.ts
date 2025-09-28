@@ -61,7 +61,7 @@ export async function createTestUser(options: {
   displayName?: string;
   customClaims?: Record<string, any>;
 } = {}): Promise<TestUser> {
-  const uid = `test-${uuidv4()}`;
+  let uid = `test-${uuidv4()}`;
   const email = options.email || `test-${uid}@example.com`;
   const displayName = options.displayName || `Test User ${uid.slice(0, 8)}`;
 
@@ -80,8 +80,19 @@ export async function createTestUser(options: {
         disabled: false,
       });
     } catch (error: any) {
-      // If user already exists, update it
-      if (error.code === 'auth/uid-already-exists') {
+      // If user already exists with this email, get the existing user
+      if (error.code === 'auth/email-already-exists') {
+        const existingUser = await admin.auth().getUserByEmail(email);
+        uid = existingUser.uid;
+
+        // Update the existing user with new display name if needed
+        await admin.auth().updateUser(uid, {
+          displayName,
+          emailVerified: true,
+          disabled: false,
+        });
+      } else if (error.code === 'auth/uid-already-exists') {
+        // If UID exists, update the user
         await admin.auth().updateUser(uid, {
           email,
           displayName,
