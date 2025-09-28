@@ -2,28 +2,30 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { budgetRepository } from '../repositories/budget.repository';
 import { UserRepository } from '../repositories/user.repository';
-import { requirePremium } from '../middleware/auth';
+import { requirePremium, authMiddleware } from '../middleware/auth';
 import { trackedAIProvider } from '../lib/services/ai-provider-tracked.service';
 import type { AIMessage } from '../lib/ai-providers';
 import { rateLimiter } from '../lib/security/rate-limiter';
-import { z } from 'zod';
+import { ZodError } from 'zod';
+import { CreateBudgetSchema, UpdateBudgetSchema } from '@my-eb-app/shared/schemas';
+import type { DecodedIdToken } from 'firebase-admin/auth';
 
 // Initialize user repository
 const userRepository = new UserRepository();
 
 // Type for user context from auth middleware
 interface UserContext {
-  user?: {
-    uid: string;
-    email: string;
-  };
+  user: DecodedIdToken;
 }
 
 const budgetRoutes = new Hono<{ Variables: UserContext }>();
 
+// Apply auth middleware to all routes (REQUIRED for authentication)
+budgetRoutes.use('*', authMiddleware);
+
 // Middleware to get or create PostgreSQL user from Firebase auth
-async function ensurePostgresUser(firebaseUid: string, email: string) {
-  return userRepository.findOrCreate(firebaseUid, email);
+async function ensurePostgresUser(firebaseUid: string, email: string | undefined) {
+  return userRepository.findOrCreate(firebaseUid, email || '');
 }
 
 // GET /api/budgets - Get all budgets for the authenticated user
@@ -34,7 +36,7 @@ budgetRoutes.get('/', async (c) => {
   try {
     const _pgUser = await ensurePostgresUser(user.uid, user.email);
     const budgets = await budgetRepository.findByUserId(_pgUser.id);
-    return c.json(budgets);
+    return c.json({ budgets });
   } catch (error) {
     console.error('Error fetching budgets:', error);
     return c.json({ error: 'Failed to fetch budgets' }, 500);
@@ -47,12 +49,24 @@ budgetRoutes.get('/:id', async (c) => {
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
   const budgetId = c.req.param('id');
 
+  // Validate UUID format
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuidRegex.test(budgetId)) {
+    return c.json({ error: 'Invalid budget ID format' }, 400);
+  }
+
   try {
-    const _pgUser = await ensurePostgresUser(user.uid, user.email);
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
     const budget = await budgetRepository.findById(budgetId);
 
     if (!budget) {
       return c.json({ error: 'Budget not found' }, 404);
+    }
+
+    // Check if user has access to this budget
+    const hasAccess = await budgetRepository.userHasAccess(pgUser.id, budgetId);
+    if (!hasAccess) {
+      return c.json({ error: 'Access denied' }, 403);
     }
 
     return c.json(budget);
@@ -67,15 +81,25 @@ budgetRoutes.post('/', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
+  let body: unknown;
   try {
-    const body = await c.req.json();
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'Invalid JSON' }, 400);
+  }
+
+  try {
+    const validated = CreateBudgetSchema.parse(body);
     const _pgUser = await ensurePostgresUser(user.uid, user.email);
 
-    // Create budget with Firestore-compatible structure
-    const budget = await budgetRepository.create(_pgUser.id, body);
+    // Create budget with validated data
+    const budget = await budgetRepository.create(_pgUser.id, {
+      nm: validated.nm,
+      cur: validated.curr
+    });
     return c.json(budget, 201);
   } catch (error) {
-    if (error instanceof z.ZodError) {
+    if (error instanceof ZodError) {
       return c.json({ error: 'Invalid input', details: error.issues }, 400);
     }
     console.error('Error creating budget:', error);
@@ -89,10 +113,28 @@ budgetRoutes.put('/:id', async (c) => {
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
   const budgetId = c.req.param('id');
 
+  // Validate UUID format
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuidRegex.test(budgetId)) {
+    return c.json({ error: 'Invalid budget ID format' }, 400);
+  }
+
+  let body: unknown;
   try {
-    const body = await c.req.json();
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'Invalid JSON' }, 400);
+  }
+
+  try {
+    const validated = UpdateBudgetSchema.parse(body);
     const _pgUser = await ensurePostgresUser(user.uid, user.email);
-    const budget = await budgetRepository.update(_pgUser.id, budgetId, body);
+
+    const updateData: Record<string, unknown> = {};
+    if (validated.nm !== undefined) updateData.nm = validated.nm;
+    if (validated.curr !== undefined) updateData.cur = validated.curr;
+
+    const budget = await budgetRepository.update(_pgUser.id, budgetId, updateData);
 
     if (!budget) {
       return c.json({ error: 'Budget not found' }, 404);
@@ -100,7 +142,56 @@ budgetRoutes.put('/:id', async (c) => {
 
     return c.json(budget);
   } catch (error) {
-    if (error instanceof z.ZodError) {
+    if (error instanceof ZodError) {
+      return c.json({ error: 'Invalid input', details: error.issues }, 400);
+    }
+    console.error('Error updating budget:', error);
+    return c.json({ error: 'Failed to update budget' }, 500);
+  }
+});
+
+// PATCH /api/budgets/:id - Partially update a budget
+budgetRoutes.patch('/:id', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+  const budgetId = c.req.param('id');
+
+  // Validate UUID format
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuidRegex.test(budgetId)) {
+    return c.json({ error: 'Invalid budget ID format' }, 400);
+  }
+
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'Invalid JSON' }, 400);
+  }
+
+  try {
+    const validated = UpdateBudgetSchema.parse(body);
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
+
+    // Check if user has access to this budget
+    const hasAccess = await budgetRepository.userHasAccess(pgUser.id, budgetId);
+    if (!hasAccess) {
+      return c.json({ error: 'Access denied' }, 403);
+    }
+
+    const updateData: Record<string, unknown> = {};
+    if (validated.nm !== undefined) updateData.nm = validated.nm;
+    if (validated.curr !== undefined) updateData.cur = validated.curr;
+
+    const budget = await budgetRepository.update(pgUser.id, budgetId, updateData);
+
+    if (!budget) {
+      return c.json({ error: 'Budget not found' }, 404);
+    }
+
+    return c.json(budget);
+  } catch (error) {
+    if (error instanceof ZodError) {
       return c.json({ error: 'Invalid input', details: error.issues }, 400);
     }
     console.error('Error updating budget:', error);
@@ -113,6 +204,12 @@ budgetRoutes.delete('/:id', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
   const budgetId = c.req.param('id');
+
+  // Validate UUID format
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuidRegex.test(budgetId)) {
+    return c.json({ error: 'Invalid budget ID format' }, 400);
+  }
 
   try {
     const _pgUser = await ensurePostgresUser(user.uid, user.email);

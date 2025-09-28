@@ -388,11 +388,11 @@ export const scheduleQueries = {
       schedule.monthly_dates = monthlyDates.map(d => d.day_of_month);
 
       const weekDays = await sql`
-        SELECT week_day FROM schedule_week_days
+        SELECT day_of_week FROM schedule_weekdays
         WHERE schedule_id = ${schedule.id}
-        ORDER BY week_day
+        ORDER BY day_of_week
       `;
-      schedule.week_days = weekDays.map(d => d.week_day);
+      schedule.week_days = weekDays.map(d => d.day_of_week);
     }
 
     return schedules;
@@ -437,7 +437,7 @@ export const scheduleQueries = {
     if (data.week_days && data.week_days.length > 0) {
       for (const day of data.week_days) {
         await sql`
-          INSERT INTO schedule_week_days (schedule_id, week_day)
+          INSERT INTO schedule_weekdays (schedule_id, day_of_week)
           VALUES (${schedule.id}, ${day})
         `;
       }
@@ -488,17 +488,17 @@ export const itemPositionQueries = {
 export const transactionHashQueries = {
   async findByItemId(itemId: string) {
     return await sql`
-      SELECT hash, source, created_at as processed_date
+      SELECT hash, processed_date, created_at
       FROM transaction_hashes
       WHERE item_id = ${itemId}
       ORDER BY created_at DESC
     `;
   },
 
-  async create(itemId: string, hash: string, source?: string) {
+  async create(itemId: string, hash: string, processedDate?: Date) {
     const result = await sql`
-      INSERT INTO transaction_hashes (item_id, hash, source)
-      VALUES (${itemId}, ${hash}, ${source || 'import'})
+      INSERT INTO transaction_hashes (item_id, hash, processed_date)
+      VALUES (${itemId}, ${hash}, ${processedDate || new Date()})
       ON CONFLICT (hash) DO NOTHING
       RETURNING *
     `;

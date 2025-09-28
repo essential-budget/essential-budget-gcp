@@ -20,7 +20,7 @@ categoriesApp.get('/budgets/:budgetId/categories', async (c) => {
 
   try {
     const categories = await categoryRepository.findByBudgetId(budgetId);
-    return c.json(categories);
+    return c.json({ categories });
   } catch (error) {
     console.error('Error fetching categories:', error);
     return c.json({ error: 'Failed to fetch categories' }, 500);
@@ -73,8 +73,16 @@ categoriesApp.get('/budgets/:budgetId/categories/:id/children', async (c) => {
 categoriesApp.post('/budgets/:budgetId/categories', async (c) => {
   const budgetId = c.req.param('budgetId');
 
+  let body: unknown;
   try {
-    const body = await c.req.json();
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'Invalid JSON' }, 400);
+  }
+
+  try {
+    // Debug: log the incoming data
+    console.log('Category creation body:', JSON.stringify(body));
     const validated = CreateCategorySchema.parse(body);
 
     // Get current categories to determine sort order if not provided
@@ -104,6 +112,29 @@ categoriesApp.post('/budgets/:budgetId/categories', async (c) => {
 
 // PUT /api/budgets/:budgetId/categories/:id - Update a category
 categoriesApp.put('/budgets/:budgetId/categories/:id', async (c) => {
+  const categoryId = c.req.param('id');
+
+  try {
+    const body = await c.req.json();
+    const validated = UpdateCategorySchema.parse(body);
+
+    const category = await categoryRepository.update(categoryId, validated);
+    if (!category) {
+      return c.json({ error: 'Category not found' }, 404);
+    }
+
+    return c.json(category);
+  } catch (error) {
+    if (error instanceof ZodError) {
+      return c.json({ error: 'Invalid input', details: error.issues }, 400);
+    }
+    console.error('Error updating category:', error);
+    return c.json({ error: 'Failed to update category' }, 500);
+  }
+});
+
+// PATCH /api/budgets/:budgetId/categories/:id - Partial update of a category
+categoriesApp.patch('/budgets/:budgetId/categories/:id', async (c) => {
   const categoryId = c.req.param('id');
 
   try {

@@ -81,6 +81,21 @@ export class BudgetRepository extends BaseRepository<Budget> {
   }
 
   /**
+   * Check if a user has access to a budget
+   */
+  async userHasAccess(userId: string, budgetId: string): Promise<boolean> {
+    const [result] = await sql`
+      SELECT EXISTS(
+        SELECT 1 FROM budgets
+        WHERE id = ${budgetId}::uuid
+        AND user_id = ${userId}::uuid
+        AND is_deleted = false
+      ) as has_access
+    `;
+    return result?.has_access || false;
+  }
+
+  /**
    * Find a single budget by ID
    */
   async findById(budgetId: string): Promise<Budget | null> {

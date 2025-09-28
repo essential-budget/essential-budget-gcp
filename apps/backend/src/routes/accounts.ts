@@ -21,7 +21,7 @@ accountsApp.get('/budgets/:budgetId/accounts', async (c) => {
 
   try {
     const accounts = await accountRepository.findByBudgetId(budgetId);
-    return c.json(accounts);
+    return c.json({ accounts });
   } catch (error) {
     console.error('Error fetching accounts:', error);
     return c.json({ error: 'Failed to fetch accounts' }, 500);
@@ -48,8 +48,14 @@ accountsApp.get('/budgets/:budgetId/accounts/:id', async (c) => {
 accountsApp.post('/budgets/:budgetId/accounts', async (c) => {
   const budgetId = c.req.param('budgetId');
 
+  let body: unknown;
   try {
-    const body = await c.req.json();
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'Invalid JSON' }, 400);
+  }
+
+  try {
     const validated = CreateAccountSchema.parse(body);
 
     // Get current accounts to determine sort order if not provided
@@ -75,6 +81,29 @@ accountsApp.post('/budgets/:budgetId/accounts', async (c) => {
 
 // PUT /api/budgets/:budgetId/accounts/:id - Update an account
 accountsApp.put('/budgets/:budgetId/accounts/:id', async (c) => {
+  const accountId = c.req.param('id');
+
+  try {
+    const body = await c.req.json();
+    const validated = UpdateAccountSchema.parse(body);
+
+    const account = await accountRepository.update(accountId, validated);
+    if (!account) {
+      return c.json({ error: 'Account not found' }, 404);
+    }
+
+    return c.json(account);
+  } catch (error) {
+    if (error instanceof ZodError) {
+      return c.json({ error: 'Invalid input', details: error.issues }, 400);
+    }
+    console.error('Error updating account:', error);
+    return c.json({ error: 'Failed to update account' }, 500);
+  }
+});
+
+// PATCH /api/budgets/:budgetId/accounts/:id - Partial update of an account
+accountsApp.patch('/budgets/:budgetId/accounts/:id', async (c) => {
   const accountId = c.req.param('id');
 
   try {

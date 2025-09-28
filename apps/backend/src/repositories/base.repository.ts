@@ -60,7 +60,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
   }
 
   /**
-   * Execute a stored procedure
+   * Execute a stored procedure (using function syntax for OUT parameters)
    */
   protected async callProcedure<TResult = unknown, TParams = Record<string, unknown>>(
     procedureName: string,
@@ -68,8 +68,13 @@ export abstract class BaseRepository<T> extends EventEmitter {
   ): Promise<TResult> {
     const paramRecord = params as Record<string, unknown>;
     const paramNames = Object.keys(paramRecord);
+
+    // For procedures with OUT parameters in PostgreSQL, we need to use SELECT
+    // Build parameter list in order expected by the procedure
     const paramPlaceholders = paramNames.map((_, i) => `$${i + 1}`).join(', ');
-    const query = `CALL ${procedureName}(${paramPlaceholders})`;
+
+    // Use SELECT to call procedure and get OUT parameters
+    const query = `SELECT * FROM ${procedureName}(${paramPlaceholders})`;
 
     const values = Object.values(paramRecord);
     const result = await sql.unsafe(query, values as Array<string | number | boolean | Date | null>);

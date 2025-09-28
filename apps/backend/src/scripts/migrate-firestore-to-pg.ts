@@ -280,7 +280,7 @@ async function migrateItems() {
 
           // Add transaction hash if present
           if (transactionHash) {
-            await transactionHashQueries.create(item.id, transactionHash, 'migration');
+            await transactionHashQueries.create(item.id, transactionHash, new Date());
           }
 
           // Create schedules if present
@@ -344,7 +344,7 @@ async function migrateItems() {
 
         // Add transaction hash if present
         if (transactionHash) {
-          await transactionHashQueries.create(item.id, transactionHash, 'migration');
+          await transactionHashQueries.create(item.id, transactionHash, new Date());
         }
 
         // Create schedules if present

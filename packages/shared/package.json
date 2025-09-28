@@ -16,6 +16,10 @@
     "./schemas": {
       "types": "./dist/schemas/index.d.ts",
       "default": "./dist/schemas/index.js"
+    },
+    "./schemas/budget-tracker": {
+      "types": "./dist/schemas/budget-tracker/index.d.ts",
+      "default": "./dist/schemas/budget-tracker/index.js"
     }
   },
   "scripts": {

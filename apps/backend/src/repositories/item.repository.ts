@@ -46,8 +46,8 @@ export class ItemRepository {
     // Create the item
     const item = await itemQueries.create({
       budget_id: budgetId,
-      account_id: itemData.act,
-      category_id: itemData.cat,
+      account_id: itemData.act || '',
+      category_id: itemData.cat || '', // Use empty string as default
       name: itemData.nm,
       description: itemData.des,
       bank_description: itemData.bnk,
@@ -62,7 +62,7 @@ export class ItemRepository {
         await scheduleQueries.create(item.id, {
           amount: schedule.amt,
           is_repeating: schedule.rep || false,
-          is_weekly: schedule.weekly || false,
+          is_weekly: Boolean(('wkly' in schedule && schedule.wkly) || schedule.weekly), // Support both wkly and weekly
           interval_every: schedule.evy,
           one_time_date: schedule.on,
           start_date: schedule.beg,

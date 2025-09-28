@@ -367,7 +367,8 @@ CREATE TABLE ai_usage (
 -- Indexes for efficient querying
 CREATE INDEX idx_ai_usage_user_id ON ai_usage(user_id);
 CREATE INDEX idx_ai_usage_created_at ON ai_usage(created_at DESC);
-CREATE INDEX idx_ai_usage_user_month ON ai_usage(user_id, date_trunc('month', created_at));
+-- Use a simpler index without date_trunc function
+CREATE INDEX idx_ai_usage_user_created ON ai_usage(user_id, created_at);
 CREATE INDEX idx_ai_usage_endpoint ON ai_usage(endpoint);
 CREATE INDEX idx_ai_usage_model ON ai_usage(model);
 

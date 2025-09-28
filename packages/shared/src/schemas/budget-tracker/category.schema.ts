@@ -29,7 +29,41 @@ export const CategorySchema: z.ZodType<Category> = CategoryBaseSchema.extend({
 }) as any;
 
 // Category creation schema (for API)
-export const CreateCategorySchema = CategoryBaseSchema;
+// Allow both 'tp' and 'typ' for compatibility
+export const CreateCategorySchema = z.union([
+  z.object({
+    typ: z.enum(['I', 'E']),
+    nm: z.string().min(1, 'Category name is required'),
+    des: z.string().optional(),
+    par: z.string().optional(),
+    on: z.boolean().optional().default(true),
+    icn: z.string().optional(),
+    sort: z.number().optional(),
+    clr: z.string().optional(),
+    bg: z.string().optional(),
+  }),
+  z.object({
+    tp: z.enum(['I', 'E']),
+    nm: z.string().min(1, 'Category name is required'),
+    des: z.string().optional(),
+    par: z.string().optional(),
+    on: z.boolean().optional().default(true),
+    icn: z.string().optional(),
+    sort: z.number().optional(),
+    clr: z.string().optional(),
+    bg: z.string().optional(),
+  })
+]).transform((data) => ({
+  nm: data.nm,
+  typ: 'typ' in data ? data.typ : data.tp,
+  des: data.des,
+  par: data.par,
+  on: data.on !== undefined ? data.on : true,
+  icn: data.icn,
+  sort: data.sort,
+  clr: data.clr,
+  bg: data.bg
+}));
 
 // Category update schema (for API)
 export const UpdateCategorySchema = CategoryBaseSchema.partial();

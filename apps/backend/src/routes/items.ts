@@ -23,7 +23,7 @@ itemsApp.get('/budgets/:budgetId/items', async (c) => {
 
   try {
     const items = await itemRepository.findByBudgetId(budgetId);
-    return c.json(items);
+    return c.json({ items });
   } catch (error) {
     console.error('Error fetching items:', error);
     return c.json({ error: 'Failed to fetch items' }, 500);
@@ -50,8 +50,14 @@ itemsApp.get('/budgets/:budgetId/items/:id', async (c) => {
 itemsApp.post('/budgets/:budgetId/items', async (c) => {
   const budgetId = c.req.param('budgetId');
 
+  let body: unknown;
   try {
-    const body = await c.req.json();
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'Invalid JSON' }, 400);
+  }
+
+  try {
     const validated = CreateItemSchema.parse(body);
 
     // Get current items to determine sort order if not provided
@@ -79,6 +85,29 @@ itemsApp.post('/budgets/:budgetId/items', async (c) => {
 
 // PUT /api/budgets/:budgetId/items/:id - Update an item
 itemsApp.put('/budgets/:budgetId/items/:id', async (c) => {
+  const itemId = c.req.param('id');
+
+  try {
+    const body = await c.req.json();
+    const validated = UpdateItemSchema.parse(body);
+
+    const item = await itemRepository.update(itemId, validated);
+    if (!item) {
+      return c.json({ error: 'Item not found' }, 404);
+    }
+
+    return c.json(item);
+  } catch (error) {
+    if (error instanceof ZodError) {
+      return c.json({ error: 'Invalid input', details: error.issues }, 400);
+    }
+    console.error('Error updating item:', error);
+    return c.json({ error: 'Failed to update item' }, 500);
+  }
+});
+
+// PATCH /api/budgets/:budgetId/items/:id - Partially update an item
+itemsApp.patch('/budgets/:budgetId/items/:id', async (c) => {
   const itemId = c.req.param('id');
 
   try {
