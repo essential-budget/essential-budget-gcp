@@ -116,6 +116,39 @@ echo ""
 # Add bun to PATH
 export PATH="$HOME/.bun/bin:$PATH"
 
+# Load secrets from macOS Keychain
+echo -e "${CYAN}Loading secrets from Keychain...${NC}"
+
+# Track if any secrets are missing
+SECRETS_MISSING=false
+
+# Define secrets to load
+SECRETS_TO_LOAD=(
+    "STRIPE_SECRET_KEY"
+    "STRIPE_WEBHOOK_SECRET"
+    "GEMINI_API_KEY"
+)
+
+# Load each secret from Keychain
+for SECRET_NAME in "${SECRETS_TO_LOAD[@]}"; do
+    if SECRET_VALUE=$(security find-generic-password -a "$USER" -s "$SECRET_NAME" -w 2>/dev/null); then
+        export "$SECRET_NAME=$SECRET_VALUE"
+        echo -e "  ${GREEN}✓${NC} $SECRET_NAME loaded"
+    else
+        echo -e "  ${YELLOW}⚠️${NC}  $SECRET_NAME not found in Keychain"
+        SECRETS_MISSING=true
+    fi
+done
+
+# Show warning if secrets are missing
+if [ "$SECRETS_MISSING" = true ]; then
+    echo ""
+    echo -e "${YELLOW}⚠️  Some secrets are missing from Keychain${NC}"
+    echo -e "${YELLOW}   Run 'npm run setup-secrets' to configure them${NC}"
+    echo -e "${YELLOW}   The app may not work fully without all secrets.${NC}"
+fi
+echo ""
+
 # Start services based on whether Stripe is available
 if [ "$SKIP_STRIPE" = false ]; then
     # Start all three services

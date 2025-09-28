@@ -1015,12 +1015,12 @@ export class DateUtils {
    * for a given Firestore timestamp, preserving the date in the user's timezone.
    * This is used for sorting events by date while maintaining their relative positions.
    */
-  static getStartOfDaySeconds(timestamp: Timestamp | null | undefined): number {
+  static getStartOfDaySeconds(timestamp: Timestamp | Date | null | undefined): number {
     if (!timestamp) return 0;
 
     // Convert to local date, stripping time components
     // This preserves the user's perceived date
-    const date = timestamp.toDate();
+    const date = timestamp instanceof Date ? timestamp : timestamp.toDate();
     const localStartOfDay = new Date(
       date.getFullYear(),
       date.getMonth(),

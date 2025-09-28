@@ -15,16 +15,22 @@ import { HTTPException } from 'hono/http-exception';
 import authApp from './routes/auth';
 import subscriptionApp from './routes/subscription';
 import chatApp from './routes/chat';
+import budgetsApp from './routes/budgets';
+import accountsApp from './routes/accounts';
+import categoriesApp from './routes/categories';
+import itemsApp from './routes/items';
+import historyApp from './routes/history';
+import changesApp from './routes/changes';
+import sseApp from './routes/sse';
+import aiUsageApp from './routes/ai-usage';
+import aiUsageAdminApp from './routes/ai-usage-admin';
 
 // Import placeholder apps (to be implemented)
 import { stripeRoutes } from './routes/stripe';
-import { geminiRoutes } from './routes/gemini';
-import { transactionRoutes } from './routes/transactions';
 import { receiptsRoutes } from './routes/receipts';
 import { groceryListRoutes } from './routes/grocery-lists';
 import { pricesRoutes } from './routes/prices';
 import { ocrRoutes } from './routes/ocr';
-import { aiRoutes } from './routes/ai';
 import { securityMiddleware } from './middleware/security';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import type { AuthenticatedUser } from './middleware/auth';
@@ -51,55 +57,85 @@ if (!process.env.ALLOWED_ORIGINS) {
   throw new Error('ALLOWED_ORIGINS environment variable is required');
 }
 
-const allowedOrigins = process.env.ALLOWED_ORIGINS
-  .split(',')
-  .map(o => o.trim());
+const allowedOrigins = process.env.ALLOWED_ORIGINS.split(',').map((o) =>
+  o.trim(),
+);
 
-app.use('*', cors({
-  origin: (origin) => {
-    // Allow requests with no origin (e.g., Postman, server-to-server)
-    if (!origin) return null;
+app.use(
+  '*',
+  cors({
+    origin: (origin) => {
+      // Allow requests with no origin (e.g., Postman, server-to-server)
+      if (!origin) return null;
 
-    // Only allow origins that are explicitly in our allow list
-    if (allowedOrigins.includes(origin)) {
-      return origin;
-    }
+      // Only allow origins that are explicitly in our allow list
+      if (allowedOrigins.includes(origin)) {
+        return origin;
+      }
 
-    // No fallback - unauthorized origins are rejected
-    return null;
-  },
-  credentials: true,
-  allowHeaders: ['Content-Type', 'Authorization', 'stripe-signature', 'X-CSRF-Token', 'X-Requested-With', 'Accept', 'Accept-Version', 'Content-Length', 'Content-MD5', 'Date', 'X-Api-Version'],
-  allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH']
-}));
+      // No fallback - unauthorized origins are rejected
+      return null;
+    },
+    credentials: true,
+    allowHeaders: [
+      'Content-Type',
+      'Authorization',
+      'stripe-signature',
+      'X-CSRF-Token',
+      'X-Requested-With',
+      'Accept',
+      'Accept-Version',
+      'Content-Length',
+      'Content-MD5',
+      'Date',
+      'X-Api-Version',
+    ],
+    allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
+  }),
+);
 
 // Health check (root level)
-app.get('/health', (c) => c.json({
-  status: 'ok',
-  timestamp: new Date().toISOString()
-}));
+app.get('/health', (c) =>
+  c.json({
+    status: 'ok',
+    timestamp: new Date().toISOString(),
+  }),
+);
 
 // Mount sub-applications (Hono convention: use route() for sub-apps)
 app.route('/api', authApp);
 app.route('/api/subscription', subscriptionApp);
 app.route('/api/chat', chatApp);
+app.route('/api/budgets', budgetsApp);
+app.route('/api/ai-usage', aiUsageApp);
+app.route('/api/ai-usage-admin', aiUsageAdminApp);
+
+// Mount core budget tracker APIs
+app.route('/api', accountsApp); // Routes are /api/budgets/:budgetId/accounts
+app.route('/api', categoriesApp); // Routes are /api/budgets/:budgetId/categories
+app.route('/api', itemsApp); // Routes are /api/budgets/:budgetId/items
+app.route('/api', historyApp); // Routes are /api/budgets/:budgetId/history
+app.route('/api', changesApp); // Routes are /api/budgets/:budgetId/changes
+
+// Mount SSE for real-time updates
+app.route('/api', sseApp); // Routes are /api/sse/budgets/:budgetId
 
 // Legacy routes (to be refactored)
 app.route('/api/stripe', stripeRoutes);
-app.route('/api/gemini', geminiRoutes);
-app.route('/api/transactions', transactionRoutes);
 app.route('/api/receipts', receiptsRoutes);
 app.route('/api/grocery-lists', groceryListRoutes);
 app.route('/api/prices', pricesRoutes);
 app.route('/api/ocr', ocrRoutes);
-app.route('/api/ai', aiRoutes);
 
 // 404 handler (Hono convention)
 app.notFound((c) => {
-  return c.json({
-    error: 'Not Found',
-    path: c.req.path
-  }, 404);
+  return c.json(
+    {
+      error: 'Not Found',
+      path: c.req.path,
+    },
+    404,
+  );
 });
 
 // Global error handler (Hono convention: handle HTTPException)
@@ -116,17 +152,21 @@ app.onError((err, c) => {
   return c.json(
     {
       error: 'Internal Server Error',
-      message: process.env.NODE_ENV === 'development' ? err.message : 'An error occurred'
+      message:
+        process.env.NODE_ENV === 'development'
+          ? err.message
+          : 'An error occurred',
     },
-    500
+    500,
   );
 });
 
 // Port configuration
 // In development, default to 3000. In production, PORT is set by Cloud Run.
-const port = process.env.NODE_ENV === 'development'
-  ? parseInt(process.env.PORT || '3000')
-  : parseInt(process.env.PORT!); // In production, PORT must be set by Cloud Run
+const port =
+  process.env.NODE_ENV === 'development'
+    ? parseInt(process.env.PORT || '3000')
+    : parseInt(process.env.PORT!); // In production, PORT must be set by Cloud Run
 
 // Validate environment on startup
 import { validateEnvironment } from './lib/config/env';

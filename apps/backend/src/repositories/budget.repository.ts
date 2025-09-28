@@ -1,18 +1,6 @@
 import { sql } from '../db/config';
 import { BaseRepository } from './base.repository';
-
-// Frontend Budget type - exact match for Firestore structure
-interface Budget {
-  id: string;
-  usr: string;
-  nm: string;
-  cur: string;
-  sort: number;
-  x?: boolean;
-  ddt?: string;
-  ai?: boolean;
-  int?: boolean;
-}
+import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 
 /**
  * BudgetRepository - Stateless backend repository for budget operations
@@ -90,6 +78,21 @@ export class BudgetRepository extends BaseRepository<Budget> {
     this.emit('budgets:loaded', { userId, budgets: transformed });
 
     return transformed;
+  }
+
+  /**
+   * Check if a user has access to a budget
+   */
+  async userHasAccess(userId: string, budgetId: string): Promise<boolean> {
+    const [result] = await sql`
+      SELECT EXISTS(
+        SELECT 1 FROM budgets
+        WHERE id = ${budgetId}::uuid
+        AND user_id = ${userId}::uuid
+        AND is_deleted = false
+      ) as has_access
+    `;
+    return result?.has_access || false;
   }
 
   /**

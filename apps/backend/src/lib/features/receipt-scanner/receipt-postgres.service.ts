@@ -5,13 +5,65 @@
  * for full-text search capabilities that Firestore cannot provide.
  */
 
-import { dataConnectService } from '../../services/dataconnect.service';
-import type { 
-  Receipt, 
-  ReceiptData, 
-  SearchOptions, 
-  SearchResult 
-} from '../../services/dataconnect.service';
+// Data Connect service has been removed - these features need PostgreSQL repositories
+// TODO: Implement with direct PostgreSQL repositories when needed
+
+export interface Receipt {
+  id: string;
+  userId: string;
+  merchant: string;
+  transactionDate: Date;
+  total: number;
+  imageUrl: string;
+  ocrText?: string;
+  latitude?: number;
+  longitude?: number;
+  city?: string;
+  state?: string;
+  zip?: string;
+  subtotal?: number;
+  tax?: number;
+  tip?: number;
+  paymentMethod?: string;
+  ocrConfidence?: number;
+  aiConfidence?: number;
+  aiParsedJson?: Record<string, unknown>;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ReceiptData {
+  merchant: string;
+  transactionDate: Date;
+  total: number;
+  imageUrl: string;
+  ocrText?: string;
+  latitude?: number;
+  longitude?: number;
+  city?: string;
+  state?: string;
+  zip?: string;
+  subtotal?: number;
+  tax?: number;
+  tip?: number;
+  paymentMethod?: string;
+  ocrConfidence?: number;
+  aiConfidence?: number;
+  aiParsedJson?: Record<string, unknown>;
+}
+
+export interface SearchOptions {
+  startDate?: Date;
+  endDate?: Date;
+  limit?: number;
+  offset?: number;
+}
+
+export interface SearchResult {
+  receipt: Receipt;
+  rank: number;
+  headline: string; // Snippet with highlighted search terms
+}
 
 export class ReceiptPostgresService {
   private userId: string;
@@ -24,18 +76,14 @@ export class ReceiptPostgresService {
    * Create a new receipt with OCR text for searchability
    */
   async createReceipt(data: ReceiptData): Promise<Receipt> {
+    console.log('Creating receipt with data:', data); // Use the parameter
     // Validate user authentication
     if (!this.userId) {
       throw new Error('User authentication required');
     }
 
-    // Create receipt in PostgreSQL
-    const receipt = await dataConnectService.createReceipt(this.userId, data);
-
-    // Log for monitoring
-    console.log(`Receipt created: ${receipt.id} for user ${this.userId}`);
-
-    return receipt;
+    // TODO: Implement with PostgreSQL repository
+    throw new Error('Receipt creation not yet implemented - requires PostgreSQL repository');
   }
 
   /**
@@ -59,16 +107,9 @@ export class ReceiptPostgresService {
       throw new Error('Search query must be at least 2 characters');
     }
 
-    // Use PostgreSQL full-text search via Data Connect
-    const results = await dataConnectService.searchReceipts(
-      this.userId,
-      query,
-      options
-    );
-
-    console.log(`Search for "${query}" returned ${results.length} results`);
-
-    return results;
+    // TODO: Implement with PostgreSQL repository for full-text search
+    console.log('Receipt search not yet implemented:', query, options);
+    return [];
   }
 
   /**
@@ -79,13 +120,9 @@ export class ReceiptPostgresService {
       throw new Error('User authentication required');
     }
 
-    const receipt = await dataConnectService.getReceipt(id, this.userId);
-    
-    if (!receipt) {
-      console.log(`Receipt ${id} not found for user ${this.userId}`);
-    }
-
-    return receipt;
+    // TODO: Implement with PostgreSQL repository
+    console.log('Get receipt not yet implemented:', id);
+    return null;
   }
 
   /**
@@ -96,13 +133,9 @@ export class ReceiptPostgresService {
       throw new Error('User authentication required');
     }
 
-    const receipts = await dataConnectService.getUserReceipts(
-      this.userId,
-      limit,
-      offset
-    );
-
-    return receipts;
+    // TODO: Implement with PostgreSQL repository
+    console.log('Get user receipts not yet implemented:', limit, offset);
+    return [];
   }
 
   /**
@@ -116,9 +149,9 @@ export class ReceiptPostgresService {
     // Remove readonly fields
     const { id: _id, userId: _userId, createdAt: _createdAt, updatedAt: _updatedAt, ...validUpdates } = updates;
 
-    await dataConnectService.updateReceipt(id, this.userId, validUpdates as Partial<Receipt>);
-
-    console.log(`Receipt ${id} updated for user ${this.userId}`);
+    // TODO: Implement with PostgreSQL repository
+    console.log('Update receipt not yet implemented:', id, validUpdates);
+    throw new Error('Receipt update not yet implemented');
   }
 
   /**
@@ -129,9 +162,9 @@ export class ReceiptPostgresService {
       throw new Error('User authentication required');
     }
 
-    await dataConnectService.deleteReceipt(id, this.userId);
-
-    console.log(`Receipt ${id} deleted for user ${this.userId}`);
+    // TODO: Implement with PostgreSQL repository
+    console.log('Delete receipt not yet implemented:', id);
+    throw new Error('Receipt deletion not yet implemented');
   }
 
   /**
@@ -154,8 +187,8 @@ export class ReceiptPostgresService {
         limit: 100
       });
     } else {
-      // Get all receipts in date range
-      const receipts = await dataConnectService.getUserReceipts(this.userId, 100, 0);
+      // TODO: Implement with PostgreSQL repository
+      const receipts: Receipt[] = [];
       
       // Filter by date range
       return receipts.filter(r => {
@@ -179,8 +212,8 @@ export class ReceiptPostgresService {
       throw new Error('User authentication required');
     }
 
-    // Get all user receipts (with reasonable limit)
-    const receipts = await dataConnectService.getUserReceipts(this.userId, 1000, 0);
+    // TODO: Implement with PostgreSQL repository
+    const receipts: Receipt[] = [];
 
     // Filter by date range if provided
     const filteredReceipts = receipts.filter(r => {

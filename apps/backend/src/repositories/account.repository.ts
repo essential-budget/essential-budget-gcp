@@ -1,0 +1,266 @@
+import { sql } from '../db/config';
+import { BaseRepository } from './base.repository';
+import { Account } from '@my-eb-app/shared/types/budget-tracker';
+
+/**
+ * AccountRepository - Backend repository for account operations
+ * Returns data in exact Firestore format for frontend compatibility
+ */
+export class AccountRepository extends BaseRepository<Account> {
+  /**
+   * Get all accounts for a budget
+   * Returns data in exact Firestore format
+   */
+  async findByBudgetId(budgetId: string): Promise<Account[]> {
+    const result = await sql<Array<{
+      id: string;
+      budget_id: string;
+      name: string;
+      description: string | null;
+      balance: string;
+      foreground_color: string | null;
+      background_color: string | null;
+      icon_name: string | null;
+      sort_order: number;
+    }>>`
+      SELECT
+        id,
+        budget_id,
+        name,
+        description,
+        balance,
+        foreground_color,
+        background_color,
+        icon_name,
+        sort_order
+      FROM accounts
+      WHERE budget_id = ${budgetId}
+      ORDER BY sort_order, name
+    `;
+
+    return result.map(account => ({
+      id: account.id,
+      bgt: account.budget_id,
+      nm: account.name,
+      ...(account.description && { des: account.description }),
+      bal: Number(account.balance),
+      ...(account.foreground_color && { clr: account.foreground_color }),
+      ...(account.background_color && { bg: account.background_color }),
+      ...(account.icon_name && { icn: account.icon_name }),
+      sort: account.sort_order,
+    }));
+  }
+
+  /**
+   * Find a single account by ID
+   */
+  async findById(accountId: string): Promise<Account | null> {
+    const [account] = await sql<Array<{
+      id: string;
+      budget_id: string;
+      name: string;
+      description: string | null;
+      balance: string;
+      foreground_color: string | null;
+      background_color: string | null;
+      icon_name: string | null;
+      sort_order: number;
+    }>>`
+      SELECT
+        id,
+        budget_id,
+        name,
+        description,
+        balance,
+        foreground_color,
+        background_color,
+        icon_name,
+        sort_order
+      FROM accounts
+      WHERE id = ${accountId}
+    `;
+
+    if (!account) return null;
+
+    return {
+      id: account.id,
+      bgt: account.budget_id,
+      nm: account.name,
+      ...(account.description && { des: account.description }),
+      bal: Number(account.balance),
+      ...(account.foreground_color && { clr: account.foreground_color }),
+      ...(account.background_color && { bg: account.background_color }),
+      ...(account.icon_name && { icn: account.icon_name }),
+      sort: account.sort_order,
+    };
+  }
+
+  /**
+   * Create a new account
+   */
+  async create(account: Omit<Account, 'id'>): Promise<Account> {
+    const [created] = await sql<Array<{
+      id: string;
+      budget_id: string;
+      name: string;
+      description: string | null;
+      balance: string;
+      foreground_color: string | null;
+      background_color: string | null;
+      icon_name: string | null;
+      sort_order: number;
+    }>>`
+      INSERT INTO accounts (
+        budget_id,
+        name,
+        description,
+        balance,
+        foreground_color,
+        background_color,
+        icon_name,
+        sort_order
+      ) VALUES (
+        ${account.bgt},
+        ${account.nm},
+        ${account.des || null},
+        ${account.bal},
+        ${account.clr || null},
+        ${account.bg || null},
+        ${account.icn || null},
+        ${account.sort}
+      )
+      RETURNING *
+    `;
+
+    return {
+      id: created.id,
+      bgt: created.budget_id,
+      nm: created.name,
+      ...(created.description && { des: created.description }),
+      bal: Number(created.balance),
+      ...(created.foreground_color && { clr: created.foreground_color }),
+      ...(created.background_color && { bg: created.background_color }),
+      ...(created.icon_name && { icn: created.icon_name }),
+      sort: created.sort_order,
+    };
+  }
+
+  /**
+   * Update an account
+   */
+  async update(accountId: string, updates: Partial<Omit<Account, 'id' | 'bgt'>>): Promise<Account | null> {
+    const updateFields: Record<string, unknown> = {};
+
+    if (updates.nm !== undefined) updateFields.name = updates.nm;
+    if (updates.des !== undefined) updateFields.description = updates.des;
+    if (updates.bal !== undefined) updateFields.balance = updates.bal;
+    if (updates.clr !== undefined) updateFields.foreground_color = updates.clr;
+    if (updates.bg !== undefined) updateFields.background_color = updates.bg;
+    if (updates.icn !== undefined) updateFields.icon_name = updates.icn;
+    if (updates.sort !== undefined) updateFields.sort_order = updates.sort;
+
+    if (Object.keys(updateFields).length === 0) {
+      return this.findById(accountId);
+    }
+
+    const [updated] = await sql<Array<{
+      id: string;
+      budget_id: string;
+      name: string;
+      description: string | null;
+      balance: string;
+      foreground_color: string | null;
+      background_color: string | null;
+      icon_name: string | null;
+      sort_order: number;
+    }>>`
+      UPDATE accounts
+      SET ${sql(updateFields)}, updated_at = NOW()
+      WHERE id = ${accountId}
+      RETURNING *
+    `;
+
+    if (!updated) return null;
+
+    const result = {
+      id: updated.id,
+      bgt: updated.budget_id,
+      nm: updated.name,
+      ...(updated.description && { des: updated.description }),
+      bal: Number(updated.balance),
+      ...(updated.foreground_color && { clr: updated.foreground_color }),
+      ...(updated.background_color && { bg: updated.background_color }),
+      ...(updated.icon_name && { icn: updated.icon_name }),
+      sort: updated.sort_order,
+    };
+
+    // Emit event for SSE
+    this.emit('account:updated', result);
+
+    return result;
+  }
+
+  /**
+   * Update account balance
+   */
+  async updateBalance(accountId: string, newBalance: number): Promise<void> {
+    await sql`
+      UPDATE accounts
+      SET balance = ${newBalance}, updated_at = NOW()
+      WHERE id = ${accountId}
+    `;
+
+    const account = await this.findById(accountId);
+    if (account) {
+      this.emit('account:balance-updated', account);
+    }
+  }
+
+  /**
+   * Update account sort order
+   */
+  async updateSortOrder(accountId: string, newSort: number): Promise<void> {
+    await sql`
+      UPDATE accounts
+      SET sort_order = ${newSort}, updated_at = NOW()
+      WHERE id = ${accountId}
+    `;
+
+    const account = await this.findById(accountId);
+    if (account) {
+      this.emit('account:sort-updated', account);
+    }
+  }
+
+  /**
+   * Delete an account
+   */
+  async delete(accountId: string): Promise<void> {
+    await sql`
+      DELETE FROM accounts
+      WHERE id = ${accountId}
+    `;
+
+    this.emit('account:deleted', { accountId });
+  }
+
+  /**
+   * Batch update multiple accounts (for sort order changes)
+   */
+  async batchUpdateSortOrders(updates: Array<{ id: string; sort: number }>): Promise<void> {
+    await sql.begin(async sql => {
+      for (const update of updates) {
+        await sql`
+          UPDATE accounts
+          SET sort_order = ${update.sort}, updated_at = NOW()
+          WHERE id = ${update.id}
+        `;
+      }
+    });
+
+    this.emit('accounts:sort-updated', updates);
+  }
+}
+
+// Export singleton instance
+export const accountRepository = new AccountRepository();

@@ -151,9 +151,9 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
       selectedDays: schedule.dys || [],
       // Extract date directly from Timestamp to preserve the stored date
       // Since our Timestamps are stored at noon UTC, we need to format them carefully
-      onDate: schedule.on ? formatTimestampToDateString(schedule.on) : today,
-      startDate: schedule.beg ? formatTimestampToDateString(schedule.beg) : undefined,
-      endDate: schedule.end ? formatTimestampToDateString(schedule.end) : undefined,
+      onDate: schedule.on ? formatTimestampToDateString(Timestamp.fromDate(schedule.on)) : today,
+      startDate: schedule.beg ? formatTimestampToDateString(Timestamp.fromDate(schedule.beg)) : undefined,
+      endDate: schedule.end ? formatTimestampToDateString(Timestamp.fromDate(schedule.end)) : undefined,
     };
   });
 
@@ -499,7 +499,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
     if (formState.frequencyType === 'once') {
       if (formState.onDate) {
         // Store as noon UTC to avoid timezone issues
-        newSchedule.on = Timestamp.fromDate(DateUtils.toDateAtNoonUTC(formState.onDate));
+        newSchedule.on = DateUtils.toDateAtNoonUTC(formState.onDate);
       }
     } else {
       newSchedule.weekly = formState.periodType === 'week';
@@ -507,13 +507,13 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
 
       if (formState.startDate) {
         // Store as noon UTC to avoid timezone issues
-        newSchedule.beg = Timestamp.fromDate(DateUtils.toDateAtNoonUTC(formState.startDate));
+        newSchedule.beg = DateUtils.toDateAtNoonUTC(formState.startDate);
       }
 
       if (formState.endDate) {
         newSchedule.hasEnd = true;
         // Store as noon UTC to avoid timezone issues
-        newSchedule.end = Timestamp.fromDate(DateUtils.toDateAtNoonUTC(formState.endDate));
+        newSchedule.end = DateUtils.toDateAtNoonUTC(formState.endDate);
       } else {
         newSchedule.hasEnd = false;
       }

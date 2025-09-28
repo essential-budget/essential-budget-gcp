@@ -37,7 +37,7 @@ export interface UserTokenUsage {
   lastUpdated: Date;
 }
 
-class AISessionRepository {
+export class AISessionRepository {
   /**
    * Create a new AI session
    */

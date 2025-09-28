@@ -10,7 +10,7 @@
     "type-check": "echo '🔍 TypeScript: Checking backend types...' && tsc --noEmit --pretty && echo '✅ TypeScript: No type errors found in backend!'",
     "lint": "eslint . --ext .ts,.tsx",
     "test": "~/.bun/bin/bun test src",
-    "test:integration": "./scripts/test-api-integration.sh",
+    "test:integration": "./scripts/test-api-integration.sh real-api-integration.test.ts",
     "db:migrate": "~/.bun/bin/bun run src/db/migrate.ts",
     "db:generate-types": "~/.bun/bin/bun run scripts/generate-types.ts",
     "db:seed": "~/.bun/bin/bun run scripts/seed.ts",

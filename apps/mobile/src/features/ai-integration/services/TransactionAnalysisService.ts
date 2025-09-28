@@ -1,7 +1,4 @@
-import {
-  backupDataSchema,
-  type ValidatedBackupData,
-} from '@/services/BackupValidationSchema';
+import { BackupSchema, type Backup } from '@my-eb-app/shared/schemas';
 import {
   getBackupSchemaPrompt,
   getBackupSchemaReminders,
@@ -881,7 +878,7 @@ The response must be valid JSON that can be directly parsed by JSON.parse().`;
     expectedBudgetName?: string,
     expectedCurrency?: string,
   ): {
-    data: ValidatedBackupData | null;
+    data: Backup | null;
     errors?: string[];
   } {
     try {
@@ -920,7 +917,7 @@ The response must be valid JSON that can be directly parsed by JSON.parse().`;
       const parsed = JSON.parse(cleanedResponse);
 
       // Validate using the backup data schema
-      const result = backupDataSchema.safeParse(parsed);
+      const result = BackupSchema.safeParse(parsed);
 
       if (!result.success) {
         console.error('AI response validation failed:', result.error.issues);
@@ -1056,8 +1053,13 @@ The response must be valid JSON that can be directly parsed by JSON.parse().`;
       // 2. Category name (alphabetical)
       // 3. Item name (alphabetical)
       validatedData.items.sort((a, b) => {
-        const typeA = categoryTypeMap.get(a.categoryName) || 'E';
-        const typeB = categoryTypeMap.get(b.categoryName) || 'E';
+        // Get category names from cat IDs
+        const catA = validatedData.categories.find(c => c.nm === a.cat);
+        const catB = validatedData.categories.find(c => c.nm === b.cat);
+        const catNameA = catA?.nm || a.cat || '';
+        const catNameB = catB?.nm || b.cat || '';
+        const typeA = catA?.typ || 'E';
+        const typeB = catB?.typ || 'E';
 
         // First sort by type (I before E)
         if (typeA !== typeB) {
@@ -1065,8 +1067,8 @@ The response must be valid JSON that can be directly parsed by JSON.parse().`;
         }
 
         // Then sort by category name
-        if (a.categoryName !== b.categoryName) {
-          return a.categoryName.localeCompare(b.categoryName);
+        if (catNameA !== catNameB) {
+          return catNameA.localeCompare(catNameB);
         }
 
         // Finally sort by item name
@@ -1083,10 +1085,16 @@ The response must be valid JSON that can be directly parsed by JSON.parse().`;
         {
           totalItems: validatedData.items.length,
           incomeItems: validatedData.items.filter(
-            (item) => categoryTypeMap.get(item.categoryName) === 'I',
+            (item) => {
+              const cat = validatedData.categories.find(c => c.nm === item.cat);
+              return cat?.typ === 'I';
+            }
           ).length,
           expenseItems: validatedData.items.filter(
-            (item) => categoryTypeMap.get(item.categoryName) === 'E',
+            (item) => {
+              const cat = validatedData.categories.find(c => c.nm === item.cat);
+              return cat?.typ === 'E';
+            }
           ).length,
         },
       );
@@ -1110,9 +1118,9 @@ The response must be valid JSON that can be directly parsed by JSON.parse().`;
   }
 
   // Store the last validated backup for access by other components
-  private lastValidatedBackup: ValidatedBackupData | null = null;
+  private lastValidatedBackup: Backup | null = null;
 
-  getLastValidatedBackup(): ValidatedBackupData | null {
+  getLastValidatedBackup(): Backup | null {
     return this.lastValidatedBackup;
   }
 
@@ -1121,7 +1129,7 @@ The response must be valid JSON that can be directly parsed by JSON.parse().`;
    * For example, if there are two "Groceries" items in different accounts, they become:
    * "Groceries - Chase Checking" and "Groceries - Wells Fargo Checking"
    */
-  private handleDuplicateItemNames(validatedData: ValidatedBackupData): void {
+  private handleDuplicateItemNames(validatedData: Backup): void {
     // Create a map to track item names and their occurrences across accounts
     const itemNameOccurrences = new Map<string, Array<{ item: any; accountName: string }>>();
 
@@ -1134,7 +1142,9 @@ The response must be valid JSON that can be directly parsed by JSON.parse().`;
     // Track all items and their associated accounts
     validatedData.items.forEach(item => {
       const itemName = item.nm;
-      const accountName = item.accountName || 'Unknown Account';
+      // Find account name from act ID
+      const account = validatedData.accounts.find(a => a.nm === item.act);
+      const accountName = account?.nm || item.act || 'Unknown Account';
 
       if (!itemNameOccurrences.has(itemName)) {
         itemNameOccurrences.set(itemName, []);

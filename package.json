@@ -12,6 +12,8 @@
     "test": "turbo run test",
     "verify": "./scripts/verify.sh",
     "dev": "./scripts/dev.sh",
+    "store-secret": "./scripts/store-secret.sh",
+    "setup-secrets": "./scripts/setup-secrets.sh",
     "deploy:frontend": "./scripts/deploy-frontend.sh",
     "cloud-run:rollback": "./scripts/rollback.sh",
     "cloud-run:logs": "gcloud run logs tail backend --region us-central1",

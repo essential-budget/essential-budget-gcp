@@ -1,0 +1,147 @@
+/**
+ * AI Usage API Routes
+ *
+ * Provides endpoints for users to check their AI token usage and limits
+ */
+
+import { Hono } from 'hono';
+import { requirePremium } from '../middleware/auth';
+import { aiUsageRepository } from '../repositories/ai-usage.repository';
+import { trackedAIProvider } from '../lib/services/ai-provider-tracked.service';
+import { getMonthlyTokenLimit, formatCost } from '../lib/config/gemini-pricing.config';
+import type { DecodedIdToken } from 'firebase-admin/auth';
+
+const app = new Hono<{ Variables: { user: DecodedIdToken } }>();
+
+/**
+ * GET /api/ai-usage/current
+ * Get current month's AI usage for authenticated user
+ */
+app.get('/current', requirePremium, async (c) => {
+  const user = c.get('user');
+
+  try {
+    const usage = await trackedAIProvider.getUserUsage(user.uid);
+    return c.json({
+      success: true,
+      usage,
+    });
+  } catch (error) {
+    console.error('[AI Usage] Error fetching current usage:', error);
+    return c.json({
+      success: false,
+      error: 'Failed to fetch AI usage'
+    }, 500);
+  }
+});
+
+/**
+ * GET /api/ai-usage/history
+ * Get AI usage history for authenticated user
+ */
+app.get('/history', requirePremium, async (c) => {
+  const user = c.get('user');
+  const limit = parseInt(c.req.query('limit') || '100');
+  const offset = parseInt(c.req.query('offset') || '0');
+
+  try {
+    const history = await aiUsageRepository.getUserUsageHistory(
+      user.uid,
+      Math.min(limit, 1000), // Cap at 1000 for performance
+      offset
+    );
+
+    // Format costs for display
+    const formattedHistory = history.map(entry => ({
+      ...entry,
+      costFormatted: formatCost(entry.totalCostCents),
+      promptCostFormatted: formatCost(entry.promptCostCents),
+      completionCostFormatted: formatCost(entry.completionCostCents),
+    }));
+
+    return c.json({
+      success: true,
+      history: formattedHistory,
+      count: formattedHistory.length,
+      limit,
+      offset,
+    });
+  } catch (error) {
+    console.error('[AI Usage] Error fetching history:', error);
+    return c.json({
+      success: false,
+      error: 'Failed to fetch usage history'
+    }, 500);
+  }
+});
+
+/**
+ * GET /api/ai-usage/stats
+ * Get aggregated AI usage statistics
+ */
+app.get('/stats', requirePremium, async (c) => {
+  const user = c.get('user');
+  const startDate = c.req.query('startDate');
+  const endDate = c.req.query('endDate');
+
+  try {
+    const stats = await aiUsageRepository.getUserUsageStats(
+      user.uid,
+      startDate ? new Date(startDate) : undefined,
+      endDate ? new Date(endDate) : undefined
+    );
+
+    // Format costs
+    const formattedStats = {
+      ...stats,
+      totalCostFormatted: formatCost(stats.totalCostCents),
+      byEndpoint: Object.fromEntries(
+        Object.entries(stats.byEndpoint).map(([key, value]) => [
+          key,
+          {
+            ...value,
+            costFormatted: formatCost(value.costCents),
+          },
+        ])
+      ),
+      byModel: Object.fromEntries(
+        Object.entries(stats.byModel).map(([key, value]) => [
+          key,
+          {
+            ...value,
+            costFormatted: formatCost(value.costCents),
+          },
+        ])
+      ),
+    };
+
+    return c.json({
+      success: true,
+      stats: formattedStats,
+    });
+  } catch (error) {
+    console.error('[AI Usage] Error fetching stats:', error);
+    return c.json({
+      success: false,
+      error: 'Failed to fetch usage statistics'
+    }, 500);
+  }
+});
+
+/**
+ * GET /api/ai-usage/limit
+ * Get the monthly token limit configuration
+ */
+app.get('/limit', async (c) => {
+  const limit = getMonthlyTokenLimit();
+
+  return c.json({
+    success: true,
+    limit,
+    limitFormatted: limit.toLocaleString(),
+    description: `Premium users are limited to ${limit.toLocaleString()} tokens per month`,
+    resetDate: new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1).toISOString(),
+  });
+});
+
+export default app;

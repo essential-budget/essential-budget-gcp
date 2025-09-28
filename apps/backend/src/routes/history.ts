@@ -1,0 +1,134 @@
+import { Hono } from 'hono';
+import { historyRepository } from '../repositories';
+import { authMiddleware } from '../middleware/auth';
+import { ItemEventStatus } from '@my-eb-app/shared/types/budget-tracker';
+import {
+  HistoryQuerySchema,
+  CreateHistoryEntrySchema
+} from '@my-eb-app/shared/schemas';
+import type { DecodedIdToken } from 'firebase-admin/auth';
+import { ZodError } from 'zod';
+
+const historyApp = new Hono<{ Variables: { user: DecodedIdToken } }>();
+
+// Apply auth middleware to all routes
+historyApp.use('*', authMiddleware);
+
+
+// GET /api/budgets/:budgetId/history - Get history items with filtering
+historyApp.get('/budgets/:budgetId/history', async (c) => {
+  const budgetId = c.req.param('budgetId');
+
+  try {
+    // Parse query parameters
+    const query = c.req.query();
+    const validated = HistoryQuerySchema.parse(query);
+
+    const history = await historyRepository.loadHistory(budgetId, {
+      status: validated.status as ItemEventStatus | ItemEventStatus[] | undefined,
+      searchText: validated.searchText,
+      startDate: validated.startDate,
+      endDate: validated.endDate,
+      limit: validated.limit,
+      offset: validated.offset,
+      lastDoc: validated.lastDoc,
+    });
+
+    return c.json(history);
+  } catch (error) {
+    if (error instanceof ZodError) {
+      return c.json({ error: 'Invalid query parameters', details: error.issues }, 400);
+    }
+    console.error('Error fetching history:', error);
+    return c.json({ error: 'Failed to fetch history' }, 500);
+  }
+});
+
+// GET /api/budgets/:budgetId/history/item/:itemId - Get history for a specific item
+historyApp.get('/budgets/:budgetId/history/item/:itemId', async (c) => {
+  const itemId = c.req.param('itemId');
+
+  try {
+    const history = await historyRepository.findByItemId(itemId);
+    return c.json(history);
+  } catch (error) {
+    console.error('Error fetching item history:', error);
+    return c.json({ error: 'Failed to fetch item history' }, 500);
+  }
+});
+
+// GET /api/budgets/:budgetId/history/chart - Get resolved history for date range (for charts)
+historyApp.get('/budgets/:budgetId/history/chart', async (c) => {
+  const budgetId = c.req.param('budgetId');
+
+  try {
+    const { startDate, endDate } = c.req.query();
+
+    if (!startDate || !endDate) {
+      return c.json({ error: 'startDate and endDate are required' }, 400);
+    }
+
+    const history = await historyRepository.getResolvedForDateRange(
+      budgetId,
+      new Date(startDate),
+      new Date(endDate)
+    );
+
+    return c.json(history);
+  } catch (error) {
+    console.error('Error fetching chart history:', error);
+    return c.json({ error: 'Failed to fetch chart history' }, 500);
+  }
+});
+
+// POST /api/budgets/:budgetId/history - Create a history entry (resolve/delete item)
+historyApp.post('/budgets/:budgetId/history', async (c) => {
+  const budgetId = c.req.param('budgetId');
+
+  try {
+    const body = await c.req.json();
+    const validated = CreateHistoryEntrySchema.parse(body);
+
+    const historyId = await historyRepository.createHistoryEntry(
+      budgetId,
+      validated.itemEvent,
+      validated.status as ItemEventStatus.Resolved | ItemEventStatus.Deleted
+    );
+
+    return c.json({ id: historyId }, 201);
+  } catch (error) {
+    if (error instanceof ZodError) {
+      return c.json({ error: 'Invalid input', details: error.issues }, 400);
+    }
+    console.error('Error creating history entry:', error);
+    return c.json({ error: 'Failed to create history entry' }, 500);
+  }
+});
+
+// POST /api/budgets/:budgetId/history/:id/undo - Undo a history item
+historyApp.post('/budgets/:budgetId/history/:id/undo', async (c) => {
+  const historyId = c.req.param('id');
+
+  try {
+    const result = await historyRepository.undoHistoryItem(historyId);
+    return c.json(result);
+  } catch (error) {
+    console.error('Error undoing history item:', error);
+    return c.json({ error: 'Failed to undo history item' }, 500);
+  }
+});
+
+// DELETE /api/budgets/:budgetId/history/:id - Delete a history entry
+historyApp.delete('/budgets/:budgetId/history/:id', async (c) => {
+  const historyId = c.req.param('id');
+
+  try {
+    await historyRepository.deleteHistoryEntry(historyId);
+    return c.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting history entry:', error);
+    return c.json({ error: 'Failed to delete history entry' }, 500);
+  }
+});
+
+export default historyApp;

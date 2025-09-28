@@ -1,0 +1,385 @@
+import { sql } from '../db/config';
+import { BaseRepository } from './base.repository';
+import { Category } from '@my-eb-app/shared/types/budget-tracker';
+
+/**
+ * CategoryRepository - Backend repository for category operations
+ * Returns data in exact Firestore format with hierarchical structure
+ */
+export class CategoryRepository extends BaseRepository<Category> {
+  /**
+   * Get all categories for a budget with hierarchy
+   * Returns data in exact Firestore format with children populated
+   */
+  async findByBudgetId(budgetId: string): Promise<Category[]> {
+    const result = await sql<Array<{
+      id: string;
+      budget_id: string;
+      parent_id: string | null;
+      type: 'I' | 'E';
+      name: string;
+      description: string | null;
+      icon_name: string | null;
+      foreground_color: string | null;
+      background_color: string | null;
+      sort_order: number;
+    }>>`
+      SELECT
+        id,
+        budget_id,
+        parent_id,
+        type,
+        name,
+        description,
+        icon_name,
+        foreground_color,
+        background_color,
+        sort_order
+      FROM categories
+      WHERE budget_id = ${budgetId}
+      ORDER BY sort_order, name
+    `;
+
+    // Transform to frontend format
+    const categories = result.map(cat => ({
+      id: cat.id,
+      bgt: cat.budget_id,
+      typ: cat.type,
+      nm: cat.name,
+      ...(cat.description && { des: cat.description }),
+      ...(cat.icon_name && { icn: cat.icon_name }),
+      ...(cat.foreground_color && { clr: cat.foreground_color }),
+      ...(cat.background_color && { bg: cat.background_color }),
+      sort: cat.sort_order,
+      ...(cat.parent_id && { par: cat.parent_id }),
+      children: [] as Category[],
+    }));
+
+    // Build hierarchy - set children references
+    for (const category of categories) {
+      if (category.par) {
+        const parent = categories.find(c => c.id === category.par);
+        if (parent) {
+          parent.children!.push(category);
+        }
+      }
+    }
+
+    // Return all categories (both root and children)
+    // Frontend expects all categories in flat array with children references
+    return categories;
+  }
+
+  /**
+   * Find a single category by ID
+   */
+  async findById(categoryId: string): Promise<Category | null> {
+    const [category] = await sql<Array<{
+      id: string;
+      budget_id: string;
+      parent_id: string | null;
+      type: 'I' | 'E';
+      name: string;
+      description: string | null;
+      icon_name: string | null;
+      foreground_color: string | null;
+      background_color: string | null;
+      sort_order: number;
+    }>>`
+      SELECT
+        id,
+        budget_id,
+        parent_id,
+        type,
+        name,
+        description,
+        icon_name,
+        foreground_color,
+        background_color,
+        sort_order
+      FROM categories
+      WHERE id = ${categoryId}
+    `;
+
+    if (!category) return null;
+
+    // Get children
+    const children = await sql<Array<{
+      id: string;
+      budget_id: string;
+      parent_id: string | null;
+      type: 'I' | 'E';
+      name: string;
+      description: string | null;
+      icon_name: string | null;
+      foreground_color: string | null;
+      background_color: string | null;
+      sort_order: number;
+    }>>`
+      SELECT * FROM categories
+      WHERE parent_id = ${categoryId}
+      ORDER BY sort_order, name
+    `;
+
+    const transformedChildren = children.map(child => ({
+      id: child.id,
+      bgt: child.budget_id,
+      typ: child.type,
+      nm: child.name,
+      ...(child.description && { des: child.description }),
+      ...(child.icon_name && { icn: child.icon_name }),
+      ...(child.foreground_color && { clr: child.foreground_color }),
+      ...(child.background_color && { bg: child.background_color }),
+      sort: child.sort_order,
+      par: categoryId,
+      children: [] as Category[],
+    }));
+
+    return {
+      id: category.id,
+      bgt: category.budget_id,
+      typ: category.type,
+      nm: category.name,
+      ...(category.description && { des: category.description }),
+      ...(category.icon_name && { icn: category.icon_name }),
+      ...(category.foreground_color && { clr: category.foreground_color }),
+      ...(category.background_color && { bg: category.background_color }),
+      sort: category.sort_order,
+      ...(category.parent_id && { par: category.parent_id }),
+      children: transformedChildren,
+    };
+  }
+
+  /**
+   * Create a new category
+   */
+  async create(category: Omit<Category, 'id' | 'children'>): Promise<Category> {
+    const result = await sql`
+      INSERT INTO categories (
+        budget_id,
+        parent_id,
+        type,
+        name,
+        description,
+        icon_name,
+        foreground_color,
+        background_color,
+        sort_order
+      ) VALUES (
+        ${category.bgt},
+        ${category.par || null},
+        ${category.typ},
+        ${category.nm},
+        ${category.des || null},
+        ${category.icn || null},
+        ${category.clr || null},
+        ${category.bg || null},
+        ${category.sort ?? 0}
+      )
+      RETURNING *
+    `;
+
+    const created = result[0] as {
+      id: string;
+      budget_id: string;
+      parent_id: string | null;
+      type: 'I' | 'E';
+      name: string;
+      description: string | null;
+      icon_name: string | null;
+      foreground_color: string | null;
+      background_color: string | null;
+      sort_order: number;
+    };
+
+    const categoryResult = {
+      id: created.id,
+      bgt: created.budget_id,
+      typ: created.type,
+      nm: created.name,
+      ...(created.description && { des: created.description }),
+      ...(created.icon_name && { icn: created.icon_name }),
+      ...(created.foreground_color && { clr: created.foreground_color }),
+      ...(created.background_color && { bg: created.background_color }),
+      sort: created.sort_order,
+      ...(created.parent_id && { par: created.parent_id }),
+      children: [],
+    };
+
+    this.emit('category:created', categoryResult);
+    return categoryResult;
+  }
+
+  /**
+   * Update a category
+   */
+  async update(categoryId: string, updates: Partial<Omit<Category, 'id' | 'bgt' | 'children'>>): Promise<Category | null> {
+    const updateFields: Record<string, unknown> = {};
+
+    if (updates.typ !== undefined) updateFields.type = updates.typ;
+    if (updates.nm !== undefined) updateFields.name = updates.nm;
+    if (updates.des !== undefined) updateFields.description = updates.des;
+    if (updates.icn !== undefined) updateFields.icon_name = updates.icn;
+    if (updates.clr !== undefined) updateFields.foreground_color = updates.clr;
+    if (updates.bg !== undefined) updateFields.background_color = updates.bg;
+    if (updates.sort !== undefined) updateFields.sort_order = updates.sort;
+    if (updates.par !== undefined) updateFields.parent_id = updates.par;
+
+    if (Object.keys(updateFields).length === 0) {
+      return this.findById(categoryId);
+    }
+
+    const [updated] = await sql<Array<{
+      id: string;
+      budget_id: string;
+      parent_id: string | null;
+      type: 'I' | 'E';
+      name: string;
+      description: string | null;
+      icon_name: string | null;
+      foreground_color: string | null;
+      background_color: string | null;
+      sort_order: number;
+    }>>`
+      UPDATE categories
+      SET ${sql(updateFields)}, updated_at = NOW()
+      WHERE id = ${categoryId}
+      RETURNING *
+    `;
+
+    if (!updated) return null;
+
+    // Get children for complete object
+    const children = await sql<Array<{
+      id: string;
+      budget_id: string;
+      parent_id: string | null;
+      type: 'I' | 'E';
+      name: string;
+      description: string | null;
+      icon_name: string | null;
+      foreground_color: string | null;
+      background_color: string | null;
+      sort_order: number;
+    }>>`
+      SELECT * FROM categories
+      WHERE parent_id = ${categoryId}
+      ORDER BY sort_order, name
+    `;
+
+    const transformedChildren = children.map(child => ({
+      id: child.id,
+      bgt: child.budget_id,
+      typ: child.type,
+      nm: child.name,
+      ...(child.description && { des: child.description }),
+      ...(child.icon_name && { icn: child.icon_name }),
+      ...(child.foreground_color && { clr: child.foreground_color }),
+      ...(child.background_color && { bg: child.background_color }),
+      sort: child.sort_order,
+      par: categoryId,
+      children: [] as Category[],
+    }));
+
+    const result = {
+      id: updated.id,
+      bgt: updated.budget_id,
+      typ: updated.type,
+      nm: updated.name,
+      ...(updated.description && { des: updated.description }),
+      ...(updated.icon_name && { icn: updated.icon_name }),
+      ...(updated.foreground_color && { clr: updated.foreground_color }),
+      ...(updated.background_color && { bg: updated.background_color }),
+      sort: updated.sort_order,
+      ...(updated.parent_id && { par: updated.parent_id }),
+      children: transformedChildren,
+    };
+
+    this.emit('category:updated', result);
+    return result;
+  }
+
+  /**
+   * Update category sort order
+   */
+  async updateSortOrder(categoryId: string, newSort: number): Promise<void> {
+    await sql`
+      UPDATE categories
+      SET sort_order = ${newSort}, updated_at = NOW()
+      WHERE id = ${categoryId}
+    `;
+
+    const category = await this.findById(categoryId);
+    if (category) {
+      this.emit('category:sort-updated', category);
+    }
+  }
+
+  /**
+   * Delete a category and all its children
+   */
+  async delete(categoryId: string): Promise<void> {
+    await sql.begin(async sql => {
+      // Delete children first
+      await sql`
+        DELETE FROM categories
+        WHERE parent_id = ${categoryId}
+      `;
+
+      // Delete the category
+      await sql`
+        DELETE FROM categories
+        WHERE id = ${categoryId}
+      `;
+    });
+
+    this.emit('category:deleted', { categoryId });
+  }
+
+  /**
+   * Get root categories (no parent)
+   */
+  async findRootCategories(budgetId: string): Promise<Category[]> {
+    const categories = await this.findByBudgetId(budgetId);
+    return categories.filter(c => !c.par);
+  }
+
+  /**
+   * Get children of a category
+   */
+  async findChildren(parentId: string): Promise<Category[]> {
+    const result = await sql<Array<{
+      id: string;
+      budget_id: string;
+      parent_id: string | null;
+      type: 'I' | 'E';
+      name: string;
+      description: string | null;
+      icon_name: string | null;
+      foreground_color: string | null;
+      background_color: string | null;
+      sort_order: number;
+    }>>`
+      SELECT * FROM categories
+      WHERE parent_id = ${parentId}
+      ORDER BY sort_order, name
+    `;
+
+    return result.map(cat => ({
+      id: cat.id,
+      bgt: cat.budget_id,
+      typ: cat.type,
+      nm: cat.name,
+      ...(cat.description && { des: cat.description }),
+      ...(cat.icon_name && { icn: cat.icon_name }),
+      ...(cat.foreground_color && { clr: cat.foreground_color }),
+      ...(cat.background_color && { bg: cat.background_color }),
+      sort: cat.sort_order,
+      par: parentId,
+      children: [],
+    }));
+  }
+}
+
+// Export singleton instance
+export const categoryRepository = new CategoryRepository();

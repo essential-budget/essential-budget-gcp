@@ -18,15 +18,16 @@ export interface PremiumFeature {
  */
 export const PREMIUM_FEATURES: PremiumFeature[] = [
   {
-    id: 'AI_CHAT',
-    name: 'AI Assistant',
-    title: 'AI Assistant',
-    description: 'Get personalized budget insights and recommendations',
+    id: 'AI_AUTOMATION',
+    name: 'AI Automation',
+    title: 'AI Automation',
+    description:
+      'Use integrated AI to automatically create a complete budget and match transactions to events',
     icon: 'bot', // Custom icon (Lucide Bot component)
     isPremium: true,
   },
   {
-    id: 'HISTORY',
+    id: 'TRANSACTION_HISTORY',
     name: 'Transaction History',
     title: 'Transaction History',
     description: 'View and analyze all your past transactions',
@@ -45,16 +46,9 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
     id: 'RECEIPT_SCANNING',
     name: 'Receipt Scanning',
     title: 'Receipt Scanning',
-    description: 'Scan receipts, track price trends, and generate optimized shopping lists',
+    description:
+      'Scan receipts, track price trends, and generate optimized shopping lists',
     icon: 'camera',
-    isPremium: true,
-  },
-  {
-    id: 'EXPORT',
-    name: 'Data Export',
-    title: 'Export Data',
-    description: 'Export your budget data to CSV or PDF',
-    icon: 'download',
     isPremium: true,
   },
   {
@@ -65,26 +59,11 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
     icon: 'pricetag',
     isPremium: true,
   },
-  {
-    id: 'UNLIMITED_BUDGETS',
-    name: 'Unlimited Budgets',
-    title: 'Unlimited Budgets',
-    description: 'Create unlimited budgets',
-    icon: 'wallet',
-    isPremium: true,
-  },
 ];
-
-/**
- * Get only the core premium features typically shown in marketing/upgrade screens
- */
-export const CORE_PREMIUM_FEATURES = PREMIUM_FEATURES.filter(f =>
-  ['AI_CHAT', 'HISTORY', 'CHARTS', 'RECEIPT_SCANNING'].includes(f.id)
-);
 
 /**
  * Helper to get a feature by ID
  */
 export function getPremiumFeatureById(id: string): PremiumFeature | undefined {
-  return PREMIUM_FEATURES.find(f => f.id === id);
+  return PREMIUM_FEATURES.find((f) => f.id === id);
 }

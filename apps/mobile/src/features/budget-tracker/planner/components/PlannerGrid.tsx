@@ -98,7 +98,7 @@ export const getColumns = (
     //   width: 180,
     //   align: 'right',
     //   valueFormatter: (params: { value: Timestamp }) =>
-    //     params.value.toMillis().toString(),
+    //     params.value.getTime().toString(),
     // },
     // TODO: Remove
     // {
@@ -286,9 +286,9 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
         index,
         id: event.id || `event-${index}`,
         // Icons come from the category
-        icn: event.item.category.icn,
-        clr: event.item.category.clr,
-        bg: event.item.category.bg,
+        icn: event.item.category?.icn,
+        clr: event.item.category?.clr,
+        bg: event.item.category?.bg,
         category: {
           nm: event.item.category?.nm || 'Uncategorized',
           typ: event.item.category?.typ,

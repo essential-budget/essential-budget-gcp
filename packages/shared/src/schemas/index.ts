@@ -1,7 +1,13 @@
 import { z } from 'zod';
 
-// User schema
-export const userSchema = z.object({
+// Export all budget tracker schemas (abbreviated field names for frontend compatibility)
+export * from './budget-tracker';
+
+// Export backup schemas
+export * from './backup/backup.schema';
+
+// Database user schema (normalized database version - different from frontend User type)
+export const dbUserSchema = z.object({
   id: z.string().uuid(),
   firebase_uid: z.string(),
   email: z.string().email(),
@@ -11,7 +17,7 @@ export const userSchema = z.object({
   updated_at: z.date(),
 });
 
-export type User = z.infer<typeof userSchema>;
+export type DbUser = z.infer<typeof dbUserSchema>;
 
 // Subscription schema
 export const subscriptionSchema = z.object({
@@ -35,8 +41,8 @@ export const subscriptionSchema = z.object({
 
 export type Subscription = z.infer<typeof subscriptionSchema>;
 
-// Budget schema
-export const budgetSchema = z.object({
+// Database budget schema
+export const dbBudgetSchema = z.object({
   id: z.string().uuid(),
   user_id: z.string().uuid(),
   name: z.string(),
@@ -54,10 +60,10 @@ export const budgetSchema = z.object({
   updated_at: z.date(),
 });
 
-export type Budget = z.infer<typeof budgetSchema>;
+export type DbBudget = z.infer<typeof dbBudgetSchema>;
 
-// Account schema
-export const accountSchema = z.object({
+// Database account schema
+export const dbAccountSchema = z.object({
   id: z.string().uuid(),
   user_id: z.string().uuid(),
   name: z.string(),
@@ -73,10 +79,10 @@ export const accountSchema = z.object({
   updated_at: z.date(),
 });
 
-export type Account = z.infer<typeof accountSchema>;
+export type DbAccount = z.infer<typeof dbAccountSchema>;
 
-// Category schema
-export const categorySchema = z.object({
+// Database category schema
+export const dbCategorySchema = z.object({
   id: z.string().uuid(),
   user_id: z.string().uuid(),
   budget_id: z.string().uuid().nullable().optional(),
@@ -91,10 +97,10 @@ export const categorySchema = z.object({
   updated_at: z.date(),
 });
 
-export type Category = z.infer<typeof categorySchema>;
+export type DbCategory = z.infer<typeof dbCategorySchema>;
 
-// Item schema (transactions/scheduled items) - normalized version
-export const itemSchema = z.object({
+// Database item schema (transactions/scheduled items) - normalized version
+export const dbItemSchema = z.object({
   id: z.string().uuid(),
   user_id: z.string().uuid(),
   budget_id: z.string().uuid().nullable().optional(),
@@ -113,7 +119,7 @@ export const itemSchema = z.object({
   updated_at: z.date(),
 });
 
-export type Item = z.infer<typeof itemSchema>;
+export type DbItem = z.infer<typeof dbItemSchema>;
 
 // Tag schema
 export const tagSchema = z.object({
@@ -159,13 +165,13 @@ export const transactionHashSchema = z.object({
 export type TransactionHash = z.infer<typeof transactionHashSchema>;
 
 // Extended item with relations (for queries)
-export const itemWithRelationsSchema = itemSchema.extend({
+export const dbItemWithRelationsSchema = dbItemSchema.extend({
   tags: z.array(tagSchema).optional(),
   attachments: z.array(attachmentSchema).optional(),
   transaction_hashes: z.array(transactionHashSchema).optional(),
 });
 
-export type ItemWithRelations = z.infer<typeof itemWithRelationsSchema>;
+export type DbItemWithRelations = z.infer<typeof dbItemWithRelationsSchema>;
 
 // Budget share schema
 export const budgetShareSchema = z.object({
@@ -197,7 +203,7 @@ export const changeSchema = z.object({
 export type Change = z.infer<typeof changeSchema>;
 
 // DTOs for creating/updating entities
-export const createBudgetDto = budgetSchema.omit({
+export const createBudgetDto = dbBudgetSchema.omit({
   id: true,
   user_id: true,
   created_at: true,
@@ -206,7 +212,7 @@ export const createBudgetDto = budgetSchema.omit({
 
 export type CreateBudgetDto = z.infer<typeof createBudgetDto>;
 
-export const updateBudgetDto = budgetSchema.partial().omit({
+export const updateBudgetDto = dbBudgetSchema.partial().omit({
   id: true,
   user_id: true,
   created_at: true,
@@ -215,7 +221,7 @@ export const updateBudgetDto = budgetSchema.partial().omit({
 
 export type UpdateBudgetDto = z.infer<typeof updateBudgetDto>;
 
-export const createItemDto = itemSchema.omit({
+export const createItemDto = dbItemSchema.omit({
   id: true,
   user_id: true,
   created_at: true,
@@ -224,7 +230,7 @@ export const createItemDto = itemSchema.omit({
 
 export type CreateItemDto = z.infer<typeof createItemDto>;
 
-export const updateItemDto = itemSchema.partial().omit({
+export const updateItemDto = dbItemSchema.partial().omit({
   id: true,
   user_id: true,
   created_at: true,

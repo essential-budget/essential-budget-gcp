@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { auth } from '@/core/config/firebase-config';
 import { TransactionAnalysisService, type ColorTheme } from '../services/TransactionAnalysisService';
 import { BackupRestoreService } from '@/services/BackupRestoreService';
-import type { ValidatedBackupData } from '@/services/BackupValidationSchema';
+import type { Backup } from '@my-eb-app/shared/schemas';
 import { DateUtils } from '@/core/utils/DateUtils';
 import * as AILogger from '@/utils/aiDebugLogger';
 import { buildApiUrl } from '@/config/api';
@@ -52,7 +52,7 @@ export function useBudgetMode(config: BudgetModeConfig) {
     }
   };
 
-  const restoreBudgetFromBackup = async (backup: ValidatedBackupData) => {
+  const restoreBudgetFromBackup = async (backup: Backup) => {
     if (!config.userId) {
       throw new Error('User not authenticated');
     }

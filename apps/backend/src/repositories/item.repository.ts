@@ -1,28 +1,8 @@
 import { itemQueries, scheduleQueries, itemPositionQueries, getItemWithRelations } from '../db/query-helpers';
+import { Item } from '@my-eb-app/shared/types/budget-tracker';
 
-// Frontend item data structure
-interface FrontendItemData {
-  nm: string;
-  des?: string;
-  act: string;
-  cat: string;
-  auto?: boolean;
-  sort?: number;
-  bnk?: string;
-  trk?: boolean;
-  sch?: Array<{
-    amt: number;
-    rep?: boolean;
-    weekly?: boolean;
-    evy?: number;
-    on?: Date;
-    dts?: number[];
-    beg?: Date;
-    hasEnd?: boolean;
-    end?: Date;
-    dys?: number[];
-  }>;
-}
+// Type alias for item data without runtime fields
+type FrontendItemData = Omit<Item, 'id' | 'bgt' | 'category' | 'account'>;
 
 /**
  * Item repository that transforms between database format and frontend format
@@ -66,8 +46,8 @@ export class ItemRepository {
     // Create the item
     const item = await itemQueries.create({
       budget_id: budgetId,
-      account_id: itemData.act,
-      category_id: itemData.cat,
+      account_id: itemData.act || '',
+      category_id: itemData.cat || '', // Use empty string as default
       name: itemData.nm,
       description: itemData.des,
       bank_description: itemData.bnk,
@@ -82,7 +62,7 @@ export class ItemRepository {
         await scheduleQueries.create(item.id, {
           amount: schedule.amt,
           is_repeating: schedule.rep || false,
-          is_weekly: schedule.weekly || false,
+          is_weekly: Boolean(('wkly' in schedule && schedule.wkly) || schedule.weekly), // Support both wkly and weekly
           interval_every: schedule.evy,
           one_time_date: schedule.on,
           start_date: schedule.beg,
@@ -135,6 +115,36 @@ export class ItemRepository {
   }
 
   /**
+   * Mark item position as resolved
+   */
+  async markResolved(itemId: string, position: number) {
+    await this.addResolvedPosition(itemId, position);
+  }
+
+  /**
+   * Mark item position as deleted
+   */
+  async markDeleted(itemId: string, position: number) {
+    await this.addDeletedPosition(itemId, position);
+  }
+
+  /**
+   * Add transaction hash for duplicate detection
+   */
+  async addTransactionHash(_itemId: string, _hash: string, _date: Date) {
+    // This would need to be implemented in query-helpers
+    // For now, using direct SQL would be needed
+    // await itemQueries.addTransactionHash(itemId, hash, date);
+  }
+
+  /**
+   * Delete an item
+   */
+  async delete(itemId: string) {
+    await itemQueries.delete(itemId);
+  }
+
+  /**
    * Transform database item to frontend format
    */
   private transformToFrontend(item: Record<string, unknown> | null) {
@@ -154,10 +164,11 @@ export class ItemRepository {
       dys: schedule.week_days || [],
     }));
 
-    // Transform transaction hashes
+    // Transform transaction hashes to frontend format
+    // Frontend expects: { h: hash, t: timestamp }
     const txHsh = ((item.transaction_hashes as Array<Record<string, unknown>>) || []).map(hash => ({
       h: hash.hash,
-      d: hash.processed_date,
+      t: hash.processed_date, // Use 't' for timestamp, not 'd'
     }));
 
     return {

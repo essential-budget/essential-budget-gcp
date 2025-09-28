@@ -8,6 +8,7 @@
 CREATE OR REPLACE VIEW v_users AS
 SELECT
   u.id AS id,
+  u.firebase_uid AS firebase_uid,
   u.email AS eml,
   u.display_name AS nm,
   u.provider AS prv,
@@ -56,6 +57,7 @@ LEFT JOIN subscriptions s ON u.id = s.user_id;
 -- View for settings with field mappings
 CREATE OR REPLACE VIEW v_settings AS
 SELECT
+  us.user_id AS user_id,
   us.user_id AS id,
   us.last_selected_budget_id AS bgt,
   us.planner_header_type AS "plnHd"

@@ -2,7 +2,37 @@
 
 ## Overview
 
-This backend service is a **direct replacement for Firebase/Firestore**, providing the exact same data structures to the frontend while using a completely different underlying architecture. The backend is designed to be a drop-in replacement that maintains 100% API compatibility with the existing Firestore-based frontend.
+This backend service is a **direct replacement for Firebase/Firestore**, providing the exact same data structures to the frontend while using PostgreSQL. The backend maintains 100% API compatibility with the existing Firestore-based frontend.
+
+### Architecture Philosophy
+
+We use a **pragmatic, simplified architecture** that prioritizes security, maintainability, and developer productivity over enterprise patterns. Our approach provides enterprise-grade security without unnecessary complexity.
+
+**Key Principles:**
+
+- **Simpler is Better** - Less code = fewer bugs = more secure
+- **Security First** - All queries parameterized, all access verified
+- **Direct & Traceable** - Easy to follow data flow
+- **Production Ready** - Battle-tested patterns that work
+
+### Quick Architecture Overview
+
+```
+Routes → Repositories → Database
+```
+
+- **Routes**: HTTP handling, auth, validation (no separate controllers)
+- **Repositories**: Data access, transformations (no separate service layer)
+- **Database**: PostgreSQL with stored procedures for complex logic
+
+This simplified pattern is **equally secure** as complex enterprise architectures while being easier to understand, test, and maintain.
+
+### Documentation
+
+- 📐 [ARCHITECTURE.md](./docs/ARCHITECTURE.md) - Detailed architecture explanation and patterns
+- 🔒 [SECURITY.md](./docs/SECURITY.md) - Security implementation and best practices
+- 🛠️ [DEVELOPMENT.md](./docs/DEVELOPMENT.md) - Developer guide for adding features
+- 🧪 [TESTING.md](./docs/TESTING.md) - Testing strategy and examples
 
 ### Key Architecture Decisions
 
@@ -10,12 +40,14 @@ This backend service is a **direct replacement for Firebase/Firestore**, providi
 2. **PostgreSQL Only**: ALL data storage uses our Cloud SQL PostgreSQL instance
 3. **No Firestore Dependencies**: The running application has ZERO Firestore dependencies
 4. **Firebase Auth Only**: Firebase Admin SDK is used ONLY for JWT token verification
+5. **Simplified Architecture**: Routes + Repositories only (no unnecessary layers)
 
 **Critical Requirements**:
 
 - Backend returns data in Firestore format for compatibility
 - Backend NEVER accesses Firestore for data (PostgreSQL only)
 - Firebase Admin SDK is used ONLY for authentication, not data access
+- Security through correct implementation, not architectural complexity
 
 ## Quickstart
 
@@ -60,179 +92,50 @@ Copy .env.local and .env.production files from KeePass database "eb-app-james.kd
 
    ```bash
    # Set up local PostgreSQL database
-   npm run db:setup:local
+   bun db:setup:local
    ```
 
 5. **Run the App**
 
    ```bash
    # Start development server
-   bun run dev
+   bun dev
    ```
 
 ### PostgreSQL Integration Tests
 
 ```bash
 # Run integration tests (creates test database)
-npm run test:integration
+bun test:integration
 ```
 
 ## Architecture
 
+### Overview
+
+The backend uses a **simplified, pragmatic architecture** that provides enterprise-grade security without unnecessary complexity:
+
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                         Frontend (Ionic/React)                   │
-│                    (Expects Firestore data format)               │
-└────────────────────────┬────────────────────────────────────────┘
-                         │ HTTPS/SSE
-┌────────────────────────┴────────────────────────────────────────┐
-│                      Hono API (Cloud Run)                        │
-│              Returns exact Firestore data structures             │
-└────────────────────────┬────────────────────────────────────────┘
-                         │
-┌────────────────────────┴────────────────────────────────────────┐
-│                     Repository Layer                             │
-│   • Queries normalized PostgreSQL tables                         │
-│   • Assembles data into JSON                                     │
-│   • Transforms to Firestore format (abbreviated field names)     │
-└────────────────────────┬────────────────────────────────────────┘
-                         │
-┌────────────────────────┴────────────────────────────────────────┐
-│                PostgreSQL (Cloud SQL)                            │
-│        Fully normalized relational database                      │
-│              NO JSON/JSONB columns                               │
-└─────────────────────────────────────────────────────────────────┘
+Frontend → Load Balancer → Cloud Run (Hono API) → PostgreSQL
+                              ↓
+                         Google Pub/Sub
+                              ↓
+                    SSE Event Distribution
 ```
 
-## Core Architectural Decisions
+### Key Components
 
-### 1. Repository Pattern Implementation
+- **Cloud Run**: Auto-scaling container instances running Hono API
+- **Cloud Armor**: DDoS protection at the load balancer
+- **PostgreSQL**: Fully normalized database (no JSON/JSONB columns)
+- **Pub/Sub**: Distributes real-time updates across instances for SSE
+- **Repository Pattern**: Clean data access layer with transformations
 
-**Decision**: All database access is encapsulated within repository classes. There are no separate "query-helpers" or "database utilities".
+### Real-Time Updates
 
-**Why**:
+SSE (Server-Sent Events) provide real-time updates to connected clients. Since Cloud Run can spawn multiple instances, we use Google Cloud Pub/Sub to ensure all clients receive updates regardless of which instance they're connected to.
 
-- Maintains clean separation of concerns
-- Each repository owns its data access logic
-- Easier to test and maintain
-- Follows established enterprise patterns
-
-**Implementation**:
-
-```typescript
-// Each repository contains ALL its SQL queries
-export class BudgetRepository {
-  async findByUserId(userId: string): Promise<Budget[]> {
-    // SQL query directly in repository
-    const budgets = await sql`SELECT * FROM budgets WHERE user_id = ${userId}`;
-    // Transform to frontend format
-    return this.transformToFrontend(budgets);
-  }
-}
-```
-
-### 2. Data Format Transformation
-
-**Decision**: The repository layer transforms between two formats:
-
-- **Database Format**: Snake_case, descriptive names (e.g., `user_id`, `is_deleted`, `created_at`)
-- **Frontend Format**: Abbreviated names matching Firestore (e.g., `usr`, `x`, `up`)
-
-**Why**:
-
-- Frontend expects Firestore's abbreviated format (reduces bandwidth/storage)
-- Database uses clear, self-documenting column names
-- Transformation happens in one place (repository layer)
-
-**Example Transformation**:
-
-```typescript
-// Database returns:
-{
-  id: "123",
-  user_id: "user456",
-  name: "Monthly Budget",
-  currency: "USD",
-  sort_order: 1,
-  is_deleted: false,
-  is_ai_generated: true
-}
-
-// Repository transforms to:
-{
-  id: "123",
-  usr: "user456",
-  nm: "Monthly Budget",
-  cur: "USD",
-  sort: 1,
-  x: false,
-  ai: true
-}
-```
-
-### 3. Fully Normalized Database
-
-**Decision**: PostgreSQL database is fully normalized with NO JSON/JSONB columns anywhere.
-
-**Why**:
-
-- Better query performance
-- Referential integrity
-- Easier migrations
-- Proper indexing capabilities
-- Type safety at database level
-
-**Structure Example**:
-
-```sql
--- Instead of storing schedules as JSON in items table
--- We have a separate normalized schedules table
-CREATE TABLE schedules (
-  id UUID PRIMARY KEY,
-  item_id UUID REFERENCES items(id),
-  amount DECIMAL(12,2),
-  is_repeating BOOLEAN,
-  start_date DATE,
-  -- etc...
-);
-```
-
-### 4. Direct SQL Queries
-
-**Decision**: Repositories use direct SQL queries via the `postgres` library, not an ORM.
-
-**Why**:
-
-- Full control over query optimization
-- Predictable performance
-- No ORM overhead or magic
-- Easier to debug and profile
-- Type-safe with TypeScript generics
-
-**Example**:
-
-```typescript
-const budgets = await sql<BudgetRow[]>`
-  SELECT * FROM budgets
-  WHERE user_id = ${userId}
-  ORDER BY sort_order
-`;
-```
-
-### 5. Exact Firestore Compatibility
-
-**Decision**: The API returns the EXACT same data structures as Firestore, including:
-
-- Same field names (abbreviated)
-- Same data types
-- Same nested structures
-- Same optional fields behavior
-
-**Why**:
-
-- Zero frontend changes required
-- Can switch between Firestore and PostgreSQL seamlessly
-- Reduces migration risk
+**For complete architecture details, see [📐 ARCHITECTURE.md](./docs/ARCHITECTURE.md)**
 
 ## Technology Stack
 
@@ -545,31 +448,31 @@ Note: The installer may have already added these lines. Check your shell configu
 bun install
 
 # Set up local PostgreSQL database
-npm run db:setup:local
+bun db:setup:local
 
 # Set up environment variables
 cp .env.example .env.local
 # Edit .env.local with your configuration
 
 # Start development server
-bun run dev
+bun dev
 ```
 
 ### Testing
 
 The backend uses a **separated testing strategy** for fast development cycles:
 
-- **Unit Tests** (`npm run test`): Fast tests that run without database connection
-- **Integration Tests** (`npm run test:integration`): Comprehensive tests against real PostgreSQL
+- **Unit Tests** (`bun test`): Fast tests that run without database connection
+- **Integration Tests** (`bun test:integration`): Comprehensive tests against real PostgreSQL
 
 ```bash
 # Quick testing during development
-npm run test              # Unit tests only (fast)
-npm run lint              # Check code style
-npm run type-check        # TypeScript type checking
+bun test              # Unit tests only (fast)
+bun lint              # Check code style
+bun type-check        # TypeScript type checking
 
 # Full integration testing (creates test database)
-npm run test:integration  # Complete test suite with database setup/teardown
+bun test:integration  # Complete test suite with database setup/teardown
 ```
 
 The integration test script:
@@ -581,7 +484,7 @@ The integration test script:
 - Preserves the test database for debugging
 - Cleans up on next run
 
-See [TESTING.md](./TESTING.md) for complete testing documentation.
+See [TESTING.md](./docs/TESTING.md) for complete testing documentation.
 
 ### Environment Variables
 
@@ -612,10 +515,10 @@ bun test
 bun test:integration
 
 # Type checking
-bun run type-check
+bun type-check
 
 # Linting
-bun run lint
+bun lint
 ```
 
 ## Deployment
@@ -650,7 +553,7 @@ Use the provided script for automated Cloud SQL setup:
 
 ```bash
 # Run the automated setup script
-npm run db:setup:cloud
+bun db:setup:cloud
 
 # Or run directly
 ./scripts/setup-cloud-sql.sh
