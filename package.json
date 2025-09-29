@@ -10,6 +10,7 @@
     "lint": "turbo run lint",
     "type-check": "turbo run type-check",
     "test": "turbo run test",
+    "test:integration": "cd apps/backend && bun test:integration",
     "verify": "./scripts/verify.sh",
     "dev": "./scripts/dev.sh",
     "dev:admin": "./scripts/dev-admin.sh",

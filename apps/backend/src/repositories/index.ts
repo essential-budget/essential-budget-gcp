@@ -1,6 +1,6 @@
 /**
  * Repository exports for backend data access layer
- * All repositories return data in the exact Firestore format expected by the frontend
+ * All repositories return data in the exact format expected by the frontend
  */
 
 // Export repository classes

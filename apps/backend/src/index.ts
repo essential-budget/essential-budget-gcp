@@ -27,6 +27,9 @@ import sseApp from './routes/sse';
 import aiUsageApp from './routes/ai-usage';
 import aiUsageAdminApp from './routes/ai-usage-admin';
 import internalApp from './routes/internal';
+import usersApp from './routes/users';
+import legalApp from './routes/legal';
+import backupApp from './routes/backup';
 
 // Import admin routes
 import adminDashboardApp from './routes/admin/dashboard';
@@ -120,6 +123,7 @@ app.route('/api', authApp);
 app.route('/api/subscription', subscriptionApp);
 app.route('/api/chat', chatApp);
 app.route('/api/budgets', budgetsApp);
+app.route('/api/users', usersApp);
 app.route('/api', transactionsApp); // Routes are /api/transactions
 app.route('/api/ai-usage', aiUsageApp);
 app.route('/api/ai-usage-admin', aiUsageAdminApp);
@@ -137,6 +141,10 @@ app.route('/api', sseApp); // Routes are /api/sse/events
 
 // Mount internal routes (for Pub/Sub, health checks, etc.)
 app.route('/internal', internalApp); // Routes are /internal/*
+
+// Mount legal/compliance and backup routes
+app.route('/api/legal', legalApp); // Routes are /api/legal/*
+app.route('/api/backup', backupApp); // Routes are /api/backup/*
 
 // Mount admin routes (protected by admin middleware)
 app.route('/api/admin/dashboard', adminDashboardApp);

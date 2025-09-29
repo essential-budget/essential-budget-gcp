@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
-import { itemRepository, itemEventChangeRepository, userRepository } from '../repositories';
+import { userRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { z } from 'zod';
 
@@ -32,6 +32,7 @@ const AIMatchSchema = z.object({
 // POST /api/transactions/ai-match - Apply AI-matched transactions to items
 transactionsApp.post('/transactions/ai-match', async (c) => {
   const user = c.get('user');
+  const correlationId = c.req.header('X-Correlation-ID');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
@@ -41,101 +42,40 @@ transactionsApp.post('/transactions/ai-match', async (c) => {
     // Get or create PostgreSQL user
     const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
 
-    const results = [];
-    const errors = [];
+    // Use atomic operation service for batch resolution
+    const { atomicOperations } = await import('../services/AtomicOperations');
 
-    // Process each match atomically
-    for (const match of validated.matches) {
-      try {
-        // Find the transaction data
-        const transaction = validated.transactions.find(t => t.hash === match.transactionHash);
-        if (!transaction) {
-          errors.push({
-            itemId: match.itemId,
-            error: `Transaction with hash ${match.transactionHash} not found`
-          });
-          continue;
-        }
-
-        if (match.isTracked) {
-          // For tracked items, create or update an ItemEventChange
-          const existingChange = await itemEventChangeRepository.findByPosition(
-            match.itemId,
-            match.position
-          );
-
-          const changeData = {
-            budgetId: validated.budgetId,
-            itemId: match.itemId,
-            pos: match.position,
-            actAmt: transaction.amount,
-            actDt: transaction.date,
-            transactions: [{
-              hash: transaction.hash,
-              date: transaction.date,
-              description: transaction.description,
-              amount: transaction.amount,
-              rawLine: transaction.rawLine,
-            }],
-          };
-
-          let change;
-          if (existingChange) {
-            // Update existing change
-            change = await itemEventChangeRepository.upsert(pgUser.id, {
-              id: existingChange.id,
-              ...changeData,
-            } as Parameters<typeof itemEventChangeRepository.upsert>[1]);
-          } else {
-            // Create new change
-            change = await itemEventChangeRepository.upsert(pgUser.id, changeData as Parameters<typeof itemEventChangeRepository.upsert>[1]);
-          }
-
-          results.push({
-            itemId: match.itemId,
-            position: match.position,
-            changeId: change.id,
-            success: true,
-          });
-        } else {
-          // For non-tracked items, just store the transaction hash
-          await itemRepository.addTransactionHash(
-            match.itemId,
-            transaction.hash,
-            new Date(transaction.date)
-          );
-
-          results.push({
-            itemId: match.itemId,
-            transactionHash: transaction.hash,
-            success: true,
-          });
-        }
-      } catch (error) {
-        console.error(`Error processing match for item ${match.itemId}:`, error);
-        errors.push({
-          itemId: match.itemId,
-          error: error instanceof Error ? error.message : 'Unknown error',
-        });
-      }
-    }
-
-    // Emit event for SSE
-    itemEventChangeRepository.emit('transactions:matched', {
-      budgetId: validated.budgetId,
-      matchCount: results.length,
-      errorCount: errors.length,
+    // Convert matches to resolution format
+    const resolutions = validated.matches.map(match => {
+      const transaction = validated.transactions.find(t => t.hash === match.transactionHash);
+      return {
+        itemId: match.itemId,
+        position: match.position,
+        actualAmount: transaction?.amount,
+        actualDate: transaction?.date,
+        notes: transaction?.description
+      };
     });
+
+    const result = await atomicOperations.batchResolve(
+      pgUser.id,
+      validated.budgetId,
+      resolutions,
+      correlationId
+    );
+
+    if (!result.success && result.resolved === 0) {
+      return c.json({
+        error: 'Failed to process transaction matches',
+        errors: result.errors
+      }, 400);
+    }
 
     return c.json({
       success: true,
-      results,
-      errors,
-      summary: {
-        totalMatches: validated.matches.length,
-        successful: results.length,
-        failed: errors.length,
-      }
+      resolved: result.resolved,
+      failed: result.failed,
+      errors: result.errors
     });
   } catch (error) {
     if (error instanceof z.ZodError) {

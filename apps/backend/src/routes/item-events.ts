@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
-import { itemEventChangeRepository, itemRepository, userRepository } from '../repositories';
+import { itemEventChangeRepository, userRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { z } from 'zod';
 
@@ -134,11 +134,14 @@ itemEventsApp.post('/budgets/:budgetId/item-events/:id/resolve', async (c) => {
   const budgetId = c.req.param('budgetId');
   const eventId = c.req.param('id'); // Format: itemId-position
   const user = c.get('user');
+  const correlationId = c.req.header('X-Correlation-ID');
+
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
     // Get or create PostgreSQL user
     const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
+
     // Parse the event ID (format: itemId-position)
     // Handle UUIDs which contain hyphens - split from the last hyphen
     const lastHyphenIndex = eventId.lastIndexOf('-');
@@ -154,31 +157,19 @@ itemEventsApp.post('/budgets/:budgetId/item-events/:id/resolve', async (c) => {
       return c.json({ error: 'Invalid event ID format. Expected: itemId-position' }, 400);
     }
 
-    // Begin atomic operation
-    // 1. Find the change for this event
-    const change = await itemEventChangeRepository.findByPosition(itemId, position);
-
-    if (!change) {
-      return c.json({ error: 'Event change not found' }, 404);
-    }
-
-    // 2. Mark the position as resolved in the item
-    await itemRepository.markResolved(itemId, position);
-
-    // 3. Mark the change as in history
-    await itemEventChangeRepository.markAsInHistory(pgUser.id, change.id);
-
-    // 4. Create history entry (if history repository exists)
-    // TODO: Implement history creation
-
-    // 5. Emit composite event for SSE
-    itemEventChangeRepository.emit('event:resolved', {
+    // Use atomic operation service
+    const { atomicOperations } = await import('../services/AtomicOperations');
+    const result = await atomicOperations.resolveItemEvent(
+      pgUser.id,
       budgetId,
       itemId,
       position,
-      changeId: change.id,
-      resolvedAt: new Date().toISOString(),
-    });
+      correlationId
+    );
+
+    if (!result.success) {
+      return c.json({ error: result.error || 'Failed to resolve event' }, 400);
+    }
 
     return c.json({
       success: true,
@@ -186,7 +177,7 @@ itemEventsApp.post('/budgets/:budgetId/item-events/:id/resolve', async (c) => {
       data: {
         itemId,
         position,
-        changeId: change.id,
+        historyItem: result.historyItem
       }
     });
   } catch (error) {

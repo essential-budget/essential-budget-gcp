@@ -1,0 +1,201 @@
+/**
+ * Data transformation utilities for PostgreSQL data formats
+ * Handles conversion between frontend abbreviated formats and backend snake_case formats
+ */
+
+/**
+ * Transform schedule array between frontend and backend formats
+ * Frontend uses abbreviated format, backend uses full format
+ */
+export function transformSchedule(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  schedule: any[],
+  toBackend: boolean
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+): any[] {
+  if (!Array.isArray(schedule)) return [];
+
+  return schedule.map(sch => {
+    if (toBackend) {
+      // Convert from frontend format to PostgreSQL
+      return {
+        amount: sch.am || 0,
+        type: sch.tp || 'E',
+        recurring: sch.rec || false,
+        recurring_days: sch.dts || [],
+        start_date: sch.st ? new Date(sch.st) : null,
+        end_date: sch.en ? new Date(sch.en) : null,
+        notes: sch.nts || '',
+        auto_pay: sch.auto || false,
+        track_actuals: sch.trk || false,
+      };
+    } else {
+      // Convert from PostgreSQL to frontend format
+      return {
+        am: sch.amount || 0,
+        tp: sch.type || 'E',
+        rec: sch.recurring || false,
+        dts: sch.recurring_days || [],
+        st: sch.start_date,
+        en: sch.end_date,
+        nts: sch.notes || '',
+        auto: sch.auto_pay || false,
+        trk: sch.track_actuals || false,
+      };
+    }
+  });
+}
+
+/**
+ * Transform transaction hashes between formats
+ */
+export function transformTransactionHashes(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  hashes: any[],
+  toBackend: boolean
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+): any[] {
+  if (!Array.isArray(hashes)) return [];
+
+  return hashes.map(hash => {
+    if (toBackend) {
+      // Convert from frontend format
+      return {
+        hash: hash.h,
+        timestamp: hash.t ? new Date(hash.t) : null,
+      };
+    } else {
+      // Convert to frontend format
+      return {
+        h: hash.hash,
+        t: hash.timestamp,
+      };
+    }
+  });
+}
+
+/**
+ * Transform item data between frontend and backend formats
+ */
+export function transformItemData(
+  item: Record<string, unknown>,
+  toBackend: boolean
+): Record<string, unknown> {
+  const transformed = { ...item };
+
+  // Transform schedules
+  if (item.sch || item.schedules) {
+    const scheduleField = toBackend ? 'sch' : 'schedules';
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    transformed.schedules = transformSchedule(item[scheduleField] as any[], toBackend);
+    if (toBackend && item.sch) {
+      delete transformed.sch;
+    }
+  }
+
+  // Transform transaction hashes
+  if (item.txHsh || item.transaction_hashes) {
+    const hashField = toBackend ? 'txHsh' : 'transaction_hashes';
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    transformed.transaction_hashes = transformTransactionHashes(item[hashField] as any[], toBackend);
+    if (toBackend && item.txHsh) {
+      delete transformed.txHsh;
+    }
+  }
+
+  // Transform dates (PostgreSQL uses DATE/TIMESTAMPTZ)
+  if (toBackend) {
+    if (item.dt) transformed.date = item.dt;
+    if (item.ddt) transformed.deleted_at = item.ddt;
+  } else {
+    if (item.date) transformed.dt = item.date;
+    if (item.deleted_at) transformed.ddt = item.deleted_at;
+  }
+
+  // Transform resolved positions
+  if (item.resolvedPositions || item.resolved_positions) {
+    const posField = toBackend ? 'resolvedPositions' : 'resolved_positions';
+    transformed.resolved_positions = item[posField] || [];
+    if (!toBackend) {
+      transformed.resolvedPositions = transformed.resolved_positions;
+      delete transformed.resolved_positions;
+    }
+  }
+
+  return transformed;
+}
+
+/**
+ * Sanitize data for PostgreSQL insertion
+ */
+export function sanitizeForPostgres(data: Record<string, unknown>): Record<string, unknown> {
+  const sanitized: Record<string, unknown> = {};
+
+  for (const [key, value] of Object.entries(data)) {
+    // Skip undefined and null values
+    if (value === undefined || value === null) {
+      continue;
+    }
+
+    // Handle arrays
+    if (Array.isArray(value)) {
+      // PostgreSQL arrays need proper formatting
+      sanitized[key] = value.map(item => {
+        if (typeof item === 'object' && item !== null) {
+          return JSON.stringify(item);
+        }
+        return item;
+      });
+      continue;
+    }
+
+    // Handle nested objects - stringify for JSONB columns
+    if (typeof value === 'object' && value.constructor === Object) {
+      sanitized[key] = JSON.stringify(value);
+      continue;
+    }
+
+    sanitized[key] = value;
+  }
+
+  return sanitized;
+}
+
+/**
+ * Validate transformed data against expected schema
+ */
+export function validateTransformedData(
+  data: Record<string, unknown>,
+  requiredFields: string[],
+  optionalFields: string[] = []
+): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+
+  // Check required fields
+  for (const field of requiredFields) {
+    if (!(field in data) || data[field] === undefined || data[field] === null) {
+      errors.push(`Missing required field: ${field}`);
+    }
+  }
+
+  // Check for unexpected fields
+  const allowedFields = new Set([...requiredFields, ...optionalFields]);
+  for (const field in data) {
+    if (!allowedFields.has(field)) {
+      errors.push(`Unexpected field: ${field}`);
+    }
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+  };
+}
+
+export default {
+  transformSchedule,
+  transformTransactionHashes,
+  transformItemData,
+  sanitizeForPostgres,
+  validateTransformedData,
+};

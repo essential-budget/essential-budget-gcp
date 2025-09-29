@@ -5,7 +5,7 @@ import { createCategoryEvent } from '../types/events';
 
 /**
  * CategoryRepository - Backend repository for category operations
- * Returns data in exact Firestore format with hierarchical structure
+ * Returns data in exact frontend format with hierarchical structure
  */
 export class CategoryRepository extends BaseRepository<Category> {
   constructor(options?: RepositoryOptions) {
@@ -13,7 +13,7 @@ export class CategoryRepository extends BaseRepository<Category> {
   }
   /**
    * Get all categories for a budget with hierarchy
-   * Returns data in exact Firestore format with children populated
+   * Returns data in exact frontend format with children populated
    */
   async findByBudgetId(budgetId: string): Promise<Category[]> {
     const result = await sql<Array<{

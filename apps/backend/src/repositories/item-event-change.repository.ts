@@ -5,7 +5,7 @@ import { createItemEventChangeEvent } from '../types/events';
 
 /**
  * ItemEventChangeRepository - Backend repository for item event change operations
- * Returns data in exact Firestore format for frontend compatibility
+ * Returns data in exact frontend format for compatibility
  */
 export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   constructor(options?: RepositoryOptions) {

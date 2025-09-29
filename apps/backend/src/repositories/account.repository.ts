@@ -5,7 +5,7 @@ import { createAccountEvent, createBulkEvent } from '../types/events';
 
 /**
  * AccountRepository - Backend repository for account operations
- * Returns data in exact Firestore format for frontend compatibility
+ * Returns data in exact frontend format for compatibility
  */
 export class AccountRepository extends BaseRepository<Account> {
   constructor(options?: RepositoryOptions) {
@@ -13,7 +13,7 @@ export class AccountRepository extends BaseRepository<Account> {
   }
   /**
    * Get all accounts for a budget
-   * Returns data in exact Firestore format
+   * Returns data in exact frontend format
    */
   async findByBudgetId(budgetId: string): Promise<Account[]> {
     const result = await sql<Array<{

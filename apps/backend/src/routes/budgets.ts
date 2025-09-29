@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { budgetRepository } from '../repositories/budget.repository';
 import { UserRepository } from '../repositories/user.repository';
-import { accountRepository, categoryRepository, itemRepository } from '../repositories';
+// Removed unused repository imports
 import { requirePremium, authMiddleware } from '../middleware/auth';
 import { trackedAIProvider } from '../lib/services/ai-provider-tracked.service';
 import type { AIMessage } from '../lib/ai-providers';
@@ -657,6 +657,7 @@ No markdown, no backticks, just raw JSON.`,
 // POST /api/budgets/ai-create - Create budget from AI data
 budgetRoutes.post('/ai-create', requirePremium, async (c) => {
   const user = c.get('user');
+  const _correlationId = c.req.header('X-Correlation-ID');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
@@ -672,73 +673,24 @@ budgetRoutes.post('/ai-create', requirePremium, async (c) => {
 
     const pgUser = await ensurePostgresUser(user.uid, user.email);
 
-    // Create budget
-    const budget = await budgetRepository.create(pgUser.id, {
-      nm: body.budget.name,
-      cur: body.budget.currency || 'USD',
-    });
+    // Use atomic operation service for bulk restore (same as AI budget creation)
+    const { atomicOperations } = await import('../services/AtomicOperations');
+    const result = await atomicOperations.bulkRestore(
+      pgUser.id,
+      body,
+      _correlationId
+    );
 
-    // Create accounts
-    const accountMap = new Map();
-    if (body.accounts && Array.isArray(body.accounts)) {
-      for (const accountData of body.accounts) {
-        const account = await accountRepository.create(pgUser.id, {
-          bgt: budget.id,
-          nm: accountData.name,
-          des: accountData.description,
-          bal: accountData.balance || 0,
-          sort: 0,  // Will be updated if needed
-        });
-        accountMap.set(accountData.id || accountData.name, account.id);
-      }
-    }
-
-    // Create categories
-    const categoryMap = new Map();
-    if (Array.isArray(body.categories)) {
-      for (const categoryData of body.categories) {
-        const category = await categoryRepository.create(pgUser.id, {
-          bgt: budget.id,
-          nm: categoryData.name,
-          typ: categoryData.type === 'income' ? 'I' : 'E',
-          icn: categoryData.icon,
-          sort: 0,  // Will be updated if needed
-        });
-        categoryMap.set(categoryData.id || categoryData.name, category.id);
-      }
-    }
-
-    // Create items with schedules
-    const items = [];
-    if (Array.isArray(body.items)) {
-      for (const itemData of body.items) {
-        // Map account and category IDs
-        const accountId = accountMap.get(itemData.accountId) || '';
-        const categoryId = categoryMap.get(itemData.categoryId) || '';
-
-        const item = await itemRepository.create(pgUser.id, budget.id, {
-          nm: itemData.name,
-          des: itemData.description,
-          act: accountId,
-          cat: categoryId,
-          auto: itemData.autoPay || false,
-          trk: itemData.trackActuals || false,
-          bnk: itemData.bankDescription,
-          sch: itemData.schedules || [],
-          sort: 0,  // Required field - will be updated if reordering is needed
-        });
-        items.push(item);
-      }
+    if (!result.success) {
+      return c.json({
+        error: result.error || 'Failed to create budget from AI data'
+      }, 400);
     }
 
     return c.json({
       success: true,
-      budget,
-      stats: {
-        accountsCreated: accountMap.size,
-        categoriesCreated: categoryMap.size,
-        itemsCreated: items.length,
-      }
+      budgetId: result.budgetId,
+      counts: result.counts
     }, 201);
   } catch (error) {
     console.error('Error creating AI budget:', error);
@@ -800,6 +752,7 @@ budgetRoutes.post('/:id/restore', async (c) => {
 // DELETE /api/budgets/:id/cascade - Cascade delete a budget
 budgetRoutes.delete('/:id/cascade', async (c) => {
   const user = c.get('user');
+  const _correlationId = c.req.header('X-Correlation-ID');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   const budgetId = c.req.param('id');
@@ -813,14 +766,14 @@ budgetRoutes.delete('/:id/cascade', async (c) => {
       return c.json({ error: 'Access denied' }, 403);
     }
 
-    // Perform cascade deletion
-    // This should delete: items, categories, accounts, changes, history
-    // TODO: Implement in a transaction for atomicity
-
-    // For now, just mark the budget as deleted - remove the 'x' field as it's not in the budget schema
-    await budgetRepository.update(pgUser.id, budgetId, {
-      // Delete logic will be handled differently once we have soft delete support
-    });
+    // Soft delete the budget (cascades to related data)
+    try {
+      await budgetRepository.delete(pgUser.id, budgetId);
+    } catch {
+      return c.json({
+        error: 'Failed to delete budget'
+      }, 400);
+    }
 
     return c.json({
       success: true,

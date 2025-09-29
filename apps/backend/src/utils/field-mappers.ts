@@ -1,8 +1,14 @@
 /**
  * Field mappers for converting between frontend (abbreviated camelCase) and backend (snake_case) formats
- * Frontend uses short abbreviated names to reduce Firestore storage/bandwidth
+ * Frontend uses short abbreviated names to reduce storage/bandwidth
  * Backend uses full snake_case names for PostgreSQL clarity
  */
+
+import {
+  transformSchedule,
+  transformTransactionHashes,
+  transformItemData,
+} from './data-transformers';
 
 // User field mappings
 export const userFieldMap = {
@@ -196,42 +202,64 @@ export const categoryFieldMap = {
 // Generic mapper function
 export function mapFields<T extends Record<string, unknown>>(
   data: T,
-  fieldMap: Record<string, string | undefined>
+  fieldMap: Record<string, string | undefined>,
+  toBackend: boolean = true
 ): Record<string, unknown> {
   const mapped: Record<string, unknown> = {};
 
   for (const [fromField, toField] of Object.entries(fieldMap)) {
     if (toField !== undefined && data[fromField] !== undefined) {
-      mapped[toField] = convertValue(data[fromField]);
+      mapped[toField] = convertValue(data[fromField], toBackend);
     }
   }
 
   return mapped;
 }
 
-// Convert Firestore Timestamp to Date and vice versa
-function convertValue(value: unknown): unknown {
-  // Convert Firestore Timestamp to Date
-  if (value && typeof value === 'object' && 'toDate' in value) {
-    const timestampValue = value as { toDate: () => Date };
-    return timestampValue.toDate();
+// Convert values between frontend and backend formats
+// IMPORTANT: Frontend normalizes dates to noon UTC for timezone safety
+function convertValue(value: unknown, toBackend: boolean = true): unknown {
+  // Handle null/undefined
+  if (value === null || value === undefined) {
+    return value;
   }
 
-  // Convert Date to ISO string for frontend
+  // Convert Date values
+  // Frontend sends dates as ISO strings normalized to noon UTC
+  // Backend stores them as DATE/TIMESTAMPTZ in PostgreSQL
   if (value instanceof Date) {
-    return value.toISOString();
+    return toBackend ? value : value.toISOString();
+  }
+
+  // Handle date strings coming from frontend (already normalized to noon UTC)
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(value)) {
+    return toBackend ? new Date(value) : value;
+  }
+
+  // Handle special fields like schedules
+  if (Array.isArray(value) && value.length > 0 && typeof value[0] === 'object') {
+    // Check if it looks like a schedule array
+    if ('am' in value[0] || 'amount' in value[0]) {
+      return transformSchedule(value, toBackend);
+    }
+    // Check if it looks like transaction hashes
+    if ('h' in value[0] || 'hash' in value[0]) {
+      return transformTransactionHashes(value, toBackend);
+    }
+    // Otherwise handle as regular array
+    return value.map(v => convertValue(v, toBackend));
   }
 
   // Handle arrays recursively
   if (Array.isArray(value)) {
-    return value.map(convertValue);
+    return value.map(v => convertValue(v, toBackend));
   }
 
   // Handle nested objects recursively
   if (value && typeof value === 'object' && value.constructor === Object) {
     const converted: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(value)) {
-      converted[key] = convertValue(val);
+      converted[key] = convertValue(val, toBackend);
     }
     return converted;
   }
@@ -242,24 +270,32 @@ function convertValue(value: unknown): unknown {
 // Helper functions for each entity type
 export const mappers = {
   user: {
-    toBackend: (frontendUser: unknown) => mapFields(frontendUser as Record<string, unknown>, userFieldMap.toBackend),
-    toFrontend: (backendUser: unknown) => mapFields(backendUser as Record<string, unknown>, userFieldMap.toFrontend),
+    toBackend: (frontendUser: unknown) => mapFields(frontendUser as Record<string, unknown>, userFieldMap.toBackend, true),
+    toFrontend: (backendUser: unknown) => mapFields(backendUser as Record<string, unknown>, userFieldMap.toFrontend, false),
   },
   budget: {
-    toBackend: (frontendBudget: unknown) => mapFields(frontendBudget as Record<string, unknown>, budgetFieldMap.toBackend),
-    toFrontend: (backendBudget: unknown) => mapFields(backendBudget as Record<string, unknown>, budgetFieldMap.toFrontend),
+    toBackend: (frontendBudget: unknown) => mapFields(frontendBudget as Record<string, unknown>, budgetFieldMap.toBackend, true),
+    toFrontend: (backendBudget: unknown) => mapFields(backendBudget as Record<string, unknown>, budgetFieldMap.toFrontend, false),
   },
   account: {
-    toBackend: (frontendAccount: unknown) => mapFields(frontendAccount as Record<string, unknown>, accountFieldMap.toBackend),
-    toFrontend: (backendAccount: unknown) => mapFields(backendAccount as Record<string, unknown>, accountFieldMap.toFrontend),
+    toBackend: (frontendAccount: unknown) => mapFields(frontendAccount as Record<string, unknown>, accountFieldMap.toBackend, true),
+    toFrontend: (backendAccount: unknown) => mapFields(backendAccount as Record<string, unknown>, accountFieldMap.toFrontend, false),
   },
   item: {
-    toBackend: (frontendItem: unknown) => mapFields(frontendItem as Record<string, unknown>, itemFieldMap.toBackend),
-    toFrontend: (backendItem: unknown) => mapFields(backendItem as Record<string, unknown>, itemFieldMap.toFrontend),
+    toBackend: (frontendItem: unknown) => {
+      // Use enhanced item transformation
+      const basicMapped = mapFields(frontendItem as Record<string, unknown>, itemFieldMap.toBackend, true);
+      return transformItemData(basicMapped, true);
+    },
+    toFrontend: (backendItem: unknown) => {
+      // Use enhanced item transformation
+      const transformed = transformItemData(backendItem as Record<string, unknown>, false);
+      return mapFields(transformed, itemFieldMap.toFrontend, false);
+    },
   },
   category: {
-    toBackend: (frontendCategory: unknown) => mapFields(frontendCategory as Record<string, unknown>, categoryFieldMap.toBackend),
-    toFrontend: (backendCategory: unknown) => mapFields(backendCategory as Record<string, unknown>, categoryFieldMap.toFrontend),
+    toBackend: (frontendCategory: unknown) => mapFields(frontendCategory as Record<string, unknown>, categoryFieldMap.toBackend, true),
+    toFrontend: (backendCategory: unknown) => mapFields(backendCategory as Record<string, unknown>, categoryFieldMap.toFrontend, false),
   },
 };
 

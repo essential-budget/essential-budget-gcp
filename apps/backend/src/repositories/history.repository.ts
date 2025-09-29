@@ -16,7 +16,7 @@ interface HistoryOptions {
 
 /**
  * HistoryRepository - Backend repository for history operations
- * Returns data in exact Firestore format for frontend compatibility
+ * Returns data in exact frontend format for compatibility
  */
 export class HistoryRepository extends BaseRepository<HistoryItem> {
   constructor(options?: RepositoryOptions) {

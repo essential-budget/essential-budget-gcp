@@ -12,10 +12,10 @@ import { createBudgetChangeEvent, createCompositeChangeEvent } from '../types/ev
 export class BudgetRepository extends BaseRepository<Budget> {
   /**
    * Load all budgets for a user (owned and shared)
-   * Returns data in exact Firestore format
+   * Returns data in exact frontend format
    */
   async findByUserId(userId: string): Promise<Budget[]> {
-    // Query normalized tables and assemble into Firestore format
+    // Query normalized tables and assemble into frontend format
     const budgets = await sql<Array<{
       id: string;
       user_id: string;

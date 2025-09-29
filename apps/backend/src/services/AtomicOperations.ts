@@ -1,0 +1,704 @@
+/**
+ * Atomic Operations Service
+ * Handles complex multi-step operations with full transaction support
+ * Ensures data consistency across multiple tables
+ */
+
+import { sql, transaction } from '../db/config';
+import {
+  createCompositeChangeEvent,
+  createBulkChangeEvent,
+  HistoryChangeEvent,
+  createBaseEvent
+} from '../types/events';
+
+export class AtomicOperations {
+  constructor() {}
+
+  /**
+   * Resolve an item event atomically
+   * This involves:
+   * 1. Finding the change record
+   * 2. Creating a history entry
+   * 3. Updating the item's resolved positions
+   * 4. Marking the change as in history
+   * 5. Updating account balance if needed
+   * 6. Emitting appropriate events
+   */
+  async resolveItemEvent(
+    userId: string,
+    budgetId: string,
+    itemId: string,
+    position: number,
+    _correlationId?: string
+  ): Promise<{
+    success: boolean;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    historyItem?: any;
+    error?: string;
+  }> {
+    return await transaction(async (tx) => {
+      // 1. Find the change record
+      const changeResult = await tx`
+        SELECT c.*, i.name as item_name, i.account_id, i.category_id
+        FROM item_event_changes c
+        JOIN items i ON c.item_id = i.id
+        WHERE c.item_id = ${itemId} AND c.position = ${position} AND c.budget_id = ${budgetId}
+      `;
+
+      if (changeResult.length === 0) {
+        return { success: false, error: 'Change record not found' };
+      }
+
+      const change = changeResult[0];
+
+      // 2. Create history entry
+      const historyItem = {
+        id: `${itemId}-${position}-${Date.now()}`,
+        budgetId,
+        itemId,
+        itemName: change.item_name,
+        accountId: change.account_id,
+        categoryId: change.category_id,
+        amount: change.paid_date ? change.amount : 0,
+        date: change.paid_date || change.pay_on_date || new Date().toISOString(),
+        status: 'resolved',
+        resolvedAt: new Date().toISOString(),
+        resolvedBy: userId,
+        changeId: change.id,
+        position,
+        metadata: {
+          originalAmount: change.amount,
+          originalDate: change.pay_on_date,
+          actualAmount: change.amount,
+          actualDate: change.paid_date,
+          notes: change.description,
+        }
+      };
+
+      const historyResult = await tx`
+        INSERT INTO history (
+          id, budget_id, item_id, item_name, account_id, category_id,
+          amount, date, status, resolved_at, resolved_by, change_id,
+          position, metadata, created_at
+        ) VALUES (
+          ${historyItem.id},
+          ${historyItem.budgetId},
+          ${historyItem.itemId},
+          ${historyItem.itemName},
+          ${historyItem.accountId},
+          ${historyItem.categoryId},
+          ${historyItem.amount},
+          ${historyItem.date},
+          ${historyItem.status},
+          ${historyItem.resolvedAt},
+          ${historyItem.resolvedBy},
+          ${historyItem.changeId},
+          ${historyItem.position},
+          ${JSON.stringify(historyItem.metadata)},
+          NOW()
+        )
+        RETURNING *
+      `;
+
+      // 3. Update item's resolved positions
+      await tx`
+        UPDATE items
+        SET resolved_positions = array_append(COALESCE(resolved_positions, ARRAY[]::INTEGER[]), ${position}::INTEGER),
+            updated_at = NOW()
+        WHERE id = ${itemId} AND budget_id = ${budgetId}
+      `;
+
+      // 4. Mark change as in history
+      await tx`
+        UPDATE item_event_changes
+        SET in_history = true,
+            history_id = ${historyItem.id},
+            updated_at = NOW()
+        WHERE id = ${change.id}
+      `;
+
+      // 5. Update account balance if needed
+      if (change.account_id && change.amount) {
+        await tx`
+          UPDATE accounts
+          SET balance = balance + ${change.amount},
+              updated_at = NOW()
+          WHERE id = ${change.account_id} AND budget_id = ${budgetId}
+        `;
+      }
+
+      // 6. Emit event
+      const _event: HistoryChangeEvent = {
+        ...createBaseEvent('history', 'created', userId),
+        eventType: 'history',
+        entityId: historyItem.id,
+        budgetId: historyItem.budgetId,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        data: historyItem as any
+      };
+      // In a real implementation, emit this event via SSE or event bus
+
+      return {
+        success: true,
+        historyItem: historyResult[0]
+      };
+    }).catch((error) => {
+      console.error('Error resolving item event:', error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error occurred'
+      };
+    });
+  }
+
+  /**
+   * Bulk restore operation - restores budgets, accounts, categories, and items atomically
+   * Expects data in frontend format (with abbreviated field names)
+   */
+  async bulkRestore(
+    userId: string,
+    data: {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      budget: any;  // Frontend budget format with abbreviated fields
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      accounts: any[];  // Frontend account format
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      categories: any[];  // Frontend category format
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      items: any[];  // Frontend item format
+    },
+    _correlationId?: string
+  ): Promise<{
+    success: boolean;
+    budgetId?: string;
+    counts?: {
+      accounts: number;
+      categories: number;
+      items: number;
+    };
+    error?: string;
+  }> {
+    return await transaction(async (tx) => {
+      // 1. Create budget - convert from frontend format
+      const budgetResult = await tx`
+        INSERT INTO budgets (
+          user_id, name, currency, sort_order, is_selected, is_deleted
+        ) VALUES (
+          ${userId},
+          ${data.budget.nm || data.budget.name || 'New Budget'},
+          ${data.budget.cur || data.budget.currency || 'USD'},
+          ${data.budget.so || data.budget.sortOrder || 0},
+          ${data.budget.sel || data.budget.isSelected || false},
+          false
+        )
+        RETURNING id
+      `;
+
+      const budgetId = budgetResult[0].id;
+
+      // 2. Create accounts - convert from frontend format
+      for (const account of data.accounts) {
+        await tx`
+          INSERT INTO accounts (
+            budget_id, name, type, balance, sort_order, is_deleted
+          ) VALUES (
+            ${budgetId},
+            ${account.nm || account.name},
+            ${account.typ || account.type || 'checking'},
+            ${account.bal || account.balance || 0},
+            ${account.so || account.sortOrder || 0},
+            false
+          )
+        `;
+      }
+
+      // 3. Create categories - convert from frontend format
+      for (const category of data.categories) {
+        await tx`
+          INSERT INTO categories (
+            budget_id, name, type, sort_order, is_deleted
+          ) VALUES (
+            ${budgetId},
+            ${category.nm || category.name},
+            ${category.typ || category.type || 'expense'},
+            ${category.so || category.sortOrder || 0},
+            false
+          )
+        `;
+      }
+
+      // 4. Create items - convert from frontend format
+      for (const item of data.items) {
+        // Get account and category IDs if provided
+        let accountId = null;
+        let categoryId = null;
+
+        if (item.act || item.accountId || item.account) {
+          const accountKey = item.act || item.accountId || item.account;
+          const accountResult = await tx`
+            SELECT id FROM accounts
+            WHERE budget_id = ${budgetId}
+              AND (id = ${accountKey} OR name = ${accountKey})
+            LIMIT 1
+          `;
+          accountId = accountResult[0]?.id || null;
+        }
+
+        if (item.cat || item.categoryId || item.category) {
+          const categoryKey = item.cat || item.categoryId || item.category;
+          const categoryResult = await tx`
+            SELECT id FROM categories
+            WHERE budget_id = ${budgetId}
+              AND (id = ${categoryKey} OR name = ${categoryKey})
+            LIMIT 1
+          `;
+          categoryId = categoryResult[0]?.id || null;
+        }
+
+        await tx`
+          INSERT INTO items (
+            budget_id, account_id, category_id, name, schedules,
+            tracking_mode, sort_order, is_deleted, resolved_positions
+          ) VALUES (
+            ${budgetId},
+            ${accountId},
+            ${categoryId},
+            ${item.nm || item.name},
+            ${JSON.stringify(item.sch || item.schedules || [])},
+            ${item.trk || item.trackingMode || false},
+            ${item.so || item.sortOrder || 0},
+            false,
+            ${item.res || item.resolvedPositions || []}
+          )
+        `;
+      }
+
+      // 5. Update totals
+      await tx`
+        UPDATE budgets
+        SET
+          total_accounts = (SELECT COUNT(*) FROM accounts WHERE budget_id = ${budgetId} AND is_deleted = false),
+          total_categories = (SELECT COUNT(*) FROM categories WHERE budget_id = ${budgetId} AND is_deleted = false),
+          total_items = (SELECT COUNT(*) FROM items WHERE budget_id = ${budgetId} AND is_deleted = false),
+          updated_at = NOW()
+        WHERE id = ${budgetId}
+      `;
+
+      // 6. Emit composite event
+      const _event = createCompositeChangeEvent(
+        'created',
+        {
+          budgets: [budgetId],
+          accounts: data.accounts.map((_, i) => `account-${i}`),
+          categories: data.categories.map((_, i) => `category-${i}`),
+          items: data.items.map((_, i) => `item-${i}`)
+        },
+        {
+          action: 'backup-restore',
+          primaryEntityId: budgetId,
+          description: `Restored budget with ${data.accounts.length} accounts, ${data.categories.length} categories, ${data.items.length} items`
+        },
+        userId,
+        budgetId,
+        undefined,
+        _correlationId
+      );
+
+      return {
+        success: true,
+        budgetId,
+        counts: {
+          accounts: data.accounts.length,
+          categories: data.categories.length,
+          items: data.items.length
+        }
+      };
+    }).catch((error) => {
+      console.error('Error in bulk restore:', error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error occurred'
+      };
+    });
+  }
+
+  /**
+   * Batch resolve multiple items in a single transaction
+   */
+  async batchResolve(
+    userId: string,
+    budgetId: string,
+    resolutions: Array<{
+      itemId: string;
+      position: number;
+      actualAmount?: number;
+      actualDate?: string;
+      notes?: string;
+    }>,
+    _correlationId?: string
+  ): Promise<{
+    success: boolean;
+    resolved: number;
+    failed: number;
+    errors: string[];
+  }> {
+    return await transaction(async (tx) => {
+      let resolved = 0;
+      let failed = 0;
+      const errors: string[] = [];
+
+      for (const resolution of resolutions) {
+        try {
+          // Find the change record
+          const changeResult = await tx`
+            SELECT c.*, i.name as item_name, i.account_id, i.category_id
+            FROM item_event_changes c
+            JOIN items i ON c.item_id = i.id
+            WHERE c.item_id = ${resolution.itemId}
+              AND c.position = ${resolution.position}
+              AND c.budget_id = ${budgetId}
+              AND c.in_history = false
+          `;
+
+          if (changeResult.length === 0) {
+            failed++;
+            errors.push(`Change not found for item ${resolution.itemId} at position ${resolution.position}`);
+            continue;
+          }
+
+          const change = changeResult[0];
+
+          // Create history entry
+          const historyId = `${resolution.itemId}-${resolution.position}-${Date.now()}`;
+
+          await tx`
+            INSERT INTO history (
+              id, budget_id, item_id, item_name, account_id, category_id,
+              amount, date, status, resolved_at, resolved_by, change_id,
+              position, metadata, created_at
+            ) VALUES (
+              ${historyId},
+              ${budgetId},
+              ${resolution.itemId},
+              ${change.item_name},
+              ${change.account_id},
+              ${change.category_id},
+              ${resolution.actualAmount || change.amount || 0},
+              ${resolution.actualDate || change.paid_date || change.pay_on_date || new Date().toISOString()},
+              'resolved',
+              NOW(),
+              ${userId},
+              ${change.id},
+              ${resolution.position},
+              ${JSON.stringify({
+                originalAmount: change.amount,
+                originalDate: change.pay_on_date,
+                actualAmount: resolution.actualAmount || change.amount,
+                actualDate: resolution.actualDate || change.paid_date,
+                notes: resolution.notes || change.notes
+              })},
+              NOW()
+            )
+          `;
+
+          // Update item's resolved positions
+          await tx`
+            UPDATE items
+            SET resolved_positions = array_append(
+                  COALESCE(resolved_positions, ARRAY[]::INTEGER[]),
+                  ${resolution.position}::INTEGER
+                ),
+                updated_at = NOW()
+            WHERE id = ${resolution.itemId} AND budget_id = ${budgetId}
+          `;
+
+          // Mark change as in history
+          await tx`
+            UPDATE item_event_changes
+            SET in_history = true,
+                history_id = ${historyId},
+                updated_at = NOW()
+            WHERE id = ${change.id}
+          `;
+
+          // Update account balance if needed
+          if (change.account_id && (resolution.actualAmount || change.act_amt)) {
+            const amount = resolution.actualAmount || change.act_amt;
+            await tx`
+              UPDATE accounts
+              SET balance = balance + ${amount},
+                  updated_at = NOW()
+              WHERE id = ${change.account_id} AND budget_id = ${budgetId}
+            `;
+          }
+
+          resolved++;
+        } catch (error) {
+          failed++;
+          errors.push(`Failed to resolve item ${resolution.itemId}: ${error}`);
+        }
+      }
+
+      // Emit bulk change event
+      const _event = createBulkChangeEvent(
+        resolutions.map(r => ({
+          entityType: 'item' as const,
+          entityId: r.itemId,
+          data: null
+        })),
+        {
+          action: 'batch-edit' as const,
+          description: `Batch resolved ${resolved} items, ${failed} failed`
+        },
+        budgetId,
+        userId,
+        undefined,
+        _correlationId
+      );
+
+      return {
+        success: resolved > 0,
+        resolved,
+        failed,
+        errors
+      };
+    }).catch((error) => {
+      console.error('Error in batch resolve:', error);
+      return {
+        success: false,
+        resolved: 0,
+        failed: resolutions.length,
+        errors: [error instanceof Error ? error.message : 'Unknown error occurred']
+      };
+    });
+  }
+
+  /**
+   * Clone a budget with all its data
+   */
+  async cloneBudget(
+    userId: string,
+    sourceBudgetId: string,
+    newBudgetName: string,
+    options: {
+      includeHistory?: boolean;
+      includeResolved?: boolean;
+      includeChanges?: boolean;
+    } = {},
+    _correlationId?: string
+  ): Promise<{
+    success: boolean;
+    newBudgetId?: string;
+    error?: string;
+  }> {
+    return await transaction(async (tx) => {
+      // 1. Verify source budget exists and user has access
+      const sourceBudget = await tx`
+        SELECT * FROM budgets
+        WHERE id = ${sourceBudgetId}
+          AND user_id = ${userId}
+          AND is_deleted = false
+      `;
+
+      if (sourceBudget.length === 0) {
+        return { success: false, error: 'Source budget not found or access denied' };
+      }
+
+      // 2. Create new budget
+      const newBudgetResult = await tx`
+        INSERT INTO budgets (
+          user_id, name, currency, sort_order, is_selected, is_deleted
+        ) VALUES (
+          ${userId},
+          ${newBudgetName},
+          ${sourceBudget[0].currency},
+          ${sourceBudget[0].sort_order},
+          false,
+          false
+        )
+        RETURNING id
+      `;
+
+      const newBudgetId = newBudgetResult[0].id;
+
+      // 3. Clone accounts (creating mapping for foreign keys)
+      const accountMap = new Map<string, string>();
+
+      const accounts = await tx`
+        SELECT * FROM accounts
+        WHERE budget_id = ${sourceBudgetId}
+          AND is_deleted = false
+      `;
+
+      for (const account of accounts) {
+        const newAccount = await tx`
+          INSERT INTO accounts (
+            budget_id, name, type, balance, sort_order, is_deleted
+          ) VALUES (
+            ${newBudgetId},
+            ${account.name},
+            ${account.type},
+            ${account.balance},
+            ${account.sort_order},
+            false
+          )
+          RETURNING id
+        `;
+        accountMap.set(account.id, newAccount[0].id);
+      }
+
+      // 4. Clone categories (creating mapping for foreign keys)
+      const categoryMap = new Map<string, string>();
+
+      const categories = await tx`
+        SELECT * FROM categories
+        WHERE budget_id = ${sourceBudgetId}
+          AND is_deleted = false
+      `;
+
+      for (const category of categories) {
+        const newCategory = await tx`
+          INSERT INTO categories (
+            budget_id, name, type, sort_order, is_deleted
+          ) VALUES (
+            ${newBudgetId},
+            ${category.name},
+            ${category.type},
+            ${category.sort_order},
+            false
+          )
+          RETURNING id
+        `;
+        categoryMap.set(category.id, newCategory[0].id);
+      }
+
+      // 5. Clone items
+      const itemMap = new Map<string, string>();
+
+      const items = await tx`
+        SELECT * FROM items
+        WHERE budget_id = ${sourceBudgetId}
+          AND is_deleted = false
+      `;
+
+      for (const item of items) {
+        const newItem = await tx`
+          INSERT INTO items (
+            budget_id, account_id, category_id, name, schedules,
+            tracking_mode, sort_order, is_deleted, resolved_positions
+          ) VALUES (
+            ${newBudgetId},
+            ${item.account_id ? (accountMap.get(item.account_id) || null) : null},
+            ${item.category_id ? (categoryMap.get(item.category_id) || null) : null},
+            ${item.name},
+            ${item.schedules},
+            ${item.tracking_mode},
+            ${item.sort_order},
+            false,
+            ${options.includeResolved ? item.resolved_positions : []}
+          )
+          RETURNING id
+        `;
+        itemMap.set(item.id, newItem[0].id);
+      }
+
+      // 6. Optionally clone changes
+      if (options.includeChanges) {
+        const changes = await tx`
+          SELECT * FROM item_event_changes
+          WHERE budget_id = ${sourceBudgetId}
+            ${options.includeResolved ? sql`` : sql`AND in_history = false`}
+        `;
+
+        for (const change of changes) {
+          const newItemId = itemMap.get(change.item_id);
+          if (newItemId) {
+            await tx`
+              INSERT INTO item_event_changes (
+                budget_id, item_id, pos, dt, amt, act_dt, act_amt,
+                notes, in_history, history_id, created_at
+              ) VALUES (
+                ${newBudgetId},
+                ${newItemId},
+                ${change.pos},
+                ${change.dt},
+                ${change.amt},
+                ${change.act_dt},
+                ${change.act_amt},
+                ${change.notes},
+                ${options.includeHistory ? change.in_history : false},
+                ${options.includeHistory ? change.history_id : null},
+                NOW()
+              )
+            `;
+          }
+        }
+      }
+
+      // 7. Optionally clone history
+      if (options.includeHistory) {
+        const history = await tx`
+          SELECT * FROM history
+          WHERE budget_id = ${sourceBudgetId}
+        `;
+
+        for (const entry of history) {
+          const newItemId = itemMap.get(entry.item_id);
+          const newAccountId = entry.account_id ? (accountMap.get(entry.account_id) || null) : null;
+          const newCategoryId = entry.category_id ? (categoryMap.get(entry.category_id) || null) : null;
+
+          if (newItemId) {
+            await tx`
+              INSERT INTO history (
+                budget_id, item_id, item_name, account_id, category_id,
+                amount, date, status, resolved_at, resolved_by, change_id,
+                position, metadata, created_at
+              ) VALUES (
+                ${newBudgetId},
+                ${newItemId},
+                ${entry.item_name},
+                ${newAccountId || null},
+                ${newCategoryId || null},
+                ${entry.amount},
+                ${entry.date},
+                ${entry.status},
+                ${entry.resolved_at},
+                ${entry.resolved_by},
+                ${entry.change_id},
+                ${entry.position},
+                ${entry.metadata},
+                NOW()
+              )
+            `;
+          }
+        }
+      }
+
+      // 8. Update totals
+      await tx`
+        UPDATE budgets
+        SET
+          total_accounts = (SELECT COUNT(*) FROM accounts WHERE budget_id = ${newBudgetId} AND is_deleted = false),
+          total_categories = (SELECT COUNT(*) FROM categories WHERE budget_id = ${newBudgetId} AND is_deleted = false),
+          total_items = (SELECT COUNT(*) FROM items WHERE budget_id = ${newBudgetId} AND is_deleted = false),
+          updated_at = NOW()
+        WHERE id = ${newBudgetId}
+      `;
+
+      return {
+        success: true,
+        newBudgetId
+      };
+    }).catch((error) => {
+      console.error('Error cloning budget:', error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error occurred'
+      };
+    });
+  }
+}
+
+// Export singleton instance
+export const atomicOperations = new AtomicOperations();
