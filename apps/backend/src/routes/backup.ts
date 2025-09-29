@@ -126,7 +126,7 @@ app.get('/export', async (c) => {
         ${userId},
         'data_export',
         'user_data',
-        ${`Exported ${Object.keys(exportData.metadata).map(k => `${k}: ${(exportData.metadata as any)[k]}`).join(', ')}`},
+        ${`Exported ${Object.keys(exportData.metadata).map(k => `${k}: ${(exportData.metadata as Record<string, unknown>)[k]}`).join(', ')}`},
         NOW()
       )
     `;
@@ -350,7 +350,7 @@ app.post('/import', async (c) => {
         ${userId},
         'data_import',
         'user_data',
-        ${`Imported data: ${Object.keys(results).map(k => `${k}: ${(results as any)[k].imported}`).join(', ')}`},
+        ${`Imported data: ${Object.keys(results).map(k => `${k}: ${(results as Record<string, { imported: number }>)[k].imported}`).join(', ')}`},
         ${JSON.stringify(results)},
         NOW()
       )
@@ -374,7 +374,8 @@ app.post('/import', async (c) => {
  * Validate backup data before import
  */
 app.post('/validate', async (c) => {
-  const user = c.get('user');
+  // User context available but not used in validation
+  // const user = c.get('user');
 
   try {
     const body = await c.req.json();
@@ -410,8 +411,8 @@ app.post('/validate', async (c) => {
 
     // Check for data integrity
     if (data.budgets && data.accounts) {
-      const budgetIds = new Set(data.budgets.map((b: any) => b.id));
-      const orphanedAccounts = data.accounts.filter((a: any) =>
+      const budgetIds = new Set(data.budgets.map((b: { id: string }) => b.id));
+      const orphanedAccounts = data.accounts.filter((a: { budget_id?: string; budgetId?: string }) =>
         !budgetIds.has(a.budget_id || a.budgetId)
       );
       if (orphanedAccounts.length > 0) {
