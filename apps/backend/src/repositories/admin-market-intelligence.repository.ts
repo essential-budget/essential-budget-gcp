@@ -659,6 +659,36 @@ export class MarketIntelligenceRepository extends BaseRepository<MarketIntellige
   }
 
   /**
+   * Update collection run with results
+   */
+  async updateCollectionRun(runId: string, updates: {
+    status?: 'running' | 'completed' | 'failed' | 'partial';
+    itemsCollected?: number;
+    itemsProcessed?: number;
+    itemsFailed?: number;
+    errorLog?: Array<{ error: string; timestamp: Date; details?: unknown }>;
+  }): Promise<void> {
+    const updateFields: Record<string, unknown> = {};
+
+    if (updates.status) updateFields.status = updates.status;
+    if (updates.itemsCollected !== undefined) updateFields.items_collected = updates.itemsCollected;
+    if (updates.itemsProcessed !== undefined) updateFields.items_processed = updates.itemsProcessed;
+    if (updates.itemsFailed !== undefined) updateFields.items_failed = updates.itemsFailed;
+    if (updates.status === 'completed' || updates.status === 'failed') {
+      updateFields.completed_at = new Date();
+    }
+    if (updates.errorLog) {
+      updateFields.error_log = JSON.stringify(updates.errorLog);
+    }
+
+    await this.sqlClient`
+      UPDATE collection_runs
+      SET ${this.sqlClient(updateFields)}
+      WHERE id = ${runId}
+    `;
+  }
+
+  /**
    * Get collection runs
    */
   async getCollectionRuns(limit: number, offset: number): Promise<CollectionRun[]> {
@@ -779,5 +809,810 @@ export class MarketIntelligenceRepository extends BaseRepository<MarketIntellige
    */
   private generateContentHash(content: string): string {
     return crypto.createHash('sha256').update(content).digest('hex');
+  }
+
+  // ============================================================================
+  // DRILLDOWN QUERY METHODS
+  // ============================================================================
+
+  /**
+   * Get sources by IDs with full details for drilldown
+   */
+  async getSourcesByIds(sourceIds: string[]): Promise<MarketIntelligence[]> {
+    if (sourceIds.length === 0) return [];
+
+    const sources = await this.sqlClient<MarketIntelligence[]>`
+      SELECT
+        mi.*,
+        is.source_name,
+        is.source_type as platform,
+        is.source_identifier
+      FROM market_intelligence mi
+      LEFT JOIN intelligence_sources is ON mi.source_id = is.id
+      WHERE mi.id = ANY(${sourceIds})
+      ORDER BY mi.published_date DESC
+    `;
+
+    return sources;
+  }
+
+  /**
+   * Get single content item by ID
+   */
+  async getContentById(id: string): Promise<MarketIntelligence | null> {
+    const result = await this.sqlClient<MarketIntelligence[]>`
+      SELECT
+        mi.*,
+        is.source_name,
+        is.source_type as platform
+      FROM market_intelligence mi
+      LEFT JOIN intelligence_sources is ON mi.source_id = is.id
+      WHERE mi.id = ${id}
+    `;
+
+    return result[0] || null;
+  }
+
+  /**
+   * Get related content (same author, same source, similar time)
+   */
+  async getRelatedContent(contentId: string, limit: number = 5): Promise<MarketIntelligence[]> {
+    const content = await this.getContentById(contentId);
+    if (!content) return [];
+
+    const related = await this.sqlClient<MarketIntelligence[]>`
+      SELECT DISTINCT mi.*
+      FROM market_intelligence mi
+      WHERE mi.id != ${contentId}
+        AND (
+          (mi.author = ${content.author || null} AND mi.author IS NOT NULL)
+          OR mi.source_id = ${content.sourceId}
+          OR ABS(EXTRACT(EPOCH FROM (mi.published_date - ${content.publishedDate || new Date()}))) < 86400
+        )
+      ORDER BY
+        CASE WHEN mi.author = ${content.author || null} THEN 0 ELSE 1 END,
+        ABS(EXTRACT(EPOCH FROM (mi.published_date - ${content.publishedDate || new Date()})))
+      LIMIT ${limit}
+    `;
+
+    return related;
+  }
+
+  /**
+   * Get sources by pain point
+   */
+  async getSourcesByPainPoint(
+    painPoint: string,
+    timeRange: string,
+    page: number,
+    limit: number
+  ): Promise<MarketIntelligence[]> {
+    const interval = this.getTimeInterval(timeRange);
+    const offset = (page - 1) * limit;
+
+    const sources = await this.sqlClient<MarketIntelligence[]>`
+      SELECT mi.*
+      FROM market_intelligence mi
+      WHERE ${painPoint} = ANY(mi.ai_pain_points)
+        AND mi.collected_at >= CURRENT_DATE - INTERVAL ${interval}
+        AND mi.ai_processed = true
+      ORDER BY mi.published_date DESC
+      LIMIT ${limit}
+      OFFSET ${offset}
+    `;
+
+    return sources;
+  }
+
+  /**
+   * Count sources by pain point
+   */
+  async countSourcesByPainPoint(painPoint: string, timeRange: string): Promise<number> {
+    const interval = this.getTimeInterval(timeRange);
+
+    const result = await this.sqlClient<{ count: string }[]>`
+      SELECT COUNT(*) as count
+      FROM market_intelligence mi
+      WHERE ${painPoint} = ANY(mi.ai_pain_points)
+        AND mi.collected_at >= CURRENT_DATE - INTERVAL ${interval}
+        AND mi.ai_processed = true
+    `;
+
+    return parseInt(result[0].count);
+  }
+
+  /**
+   * Get sources by feature request
+   */
+  async getSourcesByFeatureRequest(
+    feature: string,
+    timeRange: string,
+    page: number,
+    limit: number
+  ): Promise<MarketIntelligence[]> {
+    const interval = this.getTimeInterval(timeRange);
+    const offset = (page - 1) * limit;
+
+    const sources = await this.sqlClient<MarketIntelligence[]>`
+      SELECT mi.*
+      FROM market_intelligence mi
+      WHERE ${feature} = ANY(mi.ai_feature_requests)
+        AND mi.collected_at >= CURRENT_DATE - INTERVAL ${interval}
+        AND mi.ai_processed = true
+      ORDER BY mi.published_date DESC
+      LIMIT ${limit}
+      OFFSET ${offset}
+    `;
+
+    return sources;
+  }
+
+  /**
+   * Count sources by feature request
+   */
+  async countSourcesByFeatureRequest(feature: string, timeRange: string): Promise<number> {
+    const interval = this.getTimeInterval(timeRange);
+
+    const result = await this.sqlClient<{ count: string }[]>`
+      SELECT COUNT(*) as count
+      FROM market_intelligence mi
+      WHERE ${feature} = ANY(mi.ai_feature_requests)
+        AND mi.collected_at >= CURRENT_DATE - INTERVAL ${interval}
+        AND mi.ai_processed = true
+    `;
+
+    return parseInt(result[0].count);
+  }
+
+  /**
+   * Get sources by competitor
+   */
+  async getSourcesByCompetitor(
+    competitor: string,
+    timeRange: string,
+    sentimentFilter: number | undefined,
+    page: number,
+    limit: number
+  ): Promise<MarketIntelligence[]> {
+    const interval = this.getTimeInterval(timeRange);
+    const offset = (page - 1) * limit;
+
+    let query;
+    if (sentimentFilter !== undefined) {
+      query = this.sqlClient<MarketIntelligence[]>`
+        SELECT mi.*
+        FROM market_intelligence mi
+        WHERE mi.ai_competitor_mentions ? ${competitor}
+          AND mi.collected_at >= CURRENT_DATE - INTERVAL ${interval}
+          AND mi.ai_processed = true
+          AND mi.ai_sentiment = ${sentimentFilter}
+        ORDER BY mi.published_date DESC
+        LIMIT ${limit}
+        OFFSET ${offset}
+      `;
+    } else {
+      query = this.sqlClient<MarketIntelligence[]>`
+        SELECT mi.*
+        FROM market_intelligence mi
+        WHERE mi.ai_competitor_mentions ? ${competitor}
+          AND mi.collected_at >= CURRENT_DATE - INTERVAL ${interval}
+          AND mi.ai_processed = true
+        ORDER BY mi.published_date DESC
+        LIMIT ${limit}
+        OFFSET ${offset}
+      `;
+    }
+
+    return await query;
+  }
+
+  /**
+   * Count sources by competitor
+   */
+  async countSourcesByCompetitor(
+    competitor: string,
+    timeRange: string,
+    sentimentFilter?: number
+  ): Promise<number> {
+    const interval = this.getTimeInterval(timeRange);
+
+    let query;
+    if (sentimentFilter !== undefined) {
+      query = this.sqlClient<{ count: string }[]>`
+        SELECT COUNT(*) as count
+        FROM market_intelligence mi
+        WHERE mi.ai_competitor_mentions ? ${competitor}
+          AND mi.collected_at >= CURRENT_DATE - INTERVAL ${interval}
+          AND mi.ai_processed = true
+          AND mi.ai_sentiment = ${sentimentFilter}
+      `;
+    } else {
+      query = this.sqlClient<{ count: string }[]>`
+        SELECT COUNT(*) as count
+        FROM market_intelligence mi
+        WHERE mi.ai_competitor_mentions ? ${competitor}
+          AND mi.collected_at >= CURRENT_DATE - INTERVAL ${interval}
+          AND mi.ai_processed = true
+      `;
+    }
+
+    const result = await query;
+    return parseInt(result[0].count);
+  }
+
+  /**
+   * Get competitor sentiment statistics
+   */
+  async getCompetitorSentimentStats(competitor: string, timeRange: string): Promise<{
+    avgSentiment: number;
+    sentimentDistribution: Record<number, number>;
+    totalMentions: number;
+  }> {
+    const interval = this.getTimeInterval(timeRange);
+
+    const result = await this.sqlClient<{
+      avg_sentiment: string;
+      sentiment_1: string;
+      sentiment_2: string;
+      sentiment_3: string;
+      sentiment_4: string;
+      sentiment_5: string;
+      total: string;
+    }[]>`
+      SELECT
+        AVG(ai_sentiment)::TEXT as avg_sentiment,
+        COUNT(CASE WHEN ai_sentiment = 1 THEN 1 END)::TEXT as sentiment_1,
+        COUNT(CASE WHEN ai_sentiment = 2 THEN 1 END)::TEXT as sentiment_2,
+        COUNT(CASE WHEN ai_sentiment = 3 THEN 1 END)::TEXT as sentiment_3,
+        COUNT(CASE WHEN ai_sentiment = 4 THEN 1 END)::TEXT as sentiment_4,
+        COUNT(CASE WHEN ai_sentiment = 5 THEN 1 END)::TEXT as sentiment_5,
+        COUNT(*)::TEXT as total
+      FROM market_intelligence mi
+      WHERE mi.ai_competitor_mentions ? ${competitor}
+        AND mi.collected_at >= CURRENT_DATE - INTERVAL ${interval}
+        AND mi.ai_processed = true
+    `;
+
+    const stats = result[0];
+    return {
+      avgSentiment: parseFloat(stats.avg_sentiment || '0'),
+      sentimentDistribution: {
+        1: parseInt(stats.sentiment_1),
+        2: parseInt(stats.sentiment_2),
+        3: parseInt(stats.sentiment_3),
+        4: parseInt(stats.sentiment_4),
+        5: parseInt(stats.sentiment_5),
+      },
+      totalMentions: parseInt(stats.total)
+    };
+  }
+
+  /**
+   * Get brand mentions with pagination and filtering
+   */
+  async getBrandMentions(
+    urgency?: 'low' | 'medium' | 'high' | 'urgent',
+    page: number = 1,
+    limit: number = 20
+  ): Promise<MarketIntelligence[]> {
+    const offset = (page - 1) * limit;
+
+    let query;
+    if (urgency) {
+      query = this.sqlClient<MarketIntelligence[]>`
+        SELECT mi.*, bm.*
+        FROM market_intelligence mi
+        JOIN brand_mentions bm ON bm.intelligence_id = mi.id
+        WHERE bm.urgency = ${urgency}
+          AND bm.requires_response = true
+          AND bm.response_posted = false
+        ORDER BY bm.created_at DESC
+        LIMIT ${limit}
+        OFFSET ${offset}
+      `;
+    } else {
+      query = this.sqlClient<MarketIntelligence[]>`
+        SELECT mi.*, bm.*
+        FROM market_intelligence mi
+        JOIN brand_mentions bm ON bm.intelligence_id = mi.id
+        WHERE bm.requires_response = true
+          AND bm.response_posted = false
+        ORDER BY
+          CASE bm.urgency
+            WHEN 'urgent' THEN 1
+            WHEN 'high' THEN 2
+            WHEN 'medium' THEN 3
+            WHEN 'low' THEN 4
+          END,
+          bm.created_at DESC
+        LIMIT ${limit}
+        OFFSET ${offset}
+      `;
+    }
+
+    return await query;
+  }
+
+  /**
+   * Count brand mentions
+   */
+  async countBrandMentions(urgency?: 'low' | 'medium' | 'high' | 'urgent'): Promise<number> {
+    let query;
+    if (urgency) {
+      query = this.sqlClient<{ count: string }[]>`
+        SELECT COUNT(*) as count
+        FROM brand_mentions bm
+        WHERE bm.urgency = ${urgency}
+          AND bm.requires_response = true
+          AND bm.response_posted = false
+      `;
+    } else {
+      query = this.sqlClient<{ count: string }[]>`
+        SELECT COUNT(*) as count
+        FROM brand_mentions bm
+        WHERE bm.requires_response = true
+          AND bm.response_posted = false
+      `;
+    }
+
+    const result = await query;
+    return parseInt(result[0].count);
+  }
+
+  /**
+   * Update brand mention response
+   */
+  async updateBrandMentionResponse(
+    mentionId: string,
+    responseDraft: string | undefined,
+    markAsPosted: boolean,
+    responseUrl: string | undefined,
+    userId: string
+  ): Promise<BrandMention | null> {
+    const updateFields: Record<string, unknown> = {
+      updated_at: new Date()
+    };
+
+    if (responseDraft !== undefined) {
+      updateFields.response_drafted = responseDraft;
+    }
+
+    if (markAsPosted) {
+      updateFields.response_posted = true;
+      updateFields.response_posted_at = new Date();
+      updateFields.response_posted_by = userId;
+    }
+
+    if (responseUrl) {
+      updateFields.response_url = responseUrl;
+    }
+
+    const result = await this.sqlClient<BrandMention[]>`
+      UPDATE brand_mentions
+      SET ${this.sqlClient(updateFields)}
+      WHERE id = ${mentionId}
+      RETURNING *
+    `;
+
+    return result[0] || null;
+  }
+
+  // ============================================================================
+  // KEYWORD MANAGEMENT METHODS
+  // ============================================================================
+
+  /**
+   * Get keywords with filtering
+   */
+  async getKeywords(options: {
+    keywordType?: string;
+    isActive?: boolean;
+    platform?: string;
+    category?: string;
+    page: number;
+    limit: number;
+  }): Promise<IntelligenceKeyword[]> {
+    const offset = (options.page - 1) * options.limit;
+
+    // Build query dynamically based on filters
+    let query = `SELECT * FROM intelligence_keywords WHERE 1=1`;
+
+    if (options.keywordType) {
+      query += ` AND keyword_type = '${options.keywordType}'`;
+    }
+    if (options.isActive !== undefined) {
+      query += ` AND is_active = ${options.isActive}`;
+    }
+    if (options.category) {
+      query += ` AND category = '${options.category}'`;
+    }
+    if (options.platform) {
+      query += ` AND '${options.platform}' = ANY(platforms)`;
+    }
+
+    query += ` ORDER BY priority DESC, keyword LIMIT ${options.limit} OFFSET ${offset}`;
+
+    const keywords = await this.sqlClient.unsafe<IntelligenceKeyword[]>(query);
+
+    return keywords;
+  }
+
+  /**
+   * Count keywords with filtering
+   */
+  async countKeywords(options: {
+    keywordType?: string;
+    isActive?: boolean;
+    platform?: string;
+    category?: string;
+  }): Promise<number> {
+    // Build query dynamically based on filters
+    let query = `SELECT COUNT(*) as count FROM intelligence_keywords WHERE 1=1`;
+
+    if (options.keywordType) {
+      query += ` AND keyword_type = '${options.keywordType}'`;
+    }
+    if (options.isActive !== undefined) {
+      query += ` AND is_active = ${options.isActive}`;
+    }
+    if (options.category) {
+      query += ` AND category = '${options.category}'`;
+    }
+    if (options.platform) {
+      query += ` AND '${options.platform}' = ANY(platforms)`;
+    }
+
+    const result = await this.sqlClient.unsafe<{ count: string }[]>(query);
+
+    return parseInt(result[0].count);
+  }
+
+  /**
+   * Get keyword by ID
+   */
+  async getKeywordById(id: string): Promise<IntelligenceKeyword | null> {
+    const result = await this.sqlClient<IntelligenceKeyword[]>`
+      SELECT * FROM intelligence_keywords WHERE id = ${id}
+    `;
+    return result[0] || null;
+  }
+
+  /**
+   * Get keywords by IDs
+   */
+  async getKeywordsByIds(ids: string[]): Promise<IntelligenceKeyword[]> {
+    if (ids.length === 0) return [];
+
+    return await this.sqlClient<IntelligenceKeyword[]>`
+      SELECT * FROM intelligence_keywords
+      WHERE id = ANY(${ids})
+      ORDER BY priority DESC, keyword
+    `;
+  }
+
+  /**
+   * Find keyword by text
+   */
+  async findKeywordByText(keyword: string): Promise<IntelligenceKeyword | null> {
+    const result = await this.sqlClient<IntelligenceKeyword[]>`
+      SELECT * FROM intelligence_keywords
+      WHERE LOWER(keyword) = ${keyword.toLowerCase()}
+    `;
+    return result[0] || null;
+  }
+
+  /**
+   * Create new keyword
+   */
+  async createKeyword(keyword: Partial<IntelligenceKeyword>): Promise<IntelligenceKeyword> {
+    const result = await this.sqlClient<IntelligenceKeyword[]>`
+      INSERT INTO intelligence_keywords (
+        id, keyword, keyword_type, category, is_active, is_exact_match,
+        case_sensitive, platforms, priority, created_by, notes
+      ) VALUES (
+        gen_random_uuid(),
+        ${keyword.keyword || ''},
+        ${keyword.keywordType || ''},
+        ${keyword.category || null},
+        ${keyword.isActive !== false},
+        ${keyword.isExactMatch || false},
+        ${keyword.caseSensitive || false},
+        ${keyword.platforms || []},
+        ${keyword.priority || 5},
+        ${keyword.createdBy || null},
+        ${keyword.notes || null}
+      )
+      RETURNING *
+    `;
+    return result[0];
+  }
+
+  /**
+   * Update keyword
+   */
+  async updateKeyword(id: string, updates: Partial<IntelligenceKeyword>): Promise<IntelligenceKeyword | null> {
+    const updateFields: Record<string, unknown> = {
+      updated_at: new Date()
+    };
+
+    if (updates.keyword !== undefined) updateFields.keyword = updates.keyword;
+    if (updates.keywordType !== undefined) updateFields.keyword_type = updates.keywordType;
+    if (updates.category !== undefined) updateFields.category = updates.category;
+    if (updates.isActive !== undefined) updateFields.is_active = updates.isActive;
+    if (updates.isExactMatch !== undefined) updateFields.is_exact_match = updates.isExactMatch;
+    if (updates.caseSensitive !== undefined) updateFields.case_sensitive = updates.caseSensitive;
+    if (updates.platforms !== undefined) updateFields.platforms = updates.platforms;
+    if (updates.priority !== undefined) updateFields.priority = updates.priority;
+    if (updates.notes !== undefined) updateFields.notes = updates.notes;
+
+    const result = await this.sqlClient<IntelligenceKeyword[]>`
+      UPDATE intelligence_keywords
+      SET ${this.sqlClient(updateFields)}
+      WHERE id = ${id}
+      RETURNING *
+    `;
+
+    return result[0] || null;
+  }
+
+  /**
+   * Delete keyword
+   */
+  async deleteKeyword(id: string): Promise<boolean> {
+    const result = await this.sqlClient`
+      DELETE FROM intelligence_keywords WHERE id = ${id}
+    `;
+    return result.count > 0;
+  }
+
+  /**
+   * Get keyword performance statistics
+   */
+  async getKeywordPerformanceStats(keywordId: string): Promise<{
+    totalMatches: number;
+    uniqueContent: number;
+    lastMatched: Date | null;
+    avgSentiment: number;
+  }> {
+    const result = await this.sqlClient<{
+      total_matches: string;
+      unique_content: string;
+      last_matched: Date | null;
+      avg_sentiment: string;
+    }[]>`
+      SELECT
+        COUNT(*) as total_matches,
+        COUNT(DISTINCT km.content_id) as unique_content,
+        MAX(km.collected_at) as last_matched,
+        AVG(mi.ai_sentiment)::TEXT as avg_sentiment
+      FROM keyword_matches km
+      LEFT JOIN market_intelligence mi ON km.content_id = mi.id
+      WHERE km.keyword_id = ${keywordId}
+    `;
+
+    const stats = result[0];
+    return {
+      totalMatches: parseInt(stats?.total_matches || '0'),
+      uniqueContent: parseInt(stats?.unique_content || '0'),
+      lastMatched: stats?.last_matched || null,
+      avgSentiment: parseFloat(stats?.avg_sentiment || '0')
+    };
+  }
+
+  /**
+   * Get recent keyword matches
+   */
+  async getRecentKeywordMatches(keywordId: string, limit: number = 10): Promise<Array<{
+    contentId: string;
+    title: string;
+    url: string;
+    matchCount: number;
+    matchContext: string;
+    collectedAt: Date;
+  }>> {
+    const matches = await this.sqlClient<{
+      content_id: string;
+      title: string;
+      url: string;
+      match_count: number;
+      match_context: string;
+      collected_at: Date;
+    }[]>`
+      SELECT
+        km.content_id,
+        mi.title,
+        mi.url,
+        km.match_count,
+        km.match_context,
+        km.collected_at
+      FROM keyword_matches km
+      JOIN market_intelligence mi ON km.content_id = mi.id
+      WHERE km.keyword_id = ${keywordId}
+      ORDER BY km.collected_at DESC
+      LIMIT ${limit}
+    `;
+
+    return matches.map(m => ({
+      contentId: m.content_id,
+      title: m.title,
+      url: m.url,
+      matchCount: m.match_count,
+      matchContext: m.match_context,
+      collectedAt: m.collected_at
+    }));
+  }
+
+  // ============================================================================
+  // KEYWORD GROUP METHODS
+  // ============================================================================
+
+  /**
+   * Get all keyword groups
+   */
+  async getKeywordGroups(): Promise<Array<{
+    id: string;
+    name: string;
+    description: string | null;
+    groupType: string;
+    matchAllRequired: boolean;
+    minimumMatches: number;
+  }>> {
+    const groups = await this.sqlClient<{
+      id: string;
+      name: string;
+      description: string | null;
+      group_type: string;
+      match_all_required: boolean;
+      minimum_matches: number;
+    }[]>`
+      SELECT * FROM keyword_groups
+      ORDER BY name
+    `;
+
+    return groups.map(g => ({
+      id: g.id,
+      name: g.name,
+      description: g.description,
+      groupType: g.group_type,
+      matchAllRequired: g.match_all_required,
+      minimumMatches: g.minimum_matches
+    }));
+  }
+
+  /**
+   * Create keyword group
+   */
+  async createKeywordGroup(group: {
+    name: string;
+    description?: string;
+    groupType: string;
+    matchAllRequired?: boolean;
+    minimumMatches?: number;
+  }): Promise<{ id: string }> {
+    const result = await this.sqlClient<{ id: string }[]>`
+      INSERT INTO keyword_groups (
+        id, name, description, group_type, match_all_required, minimum_matches
+      ) VALUES (
+        gen_random_uuid(),
+        ${group.name},
+        ${group.description || null},
+        ${group.groupType},
+        ${group.matchAllRequired || false},
+        ${group.minimumMatches || 1}
+      )
+      RETURNING id
+    `;
+    return result[0];
+  }
+
+  /**
+   * Get keywords in a group
+   */
+  async getKeywordGroupMembers(groupId: string): Promise<IntelligenceKeyword[]> {
+    return await this.sqlClient<IntelligenceKeyword[]>`
+      SELECT k.*
+      FROM intelligence_keywords k
+      JOIN keyword_group_members kgm ON k.id = kgm.keyword_id
+      WHERE kgm.group_id = ${groupId}
+      ORDER BY k.priority DESC, k.keyword
+    `;
+  }
+
+  /**
+   * Add keywords to group
+   */
+  async addKeywordsToGroup(groupId: string, keywordIds: string[]): Promise<void> {
+    if (keywordIds.length === 0) return;
+
+    // Build values string for batch insert
+    const values = keywordIds.map(kid => `('${groupId}', '${kid}')`).join(',');
+    const query = `
+      INSERT INTO keyword_group_members (group_id, keyword_id)
+      VALUES ${values}
+      ON CONFLICT DO NOTHING
+    `;
+
+    await this.sqlClient.unsafe(query);
+  }
+
+  // ============================================================================
+  // EXPORT & FILTERING METHODS
+  // ============================================================================
+
+  /**
+   * Get filtered content for export
+   */
+  async getFilteredContent(filters: {
+    dateFrom?: string;
+    dateTo?: string;
+    sources?: string[];
+    sentimentRange?: { min: number; max: number };
+    painPoints?: string[];
+    featureRequests?: string[];
+    competitors?: string[];
+    limit?: number;
+  }): Promise<MarketIntelligence[]> {
+    let conditions: string[] = ['ai_processed = true'];
+
+    if (filters.dateFrom) {
+      conditions.push(`published_date >= '${filters.dateFrom}'`);
+    }
+    if (filters.dateTo) {
+      conditions.push(`published_date <= '${filters.dateTo}'`);
+    }
+    if (filters.sources && filters.sources.length > 0) {
+      const sourceList = filters.sources.map(s => `'${s}'`).join(',');
+      conditions.push(`source_id = ANY(ARRAY[${sourceList}])`);
+    }
+    if (filters.sentimentRange) {
+      conditions.push(`ai_sentiment >= ${filters.sentimentRange.min}`);
+      conditions.push(`ai_sentiment <= ${filters.sentimentRange.max}`);
+    }
+    if (filters.painPoints && filters.painPoints.length > 0) {
+      const painPointConditions = filters.painPoints
+        .map(pp => `'${pp}' = ANY(ai_pain_points)`)
+        .join(' OR ');
+      conditions.push(`(${painPointConditions})`);
+    }
+    if (filters.featureRequests && filters.featureRequests.length > 0) {
+      const featureConditions = filters.featureRequests
+        .map(fr => `'${fr}' = ANY(ai_feature_requests)`)
+        .join(' OR ');
+      conditions.push(`(${featureConditions})`);
+    }
+    if (filters.competitors && filters.competitors.length > 0) {
+      const competitorConditions = filters.competitors
+        .map(c => `ai_competitor_mentions ? '${c}'`)
+        .join(' OR ');
+      conditions.push(`(${competitorConditions})`);
+    }
+
+    const whereClause = conditions.join(' AND ');
+    const limitClause = filters.limit ? `LIMIT ${filters.limit}` : 'LIMIT 10000';
+
+    const query = `
+      SELECT * FROM market_intelligence
+      WHERE ${whereClause}
+      ORDER BY published_date DESC
+      ${limitClause}
+    `;
+
+    const content = await this.sqlClient.unsafe<MarketIntelligence[]>(query);
+
+    return content;
+  }
+
+  /**
+   * Delete old content past retention period
+   */
+  async deleteOldContent(cutoffDate: Date): Promise<number> {
+    const result = await this.sqlClient`
+      DELETE FROM market_intelligence
+      WHERE collected_at < ${cutoffDate}
+        AND is_brand_mention = false
+        AND requires_review = false
+    `;
+
+    return result.count;
   }
 }

@@ -34,7 +34,13 @@ import adminFeedbackApp from './routes/admin/feedback';
 import adminIntelligenceApp from './routes/admin/intelligence';
 import adminIntelligenceCollectionApp from './routes/admin/market-intelligence-collection.routes';
 import adminIntelligenceProcessingApp from './routes/admin/market-intelligence-processing.routes';
+import adminIntelligenceDrilldownApp from './routes/admin/market-intelligence-drilldown.routes';
+import adminIntelligenceKeywordsApp from './routes/admin/market-intelligence-keywords.routes';
+import adminIntelligenceExportApp from './routes/admin/market-intelligence-export.routes';
 import adminUsersApp from './routes/admin/users';
+
+// Import scheduled routes
+import scheduledIntelligenceApp from './routes/scheduled/market-intelligence.routes';
 
 // Import placeholder apps (to be implemented)
 import { stripeRoutes } from './routes/stripe';
@@ -146,7 +152,13 @@ app.route('/api/admin/feedback', adminFeedbackApp);
 app.route('/api/admin/intelligence', adminIntelligenceApp);
 app.route('/api/admin/market-intelligence', adminIntelligenceCollectionApp);
 app.route('/api/admin/market-intelligence', adminIntelligenceProcessingApp);
+app.route('/api/admin/market-intelligence', adminIntelligenceDrilldownApp);
+app.route('/api/admin/market-intelligence', adminIntelligenceKeywordsApp);
+app.route('/api/admin/market-intelligence', adminIntelligenceExportApp);
 app.route('/api/admin/users', adminUsersApp);
+
+// Mount scheduled routes (for Cloud Scheduler)
+app.route('/api/scheduled/market-intelligence', scheduledIntelligenceApp);
 
 // Legacy routes (to be refactored)
 app.route('/api/stripe', stripeRoutes);
