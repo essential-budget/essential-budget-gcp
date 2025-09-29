@@ -31,6 +31,12 @@ interface EnvConfig {
   admin: {
     emails?: string;
   };
+  marketIntelligence: {
+    redditClientId?: string;
+    redditClientSecret?: string;
+    redditRefreshToken?: string;
+    youtubeApiKey?: string;
+  };
 }
 
 /**
@@ -99,6 +105,14 @@ export const config: EnvConfig = {
   admin: {
     emails: getOptionalEnv('ADMIN_EMAILS'),
   },
+
+  // Market Intelligence APIs
+  marketIntelligence: {
+    redditClientId: getOptionalEnv('REDDIT_CLIENT_ID'),
+    redditClientSecret: getOptionalEnv('REDDIT_CLIENT_SECRET'),
+    redditRefreshToken: getOptionalEnv('REDDIT_REFRESH_TOKEN'),
+    youtubeApiKey: getOptionalEnv('YOUTUBE_API_KEY'),
+  },
 };
 
 /**
@@ -151,3 +165,23 @@ export function getFirebaseServiceAccount() {
 }
 
 export default config;
+
+// Backward compatibility export for simpler access
+export const env = {
+  PORT: config.port,
+  NODE_ENV: config.nodeEnv,
+  FIREBASE_PROJECT_ID: config.firebase.projectId,
+  FIREBASE_DATABASE_ID: config.firebase.databaseId,
+  FIREBASE_STORAGE_BUCKET: config.firebase.storageBucket,
+  STRIPE_SECRET_KEY: config.stripe.secretKey,
+  STRIPE_WEBHOOK_SECRET: config.stripe.webhookSecret,
+  GEMINI_API_KEY: config.ai.geminiApiKey,
+  FRONTEND_URL: config.frontend.url,
+  CLOUD_RUN_SERVICE_URL: config.cloudRun.serviceUrl,
+  CLOUD_RUN_REGION: config.cloudRun.region,
+  ADMIN_EMAILS: config.admin.emails?.split(',').filter(Boolean) || [],
+  REDDIT_CLIENT_ID: config.marketIntelligence.redditClientId,
+  REDDIT_CLIENT_SECRET: config.marketIntelligence.redditClientSecret,
+  REDDIT_REFRESH_TOKEN: config.marketIntelligence.redditRefreshToken,
+  YOUTUBE_API_KEY: config.marketIntelligence.youtubeApiKey,
+};

@@ -32,6 +32,7 @@ import internalApp from './routes/internal';
 import adminDashboardApp from './routes/admin/dashboard';
 import adminFeedbackApp from './routes/admin/feedback';
 import adminIntelligenceApp from './routes/admin/intelligence';
+import adminIntelligenceCollectionApp from './routes/admin/market-intelligence-collection.routes';
 import adminUsersApp from './routes/admin/users';
 
 // Import placeholder apps (to be implemented)
@@ -142,6 +143,7 @@ app.route('/internal', internalApp); // Routes are /internal/*
 app.route('/api/admin/dashboard', adminDashboardApp);
 app.route('/api/admin/feedback', adminFeedbackApp);
 app.route('/api/admin/intelligence', adminIntelligenceApp);
+app.route('/api/admin/market-intelligence', adminIntelligenceCollectionApp);
 app.route('/api/admin/users', adminUsersApp);
 
 // Legacy routes (to be refactored)

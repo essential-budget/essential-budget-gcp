@@ -645,6 +645,96 @@ export class MarketIntelligenceRepository extends BaseRepository<MarketIntellige
   }
 
   /**
+   * Update collection run with error
+   */
+  async updateCollectionRunError(runId: string, error: string): Promise<void> {
+    await this.sqlClient`
+      UPDATE collection_runs
+      SET
+        status = 'failed',
+        completed_at = NOW(),
+        error_log = ${JSON.stringify([{ error, timestamp: new Date() }])}::jsonb
+      WHERE id = ${runId}
+    `;
+  }
+
+  /**
+   * Get collection runs
+   */
+  async getCollectionRuns(limit: number, offset: number): Promise<CollectionRun[]> {
+    return await this.sqlClient<CollectionRun[]>`
+      SELECT *
+      FROM collection_runs
+      ORDER BY started_at DESC
+      LIMIT ${limit}
+      OFFSET ${offset}
+    `;
+  }
+
+  /**
+   * Get collection run count
+   */
+  async getCollectionRunCount(): Promise<number> {
+    const result = await this.sqlClient<[{ count: string }]>`
+      SELECT COUNT(*) as count
+      FROM collection_runs
+    `;
+    return parseInt(result[0].count, 10);
+  }
+
+  /**
+   * Get collection run by ID
+   */
+  async getCollectionRunById(runId: string): Promise<CollectionRun | null> {
+    const result = await this.sqlClient<CollectionRun[]>`
+      SELECT *
+      FROM collection_runs
+      WHERE id = ${runId}
+    `;
+    return result[0] || null;
+  }
+
+  /**
+   * Get collection statistics
+   */
+  async getCollectionStatistics(): Promise<{
+    totalRuns: number;
+    successfulRuns: number;
+    failedRuns: number;
+    totalItemsCollected: number;
+    averageDuration: number;
+    lastRunDate: Date | null;
+  }> {
+    const result = await this.sqlClient<[{
+      total_runs: string;
+      successful_runs: string;
+      failed_runs: string;
+      total_items: string;
+      avg_duration: string;
+      last_run_date: Date | null;
+    }]>`
+      SELECT
+        COUNT(*) as total_runs,
+        COUNT(CASE WHEN status = 'completed' THEN 1 END) as successful_runs,
+        COUNT(CASE WHEN status = 'failed' THEN 1 END) as failed_runs,
+        COALESCE(SUM(items_collected), 0) as total_items,
+        COALESCE(AVG(EXTRACT(EPOCH FROM (completed_at - started_at))), 0) as avg_duration,
+        MAX(started_at) as last_run_date
+      FROM collection_runs
+    `;
+
+    const stats = result[0];
+    return {
+      totalRuns: parseInt(stats.total_runs, 10),
+      successfulRuns: parseInt(stats.successful_runs, 10),
+      failedRuns: parseInt(stats.failed_runs, 10),
+      totalItemsCollected: parseInt(stats.total_items, 10),
+      averageDuration: parseFloat(stats.avg_duration),
+      lastRunDate: stats.last_run_date,
+    };
+  }
+
+  /**
    * Get urgent brand mentions
    */
   async getUrgentBrandMentions(): Promise<BrandMention[]> {
