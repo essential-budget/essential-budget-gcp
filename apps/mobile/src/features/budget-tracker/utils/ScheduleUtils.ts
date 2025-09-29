@@ -9,8 +9,8 @@ import { getOrdinal } from '@/core/utils/IntlUtils';
 const calculateScheduleEventCount = (schedule: Schedule): number => {
   if (!schedule.rep || !schedule.beg) return 0;
   
-  const start = schedule.beg;
-  const end = schedule.end ? schedule.end : null;
+  const start = schedule.beg.toDate();
+  const end = schedule.end ? schedule.end.toDate() : null;
   const everyCount = schedule.evy || 1;
   
   // If no end date, return 0 (will show events/year instead)
@@ -102,7 +102,7 @@ export const formatScheduleSummary = (
 
   // One-time occurrence
   if (schedule.on) {
-    const date = DateUtils.formatDate(schedule.on);
+    const date = DateUtils.formatDate(schedule.on.toDate());
     return `${amount} on ${date}`;
   }
 
@@ -111,9 +111,9 @@ export const formatScheduleSummary = (
     // Format date range
     let dateRange = '';
     if (schedule.beg) {
-      const startDate = DateUtils.formatDate(schedule.beg);
+      const startDate = DateUtils.formatDate(schedule.beg.toDate());
       if (schedule.hasEnd && schedule.end) {
-        const endDate = DateUtils.formatDate(schedule.end);
+        const endDate = DateUtils.formatDate(schedule.end.toDate());
         dateRange = ` from ${startDate} to ${endDate}`;
       } else {
         dateRange = ` starting ${startDate}`;

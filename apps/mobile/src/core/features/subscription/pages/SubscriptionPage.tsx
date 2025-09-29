@@ -144,7 +144,7 @@ const SubscriptionPage: React.FC = () => {
                   <p className="expiry">
                     Renews on:{' '}
                     {new Date(
-                      user.subscription.expiresAt,
+                      user.subscription.expiresAt.toDate(),
                     ).toLocaleDateString()}
                   </p>
                 )}

@@ -173,14 +173,14 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
         if (isWeeklyView) {
           // For weekly view, group by day of week
-          const billDate = DateUtils.toDateAtNoonUTC(bill.event.dueOn);
+          const billDate = DateUtils.toDateAtNoonUTC(bill.event.dueOn.toDate());
           const dayName = DateUtils.formatDate(billDate, 'EEE');
           groupKey = bill.dueDate; // Use the date as key to ensure uniqueness
           groupName = `${dayName} ${bill.dueDate}`;
         } else {
           // For monthly/quarterly/yearly views, group by week within the period
           const periodStartDate = DateUtils.toDateAtNoonUTC(startDate);
-          const billDate = DateUtils.toDateAtNoonUTC(bill.event.dueOn);
+          const billDate = DateUtils.toDateAtNoonUTC(bill.event.dueOn.toDate());
           const daysFromPeriodStart = Math.floor(
             (billDate.getTime() - periodStartDate.getTime()) /
               (24 * 60 * 60 * 1000),
@@ -240,8 +240,8 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     const sortedBills = [...allBills].sort((a, b) => {
       // Sort by eventDate to ensure chronological order
       // Use the eventDate field if available, otherwise fall back to event.dueOn
-      const aDate = (a as any).eventDate ? (a as any).eventDate.getTime() : a.event.dueOn.getTime();
-      const bDate = (b as any).eventDate ? (b as any).eventDate.getTime() : b.event.dueOn.getTime();
+      const aDate = (a as any).eventDate ? (a as any).eventDate.getTime() : a.event.dueOn.toDate().getTime();
+      const bDate = (b as any).eventDate ? (b as any).eventDate.getTime() : b.event.dueOn.toDate().getTime();
       return aDate - bDate;
     });
     

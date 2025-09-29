@@ -743,7 +743,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                               Due:{' '}
                                               {firstMatch.itemEvent?.dueOn
                                                 ? DateUtils.formatDate(
-                                                    firstMatch.itemEvent.dueOn,
+                                                    firstMatch.itemEvent.dueOn.toDate(),
                                                   )
                                                 : 'N/A'}
                                             </p>
@@ -1022,7 +1022,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                         <p style={{ margin: '4px 0' }}>
                                           {match.itemEvent.dueOn
                                             ? DateUtils.formatDate(
-                                                match.itemEvent.dueOn,
+                                                match.itemEvent.dueOn.toDate(),
                                               )
                                             : 'N/A'}{' '}
                                           •

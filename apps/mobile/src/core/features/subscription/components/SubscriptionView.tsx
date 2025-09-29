@@ -106,7 +106,9 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
               {user?.subscription?.expiresAt && (
                 <p className="expiry">
                   Renews on:{' '}
-                  {new Date(user.subscription.expiresAt).toLocaleDateString()}
+                  {new Date(
+                    user.subscription.expiresAt.toDate(),
+                  ).toLocaleDateString()}
                 </p>
               )}
               <IonButton

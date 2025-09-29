@@ -73,7 +73,7 @@ export class FirestoreUserRepository
       eml: fbUser.email || undefined,
       nm: fbUser.displayName || undefined,
       prv: fbUser.providerId,
-      in: new Date(),
+      in: DateUtils.getServerTimestamp(),
     };
 
     // Development bypass for testing premium features
@@ -89,7 +89,7 @@ export class FirestoreUserRepository
 
     if (!docSnap.exists()) {
       // First time login - set sign up timestamp
-      userData.up = new Date();
+      userData.up = DateUtils.getServerTimestamp();
     }
 
     removeUndefined(userDoc);

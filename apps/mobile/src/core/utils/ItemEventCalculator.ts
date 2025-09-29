@@ -81,7 +81,7 @@ type GridItemEvent = ItemEvent | ItemEventHeader;
 interface ItemEventInfo {
   item: Item;
   schedule: Schedule;
-  dueOn: Date;
+  dueOn: Timestamp;
 }
 
 interface CalculateItemEventsParams {
@@ -151,7 +151,7 @@ export const calculateItemEvents = ({
         const event = createEvent(
           item,
           info.schedule,
-          Timestamp.fromDate(info.dueOn),
+          info.dueOn,
           pos,
           change,
           accounts,
@@ -165,13 +165,13 @@ export const calculateItemEvents = ({
   });
 
   // console.log('>>> before sort')
-  // console.log(JSON.stringify(itemEvents.map(e => (`event - nm: ${e.nm}, payOn: ${e.payOn.toISOString()} pos: ${e.pos}, sort: ${e.sort} | change - sort: ${e.change?.sort ?? 'undefined'}`)), null, 2))
+  // console.log(JSON.stringify(itemEvents.map(e => (`event - nm: ${e.nm}, payOn: ${e.payOn.toDate().toISOString()} pos: ${e.pos}, sort: ${e.sort} | change - sort: ${e.change?.sort ?? 'undefined'}`)), null, 2))
 
   // Sort all events
   itemEvents = sortItemEvents(itemEvents);
 
   // console.log('>>> after sort')
-  // console.log(JSON.stringify(itemEvents.map(e => (`event - nm: ${e.nm}, payOn: ${e.payOn.toISOString()} pos: ${e.pos}, sort: ${e.sort} | change - sort: ${e.change?.sort ?? 'undefined'}`)), null, 2))
+  // console.log(JSON.stringify(itemEvents.map(e => (`event - nm: ${e.nm}, payOn: ${e.payOn.toDate().toISOString()} pos: ${e.pos}, sort: ${e.sort} | change - sort: ${e.change?.sort ?? 'undefined'}`)), null, 2))
 
   // Calculate running totals and add headers if needed
   const totals = accounts.map((act) => ({ nm: act.nm, bal: act.bal })); // Already in cents from Firestore
@@ -183,8 +183,8 @@ export const calculateItemEvents = ({
   if (settings?.plnHd === PlannerHeaderType.PayPeriod) {
     incomeDates = new Set<string>();
     itemEvents.forEach(event => {
-      if (event.item.category?.typ === INCOME_CATEGORY) {
-        const dateKey = event.payOn.toDateString();
+      if (event.item.category.typ === INCOME_CATEGORY) {
+        const dateKey = event.payOn.toDate().toDateString();
         incomeDates!.add(dateKey);
       }
     });
@@ -193,7 +193,7 @@ export const calculateItemEvents = ({
   itemEvents.forEach((event, index) => {
     // Update running totals (all values already in cents)
     const accountIndex = accounts.findIndex(
-      (a) => a.id === event.item.account?.id,
+      (a) => a.id === event.item.account.id,
     );
     // Get the effective amount, considering tracking items with transactions
     let amount = event.change?.amt ?? event.amt;
@@ -206,7 +206,7 @@ export const calculateItemEvents = ({
     }
 
     totals[accountIndex].bal +=
-      event.item.category?.typ === INCOME_CATEGORY ? amount : -amount;
+      event.item.category.typ === INCOME_CATEGORY ? amount : -amount;
     event.index = index;
     // Create new instances of both the array and each object inside it
     event.totals = totals.map((total) => ({ ...total }));
@@ -239,7 +239,7 @@ export const calculateItemEvents = ({
       }
 
       if (currentHeader) {
-        if (event.item.category?.typ === INCOME_CATEGORY) {
+        if (event.item.category.typ === INCOME_CATEGORY) {
           currentHeader.inc += amount;
         } else {
           currentHeader.exp -= amount;
@@ -295,8 +295,8 @@ function createEvent(
     sts: ItemEventStatus.Scheduled,
     adj: 0,
     totals: [],
-    dueOn: dueDate.toDate(),
-    payOn: new Date(DateUtils.getStartOfDaySeconds(dueDate) * 1000),
+    dueOn: dueDate,
+    payOn: Timestamp.fromMillis(DateUtils.getStartOfDaySeconds(dueDate) * 1000),
     item: resolvedItem,
     schedule,
     change,
@@ -317,7 +317,7 @@ function createEvent(
     //   eventId: event.id,
     //   before: {
     //     sort: event.sort,
-    //     payOn: event.payOn
+    //     payOn: event.payOn.toDate()
     //   },
     //   change: {
     //     sort: change.sort,
@@ -350,7 +350,7 @@ function createEvent(
       //     id: event.id,
       //     nm: event.nm,
       //     payOn: event.payOn.seconds,
-      //     payOnFormatted: DateUtils.formatDate(event.payOn),
+      //     payOnFormatted: DateUtils.formatDate(event.payOn.toDate()),
       //     sort: event.sort,
       //   }
       //   , null, 2))
@@ -402,7 +402,7 @@ function generateEventInfos(item: Item, endOfForecast: Date): ItemEventInfo[] {
   item.sch.forEach((schedule) => {
     if (!schedule.rep) {
       // Handle one-time occurrences
-      if (schedule.on && schedule.on <= endOfForecast) {
+      if (schedule.on && schedule.on.toDate() <= endOfForecast) {
         itemEventInfos.push({
           item,
           schedule,
@@ -415,8 +415,8 @@ function generateEventInfos(item: Item, endOfForecast: Date): ItemEventInfo[] {
     // Handle repeating occurrences
     const increment = schedule.evy || 1;
     // Ensure dates are at noon UTC to avoid timezone issues
-    const begDate = schedule.beg || DateUtils.toDateAtNoonUTC(new Date());
-    const endDate = schedule.end ? schedule.end : endOfForecast;
+    const begDate = schedule.beg?.toDate() || DateUtils.toDateAtNoonUTC(new Date());
+    const endDate = schedule.end ? schedule.end.toDate() : endOfForecast;
 
     if (!endDate) {
       return;
@@ -493,7 +493,7 @@ function generateWeeklyEvents(
         itemEventInfos.push({
           item,
           schedule,
-          dueOn: normalizedDueOn,
+          dueOn: Timestamp.fromDate(normalizedDueOn),
         });
       }
     });
@@ -548,7 +548,7 @@ function generateMonthlyEvents(
         itemEventInfos.push({
           item,
           schedule,
-          dueOn: dueOn,
+          dueOn: Timestamp.fromDate(dueOn),
         });
       }
     });
@@ -600,17 +600,14 @@ function generateMonthlyEvents(
 function sortItemEvents(events: ItemEvent[]): ItemEvent[] {
   return events.sort((a, b) => {
     // First compare by date only
-    const dateComparison = DateUtils.compareTimestampDates(
-      Timestamp.fromDate(a.payOn),
-      Timestamp.fromDate(b.payOn)
-    );
+    const dateComparison = DateUtils.compareTimestampDates(a.payOn, b.payOn);
     if (dateComparison !== 0) {
       return dateComparison;
     }
 
     // For events on same date, income should ALWAYS come before expenses
-    const aType = a.item.category?.typ || '';
-    const bType = b.item.category?.typ || '';
+    const aType = a.item.category.typ || '';
+    const bType = b.item.category.typ || '';
     if (aType === INCOME_CATEGORY && bType !== INCOME_CATEGORY) return -1;
     if (bType === INCOME_CATEGORY && aType !== INCOME_CATEGORY) return 1;
 
@@ -622,7 +619,7 @@ function sortItemEvents(events: ItemEvent[]): ItemEvent[] {
 
     // If same category type, use category sort order
     const categorySortComparison =
-      (a.item.category?.sort ?? 0) - (b.item.category?.sort ?? 0);
+      (a.item.category.sort ?? 0) - (b.item.category.sort ?? 0);
     if (categorySortComparison !== 0) {
       return categorySortComparison;
     }
@@ -648,7 +645,7 @@ function getHeaderInfo(
   headerType: number,
   incomeDates?: Set<string>,
 ): HeaderInfo | null {
-  const date = event.payOn;
+  const date = event.payOn.toDate();
   const nm = DateUtils.getGroupHeaderTitle(date, headerType);
 
   switch (headerType) {
@@ -669,7 +666,7 @@ function getHeaderInfo(
       // 1. The current event is income, OR
       // 2. The current event date matches an income date (expense on same day as income)
       const dateKey = date.toDateString();
-      if (event.item.category?.typ === INCOME_CATEGORY || 
+      if (event.item.category.typ === INCOME_CATEGORY || 
           (incomeDates && incomeDates.has(dateKey))) {
         return {
           id: `pay-${date.getTime()}`,
@@ -810,7 +807,7 @@ export const ItemEventCalculatorUtils = {
    */
   getNextOccurrence(schedule: Schedule, after: Date = DateUtils.toDateAtNoonUTC(new Date())): Date | null {
     if (!schedule.rep) {
-      const onDate = schedule.on;
+      const onDate = schedule.on?.toDate();
       return onDate && onDate > after ? onDate : null;
     }
 
@@ -870,9 +867,9 @@ export const ItemEventCalculatorUtils = {
   ): Record<string, { amount: number; count: number }> {
     return events.reduce(
       (summary, event) => {
-        if (!event.item.category?.id) return summary;
+        if (!event.item.category.id) return summary;
 
-        const categoryId = event.item.category?.id;
+        const categoryId = event.item.category.id;
         if (!summary[categoryId]) {
           summary[categoryId] = { amount: 0, count: 0 };
         }

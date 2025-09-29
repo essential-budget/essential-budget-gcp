@@ -29,7 +29,7 @@ import { TransactionParser } from '@/features/budget-tracker/utils/TransactionPa
 // Extracted Components
 import { FileUploadArea } from './FileUploadArea';
 import { AILoadingModal, type LoadingStage } from './AILoadingModal';
-import { AIErrorModal } from './AIErrorModal';
+import { AIErrorModal, type AIErrorInfo } from './AIErrorModal';
 import { AIInfoModal } from './AIInfoModal';
 import { BudgetFormSection } from './BudgetFormSection';
 import { IntroCard } from './IntroCard';
@@ -79,12 +79,12 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
 }) => {
   const history = useHistory();
   const { user } = useAuth();
-  const { budgetTrackerService, firestore, setBudgetCreationSuccess, isPremium: isUserPremium } =
+  const { budgetTrackerService, firestore, setBudgetCreationSuccess } =
     useApp();
   const [presentToast] = useIonToast();
 
   // Core state
-  const [, setBudgetUser] = useState<User | null>(null);
+  const [budgetUser, setBudgetUser] = useState<User | null>(null);
   const [isLoadingUser, setIsLoadingUser] = useState(true);
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [formData, setFormData] = useState<FormData>({ name: '', cur: 'USD' });
@@ -111,10 +111,11 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
   } | null>(null);
 
   const service = TransactionAnalysisService.getInstance();
-  const isPremium = aiType === 'Integrated' && isUserPremium;
+  const userIsPremium = budgetUser?.subscription?.status === 'premium';
+  const isPremium = aiType === 'Integrated' && userIsPremium;
 
   // Use custom hooks
-  const fileHandling = useFileHandling(aiType, isUserPremium);
+  const fileHandling = useFileHandling(aiType, userIsPremium);
   const aiHandlers = useAITransactionHandlers({
     mode,
     userId: user?.uid || '',
@@ -534,7 +535,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
     );
   }
 
-  if (aiType === 'Integrated' && !isUserPremium) {
+  if (aiType === 'Integrated' && !userIsPremium) {
     return (
       <SubscriptionView
         onClose={() =>
@@ -627,7 +628,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
                     budgetAccounts={budgetAccounts}
                     mode={mode}
                     aiType={aiType}
-                    userIsPremium={isUserPremium}
+                    userIsPremium={userIsPremium}
                     isDragging={fileHandling.isDragging}
                     onFileSelect={(files, append) =>
                       fileHandling.handleFileSelect(

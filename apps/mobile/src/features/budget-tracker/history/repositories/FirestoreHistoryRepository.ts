@@ -523,8 +523,8 @@ export class FirestoreHistoryRepository
     }
 
     // Convert JavaScript Dates to Firestore Timestamps for the query
-    const startTimestamp = startDate;
-    const endTimestamp = endDate;
+    const startTimestamp = Timestamp.fromDate(startDate);
+    const endTimestamp = Timestamp.fromDate(endDate);
 
     // Query for resolved items within the date range
     // Using 'due' field which contains the original scheduled date
@@ -554,7 +554,7 @@ export class FirestoreHistoryRepository
         const item = this.deserializeDoc(doc);
         if (item) {
           // Check if we need to manually filter by date (in case of fallback query)
-          const itemDueDate = item.due instanceof Date ? item.due : null;
+          const itemDueDate = item.due?.toDate ? item.due.toDate() : null;
           if (itemDueDate) {
             const inRange = itemDueDate >= startDate && itemDueDate < endDate;
             if (!inRange) {

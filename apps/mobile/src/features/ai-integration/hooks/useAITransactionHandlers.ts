@@ -4,7 +4,7 @@ import { auth } from '@/core/config/firebase-config';
 import { DateUtils } from '@/core/utils/DateUtils';
 import { TransactionAnalysisService } from '../services/TransactionAnalysisService';
 import { BackupRestoreService, type BackupData } from '@/services/BackupRestoreService';
-import type { Backup } from '@my-eb-app/shared/schemas';
+import type { ValidatedBackupData } from '@/services/BackupValidationSchema';
 import * as AILogger from '@/utils/aiDebugLogger';
 import { buildApiUrl } from '@/config/api';
 
@@ -50,7 +50,7 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
     }
   };
 
-  const restoreBudgetFromBackup = async (backup: Backup) => {
+  const restoreBudgetFromBackup = async (backup: ValidatedBackupData) => {
     if (!config.userId) {
       setError('User not authenticated');
       return;
@@ -154,12 +154,12 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
       const timeoutId = setTimeout(() => controller.abort(), 300000); // 5 minute timeout
 
       console.log('[AI Budget] Starting fetch request to backend...');
-      console.log('[AI Budget] Backend URL:', buildApiUrl('/api/budgets/create-with-ai'));
+      console.log('[AI Budget] Backend URL:', buildApiUrl('/api/ai/create-budget'));
       console.log('[AI Budget] Token present:', !!token);
 
       try {
         const response = await fetch(
-          buildApiUrl('/api/budgets/create-with-ai'),
+          buildApiUrl('/api/ai/create-budget'),
           {
             method: 'POST',
             headers: {
@@ -282,7 +282,7 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
     }
   };
 
-  const handleTransactionsAnalyzed = async (backup: Backup) => {
+  const handleTransactionsAnalyzed = async (backup: ValidatedBackupData) => {
     if (config.mode === 'budget') {
       await restoreBudgetFromBackup(backup);
     } else {

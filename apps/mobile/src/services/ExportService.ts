@@ -395,24 +395,24 @@ export class ExportService {
           data[col.key] = itemEvent.displayName;
           break;
         case 'catNm':
-          data[col.key] = itemEvent.item.category?.nm || 'No Category';
+          data[col.key] = itemEvent.item.category.nm;
           break;
         case 'actNm':
           data[col.key] = itemEvent.item.account?.nm || 'No Account';
           break;
         case 'typ':
-          data[col.key] = itemEvent.item.category?.typ === 'I' ? 'Income' : 'Expense';
+          data[col.key] = itemEvent.item.category.typ === 'I' ? 'Income' : 'Expense';
           break;
         case 'sts':
           data[col.key] = itemEvent.stsFormatted || '';
           break;
         case 'due':
           data[col.key] = itemEvent.dueOn
-            ? format(itemEvent.dueOn, 'MM/dd/yyyy')
+            ? format(itemEvent.dueOn.toDate(), 'MM/dd/yyyy')
             : '';
           break;
         case 'pay':
-          data[col.key] = format(itemEvent.payOn, 'MM/dd/yyyy');
+          data[col.key] = format(itemEvent.payOn.toDate(), 'MM/dd/yyyy');
           break;
         case 'auto':
           data[col.key] = itemEvent.item.auto ? 'Yes' : 'No';

@@ -73,7 +73,6 @@ interface AppContextType {
   subscriptionInfo: SubscriptionInfo | null;
   hasActiveSubscription: boolean;
   canAccessPremiumFeatures: boolean;
-  isPremium: boolean;
   budgetCreationSuccess: BudgetCreationSuccess | null;
   setBudgetCreationSuccess: (success: BudgetCreationSuccess | null) => void;
 }
@@ -114,7 +113,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     useState<SubscriptionInfo | null>(null);
   const [budgetCreationSuccess, setBudgetCreationSuccess] =
     useState<BudgetCreationSuccess | null>(null);
-  const [currentUser, setCurrentUser] = useState<any>(null);
   const [presentToast] = useIonToast();
   const { user } = useAuth();
 
@@ -150,18 +148,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   const canAccessPremiumFeatures =
     hasActiveSubscription ||
     subscriptionInfo?.platform === SubscriptionPlatform.Web;
-
-  // Compute isPremium - for now, anyone with an active subscription is premium
-  // (since we don't have tier information in SubscriptionInfo)
-  const isPremium = hasActiveSubscription;
-
-  // Debug logging for premium status
-  console.log('[AppContext] isPremium calculation:', {
-    isPremium,
-    hasActiveSubscription,
-    subscriptionInfo,
-    status: subscriptionInfo?.status,
-  });
 
   // Subscription delegate for handling subscription events
   const subscriptionDelegate: SubscriptionManagerDelegate = {
@@ -204,18 +190,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         next: (b) => setSelectedBudget(b ?? undefined),
         error: (error) =>
           console.error('Selected budget subscription error:', error),
-      }),
-      budgetTrackerService.user$.subscribe({
-        next: (user) => {
-          console.log('[AppContext] User data from budgetTrackerService:', {
-            userId: user?.id,
-            subscription: user?.subscription,
-            hasSubscription: !!user?.subscription,
-          });
-          setCurrentUser(user);
-        },
-        error: (error) =>
-          console.error('User subscription error:', error),
       }),
     ];
 
@@ -426,7 +400,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     subscriptionInfo,
     hasActiveSubscription,
     canAccessPremiumFeatures,
-    isPremium,
     budgetCreationSuccess,
     setBudgetCreationSuccess,
   };

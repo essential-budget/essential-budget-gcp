@@ -421,7 +421,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
 
     mergedEvents
       .filter((event) => {
-        const eventDate = event.dueOn;
+        const eventDate = event.dueOn.toDate();
         const category =
           event.item?.category ||
           categories.find((c) => c.id === event.item?.cat);
@@ -657,7 +657,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
         const uniqueItems = new Set<string>();
         mergedEvents
           .filter((event) => {
-            const eventDate = event.dueOn;
+            const eventDate = event.dueOn.toDate();
             const category = event.item?.category || categories.find(c => c.id === event.item?.cat);
             return (
               event.sts !== ItemEventStatus.Deleted &&

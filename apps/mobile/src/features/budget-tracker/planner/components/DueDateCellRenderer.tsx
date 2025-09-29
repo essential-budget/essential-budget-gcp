@@ -62,7 +62,7 @@ const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
   // If moved, show both original (crossed out) and new date
   let newDate: string;
   if (event.payOn && typeof event.payOn.toDate === 'function') {
-    const payOnDate = event.payOn;
+    const payOnDate = event.payOn.toDate();
 
     if (isTracking && event?.periodStart && event?.periodEnd) {
       // Calculate the new period based on the actual moved date (payOn)

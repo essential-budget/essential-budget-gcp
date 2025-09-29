@@ -55,9 +55,9 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
     return items.map((item) => ({
       ...item,
       // Icons come from the category
-      icn: item.category?.icn,
-      clr: item.category?.clr,
-      bg: item.category?.bg,
+      icn: item.category.icn,
+      clr: item.category.clr,
+      bg: item.category.bg,
     }));
   }, [items]);
 

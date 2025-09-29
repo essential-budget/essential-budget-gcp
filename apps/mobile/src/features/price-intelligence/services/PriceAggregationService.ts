@@ -225,7 +225,7 @@ export class PriceAggregationService {
       const receiptsQuery = query(
         collection(db, this.USER_RECEIPTS),
         where('userId', '==', userId),
-        where('transactionDate', '>=', sixMonthsAgo),
+        where('transactionDate', '>=', Timestamp.fromDate(sixMonthsAgo)),
         orderBy('transactionDate', 'desc')
       );
 
@@ -368,8 +368,8 @@ export class PriceAggregationService {
         collection(db, this.COMMUNITY_PRICES),
         where('productNormalized', '==', productNormalized),
         where('location.state', '==', location.state),
-        where('scannedDate', '>=', sixtyDaysAgo),
-        where('scannedDate', '<', thirtyDaysAgo)
+        where('scannedDate', '>=', Timestamp.fromDate(sixtyDaysAgo)),
+        where('scannedDate', '<', Timestamp.fromDate(thirtyDaysAgo))
       );
 
       if (location.city) {

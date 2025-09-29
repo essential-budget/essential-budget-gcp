@@ -134,7 +134,6 @@ const ImportStep: React.FC<ImportStepProps> = ({
           accountName: aiData.accounts[0]?.name || 'Main Account', // Use first account as default
           categoryName: cat.name,
           auto: false,
-          trk: false, // Add tracking property
           sort: catIndex * 100 + itemIndex,
           schedule: item.dueDate
             ? {

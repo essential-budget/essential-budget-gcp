@@ -322,8 +322,8 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       if (oldSchedule.evy !== newSchedule.evy) return true;
     } else {
       // One-time schedule date changes
-      const oldDate = oldSchedule.on?.getTime() || 0;
-      const newDate = newSchedule.on?.getTime() || 0;
+      const oldDate = oldSchedule.on?.toMillis() || 0;
+      const newDate = newSchedule.on?.toMillis() || 0;
       if (oldDate !== newDate) return true;
     }
 
@@ -441,10 +441,10 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
 
         // Handle Timestamp fields
         if (s.beg) {
-          normalized.beg = s.beg.toMillis ? s.beg.getTime() : s.beg;
+          normalized.beg = s.beg.toMillis ? s.beg.toMillis() : s.beg;
         }
         if (s.end) {
-          normalized.end = s.end.toMillis ? s.end.getTime() : s.end;
+          normalized.end = s.end.toMillis ? s.end.toMillis() : s.end;
         }
 
         // Handle arrays

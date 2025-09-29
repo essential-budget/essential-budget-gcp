@@ -36,6 +36,7 @@ import BudgetMethodSelector, {
 import { BudgetEditModal } from '../components/BudgetEditModal';
 import { AIBudgetCreationView } from '../components/AIBudgetCreationView';
 import { SubscriptionView } from '@/core/features/subscription/components/SubscriptionView';
+import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
 import '../components/BudgetMethodSelector.scss';
 import './BudgetsPage.scss';
 
@@ -52,7 +53,6 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
     budgetTrackerService,
     budgetCreationSuccess,
     setBudgetCreationSuccess,
-    isPremium,
   } = useApp();
   const history = useHistory();
   const location = useLocation();
@@ -62,6 +62,9 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
     undefined,
   );
   const [isCreateModalOpen, setIsCreateModalOpen] = React.useState(false);
+
+  // Check if user is premium
+  const isPremium = subscriptionService.isPremium();
 
   // Get view from URL params, default to 'grid'
   const params = new URLSearchParams(location.search);
@@ -88,14 +91,7 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
 
   // Check if non-premium user is trying to access integrated-ai view
   React.useEffect(() => {
-    console.log('[BudgetsPage] Premium check:', {
-      currentView,
-      isPremium,
-      shouldRedirect: currentView === 'integrated-ai' && !isPremium,
-    });
-
     if (currentView === 'integrated-ai' && !isPremium) {
-      console.log('[BudgetsPage] Redirecting non-premium user to subscription view');
       // Redirect to subscription page if non-premium user tries to access integrated AI
       setCurrentView('subscription');
     }
@@ -117,12 +113,6 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
 
   // Handle method selection
   const handleMethodSelection = (method: BudgetCreationMethod) => {
-    console.log('[BudgetsPage] Method selected:', {
-      method,
-      isPremium,
-      willRedirect: method === 'easiest' && !isPremium,
-    });
-
     switch (method) {
       case 'easy':
         // Always open the create modal here, regardless of budget count
@@ -139,10 +129,8 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
       case 'easiest':
         // Check if user is premium before allowing access to integrated AI
         if (!isPremium) {
-          console.log('[BudgetsPage] User not premium, showing subscription view');
           setCurrentView('subscription');
         } else {
-          console.log('[BudgetsPage] User is premium, showing integrated-ai view');
           setCurrentView('integrated-ai');
         }
         break;

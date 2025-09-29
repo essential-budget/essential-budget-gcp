@@ -19,8 +19,8 @@ describe('chartDataMerger', () => {
           amt: 100,
           sts: ItemEventStatus.Scheduled,
           stsFormatted: 'Scheduled',
-          dueOn: new Date('2025-09-01'),
-          payOn: new Date('2025-09-01'),
+          dueOn: Timestamp.fromDate(new Date('2025-09-01')),
+          payOn: Timestamp.fromDate(new Date('2025-09-01')),
           adj: 0,
           item: {
             id: 'item1',
@@ -56,8 +56,8 @@ describe('chartDataMerger', () => {
           amt: 2500,
           sts: ItemEventStatus.Scheduled,
           stsFormatted: 'Scheduled',
-          dueOn: new Date('2025-09-01'),
-          payOn: new Date('2025-09-01'),
+          dueOn: Timestamp.fromDate(new Date('2025-09-01')),
+          payOn: Timestamp.fromDate(new Date('2025-09-01')),
           adj: 0,
           item: {
             id: 'item1',
@@ -83,8 +83,8 @@ describe('chartDataMerger', () => {
           pos: 0,
           nm: 'Mortgage Payment',
           amt: 2850, // Different actual amount
-          due: new Date('2025-09-01'),
-          pd: new Date('2025-09-03'),
+          due: Timestamp.fromDate(new Date('2025-09-01')),
+          pd: Timestamp.fromDate(new Date('2025-09-03')),
           catId: 'cat1',
           catNm: 'Housing',
           catTyp: 'E',
@@ -93,7 +93,7 @@ describe('chartDataMerger', () => {
           sts: ItemEventStatus.Resolved,
           bgtId: 'budget1',
           usrId: 'user1',
-          dt: new Date('2025-09-03')
+          dt: Timestamp.fromDate(new Date('2025-09-03'))
         } as HistoryItem
       ];
 
@@ -119,8 +119,8 @@ describe('chartDataMerger', () => {
           amt: 200,
           sts: ItemEventStatus.Scheduled,
           stsFormatted: 'Scheduled',
-          dueOn: new Date('2025-09-05'),
-          payOn: new Date('2025-09-05'),
+          dueOn: Timestamp.fromDate(new Date('2025-09-05')),
+          payOn: Timestamp.fromDate(new Date('2025-09-05')),
           adj: 0,
           item: {
             id: 'item2',
@@ -147,8 +147,8 @@ describe('chartDataMerger', () => {
           pos: 0,
           nm: 'Mortgage Payment',
           amt: 2850,
-          due: new Date('2025-09-01'),
-          pd: new Date('2025-09-03'),
+          due: Timestamp.fromDate(new Date('2025-09-01')),
+          pd: Timestamp.fromDate(new Date('2025-09-03')),
           catId: 'housing',
           catNm: 'Housing',
           catTyp: 'E',
@@ -157,7 +157,7 @@ describe('chartDataMerger', () => {
           sts: ItemEventStatus.Resolved,
           bgtId: 'budget1',
           usrId: 'user1',
-          dt: new Date('2025-09-03')
+          dt: Timestamp.fromDate(new Date('2025-09-03'))
         } as HistoryItem,
         {
           id: 'history2',
@@ -165,8 +165,8 @@ describe('chartDataMerger', () => {
           pos: 0,
           nm: 'HOA Fees',
           amt: 250,
-          due: new Date('2025-09-01'),
-          pd: new Date('2025-09-03'),
+          due: Timestamp.fromDate(new Date('2025-09-01')),
+          pd: Timestamp.fromDate(new Date('2025-09-03')),
           catId: 'housing',
           catNm: 'Housing',
           catTyp: 'E',
@@ -175,7 +175,7 @@ describe('chartDataMerger', () => {
           sts: ItemEventStatus.Resolved,
           bgtId: 'budget1',
           usrId: 'user1',
-          dt: new Date('2025-09-03')
+          dt: Timestamp.fromDate(new Date('2025-09-03'))
         } as HistoryItem
       ];
 
@@ -221,7 +221,7 @@ describe('chartDataMerger', () => {
           pos: 0,
           nm: 'Old Category Item',
           amt: 100,
-          due: new Date('2025-09-01'),
+          due: Timestamp.fromDate(new Date('2025-09-01')),
           catId: 'deleted-cat',
           catNm: 'Deleted Category',
           catTyp: 'E',
@@ -231,7 +231,7 @@ describe('chartDataMerger', () => {
           sts: ItemEventStatus.Resolved,
           bgtId: 'budget1',
           usrId: 'user1',
-          dt: new Date('2025-09-01')
+          dt: Timestamp.fromDate(new Date('2025-09-01'))
         } as HistoryItem
       ];
 
@@ -266,8 +266,8 @@ describe('chartDataMerger', () => {
           amt: 100,
           sts: ItemEventStatus.Scheduled,
           stsFormatted: 'Scheduled',
-          dueOn: new Date('2025-09-02'),
-          payOn: new Date('2025-09-02'),
+          dueOn: Timestamp.fromDate(new Date('2025-09-02')),
+          payOn: Timestamp.fromDate(new Date('2025-09-02')),
           adj: 0,
           item: {
             id: 'item1',
@@ -294,14 +294,14 @@ describe('chartDataMerger', () => {
           pos: 0,
           nm: 'Scheduled Item',
           amt: 110, // Different amount
-          due: new Date('2025-09-02'),
+          due: Timestamp.fromDate(new Date('2025-09-02')),
           catId: 'cat1',
           catNm: 'Category 1',
           catTyp: 'E',
           sts: ItemEventStatus.Resolved,
           bgtId: 'budget1',
           usrId: 'user1',
-          dt: new Date('2025-09-02')
+          dt: Timestamp.fromDate(new Date('2025-09-02'))
         } as HistoryItem,
         // New resolved item not in events
         {
@@ -310,14 +310,14 @@ describe('chartDataMerger', () => {
           pos: 0,
           nm: 'Fully Resolved Item',
           amt: 200,
-          due: new Date('2025-09-01'),
+          due: Timestamp.fromDate(new Date('2025-09-01')),
           catId: 'cat2',
           catNm: 'Category 2',
           catTyp: 'E',
           sts: ItemEventStatus.Resolved,
           bgtId: 'budget1',
           usrId: 'user1',
-          dt: new Date('2025-09-01')
+          dt: Timestamp.fromDate(new Date('2025-09-01'))
         } as HistoryItem
       ];
 

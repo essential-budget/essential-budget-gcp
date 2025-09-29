@@ -1,8 +1,48 @@
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useIonToast } from '@ionic/react';
 import { take } from 'rxjs/operators';
-import type { ItemResolution } from '@/../../backend/src/lib/transaction-analyzer';
+
 import type { ItemEvent } from '@/features/budget-tracker/types';
+import z from 'zod';
+
+// Zod schema for AI response validation
+export const ItemResolutionSchema = z.object({
+  itemId: z.string().describe('The ID of the budget item to resolve'),
+  eventPos: z
+    .number()
+    .describe('The position in the planner events array (0-indexed)'),
+  transactionIndex: z
+    .number()
+    .describe('Index of matched transaction in bank transactions array'),
+  confidence: z.number().min(0).max(100).describe('Confidence score 0-100'),
+  matchReason: z.enum([
+    'exact_name',
+    'bank_name',
+    'amount_date',
+    'fuzzy',
+    'bank_name_amount',
+    'category_date',
+    'name_amount',
+    'category_amount',
+    'name_date',
+    'exact_match',
+  ]),
+  discrepancies: z
+    .array(
+      z.object({
+        type: z.enum(['amount', 'date', 'frequency']),
+        expected: z.union([z.string(), z.number()]),
+        actual: z.union([z.string(), z.number()]),
+        variance: z.string().describe('e.g., "+15%" or "-3 days"'),
+        severity: z.enum(['low', 'medium', 'high']),
+        suggestion: z.string(),
+      }),
+    )
+    .optional()
+    .describe('Discrepancies that require user attention'),
+});
+
+export type ItemResolution = z.infer<typeof ItemResolutionSchema>;
 
 export function useTransactionResolver() {
   const { budgetTrackerService } = useApp();
@@ -11,7 +51,7 @@ export function useTransactionResolver() {
   const resolveItems = async (
     resolutions: ItemResolution[],
     itemEvents: ItemEvent[],
-    transactions?: any[] // Transaction data from AI matching
+    transactions?: any[], // Transaction data from AI matching
   ) => {
     // Prepare tracking and regular item data for unified batch processing
     const trackingResolutions: Array<{
@@ -28,15 +68,19 @@ export function useTransactionResolver() {
     }> = [];
 
     // Group tracking items by itemId and position
-    const trackingGroups = new Map<string, {
-      event: ItemEvent;
-      resolutions: ItemResolution[];
-      transactions: any[];
-    }>();
+    const trackingGroups = new Map<
+      string,
+      {
+        event: ItemEvent;
+        resolutions: ItemResolution[];
+        transactions: any[];
+      }
+    >();
 
     for (const resolution of resolutions) {
-      const event = itemEvents.find(e =>
-        e.item?.id === resolution.itemId && e.pos === resolution.eventPos
+      const event = itemEvents.find(
+        (e) =>
+          e.item?.id === resolution.itemId && e.pos === resolution.eventPos,
       );
 
       if (!event) continue;
@@ -48,7 +92,7 @@ export function useTransactionResolver() {
           trackingGroups.set(key, {
             event,
             resolutions: [],
-            transactions: []
+            transactions: [],
           });
         }
 
@@ -58,7 +102,10 @@ export function useTransactionResolver() {
         // Get transaction data
         if ((resolution as any).transaction) {
           group.transactions.push((resolution as any).transaction);
-        } else if (resolution.transactionIndex !== undefined && transactions?.[resolution.transactionIndex]) {
+        } else if (
+          resolution.transactionIndex !== undefined &&
+          transactions?.[resolution.transactionIndex]
+        ) {
           group.transactions.push(transactions[resolution.transactionIndex]);
         }
       } else {
@@ -66,26 +113,30 @@ export function useTransactionResolver() {
         regularResolutions.push({
           itemId: resolution.itemId,
           position: resolution.eventPos,
-          transactionHash: (resolution as any).transaction?.hash
+          transactionHash: (resolution as any).transaction?.hash,
         });
       }
     }
 
     // Convert tracking groups to resolution array
-    for (const [key, { event, transactions: groupTransactions }] of trackingGroups) {
+    for (const [
+      key,
+      { event, transactions: groupTransactions },
+    ] of trackingGroups) {
       trackingResolutions.push({
         itemId: event.item.id,
         position: event.pos,
         transactions: groupTransactions,
-        event
+        event,
       });
     }
 
     // Use the unified batch resolution method - single batch for everything
-    const { successCount, errorCount, errors } = await budgetTrackerService.batchResolveAllItems(
-      trackingResolutions,
-      regularResolutions
-    );
+    const { successCount, errorCount, errors } =
+      await budgetTrackerService.batchResolveAllItems(
+        trackingResolutions,
+        regularResolutions,
+      );
 
     const totalSuccess = successCount;
     const totalErrors = errorCount;
@@ -95,11 +146,12 @@ export function useTransactionResolver() {
       // Count actual transactions for tracking items
       const trackingTransactionCount = trackingResolutions.reduce(
         (sum, res) => sum + res.transactions.length,
-        0
+        0,
       );
-      const trackingMessage = trackingTransactionCount > 0
-        ? ` (${trackingTransactionCount} added to tracking item${trackingResolutions.length > 1 ? 's' : ''})`
-        : '';
+      const trackingMessage =
+        trackingTransactionCount > 0
+          ? ` (${trackingTransactionCount} added to tracking item${trackingResolutions.length > 1 ? 's' : ''})`
+          : '';
       await presentToast({
         message: `Successfully processed ${totalSuccess} transaction${totalSuccess > 1 ? 's' : ''}${trackingMessage}`,
         color: 'success',
@@ -128,13 +180,13 @@ export function useTransactionResolver() {
       scheduleAmount?: number;
       frequency?: string;
       nextDate?: string;
-    }
+    },
   ) => {
     try {
       // Get the current item
       const items = await budgetTrackerService.items$.pipe(take(1)).toPromise();
-      const item = items?.find(i => i.id === itemId);
-      
+      const item = items?.find((i) => i.id === itemId);
+
       if (!item) {
         throw new Error('Item not found');
       }
@@ -145,7 +197,7 @@ export function useTransactionResolver() {
         if (updates.scheduleAmount !== undefined) {
           updatedSchedules[0].amt = updates.scheduleAmount;
         }
-        
+
         // Handle frequency change
         if (updates.frequency) {
           switch (updates.frequency) {
@@ -175,7 +227,7 @@ export function useTransactionResolver() {
       // Save the updated item
       await budgetTrackerService.saveItem({
         ...item,
-        sch: updatedSchedules
+        sch: updatedSchedules,
       });
 
       await presentToast({
@@ -193,8 +245,8 @@ export function useTransactionResolver() {
     }
   };
 
-  return { 
+  return {
     resolveItems,
-    updateItemSchedule
+    updateItemSchedule,
   };
 }

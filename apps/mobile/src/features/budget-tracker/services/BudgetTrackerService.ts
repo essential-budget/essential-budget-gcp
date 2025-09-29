@@ -30,6 +30,7 @@ import {
   doc,
   DocumentSnapshot,
   DocumentData,
+  Timestamp,
 } from 'firebase/firestore';
 import { User as FirebaseUser } from 'firebase/auth';
 import { ColDef } from 'ag-grid-community';
@@ -983,7 +984,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         if (eventByParts && eventByParts.header !== true) {
           // Found event by item ID and position, use that instead
           const itemEvent = eventByParts as ItemEvent;
-          const newPayOn = targetDate;
+          const newPayOn = DateUtils.toTimestamp(targetDate);
           await this.saveItemEventChange(itemEvent, { payOn: newPayOn });
           return;
         }
@@ -993,8 +994,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       const itemEvent = event as ItemEvent;
 
-      // Use the target date directly
-      const newPayOn = targetDate;
+      // Convert the target date to a Firestore Timestamp
+      const newPayOn = DateUtils.toTimestamp(targetDate);
 
       // Create or update the change for this event
       await this.saveItemEventChange(itemEvent, { payOn: newPayOn });
@@ -1110,7 +1111,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     itemId: string,
     position: number,
     change: ItemEventChange,
-    newHashes?: Array<{ h: string; d: Date }>,
+    newHashes?: Array<{ h: string; d: Timestamp }>,
   ): Promise<void> {
     try {
       if (!this.budgetId) {
@@ -1203,7 +1204,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    */
   async addTransactionHashes(
     itemId: string,
-    newHashes: Array<{ h: string; d: Date }>,
+    newHashes: Array<{ h: string; d: Timestamp }>,
   ): Promise<void> {
     try {
       if (!this.budgetId) {
@@ -1269,15 +1270,15 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Update account balance if requested
       // IMPORTANT: Never update balance for tracked items - the actual transactions already updated it
-      if (updateBalance && !itemEvent.item.trk && itemEvent.item.account) {
+      if (updateBalance && !itemEvent.item.trk) {
         const newBalance =
           itemEvent.item.account.bal +
-          (itemEvent.item.category?.typ === INCOME_CATEGORY
+          (itemEvent.item.category.typ === INCOME_CATEGORY
             ? itemEvent.amt
             : -itemEvent.amt);
 
         await this.accountRepository.updateBalance(
-          itemEvent.item.account!.id,
+          itemEvent.item.account.id,
           newBalance,
           batch,
         );
@@ -1374,17 +1375,15 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           // Update account balance if requested (using batch)
           // IMPORTANT: Never update balance for tracked items - the actual transactions already updated it
           if (updateBalance && !itemEvent.item.trk) {
-            const isIncome = itemEvent.item.category?.typ === 'I';
-            if (itemEvent.item.account) {
-              const newBalance =
-                itemEvent.item.account.bal + (isIncome ? itemEvent.amt : -itemEvent.amt);
+            const isIncome = itemEvent.item.category.typ === 'I';
+            const newBalance =
+              itemEvent.item.account.bal + (isIncome ? itemEvent.amt : -itemEvent.amt);
 
-              await this.accountRepository.updateBalance(
-                itemEvent.item.account.id,
-                newBalance,
-                batch,
-              );
-            }
+            await this.accountRepository.updateBalance(
+              itemEvent.item.account.id,
+              newBalance,
+              batch,
+            );
           }
 
           // Add to item's resolved array
@@ -1400,7 +1399,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
             if (!itemEvent.item.txHsh) {
               itemEvent.item.txHsh = [];
             }
-            const hashEntry = { h: transactionHash, d: new Date() };
+            const hashEntry = { h: transactionHash, d: Timestamp.now() };
             itemEvent.item.txHsh.push(hashEntry);
             console.log('[BudgetTrackerService] Adding hash to regular item:', {
               itemId: itemEvent.item.id,
@@ -1668,7 +1667,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
           // Lazy prune old hashes
           if (item.txHsh) {
-            item.txHsh = item.txHsh.filter(entry => entry.d > cutoffDate);
+            item.txHsh = item.txHsh.filter(entry => entry.d.toDate() > cutoffDate);
           } else {
             item.txHsh = [];
           }
@@ -1704,7 +1703,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           }
 
           // Add transactions and collect new hashes
-          const newHashes: { h: string; d: Date }[] = [];
+          const newHashes: { h: string; d: Timestamp }[] = [];
           const MAX_TRANSACTIONS_PER_EVENT = 100; // Reasonable limit
           const MAX_DESCRIPTION_LENGTH = 500;
 
@@ -1723,12 +1722,12 @@ export class BudgetTrackerService implements IBudgetTrackerService {
             change.txs.push({
               id: `tx_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`,
               amount: transactionAmount,
-              date: new Date(transaction.date),
+              date: Timestamp.fromDate(new Date(transaction.date)),
               description
             });
 
             if (txHash) {
-              newHashes.push({ h: txHash, d: new Date() });
+              newHashes.push({ h: txHash, d: Timestamp.now() });
             }
           }
 
@@ -1752,7 +1751,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
               itmId: itemId,
               pos: position,
               typ: 'R' as any,
-              dt: new Date(),
+              dt: Timestamp.now(),
               amt: event.amt,
               bal: totalAmount,
               chg: change,
@@ -1839,7 +1838,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           // Add transaction hash if provided
           if (transactionHash) {
             if (!item.txHsh) item.txHsh = [];
-            item.txHsh.push({ h: transactionHash, d: new Date() });
+            item.txHsh.push({ h: transactionHash, d: Timestamp.now() });
           }
 
           await this.itemRepository.saveItem(item, batch, false);
@@ -1847,7 +1846,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           // Update account balance for non-tracked items
           // IMPORTANT: Never update balance for tracked items - the actual transactions already updated it
           if (!itemEvent.item.trk && itemEvent.item.account) {
-            const isIncome = itemEvent.item.category?.typ === 'I';
+            const isIncome = itemEvent.item.category.typ === 'I';
             const amountChange = isIncome ? itemEvent.amt : -itemEvent.amt;
 
             // Accumulate balance changes for this account
@@ -1982,7 +1981,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }
 
       if (eventChange.sts === ItemEventStatus.Paid && !eventChange.pdOn) {
-        eventChange.pdOn = new Date();
+        eventChange.pdOn = DateUtils.getServerTimestamp();
       }
 
       // Merge new changes with existing change, then save
@@ -2229,9 +2228,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     // Create an array of the fields to index
     const fieldsToIndex = [
       event.displayName,
-      event.item.category?.nm,
-      event.item.account?.nm,
-    ].filter((f): f is string => !!f);
+      event.item.category.nm,
+      event.item.account.nm,
+    ];
 
     // Filter out empty fields
     const validFields = fieldsToIndex.filter(
@@ -2270,7 +2269,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       bgtId: event.item.bgt,
       id: doc(collection(this.firestore, 'history')).id,
       // resolved or deleted date (may be different than pdOn)
-      dt: new Date(),
+      dt: DateUtils.getServerTimestamp(),
       sts: deleted ? ItemEventStatus.Deleted : ItemEventStatus.Resolved,
       itmId: event.item.id,
       pos: event.pos,
@@ -2279,15 +2278,15 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       des: event.des || '', // replace empty string with undefined
       amt: actualAmount, // Actual amount: transaction total for tracked items, event amount for non-tracked
       bgtAmt: originalBudgetedAmount, // Store original budgeted amount for planned vs actual analysis
-      pd: event.pdOn ?? new Date(),
-      catId: event.item.category?.id || '',
-      catTyp: event.item.category?.typ || 'E',
-      catNm: event.item.category?.nm || '',
-      actId: event.item.account?.id || '',
-      actNm: event.item.account?.nm || '',
-      bg: event.item.category?.bg,
-      clr: event.item.category?.clr,
-      icn: event.item.category?.icn,
+      pd: event.pdOn ?? DateUtils.getServerTimestamp(),
+      catId: event.item.category.id,
+      catTyp: event.item.category.typ,
+      catNm: event.item.category.nm,
+      actId: event.item.account.id,
+      actNm: event.item.account.nm,
+      bg: event.item.category.bg,
+      clr: event.item.category.clr,
+      icn: event.item.category.icn,
       fullTextIndex,
       // Item hash for undo resolve/delete validation
       itmHash,
@@ -2767,15 +2766,15 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           switch (col.field) {
             case 'amt':
               row[name] =
-                itemEvent.item.category?.typ === EXPENSE_CATEGORY
+                itemEvent.item.category.typ === EXPENSE_CATEGORY
                   ? -itemEvent.amt
                   : itemEvent.amt;
               break;
             case 'dueOn':
-              row[name] = itemEvent.dueOn ? DateUtils.formatDate(itemEvent.dueOn) : '';
+              row[name] = DateUtils.formatTimestamp(itemEvent.dueOn);
               break;
             case 'payOn':
-              row[name] = itemEvent.payOn ? DateUtils.formatDate(itemEvent.payOn) : '';
+              row[name] = DateUtils.formatTimestamp(itemEvent.payOn);
               break;
             case 'sts':
               row[name] =

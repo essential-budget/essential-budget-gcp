@@ -199,24 +199,29 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         let eventDate: Date;
         const payOn = itemEvent.payOn;
 
-        if (payOn instanceof Date) {
-          eventDate = payOn;
-        } else if (payOn && typeof payOn === 'object') {
-          // Handle legacy Timestamp objects if they exist
-          if ('toDate' in payOn && typeof (payOn as any).toDate === 'function') {
-            eventDate = (payOn as any).toDate();
+        if (payOn && typeof payOn === 'object') {
+          if (payOn instanceof Timestamp) {
+            // Firebase Timestamp object
+            eventDate = payOn.toDate();
+          } else if (
+            'toDate' in payOn &&
+            typeof (payOn as Timestamp).toDate === 'function'
+          ) {
+            // Timestamp-like object with toDate method
+            eventDate = (payOn as Timestamp).toDate();
           } else if ('seconds' in payOn && 'nanoseconds' in payOn) {
+            // Plain object with seconds/nanoseconds (serialized Timestamp)
             const serialized = payOn as {
               seconds: number;
               nanoseconds: number;
             };
-            eventDate = new Date(serialized.seconds * 1000);
+            eventDate = DateUtils.toDateAtNoonUTC(
+              new Date(serialized.seconds * 1000),
+            );
           } else {
             console.warn('Unknown date format for event:', itemEvent.id, payOn);
             eventDate = DateUtils.toDateAtNoonUTC(new Date());
           }
-        } else if (typeof payOn === 'string') {
-          eventDate = new Date(payOn);
         } else {
           console.warn('Could not parse date for event:', itemEvent.id, payOn);
           eventDate = DateUtils.toDateAtNoonUTC(new Date());
