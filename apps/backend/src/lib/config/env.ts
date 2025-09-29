@@ -28,6 +28,9 @@ interface EnvConfig {
     serviceUrl?: string;
     region?: string;
   };
+  admin: {
+    emails?: string;
+  };
 }
 
 /**
@@ -90,6 +93,11 @@ export const config: EnvConfig = {
   cloudRun: {
     serviceUrl: getOptionalEnv('CLOUD_RUN_SERVICE_URL'),
     region: getOptionalEnv('CLOUD_RUN_REGION') || 'us-central1',
+  },
+
+  // Admin configuration
+  admin: {
+    emails: getOptionalEnv('ADMIN_EMAILS'),
   },
 };
 

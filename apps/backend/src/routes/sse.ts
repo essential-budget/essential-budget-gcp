@@ -13,11 +13,33 @@ const sseApp = new Hono<{ Variables: { user: DecodedIdToken; correlationId?: str
 sseApp.use('*', authMiddleware);
 
 /**
- * Initialize Pub/Sub service on startup
+ * Track Pub/Sub initialization state
  */
-pubsubService.initialize().catch((error) => {
-  console.error('Failed to initialize Pub/Sub service:', error);
-});
+let pubsubInitialized = false;
+let pubsubInitializing: Promise<void> | null = null;
+
+/**
+ * Ensure Pub/Sub is initialized before handling SSE requests
+ */
+async function ensurePubSubInitialized(): Promise<void> {
+  if (pubsubInitialized) return;
+
+  if (!pubsubInitializing) {
+    pubsubInitializing = pubsubService.initialize()
+      .then(() => {
+        pubsubInitialized = true;
+        console.log('Pub/Sub service initialized successfully');
+      })
+      .catch((error) => {
+        console.error('Failed to initialize Pub/Sub service:', error);
+        // Don't set initialized to true so it will retry next time
+        pubsubInitializing = null;
+        throw error;
+      });
+  }
+
+  await pubsubInitializing;
+}
 
 /**
  * Main SSE endpoint for all real-time updates
@@ -26,6 +48,14 @@ pubsubService.initialize().catch((error) => {
  * Events are filtered on the server side based on user permissions.
  */
 sseApp.get('/events', async (c) => {
+  // Initialize Pub/Sub on first SSE connection
+  try {
+    await ensurePubSubInitialized();
+  } catch (err) {
+    console.error('Pub/Sub initialization failed, continuing without real-time updates:', err);
+    // Continue anyway - SSE can work without Pub/Sub for direct updates
+  }
+
   const user = c.get('user');
   const userId = user!.uid;
   const correlationId = getCorrelationId(c);

@@ -12,6 +12,7 @@
     "test": "turbo run test",
     "verify": "./scripts/verify.sh",
     "dev": "./scripts/dev.sh",
+    "dev:admin": "./scripts/dev-admin.sh",
     "store-secret": "./scripts/store-secret.sh",
     "setup-secrets": "./scripts/setup-secrets.sh",
     "deploy:frontend": "./scripts/deploy-frontend.sh",
@@ -32,8 +33,6 @@
   },
   "packageManager": "bun@1.2.22",
   "dependencies": {
-    "@types/papaparse": "^5.3.16",
-    "firebase": "^12.3.0",
-    "papaparse": "^5.5.3"
+    "firebase": "^12.3.0"
   }
 }

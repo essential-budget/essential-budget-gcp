@@ -28,6 +28,12 @@ import aiUsageApp from './routes/ai-usage';
 import aiUsageAdminApp from './routes/ai-usage-admin';
 import internalApp from './routes/internal';
 
+// Import admin routes
+import adminDashboardApp from './routes/admin/dashboard';
+import adminFeedbackApp from './routes/admin/feedback';
+import adminIntelligenceApp from './routes/admin/intelligence';
+import adminUsersApp from './routes/admin/users';
+
 // Import placeholder apps (to be implemented)
 import { stripeRoutes } from './routes/stripe';
 import { receiptsRoutes } from './routes/receipts';
@@ -131,6 +137,12 @@ app.route('/api', sseApp); // Routes are /api/sse/events
 
 // Mount internal routes (for Pub/Sub, health checks, etc.)
 app.route('/internal', internalApp); // Routes are /internal/*
+
+// Mount admin routes (protected by admin middleware)
+app.route('/api/admin/dashboard', adminDashboardApp);
+app.route('/api/admin/feedback', adminFeedbackApp);
+app.route('/api/admin/intelligence', adminIntelligenceApp);
+app.route('/api/admin/users', adminUsersApp);
 
 // Legacy routes (to be refactored)
 app.route('/api/stripe', stripeRoutes);
