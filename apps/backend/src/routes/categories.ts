@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { categoryRepository } from '../repositories';
+import { categoryRepository, userRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import {
   CreateCategorySchema,
@@ -7,6 +7,11 @@ import {
 } from '@my-eb-app/shared/schemas';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { ZodError } from 'zod';
+
+// Helper to get or create PostgreSQL user from Firebase auth
+async function ensurePostgresUser(firebaseUid: string, email: string | undefined) {
+  return userRepository.findOrCreate(firebaseUid, email || '');
+}
 
 const categoriesApp = new Hono<{ Variables: { user: DecodedIdToken } }>();
 
@@ -95,7 +100,11 @@ categoriesApp.post('/budgets/:budgetId/categories', async (c) => {
       validated.sort = siblings.length + 1;
     }
 
-    const category = await categoryRepository.create({
+    const user = c.get('user');
+    if (!user) return c.json({ error: 'Unauthorized' }, 401);
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
+
+    const category = await categoryRepository.create(pgUser.id, {
       bgt: budgetId,
       ...validated,
     });
@@ -113,12 +122,15 @@ categoriesApp.post('/budgets/:budgetId/categories', async (c) => {
 // PUT /api/budgets/:budgetId/categories/:id - Update a category
 categoriesApp.put('/budgets/:budgetId/categories/:id', async (c) => {
   const categoryId = c.req.param('id');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
     const body = await c.req.json();
     const validated = UpdateCategorySchema.parse(body);
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
 
-    const category = await categoryRepository.update(categoryId, validated);
+    const category = await categoryRepository.update(pgUser.id, categoryId, validated);
     if (!category) {
       return c.json({ error: 'Category not found' }, 404);
     }
@@ -136,12 +148,15 @@ categoriesApp.put('/budgets/:budgetId/categories/:id', async (c) => {
 // PATCH /api/budgets/:budgetId/categories/:id - Partial update of a category
 categoriesApp.patch('/budgets/:budgetId/categories/:id', async (c) => {
   const categoryId = c.req.param('id');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
     const body = await c.req.json();
     const validated = UpdateCategorySchema.parse(body);
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
 
-    const category = await categoryRepository.update(categoryId, validated);
+    const category = await categoryRepository.update(pgUser.id, categoryId, validated);
     if (!category) {
       return c.json({ error: 'Category not found' }, 404);
     }
@@ -159,14 +174,17 @@ categoriesApp.patch('/budgets/:budgetId/categories/:id', async (c) => {
 // PATCH /api/budgets/:budgetId/categories/:id/sort - Update category sort order
 categoriesApp.patch('/budgets/:budgetId/categories/:id/sort', async (c) => {
   const categoryId = c.req.param('id');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
     const { sort } = await c.req.json();
     if (typeof sort !== 'number') {
       return c.json({ error: 'Sort must be a number' }, 400);
     }
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
 
-    await categoryRepository.updateSortOrder(categoryId, sort);
+    await categoryRepository.updateSortOrder(pgUser.id, categoryId, sort);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error updating sort order:', error);
@@ -177,9 +195,12 @@ categoriesApp.patch('/budgets/:budgetId/categories/:id/sort', async (c) => {
 // DELETE /api/budgets/:budgetId/categories/:id - Delete a category (and its children)
 categoriesApp.delete('/budgets/:budgetId/categories/:id', async (c) => {
   const categoryId = c.req.param('id');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
-    await categoryRepository.delete(categoryId);
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
+    await categoryRepository.delete(pgUser.id, categoryId);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error deleting category:', error);

@@ -5,7 +5,9 @@ dotenv.config({ path: '.env.local' });
 
 const envSchema = z.object({
   PORT: z.string().default('8000'),
-  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  NODE_ENV: z
+    .enum(['development', 'production', 'test'])
+    .default('development'),
   FRONTEND_URL: z.string().url().optional(),
 
   // Firebase
@@ -16,7 +18,6 @@ const envSchema = z.object({
   // Stripe
   STRIPE_SECRET_KEY: z.string(),
   STRIPE_WEBHOOK_SECRET: z.string(),
-  STRIPE_PRICE_ID: z.string().optional(),
 
   // Gemini
   GEMINI_API_KEY: z.string(),

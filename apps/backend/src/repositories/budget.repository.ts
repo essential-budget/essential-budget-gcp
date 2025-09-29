@@ -263,8 +263,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
     await this.publishEvent(
       createCompositeChangeEvent(
         'deleted',
-        userId,
-        budgetId,
         {
           budgets: [budgetId],
           // The stored procedure handles cascading deletes
@@ -274,6 +272,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
           primaryEntityId: budgetId,
           description: 'Budget and all related data deleted',
         },
+        userId,
+        budgetId,
         sharedUsers,
         this.correlationId
       )

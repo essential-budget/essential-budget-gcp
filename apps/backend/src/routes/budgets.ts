@@ -682,7 +682,7 @@ budgetRoutes.post('/ai-create', requirePremium, async (c) => {
     const accountMap = new Map();
     if (body.accounts && Array.isArray(body.accounts)) {
       for (const accountData of body.accounts) {
-        const account = await accountRepository.create({
+        const account = await accountRepository.create(pgUser.id, {
           bgt: budget.id,
           nm: accountData.name,
           des: accountData.description,
@@ -697,7 +697,7 @@ budgetRoutes.post('/ai-create', requirePremium, async (c) => {
     const categoryMap = new Map();
     if (Array.isArray(body.categories)) {
       for (const categoryData of body.categories) {
-        const category = await categoryRepository.create({
+        const category = await categoryRepository.create(pgUser.id, {
           bgt: budget.id,
           nm: categoryData.name,
           typ: categoryData.type === 'income' ? 'I' : 'E',
@@ -716,7 +716,7 @@ budgetRoutes.post('/ai-create', requirePremium, async (c) => {
         const accountId = accountMap.get(itemData.accountId) || '';
         const categoryId = categoryMap.get(itemData.categoryId) || '';
 
-        const item = await itemRepository.create(budget.id, {
+        const item = await itemRepository.create(pgUser.id, budget.id, {
           nm: itemData.name,
           des: itemData.description,
           act: accountId,

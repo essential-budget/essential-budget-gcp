@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { itemEventChangeRepository } from '../repositories';
+import { itemEventChangeRepository, userRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import {
   UpsertChangeSchema,
@@ -69,23 +69,28 @@ changesApp.get('/budgets/:budgetId/items/:itemId/changes/:position', async (c) =
 // POST /api/budgets/:budgetId/changes - Create or update a change
 changesApp.post('/budgets/:budgetId/changes', async (c) => {
   const budgetId = c.req.param('budgetId');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
     const body = await c.req.json();
     const validated = UpsertChangeSchema.parse(body);
 
+    // Get or create PostgreSQL user
+    const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
+
     // Extract transactions from validated data
     const { transactions, ...changeData } = validated;
 
     // Create/update the change
-    const change = await itemEventChangeRepository.upsert({
+    const change = await itemEventChangeRepository.upsert(pgUser.id, {
       budgetId,
       ...changeData,
-    } as Parameters<typeof itemEventChangeRepository.upsert>[0]);
+    } as Parameters<typeof itemEventChangeRepository.upsert>[1]);
 
     // If transactions are provided, store them and update hash registry
     if (transactions && transactions.length > 0) {
-      await itemEventChangeRepository.updateTransactions(change.id, change.itemId, transactions);
+      await itemEventChangeRepository.updateTransactions(pgUser.id, change.id, change.itemId, transactions);
     }
 
     return c.json(change, 201);
@@ -102,6 +107,8 @@ changesApp.post('/budgets/:budgetId/changes', async (c) => {
 changesApp.put('/budgets/:budgetId/changes/:id', async (c) => {
   const changeId = c.req.param('id');
   const budgetId = c.req.param('budgetId');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
     const body = await c.req.json();
@@ -112,20 +119,23 @@ changesApp.put('/budgets/:budgetId/changes/:id', async (c) => {
       return c.json({ error: 'Change not found' }, 404);
     }
 
+    // Get or create PostgreSQL user
+    const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
+
     // Extract transactions from validated data
     const { transactions, ...changeData } = validated;
 
-    const change = await itemEventChangeRepository.upsert({
+    const change = await itemEventChangeRepository.upsert(pgUser.id, {
       id: changeId,
       budgetId,
       itemId: existingChange.itemId,
       pos: existingChange.pos,
       ...changeData,
-    } as Parameters<typeof itemEventChangeRepository.upsert>[0]);
+    } as Parameters<typeof itemEventChangeRepository.upsert>[1]);
 
     // If transactions are provided, update them and hash registry
     if (transactions && transactions.length > 0) {
-      await itemEventChangeRepository.updateTransactions(changeId, existingChange.itemId, transactions);
+      await itemEventChangeRepository.updateTransactions(pgUser.id, changeId, existingChange.itemId, transactions);
     }
 
     return c.json(change);
@@ -160,9 +170,14 @@ changesApp.post('/budgets/:budgetId/changes/:id/transaction', async (c) => {
 // POST /api/budgets/:budgetId/changes/:id/mark-history - Mark change as in history
 changesApp.post('/budgets/:budgetId/changes/:id/mark-history', async (c) => {
   const changeId = c.req.param('id');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
-    await itemEventChangeRepository.markAsInHistory(changeId);
+    // Get or create PostgreSQL user
+    const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
+
+    await itemEventChangeRepository.markAsInHistory(pgUser.id, changeId);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error marking change as in history:', error);
@@ -173,9 +188,14 @@ changesApp.post('/budgets/:budgetId/changes/:id/mark-history', async (c) => {
 // POST /api/budgets/:budgetId/changes/:id/restore - Restore change from history
 changesApp.post('/budgets/:budgetId/changes/:id/restore', async (c) => {
   const changeId = c.req.param('id');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
-    await itemEventChangeRepository.restoreFromHistory(changeId);
+    // Get or create PostgreSQL user
+    const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
+
+    await itemEventChangeRepository.restoreFromHistory(pgUser.id, changeId);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error restoring change:', error);
@@ -186,9 +206,14 @@ changesApp.post('/budgets/:budgetId/changes/:id/restore', async (c) => {
 // DELETE /api/budgets/:budgetId/changes/:id - Delete a change
 changesApp.delete('/budgets/:budgetId/changes/:id', async (c) => {
   const changeId = c.req.param('id');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
-    await itemEventChangeRepository.delete(changeId);
+    // Get or create PostgreSQL user
+    const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
+
+    await itemEventChangeRepository.delete(pgUser.id, changeId);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error deleting change:', error);
@@ -200,13 +225,18 @@ changesApp.delete('/budgets/:budgetId/changes/:id', async (c) => {
 changesApp.delete('/budgets/:budgetId/items/:itemId/changes/:position', async (c) => {
   const itemId = c.req.param('itemId');
   const position = parseInt(c.req.param('position'));
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   if (isNaN(position)) {
     return c.json({ error: 'Position must be a number' }, 400);
   }
 
   try {
-    await itemEventChangeRepository.deleteByPosition(itemId, position);
+    // Get or create PostgreSQL user
+    const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
+
+    await itemEventChangeRepository.deleteByPosition(pgUser.id, itemId, position);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error deleting change by position:', error);

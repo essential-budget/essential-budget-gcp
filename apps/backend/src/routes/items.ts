@@ -1,9 +1,14 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
-import { itemRepository } from '../repositories';
+import { itemRepository, userRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { z, ZodError } from 'zod';
 import { CreateItemSchema, UpdateItemSchema } from '@my-eb-app/shared';
+
+// Helper to get or create PostgreSQL user from Firebase auth
+async function ensurePostgresUser(firebaseUid: string, email: string | undefined) {
+  return userRepository.findOrCreate(firebaseUid, email || '');
+}
 
 // Additional schemas
 const MarkPositionSchema = z.object({ position: z.number() });
@@ -153,6 +158,8 @@ itemsApp.get('/budgets/:budgetId/items/:id', async (c) => {
 // POST /api/budgets/:budgetId/items - Create a new item
 itemsApp.post('/budgets/:budgetId/items', async (c) => {
   const budgetId = c.req.param('budgetId');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   let body: unknown;
   try {
@@ -163,6 +170,7 @@ itemsApp.post('/budgets/:budgetId/items', async (c) => {
 
   try {
     const validated = CreateItemSchema.parse(body);
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
 
     // Get current items to determine sort order if not provided
     if (validated.sort === undefined) {
@@ -176,7 +184,7 @@ itemsApp.post('/budgets/:budgetId/items', async (c) => {
       cat: validated.cat || ''
     };
 
-    const item = await itemRepository.create(budgetId, itemData as Parameters<typeof itemRepository.create>[1]);
+    const item = await itemRepository.create(pgUser.id, budgetId, itemData as Parameters<typeof itemRepository.create>[2]);
     return c.json(item, 201);
   } catch (error) {
     if (error instanceof ZodError) {
@@ -190,12 +198,15 @@ itemsApp.post('/budgets/:budgetId/items', async (c) => {
 // PUT /api/budgets/:budgetId/items/:id - Update an item
 itemsApp.put('/budgets/:budgetId/items/:id', async (c) => {
   const itemId = c.req.param('id');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
     const body = await c.req.json();
     const validated = UpdateItemSchema.parse(body);
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
 
-    const item = await itemRepository.update(itemId, validated);
+    const item = await itemRepository.update(pgUser.id, itemId, validated);
     if (!item) {
       return c.json({ error: 'Item not found' }, 404);
     }
@@ -213,12 +224,15 @@ itemsApp.put('/budgets/:budgetId/items/:id', async (c) => {
 // PATCH /api/budgets/:budgetId/items/:id - Partially update an item
 itemsApp.patch('/budgets/:budgetId/items/:id', async (c) => {
   const itemId = c.req.param('id');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
     const body = await c.req.json();
     const validated = UpdateItemSchema.parse(body);
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
 
-    const item = await itemRepository.update(itemId, validated);
+    const item = await itemRepository.update(pgUser.id, itemId, validated);
     if (!item) {
       return c.json({ error: 'Item not found' }, 404);
     }
@@ -284,9 +298,12 @@ itemsApp.post('/budgets/:budgetId/items/:id/transaction-hash', async (c) => {
 // DELETE /api/budgets/:budgetId/items/:id - Delete an item
 itemsApp.delete('/budgets/:budgetId/items/:id', async (c) => {
   const itemId = c.req.param('id');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
-    await itemRepository.delete(itemId);
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
+    await itemRepository.delete(pgUser.id, itemId);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error deleting item:', error);

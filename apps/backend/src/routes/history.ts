@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { historyRepository } from '../repositories';
+import { historyRepository, userRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { ItemEventStatus } from '@my-eb-app/shared/types/budget-tracker';
 import {
@@ -84,12 +84,18 @@ historyApp.get('/budgets/:budgetId/history/chart', async (c) => {
 // POST /api/budgets/:budgetId/history - Create a history entry (resolve/delete item)
 historyApp.post('/budgets/:budgetId/history', async (c) => {
   const budgetId = c.req.param('budgetId');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
     const body = await c.req.json();
     const validated = CreateHistoryEntrySchema.parse(body);
 
+    // Get or create PostgreSQL user
+    const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
+
     const historyId = await historyRepository.createHistoryEntry(
+      pgUser.id,
       budgetId,
       validated.itemEvent,
       validated.status as ItemEventStatus.Resolved | ItemEventStatus.Deleted
@@ -108,9 +114,14 @@ historyApp.post('/budgets/:budgetId/history', async (c) => {
 // POST /api/budgets/:budgetId/history/:id/undo - Undo a history item
 historyApp.post('/budgets/:budgetId/history/:id/undo', async (c) => {
   const historyId = c.req.param('id');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
-    const result = await historyRepository.undoHistoryItem(historyId);
+    // Get or create PostgreSQL user
+    const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
+
+    const result = await historyRepository.undoHistoryItem(pgUser.id, historyId);
     return c.json(result);
   } catch (error) {
     console.error('Error undoing history item:', error);

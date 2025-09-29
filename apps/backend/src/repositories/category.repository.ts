@@ -157,7 +157,7 @@ export class CategoryRepository extends BaseRepository<Category> {
   /**
    * Create a new category
    */
-  async create(category: Omit<Category, 'id' | 'children'>): Promise<Category> {
+  async create(userId: string, category: Omit<Category, 'id' | 'children'>): Promise<Category> {
     const result = await sql`
       INSERT INTO categories (
         budget_id,
@@ -213,7 +213,7 @@ export class CategoryRepository extends BaseRepository<Category> {
     this.emit('category:created', categoryResult);
 
     // Publish event
-    await this.publishEvent(createCategoryEvent('create', category.bgt, created.id, categoryResult, this.correlationId));
+    await this.publishEvent(createCategoryEvent('create', userId, category.bgt, created.id, categoryResult, this.correlationId));
 
     return categoryResult;
   }
@@ -221,7 +221,7 @@ export class CategoryRepository extends BaseRepository<Category> {
   /**
    * Update a category
    */
-  async update(categoryId: string, updates: Partial<Omit<Category, 'id' | 'bgt' | 'children'>>): Promise<Category | null> {
+  async update(userId: string, categoryId: string, updates: Partial<Omit<Category, 'id' | 'bgt' | 'children'>>): Promise<Category | null> {
     const updateFields: Record<string, unknown> = {};
 
     if (updates.typ !== undefined) updateFields.type = updates.typ;
@@ -306,7 +306,7 @@ export class CategoryRepository extends BaseRepository<Category> {
     this.emit('category:updated', result);
 
     // Publish event
-    await this.publishEvent(createCategoryEvent('update', updated.budget_id, categoryId, result, this.correlationId));
+    await this.publishEvent(createCategoryEvent('update', userId, updated.budget_id, categoryId, result, this.correlationId));
 
     return result;
   }
@@ -314,7 +314,7 @@ export class CategoryRepository extends BaseRepository<Category> {
   /**
    * Update category sort order
    */
-  async updateSortOrder(categoryId: string, newSort: number): Promise<void> {
+  async updateSortOrder(userId: string, categoryId: string, newSort: number): Promise<void> {
     await sql`
       UPDATE categories
       SET sort_order = ${newSort}, updated_at = NOW()
@@ -326,14 +326,14 @@ export class CategoryRepository extends BaseRepository<Category> {
       this.emit('category:sort-updated', category);
 
       // Publish event
-      await this.publishEvent(createCategoryEvent('update', category.bgt, categoryId, category, this.correlationId));
+      await this.publishEvent(createCategoryEvent('update', userId, category.bgt, categoryId, category, this.correlationId));
     }
   }
 
   /**
    * Delete a category and all its children
    */
-  async delete(categoryId: string): Promise<void> {
+  async delete(userId: string, categoryId: string): Promise<void> {
     // Get category details before deletion
     const category = await this.findById(categoryId);
     if (!category) return;
@@ -355,7 +355,7 @@ export class CategoryRepository extends BaseRepository<Category> {
     this.emit('category:deleted', { categoryId });
 
     // Publish event
-    await this.publishEvent(createCategoryEvent('delete', category.bgt, categoryId, {} as Category, this.correlationId));
+    await this.publishEvent(createCategoryEvent('delete', userId, category.bgt, categoryId, {} as Category, this.correlationId));
   }
 
   /**

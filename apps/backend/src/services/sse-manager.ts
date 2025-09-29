@@ -7,6 +7,7 @@
 
 import { SSEStreamingApi } from 'hono/streaming';
 import type { DataChangeEvent, DataChangeEventWithMetadata } from '../types/events';
+import { BudgetRepository } from '../repositories/budget.repository';
 
 /**
  * Connection information
@@ -120,21 +121,101 @@ export class SSEConnectionManager {
   public async handleDataChangeEvent(eventWithMetadata: DataChangeEventWithMetadata): Promise<void> {
     const event = eventWithMetadata.event;
 
-    // Determine affected users
+    // Determine affected users based on event type
     const affectedUsers = new Set<string>();
-    affectedUsers.add(event.userId);
 
-    // Add shared users if applicable
-    if (event.sharedUserIds) {
-      event.sharedUserIds.forEach(id => affectedUsers.add(id));
+    // Check if this is a budget-related event that should go to all users with access
+    const budgetRelatedEvents = ['account', 'category', 'item', 'item-event', 'history', 'bulk', 'composite'];
+    const isBudgetRelated = budgetRelatedEvents.includes(event.eventType);
+
+    if (isBudgetRelated) {
+      // For budget-related events, find all users with access to the budget
+      let budgetId: string | undefined;
+
+      // Extract budgetId based on event type
+      if (event.eventType === 'account' || event.eventType === 'category' ||
+          event.eventType === 'item' || event.eventType === 'item-event' ||
+          event.eventType === 'history') {
+        budgetId = (event as {budgetId?: string}).budgetId;
+      } else if (event.eventType === 'bulk' || event.eventType === 'composite') {
+        budgetId = (event as {budgetId?: string}).budgetId;
+      }
+
+      if (budgetId) {
+        try {
+          const budgetRepo = new BudgetRepository();
+
+          // Get the budget to find the owner
+          const budget = await budgetRepo.findById(budgetId);
+          if (budget && budget.usr) {
+            affectedUsers.add(budget.usr);
+          }
+
+          // Get all users who have the budget shared with them
+          const sharedUserIds = await budgetRepo.getSharedUserIds(budgetId);
+          sharedUserIds.forEach(id => affectedUsers.add(id));
+        } catch (error) {
+          console.error(`Failed to get users for budget ${budgetId}:`, error);
+        }
+      }
+    } else if (event.eventType === 'budget') {
+      // For budget events, send to owner and shared users
+      const budgetEvent = event as {data?: {usr?: string}; entityId?: string};
+      if (budgetEvent.data?.usr) {
+        affectedUsers.add(budgetEvent.data.usr);
+      }
+
+      // Also try to get shared users
+      if (budgetEvent.entityId) {
+        try {
+          const budgetRepo = new BudgetRepository();
+          const sharedUserIds = await budgetRepo.getSharedUserIds(budgetEvent.entityId);
+          sharedUserIds.forEach(id => affectedUsers.add(id));
+        } catch (error) {
+          console.error(`Failed to get shared users for budget ${budgetEvent.entityId}:`, error);
+        }
+      }
+    } else {
+      // For user/subscription events, only send to the specific user
+      if (event.userId && event.userId !== '') {
+        affectedUsers.add(event.userId);
+      }
     }
+
+    // Add any explicitly shared users (for backward compatibility)
+    if (event.sharedUserIds) {
+      event.sharedUserIds.forEach(id => {
+        if (id && id !== '') {
+          affectedUsers.add(id);
+        }
+      });
+    }
+
+    // Only broadcast if there are affected users
+    if (affectedUsers.size === 0) {
+      console.warn(`No users to broadcast ${event.eventType} event to`);
+      return;
+    }
+
+    // Strip userId from the event before sending to clients for privacy
+    const sanitizedEvent = this.sanitizeEventForClient(event);
 
     // Broadcast to all affected users
     for (const userId of affectedUsers) {
-      await this.broadcastToUser(userId, event);
+      await this.broadcastToUser(userId, sanitizedEvent);
     }
 
     console.log(`Broadcasted ${event.eventType} event to ${affectedUsers.size} users`);
+  }
+
+  /**
+   * Sanitize event data before sending to client
+   * Removes userId and sharedUserIds to prevent privacy leaks
+   */
+  private sanitizeEventForClient(event: DataChangeEvent): DataChangeEvent {
+    // Create a copy without userId and sharedUserIds
+    const { userId: _userId, sharedUserIds: _sharedUserIds, ...sanitized } = event;
+    return sanitized as DataChangeEvent;
   }
 
   /**

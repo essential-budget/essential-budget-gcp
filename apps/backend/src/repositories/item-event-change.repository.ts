@@ -207,7 +207,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Create or update a change
    */
-  async upsert(change: Omit<ItemEventChange, 'id'> & { id?: string }): Promise<ItemEventChange> {
+  async upsert(userId: string, change: Omit<ItemEventChange, 'id'> & { id?: string }): Promise<ItemEventChange> {
     // Check if change exists
     const existing = change.id ? await this.findById(change.id) :
       await this.findByPosition(change.itemId, change.pos);
@@ -253,12 +253,12 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       // Publish event
       await this.publishEvent(createItemEventChangeEvent(
         'updated',
-        '',  // userId not available at repository level
         result.id,
         change.budgetId,
         change.itemId,
         result as unknown as ItemEvent,
-        undefined,
+        userId,
+        undefined,  // sharedUserIds
         this.correlationId
       ));
 
@@ -319,12 +319,12 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       // Publish event
       await this.publishEvent(createItemEventChangeEvent(
         'created',
-        '',  // userId not available at repository level
         result.id,
         result.budgetId,
         result.itemId,
         result as unknown as ItemEvent,
-        undefined,
+        userId,
+        undefined,  // sharedUserIds
         this.correlationId
       ));
 
@@ -377,7 +377,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Delete a change
    */
-  async delete(changeId: string): Promise<void> {
+  async delete(userId: string, changeId: string): Promise<void> {
     // Get change details before deletion
     const change = await this.findById(changeId);
     if (!change) return;
@@ -392,12 +392,12 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     // Publish event
     await this.publishEvent(createItemEventChangeEvent(
       'deleted',
-      '',  // userId not available at repository level
       changeId,
       change.budgetId,
       change.itemId,
       {} as ItemEvent,  // Empty data for deletion
-      undefined,
+      userId,
+      undefined,  // sharedUserIds
       this.correlationId
     ));
   }
@@ -405,7 +405,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Delete changes for an item position
    */
-  async deleteByPosition(itemId: string, position: number): Promise<void> {
+  async deleteByPosition(userId: string, itemId: string, position: number): Promise<void> {
     // Get change details before deletion
     const change = await this.findByPosition(itemId, position);
     if (!change) return;
@@ -420,12 +420,12 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     // Publish event
     await this.publishEvent(createItemEventChangeEvent(
       'deleted',
-      '',  // userId not available at repository level
       change.id,
       change.budgetId,
       itemId,
       {} as ItemEvent,  // Empty data for deletion
-      undefined,
+      userId,
+      undefined,  // sharedUserIds
       this.correlationId
     ));
   }
@@ -463,6 +463,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
    * Uses normalized database structure - transactions in separate table
    */
   async updateTransactions(
+    userId: string,
     changeId: string,
     itemId: string,
     transactions: Array<{
@@ -537,12 +538,12 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       // Publish event
       await this.publishEvent(createItemEventChangeEvent(
         'updated',
-        '',  // userId not available at repository level
         changeId,
         change.budgetId,
         itemId,
         change as unknown as ItemEvent,
-        undefined,
+        userId,
+        undefined,  // sharedUserIds
         this.correlationId
       ));
     }
@@ -551,7 +552,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Mark change as in history (when resolved/deleted)
    */
-  async markAsInHistory(changeId: string): Promise<void> {
+  async markAsInHistory(userId: string, changeId: string): Promise<void> {
+    // Get change details before updating
+    const change = await this.findById(changeId);
+    if (!change) return;
+
     await sql`
       UPDATE item_event_changes
       SET is_in_history = true
@@ -559,12 +564,28 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     `;
 
     this.emit('change:in-history', { changeId });
+
+    // Publish event to pub/sub
+    await this.publishEvent(createItemEventChangeEvent(
+      'updated',
+      changeId,
+      change.budgetId,
+      change.itemId,
+      change as unknown as ItemEvent,
+      userId,
+      undefined,  // sharedUserIds
+      this.correlationId
+    ));
   }
 
   /**
    * Restore change from history (undo)
    */
-  async restoreFromHistory(changeId: string): Promise<void> {
+  async restoreFromHistory(userId: string, changeId: string): Promise<void> {
+    // Get change details before updating
+    const change = await this.findById(changeId);
+    if (!change) return;
+
     await sql`
       UPDATE item_event_changes
       SET is_in_history = false
@@ -572,6 +593,18 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     `;
 
     this.emit('change:restored', { changeId });
+
+    // Publish event to pub/sub
+    await this.publishEvent(createItemEventChangeEvent(
+      'updated',
+      changeId,
+      change.budgetId,
+      change.itemId,
+      change as unknown as ItemEvent,
+      userId,
+      undefined,  // sharedUserIds
+      this.correlationId
+    ));
   }
 }
 

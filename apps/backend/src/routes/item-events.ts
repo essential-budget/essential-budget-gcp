@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
-import { itemEventChangeRepository, itemRepository } from '../repositories';
+import { itemEventChangeRepository, itemRepository, userRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { z } from 'zod';
 
@@ -31,10 +31,15 @@ const ReorderSchema = z.object({
 // PUT /api/budgets/:budgetId/item-events/bulk-update - Bulk update for drag-drop
 itemEventsApp.put('/budgets/:budgetId/item-events/bulk-update', async (c) => {
   const budgetId = c.req.param('budgetId');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
     const body = await c.req.json();
     const validated = BulkUpdateSchema.parse(body);
+
+    // Get or create PostgreSQL user
+    const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
 
     // Process each update
     const results = await Promise.all(
@@ -57,13 +62,13 @@ itemEventsApp.put('/budgets/:budgetId/item-events/bulk-update', async (c) => {
           return { id: update.id, error: 'Not found' };
         }
 
-        const updatedChange = await itemEventChangeRepository.upsert({
+        const updatedChange = await itemEventChangeRepository.upsert(pgUser.id, {
           id: update.id,
           budgetId,
           itemId: existingChange.itemId,
           pos: existingChange.pos,
           ...updateData,
-        } as Parameters<typeof itemEventChangeRepository.upsert>[0]);
+        } as Parameters<typeof itemEventChangeRepository.upsert>[1]);
 
         return { id: update.id, success: true, data: updatedChange };
       })
@@ -128,8 +133,12 @@ itemEventsApp.post('/budgets/:budgetId/item-events/reorder', async (c) => {
 itemEventsApp.post('/budgets/:budgetId/item-events/:id/resolve', async (c) => {
   const budgetId = c.req.param('budgetId');
   const eventId = c.req.param('id'); // Format: itemId-position
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
+    // Get or create PostgreSQL user
+    const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
     // Parse the event ID (format: itemId-position)
     // Handle UUIDs which contain hyphens - split from the last hyphen
     const lastHyphenIndex = eventId.lastIndexOf('-');
@@ -157,7 +166,7 @@ itemEventsApp.post('/budgets/:budgetId/item-events/:id/resolve', async (c) => {
     await itemRepository.markResolved(itemId, position);
 
     // 3. Mark the change as in history
-    await itemEventChangeRepository.markAsInHistory(change.id);
+    await itemEventChangeRepository.markAsInHistory(pgUser.id, change.id);
 
     // 4. Create history entry (if history repository exists)
     // TODO: Implement history creation

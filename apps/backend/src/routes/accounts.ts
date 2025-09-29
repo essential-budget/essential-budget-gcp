@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { accountRepository } from '../repositories';
+import { accountRepository, userRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import {
   CreateAccountSchema,
@@ -8,6 +8,11 @@ import {
 } from '@my-eb-app/shared/schemas';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { ZodError } from 'zod';
+
+// Helper to get or create PostgreSQL user from Firebase auth
+async function ensurePostgresUser(firebaseUid: string, email: string | undefined) {
+  return userRepository.findOrCreate(firebaseUid, email || '');
+}
 
 const accountsApp = new Hono<{ Variables: { user: DecodedIdToken } }>();
 
@@ -47,6 +52,8 @@ accountsApp.get('/budgets/:budgetId/accounts/:id', async (c) => {
 // POST /api/budgets/:budgetId/accounts - Create a new account
 accountsApp.post('/budgets/:budgetId/accounts', async (c) => {
   const budgetId = c.req.param('budgetId');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   let body: unknown;
   try {
@@ -57,6 +64,7 @@ accountsApp.post('/budgets/:budgetId/accounts', async (c) => {
 
   try {
     const validated = CreateAccountSchema.parse(body);
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
 
     // Get current accounts to determine sort order if not provided
     if (validated.sort === undefined) {
@@ -64,7 +72,7 @@ accountsApp.post('/budgets/:budgetId/accounts', async (c) => {
       validated.sort = existingAccounts.length + 1;
     }
 
-    const account = await accountRepository.create({
+    const account = await accountRepository.create(pgUser.id, {
       bgt: budgetId,
       ...validated,
     });
@@ -82,12 +90,15 @@ accountsApp.post('/budgets/:budgetId/accounts', async (c) => {
 // PUT /api/budgets/:budgetId/accounts/:id - Update an account
 accountsApp.put('/budgets/:budgetId/accounts/:id', async (c) => {
   const accountId = c.req.param('id');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
     const body = await c.req.json();
     const validated = UpdateAccountSchema.parse(body);
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
 
-    const account = await accountRepository.update(accountId, validated);
+    const account = await accountRepository.update(pgUser.id, accountId, validated);
     if (!account) {
       return c.json({ error: 'Account not found' }, 404);
     }
@@ -105,12 +116,15 @@ accountsApp.put('/budgets/:budgetId/accounts/:id', async (c) => {
 // PATCH /api/budgets/:budgetId/accounts/:id - Partial update of an account
 accountsApp.patch('/budgets/:budgetId/accounts/:id', async (c) => {
   const accountId = c.req.param('id');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
     const body = await c.req.json();
     const validated = UpdateAccountSchema.parse(body);
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
 
-    const account = await accountRepository.update(accountId, validated);
+    const account = await accountRepository.update(pgUser.id, accountId, validated);
     if (!account) {
       return c.json({ error: 'Account not found' }, 404);
     }
@@ -128,12 +142,15 @@ accountsApp.patch('/budgets/:budgetId/accounts/:id', async (c) => {
 // PATCH /api/budgets/:budgetId/accounts/:id/balance - Update account balance
 accountsApp.patch('/budgets/:budgetId/accounts/:id/balance', async (c) => {
   const accountId = c.req.param('id');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
     const body = await c.req.json();
     const validated = UpdateBalanceSchema.parse(body);
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
 
-    await accountRepository.updateBalance(accountId, validated.bal);
+    await accountRepository.updateBalance(pgUser.id, accountId, validated.bal);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error updating balance:', error);
@@ -161,9 +178,12 @@ accountsApp.post('/budgets/:budgetId/accounts/reorder', async (c) => {
 // DELETE /api/budgets/:budgetId/accounts/:id - Delete an account
 accountsApp.delete('/budgets/:budgetId/accounts/:id', async (c) => {
   const accountId = c.req.param('id');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
-    await accountRepository.delete(accountId);
+    const pgUser = await ensurePostgresUser(user.uid, user.email);
+    await accountRepository.delete(pgUser.id, accountId);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error deleting account:', error);

@@ -79,7 +79,7 @@ export class ItemRepository extends BaseRepository<Item> {
   /**
    * Create a new item with schedules
    */
-  async create(budgetId: string, data: FrontendItemData) {
+  async create(userId: string, budgetId: string, data: FrontendItemData) {
     // Extract schedules from data
     const { sch, ...itemData } = data;
 
@@ -119,7 +119,7 @@ export class ItemRepository extends BaseRepository<Item> {
     const frontendItem = this.transformToFrontend(itemWithRelations);
 
     // Publish event
-    await this.publishEvent(createItemEvent('create', budgetId, item.id, frontendItem as Item, this.correlationId));
+    await this.publishEvent(createItemEvent('create', userId, budgetId, item.id, frontendItem as Item, this.correlationId));
 
     return frontendItem;
   }
@@ -127,7 +127,7 @@ export class ItemRepository extends BaseRepository<Item> {
   /**
    * Update an item
    */
-  async update(itemId: string, data: Partial<FrontendItemData>) {
+  async update(userId: string, itemId: string, data: Partial<FrontendItemData>) {
     const updateData: Record<string, unknown> = {};
 
     // Map frontend fields to database fields
@@ -148,7 +148,7 @@ export class ItemRepository extends BaseRepository<Item> {
     const budgetId = updated.budget_id;
 
     // Publish event
-    await this.publishEvent(createItemEvent('update', budgetId, itemId, frontendItem as Item, this.correlationId));
+    await this.publishEvent(createItemEvent('update', userId, budgetId, itemId, frontendItem as Item, this.correlationId));
 
     return frontendItem;
   }
@@ -214,7 +214,8 @@ export class ItemRepository extends BaseRepository<Item> {
         budgetId,
         itemOrders.map(o => o.id),
         { itemOrders },
-        this.correlationId
+        '',  // userId not available in this context
+        this.correlationId || undefined
       ));
     }
 
@@ -245,7 +246,8 @@ export class ItemRepository extends BaseRepository<Item> {
         budgetId,
         items.map(i => i.id),
         { oldAccountId, newAccountId },
-        this.correlationId
+        '',  // userId not available in this context
+        this.correlationId || undefined
       ));
     }
 
@@ -276,7 +278,8 @@ export class ItemRepository extends BaseRepository<Item> {
         budgetId,
         items.map(i => i.id),
         { oldCategoryId, newCategoryId },
-        this.correlationId
+        '',  // userId not available in this context
+        this.correlationId || undefined
       ));
     }
 
@@ -286,7 +289,7 @@ export class ItemRepository extends BaseRepository<Item> {
   /**
    * Delete an item
    */
-  async delete(itemId: string) {
+  async delete(userId: string, itemId: string) {
     // Get item to know budget ID before deletion
     const item = await itemQueries.findById(itemId);
     if (!item) return;
@@ -294,7 +297,7 @@ export class ItemRepository extends BaseRepository<Item> {
     await itemQueries.delete(itemId);
 
     // Publish event
-    await this.publishEvent(createItemEvent('delete', item.budget_id, itemId, {} as Item, this.correlationId));
+    await this.publishEvent(createItemEvent('delete', userId, item.budget_id, itemId, {} as Item, this.correlationId));
   }
 
   /**

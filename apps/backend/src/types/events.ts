@@ -28,7 +28,7 @@ export const DATA_CHANGES_TOPIC = 'data-changes';
 export interface BaseChangeEvent {
   eventType: 'subscription' | 'budget' | 'account' | 'category' | 'item' | 'item-event' | 'history' | 'bulk' | 'composite';
   operation: 'created' | 'updated' | 'deleted';
-  userId: string; // User who owns the data
+  userId?: string; // User who triggered the event (for routing when available)
   sharedUserIds?: string[]; // Users with shared access (for budget sharing)
   timestamp: string; // ISO 8601 timestamp
   correlationId?: string; // For request tracing
@@ -205,7 +205,7 @@ export function isCompositeChangeEvent(event: DataChangeEvent): event is Composi
 export function createBaseEvent(
   eventType: BaseChangeEvent['eventType'],
   operation: BaseChangeEvent['operation'],
-  userId: string,
+  userId?: string,
   sharedUserIds?: string[],
   correlationId?: string
 ): BaseChangeEvent {
@@ -240,10 +240,10 @@ export function createBudgetChangeEvent(
 
 export function createItemChangeEvent(
   operation: BaseChangeEvent['operation'],
-  userId: string,
   entityId: string,
   budgetId: string,
   data: Item,
+  userId?: string,
   sharedUserIds?: string[],
   correlationId?: string
 ): ItemChangeEvent {
@@ -258,11 +258,11 @@ export function createItemChangeEvent(
 
 export function createItemEventChangeEvent(
   operation: BaseChangeEvent['operation'],
-  userId: string,
   entityId: string,
   budgetId: string,
   itemId: string,
   data: ItemEvent,
+  userId?: string,
   sharedUserIds?: string[],
   correlationId?: string
 ): ItemEventChangeEvent {
@@ -277,10 +277,10 @@ export function createItemEventChangeEvent(
 }
 
 export function createBulkChangeEvent(
-  userId: string,
-  budgetId: string | undefined,
   changes: BulkChangeEvent['changes'],
   context: BulkChangeEvent['context'],
+  budgetId?: string,
+  userId?: string,
   sharedUserIds?: string[],
   correlationId?: string
 ): BulkChangeEvent {
@@ -296,10 +296,10 @@ export function createBulkChangeEvent(
 
 export function createCompositeChangeEvent(
   operation: CompositeChangeEvent['operation'],
-  userId: string,
-  budgetId: string | undefined,
   affectedEntities: CompositeChangeEvent['affectedEntities'],
   context: CompositeChangeEvent['context'],
+  userId?: string,
+  budgetId?: string,
   sharedUserIds?: string[],
   correlationId?: string
 ): CompositeChangeEvent {
@@ -318,6 +318,7 @@ export function createCompositeChangeEvent(
  */
 export function createAccountEvent(
   action: 'create' | 'update' | 'delete',
+  userId: string,
   budgetId: string,
   accountId: string,
   data: Account,
@@ -328,7 +329,7 @@ export function createAccountEvent(
     action === 'update' ? 'updated' : 'deleted';
 
   return {
-    ...createBaseEvent('account', operation, '', undefined, correlationId),
+    ...createBaseEvent('account', operation, userId, undefined, correlationId),
     eventType: 'account',
     entityId: accountId,
     entityType: 'account',
@@ -342,6 +343,7 @@ export function createAccountEvent(
  */
 export function createCategoryEvent(
   action: 'create' | 'update' | 'delete',
+  userId: string,
   budgetId: string,
   categoryId: string,
   data: Category,
@@ -352,7 +354,7 @@ export function createCategoryEvent(
     action === 'update' ? 'updated' : 'deleted';
 
   return {
-    ...createBaseEvent('category', operation, '', undefined, correlationId),
+    ...createBaseEvent('category', operation, userId, undefined, correlationId),
     eventType: 'category',
     entityId: categoryId,
     entityType: 'category',
@@ -366,6 +368,7 @@ export function createCategoryEvent(
  */
 export function createItemEvent(
   action: 'create' | 'update' | 'delete',
+  userId: string,
   budgetId: string,
   itemId: string,
   data: Item,
@@ -377,11 +380,11 @@ export function createItemEvent(
 
   return createItemChangeEvent(
     operation,
-    '',  // userId not available in repository context
     itemId,
     budgetId,
     data || {} as Item,
-    undefined,
+    userId,
+    undefined,  // sharedUserIds
     correlationId
   );
 }
@@ -395,6 +398,7 @@ export function createBulkEvent(
   budgetId: string,
   entityIds: string[],
   context: unknown,
+  userId: string,
   correlationId?: string
 ): BulkChangeEvent {
   // Format changes based on entity type
@@ -405,11 +409,11 @@ export function createBulkEvent(
   }));
 
   return createBulkChangeEvent(
-    '',  // userId not available in repository context
-    budgetId,
     changes,
     context as BulkChangeEvent['context'],
-    undefined,
+    budgetId,
+    userId,
+    undefined,  // sharedUserIds
     correlationId
   );
 }
@@ -419,8 +423,9 @@ export function createBulkEvent(
  */
 export function createCompositeEvent(
   operation: string,
-  budgetId: string,
   affectedEntities: CompositeChangeEvent['affectedEntities'] | Array<{entityType: string; entityId: string}>,
+  budgetId?: string,
+  userId?: string,
   correlationId?: string
 ): CompositeChangeEvent {
   // Convert the simple array format to the expected format
@@ -455,11 +460,11 @@ export function createCompositeEvent(
 
   return createCompositeChangeEvent(
     validOperation,
-    '',  // userId not available in repository context
-    budgetId,
     formattedEntities,
     context,
-    undefined,
+    userId,
+    budgetId,
+    undefined,  // sharedUserIds
     correlationId
   );
 }
@@ -481,4 +486,26 @@ export interface EventMetadata {
 export interface DataChangeEventWithMetadata {
   event: DataChangeEvent;
   metadata: EventMetadata;
+}
+
+/**
+ * Repository-level event helpers that don't require userId
+ * These are used by repositories where userId is not available for privacy reasons
+ */
+export function createRepositoryItemEventChangeEvent(
+  operation: BaseChangeEvent['operation'],
+  entityId: string,
+  budgetId: string,
+  itemId: string,
+  data: ItemEvent,
+  correlationId?: string
+): ItemEventChangeEvent {
+  return {
+    ...createBaseEvent('item-event', operation, undefined, undefined, correlationId),
+    eventType: 'item-event',
+    entityId,
+    budgetId,
+    itemId,
+    data,
+  };
 }

@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
-import { itemRepository, itemEventChangeRepository } from '../repositories';
+import { itemRepository, itemEventChangeRepository, userRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { z } from 'zod';
 
@@ -31,9 +31,15 @@ const AIMatchSchema = z.object({
 
 // POST /api/transactions/ai-match - Apply AI-matched transactions to items
 transactionsApp.post('/transactions/ai-match', async (c) => {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
   try {
     const body = await c.req.json();
     const validated = AIMatchSchema.parse(body);
+
+    // Get or create PostgreSQL user
+    const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
 
     const results = [];
     const errors = [];
@@ -76,13 +82,13 @@ transactionsApp.post('/transactions/ai-match', async (c) => {
           let change;
           if (existingChange) {
             // Update existing change
-            change = await itemEventChangeRepository.upsert({
+            change = await itemEventChangeRepository.upsert(pgUser.id, {
               id: existingChange.id,
               ...changeData,
-            } as Parameters<typeof itemEventChangeRepository.upsert>[0]);
+            } as Parameters<typeof itemEventChangeRepository.upsert>[1]);
           } else {
             // Create new change
-            change = await itemEventChangeRepository.upsert(changeData as Parameters<typeof itemEventChangeRepository.upsert>[0]);
+            change = await itemEventChangeRepository.upsert(pgUser.id, changeData as Parameters<typeof itemEventChangeRepository.upsert>[1]);
           }
 
           results.push({

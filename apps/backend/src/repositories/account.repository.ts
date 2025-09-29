@@ -102,7 +102,7 @@ export class AccountRepository extends BaseRepository<Account> {
   /**
    * Create a new account
    */
-  async create(account: Omit<Account, 'id'>): Promise<Account> {
+  async create(userId: string, account: Omit<Account, 'id'>): Promise<Account> {
     const [created] = await sql<Array<{
       id: string;
       budget_id: string;
@@ -149,7 +149,7 @@ export class AccountRepository extends BaseRepository<Account> {
     };
 
     // Publish event
-    await this.publishEvent(createAccountEvent('create', account.bgt, created.id, result, this.correlationId));
+    await this.publishEvent(createAccountEvent('create', userId, account.bgt, created.id, result, this.correlationId));
 
     return result;
   }
@@ -157,7 +157,7 @@ export class AccountRepository extends BaseRepository<Account> {
   /**
    * Update an account
    */
-  async update(accountId: string, updates: Partial<Omit<Account, 'id' | 'bgt'>>): Promise<Account | null> {
+  async update(userId: string, accountId: string, updates: Partial<Omit<Account, 'id' | 'bgt'>>): Promise<Account | null> {
     const updateFields: Record<string, unknown> = {};
 
     if (updates.nm !== undefined) updateFields.name = updates.nm;
@@ -207,7 +207,7 @@ export class AccountRepository extends BaseRepository<Account> {
     this.emit('account:updated', result);
 
     // Publish event
-    await this.publishEvent(createAccountEvent('update', updated.budget_id, accountId, result, this.correlationId));
+    await this.publishEvent(createAccountEvent('update', userId, updated.budget_id, accountId, result, this.correlationId));
 
     return result;
   }
@@ -215,7 +215,7 @@ export class AccountRepository extends BaseRepository<Account> {
   /**
    * Update account balance
    */
-  async updateBalance(accountId: string, newBalance: number): Promise<void> {
+  async updateBalance(userId: string, accountId: string, newBalance: number): Promise<void> {
     await sql`
       UPDATE accounts
       SET balance = ${newBalance}, updated_at = NOW()
@@ -227,14 +227,14 @@ export class AccountRepository extends BaseRepository<Account> {
       this.emit('account:balance-updated', account);
 
       // Publish event
-      await this.publishEvent(createAccountEvent('update', account.bgt, accountId, account, this.correlationId));
+      await this.publishEvent(createAccountEvent('update', userId, account.bgt, accountId, account, this.correlationId));
     }
   }
 
   /**
    * Update account sort order
    */
-  async updateSortOrder(accountId: string, newSort: number): Promise<void> {
+  async updateSortOrder(userId: string, accountId: string, newSort: number): Promise<void> {
     await sql`
       UPDATE accounts
       SET sort_order = ${newSort}, updated_at = NOW()
@@ -246,14 +246,14 @@ export class AccountRepository extends BaseRepository<Account> {
       this.emit('account:sort-updated', account);
 
       // Publish event
-      await this.publishEvent(createAccountEvent('update', account.bgt, accountId, account, this.correlationId));
+      await this.publishEvent(createAccountEvent('update', userId, account.bgt, accountId, account, this.correlationId));
     }
   }
 
   /**
    * Delete an account
    */
-  async delete(accountId: string): Promise<void> {
+  async delete(userId: string, accountId: string): Promise<void> {
     // Get account details before deletion
     const account = await this.findById(accountId);
     if (!account) return;
@@ -266,7 +266,7 @@ export class AccountRepository extends BaseRepository<Account> {
     this.emit('account:deleted', { accountId });
 
     // Publish event
-    await this.publishEvent(createAccountEvent('delete', account.bgt, accountId, {} as Account, this.correlationId));
+    await this.publishEvent(createAccountEvent('delete', userId, account.bgt, accountId, {} as Account, this.correlationId));
   }
 
   /**
@@ -296,7 +296,8 @@ export class AccountRepository extends BaseRepository<Account> {
           firstAccount.bgt,
           updates.map(u => u.id),
           { updates },
-          this.correlationId
+          '',  // userId not available in this context
+          this.correlationId || undefined
         ));
       }
     }

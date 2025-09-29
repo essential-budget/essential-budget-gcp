@@ -182,6 +182,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
    * Create a history entry when resolving/deleting an item
    */
   async createHistoryEntry(
+    userId: string,
     budgetId: string,
     itemEvent: {
       id: string;
@@ -328,11 +329,12 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // Publish composite event for resolution/deletion
       await this.publishEvent(createCompositeEvent(
         status === ItemEventStatus.Resolved ? 'itemResolved' : 'itemDeleted',
-        budgetId,
         [
           { entityType: 'item', entityId: item.id },
           { entityType: 'history', entityId: history.id }
         ],
+        budgetId,
+        userId,
         this.correlationId
       ));
 
@@ -364,7 +366,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
   /**
    * Undo a history item (restore from resolved/deleted)
    */
-  async undoHistoryItem(historyId: string): Promise<{
+  async undoHistoryItem(userId: string, historyId: string): Promise<{
     success: boolean;
     itemId: string;
     position: number;
@@ -445,11 +447,12 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // Publish composite event for undo
       await this.publishEvent(createCompositeEvent(
         'historyUndone',
-        history.budget_id,
         [
           { entityType: 'history', entityId: historyId },
           { entityType: 'item', entityId: history.item_id }
         ],
+        history.budget_id,
+        userId,
         this.correlationId
       ));
 
