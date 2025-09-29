@@ -6,6 +6,7 @@
 
 import { BaseRepository } from './base.repository';
 import type { RepositoryOptions } from './base.repository';
+import crypto from 'crypto';
 
 export interface IntelligenceSource {
   id: string;
@@ -37,6 +38,78 @@ export interface MarketIntelligence {
   aiCompetitorMentions?: Record<string, string>;
   aiSentiment?: number;
   metadata?: Record<string, unknown>;
+  isBrandMention?: boolean;
+  isCompetitorMention?: boolean;
+  requiresReview?: boolean;
+  reviewedAt?: Date;
+  reviewedBy?: string;
+  collectionRunId?: string;
+  processingError?: string;
+}
+
+export interface BrandMention {
+  id: string;
+  intelligenceId: string;
+  mentionType: 'direct' | 'comparison' | 'question' | 'recommendation';
+  sentiment?: number;
+  urgency: 'low' | 'medium' | 'high' | 'urgent';
+  requiresResponse: boolean;
+  responseDrafted?: string;
+  responsePosted: boolean;
+  responsePostedAt?: Date;
+  responsePostedBy?: string;
+  responseUrl?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface CollectionRun {
+  id: string;
+  runType: 'scheduled' | 'manual' | 'test';
+  status: 'running' | 'completed' | 'failed' | 'partial';
+  startedAt: Date;
+  completedAt?: Date;
+  itemsCollected: number;
+  itemsProcessed: number;
+  itemsFailed: number;
+  errorLog?: Array<{ error: string; timestamp: Date; details?: unknown }>;
+  metadata?: Record<string, unknown>;
+  triggeredBy?: string;
+}
+
+export interface IntelligenceKeyword {
+  id: string;
+  keyword: string;
+  keywordType: string;
+  category?: string;
+  isActive: boolean;
+  isExactMatch: boolean;
+  caseSensitive: boolean;
+  platforms?: string[];
+  priority?: number;
+  createdAt: Date;
+  updatedAt: Date;
+  createdBy?: string;
+  notes?: string;
+}
+
+export interface CreateContentParams {
+  sourceId: string;
+  contentType?: string;
+  title?: string;
+  rawContent?: string;
+  url?: string;
+  author?: string;
+  publishedDate?: Date;
+  metadata?: Record<string, unknown>;
+}
+
+export interface ContentAnalysis {
+  summary?: string;
+  painPoints?: string[];
+  featureRequests?: string[];
+  competitorMentions?: Record<string, string>;
+  sentiment?: number;
 }
 
 export interface IntelligenceSummary {
@@ -377,5 +450,244 @@ export class MarketIntelligenceRepository extends BaseRepository<MarketIntellige
       case '90d': return '90 days';
       default: return '7 days';
     }
+  }
+
+  // ============================================================================
+  // COLLECTION & PROCESSING METHODS
+  // ============================================================================
+
+  /**
+   * Update source last scraped timestamp
+   */
+  async updateSourceLastScraped(sourceId: string): Promise<void> {
+    await this.sqlClient`
+      UPDATE intelligence_sources
+      SET last_scraped = NOW(), updated_at = NOW()
+      WHERE id = ${sourceId}
+    `;
+  }
+
+  /**
+   * Create raw content with deduplication
+   */
+  async createRawContent(params: CreateContentParams): Promise<MarketIntelligence> {
+    const contentHash = this.generateContentHash(params.rawContent || '');
+
+    // Check for duplicate
+    const isDuplicate = await this.contentExists('hash', contentHash);
+    if (isDuplicate) {
+      throw new Error('Duplicate content detected');
+    }
+
+    const result = await this.sqlClient<MarketIntelligence[]>`
+      INSERT INTO market_intelligence (
+        id, source_id, content_type, title, raw_content, url, author,
+        published_date, collected_at, metadata
+      ) VALUES (
+        gen_random_uuid(), ${params.sourceId}, ${params.contentType || null},
+        ${params.title || null}, ${params.rawContent || null}, ${params.url || null},
+        ${params.author || null}, ${params.publishedDate || new Date()},
+        NOW(), ${JSON.stringify(params.metadata || {})}::jsonb
+      )
+      RETURNING *
+    `;
+
+    const intelligence = result[0];
+
+    // Store content hash
+    await this.sqlClient`
+      INSERT INTO content_hashes (id, content_hash, intelligence_id, source_type, source_identifier)
+      VALUES (gen_random_uuid(), ${contentHash}, ${intelligence.id}, ${params.contentType || null}, ${params.url || null})
+    `;
+
+    return intelligence;
+  }
+
+  /**
+   * Check if content exists (deduplication)
+   */
+  async contentExists(type: 'youtube' | 'reddit' | 'blog' | 'hash', identifier: string): Promise<boolean> {
+    if (type === 'hash') {
+      const result = await this.sqlClient<{ exists: boolean }[]>`
+        SELECT EXISTS(SELECT 1 FROM content_hashes WHERE content_hash = ${identifier})
+      `;
+      return result[0].exists;
+    }
+
+    const result = await this.sqlClient<{ exists: boolean }[]>`
+      SELECT EXISTS(
+        SELECT 1 FROM market_intelligence
+        WHERE metadata->>${type + '_id'} = ${identifier}
+      )
+    `;
+    return result[0].exists;
+  }
+
+  /**
+   * Get unprocessed content for AI analysis
+   */
+  async getUnprocessedContent(limit: number = 50): Promise<MarketIntelligence[]> {
+    const results = await this.sqlClient<MarketIntelligence[]>`
+      SELECT * FROM market_intelligence
+      WHERE ai_processed = false
+        AND processing_error IS NULL
+      ORDER BY collected_at ASC
+      LIMIT ${limit}
+    `;
+    return results;
+  }
+
+  /**
+   * Update content with AI analysis
+   */
+  async updateContentWithAnalysis(
+    contentId: string,
+    analysis: ContentAnalysis & { aiProcessed: boolean }
+  ): Promise<void> {
+    await this.sqlClient`
+      UPDATE market_intelligence
+      SET
+        ai_processed = ${analysis.aiProcessed},
+        ai_summary = ${analysis.summary || null},
+        ai_pain_points = ${analysis.painPoints || []},
+        ai_feature_requests = ${analysis.featureRequests || []},
+        ai_competitor_mentions = ${JSON.stringify(analysis.competitorMentions || {})}::jsonb,
+        ai_sentiment = ${analysis.sentiment || null}
+      WHERE id = ${contentId}
+    `;
+  }
+
+  /**
+   * Mark content as processed with error
+   */
+  async markContentAsProcessedWithError(contentId: string, error: string): Promise<void> {
+    await this.sqlClient`
+      UPDATE market_intelligence
+      SET
+        ai_processed = true,
+        processing_error = ${error}
+      WHERE id = ${contentId}
+    `;
+  }
+
+  /**
+   * Get active keywords for collection
+   */
+  async getActiveKeywords(platform?: string): Promise<IntelligenceKeyword[]> {
+    const query = platform
+      ? this.sqlClient<IntelligenceKeyword[]>`
+          SELECT * FROM intelligence_keywords
+          WHERE is_active = true
+            AND (platforms IS NULL OR ${platform} = ANY(platforms))
+          ORDER BY priority DESC, keyword
+        `
+      : this.sqlClient<IntelligenceKeyword[]>`
+          SELECT * FROM intelligence_keywords
+          WHERE is_active = true
+          ORDER BY priority DESC, keyword
+        `;
+
+    return await query;
+  }
+
+  /**
+   * Start a collection run
+   */
+  async startCollectionRun(
+    runType: 'scheduled' | 'manual' | 'test',
+    triggeredBy?: string
+  ): Promise<CollectionRun> {
+    const result = await this.sqlClient<CollectionRun[]>`
+      INSERT INTO collection_runs (id, run_type, status, triggered_by)
+      VALUES (gen_random_uuid(), ${runType}, 'running', ${triggeredBy || null})
+      RETURNING *
+    `;
+    return result[0];
+  }
+
+  /**
+   * Complete a collection run
+   */
+  async completeCollectionRun(
+    runId: string,
+    stats: { collected: number; processed: number; failed: number },
+    errors?: Array<{ error: string; timestamp: Date; details?: unknown }>
+  ): Promise<void> {
+    await this.sqlClient`
+      UPDATE collection_runs
+      SET
+        status = ${stats.failed > 0 ? 'partial' : 'completed'},
+        completed_at = NOW(),
+        items_collected = ${stats.collected},
+        items_processed = ${stats.processed},
+        items_failed = ${stats.failed},
+        error_log = ${JSON.stringify(errors || [])}::jsonb
+      WHERE id = ${runId}
+    `;
+  }
+
+  /**
+   * Generate weekly summary
+   */
+  async generateWeeklySummary(weekStart: Date): Promise<void> {
+    await this.sqlClient`SELECT generate_weekly_intelligence_summary(${weekStart})`;
+  }
+
+  /**
+   * Update summary recommendations
+   */
+  async updateSummaryRecommendations(summaryId: string, recommendations: string): Promise<void> {
+    await this.sqlClient`
+      UPDATE intelligence_summaries
+      SET ai_recommendations = ${recommendations}
+      WHERE id = ${summaryId}
+    `;
+  }
+
+  /**
+   * Get urgent brand mentions
+   */
+  async getUrgentBrandMentions(): Promise<BrandMention[]> {
+    const results = await this.sqlClient<BrandMention[]>`
+      SELECT bm.*, mi.title, mi.url, mi.author, mi.raw_content
+      FROM brand_mentions bm
+      JOIN market_intelligence mi ON bm.intelligence_id = mi.id
+      WHERE bm.requires_response = true
+        AND bm.response_posted = false
+      ORDER BY
+        CASE bm.urgency
+          WHEN 'urgent' THEN 1
+          WHEN 'high' THEN 2
+          WHEN 'medium' THEN 3
+          WHEN 'low' THEN 4
+        END,
+        bm.created_at DESC
+    `;
+    return results;
+  }
+
+  /**
+   * Create brand mention
+   */
+  async createBrandMention(mention: Partial<BrandMention>): Promise<BrandMention> {
+    const result = await this.sqlClient<BrandMention[]>`
+      INSERT INTO brand_mentions (
+        id, intelligence_id, mention_type, sentiment, urgency,
+        requires_response, response_drafted
+      ) VALUES (
+        gen_random_uuid(), ${mention.intelligenceId || null}, ${mention.mentionType || null},
+        ${mention.sentiment || null}, ${mention.urgency || 'medium'},
+        ${mention.requiresResponse || false}, ${mention.responseDrafted || null}
+      )
+      RETURNING *
+    `;
+    return result[0];
+  }
+
+  /**
+   * Generate content hash for deduplication
+   */
+  private generateContentHash(content: string): string {
+    return crypto.createHash('sha256').update(content).digest('hex');
   }
 }
