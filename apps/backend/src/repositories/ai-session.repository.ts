@@ -166,6 +166,9 @@ export class AISessionRepository {
     }
 
     // Build dynamic UPDATE query
+    // NO_SQL_PARAMETERS: Column names must be dynamic but values use proper parameter binding.
+    // Safe because: Column names come from filtered updateFields object keys (controlled internally),
+    // and all values use proper $1, $2, etc. placeholders with parameter array binding.
     const setClause = Object.entries(updateFields)
       .map(([key], index) => `${key} = $${index + 2}`)
       .join(', ');

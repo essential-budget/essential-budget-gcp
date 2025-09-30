@@ -67,27 +67,6 @@ app.post('/sources', async (c) => {
 });
 
 /**
- * POST /api/admin/intelligence/collect
- * Trigger content collection from sources
- */
-app.post('/collect', async (c) => {
-  try {
-    const _sourceId = c.req.query('sourceId');
-
-    // TODO: Implement actual content collection with _sourceId
-    // For now, returning mock success
-    return c.json({
-      success: true,
-      message: 'Collection job queued',
-      jobId: 'mock-job-id',
-    });
-  } catch (error) {
-    console.error('Collection trigger error:', error);
-    return c.json({ error: 'Failed to trigger collection' }, 500);
-  }
-});
-
-/**
  * GET /api/admin/intelligence/raw-content
  * Get collected raw content
  */
@@ -125,7 +104,7 @@ app.get('/raw-content', async (c) => {
  */
 app.get('/analysis', async (c) => {
   try {
-    const timeRange = c.req.query('range') as '24h' | '7d' | '30d' | '90d' || '7d';
+    const timeRange = c.req.query('timeRange') as '24h' | '7d' | '30d' | '90d' || '7d';
 
     const intelligenceRepo = new MarketIntelligenceRepository();
     const analysis = await intelligenceRepo.getAnalysis(timeRange);
@@ -156,23 +135,6 @@ app.get('/weekly-summary', async (c) => {
   } catch (error) {
     console.error('Weekly summary error:', error);
     return c.json({ error: 'Failed to fetch weekly summary' }, 500);
-  }
-});
-
-/**
- * GET /api/admin/intelligence/trends
- * Get trend data over time
- */
-app.get('/trends', async (c) => {
-  try {
-    // TODO: Add trends method to MarketIntelligenceRepository if needed
-    // For now, returning empty trends
-    return c.json({
-      trends: [],
-    });
-  } catch (error) {
-    console.error('Intelligence trends error:', error);
-    return c.json({ error: 'Failed to fetch intelligence trends' }, 500);
   }
 });
 

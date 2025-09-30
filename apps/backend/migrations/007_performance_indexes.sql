@@ -24,15 +24,7 @@ CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
 CREATE INDEX IF NOT EXISTS idx_users_email_lower
 ON users(LOWER(email));
 
--- 2. History Change ID for JOINs
--- Why: History queries with changes are common in the UI
--- Cost: Low - history is append-only, no updates
--- Benefit: 60-80% faster history detail views
-CREATE INDEX IF NOT EXISTS idx_history_change_id
-ON history(change_id)
-WHERE change_id IS NOT NULL;
-
--- 3. Budget Sharing Composite Index
+-- 2. Budget Sharing Composite Index
 -- Why: Complex queries need both user and budget filtering
 -- Cost: Low - budget_shares table is small and rarely updated
 -- Benefit: 70-90% faster budget access checks for shared users
@@ -61,7 +53,6 @@ WHERE shared_with_user_id IS NOT NULL;
 -- Update table statistics for query planner
 -- This is important after adding new indexes
 ANALYZE users;
-ANALYZE history;
 ANALYZE budget_shares;
 
 -- ============================================
@@ -167,7 +158,6 @@ ORDER BY seq_scan DESC;
 
 -- If these indexes cause problems, remove them:
 -- DROP INDEX IF EXISTS idx_users_email_lower;
--- DROP INDEX IF EXISTS idx_history_change_id;
 -- DROP INDEX IF EXISTS idx_shares_user_budget;
 
 -- ============================================

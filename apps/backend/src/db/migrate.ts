@@ -38,7 +38,7 @@ export async function runMigrations() {
   const executed = await getMigrationsExecuted();
   const executedNames = new Set(executed.map(m => m.name));
 
-  const migrationsDir = join(import.meta.dir, 'migrations');
+  const migrationsDir = join(import.meta.dir, '../../migrations');
   const files = await readdir(migrationsDir);
   const sqlFiles = files.filter(f => f.endsWith('.sql')).sort();
 

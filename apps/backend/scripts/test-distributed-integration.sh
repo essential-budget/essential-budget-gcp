@@ -194,7 +194,7 @@ start_firebase_auth() {
         return
     fi
 
-    cd "$PROJECT_ROOT"
+    cd "$PROJECT_ROOT/../.."  # Go to repository root where firebase.json is
     nohup firebase emulators:start --only auth --project test-project > "$LOGS_DIR/firebase-auth.log" 2>&1 &
     echo $! > "$PIDS_DIR/firebase-auth.pid"
 

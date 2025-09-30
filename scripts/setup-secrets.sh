@@ -27,6 +27,10 @@ SECRETS=(
     "STRIPE_SECRET_KEY"
     "STRIPE_WEBHOOK_SECRET"
     "GEMINI_API_KEY"
+    "ADMIN_SCHEDULER_DEV_TOKEN"
+    "ADMIN_YOUTUBE_API_KEY"
+    "ADMIN_REDDIT_CLIENT_SECRET"
+    "ADMIN_GOOGLE_CUSTOM_SEARCH_API_KEY"
 )
 
 # Check if any secrets are already configured
@@ -70,6 +74,30 @@ echo ""
 echo -e "${YELLOW}2. Gemini API Key:${NC}"
 echo "   • Go to: https://makersuite.google.com/app/apikey"
 echo "   • Create a new API key or use an existing one"
+echo ""
+
+echo -e "${YELLOW}3. Scheduler Dev Token:${NC}"
+echo "   • Generate a secure random token:"
+echo "   • Run: openssl rand -base64 32"
+echo "   • This authenticates Cloud Scheduler requests in development"
+echo ""
+
+echo -e "${YELLOW}4. YouTube Data API v3 Key:${NC}"
+echo "   • Enable API: https://console.cloud.google.com/apis/library/youtube.googleapis.com"
+echo "   • Get from: https://console.cloud.google.com/apis/credentials"
+echo "   • Restrict key to YouTube Data API v3 only"
+echo ""
+
+echo -e "${YELLOW}5. Reddit Client Secret:${NC}"
+echo "   • Create app at: https://www.reddit.com/prefs/apps"
+echo "   • App type: script"
+echo "   • Copy the client secret"
+echo ""
+
+echo -e "${YELLOW}6. Google Custom Search API Key:${NC}"
+echo "   • Enable API: https://console.cloud.google.com/apis/library/customsearch.googleapis.com"
+echo "   • Get from: https://console.cloud.google.com/apis/credentials"
+echo "   • Restrict key to Custom Search API only"
 echo ""
 
 echo -e "${CYAN}═══════════════════════════════════════════${NC}"
@@ -182,7 +210,35 @@ store_secret \
 # Gemini API Key
 store_secret \
     "GEMINI_API_KEY" \
-    "3/3: Gemini API Key" \
+    "3/4: Gemini API Key" \
+    "" \
+    "$SKIP_EXISTING"
+
+# Scheduler Dev Token
+store_secret \
+    "ADMIN_SCHEDULER_DEV_TOKEN" \
+    "4/7: Scheduler Dev Token (generate with: openssl rand -base64 32)" \
+    "" \
+    "$SKIP_EXISTING"
+
+# YouTube API Key
+store_secret \
+    "ADMIN_YOUTUBE_API_KEY" \
+    "5/7: YouTube Data API v3 Key" \
+    "" \
+    "$SKIP_EXISTING"
+
+# Reddit Client Secret
+store_secret \
+    "ADMIN_REDDIT_CLIENT_SECRET" \
+    "6/7: Reddit Client Secret" \
+    "" \
+    "$SKIP_EXISTING"
+
+# Google Custom Search API Key
+store_secret \
+    "ADMIN_GOOGLE_CUSTOM_SEARCH_API_KEY" \
+    "7/7: Google Custom Search API Key" \
     "" \
     "$SKIP_EXISTING"
 
