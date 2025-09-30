@@ -1,5 +1,3 @@
-import { Timestamp } from 'firebase/firestore';
-
 export enum SubscriptionPlatform {
   GooglePlay = 'google_play',
   AppStore = 'app_store',
@@ -41,10 +39,10 @@ export interface SubscriptionInfo {
   platform: SubscriptionPlatform;
   productId?: string;
   purchaseToken?: string;
-  expiryDate?: Timestamp;
-  startDate?: Timestamp;
+  expiryDate?: Date;
+  startDate?: Date;
   autoRenewing?: boolean;
-  lastVerified?: Timestamp;
+  lastVerified?: Date;
   orderId?: string;
 }
 
@@ -52,7 +50,7 @@ export interface UserSubscription {
   subscription: SubscriptionInfo;
   email?: string;
   uid: string;
-  updatedAt: Timestamp;
+  updatedAt: Date;
 }
 
 export interface SubscriptionError {

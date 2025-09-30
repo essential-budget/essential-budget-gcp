@@ -1,6 +1,6 @@
 import React from 'react';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
-import { Account } from '@/features/budget-tracker/types';
+import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import { EntityWithId } from '@/core/types';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';

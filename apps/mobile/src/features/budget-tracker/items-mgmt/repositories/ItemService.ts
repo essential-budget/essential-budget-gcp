@@ -1,35 +1,35 @@
 /**
- * ItemRepository interface defines operations for managing budget items.
+ * ItemService interface defines operations for managing budget items.
  * Items represent recurring or one-time financial events and support:
  * - Complex scheduling (weekly, monthly, custom intervals)
- * - Account and category relationships via repository dependencies
+ * - Account and category relationships via service dependencies
  * - Auto-payment flags
  * - Sort ordering
  * - Event generation
  *
  * Key Features:
  * - Observable streams for items and selection
- * - Automatic relationship management through repository dependencies
+ * - Automatic relationship management through service dependencies
  * - Schedule management
  * - Sort order handling
  * - Item resolution tracking (deleted/resolved positions)
  *
  * Dependencies:
- * - AccountRepository - Provides account data and updates
- * - CategoryRepository - Provides category data and updates
+ * - AccountService - Provides account data and updates
+ * - CategoryService - Provides category data and updates
  *
  * @remarks
  * Path: users/{userId}/budgets/{budgetId}/items/{itemId}
- * Items automatically maintain references to accounts and categories through repository subscriptions.
+ * Items automatically maintain references to accounts and categories through service subscriptions.
  * Selection state is managed through observable streams.
  */
 
 import { Repository } from '@/core/repositories/Repository';
-import { Item } from '@/features/budget-tracker/types';
+import { Item } from '@my-eb-app/shared/types/budget-tracker';
 import { WriteBatch } from 'firebase/firestore';
 import { Observable } from 'rxjs';
 
-export interface ItemRepository extends Repository<Item> {
+export interface ItemService extends Repository<Item> {
   /**
    * Stream of all items for the current budget
    */
@@ -73,10 +73,9 @@ export interface ItemRepository extends Repository<Item> {
   /**
    * Saves an item
    * @param item Item to save
-   * @param batch Optional write batch for transactions
    * @param select Whether to select the item after saving
    */
-  saveItem(item: Item, batch?: WriteBatch, select?: boolean): Promise<void>;
+  saveItem(item: Item, select?: boolean): Promise<void>;
 
   /**
    * Selects an item

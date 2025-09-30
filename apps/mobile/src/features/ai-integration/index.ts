@@ -15,7 +15,7 @@ export type { AIAnalysisMode, AIType } from './components/AITransactionAnalysis'
 
 // Services
 export { TransactionAnalysisService } from './services/TransactionAnalysisService';
-export { PromptGenerationService } from './services/PromptGenerationService';
+export { PromptGenerationService } from '@my-eb-app/shared';
 export type { ColorTheme } from './services/TransactionAnalysisService';
 
 // Hooks

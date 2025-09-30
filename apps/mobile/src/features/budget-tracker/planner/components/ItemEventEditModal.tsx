@@ -25,7 +25,7 @@ import {
   ItemEventChange,
   Item,
   INCOME_CATEGORY,
-} from '@/features/budget-tracker/types';
+} from '@my-eb-app/shared/types/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FormError from '@/core/components/FormError';
 import FieldLabel from '@/core/components/FieldLabel';
@@ -51,7 +51,7 @@ interface FormData {
 interface Transaction {
   id: string;
   amount: number;
-  date: Timestamp;
+  date: Date;
   description?: string;
 }
 
@@ -143,14 +143,19 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
   });
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isAddingTransaction, setIsAddingTransaction] = useState(false);
-  const [editingTransactionId, setEditingTransactionId] = useState<string | null>(null);
-  const [transactionFormData, setTransactionFormData] = useState<TransactionFormData>({
-    amount: '',
-    date: new Date().toISOString(),
-    description: '',
-  });
+  const [editingTransactionId, setEditingTransactionId] = useState<
+    string | null
+  >(null);
+  const [transactionFormData, setTransactionFormData] =
+    useState<TransactionFormData>({
+      amount: '',
+      date: new Date().toISOString(),
+      description: '',
+    });
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [originalTransactions, setOriginalTransactions] = useState<Transaction[]>([]);
+  const [originalTransactions, setOriginalTransactions] = useState<
+    Transaction[]
+  >([]);
   const [transactionTouched, setTransactionTouched] = useState({
     amount: false,
     date: false,
@@ -168,7 +173,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         setFormData({
           nm: itemEvent.nm, // Use effective name (already has changes applied)
           amt: formattedAmt, // Use effective amount (already has changes applied)
-          payOn: itemEvent.payOn.toDate().toISOString(), // Use effective payOn (already has changes applied)
+          payOn: itemEvent.payOn.toISOString(), // Use effective payOn (already has changes applied)
           act: itemEvent.item.account.id, // Use effective account (already has changes applied)
           cat: itemEvent.item.category.id, // Use effective category (already has changes applied)
           sts: itemEvent.sts, // Use effective status (already has changes applied)
@@ -308,10 +313,10 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       // If form matches effective and it's not the original, keep existing override
 
       // Compare against current effective payOn date
-      if (formData.payOn !== itemEvent.payOn.toDate().toISOString()) {
+      if (formData.payOn !== itemEvent.payOn.toISOString()) {
         // Check if user is actually reverting to the original date
         const formDateStartOfDay = DateUtils.getStartOfDaySeconds(
-          Timestamp.fromDate(new Date(formData.payOn)),
+          new Date(formData.payOn),
         );
         const originalDateStartOfDay = DateUtils.getStartOfDaySeconds(
           itemEvent.dueOn,
@@ -332,11 +337,8 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         } else {
           // User is changing to a genuinely different date
           // Ensure the date is always normalized to noon UTC for consistency
-          const payOnDate = new Date(formData.payOn);
-          change.payOn = Timestamp.fromMillis(
-            DateUtils.getStartOfDaySeconds(Timestamp.fromDate(payOnDate)) *
-              1000,
-          );
+          const payOnDate = DateUtils.toDateAtNoonUTC(new Date(formData.payOn));
+          change.payOn = payOnDate;
 
           // When date changes via form field, position item above first item on new date
           // This mimics dragging to the top of the new date group
@@ -347,7 +349,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
             (event) =>
               !event.header &&
               event.id !== itemEvent.id &&
-              new Date((event as ItemEvent).payOn.toDate()).toDateString() ===
+              new Date((event as ItemEvent).payOn).toDateString() ===
                 payOnDate.toDateString(),
           ) as ItemEvent[];
 
@@ -434,7 +436,10 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
 
       if (itemEvent.item.trk) {
         // Calculate transaction totals
-        const oldTotal = originalTransactions.reduce((sum, tx) => sum + tx.amount, 0);
+        const oldTotal = originalTransactions.reduce(
+          (sum, tx) => sum + tx.amount,
+          0,
+        );
         const newTotal = transactions.reduce((sum, tx) => sum + tx.amount, 0);
 
         if (transactions.length > 0) {
@@ -488,7 +493,9 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         // Update account balance if needed (for tracked items with transaction changes)
         if (needsBalanceUpdate && balanceAdjustment !== 0) {
           // Get the current account from the accounts list
-          const currentAccount = accounts.find(a => a.id === itemEvent.item.account.id);
+          const currentAccount = accounts.find(
+            (a) => a.id === itemEvent.item.account.id,
+          );
           if (currentAccount) {
             // Calculate new balance
             const newBalance = currentAccount.bal + balanceAdjustment;
@@ -496,7 +503,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
             // Update the account balance in the service
             await budgetTrackerService.updateAccountBalanceDirectly(
               currentAccount.id,
-              newBalance
+              newBalance,
             );
           }
         }
@@ -575,11 +582,13 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
     // Check if any transactions have been modified
     return !transactions.every((tx, index) => {
       const originalTx = originalTransactions[index];
-      return originalTx &&
+      return (
+        originalTx &&
         tx.id === originalTx.id &&
         tx.amount === originalTx.amount &&
-        tx.date.seconds === originalTx.date.seconds &&
-        tx.description === originalTx.description;
+        DateUtils.compare(tx.date, originalTx.date) === 0 &&
+        tx.description === originalTx.description
+      );
     });
   };
 
@@ -590,7 +599,8 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       return new Promise<boolean>((resolve) => {
         presentAlert({
           header: 'Unsaved Changes',
-          message: 'You have unsaved transaction changes. Are you sure you want to discard them?',
+          message:
+            'You have unsaved transaction changes. Are you sure you want to discard them?',
           buttons: [
             {
               text: 'Stay',
@@ -631,7 +641,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
     setIsAddingTransaction(false);
     setTransactionFormData({
       amount: NumberUtils.formatCurrency(transaction.amount, currency),
-      date: transaction.date.toDate().toISOString(),
+      date: transaction.date.toISOString(),
       description: transaction.description || '',
     });
     setTransactionTouched({ amount: false, date: false });
@@ -649,7 +659,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
   };
 
   const handleDeleteTransaction = (transactionId: string) => {
-    setTransactions(prev => prev.filter(t => t.id !== transactionId));
+    setTransactions((prev) => prev.filter((t) => t.id !== transactionId));
   };
 
   const validateTransactionForm = (): boolean => {
@@ -662,11 +672,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       currency,
     );
 
-    return (
-      isAmountValid &&
-      amountValue > 0 &&
-      !!transactionFormData.date
-    );
+    return isAmountValid && amountValue > 0 && !!transactionFormData.date;
   };
 
   const handleSaveTransaction = () => {
@@ -681,31 +687,33 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
 
     if (editingTransactionId) {
       // Update existing transaction
-      setTransactions(prev => prev.map(t => {
-        if (t.id === editingTransactionId) {
-          const updated: Transaction = {
-            ...t,
-            amount,
-            date: Timestamp.fromDate(new Date(transactionFormData.date)),
-            description: transactionFormData.description.trim() || undefined,
-          };
-          // Remove undefined fields before saving
-          removeUndefined(updated);
-          return updated;
-        }
-        return t;
-      }));
+      setTransactions((prev) =>
+        prev.map((t) => {
+          if (t.id === editingTransactionId) {
+            const updated: Transaction = {
+              ...t,
+              amount,
+              date: new Date(transactionFormData.date),
+              description: transactionFormData.description.trim() || undefined,
+            };
+            // Remove undefined fields before saving
+            removeUndefined(updated);
+            return updated;
+          }
+          return t;
+        }),
+      );
     } else {
       // Add new transaction at the beginning of the array
       const newTransaction: Transaction = {
         id: `tx_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`,
         amount,
-        date: Timestamp.fromDate(new Date(transactionFormData.date)),
+        date: new Date(transactionFormData.date),
         description: transactionFormData.description.trim() || undefined,
       };
       // Remove undefined fields before saving
       removeUndefined(newTransaction);
-      setTransactions(prev => [newTransaction, ...prev]);
+      setTransactions((prev) => [newTransaction, ...prev]);
     }
 
     // Reset form state
@@ -753,593 +761,727 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
 
   return (
     <>
-    <StandardModalLayout
-      isOpen={isOpen}
-      onClose={handleClose}
-      onSave={handleSave}
-      title="Edit Item Event"
-      isSaving={isSaving}
-      canDismiss={canDismissModal}
-    >
-      <IonContent>
-        <IonList className="eb-form" inset={true}>
-          <div className="top-row">
-            <IonText
-              color="success"
-              className="ion-padding-horizontal occurrence-text"
-              style={{ textAlign: 'center' }}
-            >
-              <span>Payment #{itemEvent.pos}</span>
-            </IonText>
-
-            <IonText
-              color="primary"
-              className="ion-padding-horizontal occurrence-text"
-              style={{ textAlign: 'center' }}
-            >
-              <span
-                style={{ textDecoration: 'underline', cursor: 'pointer' }}
-                onClick={handleEditItem}
+      <StandardModalLayout
+        isOpen={isOpen}
+        onClose={handleClose}
+        onSave={handleSave}
+        title="Edit Item Event"
+        isSaving={isSaving}
+        canDismiss={canDismissModal}
+      >
+        <IonContent>
+          <IonList className="eb-form" inset={true}>
+            <div className="top-row">
+              <IonText
+                color="success"
+                className="ion-padding-horizontal occurrence-text"
+                style={{ textAlign: 'center' }}
               >
-                Edit parent item
-              </span>
-            </IonText>
-          </div>
-          <IonItem>
-            <div style={{ width: '100%' }}>
-              <FieldLabel
-                label="Name"
-                required={true}
-              />
-              <IonInput
-                className="no-underline"
-                value={formData.nm}
-                onIonInput={(e) => {
-                  setFormData((prev) => ({ ...prev, nm: e.detail.value! }));
-                  setTouched((prev) => ({ ...prev, nm: true }));
-                }}
-                onIonBlur={() => setTouched((prev) => ({ ...prev, nm: true }))}
-                placeholder="Enter name"
-                maxlength={50}
-                required={true}
-                disabled={isSaving}
-              />
-              <FormError
-                message="Required"
-                show={touched.nm && !formData.nm.trim()}
-              />
-            </div>
-          </IonItem>
+                <span>Payment #{itemEvent.pos}</span>
+              </IonText>
 
-          <IonItem>
-            <div style={{ width: '100%' }}>
-              <FieldLabel
-                label="Amount"
-                required={true}
-              />
-              <CurrencyInput
-                value={formData.amt}
-                onIonChange={(e: CustomEvent<{ value: string }>) => {
-                  setFormData((prev) => ({ ...prev, amt: e.detail.value }));
-                }}
-                onIonBlur={() => setTouched((prev) => ({ ...prev, amt: true }))}
-                required={true}
-                disabled={isSaving}
-                currency={currency}
-                touched={touched.amt}
-              />
-            </div>
-          </IonItem>
-
-          <IonItem className="datetime-field">
-            <div style={{ width: '100%' }}>
-              <FieldLabel
-                label="Pay On"
-                required={true}
-              />
-              <DatePicker
-                value={formData.payOn}
-                onChange={(value) => {
-                  setFormData((prev) => ({
-                    ...prev,
-                    payOn: value || '',
-                  }));
-                  setTouched((prev) => ({ ...prev, payOn: true }));
-                }}
-                onFocus={() => setTouched((prev) => ({ ...prev, payOn: true }))}
-                presentation="date"
-              />
-              <FormError
-                message="Required"
-                show={touched.payOn && !formData.payOn}
-              />
-            </div>
-          </IonItem>
-
-          <IonItem>
-            <div style={{ width: '100%' }}>
-              <FieldLabel
-                label="Account"
-                required={true}
-              />
-              <IonSelect
-                interface="popover"
-                value={formData.act}
-                onIonChange={(e) => {
-                  setFormData((prev) => ({ ...prev, act: e.detail.value! }));
-                  setTouched((prev) => ({ ...prev, act: true }));
-                }}
-                disabled={isSaving}
-                placeholder="Select account"
+              <IonText
+                color="primary"
+                className="ion-padding-horizontal occurrence-text"
+                style={{ textAlign: 'center' }}
               >
-                {accounts.map((account) => (
-                  <IonSelectOption key={account.id} value={account.id}>
-                    {account.nm}
+                <span
+                  style={{ textDecoration: 'underline', cursor: 'pointer' }}
+                  onClick={handleEditItem}
+                >
+                  Edit parent item
+                </span>
+              </IonText>
+            </div>
+            <IonItem>
+              <div style={{ width: '100%' }}>
+                <FieldLabel label="Name" required={true} />
+                <IonInput
+                  className="no-underline"
+                  value={formData.nm}
+                  onIonInput={(e) => {
+                    setFormData((prev) => ({ ...prev, nm: e.detail.value! }));
+                    setTouched((prev) => ({ ...prev, nm: true }));
+                  }}
+                  onIonBlur={() =>
+                    setTouched((prev) => ({ ...prev, nm: true }))
+                  }
+                  placeholder="Enter name"
+                  maxlength={50}
+                  required={true}
+                  disabled={isSaving}
+                />
+                <FormError
+                  message="Required"
+                  show={touched.nm && !formData.nm.trim()}
+                />
+              </div>
+            </IonItem>
+
+            <IonItem>
+              <div style={{ width: '100%' }}>
+                <FieldLabel label="Amount" required={true} />
+                <CurrencyInput
+                  value={formData.amt}
+                  onIonChange={(e: CustomEvent<{ value: string }>) => {
+                    setFormData((prev) => ({ ...prev, amt: e.detail.value }));
+                  }}
+                  onIonBlur={() =>
+                    setTouched((prev) => ({ ...prev, amt: true }))
+                  }
+                  required={true}
+                  disabled={isSaving}
+                  currency={currency}
+                  touched={touched.amt}
+                />
+              </div>
+            </IonItem>
+
+            <IonItem className="datetime-field">
+              <div style={{ width: '100%' }}>
+                <FieldLabel label="Pay On" required={true} />
+                <DatePicker
+                  value={formData.payOn}
+                  onChange={(value) => {
+                    setFormData((prev) => ({
+                      ...prev,
+                      payOn: value || '',
+                    }));
+                    setTouched((prev) => ({ ...prev, payOn: true }));
+                  }}
+                  onFocus={() =>
+                    setTouched((prev) => ({ ...prev, payOn: true }))
+                  }
+                  presentation="date"
+                />
+                <FormError
+                  message="Required"
+                  show={touched.payOn && !formData.payOn}
+                />
+              </div>
+            </IonItem>
+
+            <IonItem>
+              <div style={{ width: '100%' }}>
+                <FieldLabel label="Account" required={true} />
+                <IonSelect
+                  interface="popover"
+                  value={formData.act}
+                  onIonChange={(e) => {
+                    setFormData((prev) => ({ ...prev, act: e.detail.value! }));
+                    setTouched((prev) => ({ ...prev, act: true }));
+                  }}
+                  disabled={isSaving}
+                  placeholder="Select account"
+                >
+                  {accounts.map((account) => (
+                    <IonSelectOption key={account.id} value={account.id}>
+                      {account.nm}
+                    </IonSelectOption>
+                  ))}
+                </IonSelect>
+                <FormError
+                  message="Required"
+                  show={touched.act && !formData.act}
+                />
+              </div>
+            </IonItem>
+
+            <IonItem>
+              <div style={{ width: '100%' }}>
+                <FieldLabel label="Category" required={true} />
+                <IonSelect
+                  interface="popover"
+                  value={formData.cat}
+                  onIonChange={(e) => {
+                    setFormData((prev) => ({ ...prev, cat: e.detail.value! }));
+                    setTouched((prev) => ({ ...prev, cat: true }));
+                  }}
+                  disabled={isSaving}
+                  placeholder="Select category"
+                >
+                  {categories.map((category) => (
+                    <IonSelectOption key={category.id} value={category.id}>
+                      {category.nm}
+                    </IonSelectOption>
+                  ))}
+                </IonSelect>
+                <FormError
+                  message="Required"
+                  show={touched.cat && !formData.cat}
+                />
+              </div>
+            </IonItem>
+
+            <IonItem>
+              <div style={{ width: '100%' }}>
+                <FieldLabel
+                  label="Status"
+                  required={false}
+                  info={
+                    <>
+                      <h4>Status Options</h4>
+                      <p>
+                        <strong>Scheduled:</strong> A payment still needs to be
+                        made on the scheduled due date (or after the due date if
+                        it's a late payment).
+                      </p>
+                      <p>
+                        <strong>Paid/Spent:</strong> A payment was made (or
+                        money was spent) but the amount has not yet been
+                        deducted from your actual account balance. When saved,
+                        this event will show a checkmark in the <em>Paid</em>{' '}
+                        column of the <em>Planner</em>, and the amount will
+                        continue to be included in the budget calculations.
+                      </p>
+                      <p>
+                        <strong>Resolved:</strong> The amount for this item has
+                        been added or subtracted to/from your actual account
+                        balance. When saved, this event will be removed from the{' '}
+                        <em>Planner</em> so it is no longer included in the
+                        budget calculations, and then added to your history
+                        report. The amount will also be added or subtracted
+                        to/from your account balance in the accounts tab.
+                      </p>
+                    </>
+                  }
+                  infoTriggerId="status-info"
+                />
+                <IonSelect
+                  interface="popover"
+                  value={formData.sts}
+                  onIonChange={(e) => {
+                    setFormData((prev) => ({ ...prev, sts: e.detail.value! }));
+                  }}
+                  disabled={isSaving}
+                  placeholder="Select status"
+                >
+                  <IonSelectOption value={ItemEventStatus.Scheduled}>
+                    {formatStatusLabel(ItemEventStatus.Scheduled)}
                   </IonSelectOption>
-                ))}
-              </IonSelect>
-              <FormError message="Required" show={touched.act && !formData.act} />
-            </div>
-          </IonItem>
-
-          <IonItem>
-            <div style={{ width: '100%' }}>
-              <FieldLabel
-                label="Category"
-                required={true}
-              />
-              <IonSelect
-                interface="popover"
-                value={formData.cat}
-                onIonChange={(e) => {
-                  setFormData((prev) => ({ ...prev, cat: e.detail.value! }));
-                  setTouched((prev) => ({ ...prev, cat: true }));
-                }}
-                disabled={isSaving}
-                placeholder="Select category"
-              >
-                {categories.map((category) => (
-                  <IonSelectOption key={category.id} value={category.id}>
-                    {category.nm}
+                  <IonSelectOption value={ItemEventStatus.Paid}>
+                    {formatStatusLabel(ItemEventStatus.Paid)}
                   </IonSelectOption>
-                ))}
-              </IonSelect>
-              <FormError message="Required" show={touched.cat && !formData.cat} />
-            </div>
-          </IonItem>
+                  {/* Only show Resolved option if not a tracked item with insufficient transactions */}
+                  {(!itemEvent ||
+                    !budgetTrackerService.needsBalanceConfirmation(
+                      itemEvent,
+                    )) && (
+                    <IonSelectOption value={ItemEventStatus.Resolved}>
+                      {formatStatusLabel(ItemEventStatus.Resolved)}
+                    </IonSelectOption>
+                  )}
+                </IonSelect>
+              </div>
+            </IonItem>
 
-          <IonItem>
-            <div style={{ width: '100%' }}>
-              <FieldLabel
-                label="Status"
-                required={false}
-                info={
-                  <>
-                    <h4>Status Options</h4>
-                    <p>
-                      <strong>Scheduled:</strong> A payment still needs to be made
-                      on the scheduled due date (or after the due date if it's a
-                      late payment).
-                    </p>
-                    <p>
-                      <strong>Paid/Spent:</strong> A payment was made (or money was
-                      spent) but the amount has not yet been deducted from your
-                      actual account balance. When saved, this event will show a
-                      checkmark in the <em>Paid</em> column of the <em>Planner</em>,
-                      and the amount will continue to be included in the budget
-                      calculations.
-                    </p>
-                    <p>
-                      <strong>Resolved:</strong> The amount for this item has been
-                      added or subtracted to/from your actual account balance. When
-                      saved, this event will be removed from the <em>Planner</em> so
-                      it is no longer included in the budget calculations, and then
-                      added to your history report. The amount will also be added or
-                      subtracted to/from your account balance in the accounts tab.
-                    </p>
-                  </>
-                }
-                infoTriggerId="status-info"
-              />
-              <IonSelect
-                interface="popover"
-                value={formData.sts}
-                onIonChange={(e) => {
-                  setFormData((prev) => ({ ...prev, sts: e.detail.value! }));
-                }}
-                disabled={isSaving}
-                placeholder="Select status"
-              >
-                <IonSelectOption value={ItemEventStatus.Scheduled}>
-                  {formatStatusLabel(ItemEventStatus.Scheduled)}
-                </IonSelectOption>
-                <IonSelectOption value={ItemEventStatus.Paid}>
-                  {formatStatusLabel(ItemEventStatus.Paid)}
-                </IonSelectOption>
-                {/* Only show Resolved option if not a tracked item with insufficient transactions */}
-                {(!itemEvent || !budgetTrackerService.needsBalanceConfirmation(itemEvent)) && (
-                  <IonSelectOption value={ItemEventStatus.Resolved}>
-                    {formatStatusLabel(ItemEventStatus.Resolved)}
-                  </IonSelectOption>
-                )}
-              </IonSelect>
-            </div>
-          </IonItem>
+            <IonItem lines="full">
+              <div style={{ width: '100%' }}>
+                <FieldLabel label="Notes (optional)" required={false} />
+                <IonTextarea
+                  value={formData.des}
+                  onIonInput={(e) =>
+                    setFormData((prev) => ({ ...prev, des: e.detail.value! }))
+                  }
+                  placeholder="Enter notes"
+                  maxlength={200}
+                  disabled={isSaving}
+                  autoGrow={true}
+                />
+              </div>
+            </IonItem>
 
-          <IonItem lines="full">
-            <div style={{ width: '100%' }}>
-              <FieldLabel
-                label="Notes (optional)"
-                required={false}
-              />
-              <IonTextarea
-                value={formData.des}
-                onIonInput={(e) =>
-                  setFormData((prev) => ({ ...prev, des: e.detail.value! }))
-                }
-                placeholder="Enter notes"
-                maxlength={200}
-                disabled={isSaving}
-                autoGrow={true}
-              />
-            </div>
-          </IonItem>
-
-          {/* Transaction tracking section - only show if tracking is enabled */}
-          {itemEvent?.item.trk && (
-            <>
-              <IonItem>
-                <div style={{ width: '100%' }}>
-                  <FieldLabel
-                    label="Tracked Spending"
-                    required={false}
-                    info={
-                      <>
-                        <h4>Transaction Tracking</h4>
-                        <p>
-                          Add transactions manually to track actual spending against
-                          this budgeted item. Transactions accumulate until the total
-                          meets or exceeds the budgeted amount.
-                        </p>
-                        <p>
-                          You can also use the AI transaction importer to automatically
-                          match bank transactions with this item.
-                        </p>
-                      </>
-                    }
-                    infoTriggerId="transaction-tracking-info"
-                  />
-
-                  {/* Progress bar */}
-                  <div className="ion-padding-vertical">
-                    <ProgressBar
-                      value={calculateProgress()}
-                      height={6}
+            {/* Transaction tracking section - only show if tracking is enabled */}
+            {itemEvent?.item.trk && (
+              <>
+                <IonItem>
+                  <div style={{ width: '100%' }}>
+                    <FieldLabel
+                      label="Tracked Spending"
+                      required={false}
+                      info={
+                        <>
+                          <h4>Transaction Tracking</h4>
+                          <p>
+                            Add transactions manually to track actual spending
+                            against this budgeted item. Transactions accumulate
+                            until the total meets or exceeds the budgeted
+                            amount.
+                          </p>
+                          <p>
+                            You can also use the AI transaction importer to
+                            automatically match bank transactions with this
+                            item.
+                          </p>
+                        </>
+                      }
+                      infoTriggerId="transaction-tracking-info"
                     />
-                    <div className="ion-padding-top" style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <IonText color="medium">
-                        <small>
-                          {NumberUtils.formatCurrency(calculateTransactionTotal(), currency)} of{' '}
-                          {NumberUtils.formatCurrency(itemEvent.amt, currency)}
-                        </small>
-                      </IonText>
-                      <IonText color={calculateProgress() >= 100 ? 'danger' : 'medium'}>
-                        <small>{calculateProgress()}%</small>
-                      </IonText>
-                    </div>
-                  </div>
 
-                  {/* Add transaction section */}
-                  <div style={{ marginTop: '12px', marginBottom: '8px' }}>
-                    {!isAddingTransaction ? (
-                      /* Add transaction button as outlined area */
+                    {/* Progress bar */}
+                    <div className="ion-padding-vertical">
+                      <ProgressBar value={calculateProgress()} height={6} />
                       <div
-                        onClick={() => {
-                          if (!isSaving && transactions.length < 500) {
-                            handleAddTransaction();
-                          }
-                        }}
+                        className="ion-padding-top"
                         style={{
-                          height: '44px',
-                          border: '2px dashed var(--ion-color-medium-tint)',
-                          borderRadius: '8px',
-                          marginBottom: '8px',
                           display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          backgroundColor: 'var(--ion-color-light-tint)',
-                          opacity: isSaving || transactions.length >= 500 ? 0.3 : 0.6,
-                          cursor: isSaving || transactions.length >= 500 ? 'not-allowed' : 'pointer',
-                          transition: 'opacity 0.2s ease',
-                          gap: '8px'
-                        }}
-                        onMouseEnter={(e) => {
-                          if (!isSaving && transactions.length < 500) {
-                            e.currentTarget.style.opacity = '0.8';
-                          }
-                        }}
-                        onMouseLeave={(e) => {
-                          if (!isSaving && transactions.length < 500) {
-                            e.currentTarget.style.opacity = '0.6';
-                          }
+                          justifyContent: 'space-between',
                         }}
                       >
-                        <IonIcon icon={add} style={{ fontSize: '20px', color: 'var(--ion-color-medium)' }} />
                         <IonText color="medium">
-                          <small>Add transaction</small>
+                          <small>
+                            {NumberUtils.formatCurrency(
+                              calculateTransactionTotal(),
+                              currency,
+                            )}{' '}
+                            of{' '}
+                            {NumberUtils.formatCurrency(
+                              itemEvent.amt,
+                              currency,
+                            )}
+                          </small>
+                        </IonText>
+                        <IonText
+                          color={
+                            calculateProgress() >= 100 ? 'danger' : 'medium'
+                          }
+                        >
+                          <small>{calculateProgress()}%</small>
                         </IonText>
                       </div>
-                    ) : (
-                      /* Inline add transaction form */
-                      <div style={{
-                        padding: '12px',
-                        border: '2px solid var(--ion-color-primary)',
-                        borderRadius: '8px',
-                        marginBottom: '8px',
-                        backgroundColor: 'var(--ion-background-color)'
-                      }}>
-                        <div style={{ display: 'flex', gap: '12px', marginBottom: '12px' }}>
-                          <div style={{ flex: 1 }}>
-                            <FieldLabel label="Date" required={true} />
-                            <DatePicker
-                              value={transactionFormData.date}
-                              onChange={(value) => {
-                                setTransactionFormData(prev => ({ ...prev, date: value || '' }));
-                                setTransactionTouched(prev => ({ ...prev, date: true }));
-                              }}
-                              onFocus={() => setTransactionTouched(prev => ({ ...prev, date: true }))}
-                              presentation="date"
-                            />
-                            <FormError
-                              message="Required"
-                              show={transactionTouched.date && !transactionFormData.date}
-                            />
-                          </div>
+                    </div>
 
-                          <div style={{ flex: 1 }}>
-                            <FieldLabel label="Amount" required={true} />
-                            <CurrencyInput
-                              value={transactionFormData.amount}
-                              onIonChange={(e: CustomEvent<{ value: string }>) => {
-                                setTransactionFormData(prev => ({ ...prev, amount: e.detail.value }));
-                              }}
-                              onIonBlur={() => setTransactionTouched(prev => ({ ...prev, amount: true }))}
-                              required={true}
-                              disabled={false}
-                              currency={currency}
-                              touched={transactionTouched.amount}
-                            />
-                          </div>
-                        </div>
-
-                        <div style={{ marginBottom: '12px' }}>
-                          <FieldLabel label="Description (optional)" required={false} />
-                          <IonInput
-                            value={transactionFormData.description}
-                            onIonInput={(e) =>
-                              setTransactionFormData(prev => ({ ...prev, description: e.detail.value! }))
+                    {/* Add transaction section */}
+                    <div style={{ marginTop: '12px', marginBottom: '8px' }}>
+                      {!isAddingTransaction ? (
+                        /* Add transaction button as outlined area */
+                        <div
+                          onClick={() => {
+                            if (!isSaving && transactions.length < 500) {
+                              handleAddTransaction();
                             }
-                            placeholder="e.g., SuperMart grocery purchase"
-                            maxlength={100}
-                            className="no-underline"
+                          }}
+                          style={{
+                            height: '44px',
+                            border: '2px dashed var(--ion-color-medium-tint)',
+                            borderRadius: '8px',
+                            marginBottom: '8px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            backgroundColor: 'var(--ion-color-light-tint)',
+                            opacity:
+                              isSaving || transactions.length >= 500
+                                ? 0.3
+                                : 0.6,
+                            cursor:
+                              isSaving || transactions.length >= 500
+                                ? 'not-allowed'
+                                : 'pointer',
+                            transition: 'opacity 0.2s ease',
+                            gap: '8px',
+                          }}
+                          onMouseEnter={(e) => {
+                            if (!isSaving && transactions.length < 500) {
+                              e.currentTarget.style.opacity = '0.8';
+                            }
+                          }}
+                          onMouseLeave={(e) => {
+                            if (!isSaving && transactions.length < 500) {
+                              e.currentTarget.style.opacity = '0.6';
+                            }
+                          }}
+                        >
+                          <IonIcon
+                            icon={add}
                             style={{
-                              '--background': 'var(--ion-color-light)',
-                              '--padding-start': '8px',
-                              '--padding-end': '8px',
-                              borderRadius: '4px'
+                              fontSize: '20px',
+                              color: 'var(--ion-color-medium)',
                             }}
                           />
+                          <IonText color="medium">
+                            <small>Add transaction</small>
+                          </IonText>
                         </div>
+                      ) : (
+                        /* Inline add transaction form */
+                        <div
+                          style={{
+                            padding: '12px',
+                            border: '2px solid var(--ion-color-primary)',
+                            borderRadius: '8px',
+                            marginBottom: '8px',
+                            backgroundColor: 'var(--ion-background-color)',
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: 'flex',
+                              gap: '12px',
+                              marginBottom: '12px',
+                            }}
+                          >
+                            <div style={{ flex: 1 }}>
+                              <FieldLabel label="Date" required={true} />
+                              <DatePicker
+                                value={transactionFormData.date}
+                                onChange={(value) => {
+                                  setTransactionFormData((prev) => ({
+                                    ...prev,
+                                    date: value || '',
+                                  }));
+                                  setTransactionTouched((prev) => ({
+                                    ...prev,
+                                    date: true,
+                                  }));
+                                }}
+                                onFocus={() =>
+                                  setTransactionTouched((prev) => ({
+                                    ...prev,
+                                    date: true,
+                                  }))
+                                }
+                                presentation="date"
+                              />
+                              <FormError
+                                message="Required"
+                                show={
+                                  transactionTouched.date &&
+                                  !transactionFormData.date
+                                }
+                              />
+                            </div>
 
-                        <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-                          <IonButton
-                            fill="clear"
-                            size="small"
-                            onClick={handleCancelTransaction}
+                            <div style={{ flex: 1 }}>
+                              <FieldLabel label="Amount" required={true} />
+                              <CurrencyInput
+                                value={transactionFormData.amount}
+                                onIonChange={(
+                                  e: CustomEvent<{ value: string }>,
+                                ) => {
+                                  setTransactionFormData((prev) => ({
+                                    ...prev,
+                                    amount: e.detail.value,
+                                  }));
+                                }}
+                                onIonBlur={() =>
+                                  setTransactionTouched((prev) => ({
+                                    ...prev,
+                                    amount: true,
+                                  }))
+                                }
+                                required={true}
+                                disabled={false}
+                                currency={currency}
+                                touched={transactionTouched.amount}
+                              />
+                            </div>
+                          </div>
+
+                          <div style={{ marginBottom: '12px' }}>
+                            <FieldLabel
+                              label="Description (optional)"
+                              required={false}
+                            />
+                            <IonInput
+                              value={transactionFormData.description}
+                              onIonInput={(e) =>
+                                setTransactionFormData((prev) => ({
+                                  ...prev,
+                                  description: e.detail.value!,
+                                }))
+                              }
+                              placeholder="e.g., SuperMart grocery purchase"
+                              maxlength={100}
+                              className="no-underline"
+                              style={{
+                                '--background': 'var(--ion-color-light)',
+                                '--padding-start': '8px',
+                                '--padding-end': '8px',
+                                borderRadius: '4px',
+                              }}
+                            />
+                          </div>
+
+                          <div
+                            style={{
+                              display: 'flex',
+                              gap: '8px',
+                              justifyContent: 'flex-end',
+                            }}
                           >
-                            Cancel
-                          </IonButton>
-                          <IonButton
-                            fill="solid"
-                            size="small"
-                            onClick={handleSaveTransaction}
-                          >
-                            OK
-                          </IonButton>
+                            <IonButton
+                              fill="clear"
+                              size="small"
+                              onClick={handleCancelTransaction}
+                            >
+                              Cancel
+                            </IonButton>
+                            <IonButton
+                              fill="solid"
+                              size="small"
+                              onClick={handleSaveTransaction}
+                            >
+                              OK
+                            </IonButton>
+                          </div>
                         </div>
-                      </div>
-                    )}
-                  </div>
+                      )}
+                    </div>
 
-                  {/* Transaction list */}
-                  {transactions.length > 0 ? (
-                    <div>
-                      {transactions.map((tx) => (
-                        <div key={tx.id}>
-                          {editingTransactionId === tx.id ? (
-                            /* Inline edit form for existing transaction */
-                            <div style={{
-                              padding: '12px',
-                              border: '2px solid var(--ion-color-primary)',
-                              borderRadius: '8px',
-                              marginBottom: '8px',
-                              backgroundColor: 'var(--ion-background-color)'
-                            }}>
-                              <div style={{ display: 'flex', gap: '12px', marginBottom: '12px' }}>
-                                <div style={{ flex: 1 }}>
-                                  <FieldLabel label="Date" required={true} />
-                                  <DatePicker
-                                    value={transactionFormData.date}
-                                    onChange={(value) => {
-                                      setTransactionFormData(prev => ({ ...prev, date: value || '' }));
-                                      setTransactionTouched(prev => ({ ...prev, date: true }));
-                                    }}
-                                    onFocus={() => setTransactionTouched(prev => ({ ...prev, date: true }))}
-                                    presentation="date"
-                                  />
-                                  <FormError
-                                    message="Required"
-                                    show={transactionTouched.date && !transactionFormData.date}
-                                  />
-                                </div>
-
-                                <div style={{ flex: 1 }}>
-                                  <FieldLabel label="Amount" required={true} />
-                                  <CurrencyInput
-                                    value={transactionFormData.amount}
-                                    onIonChange={(e: CustomEvent<{ value: string }>) => {
-                                      setTransactionFormData(prev => ({ ...prev, amount: e.detail.value }));
-                                    }}
-                                    onIonBlur={() => setTransactionTouched(prev => ({ ...prev, amount: true }))}
-                                    required={true}
-                                    disabled={false}
-                                    currency={currency}
-                                    touched={transactionTouched.amount}
-                                  />
-                                </div>
-                              </div>
-
-                              <div style={{ marginBottom: '12px' }}>
-                                <FieldLabel label="Description (optional)" required={false} />
-                                <IonInput
-                                  value={transactionFormData.description}
-                                  onIonInput={(e) =>
-                                    setTransactionFormData(prev => ({ ...prev, description: e.detail.value! }))
-                                  }
-                                  placeholder="e.g., SuperMart grocery purchase"
-                                  maxlength={100}
-                                  className="no-underline"
+                    {/* Transaction list */}
+                    {transactions.length > 0 ? (
+                      <div>
+                        {transactions.map((tx) => (
+                          <div key={tx.id}>
+                            {editingTransactionId === tx.id ? (
+                              /* Inline edit form for existing transaction */
+                              <div
+                                style={{
+                                  padding: '12px',
+                                  border: '2px solid var(--ion-color-primary)',
+                                  borderRadius: '8px',
+                                  marginBottom: '8px',
+                                  backgroundColor:
+                                    'var(--ion-background-color)',
+                                }}
+                              >
+                                <div
                                   style={{
-                                    '--background': 'var(--ion-color-light)',
-                                    '--padding-start': '8px',
-                                    '--padding-end': '8px',
-                                    borderRadius: '4px'
-                                  }}
-                                />
-                              </div>
-
-                              <div style={{ display: 'flex', gap: '8px', justifyContent: 'space-between' }}>
-                                <IonButton
-                                  fill="clear"
-                                  size="small"
-                                  color="danger"
-                                  onClick={() => {
-                                    handleDeleteTransaction(tx.id);
-                                    handleCancelTransaction();
+                                    display: 'flex',
+                                    gap: '12px',
+                                    marginBottom: '12px',
                                   }}
                                 >
-                                  <Trash size={16} style={{ marginRight: '8px' }} />
-                                  Delete
-                                </IonButton>
-                                <div style={{ display: 'flex', gap: '8px' }}>
+                                  <div style={{ flex: 1 }}>
+                                    <FieldLabel label="Date" required={true} />
+                                    <DatePicker
+                                      value={transactionFormData.date}
+                                      onChange={(value) => {
+                                        setTransactionFormData((prev) => ({
+                                          ...prev,
+                                          date: value || '',
+                                        }));
+                                        setTransactionTouched((prev) => ({
+                                          ...prev,
+                                          date: true,
+                                        }));
+                                      }}
+                                      onFocus={() =>
+                                        setTransactionTouched((prev) => ({
+                                          ...prev,
+                                          date: true,
+                                        }))
+                                      }
+                                      presentation="date"
+                                    />
+                                    <FormError
+                                      message="Required"
+                                      show={
+                                        transactionTouched.date &&
+                                        !transactionFormData.date
+                                      }
+                                    />
+                                  </div>
+
+                                  <div style={{ flex: 1 }}>
+                                    <FieldLabel
+                                      label="Amount"
+                                      required={true}
+                                    />
+                                    <CurrencyInput
+                                      value={transactionFormData.amount}
+                                      onIonChange={(
+                                        e: CustomEvent<{ value: string }>,
+                                      ) => {
+                                        setTransactionFormData((prev) => ({
+                                          ...prev,
+                                          amount: e.detail.value,
+                                        }));
+                                      }}
+                                      onIonBlur={() =>
+                                        setTransactionTouched((prev) => ({
+                                          ...prev,
+                                          amount: true,
+                                        }))
+                                      }
+                                      required={true}
+                                      disabled={false}
+                                      currency={currency}
+                                      touched={transactionTouched.amount}
+                                    />
+                                  </div>
+                                </div>
+
+                                <div style={{ marginBottom: '12px' }}>
+                                  <FieldLabel
+                                    label="Description (optional)"
+                                    required={false}
+                                  />
+                                  <IonInput
+                                    value={transactionFormData.description}
+                                    onIonInput={(e) =>
+                                      setTransactionFormData((prev) => ({
+                                        ...prev,
+                                        description: e.detail.value!,
+                                      }))
+                                    }
+                                    placeholder="e.g., SuperMart grocery purchase"
+                                    maxlength={100}
+                                    className="no-underline"
+                                    style={{
+                                      '--background': 'var(--ion-color-light)',
+                                      '--padding-start': '8px',
+                                      '--padding-end': '8px',
+                                      borderRadius: '4px',
+                                    }}
+                                  />
+                                </div>
+
+                                <div
+                                  style={{
+                                    display: 'flex',
+                                    gap: '8px',
+                                    justifyContent: 'space-between',
+                                  }}
+                                >
                                   <IonButton
                                     fill="clear"
                                     size="small"
-                                    onClick={handleCancelTransaction}
+                                    color="danger"
+                                    onClick={() => {
+                                      handleDeleteTransaction(tx.id);
+                                      handleCancelTransaction();
+                                    }}
                                   >
-                                    Cancel
+                                    <Trash
+                                      size={16}
+                                      style={{ marginRight: '8px' }}
+                                    />
+                                    Delete
                                   </IonButton>
-                                  <IonButton
-                                    fill="solid"
-                                    size="small"
-                                    onClick={handleSaveTransaction}
-                                  >
-                                    OK
-                                  </IonButton>
+                                  <div style={{ display: 'flex', gap: '8px' }}>
+                                    <IonButton
+                                      fill="clear"
+                                      size="small"
+                                      onClick={handleCancelTransaction}
+                                    >
+                                      Cancel
+                                    </IonButton>
+                                    <IonButton
+                                      fill="solid"
+                                      size="small"
+                                      onClick={handleSaveTransaction}
+                                    >
+                                      OK
+                                    </IonButton>
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                          ) : (
-                            /* Regular transaction display */
-                            <div
-                              onDoubleClick={() => {
-                                if (!isSaving) {
-                                  handleEditTransaction(tx);
-                                }
-                              }}
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                padding: '12px',
-                                marginBottom: '8px',
-                                backgroundColor: 'var(--ion-color-light)',
-                                borderRadius: '8px',
-                                cursor: 'pointer',
-                                userSelect: 'none',
-                                transition: 'background-color 0.2s ease',
-                              }}
-                              onMouseEnter={(e) => {
-                                if (!isSaving) {
-                                  e.currentTarget.style.backgroundColor = 'var(--ion-color-light-shade)';
-                                }
-                              }}
-                              onMouseLeave={(e) => {
-                                e.currentTarget.style.backgroundColor = 'var(--ion-color-light)';
-                              }}
-                            >
-                              <div style={{ flex: 1, minWidth: 0 }}>
-                                <IonText>
-                                  <small>{DateUtils.formatDate(tx.date.toDate())}</small>
-                                </IonText>
-                                {tx.description && (
-                                  <div style={{
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    whiteSpace: 'nowrap'
-                                  }}>
-                                    <IonText color="medium-shade">
-                                      <small>{tx.description}</small>
-                                    </IonText>
-                                  </div>
-                                )}
+                            ) : (
+                              /* Regular transaction display */
+                              <div
+                                onDoubleClick={() => {
+                                  if (!isSaving) {
+                                    handleEditTransaction(tx);
+                                  }
+                                }}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  padding: '12px',
+                                  marginBottom: '8px',
+                                  backgroundColor: 'var(--ion-color-light)',
+                                  borderRadius: '8px',
+                                  cursor: 'pointer',
+                                  userSelect: 'none',
+                                  transition: 'background-color 0.2s ease',
+                                }}
+                                onMouseEnter={(e) => {
+                                  if (!isSaving) {
+                                    e.currentTarget.style.backgroundColor =
+                                      'var(--ion-color-light-shade)';
+                                  }
+                                }}
+                                onMouseLeave={(e) => {
+                                  e.currentTarget.style.backgroundColor =
+                                    'var(--ion-color-light)';
+                                }}
+                              >
+                                <div style={{ flex: 1, minWidth: 0 }}>
+                                  <IonText>
+                                    <small>
+                                      {DateUtils.formatDate(tx.date)}
+                                    </small>
+                                  </IonText>
+                                  {tx.description && (
+                                    <div
+                                      style={{
+                                        overflow: 'hidden',
+                                        textOverflow: 'ellipsis',
+                                        whiteSpace: 'nowrap',
+                                      }}
+                                    >
+                                      <IonText color="medium-shade">
+                                        <small>{tx.description}</small>
+                                      </IonText>
+                                    </div>
+                                  )}
+                                </div>
+                                <div
+                                  style={{ flexShrink: 0, paddingLeft: '12px' }}
+                                >
+                                  <IonText>
+                                    <strong>
+                                      {NumberUtils.formatCurrency(
+                                        tx.amount,
+                                        currency,
+                                      )}
+                                    </strong>
+                                  </IonText>
+                                </div>
                               </div>
-                              <div style={{ flexShrink: 0, paddingLeft: '12px' }}>
-                                <IonText>
-                                  <strong>{NumberUtils.formatCurrency(tx.amount, currency)}</strong>
-                                </IonText>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ) : null}
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
 
-                  {transactions.length >= 500 && (
-                    <IonText color="warning" className="ion-padding-top">
-                      <small>Maximum transaction limit reached (500)</small>
-                    </IonText>
-                  )}
-                </div>
-              </IonItem>
-            </>
-          )}
-        </IonList>
+                    {transactions.length >= 500 && (
+                      <IonText color="warning" className="ion-padding-top">
+                        <small>Maximum transaction limit reached (500)</small>
+                      </IonText>
+                    )}
+                  </div>
+                </IonItem>
+              </>
+            )}
+          </IonList>
 
-        {/* Delete Item Event Button */}
-        <IonList inset={true} className="ion-padding">
-          <IonButton
-            expand="block"
-            fill="clear"
-            color="danger"
-            onClick={() => setShowDeleteConfirm(true)}
-            disabled={isSaving}
-          >
-            <Trash size={16} style={{ marginRight: '8px' }} />
-            Delete Event
-          </IonButton>
-        </IonList>
-      </IonContent>
-    </StandardModalLayout>
+          {/* Delete Item Event Button */}
+          <IonList inset={true} className="ion-padding">
+            <IonButton
+              expand="block"
+              fill="clear"
+              color="danger"
+              onClick={() => setShowDeleteConfirm(true)}
+              disabled={isSaving}
+            >
+              <Trash size={16} style={{ marginRight: '8px' }} />
+              Delete Event
+            </IonButton>
+          </IonList>
+        </IonContent>
+      </StandardModalLayout>
 
-    {/* Delete Confirmation Dialog */}
-    <ItemEventDeleteConfirmDialog
-      isOpen={showDeleteConfirm}
-      onClose={() => setShowDeleteConfirm(false)}
-      onConfirm={handleDeleteEvent}
-      itemEvent={itemEvent}
-    />
+      {/* Delete Confirmation Dialog */}
+      <ItemEventDeleteConfirmDialog
+        isOpen={showDeleteConfirm}
+        onClose={() => setShowDeleteConfirm(false)}
+        onConfirm={handleDeleteEvent}
+        itemEvent={itemEvent}
+      />
     </>
   );
 };

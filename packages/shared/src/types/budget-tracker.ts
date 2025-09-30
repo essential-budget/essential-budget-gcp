@@ -15,8 +15,8 @@ export const DAYS_IN_WEEK = 7;
 
 // Transaction Tracking Limits (for Firestore document size constraints)
 export const TRANSACTION_LIMITS = {
-  MAX_TRANSACTIONS_PER_EVENT: 500,  // Maximum number of transactions in txs array
-  MAX_DESCRIPTION_LENGTH: 200,      // Maximum characters in transaction description
+  MAX_TRANSACTIONS_PER_EVENT: 500, // Maximum number of transactions in txs array
+  MAX_DESCRIPTION_LENGTH: 200, // Maximum characters in transaction description
 } as const;
 
 export interface User {
@@ -231,17 +231,23 @@ export interface Item {
   // Each hash represents a unique transaction that has been processed
   // Prevents duplicate processing when same file uploaded multiple times
   txHsh?: Array<{
-    h: string;    // SHA256 hash of transaction (date + description + amount)
+    h: string; // SHA256 hash of transaction (date + description + amount)
     d: Date; // Date when transaction was processed (for lazy pruning)
   }>;
 
   // This object is for runtime use only, it is not persisted to firestore.
   sch: Schedule[]; //not for saving
   // This object is for runtime use only, it is not persisted to firestore.
-  category?: Category; //not for saving
+  category: Category; //not for saving
   // This object is for runtime use only, it is not persisted to firestore.
-  account?: Account; //not for saving
+  account: Account; //not for saving
 }
+
+/**
+ * ItemTopic - Item type for Google Cloud Pub/Sub messages
+ * Excludes runtime-only reference objects (category, account) that clients can hydrate from their own cache
+ */
+export type ItemTopic = Omit<Item, 'category' | 'account'>;
 
 export interface Schedule {
   amt: number;

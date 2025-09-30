@@ -44,7 +44,7 @@ import {
   Account,
   Category,
   Item,
-} from '@/features/budget-tracker/types';
+} from '@my-eb-app/shared/types/budget-tracker';
 import ItemEventEditModal from './ItemEventEditModal';
 import { ExportService } from '@/services/ExportService';
 import { DataGridColumn } from '@/core/components/DataGrid';
@@ -344,7 +344,10 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           <IonButton
             disabled={
               !selectedItemEvent ||
-              (selectedItemEvent && budgetTrackerService.needsBalanceConfirmation(selectedItemEvent))
+              (selectedItemEvent &&
+                budgetTrackerService.needsBalanceConfirmation(
+                  selectedItemEvent,
+                ))
             }
             onClick={async () => {
               // Ensure the service knows about the current selection before resolving
@@ -356,9 +359,10 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
               }
             }}
             title={
-              selectedItemEvent && budgetTrackerService.needsBalanceConfirmation(selectedItemEvent)
-                ? "Cannot resolve - no transactions recorded for tracked item"
-                : "Resolve item"
+              selectedItemEvent &&
+              budgetTrackerService.needsBalanceConfirmation(selectedItemEvent)
+                ? 'Cannot resolve - no transactions recorded for tracked item'
+                : 'Resolve item'
             }
           >
             <CircleCheckBig size={24} />

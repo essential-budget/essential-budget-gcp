@@ -11,7 +11,7 @@ import {
 import { add } from 'ionicons/icons';
 import { Pencil, Trash } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { Category } from '@/features/budget-tracker/types';
+import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
 import CategoryDeleteConfirmDialog from '@/features/budget-tracker/categories-mgmt/components/CategoryDeleteConfirmDialog';
 import { getHighestSort } from '@/core/utils/SortUtils';
@@ -25,8 +25,10 @@ export interface CategoriesToolbarRef {
   handleEdit: () => void;
 }
 
-const CategoriesToolbar = forwardRef<CategoriesToolbarRef, CategoriesToolbarProps>(
-  ({ categories = [], selectedCategory = undefined }, ref) => {
+const CategoriesToolbar = forwardRef<
+  CategoriesToolbarRef,
+  CategoriesToolbarProps
+>(({ categories = [], selectedCategory = undefined }, ref) => {
   const { budgetTrackerService } = useApp();
   const [presentAlert] = useIonAlert();
   const [presentToast] = useIonToast();
@@ -76,7 +78,10 @@ const CategoriesToolbar = forwardRef<CategoriesToolbarRef, CategoriesToolbarProp
     if (!selectedCategory) return;
 
     try {
-      await budgetTrackerService.deleteCategory(selectedCategory.id, replacementCategoryId);
+      await budgetTrackerService.deleteCategory(
+        selectedCategory.id,
+        replacementCategoryId,
+      );
       setIsDeleteDialogOpen(false);
     } catch (error) {
       console.error('Error deleting category:', error);
@@ -127,16 +132,10 @@ const CategoriesToolbar = forwardRef<CategoriesToolbarRef, CategoriesToolbarProp
             <IonIcon data-testid="add-category" slot="icon-only" icon={add} />
           </IonButton>
           <IonButton onClick={handleEdit}>
-            <Pencil
-              data-testid="edit-category"
-              size={20}
-            />
+            <Pencil data-testid="edit-category" size={20} />
           </IonButton>
           <IonButton onClick={handleDelete}>
-            <Trash
-              data-testid="delete-category"
-              size={20}
-            />
+            <Trash data-testid="delete-category" size={20} />
           </IonButton>
         </IonButtons>
       </IonToolbar>
@@ -160,8 +159,7 @@ const CategoriesToolbar = forwardRef<CategoriesToolbarRef, CategoriesToolbarProp
       )}
     </>
   );
-  },
-);
+});
 
 CategoriesToolbar.displayName = 'CategoriesToolbar';
 

@@ -15,9 +15,10 @@ import {
   IonButton,
 } from '@ionic/react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { db } from '@/core/config/firebase-config';
 import { BackupRestoreService } from '@/services/BackupRestoreService';
 import { setToastHandler } from '@/utils/fileSaver';
-import type { Item, Category } from '@/features/budget-tracker/types';
+import type { Item, Category } from '@my-eb-app/shared/types/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { getBudgetingIcon } from '@/core/features/icons/generated/BudgetingIconMap';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
@@ -34,7 +35,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
   onDismiss,
   budgetId,
 }) => {
-  const { budgetTrackerService, firestore } = useApp();
+  const { budgetTrackerService } = useApp();
   const [present] = useIonToast();
   const [items, setItems] = useState<Item[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -56,10 +57,10 @@ export const BackupModal: React.FC<BackupModalProps> = ({
 
   const backupService = React.useMemo(() => {
     if (userId) {
-      return new BackupRestoreService(firestore, userId);
+      return new BackupRestoreService(db, userId);
     }
     return null;
-  }, [firestore, userId]);
+  }, [userId]);
 
   useEffect(() => {
     setToastHandler((message: string, color?: string) => {

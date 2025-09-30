@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { Category } from '@/features/budget-tracker/types';
+import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import CategoriesToolbar, {
   CategoriesToolbarRef,
 } from '@/features/budget-tracker/categories-mgmt/components/CategoriesToolbar';

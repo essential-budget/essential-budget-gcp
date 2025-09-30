@@ -186,20 +186,6 @@ app.get('/audit', async (c) => {
   try {
     const { limit = '100', offset = '0', action, resource } = c.req.query();
 
-    let query = sql`
-      SELECT
-        id,
-        action,
-        resource,
-        details,
-        metadata,
-        ip_address,
-        user_agent,
-        created_at
-      FROM audit_logs
-      WHERE user_id = ${userId}
-    `;
-
     // Add filters if provided
     const conditions = [];
     if (action) {
@@ -267,7 +253,7 @@ app.post('/retention', async (c) => {
 
     // Apply retention based on data type
     switch (dataType) {
-      case 'audit_logs':
+      case 'audit_logs': {
         const auditResult = await sql`
           DELETE FROM audit_logs
           WHERE user_id = ${userId}
@@ -276,8 +262,9 @@ app.post('/retention', async (c) => {
         `;
         deletedCount = auditResult.length;
         break;
+      }
 
-      case 'history':
+      case 'history': {
         const historyResult = await sql`
           DELETE FROM history
           WHERE budget_id IN (
@@ -288,8 +275,9 @@ app.post('/retention', async (c) => {
         `;
         deletedCount = historyResult.length;
         break;
+      }
 
-      case 'receipts':
+      case 'receipts': {
         const receiptsResult = await sql`
           DELETE FROM receipts
           WHERE user_id = ${userId}
@@ -298,6 +286,7 @@ app.post('/retention', async (c) => {
         `;
         deletedCount = receiptsResult.length;
         break;
+      }
 
       default:
         throw new HTTPException(400, {

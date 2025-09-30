@@ -3,21 +3,21 @@
  * Aggregates and analyzes community price data for insights
  */
 
-import { 
-  PriceData, 
+import {
+  PriceData,
   CommunityPriceStats,
   AlternativeProduct,
-  PurchasePattern 
+  PurchasePattern,
 } from '../types';
 import { db } from '@/core/config/firebase-config';
-import { 
-  collection, 
-  query, 
-  where, 
+import {
+  collection,
+  query,
+  where,
   getDocs,
   orderBy,
   limit,
-  Timestamp
+  Timestamp,
 } from 'firebase/firestore';
 import { BudgetTrackerService } from '@/features/budget-tracker/services/BudgetTrackerService';
 
@@ -29,13 +29,13 @@ export class PriceAggregationService {
 
   async getCommunityPrices(
     productNormalized: string,
-    location: { state: string; city?: string }
+    location: { state: string; city?: string },
   ): Promise<PriceData | null> {
     try {
       let q = query(
         collection(db, this.COMMUNITY_PRICES),
         where('productNormalized', '==', productNormalized),
-        where('location.state', '==', location.state)
+        where('location.state', '==', location.state),
       );
 
       if (location.city) {
@@ -45,7 +45,7 @@ export class PriceAggregationService {
       q = query(q, orderBy('scannedDate', 'desc'), limit(100));
 
       const snapshot = await getDocs(q);
-      
+
       if (snapshot.empty) {
         return null;
       }
@@ -53,13 +53,13 @@ export class PriceAggregationService {
       const prices: number[] = [];
       let latestDate = new Date(0);
 
-      snapshot.forEach(doc => {
+      snapshot.forEach((doc) => {
         const data = doc.data();
         const items = data.productData || [];
         items.forEach((item: any) => {
           if (item.productNormalized === productNormalized && item.price) {
             prices.push(item.price);
-            const docDate = data.scannedDate?.toDate() || new Date();
+            const docDate = data.scannedDate || new Date();
             if (docDate > latestDate) {
               latestDate = docDate;
             }
@@ -74,10 +74,10 @@ export class PriceAggregationService {
       prices.sort((a, b) => a - b);
 
       const previousPrices = await this.getPreviousPeriodPrices(
-        productNormalized, 
-        location
+        productNormalized,
+        location,
       );
-      
+
       const trend = this.calculateTrend(prices, previousPrices);
 
       return {
@@ -89,7 +89,7 @@ export class PriceAggregationService {
         priceCount: prices.length,
         lastUpdated: latestDate,
         trend: trend.direction,
-        trendPercentage: trend.percentage
+        trendPercentage: trend.percentage,
       };
     } catch (error) {
       console.error('Error getting community prices:', error);
@@ -99,7 +99,7 @@ export class PriceAggregationService {
 
   async getUserPriceHistory(
     userId: string,
-    productNormalized: string
+    productNormalized: string,
   ): Promise<{
     avgPrice: number;
     lastPrice: number;
@@ -115,28 +115,29 @@ export class PriceAggregationService {
         collection(db, this.USER_RECEIPTS),
         where('userId', '==', userId),
         orderBy('transactionDate', 'desc'),
-        limit(50)
+        limit(50),
       );
 
       const receiptsSnapshot = await getDocs(receiptsQuery);
-      const priceHistory: Array<{ price: number; date: Date; store: string }> = [];
+      const priceHistory: Array<{ price: number; date: Date; store: string }> =
+        [];
 
       for (const receiptDoc of receiptsSnapshot.docs) {
         const receipt = receiptDoc.data();
         const itemsQuery = query(
           collection(db, this.RECEIPT_ITEMS),
           where('receiptId', '==', receiptDoc.id),
-          where('productNormalized', '==', productNormalized)
+          where('productNormalized', '==', productNormalized),
         );
 
         const itemsSnapshot = await getDocs(itemsQuery);
-        itemsSnapshot.forEach(itemDoc => {
+        itemsSnapshot.forEach((itemDoc) => {
           const item = itemDoc.data();
           if (item.price) {
             priceHistory.push({
               price: item.price,
-              date: receipt.transactionDate?.toDate() || new Date(),
-              store: receipt.merchantNormalized || 'Unknown'
+              date: receipt.transactionDate || new Date(),
+              store: receipt.merchantNormalized || 'Unknown',
             });
           }
         });
@@ -146,11 +147,11 @@ export class PriceAggregationService {
         return null;
       }
 
-      const prices = priceHistory.map(h => h.price);
+      const prices = priceHistory.map((h) => h.price);
       return {
         avgPrice: prices.reduce((a, b) => a + b, 0) / prices.length,
         lastPrice: priceHistory[0].price,
-        priceHistory: priceHistory.slice(0, 10)
+        priceHistory: priceHistory.slice(0, 10),
       };
     } catch (error) {
       console.error('Error getting user price history:', error);
@@ -161,7 +162,7 @@ export class PriceAggregationService {
   async findAlternatives(
     product: string,
     location: { state: string; city?: string },
-    maxAlternatives: number = 3
+    maxAlternatives: number = 3,
   ): Promise<AlternativeProduct[]> {
     try {
       const currentPrice = await this.getCommunityPrices(product, location);
@@ -179,26 +180,29 @@ export class PriceAggregationService {
         where('category', '==', category),
         where('state', '==', location.state),
         orderBy('avgPrice', 'asc'),
-        limit(20)
+        limit(20),
       );
 
       const snapshot = await getDocs(categoryQuery);
       const alternatives: AlternativeProduct[] = [];
 
-      snapshot.forEach(doc => {
+      snapshot.forEach((doc) => {
         const data = doc.data();
-        if (data.productNormalized !== product && 
-            data.avgPrice < currentPrice.avgPrice) {
-          const savingsPercent = 
-            ((currentPrice.avgPrice - data.avgPrice) / currentPrice.avgPrice) * 100;
-          
+        if (
+          data.productNormalized !== product &&
+          data.avgPrice < currentPrice.avgPrice
+        ) {
+          const savingsPercent =
+            ((currentPrice.avgPrice - data.avgPrice) / currentPrice.avgPrice) *
+            100;
+
           alternatives.push({
             productName: data.productNormalized,
             brand: data.brand,
             price: data.avgPrice,
             savingsPercent,
             popularity: data.sampleCount,
-            recommended: savingsPercent > 20
+            recommended: savingsPercent > 20,
           });
         }
       });
@@ -226,38 +230,41 @@ export class PriceAggregationService {
         collection(db, this.USER_RECEIPTS),
         where('userId', '==', userId),
         where('transactionDate', '>=', Timestamp.fromDate(sixMonthsAgo)),
-        orderBy('transactionDate', 'desc')
+        orderBy('transactionDate', 'desc'),
       );
 
       const receiptsSnapshot = await getDocs(receiptsQuery);
-      const productPurchases = new Map<string, Array<{
-        date: Date;
-        quantity: number;
-        brand: string;
-        store: string;
-      }>>();
+      const productPurchases = new Map<
+        string,
+        Array<{
+          date: Date;
+          quantity: number;
+          brand: string;
+          store: string;
+        }>
+      >();
 
       for (const receiptDoc of receiptsSnapshot.docs) {
         const receipt = receiptDoc.data();
         const itemsQuery = query(
           collection(db, this.RECEIPT_ITEMS),
-          where('receiptId', '==', receiptDoc.id)
+          where('receiptId', '==', receiptDoc.id),
         );
 
         const itemsSnapshot = await getDocs(itemsQuery);
-        itemsSnapshot.forEach(itemDoc => {
+        itemsSnapshot.forEach((itemDoc) => {
           const item = itemDoc.data();
           const productKey = item.productNormalized || item.description;
-          
+
           if (!productPurchases.has(productKey)) {
             productPurchases.set(productKey, []);
           }
-          
+
           productPurchases.get(productKey)!.push({
-            date: receipt.transactionDate?.toDate() || new Date(),
+            date: receipt.transactionDate || new Date(),
             quantity: item.quantity || 1,
             brand: item.brand || '',
-            store: receipt.merchantNormalized || ''
+            store: receipt.merchantNormalized || '',
           });
         });
       }
@@ -266,28 +273,29 @@ export class PriceAggregationService {
 
       productPurchases.forEach((purchases, product) => {
         if (purchases.length >= 3) {
-          const sortedPurchases = purchases.sort((a, b) => 
-            a.date.getTime() - b.date.getTime()
+          const sortedPurchases = purchases.sort(
+            (a, b) => a.date.getTime() - b.date.getTime(),
           );
 
           const frequencies: number[] = [];
           for (let i = 1; i < sortedPurchases.length; i++) {
             const daysDiff = Math.floor(
-              (sortedPurchases[i].date.getTime() - 
-               sortedPurchases[i-1].date.getTime()) / 
-              (1000 * 60 * 60 * 24)
+              (sortedPurchases[i].date.getTime() -
+                sortedPurchases[i - 1].date.getTime()) /
+                (1000 * 60 * 60 * 24),
             );
             frequencies.push(daysDiff);
           }
 
-          const avgFrequency = frequencies.length > 0
-            ? frequencies.reduce((a, b) => a + b, 0) / frequencies.length
-            : 30;
+          const avgFrequency =
+            frequencies.length > 0
+              ? frequencies.reduce((a, b) => a + b, 0) / frequencies.length
+              : 30;
 
           const lastPurchase = sortedPurchases[sortedPurchases.length - 1];
           const daysSinceLast = Math.floor(
-            (new Date().getTime() - lastPurchase.date.getTime()) / 
-            (1000 * 60 * 60 * 24)
+            (new Date().getTime() - lastPurchase.date.getTime()) /
+              (1000 * 60 * 60 * 24),
           );
 
           let probability = 0;
@@ -296,18 +304,18 @@ export class PriceAggregationService {
           } else if (daysSinceLast > avgFrequency * 1.2) {
             probability = 0.85;
           } else if (daysSinceLast > avgFrequency) {
-            probability = 0.70;
+            probability = 0.7;
           } else if (daysSinceLast > avgFrequency * 0.8) {
-            probability = 0.50;
+            probability = 0.5;
           } else {
-            probability = 0.30;
+            probability = 0.3;
           }
 
           const brandCounts = new Map<string, number>();
           const storeCounts = new Map<string, number>();
           let totalQuantity = 0;
 
-          purchases.forEach(p => {
+          purchases.forEach((p) => {
             if (p.brand) {
               brandCounts.set(p.brand, (brandCounts.get(p.brand) || 0) + 1);
             }
@@ -317,11 +325,13 @@ export class PriceAggregationService {
             totalQuantity += p.quantity;
           });
 
-          const preferredBrand = Array.from(brandCounts.entries())
-            .sort((a, b) => b[1] - a[1])[0]?.[0];
-          
-          const preferredStore = Array.from(storeCounts.entries())
-            .sort((a, b) => b[1] - a[1])[0]?.[0];
+          const preferredBrand = Array.from(brandCounts.entries()).sort(
+            (a, b) => b[1] - a[1],
+          )[0]?.[0];
+
+          const preferredStore = Array.from(storeCounts.entries()).sort(
+            (a, b) => b[1] - a[1],
+          )[0]?.[0];
 
           let suggestionReason = '';
           if (daysSinceLast > avgFrequency * 1.5) {
@@ -341,12 +351,14 @@ export class PriceAggregationService {
             typicalQuantity: Math.round(totalQuantity / purchases.length),
             preferredBrand,
             preferredStore,
-            suggestionReason
+            suggestionReason,
           });
         }
       });
 
-      return patterns.sort((a, b) => b.purchaseProbability - a.purchaseProbability);
+      return patterns.sort(
+        (a, b) => b.purchaseProbability - a.purchaseProbability,
+      );
     } catch (error) {
       console.error('Error analyzing purchase patterns:', error);
       return [];
@@ -355,12 +367,12 @@ export class PriceAggregationService {
 
   private async getPreviousPeriodPrices(
     productNormalized: string,
-    location: { state: string; city?: string }
+    location: { state: string; city?: string },
   ): Promise<number[]> {
     try {
       const thirtyDaysAgo = new Date();
       thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-      
+
       const sixtyDaysAgo = new Date();
       sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
 
@@ -369,7 +381,7 @@ export class PriceAggregationService {
         where('productNormalized', '==', productNormalized),
         where('location.state', '==', location.state),
         where('scannedDate', '>=', Timestamp.fromDate(sixtyDaysAgo)),
-        where('scannedDate', '<', Timestamp.fromDate(thirtyDaysAgo))
+        where('scannedDate', '<', Timestamp.fromDate(thirtyDaysAgo)),
       );
 
       if (location.city) {
@@ -379,7 +391,7 @@ export class PriceAggregationService {
       const snapshot = await getDocs(q);
       const prices: number[] = [];
 
-      snapshot.forEach(doc => {
+      snapshot.forEach((doc) => {
         const data = doc.data();
         const items = data.productData || [];
         items.forEach((item: any) => {
@@ -398,15 +410,17 @@ export class PriceAggregationService {
 
   private calculateTrend(
     currentPrices: number[],
-    previousPrices: number[]
+    previousPrices: number[],
   ): { direction: 'up' | 'down' | 'stable'; percentage: number } {
     if (previousPrices.length === 0 || currentPrices.length === 0) {
       return { direction: 'stable', percentage: 0 };
     }
 
-    const currentAvg = currentPrices.reduce((a, b) => a + b, 0) / currentPrices.length;
-    const previousAvg = previousPrices.reduce((a, b) => a + b, 0) / previousPrices.length;
-    
+    const currentAvg =
+      currentPrices.reduce((a, b) => a + b, 0) / currentPrices.length;
+    const previousAvg =
+      previousPrices.reduce((a, b) => a + b, 0) / previousPrices.length;
+
     const percentageChange = ((currentAvg - previousAvg) / previousAvg) * 100;
 
     if (Math.abs(percentageChange) < 2) {
@@ -423,7 +437,7 @@ export class PriceAggregationService {
       const statsQuery = query(
         collection(db, this.PRICE_STATS),
         where('productNormalized', '==', product),
-        limit(1)
+        limit(1),
       );
 
       const snapshot = await getDocs(statsQuery);
@@ -436,11 +450,13 @@ export class PriceAggregationService {
         meat: ['chicken', 'beef', 'pork', 'turkey', 'fish'],
         produce: ['apple', 'banana', 'tomato', 'potato', 'onion'],
         bakery: ['bread', 'bagel', 'muffin', 'cake', 'donut'],
-        pantry: ['rice', 'pasta', 'cereal', 'flour', 'sugar']
+        pantry: ['rice', 'pasta', 'cereal', 'flour', 'sugar'],
       };
 
       for (const [category, keywords] of Object.entries(categories)) {
-        if (keywords.some(keyword => product.toLowerCase().includes(keyword))) {
+        if (
+          keywords.some((keyword) => product.toLowerCase().includes(keyword))
+        ) {
           return category;
         }
       }

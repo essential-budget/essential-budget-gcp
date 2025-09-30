@@ -361,7 +361,7 @@ export class SubscriptionService {
       return {
         status: SubscriptionStatus.Active,
         platform: SubscriptionPlatform.Web,
-        lastVerified: Timestamp.now(),
+        lastVerified: new Date(),
       };
     }
 
@@ -369,7 +369,7 @@ export class SubscriptionService {
       return {
         status: SubscriptionStatus.None,
         platform: SubscriptionPlatform.GooglePlay,
-        lastVerified: Timestamp.now(),
+        lastVerified: new Date(),
       };
     }
 
@@ -384,7 +384,7 @@ export class SubscriptionService {
 
         if (
           subscriptionInfo.expiryDate &&
-          subscriptionInfo.expiryDate.toDate() < new Date()
+          subscriptionInfo.expiryDate < new Date()
         ) {
           subscriptionInfo.status = SubscriptionStatus.Expired;
         }
@@ -395,14 +395,14 @@ export class SubscriptionService {
       return {
         status: SubscriptionStatus.None,
         platform: SubscriptionPlatform.GooglePlay,
-        lastVerified: Timestamp.now(),
+        lastVerified: new Date(),
       };
     } catch (error) {
       console.error('Failed to get subscription status:', error);
       return {
         status: SubscriptionStatus.None,
         platform: SubscriptionPlatform.GooglePlay,
-        lastVerified: Timestamp.now(),
+        lastVerified: new Date(),
       };
     }
   }
@@ -531,10 +531,10 @@ Thank you,`);
       platform: SubscriptionPlatform.GooglePlay,
       productId: purchaseInfo.productId,
       purchaseToken: purchaseInfo.purchaseToken,
-      startDate: Timestamp.fromMillis(purchaseInfo.purchaseTime),
+      startDate: new Date(purchaseInfo.purchaseTime),
       expiryDate: this.calculateExpiryDate(purchaseInfo.purchaseTime),
       autoRenewing: purchaseInfo.autoRenewing,
-      lastVerified: Timestamp.now(),
+      lastVerified: new Date(),
       orderId: purchaseInfo.orderId,
     };
 
@@ -552,10 +552,10 @@ Thank you,`);
     }
   }
 
-  private calculateExpiryDate(purchaseTime: number): Timestamp {
+  private calculateExpiryDate(purchaseTime: number): Date {
     const expiryDate = new Date(purchaseTime);
     expiryDate.setMonth(expiryDate.getMonth() + 1);
-    return Timestamp.fromDate(expiryDate);
+    return expiryDate;
   }
 
   private mapPurchaseError(error: any): SubscriptionError {

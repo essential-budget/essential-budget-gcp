@@ -3,7 +3,10 @@ import { IonContent, IonText } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import CheckboxSelector from '@/core/components/CheckboxSelector';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import type { Item, ItemEventChange } from '@/features/budget-tracker/types';
+import type {
+  Item,
+  ItemEventChange,
+} from '@my-eb-app/shared/types/budget-tracker';
 
 interface ScheduleChangeDialogProps {
   isOpen: boolean;

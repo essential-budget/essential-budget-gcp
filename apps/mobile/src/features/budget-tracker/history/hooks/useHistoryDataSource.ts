@@ -2,7 +2,7 @@ import { useCallback, useRef, useEffect, useMemo } from 'react';
 import { IGetRowsParams, IDatasource } from 'ag-grid-community';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { DocumentSnapshot, DocumentData } from 'firebase/firestore';
-import { ItemEventStatus } from '@/features/budget-tracker/types';
+import { ItemEventStatus } from '@my-eb-app/shared/types/budget-tracker';
 
 export function useHistoryDataSource(
   searchQuery: string,
@@ -39,7 +39,10 @@ export function useHistoryDataSource(
           {
             lastDoc: cursor,
             limit: pageSize,
-            status: statusFilter && statusFilter.length > 0 ? statusFilter : undefined,
+            status:
+              statusFilter && statusFilter.length > 0
+                ? statusFilter
+                : undefined,
           },
         );
 
@@ -57,7 +60,7 @@ export function useHistoryDataSource(
             : undefined;
 
         successCallback(items, lastRow);
-        
+
         // Notify that data has been loaded (for first page)
         if (startRow === 0 && onDataLoadedRef.current) {
           onDataLoadedRef.current(items.length);
@@ -65,7 +68,7 @@ export function useHistoryDataSource(
       } catch (error) {
         console.error('Failed to fetch history items:', error);
         failCallback();
-        
+
         // Notify that loading is complete even on error (for first page)
         if (startRow === 0 && onDataLoadedRef.current) {
           onDataLoadedRef.current(0);
@@ -75,8 +78,11 @@ export function useHistoryDataSource(
     [budgetTrackerService, searchQuery, statusFilter],
   );
 
-  return useMemo(() => ({
-    getRows,
-    rowCount: undefined, // Required for infinite scroll with unknown total
-  }), [getRows]);
+  return useMemo(
+    () => ({
+      getRows,
+      rowCount: undefined, // Required for infinite scroll with unknown total
+    }),
+    [getRows],
+  );
 }

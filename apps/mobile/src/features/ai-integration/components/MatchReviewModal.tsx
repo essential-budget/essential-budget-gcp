@@ -27,7 +27,7 @@ import {
   calendar,
   alertCircle,
 } from 'ionicons/icons';
-import type { ItemEvent } from '@/features/budget-tracker/types';
+import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@/core/utils/DateUtils';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -743,7 +743,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                               Due:{' '}
                                               {firstMatch.itemEvent?.dueOn
                                                 ? DateUtils.formatDate(
-                                                    firstMatch.itemEvent.dueOn.toDate(),
+                                                    firstMatch.itemEvent.dueOn,
                                                   )
                                                 : 'N/A'}
                                             </p>
@@ -1022,7 +1022,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                         <p style={{ margin: '4px 0' }}>
                                           {match.itemEvent.dueOn
                                             ? DateUtils.formatDate(
-                                                match.itemEvent.dueOn.toDate(),
+                                                match.itemEvent.dueOn,
                                               )
                                             : 'N/A'}{' '}
                                           •
@@ -1172,8 +1172,8 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                         All Matches Resolved
                       </h3>
                       <p style={{ color: 'var(--ion-color-medium)' }}>
-                        All {originalMatchCountRef.current} transactions have been successfully
-                        resolved.
+                        All {originalMatchCountRef.current} transactions have
+                        been successfully resolved.
                       </p>
                       <IonButton
                         onClick={handleCancel}

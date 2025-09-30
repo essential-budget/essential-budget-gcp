@@ -2,7 +2,7 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useIonToast } from '@ionic/react';
 import { take } from 'rxjs/operators';
 
-import type { ItemEvent } from '@/features/budget-tracker/types';
+import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
 import z from 'zod';
 
 // Zod schema for AI response validation

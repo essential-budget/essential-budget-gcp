@@ -5,7 +5,7 @@ if (process.env.NODE_ENV !== 'production') {
 }
 
 import { Hono } from 'hono';
-import { cors } from 'hono/cors';
+// Removed unused import: import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 // Note: compress middleware disabled - CompressionStream not supported in Bun yet
 // import { compress } from 'hono/compress';
@@ -42,7 +42,6 @@ import adminIntelligenceKeywordsApp from './routes/admin/market-intelligence-key
 import adminIntelligenceExportApp from './routes/admin/market-intelligence-export.routes';
 import adminUsersApp from './routes/admin/users';
 
-
 // Import placeholder apps (to be implemented)
 import { stripeRoutes } from './routes/stripe';
 import { receiptsRoutes } from './routes/receipts';
@@ -73,41 +72,30 @@ const allowedOrigins = process.env.ALLOWED_ORIGINS.split(',').map((o) =>
   o.trim(),
 );
 
-app.use(
-  '*',
-  cors({
-    origin: (origin) => {
-      if (!origin) return '*'; // Allow requests with no origin
-      return allowedOrigins.includes(origin) ? origin : null;
-    },
-    credentials: true,
-    allowHeaders: [
-      'Content-Type',
-      'Authorization',
-      'stripe-signature',
-      'X-CSRF-Token',
-      'X-Requested-With',
-      'Accept',
-      'Accept-Version',
-      'Content-Length',
-      'Content-MD5',
-      'Date',
-      'X-Api-Version',
-    ],
-    allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
-    exposeHeaders: ['Content-Length', 'X-Request-Id'],
-  }),
-);
+// Manual CORS middleware (Hono's cors() middleware seems to have issues with Bun)
+app.use('*', async (c, next) => {
+  const origin = c.req.header('origin');
 
-// Global middleware (Hono convention: apply in order)
-app.use('*', correlationIdMiddleware); // Add correlation ID
-app.use('*', logger());
-// Compression handled by Cloud Run/Load Balancer in production
-// Bun doesn't support CompressionStream API yet (required by Hono's compress middleware)
-// This is actually better for performance as compression at the load balancer level
-// is more efficient than application-level compression
-// app.use('*', compress());
-app.use('*', securityMiddleware);
+  if (origin && allowedOrigins.includes(origin)) {
+    c.header('Access-Control-Allow-Origin', origin);
+    c.header('Access-Control-Allow-Credentials', 'true');
+    c.header(
+      'Access-Control-Allow-Methods',
+      'GET, POST, PUT, DELETE, OPTIONS, PATCH',
+    );
+    c.header(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Authorization, X-Correlation-ID, X-Request-ID, X-Trace-ID',
+    );
+  }
+
+  // Handle preflight requests
+  if (c.req.method === 'OPTIONS') {
+    return c.body(null, 204);
+  }
+
+  await next();
+});
 
 // Health check (root level)
 app.get('/health', (c) =>
@@ -224,4 +212,5 @@ console.log(`🔗 ALLOWED_ORIGINS: ${process.env.ALLOWED_ORIGINS}`);
 export default {
   port,
   fetch: app.fetch,
+  idleTimeout: 120, // 120 seconds (2 minutes) to allow for slow Firebase token verification
 };

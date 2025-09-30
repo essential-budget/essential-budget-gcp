@@ -1,4 +1,4 @@
-import { itemQueries, scheduleQueries, itemPositionQueries, getItemWithRelations } from '../db/query-helpers';
+import { itemQueries, scheduleQueries, itemPositionQueries, getItemWithRelations, type DbItemWithRelations } from '../db/query-helpers';
 import { Item } from '@my-eb-app/shared/types/budget-tracker';
 import { sql } from '../db/config';
 import { BaseRepository, RepositoryOptions } from './base.repository';
@@ -303,11 +303,11 @@ export class ItemRepository extends BaseRepository<Item> {
   /**
    * Transform database item to frontend format
    */
-  private transformToFrontend(item: Record<string, unknown> | null): Item | null {
+  private transformToFrontend(item: DbItemWithRelations | null): Item | null {
     if (!item) return null;
 
     // Transform schedules
-    const schedules = ((item.schedules as Array<Record<string, unknown>>) || []).map(schedule => ({
+    const schedules = item.schedules.map(schedule => ({
       amt: schedule.amount,
       rep: schedule.is_repeating,
       weekly: schedule.is_weekly,
@@ -322,10 +322,34 @@ export class ItemRepository extends BaseRepository<Item> {
 
     // Transform transaction hashes to frontend format
     // Frontend expects: { h: hash, t: timestamp }
-    const txHsh = ((item.transaction_hashes as Array<Record<string, unknown>>) || []).map(hash => ({
+    const txHsh = item.transaction_hashes.map(hash => ({
       h: hash.hash,
       t: hash.processed_date, // Use 't' for timestamp, not 'd'
     }));
+
+    // Transform category and account to frontend format
+    const category = item.category ? {
+      id: item.category.id,
+      bgt: item.category.budget_id,
+      nm: item.category.name,
+      icn: item.category.icon_name,
+      clr: item.category.foreground_color,
+      bg: item.category.background_color,
+      typ: item.category.type,
+      sort: item.category.sort_order,
+    } : undefined;
+
+    const account = item.account ? {
+      id: item.account.id,
+      bgt: item.account.budget_id,
+      nm: item.account.name,
+      des: item.account.description,
+      bal: item.account.balance,
+      icn: item.account.icon_name,
+      clr: item.account.foreground_color,
+      bg: item.account.background_color,
+      sort: item.account.sort_order,
+    } : undefined;
 
     return {
       id: item.id,
@@ -334,6 +358,8 @@ export class ItemRepository extends BaseRepository<Item> {
       des: item.description,
       act: item.account_id,
       cat: item.category_id,
+      category, // Include full category object
+      account, // Include full account object
       auto: item.auto_pay,
       sort: item.sort_order,
       bnk: item.bank_description,

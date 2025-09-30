@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { auth } from '@/core/config/firebase-config';
-import { TransactionAnalysisService, type ColorTheme } from '../services/TransactionAnalysisService';
+import type { ColorTheme } from '@my-eb-app/shared';
 import { BackupRestoreService } from '@/services/BackupRestoreService';
 import type { ValidatedBackupData } from '@/services/BackupValidationSchema';
 import { DateUtils } from '@/core/utils/DateUtils';
 import * as AILogger from '@/utils/aiDebugLogger';
 import { buildApiUrl } from '@/config/api';
+import { TransactionAnalysisService } from '../services/TransactionAnalysisService';
 
 export interface BudgetModeConfig {
   formData: { name: string; cur: string };
@@ -121,15 +122,6 @@ export function useBudgetMode(config: BudgetModeConfig) {
         content: config.fileContents[fileName] || '',
       }));
 
-      // Generate prompt
-      const prompt = service.generateAnalysisPrompt(
-        config.transactionText,
-        config.colorTheme,
-        config.formData.name.trim(),
-        config.formData.cur,
-        fileSections,
-      );
-
       // Get auth token
       const currentUser = auth.currentUser;
       if (!currentUser) {
@@ -142,13 +134,14 @@ export function useBudgetMode(config: BudgetModeConfig) {
         iconTheme: config.colorTheme,
         csvLines: config.transactionText.split('\n').length,
         csvPreview: config.transactionText.split('\n').slice(0, 10).join('\n'),
-        prompt,
+        prompt: '[Prompt generated server-side]',
       });
 
-      // Call backend
+      // Call backend - send parameters, not prompt
+      // Backend will generate the prompt using the shared PromptGenerationService
       setLoadingMessage('Processing with AI to identify recurring expenses...');
       const response = await fetch(
-        buildApiUrl('/api/ai/create-budget'),
+        buildApiUrl('/api/budgets/ai-create'),
         {
           method: 'POST',
           headers: {
@@ -156,9 +149,10 @@ export function useBudgetMode(config: BudgetModeConfig) {
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
-            prompt,
-            csvContent: config.transactionText,
-            iconTheme: config.colorTheme,
+            budgetName: config.formData.name.trim(),
+            currency: config.formData.cur,
+            colorTheme: config.colorTheme,
+            fileSections,
           }),
         },
       );

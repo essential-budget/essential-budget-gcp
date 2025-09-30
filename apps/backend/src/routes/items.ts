@@ -1,12 +1,14 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
-import { itemRepository, userRepository } from '../repositories';
+import { createUserRepository, createItemRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { z, ZodError } from 'zod';
 import { CreateItemSchema, UpdateItemSchema } from '@my-eb-app/shared';
+import { getRepositoryOptions } from '../utils/repository-helpers';
 
 // Helper to get or create PostgreSQL user from Firebase auth
-async function ensurePostgresUser(firebaseUid: string, email: string | undefined) {
+async function ensurePostgresUser(firebaseUid: string, email: string | undefined, options: ReturnType<typeof getRepositoryOptions>) {
+  const userRepository = createUserRepository(options);
   return userRepository.findOrCreate(firebaseUid, email || '');
 }
 
@@ -24,6 +26,8 @@ itemsApp.get('/budgets/:budgetId/items', async (c) => {
   const budgetId = c.req.param('budgetId');
 
   try {
+    const options = getRepositoryOptions(c);
+    const itemRepository = createItemRepository(options);
     const items = await itemRepository.findByBudgetId(budgetId);
     return c.json({ items });
   } catch (error) {
@@ -40,6 +44,8 @@ itemsApp.get('/budgets/:budgetId/items/by-account/:accountId', async (c) => {
   const accountId = c.req.param('accountId');
 
   try {
+    const options = getRepositoryOptions(c);
+    const itemRepository = createItemRepository(options);
     const items = await itemRepository.findByAccountId(budgetId, accountId);
     return c.json(items);  // Return array directly, not wrapped in object
   } catch (error) {
@@ -54,6 +60,8 @@ itemsApp.get('/budgets/:budgetId/items/by-category/:categoryId', async (c) => {
   const categoryId = c.req.param('categoryId');
 
   try {
+    const options = getRepositoryOptions(c);
+    const itemRepository = createItemRepository(options);
     const items = await itemRepository.findByCategoryId(budgetId, categoryId);
     return c.json(items);  // Return array directly, not wrapped in object
   } catch (error) {
@@ -65,6 +73,8 @@ itemsApp.get('/budgets/:budgetId/items/by-category/:categoryId', async (c) => {
 // PUT /api/budgets/:budgetId/items/reorder - Reorder items
 itemsApp.put('/budgets/:budgetId/items/reorder', async (c) => {
   const budgetId = c.req.param('budgetId');
+
+  const options = getRepositoryOptions(c);
 
   try {
     const body = await c.req.json();
@@ -81,6 +91,7 @@ itemsApp.put('/budgets/:budgetId/items/reorder', async (c) => {
       }
     }
 
+    const itemRepository = createItemRepository(options);
     const updatedCount = await itemRepository.reorderItems(budgetId, body.items);
     return c.json({ success: true, updated: updatedCount });
   } catch (error) {
@@ -101,6 +112,8 @@ itemsApp.put('/budgets/:budgetId/items/update-account-refs', async (c) => {
       return c.json({ error: 'oldAccountId is required' }, 400);
     }
 
+    const options = getRepositoryOptions(c);
+    const itemRepository = createItemRepository(options);
     const updatedCount = await itemRepository.updateAccountReferences(
       budgetId,
       body.oldAccountId,
@@ -126,6 +139,8 @@ itemsApp.put('/budgets/:budgetId/items/update-category-refs', async (c) => {
       return c.json({ error: 'oldCategoryId is required' }, 400);
     }
 
+    const options = getRepositoryOptions(c);
+    const itemRepository = createItemRepository(options);
     const updatedCount = await itemRepository.updateCategoryReferences(
       budgetId,
       body.oldCategoryId,
@@ -144,6 +159,8 @@ itemsApp.get('/budgets/:budgetId/items/:id', async (c) => {
   const itemId = c.req.param('id');
 
   try {
+    const options = getRepositoryOptions(c);
+    const itemRepository = createItemRepository(options);
     const item = await itemRepository.findById(itemId);
     if (!item) {
       return c.json({ error: 'Item not found' }, 404);
@@ -170,7 +187,11 @@ itemsApp.post('/budgets/:budgetId/items', async (c) => {
 
   try {
     const validated = CreateItemSchema.parse(body);
-    const pgUser = await ensurePostgresUser(user.uid, user.email);
+    const options = getRepositoryOptions(c);
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+
+    // Create repository instance with correlation ID from context
+    const itemRepository = createItemRepository(options);
 
     // Get current items to determine sort order if not provided
     if (validated.sort === undefined) {
@@ -185,6 +206,7 @@ itemsApp.post('/budgets/:budgetId/items', async (c) => {
     };
 
     const item = await itemRepository.create(pgUser.id, budgetId, itemData as Parameters<typeof itemRepository.create>[2]);
+
     return c.json(item, 201);
   } catch (error) {
     if (error instanceof ZodError) {
@@ -204,8 +226,10 @@ itemsApp.put('/budgets/:budgetId/items/:id', async (c) => {
   try {
     const body = await c.req.json();
     const validated = UpdateItemSchema.parse(body);
-    const pgUser = await ensurePostgresUser(user.uid, user.email);
+    const options = getRepositoryOptions(c);
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
+    const itemRepository = createItemRepository(options);
     const item = await itemRepository.update(pgUser.id, itemId, validated);
     if (!item) {
       return c.json({ error: 'Item not found' }, 404);
@@ -230,8 +254,10 @@ itemsApp.patch('/budgets/:budgetId/items/:id', async (c) => {
   try {
     const body = await c.req.json();
     const validated = UpdateItemSchema.parse(body);
-    const pgUser = await ensurePostgresUser(user.uid, user.email);
+    const options = getRepositoryOptions(c);
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
+    const itemRepository = createItemRepository(options);
     const item = await itemRepository.update(pgUser.id, itemId, validated);
     if (!item) {
       return c.json({ error: 'Item not found' }, 404);
@@ -255,6 +281,8 @@ itemsApp.post('/budgets/:budgetId/items/:id/resolve', async (c) => {
     const body = await c.req.json();
     const validated = MarkPositionSchema.parse(body);
 
+    const options = getRepositoryOptions(c);
+    const itemRepository = createItemRepository(options);
     await itemRepository.markResolved(itemId, validated.position);
     return c.json({ success: true });
   } catch (error) {
@@ -271,6 +299,8 @@ itemsApp.post('/budgets/:budgetId/items/:id/delete-position', async (c) => {
     const body = await c.req.json();
     const validated = MarkPositionSchema.parse(body);
 
+    const options = getRepositoryOptions(c);
+    const itemRepository = createItemRepository(options);
     await itemRepository.markDeleted(itemId, validated.position);
     return c.json({ success: true });
   } catch (error) {
@@ -287,6 +317,8 @@ itemsApp.post('/budgets/:budgetId/items/:id/transaction-hash', async (c) => {
     const body = await c.req.json();
     const validated = AddTransactionHashSchema.parse(body);
 
+    const options = getRepositoryOptions(c);
+    const itemRepository = createItemRepository(options);
     await itemRepository.addTransactionHash(itemId, validated.hash, validated.date);
     return c.json({ success: true });
   } catch (error) {
@@ -302,7 +334,9 @@ itemsApp.delete('/budgets/:budgetId/items/:id', async (c) => {
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email);
+    const options = getRepositoryOptions(c);
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+    const itemRepository = createItemRepository(options);
     await itemRepository.delete(pgUser.id, itemId);
     return c.json({ success: true });
   } catch (error) {

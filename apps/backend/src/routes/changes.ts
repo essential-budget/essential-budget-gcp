@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { itemEventChangeRepository, userRepository } from '../repositories';
+import { createItemEventChangeRepository, createUserRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import {
   UpsertChangeSchema,
@@ -8,6 +8,7 @@ import {
 } from '@my-eb-app/shared/schemas';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { ZodError } from 'zod';
+import { getRepositoryOptions } from '../utils/repository-helpers';
 
 const changesApp = new Hono<{ Variables: { user: DecodedIdToken } }>();
 
@@ -21,6 +22,8 @@ changesApp.get('/budgets/:budgetId/changes', async (c) => {
 
   try {
     const { includeInHistory } = c.req.query();
+    const options = getRepositoryOptions(c);
+    const itemEventChangeRepository = createItemEventChangeRepository(options);
     const changes = await itemEventChangeRepository.findByBudgetId(
       budgetId,
       includeInHistory === 'true'
@@ -37,6 +40,8 @@ changesApp.get('/budgets/:budgetId/items/:itemId/changes', async (c) => {
   const itemId = c.req.param('itemId');
 
   try {
+    const options = getRepositoryOptions(c);
+    const itemEventChangeRepository = createItemEventChangeRepository(options);
     const changes = await itemEventChangeRepository.findByItemId(itemId);
     return c.json(changes);
   } catch (error) {
@@ -55,6 +60,8 @@ changesApp.get('/budgets/:budgetId/items/:itemId/changes/:position', async (c) =
   }
 
   try {
+    const options = getRepositoryOptions(c);
+    const itemEventChangeRepository = createItemEventChangeRepository(options);
     const change = await itemEventChangeRepository.findByPosition(itemId, position);
     if (!change) {
       return c.json({ error: 'Change not found' }, 404);
@@ -75,6 +82,10 @@ changesApp.post('/budgets/:budgetId/changes', async (c) => {
   try {
     const body = await c.req.json();
     const validated = UpsertChangeSchema.parse(body);
+
+    const options = getRepositoryOptions(c);
+    const userRepository = createUserRepository(options);
+    const itemEventChangeRepository = createItemEventChangeRepository(options);
 
     // Get or create PostgreSQL user
     const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
@@ -113,6 +124,10 @@ changesApp.put('/budgets/:budgetId/changes/:id', async (c) => {
   try {
     const body = await c.req.json();
     const validated = UpdateChangeSchema.parse(body);
+
+    const options = getRepositoryOptions(c);
+    const userRepository = createUserRepository(options);
+    const itemEventChangeRepository = createItemEventChangeRepository(options);
 
     const existingChange = await itemEventChangeRepository.findById(changeId);
     if (!existingChange) {
@@ -156,6 +171,9 @@ changesApp.post('/budgets/:budgetId/changes/:id/transaction', async (c) => {
     const body = await c.req.json();
     const validated = AddTransactionSchema.parse(body);
 
+    const options = getRepositoryOptions(c);
+    const itemEventChangeRepository = createItemEventChangeRepository(options);
+
     await itemEventChangeRepository.addTransaction(changeId, validated);
     return c.json({ success: true });
   } catch (error) {
@@ -174,6 +192,10 @@ changesApp.post('/budgets/:budgetId/changes/:id/mark-history', async (c) => {
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
+    const options = getRepositoryOptions(c);
+    const userRepository = createUserRepository(options);
+    const itemEventChangeRepository = createItemEventChangeRepository(options);
+
     // Get or create PostgreSQL user
     const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
 
@@ -192,6 +214,10 @@ changesApp.post('/budgets/:budgetId/changes/:id/restore', async (c) => {
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
+    const options = getRepositoryOptions(c);
+    const userRepository = createUserRepository(options);
+    const itemEventChangeRepository = createItemEventChangeRepository(options);
+
     // Get or create PostgreSQL user
     const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
 
@@ -210,6 +236,10 @@ changesApp.delete('/budgets/:budgetId/changes/:id', async (c) => {
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
+    const options = getRepositoryOptions(c);
+    const userRepository = createUserRepository(options);
+    const itemEventChangeRepository = createItemEventChangeRepository(options);
+
     // Get or create PostgreSQL user
     const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
 
@@ -233,6 +263,10 @@ changesApp.delete('/budgets/:budgetId/items/:itemId/changes/:position', async (c
   }
 
   try {
+    const options = getRepositoryOptions(c);
+    const userRepository = createUserRepository(options);
+    const itemEventChangeRepository = createItemEventChangeRepository(options);
+
     // Get or create PostgreSQL user
     const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
 

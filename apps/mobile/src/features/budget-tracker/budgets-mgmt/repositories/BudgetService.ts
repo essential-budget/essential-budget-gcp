@@ -1,5 +1,5 @@
 /**
- * BudgetRepository interface defines operations for managing budgets in the system.
+ * BudgetService interface defines operations for managing budgets in the system.
  * Budgets are top-level organizational units that contain:
  * - Accounts
  * - Categories
@@ -20,11 +20,10 @@
  */
 
 import { Repository } from '@/core/repositories/Repository';
-import { Budget } from '@/features/budget-tracker/types';
-import { WriteBatch } from 'firebase/firestore';
+import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { Observable } from 'rxjs';
 
-export interface BudgetRepository extends Repository<Budget> {
+export interface BudgetService extends Repository<Budget> {
   /**
    * Stream of all budgets for the current user
    */
@@ -50,14 +49,9 @@ export interface BudgetRepository extends Repository<Budget> {
   /**
    * Saves a budget and optionally selects it
    * @param budget Budget to save
-   * @param batch Optional write batch for transactions
    * @param select Whether to select the budget after saving
    */
-  saveBudget(
-    budget: Budget,
-    batch?: WriteBatch,
-    select?: boolean,
-  ): Promise<void>;
+  saveBudget(budget: Budget, select?: boolean): Promise<void>;
 
   /**
    * Changes the sort order of an budget

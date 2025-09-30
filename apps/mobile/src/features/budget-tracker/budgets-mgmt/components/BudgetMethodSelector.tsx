@@ -17,7 +17,7 @@ import { Bot } from 'lucide-react';
 import { featureGates } from '@/utils/featureGates';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useEffect, useState } from 'react';
-import type { User } from '@/features/budget-tracker/types';
+import type { User } from '@my-eb-app/shared/types/budget-tracker';
 
 export type BudgetCreationMethod =
   | 'easy'

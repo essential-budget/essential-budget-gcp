@@ -1,8 +1,16 @@
 import React from 'react';
-import { IonContent, IonText, IonIcon, IonItem, IonLabel, IonList, IonNote } from '@ionic/react';
+import {
+  IonContent,
+  IonText,
+  IonIcon,
+  IonItem,
+  IonLabel,
+  IonList,
+  IonNote,
+} from '@ionic/react';
 import { warning, calendarOutline, alertCircle } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import type { ItemEvent } from '@/features/budget-tracker/types';
+import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
 
 interface ItemEventDeleteConfirmDialogProps {
   isOpen: boolean;
@@ -11,12 +19,9 @@ interface ItemEventDeleteConfirmDialogProps {
   itemEvent: ItemEvent;
 }
 
-const ItemEventDeleteConfirmDialog: React.FC<ItemEventDeleteConfirmDialogProps> = ({
-  isOpen,
-  onClose,
-  onConfirm,
-  itemEvent,
-}) => {
+const ItemEventDeleteConfirmDialog: React.FC<
+  ItemEventDeleteConfirmDialogProps
+> = ({ isOpen, onClose, onConfirm, itemEvent }) => {
   const handleConfirm = () => {
     onConfirm();
   };
@@ -35,19 +40,21 @@ const ItemEventDeleteConfirmDialog: React.FC<ItemEventDeleteConfirmDialogProps> 
       <IonContent>
         <div className="ion-padding">
           {/* Warning Header with Icon */}
-          <div style={{ 
-            display: 'flex', 
-            alignItems: 'center', 
-            gap: '12px',
-            marginBottom: '20px',
-            padding: '16px',
-            backgroundColor: 'rgba(235, 68, 90, 0.1)',
-            borderRadius: '8px',
-            border: '1px solid rgba(235, 68, 90, 0.2)'
-          }}>
-            <IonIcon 
-              icon={warning} 
-              color="danger" 
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '12px',
+              marginBottom: '20px',
+              padding: '16px',
+              backgroundColor: 'rgba(235, 68, 90, 0.1)',
+              borderRadius: '8px',
+              border: '1px solid rgba(235, 68, 90, 0.2)',
+            }}
+          >
+            <IonIcon
+              icon={warning}
+              color="danger"
               style={{ fontSize: '32px' }}
             />
             <div style={{ flex: 1 }}>
@@ -67,32 +74,42 @@ const ItemEventDeleteConfirmDialog: React.FC<ItemEventDeleteConfirmDialogProps> 
             <IonText color="dark">
               <h5 style={{ marginBottom: '12px' }}>This action will:</h5>
             </IonText>
-            
+
             <IonList lines="none" style={{ background: 'transparent' }}>
-              <IonItem style={{ '--background': 'transparent', '--padding-start': '0' }}>
+              <IonItem
+                style={{
+                  '--background': 'transparent',
+                  '--padding-start': '0',
+                }}
+              >
                 <IonIcon icon={calendarOutline} color="medium" slot="start" />
                 <IonLabel>
                   <strong>Remove Event</strong>
                   <br />
-                  <IonNote>Event #{itemEvent.pos} will be permanently deleted from the planner</IonNote>
+                  <IonNote>
+                    Event #{itemEvent.pos} will be permanently deleted from the
+                    planner
+                  </IonNote>
                 </IonLabel>
               </IonItem>
             </IonList>
           </div>
 
           {/* Final Warning */}
-          <div style={{ 
-            padding: '12px',
-            backgroundColor: 'rgba(255, 193, 7, 0.1)',
-            borderRadius: '8px',
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: '8px',
-            border: '1px solid rgba(255, 193, 7, 0.2)'
-          }}>
-            <IonIcon 
-              icon={alertCircle} 
-              color="warning" 
+          <div
+            style={{
+              padding: '12px',
+              backgroundColor: 'rgba(255, 193, 7, 0.1)',
+              borderRadius: '8px',
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '8px',
+              border: '1px solid rgba(255, 193, 7, 0.2)',
+            }}
+          >
+            <IonIcon
+              icon={alertCircle}
+              color="warning"
               style={{ fontSize: '20px', marginTop: '2px' }}
             />
             <div>

@@ -2,7 +2,7 @@ import {
   ItemEvent,
   ItemEventStatus,
   Category,
-} from '@/features/budget-tracker/types';
+} from '@my-eb-app/shared/types/budget-tracker';
 import { PeriodType } from './PeriodSelector';
 import { getDateRangeForPeriod } from '../../utils/chartUtils';
 import { NumberUtils } from '@/core/utils/NumberUtils';
@@ -52,7 +52,7 @@ export function getEventsForPeriod(
 
   itemEvents
     .filter((event) => {
-      const eventDate = event.dueOn.toDate();
+      const eventDate = event.dueOn;
       return (
         event.sts !== ItemEventStatus.Deleted &&
         eventDate >= periodStart &&
@@ -60,7 +60,7 @@ export function getEventsForPeriod(
       );
     })
     .forEach((event) => {
-      const date = event.dueOn.toDate();
+      const date = event.dueOn;
       const dateKey = date.toISOString().split('T')[0];
 
       if (!dataMap.has(dateKey)) {
@@ -153,7 +153,9 @@ export function aggregatePeriodData(
       for (
         let currentDate = DateUtils.toDateAtNoonUTC(periodStart);
         currentDate < periodEnd;
-        currentDate = DateUtils.toDateAtNoonUTC(DateUtils.addTime(currentDate, 1, TimeUnit.Day))
+        currentDate = DateUtils.toDateAtNoonUTC(
+          DateUtils.addTime(currentDate, 1, TimeUnit.Day),
+        )
       ) {
         const dayDate = currentDate;
 
@@ -199,10 +201,10 @@ export function aggregatePeriodData(
           );
           if (!weekMap.has(weekNum)) {
             const normalizedWeekStart = DateUtils.toDateAtNoonUTC(
-              DateUtils.addTime(periodStart, weekNum * 7, TimeUnit.Day)
+              DateUtils.addTime(periodStart, weekNum * 7, TimeUnit.Day),
             );
             const normalizedWeekEnd = DateUtils.toDateAtNoonUTC(
-              DateUtils.addTime(normalizedWeekStart, 6, TimeUnit.Day)
+              DateUtils.addTime(normalizedWeekStart, 6, TimeUnit.Day),
             );
 
             weekMap.set(weekNum, {
@@ -248,18 +250,20 @@ export function aggregatePeriodData(
       for (
         let weekStart = DateUtils.toDateAtNoonUTC(periodStart);
         weekStart < periodEnd;
-        weekStart = DateUtils.toDateAtNoonUTC(DateUtils.addTime(weekStart, 7, TimeUnit.Day))
+        weekStart = DateUtils.toDateAtNoonUTC(
+          DateUtils.addTime(weekStart, 7, TimeUnit.Day),
+        )
       ) {
         const normalizedWeekStart = weekStart;
         const weekEnd = DateUtils.toDateAtNoonUTC(
-          DateUtils.addTime(normalizedWeekStart, 6, TimeUnit.Day)
+          DateUtils.addTime(normalizedWeekStart, 6, TimeUnit.Day),
         );
 
         // Adjust the last week to not exceed the period end
         let adjustedWeekEnd = weekEnd;
         if (weekEnd > periodEnd) {
           adjustedWeekEnd = DateUtils.toDateAtNoonUTC(
-            DateUtils.addTime(periodEnd, -1, TimeUnit.Day)
+            DateUtils.addTime(periodEnd, -1, TimeUnit.Day),
           );
         }
 
@@ -296,18 +300,20 @@ export function aggregatePeriodData(
       for (
         let weekStart = DateUtils.toDateAtNoonUTC(periodStart);
         weekStart < periodEnd;
-        weekStart = DateUtils.toDateAtNoonUTC(DateUtils.addTime(weekStart, 7, TimeUnit.Day))
+        weekStart = DateUtils.toDateAtNoonUTC(
+          DateUtils.addTime(weekStart, 7, TimeUnit.Day),
+        )
       ) {
         const normalizedWeekStart = weekStart;
         const weekEnd = DateUtils.toDateAtNoonUTC(
-          DateUtils.addTime(normalizedWeekStart, 6, TimeUnit.Day)
+          DateUtils.addTime(normalizedWeekStart, 6, TimeUnit.Day),
         );
 
         // Ensure we don't go past the period end
         let adjustedWeekEnd = weekEnd;
         if (weekEnd > periodEnd) {
           adjustedWeekEnd = DateUtils.toDateAtNoonUTC(
-            DateUtils.addTime(periodEnd, -1, TimeUnit.Day)
+            DateUtils.addTime(periodEnd, -1, TimeUnit.Day),
           );
         }
 
@@ -348,7 +354,9 @@ export function aggregatePeriodData(
 
       // First, create entries for all 12 months with zero values
       for (let month = 0; month < 12; month++) {
-        const monthStart = DateUtils.toDateAtNoonUTC(`${year}-${String(month + 1).padStart(2, '0')}-01`);
+        const monthStart = DateUtils.toDateAtNoonUTC(
+          `${year}-${String(month + 1).padStart(2, '0')}-01`,
+        );
         const monthEnd = DateUtils.getLastDayOfMonth(monthStart);
 
         // Only include months within the period range
@@ -402,7 +410,12 @@ export function getExpensesByCategory(
   currency: string,
   period: PeriodType,
   offset: number = 0,
-): { name: string; value: number; category: Category | undefined; eventCount: number }[] {
+): {
+  name: string;
+  value: number;
+  category: Category | undefined;
+  eventCount: number;
+}[] {
   const { startDate, endDate } = getDateRangeForPeriod(
     period,
     DateUtils.toDateAtNoonUTC(new Date()),
@@ -418,7 +431,7 @@ export function getExpensesByCategory(
 
   itemEvents
     .filter((event) => {
-      const eventDate = event.dueOn.toDate();
+      const eventDate = event.dueOn;
       // First check if category is embedded in the event (from resolved history)
       // Otherwise look it up in the current categories array
       const category =
@@ -481,14 +494,14 @@ export function getAccountBalanceProjections(
 
   const sortedEvents = itemEvents
     .filter((event) => {
-      const eventDate = event.dueOn.toDate();
+      const eventDate = event.dueOn;
       return (
         event.sts !== ItemEventStatus.Deleted &&
         eventDate >= startDate &&
         eventDate < endDate
       );
     })
-    .sort((a, b) => a.dueOn.toDate().getTime() - b.dueOn.toDate().getTime());
+    .sort((a, b) => a.dueOn.getTime() - b.dueOn.getTime());
 
   const dailyBalances = new Map<string, any>();
   const accountBalances = new Map<string, number>();
@@ -503,7 +516,7 @@ export function getAccountBalanceProjections(
   });
 
   sortedEvents.forEach((event) => {
-    const date = event.dueOn.toDate();
+    const date = event.dueOn;
     const dateKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
     // Update account balance
@@ -597,7 +610,10 @@ export function getPeriodDisplayName(
       // Return the date range
       // Subtract just a tiny bit to get the last moment of the previous day
       const adjustedEndDate = new Date(endDate.getTime() - 1);
-      const endDateFormatted = adjustedEndDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const endDateFormatted = adjustedEndDate.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+      });
       return `${startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - ${endDateFormatted}`;
     }
 
@@ -678,7 +694,7 @@ export function getUpcomingBills(
         event.item?.category ||
         categories.find((c) => c.id === event.item?.cat);
       if (category?.typ === 'I') return false; // Only expenses
-      const eventDate = event.dueOn.toDate();
+      const eventDate = event.dueOn;
 
       // For current period (offset === 0), only show future bills from today onwards
       // But if the entire period is in the future, show all bills in the period
@@ -695,7 +711,7 @@ export function getUpcomingBills(
       return eventDate >= startDate && eventDate < endDate;
     })
     .map((event) => {
-      const eventDate = event.dueOn.toDate();
+      const eventDate = event.dueOn;
 
       // Calculate actual days from today for urgency determination
       const actualDaysFromToday = Math.ceil(
@@ -710,9 +726,10 @@ export function getUpcomingBills(
         amount: NumberUtils.currencyToMajorUnits(Math.abs(event.amt), currency),
         daysUntil: displayDays,
         eventDate: eventDate,
-        dueDate: event.dueOn
-          .toDate()
-          .toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+        dueDate: event.dueOn.toLocaleDateString('en-US', {
+          month: 'short',
+          day: 'numeric',
+        }),
         category:
           (
             event.item?.category ||

@@ -17,7 +17,7 @@
 
 import { FirestoreRepository } from '@/core/repositories/FirestoreRepository';
 import { UserRepository } from './UserRepository';
-import { User } from '@/features/budget-tracker/types';
+import { User } from '@my-eb-app/shared/types/budget-tracker';
 import { User as FirebaseUser } from 'firebase/auth';
 import {
   Firestore,
@@ -73,7 +73,7 @@ export class FirestoreUserRepository
       eml: fbUser.email || undefined,
       nm: fbUser.displayName || undefined,
       prv: fbUser.providerId,
-      in: DateUtils.getServerTimestamp(),
+      in: new Date(),
     };
 
     // Development bypass for testing premium features
@@ -89,7 +89,7 @@ export class FirestoreUserRepository
 
     if (!docSnap.exists()) {
       // First time login - set sign up timestamp
-      userData.up = DateUtils.getServerTimestamp();
+      userData.up = new Date();
     }
 
     removeUndefined(userDoc);
@@ -135,7 +135,7 @@ export class FirestoreUserRepository
 
     await updateDoc(doc(this.getCollectionRef(), userId), {
       x: true,
-      ddt: DateUtils.getServerTimestamp(),
+      ddt: new Date(),
     });
   }
 

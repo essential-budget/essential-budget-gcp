@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import { budgetRepository } from '../repositories/budget.repository';
-import { UserRepository } from '../repositories/user.repository';
+import { createBudgetRepository, createUserRepository } from '../repositories';
 // Removed unused repository imports
 import { requirePremium, authMiddleware } from '../middleware/auth';
 import { trackedAIProvider } from '../lib/services/ai-provider-tracked.service';
@@ -13,10 +12,9 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 import { sql } from '../db/config';
 import admin from 'firebase-admin';
 import { TraceLogger } from '../utils/trace-logger';
+import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
-
-// Initialize user repository
-const userRepository = new UserRepository();
+import { PromptGenerationService, type FileSection } from '@my-eb-app/shared';
 
 // Type for user context from auth middleware
 interface UserContext {
@@ -31,7 +29,8 @@ const budgetRoutes = new Hono<{ Variables: UserContext }>();
 budgetRoutes.use('*', authMiddleware);
 
 // Middleware to get or create PostgreSQL user from Firebase auth
-async function ensurePostgresUser(firebaseUid: string, email: string | undefined) {
+async function ensurePostgresUser(firebaseUid: string, email: string | undefined, options: ReturnType<typeof getRepositoryOptions>) {
+  const userRepository = createUserRepository(options);
   return userRepository.findOrCreate(firebaseUid, email || '');
 }
 
@@ -40,15 +39,15 @@ budgetRoutes.get('/', async (c) => {
   const user = c.get('user'); // Auth middleware sets this
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
+  const options = getRepositoryOptions(c);
   const correlationId = getCorrelationId(c);
   const logger = TraceLogger.create(correlationId, 'budgets.getAll');
 
   try {
     logger.debug('Fetching budgets for user', { userId: user.uid });
-    const _pgUser = await ensurePostgresUser(user.uid, user.email);
+    const _pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
-    // Pass correlation ID to repository for event tracing
-    budgetRepository.setCorrelationId(correlationId);
+    const budgetRepository = createBudgetRepository(options);
     const budgets = await budgetRepository.findByUserId(_pgUser.id);
 
     logger.info(`Found ${budgets.length} budgets`);
@@ -71,8 +70,11 @@ budgetRoutes.get('/:id', async (c) => {
     return c.json({ error: 'Invalid budget ID format' }, 400);
   }
 
+  const options = getRepositoryOptions(c);
+
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email);
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+    const budgetRepository = createBudgetRepository(options);
     const budget = await budgetRepository.findById(budgetId);
 
     if (!budget) {
@@ -97,6 +99,7 @@ budgetRoutes.post('/', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
+  const options = getRepositoryOptions(c);
   const correlationId = getCorrelationId(c);
   const logger = TraceLogger.create(correlationId, 'budgets.create');
 
@@ -111,10 +114,9 @@ budgetRoutes.post('/', async (c) => {
     const validated = CreateBudgetSchema.parse(body);
     logger.debug('Creating budget', { name: validated.nm });
 
-    const _pgUser = await ensurePostgresUser(user.uid, user.email);
+    const _pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
-    // Pass correlation ID to repository for event tracing
-    budgetRepository.setCorrelationId(correlationId);
+    const budgetRepository = createBudgetRepository(options);
 
     // Create budget with validated data
     const budget = await budgetRepository.create(_pgUser.id, {
@@ -146,6 +148,8 @@ budgetRoutes.put('/:id', async (c) => {
     return c.json({ error: 'Invalid budget ID format' }, 400);
   }
 
+  const options = getRepositoryOptions(c);
+
   let body: unknown;
   try {
     body = await c.req.json();
@@ -155,12 +159,13 @@ budgetRoutes.put('/:id', async (c) => {
 
   try {
     const validated = UpdateBudgetSchema.parse(body);
-    const _pgUser = await ensurePostgresUser(user.uid, user.email);
+    const _pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
     const updateData: Record<string, unknown> = {};
     if (validated.nm !== undefined) updateData.nm = validated.nm;
     if (validated.curr !== undefined) updateData.cur = validated.curr;
 
+    const budgetRepository = createBudgetRepository(options);
     const budget = await budgetRepository.update(_pgUser.id, budgetId, updateData);
 
     if (!budget) {
@@ -189,6 +194,8 @@ budgetRoutes.patch('/:id', async (c) => {
     return c.json({ error: 'Invalid budget ID format' }, 400);
   }
 
+  const options = getRepositoryOptions(c);
+
   let body: unknown;
   try {
     body = await c.req.json();
@@ -198,8 +205,9 @@ budgetRoutes.patch('/:id', async (c) => {
 
   try {
     const validated = UpdateBudgetSchema.parse(body);
-    const pgUser = await ensurePostgresUser(user.uid, user.email);
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
+    const budgetRepository = createBudgetRepository(options);
     // Check if user has edit permission for this budget
     const canEdit = await budgetRepository.canAccess(pgUser.id, budgetId, 'edit');
     if (!canEdit) {
@@ -238,8 +246,10 @@ budgetRoutes.delete('/:id', async (c) => {
     return c.json({ error: 'Invalid budget ID format' }, 400);
   }
 
+  const options = getRepositoryOptions(c);
+
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email);
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
     // Only budget owners can delete budgets (not shared users)
     const [owner] = await sql`
@@ -252,6 +262,7 @@ budgetRoutes.delete('/:id', async (c) => {
       return c.json({ error: 'Only budget owners can delete budgets' }, 403);
     }
 
+    const budgetRepository = createBudgetRepository(options);
     await budgetRepository.delete(pgUser.id, budgetId);
 
     return c.json({ message: 'Budget deleted successfully' });
@@ -267,9 +278,12 @@ budgetRoutes.post('/:id/select', async (c) => {
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
   const budgetId = c.req.param('id');
 
-  try {
-    const _pgUser = await ensurePostgresUser(user.uid, user.email);
+  const options = getRepositoryOptions(c);
 
+  try {
+    const _pgUser = await ensurePostgresUser(user.uid, user.email, options);
+
+    const budgetRepository = createBudgetRepository(options);
     // Verify user has access to this budget
     const budget = await budgetRepository.findById(budgetId);
     if (!budget) {
@@ -290,6 +304,8 @@ budgetRoutes.post('/reorder', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
+  const options = getRepositoryOptions(c);
+
   try {
     const body = await c.req.json();
     const { budgetId, newPosition } = body;
@@ -298,8 +314,9 @@ budgetRoutes.post('/reorder', async (c) => {
       return c.json({ error: 'Invalid input. Required: budgetId, newPosition' }, 400);
     }
 
-    const _pgUser = await ensurePostgresUser(user.uid, user.email);
+    const _pgUser = await ensurePostgresUser(user.uid, user.email, options);
     // Reordering would need to be implemented
+    // const budgetRepository = createBudgetRepository(options);
     // await budgetRepository.reorderBudgets(pgUser.id, [/* budget IDs in new order */]);
 
     return c.json({ message: 'Budget reordered successfully' });
@@ -346,17 +363,36 @@ budgetRoutes.post('/create-with-ai', requirePremium, async (c) => {
       });
     }
 
-    // Parse request body
-    const { prompt, csvContent } = await c.req.json();
-    console.log('[AI Create Budget] Request body parsed. Prompt length:', prompt?.length, 'CSV length:', csvContent?.length);
+    // Parse request body - accept parameters to generate prompt server-side
+    const { budgetName, currency, colorTheme, fileSections } = await c.req.json();
+    console.log('[AI Create Budget] Request body parsed:', {
+      budgetName,
+      currency,
+      colorTheme,
+      fileSectionCount: fileSections?.length
+    });
 
-    if (!prompt || !csvContent) {
+    if (!budgetName || !currency || !colorTheme || !fileSections || !Array.isArray(fileSections)) {
       throw new HTTPException(400, {
-        message: 'Missing required fields: prompt and csvContent'
+        message: 'Missing required fields: budgetName, currency, colorTheme, fileSections'
       });
     }
 
-    // The frontend already sends a complete, well-structured prompt
+    // Generate prompt server-side using shared PromptGenerationService
+    // This prevents users from sending custom prompts and ensures consistency
+    const fileSectionsTyped = fileSections as FileSection[];
+    const transactionText = fileSectionsTyped.map((f) => f.content).join('\n\n');
+    const prompt = PromptGenerationService.generateBudgetPrompt(
+      transactionText,
+      colorTheme,
+      budgetName,
+      currency,
+      fileSectionsTyped
+    );
+
+    console.log('[AI Create Budget] Generated prompt length:', prompt.length);
+
+    // Build AI messages
     const messages: AIMessage[] = [
       {
         role: 'system',
@@ -520,40 +556,34 @@ budgetRoutes.post('/match-transactions', requirePremium, async (c) => {
       });
     }
 
-    // Parse request - expecting just the prompt since frontend handles parsing
-    const { prompt } = await c.req.json();
+    // Parse request - expecting accountSections and budgetCurrency
+    const { accountSections, budgetCurrency } = await c.req.json();
 
-    if (!prompt) {
+    if (!accountSections || !Array.isArray(accountSections)) {
       throw new HTTPException(400, {
-        message: 'Missing required field: prompt'
+        message: 'Missing required field: accountSections (array)'
       });
     }
 
-    console.log('[Match Transactions] Prompt length:', prompt.length);
+    console.log('[Match Transactions] Account sections:', accountSections.length);
+
+    // Generate the prompt using PromptGenerationService
+    const prompt = PromptGenerationService.generatePlannerMatchingPrompt(
+      accountSections,
+      budgetCurrency
+    );
+
+    console.log('[Match Transactions] Generated prompt length:', prompt.length);
 
     // Build messages for AI
     const messages: AIMessage[] = [
       {
         role: 'system',
-        content: `You are a transaction matching assistant. Match bank transactions to scheduled budget items based on amounts, dates, and descriptions.
-Output ONLY valid JSON with this structure:
-{
-  "matches": [
-    {
-      "transactionIndex": number,
-      "itemId": "string",
-      "eventPos": number,
-      "confidence": "high" | "medium" | "low",
-      "matchReason": "string"
-    }
-  ],
-  "transactions": [] // Return the transactions array from the prompt for reference
-}
-No markdown, no backticks, just raw JSON.`,
+        content: 'Output ONLY valid JSON. Start your response with { and end with }. No markdown. No backticks. No ```json. No explanations. Raw JSON only.',
       },
       {
         role: 'user',
-        content: prompt,
+        content: prompt + '\n\nREMINDER: Output ONLY raw JSON, no markdown formatting, no backticks.',
       },
     ];
 
@@ -657,8 +687,10 @@ No markdown, no backticks, just raw JSON.`,
 // POST /api/budgets/ai-create - Create budget from AI data
 budgetRoutes.post('/ai-create', requirePremium, async (c) => {
   const user = c.get('user');
-  const _correlationId = c.req.header('X-Correlation-ID');
+  const correlationId = c.req.header('X-Correlation-ID');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const options = getRepositoryOptions(c);
 
   try {
     const body = await c.req.json();
@@ -671,14 +703,14 @@ budgetRoutes.post('/ai-create', requirePremium, async (c) => {
       }, 400);
     }
 
-    const pgUser = await ensurePostgresUser(user.uid, user.email);
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
     // Use atomic operation service for bulk restore (same as AI budget creation)
     const { atomicOperations } = await import('../services/AtomicOperations');
     const result = await atomicOperations.bulkRestore(
       pgUser.id,
       body,
-      _correlationId
+      correlationId
     );
 
     if (!result.success) {
@@ -708,9 +740,12 @@ budgetRoutes.post('/:id/restore', async (c) => {
 
   const budgetId = c.req.param('id');
 
-  try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email);
+  const options = getRepositoryOptions(c);
 
+  try {
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+
+    const budgetRepository = createBudgetRepository(options);
     // Check if user has access to this budget
     const hasAccess = await budgetRepository.userHasAccess(pgUser.id, budgetId);
     if (!hasAccess) {
@@ -752,14 +787,16 @@ budgetRoutes.post('/:id/restore', async (c) => {
 // DELETE /api/budgets/:id/cascade - Cascade delete a budget
 budgetRoutes.delete('/:id/cascade', async (c) => {
   const user = c.get('user');
-  const _correlationId = c.req.header('X-Correlation-ID');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   const budgetId = c.req.param('id');
 
-  try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email);
+  const options = getRepositoryOptions(c);
 
+  try {
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+
+    const budgetRepository = createBudgetRepository(options);
     // Check if user has access to this budget
     const hasAccess = await budgetRepository.userHasAccess(pgUser.id, budgetId);
     if (!hasAccess) {
@@ -799,9 +836,12 @@ budgetRoutes.post('/:id/share', async (c) => {
 
   const budgetId = c.req.param('id');
 
-  try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email);
+  const options = getRepositoryOptions(c);
 
+  try {
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+
+    const budgetRepository = createBudgetRepository(options);
     // Check if user owns the budget or has admin permission
     const canShare = await budgetRepository.canAccess(pgUser.id, budgetId, 'admin');
     if (!canShare) {
@@ -827,7 +867,7 @@ budgetRoutes.post('/:id/share', async (c) => {
       const firebaseUser = await admin.auth().getUserByEmail(body.email);
       if (firebaseUser) {
         // Ensure PostgreSQL user exists for this Firebase user
-        const sharedPgUser = await ensurePostgresUser(firebaseUser.uid, firebaseUser.email || body.email);
+        const sharedPgUser = await ensurePostgresUser(firebaseUser.uid, firebaseUser.email || body.email, options);
         sharedWithUserId = sharedPgUser.id;
       }
     } catch {
@@ -864,9 +904,12 @@ budgetRoutes.get('/:id/shares', async (c) => {
 
   const budgetId = c.req.param('id');
 
-  try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email);
+  const options = getRepositoryOptions(c);
 
+  try {
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+
+    const budgetRepository = createBudgetRepository(options);
     // Check if user has access to the budget
     const hasAccess = await budgetRepository.userHasAccess(pgUser.id, budgetId);
     if (!hasAccess) {
@@ -892,8 +935,10 @@ budgetRoutes.patch('/:id/share/:shareUserId', async (c) => {
   const budgetId = c.req.param('id');
   const shareUserFirebaseUid = c.req.param('shareUserId');
 
+  const options = getRepositoryOptions(c);
+
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email);
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
     // Only budget owner can update permissions
     const [owner] = await sql`
@@ -920,6 +965,8 @@ budgetRoutes.patch('/:id/share/:shareUserId', async (c) => {
          OR id::text = ${shareUserFirebaseUid}
     `;
 
+    const budgetRepository = createBudgetRepository(options);
+
     if (!sharedPgUser) {
       // User might not exist yet - try to find by email in budget_shares
       const [shareByEmail] = await sql`
@@ -936,7 +983,7 @@ budgetRoutes.patch('/:id/share/:shareUserId', async (c) => {
       }
 
       // Create/ensure the user exists
-      const sharedUser = await ensurePostgresUser(shareUserFirebaseUid, shareByEmail.shared_with_email);
+      const sharedUser = await ensurePostgresUser(shareUserFirebaseUid, shareByEmail.shared_with_email, options);
 
       const updated = await budgetRepository.updateSharePermission(
         budgetId,
@@ -985,8 +1032,10 @@ budgetRoutes.delete('/:id/share/:shareUserId', async (c) => {
   const budgetId = c.req.param('id');
   const shareUserFirebaseUid = c.req.param('shareUserId');
 
+  const options = getRepositoryOptions(c);
+
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email);
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
     // Only budget owner can revoke shares
     const [owner] = await sql`
@@ -1010,6 +1059,7 @@ budgetRoutes.delete('/:id/share/:shareUserId', async (c) => {
       return c.json({ error: 'Shared user not found' }, 404);
     }
 
+    const budgetRepository = createBudgetRepository(options);
     const deleted = await budgetRepository.revokeShare(budgetId, sharedPgUser.id);
 
     if (!deleted) {

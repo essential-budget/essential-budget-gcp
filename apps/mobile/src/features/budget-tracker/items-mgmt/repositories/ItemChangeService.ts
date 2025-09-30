@@ -1,5 +1,5 @@
 /**
- * ItemChangeRepository interface defines operations for managing changes to individual item events.
+ * ItemChangeService interface defines operations for managing changes to individual item events.
  * Changes represent modifications to specific occurrences of items and support:
  * - Amount overrides
  * - Date adjustments
@@ -25,11 +25,10 @@ import {
   GridItemEvent,
   ItemEventChange,
   PlannerHeaderType,
-} from '@/features/budget-tracker/types';
-import { WriteBatch } from 'firebase/firestore';
+} from '@my-eb-app/shared/types/budget-tracker';
 import { Observable } from 'rxjs';
 
-export interface ItemChangeRepository extends Repository<ItemEventChange> {
+export interface ItemChangeService extends Repository<ItemEventChange> {
   /**
    * Stream of all changes for the current budget
    */
@@ -68,9 +67,8 @@ export interface ItemChangeRepository extends Repository<ItemEventChange> {
   /**
    * Creates or updates a change
    * @param change Change to save
-   * @param batch Optional write batch for transactions
    */
-  saveChange(change: ItemEventChange, batch?: WriteBatch): Promise<void>;
+  saveChange(change: ItemEventChange): Promise<void>;
 
   /**
    * Deletes all changes for a specific item
@@ -82,9 +80,8 @@ export interface ItemChangeRepository extends Repository<ItemEventChange> {
    * Deletes a specific change
    * @param itemId Item ID
    * @param position Position in the item's schedule
-   * @param batch Optional batch to add the delete operation to
    */
-  deleteChangeForPosition(itemId: string, position: number, batch?: WriteBatch): Promise<void>;
+  deleteChangeForPosition(itemId: string, position: number): Promise<void>;
 
   /**
    * Gets the number of changes for an item

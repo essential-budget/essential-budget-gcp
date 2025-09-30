@@ -1,8 +1,9 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
-import { userRepository } from '../repositories';
+import { createUserRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import type { User } from '@my-eb-app/shared';
+import { getRepositoryOptions } from '../utils/repository-helpers';
 
 const usersApp = new Hono<{ Variables: { user: DecodedIdToken } }>();
 
@@ -14,7 +15,10 @@ usersApp.post('/login', async (c) => {
   const fbUser = c.get('user');
   if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
 
+  const options = getRepositoryOptions(c);
+
   try {
+    const userRepository = createUserRepository(options);
     // Find or create user
     let pgUser = await userRepository.findOrCreate(
       fbUser.uid,
@@ -41,7 +45,10 @@ usersApp.get('/profile', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
+  const options = getRepositoryOptions(c);
+
   try {
+    const userRepository = createUserRepository(options);
     const pgUser = await userRepository.findByFirebaseUid(user.uid);
 
     if (!pgUser) {
@@ -60,9 +67,12 @@ usersApp.put('/profile', async (c) => {
   const fbUser = c.get('user');
   if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
 
+  const options = getRepositoryOptions(c);
+
   try {
     const updates = await c.req.json() as Partial<User>;
 
+    const userRepository = createUserRepository(options);
     // Ensure user can only update their own profile
     const pgUser = await userRepository.findByFirebaseUid(fbUser.uid);
     if (!pgUser) {
@@ -88,7 +98,10 @@ usersApp.delete('/cascade', async (c) => {
   const _correlationId = c.req.header('X-Correlation-ID');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
+  const options = getRepositoryOptions(c);
+
   try {
+    const userRepository = createUserRepository(options);
     const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
 
     // Soft delete the user (this will cascade to all their data)

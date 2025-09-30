@@ -12,7 +12,7 @@ import {
 import { colorPalette } from 'ionicons/icons';
 import FormError from '@/core/components/FormError';
 import { getSupportedCurrencies } from '@/core/utils/IntlUtils';
-import { COLOR_THEMES, type ColorTheme } from '../services/TransactionAnalysisService';
+import { COLOR_THEMES, type ColorTheme } from '@my-eb-app/shared';
 
 interface BudgetFormSectionProps {
   mode: 'budget' | 'accounts' | 'planner';

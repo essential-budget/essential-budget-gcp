@@ -36,22 +36,19 @@ export abstract class BaseRepository<T> extends EventEmitter {
    * This method should be called instead of emit() for events that need to be broadcast
    */
   protected async publishEvent(event: DataChangeEvent): Promise<void> {
-    try {
-      // Add correlation ID if available
-      if (this.correlationId) {
-        event.correlationId = this.correlationId;
-      }
-
-      // Publish to Pub/Sub for distribution
-      await pubsubService.publishEvent(event);
-
-      // Also emit locally for backward compatibility
-      this.emit(event.eventType, event);
-    } catch (error) {
-      console.error('Failed to publish event to Pub/Sub:', error);
-      // Still emit locally even if Pub/Sub fails
-      this.emit(event.eventType, event);
+    // Add correlation ID if available
+    if (this.correlationId) {
+      event.correlationId = this.correlationId;
     }
+
+    // Emit locally immediately for backward compatibility
+    this.emit(event.eventType, event);
+
+    // Publish to Pub/Sub asynchronously (fire-and-forget)
+    // Don't await - this runs in background and won't block the response
+    pubsubService.publishEvent(event).catch((error) => {
+      console.error('Failed to publish event to Pub/Sub:', error);
+    });
   }
 
   /**
@@ -102,21 +99,23 @@ export abstract class BaseRepository<T> extends EventEmitter {
   }
 
   /**
-   * Execute a stored procedure (using function syntax for OUT parameters)
+   * Execute a stored procedure (using CALL for procedures, SELECT for functions)
    */
   protected async callProcedure<TResult = unknown, TParams = Record<string, unknown>>(
     procedureName: string,
-    params: TParams
+    params: TParams,
+    isFunction = false
   ): Promise<TResult> {
     const paramRecord = params as Record<string, unknown>;
     const paramNames = Object.keys(paramRecord);
 
-    // For procedures with OUT parameters in PostgreSQL, we need to use SELECT
     // Build parameter list in order expected by the procedure
     const paramPlaceholders = paramNames.map((_, i) => `$${i + 1}`).join(', ');
 
-    // Use SELECT to call procedure and get OUT parameters
-    const query = `SELECT * FROM ${procedureName}(${paramPlaceholders})`;
+    // Use CALL for procedures (no return value), SELECT for functions (with return value)
+    const query = isFunction
+      ? `SELECT * FROM ${procedureName}(${paramPlaceholders})`
+      : `CALL ${procedureName}(${paramPlaceholders})`;
 
     const values = Object.values(paramRecord);
     const result = await this.sqlClient.unsafe(query, values as Array<string | number | boolean | Date | null>);

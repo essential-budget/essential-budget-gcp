@@ -184,7 +184,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
     const result = await this.callProcedure<{ p_budget_id: string }[], typeof params>(
       'sp_create_budget',
-      params
+      params,
+      true // sp_create_budget is a FUNCTION
     );
 
     const budgetId = result[0].p_budget_id;
@@ -505,5 +506,13 @@ export class BudgetRepository extends BaseRepository<Budget> {
   }
 }
 
-// Export singleton instance for backend use
+// Export singleton instance for backend use (deprecated - use factory function instead)
 export const budgetRepository = new BudgetRepository();
+
+/**
+ * Factory function to create a new BudgetRepository instance with options
+ * Use this in route handlers to ensure request isolation
+ */
+export function createBudgetRepository(options?: import('./base.repository').RepositoryOptions): BudgetRepository {
+  return new BudgetRepository(options);
+}

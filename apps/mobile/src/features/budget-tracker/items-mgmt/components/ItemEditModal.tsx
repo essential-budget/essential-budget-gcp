@@ -26,7 +26,7 @@ import {
   Account,
   Category,
   Schedule,
-} from '@/features/budget-tracker/types';
+} from '@my-eb-app/shared/types/budget-tracker';
 import { formatScheduleSummary } from '@/features/budget-tracker/utils/ScheduleUtils';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import ScheduleForm from '@/features/budget-tracker/items-mgmt/components/ScheduleForm';
@@ -34,6 +34,7 @@ import ScheduleChangeDialog from '@/features/budget-tracker/items-mgmt/component
 import ItemDeleteConfirmDialog from '@/features/budget-tracker/items-mgmt/components/ItemDeleteConfirmDialog';
 import FormError from '@/core/components/FormError';
 import './ItemEditModal.scss';
+import { DateUtils } from '@/core/utils/DateUtils';
 
 interface FormData {
   id: string;
@@ -151,7 +152,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   // Use loadedItems if items prop is empty
   const itemsToCheck = items.length > 0 ? items : loadedItems;
 
-
   // Schedule change dialog state
   const [showScheduleChangeDialog, setShowScheduleChangeDialog] =
     useState(false);
@@ -225,7 +225,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       return;
     }
 
-
     const duplicate = itemsToCheck.some((i) => {
       // Skip if it's the same item we're editing
       if (isEditing && i.id === item?.id) return false;
@@ -233,7 +232,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       // Check if name matches (case-insensitive)
       return i.nm.toLowerCase() === formData.nm.trim().toLowerCase();
     });
-
 
     setIsDuplicateName(duplicate);
   }, [formData.nm, itemsToCheck, isEditing, item, justSaved, isSaving]);
@@ -322,9 +320,8 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       if (oldSchedule.evy !== newSchedule.evy) return true;
     } else {
       // One-time schedule date changes
-      const oldDate = oldSchedule.on?.toMillis() || 0;
-      const newDate = newSchedule.on?.toMillis() || 0;
-      if (oldDate !== newDate) return true;
+      const areEqual = DateUtils.compare(oldSchedule.on, newSchedule.on) === 0;
+      if (!areEqual) return true;
     }
 
     return false;
@@ -417,51 +414,56 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
 
     // Check each field for changes
     const nameChanged = formData.nm.trim() !== item.nm.trim();
-    const descChanged = normalizeString(formData.des).trim() !== normalizeString(item.des).trim();
+    const descChanged =
+      normalizeString(formData.des).trim() !== normalizeString(item.des).trim();
     const accountChanged = formData.act !== item.act;
     const categoryChanged = formData.cat !== item.cat;
     const autoPayChanged = formData.auto !== item.auto;
-    const trackSpendingChanged = normalizeBool(formData.trk) !== normalizeBool(item.trk);
-    const bankNameChanged = normalizeString(formData.bnk).trim() !== normalizeString(item.bnk).trim();
+    const trackSpendingChanged =
+      normalizeBool(formData.trk) !== normalizeBool(item.trk);
+    const bankNameChanged =
+      normalizeString(formData.bnk).trim() !== normalizeString(item.bnk).trim();
 
     // For schedules, we need to handle Firestore Timestamps specially
     // Convert both to comparable strings, handling Timestamp objects and property ordering
     const serializeSchedule = (sch: any[]) => {
       if (!sch || !Array.isArray(sch)) return '[]';
 
-      return JSON.stringify(sch.map(s => {
-        // Create a normalized object with consistent property order
-        const normalized: any = {};
+      return JSON.stringify(
+        sch.map((s) => {
+          // Create a normalized object with consistent property order
+          const normalized: any = {};
 
-        // Add properties in a consistent order
-        if (s.amt !== undefined) normalized.amt = s.amt;
-        if (s.rep !== undefined) normalized.rep = s.rep;
-        if (s.weekly !== undefined) normalized.weekly = s.weekly;
-        if (s.evy !== undefined) normalized.evy = s.evy;
+          // Add properties in a consistent order
+          if (s.amt !== undefined) normalized.amt = s.amt;
+          if (s.rep !== undefined) normalized.rep = s.rep;
+          if (s.weekly !== undefined) normalized.weekly = s.weekly;
+          if (s.evy !== undefined) normalized.evy = s.evy;
 
-        // Handle Timestamp fields
-        if (s.beg) {
-          normalized.beg = s.beg.toMillis ? s.beg.toMillis() : s.beg;
-        }
-        if (s.end) {
-          normalized.end = s.end.toMillis ? s.end.toMillis() : s.end;
-        }
+          // Handle Timestamp fields
+          if (s.beg) {
+            normalized.beg = s.beg.toMillis ? s.beg.toMillis() : s.beg;
+          }
+          if (s.end) {
+            normalized.end = s.end.toMillis ? s.end.toMillis() : s.end;
+          }
 
-        // Handle arrays
-        if (s.dts !== undefined) normalized.dts = s.dts;
-        if (s.wks !== undefined) normalized.wks = s.wks;
+          // Handle arrays
+          if (s.dts !== undefined) normalized.dts = s.dts;
+          if (s.wks !== undefined) normalized.wks = s.wks;
 
-        // Don't include hasEnd as it's computed, not stored
-        // Skip any other undefined or computed properties
+          // Don't include hasEnd as it's computed, not stored
+          // Skip any other undefined or computed properties
 
-        return normalized;
-      }));
+          return normalized;
+        }),
+      );
     };
 
-    const schedulesChanged = serializeSchedule(formData.sch) !== serializeSchedule(item.sch);
+    const schedulesChanged =
+      serializeSchedule(formData.sch) !== serializeSchedule(item.sch);
 
-
-    const hasChanges = (
+    const hasChanges =
       nameChanged ||
       descChanged ||
       accountChanged ||
@@ -469,23 +471,21 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       autoPayChanged ||
       trackSpendingChanged ||
       bankNameChanged ||
-      schedulesChanged
-    );
+      schedulesChanged;
 
     return hasChanges;
   })();
 
   // Compute form validity - only validate when form is initialized
-  const isFormValid = isFormInitialized ? (
-    !!formData.nm?.trim() &&
-    !!formData.act &&
-    !!formData.cat &&
-    formData.sch.length > 0 &&
-    !isDuplicateName &&
-    allSchedulesValid() &&
-    hasFieldChanges
-  ) : false;
-
+  const isFormValid = isFormInitialized
+    ? !!formData.nm?.trim() &&
+      !!formData.act &&
+      !!formData.cat &&
+      formData.sch.length > 0 &&
+      !isDuplicateName &&
+      allSchedulesValid() &&
+      hasFieldChanges
+    : false;
 
   // Validate the form before saving
   const validateForm = async (): Promise<boolean> => {

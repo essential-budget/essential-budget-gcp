@@ -70,7 +70,7 @@ export class UserRepository extends BaseRepository<User> {
       p_ai_preferences: null
     };
 
-    const result = await this.callProcedure<CreateUserResult[], CreateUserParams>('sp_create_user', params);
+    const result = await this.callProcedure<CreateUserResult[], CreateUserParams>('sp_create_user', params, true);
     const userId = result[0].p_user_id;
     const user = await this.findById(userId);
 
@@ -175,5 +175,13 @@ export class UserRepository extends BaseRepository<User> {
   }
 }
 
-// Export singleton instance for backend use
+// Export singleton instance for backend use (deprecated - use factory function instead)
 export const userRepository = new UserRepository();
+
+/**
+ * Factory function to create a new UserRepository instance with options
+ * Use this in route handlers to ensure request isolation
+ */
+export function createUserRepository(options?: import('./base.repository').RepositoryOptions): UserRepository {
+  return new UserRepository(options);
+}

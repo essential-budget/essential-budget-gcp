@@ -7,7 +7,7 @@ import {
   ItemEvent,
   ItemEventHeader,
   Account,
-} from '@/features/budget-tracker/types';
+} from '@my-eb-app/shared/types/budget-tracker';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 
@@ -114,7 +114,8 @@ export class ExportService {
 
         // Add header row with title
         // Use the first column's key to ensure the text appears
-        const firstColumnKey = columns.length > 0 && columns[0].key ? columns[0].key : 'nm';
+        const firstColumnKey =
+          columns.length > 0 && columns[0].key ? columns[0].key : 'nm';
         const headerRowData: any = {};
         headerRowData[firstColumnKey] = headerEvent.nm;
         const headerRow = worksheet.addRow(headerRowData);
@@ -152,27 +153,39 @@ export class ExportService {
 
         // Add subheader row with Income/Expenses/Difference
         const subHeaderRow = worksheet.addRow({});
-        
+
         // Create rich text for the subheader with colored difference
         const incomeText = `Income: ${NumberUtils.formatCurrency(headerEvent.inc, currency)}`;
         const expenseText = ` | Expenses: ${NumberUtils.formatCurrency(headerEvent.exp, currency)}`;
         const differenceLabel = ` | Difference: `;
-        const differenceValue = NumberUtils.formatCurrency(headerEvent.diff, currency);
-        
+        const differenceValue = NumberUtils.formatCurrency(
+          headerEvent.diff,
+          currency,
+        );
+
         // Build rich text array
         const richText: any[] = [
-          { text: incomeText, font: { bold: true, color: { argb: 'FF000000' } } },
-          { text: expenseText, font: { bold: true, color: { argb: 'FF000000' } } },
-          { text: differenceLabel, font: { bold: true, color: { argb: 'FF000000' } } },
-          { 
-            text: differenceValue, 
-            font: { 
-              bold: true, 
-              color: { argb: headerEvent.diff < 0 ? 'FFFF0000' : 'FF000000' } // Red if negative, black otherwise
-            } 
-          }
+          {
+            text: incomeText,
+            font: { bold: true, color: { argb: 'FF000000' } },
+          },
+          {
+            text: expenseText,
+            font: { bold: true, color: { argb: 'FF000000' } },
+          },
+          {
+            text: differenceLabel,
+            font: { bold: true, color: { argb: 'FF000000' } },
+          },
+          {
+            text: differenceValue,
+            font: {
+              bold: true,
+              color: { argb: headerEvent.diff < 0 ? 'FFFF0000' : 'FF000000' }, // Red if negative, black otherwise
+            },
+          },
         ];
-        
+
         // Set rich text in the first cell
         const firstCell = subHeaderRow.getCell(1);
         firstCell.value = { richText };
@@ -324,11 +337,7 @@ export class ExportService {
     currency: string = 'USD',
   ): Promise<void> {
     void accounts; // Accounts data is now extracted from activeColumns
-    const csv = this.generateCSVFromEvents(
-      itemEvents,
-      activeColumns,
-      currency,
-    );
+    const csv = this.generateCSVFromEvents(itemEvents, activeColumns, currency);
     const fileName = `${budgetName}_planner_${format(DateUtils.toDateAtNoonUTC(new Date()), 'yyyy-MM-dd')}.csv`;
 
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -401,18 +410,19 @@ export class ExportService {
           data[col.key] = itemEvent.item.account?.nm || 'No Account';
           break;
         case 'typ':
-          data[col.key] = itemEvent.item.category.typ === 'I' ? 'Income' : 'Expense';
+          data[col.key] =
+            itemEvent.item.category.typ === 'I' ? 'Income' : 'Expense';
           break;
         case 'sts':
           data[col.key] = itemEvent.stsFormatted || '';
           break;
         case 'due':
           data[col.key] = itemEvent.dueOn
-            ? format(itemEvent.dueOn.toDate(), 'MM/dd/yyyy')
+            ? format(itemEvent.dueOn, 'MM/dd/yyyy')
             : '';
           break;
         case 'pay':
-          data[col.key] = format(itemEvent.payOn.toDate(), 'MM/dd/yyyy');
+          data[col.key] = format(itemEvent.payOn, 'MM/dd/yyyy');
           break;
         case 'auto':
           data[col.key] = itemEvent.item.auto ? 'Yes' : 'No';

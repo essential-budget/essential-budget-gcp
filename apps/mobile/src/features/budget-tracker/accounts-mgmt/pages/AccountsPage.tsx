@@ -1,8 +1,10 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import AccountsGrid from '@/features/budget-tracker/accounts-mgmt/components/AccountsGrid';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { Account } from '@/features/budget-tracker/types';
-import AccountsToolbar, { AccountsToolbarRef } from '@/features/budget-tracker/accounts-mgmt/components/AccountsToolbar';
+import { Account } from '@my-eb-app/shared/types/budget-tracker';
+import AccountsToolbar, {
+  AccountsToolbarRef,
+} from '@/features/budget-tracker/accounts-mgmt/components/AccountsToolbar';
 import { EntityWithId } from '@/core/types';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
@@ -117,7 +119,10 @@ const AccountsPage: React.FC<AccountsPageProps> = ({ accounts }) => {
             )
           ) : (
             <>
-              <AccountsToolbar ref={toolbarRef} selectedAccount={selectedAccount ?? undefined} />
+              <AccountsToolbar
+                ref={toolbarRef}
+                selectedAccount={selectedAccount ?? undefined}
+              />
               <div className="grid-container">
                 <AccountsGrid
                   accounts={accountsToDisplay}

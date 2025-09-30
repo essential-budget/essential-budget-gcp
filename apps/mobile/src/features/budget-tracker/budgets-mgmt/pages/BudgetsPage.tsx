@@ -21,7 +21,7 @@ import {
 import { alertCircle, checkmarkCircle } from 'ionicons/icons';
 import BudgetsGrid from '@/features/budget-tracker/budgets-mgmt/components/BudgetsGrid';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { Budget } from '@/features/budget-tracker/types';
+import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import BudgetsToolbar from '@/features/budget-tracker/budgets-mgmt/components/BudgetsToolbar';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import { useHistory, useLocation } from 'react-router';
@@ -328,7 +328,9 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
           {/* Success Message */}
           <IonCard>
             <IonCardHeader>
-              <IonCardTitle style={{ textAlign: 'center' }}>Your Budget is Ready!</IonCardTitle>
+              <IonCardTitle style={{ textAlign: 'center' }}>
+                Your Budget is Ready!
+              </IonCardTitle>
             </IonCardHeader>
             <IonCardContent>
               <p>
@@ -337,21 +339,33 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
               </p>
               <IonList>
                 <IonItem lines="none">
-                  <IonIcon icon={checkmarkCircle} slot="start" style={{ color: 'var(--ion-color-success)' }} />
+                  <IonIcon
+                    icon={checkmarkCircle}
+                    slot="start"
+                    style={{ color: 'var(--ion-color-success)' }}
+                  />
                   <IonLabel>
                     <strong>{budgetCreationSuccess?.categoryCount}</strong>{' '}
                     Categories
                   </IonLabel>
                 </IonItem>
                 <IonItem lines="none">
-                  <IonIcon icon={checkmarkCircle} slot="start" style={{ color: 'var(--ion-color-success)' }} />
+                  <IonIcon
+                    icon={checkmarkCircle}
+                    slot="start"
+                    style={{ color: 'var(--ion-color-success)' }}
+                  />
                   <IonLabel>
                     <strong>{budgetCreationSuccess?.itemCount}</strong> Budget
                     Items
                   </IonLabel>
                 </IonItem>
                 <IonItem lines="none">
-                  <IonIcon icon={checkmarkCircle} slot="start" style={{ color: 'var(--ion-color-success)' }} />
+                  <IonIcon
+                    icon={checkmarkCircle}
+                    slot="start"
+                    style={{ color: 'var(--ion-color-success)' }}
+                  />
                   <IonLabel>
                     <strong>{budgetCreationSuccess?.accountCount}</strong>{' '}
                     Accounts
@@ -389,7 +403,8 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
               </p>
               <ol style={{ paddingLeft: '1.5rem', margin: 0 }}>
                 <li style={{ marginBottom: '0.8rem' }}>
-                  <strong>Update account balances</strong> to reflect current amounts
+                  <strong>Update account balances</strong> to reflect current
+                  amounts
                 </li>
                 <li style={{ marginBottom: '0.8rem' }}>
                   <strong>Review all categories</strong> and rename as needed
@@ -398,7 +413,8 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
                   <strong>Verify budget amounts</strong> match your expectations
                 </li>
                 <li style={{ marginBottom: '0.8rem' }}>
-                  <strong>Remove any items</strong> that don't apply to your situation
+                  <strong>Remove any items</strong> that don't apply to your
+                  situation
                 </li>
               </ol>
             </IonCardContent>

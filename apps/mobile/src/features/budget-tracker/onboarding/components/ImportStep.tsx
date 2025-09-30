@@ -27,7 +27,7 @@ import type {
   Category,
   Item,
   Schedule,
-} from '@/features/budget-tracker/types';
+} from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@/core/utils/DateUtils';
 import { firstValueFrom, filter, take } from 'rxjs';
 import { RestoreModal } from '@/features/budget-tracker/backup-restore/components/RestoreModal';

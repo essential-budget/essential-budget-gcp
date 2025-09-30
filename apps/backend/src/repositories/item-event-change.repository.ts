@@ -1,6 +1,6 @@
 import { sql } from '../db/config';
 import { BaseRepository, RepositoryOptions } from './base.repository';
-import { ItemEventChange, ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
+import { ItemEventChange } from '@my-eb-app/shared/types/budget-tracker';
 import { createItemEventChangeEvent } from '../types/events';
 
 /**
@@ -14,7 +14,10 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Get all changes for a budget
    */
-  async findByBudgetId(budgetId: string, includeInHistory = false): Promise<ItemEventChange[]> {
+  async findByBudgetId(
+    budgetId: string,
+    includeInHistory = false,
+  ): Promise<ItemEventChange[]> {
     const changes = await sql`
       SELECT
         c.id,
@@ -39,7 +42,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     // Get transactions for all changes
     const changeIds = changes.map((c) => c.id);
-    const transactions = changeIds.length > 0 ? await sql`
+    const transactions =
+      changeIds.length > 0
+        ? await sql`
       SELECT
         t.id,
         t.item_event_change_id,
@@ -49,7 +54,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       FROM transactions t
       WHERE t.item_event_change_id = ANY(${changeIds})
       ORDER BY t.date DESC
-    ` : [];
+    `
+        : [];
 
     // Group transactions by change
     const transactionsByChangeId = new Map();
@@ -140,7 +146,10 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Get a change for a specific item position
    */
-  async findByPosition(itemId: string, position: number): Promise<ItemEventChange | null> {
+  async findByPosition(
+    itemId: string,
+    position: number,
+  ): Promise<ItemEventChange | null> {
     const [change] = await sql`
       SELECT
         c.id,
@@ -207,10 +216,14 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Create or update a change
    */
-  async upsert(userId: string, change: Omit<ItemEventChange, 'id'> & { id?: string }): Promise<ItemEventChange> {
+  async upsert(
+    userId: string,
+    change: Omit<ItemEventChange, 'id'> & { id?: string },
+  ): Promise<ItemEventChange> {
     // Check if change exists
-    const existing = change.id ? await this.findById(change.id) :
-      await this.findByPosition(change.itemId, change.pos);
+    const existing = change.id
+      ? await this.findById(change.id)
+      : await this.findByPosition(change.itemId, change.pos);
 
     if (existing) {
       // Update existing
@@ -251,16 +264,18 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       this.emit('change:updated', result);
 
       // Publish event
-      await this.publishEvent(createItemEventChangeEvent(
-        'updated',
-        result.id,
-        change.budgetId,
-        change.itemId,
-        result as unknown as ItemEvent,
-        userId,
-        undefined,  // sharedUserIds
-        this.correlationId
-      ));
+      await this.publishEvent(
+        createItemEventChangeEvent(
+          'updated',
+          result.id,
+          change.budgetId,
+          change.itemId,
+          result,
+          userId,
+          undefined, // sharedUserIds
+          this.correlationId,
+        ),
+      );
 
       return result;
     } else {
@@ -317,16 +332,18 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       this.emit('change:created', result);
 
       // Publish event
-      await this.publishEvent(createItemEventChangeEvent(
-        'created',
-        result.id,
-        result.budgetId,
-        result.itemId,
-        result as unknown as ItemEvent,
-        userId,
-        undefined,  // sharedUserIds
-        this.correlationId
-      ));
+      await this.publishEvent(
+        createItemEventChangeEvent(
+          'created',
+          result.id,
+          result.budgetId,
+          result.itemId,
+          result,
+          userId,
+          undefined, // sharedUserIds
+          this.correlationId,
+        ),
+      );
 
       return result;
     }
@@ -390,22 +407,28 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     this.emit('change:deleted', { changeId });
 
     // Publish event
-    await this.publishEvent(createItemEventChangeEvent(
-      'deleted',
-      changeId,
-      change.budgetId,
-      change.itemId,
-      {} as ItemEvent,  // Empty data for deletion
-      userId,
-      undefined,  // sharedUserIds
-      this.correlationId
-    ));
+    await this.publishEvent(
+      createItemEventChangeEvent(
+        'deleted',
+        changeId,
+        change.budgetId,
+        change.itemId,
+        {} as ItemEventChange, // Empty data for deletion
+        userId,
+        undefined, // sharedUserIds
+        this.correlationId,
+      ),
+    );
   }
 
   /**
    * Delete changes for an item position
    */
-  async deleteByPosition(userId: string, itemId: string, position: number): Promise<void> {
+  async deleteByPosition(
+    userId: string,
+    itemId: string,
+    position: number,
+  ): Promise<void> {
     // Get change details before deletion
     const change = await this.findByPosition(itemId, position);
     if (!change) return;
@@ -418,16 +441,18 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     this.emit('change:deleted', { itemId, position });
 
     // Publish event
-    await this.publishEvent(createItemEventChangeEvent(
-      'deleted',
-      change.id,
-      change.budgetId,
-      itemId,
-      {} as ItemEvent,  // Empty data for deletion
-      userId,
-      undefined,  // sharedUserIds
-      this.correlationId
-    ));
+    await this.publishEvent(
+      createItemEventChangeEvent(
+        'deleted',
+        change.id,
+        change.budgetId,
+        itemId,
+        {} as ItemEventChange, // Empty data for deletion
+        userId,
+        undefined, // sharedUserIds
+        this.correlationId,
+      ),
+    );
   }
 
   /**
@@ -439,7 +464,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       amount: number;
       date: Date;
       description?: string;
-    }
+    },
   ): Promise<void> {
     await sql`
       INSERT INTO transactions (
@@ -471,7 +496,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       description: string;
       amount: number;
       hash?: string;
-    }>
+    }>,
   ): Promise<void> {
     await sql.begin(async (tx) => {
       // First, clear existing transactions for this change
@@ -482,11 +507,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
       // Insert new transactions into the normalized transactions table
       if (transactions.length > 0) {
-        const transactionRows = transactions.map(t => ({
+        const transactionRows = transactions.map((t) => ({
           item_event_change_id: changeId,
           amount: t.amount,
           date: t.date,
-          description: t.description || null
+          description: t.description || null,
         }));
 
         await tx`
@@ -497,11 +522,11 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
       // Update item hash registry if hashes are provided
       const hashesToAdd = transactions
-        .filter(t => t.hash)
-        .map(t => ({
+        .filter((t) => t.hash)
+        .map((t) => ({
           item_id: itemId,
           hash: t.hash!,
-          created_at: new Date()
+          created_at: new Date(),
         }));
 
       if (hashesToAdd.length > 0) {
@@ -510,18 +535,20 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
           SELECT hash
           FROM transaction_hashes
           WHERE item_id = ${itemId}
-            AND hash = ANY(${hashesToAdd.map(h => h.hash)})
+            AND hash = ANY(${hashesToAdd.map((h) => h.hash)})
         `;
 
-        const existingHashSet = new Set(existingHashes.map(h => h.hash));
+        const existingHashSet = new Set(existingHashes.map((h) => h.hash));
 
         // Only insert new hashes that don't already exist
-        const newHashes = hashesToAdd.filter(h => !existingHashSet.has(h.hash));
+        const newHashes = hashesToAdd.filter(
+          (h) => !existingHashSet.has(h.hash),
+        );
 
         if (newHashes.length > 0) {
           await tx`
             INSERT INTO transaction_hashes (item_id, hash)
-            SELECT * FROM ${tx(newHashes.map(h => ({ item_id: h.item_id, hash: h.hash })))}
+            SELECT * FROM ${tx(newHashes.map((h) => ({ item_id: h.item_id, hash: h.hash })))}
           `;
         }
 
@@ -530,22 +557,28 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       }
     });
 
-    this.emit('transactions:updated', { changeId, itemId, count: transactions.length });
+    this.emit('transactions:updated', {
+      changeId,
+      itemId,
+      count: transactions.length,
+    });
 
     // Get change details for event
     const change = await this.findById(changeId);
     if (change) {
       // Publish event
-      await this.publishEvent(createItemEventChangeEvent(
-        'updated',
-        changeId,
-        change.budgetId,
-        itemId,
-        change as unknown as ItemEvent,
-        userId,
-        undefined,  // sharedUserIds
-        this.correlationId
-      ));
+      await this.publishEvent(
+        createItemEventChangeEvent(
+          'updated',
+          changeId,
+          change.budgetId,
+          itemId,
+          change,
+          userId,
+          undefined, // sharedUserIds
+          this.correlationId,
+        ),
+      );
     }
   }
 
@@ -566,16 +599,18 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     this.emit('change:in-history', { changeId });
 
     // Publish event to pub/sub
-    await this.publishEvent(createItemEventChangeEvent(
-      'updated',
-      changeId,
-      change.budgetId,
-      change.itemId,
-      change as unknown as ItemEvent,
-      userId,
-      undefined,  // sharedUserIds
-      this.correlationId
-    ));
+    await this.publishEvent(
+      createItemEventChangeEvent(
+        'updated',
+        changeId,
+        change.budgetId,
+        change.itemId,
+        change,
+        userId,
+        undefined, // sharedUserIds
+        this.correlationId,
+      ),
+    );
   }
 
   /**
@@ -595,16 +630,18 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     this.emit('change:restored', { changeId });
 
     // Publish event to pub/sub
-    await this.publishEvent(createItemEventChangeEvent(
-      'updated',
-      changeId,
-      change.budgetId,
-      change.itemId,
-      change as unknown as ItemEvent,
-      userId,
-      undefined,  // sharedUserIds
-      this.correlationId
-    ));
+    await this.publishEvent(
+      createItemEventChangeEvent(
+        'updated',
+        changeId,
+        change.budgetId,
+        change.itemId,
+        change,
+        userId,
+        undefined, // sharedUserIds
+        this.correlationId,
+      ),
+    );
   }
 }
 
@@ -612,6 +649,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 export const itemEventChangeRepository = new ItemEventChangeRepository();
 
 // Factory function to create repository with options
-export function createItemEventChangeRepository(options?: RepositoryOptions): ItemEventChangeRepository {
+export function createItemEventChangeRepository(
+  options?: RepositoryOptions,
+): ItemEventChangeRepository {
   return new ItemEventChangeRepository(options);
 }

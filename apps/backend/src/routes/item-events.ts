@@ -1,8 +1,9 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
-import { itemEventChangeRepository, userRepository } from '../repositories';
+import { createItemEventChangeRepository, createUserRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { z } from 'zod';
+import { getRepositoryOptions } from '../utils/repository-helpers';
 
 const itemEventsApp = new Hono<{ Variables: { user: DecodedIdToken } }>();
 
@@ -37,6 +38,10 @@ itemEventsApp.put('/budgets/:budgetId/item-events/bulk-update', async (c) => {
   try {
     const body = await c.req.json();
     const validated = BulkUpdateSchema.parse(body);
+
+    const options = getRepositoryOptions(c);
+    const userRepository = createUserRepository(options);
+    const itemEventChangeRepository = createItemEventChangeRepository(options);
 
     // Get or create PostgreSQL user
     const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
@@ -103,6 +108,9 @@ itemEventsApp.post('/budgets/:budgetId/item-events/reorder', async (c) => {
     const body = await c.req.json();
     const validated = ReorderSchema.parse(body);
 
+    const options = getRepositoryOptions(c);
+    const itemEventChangeRepository = createItemEventChangeRepository(options);
+
     // Reorder logic: update the sort order of affected events
     // This is a placeholder - the actual implementation would need to:
     // 1. Parse the eventId to get itemId and position
@@ -139,6 +147,9 @@ itemEventsApp.post('/budgets/:budgetId/item-events/:id/resolve', async (c) => {
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
+    const options = getRepositoryOptions(c);
+    const userRepository = createUserRepository(options);
+
     // Get or create PostgreSQL user
     const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
 

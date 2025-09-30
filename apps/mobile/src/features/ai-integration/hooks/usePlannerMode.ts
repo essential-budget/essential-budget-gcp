@@ -5,9 +5,8 @@ import type {
   Account,
   ItemEvent,
   GridItemEvent,
-} from '@/features/budget-tracker/types';
-import { TransactionParser } from '@/features/budget-tracker/utils/TransactionParser';
-import { PromptGenerationService } from '../services/PromptGenerationService';
+} from '@my-eb-app/shared/types/budget-tracker';
+import { IntelligentTransactionParser, PromptGenerationService } from '@my-eb-app/shared';
 import { DateUtils, TimeUnit } from '@/core/utils/DateUtils';
 import { buildApiUrl } from '@/config/api';
 
@@ -55,10 +54,9 @@ export function usePlannerMode(config: PlannerModeConfig) {
     // Use provided transactions or parse them
     let txData = transactions || parsedTransactions;
 
-
     if (!txData || txData.length === 0) {
       try {
-        const parseResult = await TransactionParser.parse(
+        const parseResult = await IntelligentTransactionParser.parse(
           config.transactionText,
         );
         if (parseResult.success && parseResult.transactions) {
@@ -132,7 +130,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
         accountItems = accountItems.filter((event) => {
           if (!event.dueOn) return false;
 
-          const eventDate = event.dueOn.toDate();
+          const eventDate = event.dueOn;
           const bufferDays = getFrequencyBuffer(event);
 
           // Expand date range based on event's frequency
@@ -147,8 +145,8 @@ export function usePlannerMode(config: PlannerModeConfig) {
 
       // Sort by date
       accountItems = accountItems.sort((a, b) => {
-        const dateA = a.dueOn ? a.dueOn.toDate().getTime() : 0;
-        const dateB = b.dueOn ? b.dueOn.toDate().getTime() : 0;
+        const dateA = a.dueOn ? a.dueOn.getTime() : 0;
+        const dateB = b.dueOn ? b.dueOn.getTime() : 0;
         return dateA - dateB;
       });
 
@@ -229,7 +227,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
           amount: event.amt,
           amt: event.amt,
           date: event.dueOn
-            ? event.dueOn.toDate().toISOString().split('T')[0]
+            ? event.dueOn.toISOString().split('T')[0]
             : 'Unknown',
           itemId: event.item?.id || event.id,
           pos: event.pos,
@@ -265,15 +263,17 @@ export function usePlannerMode(config: PlannerModeConfig) {
       };
     });
 
-    // Use the centralized prompt generation service
-
+    // For non-premium users who want to see the prompt, generate it using the shared service
     const prompt = PromptGenerationService.generatePlannerMatchingPrompt(
       accountSections,
       config.budgetCurrency,
     );
 
     setGeneratedPrompt(prompt);
-    return prompt;
+
+    // Return accountSections for backend API calls (premium users)
+    // Non-premium users get the prompt to use with their own AI
+    return { accountSections, prompt };
   };
 
   const processTransactionMatching = async () => {
@@ -287,7 +287,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
 
       try {
         // Parse transactions ONCE
-        const parseResult = await TransactionParser.parse(
+        const parseResult = await IntelligentTransactionParser.parse(
           config.transactionText,
         );
 
@@ -323,8 +323,8 @@ export function usePlannerMode(config: PlannerModeConfig) {
           const transaction = {
             date: tx.date,
             description: tx.description,
-            amount: parseFloat(tx.amount.replace(/[^0-9.-]/g, '')),
-            type: (parseFloat(tx.amount.replace(/[^0-9.-]/g, '')) < 0
+            amount: tx.amount, // Already a number from IntelligentTransactionParser
+            type: (tx.amount < 0
               ? 'debit'
               : 'credit') as 'debit' | 'credit',
             hash: tx.hash, // Include the pre-generated hash
@@ -425,7 +425,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
 
           // Then check if event date is within range (if dates are valid)
           if (event.dueOn && transactionDates.length > 0) {
-            const eventDate = event.dueOn.toDate();
+            const eventDate = event.dueOn;
             const frequency = getItemFrequency(event);
             const bufferDays = getDateBuffer(frequency);
 
@@ -503,7 +503,6 @@ export function usePlannerMode(config: PlannerModeConfig) {
           return true; // Include new transaction
         });
 
-
         const skippedCount = transactions.length - uniqueTransactions.length;
         if (skippedCount > 0) {
           console.log(
@@ -561,11 +560,9 @@ export function usePlannerMode(config: PlannerModeConfig) {
           return true;
         });
 
-
-        // Generate prompt with ONLY unique transactions (no duplicates)
-        const prompt = await generatePlannerPrompt(uniqueParsedTxData);
-        const generatedPromptText = prompt;
-
+        // Generate account sections and prompt for the backend
+        // Backend will generate the prompt server-side using PromptGenerationService
+        const { accountSections, prompt: generatedPromptText } = await generatePlannerPrompt(uniqueParsedTxData);
 
         // Log request after generating prompt with filtered transactions
         AILogger.logAIRequest({
@@ -575,31 +572,25 @@ export function usePlannerMode(config: PlannerModeConfig) {
             .slice(0, 10)
             .map((tx: any) => `${tx.date},"${tx.description}",${tx.amount}`)
             .join('\n'),
-          prompt,
+          prompt: generatedPromptText,
         });
 
         // Set timeout to 5 minutes for AI processing
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 300000); // 5 minutes
 
-
-
-        const response = await fetch(
-          buildApiUrl('/api/transactions/analyze'),
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              transactions: uniqueTransactions, // Only send non-duplicate transactions
-              itemEvents,
-              prompt: generatedPromptText, // Send the generated prompt to backend
-            }),
-            signal: controller.signal,
+        const response = await fetch(buildApiUrl('/api/budgets/match-transactions'), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
           },
-        ).finally(() => clearTimeout(timeoutId));
+          body: JSON.stringify({
+            accountSections, // Send structured data instead of prompt
+            budgetCurrency: config.budgetCurrency,
+          }),
+          signal: controller.signal,
+        }).finally(() => clearTimeout(timeoutId));
 
         if (!response.ok) {
           const errorData = await response.json();
@@ -608,7 +599,6 @@ export function usePlannerMode(config: PlannerModeConfig) {
         }
 
         const result = await response.json();
-
 
         AILogger.logAIResponse({
           model: result.model || 'unknown',
@@ -656,7 +646,6 @@ export function usePlannerMode(config: PlannerModeConfig) {
   const processHierarchicalResponse = (response: any) => {
     // Handle new hierarchical format
     if (response.matches && typeof response.matches === 'object') {
-
       // Convert hierarchical format to flat format for MatchReviewModal
       const flatMatches: any[] = [];
       const allTransactions: any[] = [];
@@ -667,11 +656,9 @@ export function usePlannerMode(config: PlannerModeConfig) {
         const events = response.matches[accountName];
         if (!Array.isArray(events)) continue;
 
-
         // Process each event
         for (const event of events) {
           if (!event.matches || !Array.isArray(event.matches)) continue;
-
 
           // Process each transaction match within the event
           for (const transaction of event.matches) {

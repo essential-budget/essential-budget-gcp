@@ -17,7 +17,7 @@ import {
   ItemEvent,
   Account,
   Category,
-} from '@/features/budget-tracker/types';
+} from '@my-eb-app/shared/types/budget-tracker';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import CashFlowChart from './CashFlowChart';
 import CategoryBreakdownChart from './CategoryBreakdownChart';

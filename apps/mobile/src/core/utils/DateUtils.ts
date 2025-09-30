@@ -67,7 +67,7 @@
  * ```
  */
 
-import { PlannerHeaderType } from '@/features/budget-tracker/types';
+import { PlannerHeaderType } from '@my-eb-app/shared/types/budget-tracker';
 import {
   parse,
   startOfDay,
@@ -189,8 +189,8 @@ export class DateUtils {
    * @example
    * ```typescript
    * const doc = {
-   *   createdAt: DateUtils.getServerTimestamp(),
-   *   updatedAt: DateUtils.getServerTimestamp()
+   *   createdAt: new Date(),
+   *   updatedAt: new Date()
    * };
    * await setDoc(docRef, doc);
    * ```
@@ -241,34 +241,6 @@ export class DateUtils {
    */
   static toTimestamp(date: Date): Timestamp {
     return Timestamp.fromDate(date);
-  }
-
-  /**
-   * Converts a Firestore Timestamp to a JavaScript Date
-   * @param timestamp - Firestore Timestamp
-   * @returns JavaScript Date
-   *
-   * @example
-   * ```tsx
-   * function TransactionDate({ timestamp }: { timestamp: Timestamp }) {
-   *   const date = DateUtils.fromTimestamp(timestamp);
-   *
-   *   return (
-   *     <IonDatetime
-   *       value={DateUtils.toISO(date)}
-   *       onIonChange={e => {
-   *         if (e.detail.value) {
-   *           const newDate = DateUtils.fromISO(e.detail.value);
-   *           // Handle date change...
-   *         }
-   *       }}
-   *     />
-   *   );
-   * }
-   * ```
-   */
-  static fromTimestamp(timestamp: Timestamp): Date {
-    return timestamp.toDate();
   }
 
   /**
@@ -641,7 +613,7 @@ export class DateUtils {
   static formatDateSafe(
     dateString: string | null | undefined,
     fallback?: string,
-    locale?: string
+    locale?: string,
   ): string {
     if (!dateString) {
       return fallback || 'Unknown date';
@@ -668,24 +640,6 @@ export class DateUtils {
   }
 
   /**
-   * Formats a Firestore Timestamp according to the user's locale.
-   * Returns an empty string if the timestamp is null or undefined.
-   *
-   * @param timestamp - Firestore Timestamp to format, or null/undefined
-   * @param locale - Optional locale string (e.g., 'en-US', 'ja-JP')
-   * @returns Formatted date string, or empty string if no timestamp
-   */
-  static formatTimestamp(
-    timestamp: Timestamp | null | undefined,
-    locale?: string,
-  ): string {
-    if (!timestamp) {
-      return '';
-    }
-    return this.formatDate(timestamp.toDate(), locale);
-  }
-
-  /**
    * Formats a date/timestamp with both date and time components
    * @param value - Date, Timestamp, or any value that can be converted to a Date
    * @param locale - Optional locale string (e.g., 'en-US', 'ja-JP')
@@ -702,18 +656,15 @@ export class DateUtils {
    * }
    * ```
    */
-  static formatDateTime(
-    value: Date | Timestamp | any,
-    locale?: string,
-  ): string {
+  static formatDateTime(value: Date | any, locale?: string): string {
     if (!value) return '';
-    
+
     try {
       // Handle Firestore Timestamp
       if (this.isTimestamp(value)) {
-        return this.formatDateTime(value.toDate(), locale);
+        return this.formatDateTime(value, locale);
       }
-      
+
       // Handle Date objects
       if (value instanceof Date) {
         const formatter = new Intl.DateTimeFormat(locale || 'en-US', {
@@ -726,12 +677,12 @@ export class DateUtils {
         });
         return formatter.format(value);
       }
-      
+
       // Handle other date-like objects (with toDate method)
       if (typeof value === 'object' && value.toDate) {
-        return this.formatDateTime(value.toDate(), locale);
+        return this.formatDateTime(value, locale);
       }
-      
+
       // Try to convert to Date
       const date = new Date(value);
       if (isNaN(date.getTime())) {
@@ -810,12 +761,9 @@ export class DateUtils {
    * @param date2 Second date/timestamp
    * @returns Number of days difference
    */
-  static getDaysDifference(
-    date1: Date | Timestamp,
-    date2: Date | Timestamp,
-  ): number {
-    const d1 = date1 instanceof Date ? date1 : date1.toDate();
-    const d2 = date2 instanceof Date ? date2 : date2.toDate();
+  static getDaysDifference(date1: Date, date2: Date): number {
+    const d1 = date1 instanceof Date ? date1 : date1;
+    const d2 = date2 instanceof Date ? date2 : date2;
     return differenceInDays(d1, d2);
   }
 
@@ -830,7 +778,7 @@ export class DateUtils {
    * @example
    * ```typescript
    * // Add 2 years to a timestamp
-   * const now = DateUtils.getServerTimestamp();
+   * const now = new Date();
    * const twoYearsFromNow = DateUtils.addTime(now, 2, TimeUnit.Year);
    *
    * // Subtract 3 months from a date
@@ -840,26 +788,21 @@ export class DateUtils {
    * const inTwelveHours = DateUtils.addTime(timestamp, 12, TimeUnit.Hour);
    * ```
    */
-  static addTime(date: Date | Timestamp, amount: number, unit: TimeUnit): Date {
-    // Convert Timestamp to Date if needed
-    // const d = date instanceof Date ? date : date.toDate();
-    const d = this.isTimestamp(date)
-      ? (date as Timestamp).toDate()
-      : (date as Date);
+  static addTime(date: Date, amount: number, unit: TimeUnit): Date {
     // Handle positive and negative amounts with appropriate functions
     if (amount >= 0) {
       // Add time based on the specified unit
       switch (unit) {
         case TimeUnit.Hour:
-          return addHours(d, amount);
+          return addHours(date, amount);
         case TimeUnit.Day:
-          return addDays(d, amount);
+          return addDays(date, amount);
         case TimeUnit.Week:
-          return addWeeks(d, amount);
+          return addWeeks(date, amount);
         case TimeUnit.Month:
-          return addMonths(d, amount);
+          return addMonths(date, amount);
         case TimeUnit.Year:
-          return addYears(d, amount);
+          return addYears(date, amount);
         default:
           throw new Error(`Unsupported time unit: ${unit}`);
       }
@@ -868,47 +811,19 @@ export class DateUtils {
       const absAmount = Math.abs(amount);
       switch (unit) {
         case TimeUnit.Hour:
-          return subHours(d, absAmount);
+          return subHours(date, absAmount);
         case TimeUnit.Day:
-          return subDays(d, absAmount);
+          return subDays(date, absAmount);
         case TimeUnit.Week:
-          return subWeeks(d, absAmount);
+          return subWeeks(date, absAmount);
         case TimeUnit.Month:
-          return subMonths(d, absAmount);
+          return subMonths(date, absAmount);
         case TimeUnit.Year:
-          return subYears(d, absAmount);
+          return subYears(date, absAmount);
         default:
           throw new Error(`Unsupported time unit: ${unit}`);
       }
     }
-  }
-
-  /**
-   * Adds or subtracts time to/from a timestamp and returns a new timestamp
-   * @param timestamp Starting timestamp
-   * @param amount Amount of time to add (positive) or subtract (negative)
-   * @param unit Unit of time to add/subtract (hour, day, week, month, or year)
-   * @returns Timestamp with the specified time added/subtracted
-   *
-   * @example
-   * ```typescript
-   * // Add 2 years to a timestamp
-   * const now = DateUtils.getServerTimestamp();
-   * const twoYearsFromNow = DateUtils.addTimeToTimestamp(now, 2, TimeUnit.Year);
-   *
-   * // Subtract 6 months from now for a query
-   * const sixMonthsAgo = DateUtils.addTimeToTimestamp(now, -6, TimeUnit.Month);
-   * const query = collection(db, 'documents')
-   *   .where('createdAt', '>', sixMonthsAgo);
-   * ```
-   */
-  static addTimeToTimestamp(
-    timestamp: Timestamp,
-    amount: number,
-    unit: TimeUnit,
-  ): Timestamp {
-    const date = this.addTime(timestamp, amount, unit);
-    return Timestamp.fromDate(date);
   }
 
   /**
@@ -921,16 +836,16 @@ export class DateUtils {
    * - positive if date1 > date2
    */
   static compare(
-    date1: Date | Timestamp | null | undefined,
-    date2: Date | Timestamp | null | undefined,
+    date1: Date | null | undefined,
+    date2: Date | null | undefined,
   ): number {
     // Handle null/undefined cases
     if (!date1 && !date2) return 0;
     if (!date1) return -1;
     if (!date2) return 1;
 
-    const d1 = date1 instanceof Date ? date1 : date1.toDate();
-    const d2 = date2 instanceof Date ? date2 : date2.toDate();
+    const d1 = date1 instanceof Date ? date1 : date1;
+    const d2 = date2 instanceof Date ? date2 : date2;
 
     if (isEqual(d1, d2)) return 0;
     return isAfter(d1, d2) ? 1 : -1;
@@ -945,14 +860,14 @@ export class DateUtils {
    * @returns True if date is within range
    */
   static isBetween(
-    date: Date | Timestamp,
-    start: Date | Timestamp,
-    end: Date | Timestamp,
+    date: Date,
+    start: Date,
+    end: Date,
     inclusive: boolean = true,
   ): boolean {
-    const d = date instanceof Date ? date : date.toDate();
-    const s = start instanceof Date ? start : start.toDate();
-    const e = end instanceof Date ? end : end.toDate();
+    const d = date instanceof Date ? date : date;
+    const s = start instanceof Date ? start : start;
+    const e = end instanceof Date ? end : end;
 
     if (inclusive) {
       return !isBefore(d, s) && !isAfter(d, e);
@@ -965,7 +880,7 @@ export class DateUtils {
    * @param value Date, Timestamp, or ISO string to convert
    * @returns Firebase Timestamp
    */
-  static ensureTimestamp(value: Date | Timestamp | string): Timestamp {
+  static ensureTimestamp(value: Date | string): Timestamp {
     if (this.isTimestamp(value)) {
       return value;
     }
@@ -981,12 +896,9 @@ export class DateUtils {
    * @param locale Optional locale for formatting
    * @returns Formatted string like "Jan 1 - Jan 31, 2024"
    */
-  static formatDateRange(
-    range: DateRange | TimestampRange,
-    locale?: string,
-  ): string {
-    const start = 'toDate' in range.start ? range.start.toDate() : range.start;
-    const end = 'toDate' in range.end ? range.end.toDate() : range.end;
+  static formatDateRange(range: DateRange, locale?: string): string {
+    const start = 'toDate' in range.start ? range.start : range.start;
+    const end = 'toDate' in range.end ? range.end : range.end;
 
     const formatter = this.getFormatter(locale);
     return `${formatter.format(start)} - ${formatter.format(end)}`;
@@ -1015,12 +927,11 @@ export class DateUtils {
    * for a given Firestore timestamp, preserving the date in the user's timezone.
    * This is used for sorting events by date while maintaining their relative positions.
    */
-  static getStartOfDaySeconds(timestamp: Timestamp | null | undefined): number {
-    if (!timestamp) return 0;
+  static getStartOfDaySeconds(date: Date | null | undefined): number {
+    if (!date) return 0;
 
     // Convert to local date, stripping time components
     // This preserves the user's perceived date
-    const date = timestamp.toDate();
     const localStartOfDay = new Date(
       date.getFullYear(),
       date.getMonth(),
@@ -1035,49 +946,23 @@ export class DateUtils {
   }
 
   /**
-   * Compares two Firestore timestamps by date only (ignoring time components)
-   * using an optimized comparison that avoids date object creation.
-   *
-   * The comparison:
-   * - Returns negative if a is earlier than b
-   * - Returns 0 if same day
-   * - Returns positive if a is later than b
-   * - Handles null/undefined by treating them as epoch (0)
-   *
-   * @param a - First Firestore timestamp to compare
-   * @param b - Second Firestore timestamp to compare
-   * @returns Difference in days as seconds, suitable for sort comparisons
-   */
-  static compareTimestampDates(
-    a: Timestamp | null | undefined,
-    b: Timestamp | null | undefined,
-  ): number {
-    // Get start of day seconds for each timestamp
-    const aSeconds = this.getStartOfDaySeconds(a);
-    const bSeconds = this.getStartOfDaySeconds(b);
-
-    // Return the difference in seconds
-    return aSeconds - bSeconds;
-  }
-
-  /**
    * Converts any date input to a Date object at noon UTC.
    * Handles both YYYY-MM-DD and full ISO timestamp formats.
    * This ensures consistent date handling across timezones.
-   * 
+   *
    * @param dateInput - Date object, ISO timestamp string, or date-only string
    * @returns Date object set to noon UTC
-   * 
+   *
    * @example
    * ```typescript
    * // From date-only string
    * const date1 = DateUtils.toDateAtNoonUTC('2025-01-15');
    * // Returns: Date at 2025-01-15T12:00:00Z
-   * 
+   *
    * // From full ISO timestamp
    * const date2 = DateUtils.toDateAtNoonUTC('2025-01-15T08:30:00.000Z');
    * // Returns: Date at 2025-01-15T12:00:00Z
-   * 
+   *
    * // From Date object
    * const date3 = DateUtils.toDateAtNoonUTC(new Date());
    * // Returns: Today's date at noon UTC
@@ -1085,7 +970,7 @@ export class DateUtils {
    */
   static toDateAtNoonUTC(dateInput: Date | string): Date {
     let dateString: string;
-    
+
     if (typeof dateInput === 'string') {
       // Handle both YYYY-MM-DD and full ISO formats
       if (dateInput.includes('T')) {
@@ -1099,7 +984,7 @@ export class DateUtils {
       // Date object - extract date part
       dateString = dateInput.toISOString().split('T')[0];
     }
-    
+
     // Return Date object at noon UTC
     return new Date(`${dateString}T12:00:00Z`);
   }

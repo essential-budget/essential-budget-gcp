@@ -21,3 +21,9 @@ export * from './core/error-handler';
 
 // Utils
 export * from './utils/geminiCostCalculator';
+export * from './utils/EntityHasher';
+export * from './utils/TransactionHasher';
+export * from './utils/IntelligentTransactionParser';
+
+// Services
+export * from './services/PromptGenerationService';

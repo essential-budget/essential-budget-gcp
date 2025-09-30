@@ -1,5 +1,5 @@
 /**
- * CategoryRepository interface defines operations for managing categories in the system.
+ * CategoryService interface defines operations for managing categories in the system.
  * Categories are used to organize budget items and support:
  * - Hierarchical organization (parent/child relationships)
  * - Types (income/expense)
@@ -19,11 +19,10 @@
  */
 
 import { Repository } from '@/core/repositories/Repository';
-import { Category } from '@/features/budget-tracker/types';
-import { WriteBatch } from 'firebase/firestore';
+import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import { Observable } from 'rxjs';
 
-export interface CategoryRepository extends Repository<Category> {
+export interface CategoryService extends Repository<Category> {
   /**
    * Stream of all categories for the current budget
    */
@@ -49,14 +48,9 @@ export interface CategoryRepository extends Repository<Category> {
   /**
    * Saves a category
    * @param category Category to save
-   * @param batch Optional write batch for transactions
    * @param select Whether to select the category after saving
    */
-  saveCategory(
-    category: Category,
-    batch?: WriteBatch,
-    select?: boolean,
-  ): Promise<void>;
+  saveCategory(category: Category, select?: boolean): Promise<void>;
 
   /**
    * Selects a category

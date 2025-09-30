@@ -1,7 +1,11 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import ItemsGrid from '@/features/budget-tracker/items-mgmt/components/ItemsGrid';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { Item, Account, Category } from '@/features/budget-tracker/types';
+import {
+  Item,
+  Account,
+  Category,
+} from '@my-eb-app/shared/types/budget-tracker';
 import ItemsToolbar from '@/features/budget-tracker/items-mgmt/components/ItemsToolbar';
 import { EntityWithId } from '@/core/types';
 import DelayedSpinner from '@/core/components/DelayedSpinner';

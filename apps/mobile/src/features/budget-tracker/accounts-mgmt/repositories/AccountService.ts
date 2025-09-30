@@ -1,10 +1,9 @@
 import { Repository } from '@/core/repositories/Repository';
-import { Account } from '@/features/budget-tracker/types';
-import { WriteBatch } from 'firebase/firestore';
+import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import { Observable } from 'rxjs';
 
 /**
- * AccountRepository interface defines operations for managing accounts within a budget.
+ * AccountService interface defines operations for managing accounts within a budget.
  * Accounts represent financial accounts (checking, savings, etc.) and track:
  * - Current balance
  * - Transaction history
@@ -23,7 +22,7 @@ import { Observable } from 'rxjs';
  * Selection state is managed through observable streams.
  * All monetary values are stored in cents for precision.
  */
-export interface AccountRepository extends Repository<Account> {
+export interface AccountService extends Repository<Account> {
   /**
    * Stream of all accounts for the current budget
    */
@@ -50,14 +49,9 @@ export interface AccountRepository extends Repository<Account> {
   /**
    * Saves an account
    * @param account Account to save
-   * @param batch Optional write batch for transactions
    * @param select Whether to select the account after saving
    */
-  saveAccount(
-    account: Account,
-    select?: boolean,
-    batch?: WriteBatch,
-  ): Promise<void>;
+  saveAccount(account: Account, select?: boolean): Promise<void>;
 
   /**
    * Changes the sort order of an account
@@ -70,13 +64,8 @@ export interface AccountRepository extends Repository<Account> {
    * Updates account balance
    * @param accountId Account ID
    * @param newBalance New balance in cents
-   * @param batch Optional write batch for transactions
    */
-  updateBalance(
-    accountId: string,
-    newBalance: number,
-    batch?: WriteBatch,
-  ): Promise<void>;
+  updateBalance(accountId: string, newBalance: number): Promise<void>;
 
   /**
    * Releases resources

@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { historyRepository, userRepository } from '../repositories';
+import { createHistoryRepository, createUserRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { ItemEventStatus } from '@my-eb-app/shared/types/budget-tracker';
 import {
@@ -8,6 +8,7 @@ import {
 } from '@my-eb-app/shared/schemas';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { ZodError } from 'zod';
+import { getRepositoryOptions } from '../utils/repository-helpers';
 
 const historyApp = new Hono<{ Variables: { user: DecodedIdToken } }>();
 
@@ -23,6 +24,9 @@ historyApp.get('/budgets/:budgetId/history', async (c) => {
     // Parse query parameters
     const query = c.req.query();
     const validated = HistoryQuerySchema.parse(query);
+
+    const options = getRepositoryOptions(c);
+    const historyRepository = createHistoryRepository(options);
 
     const history = await historyRepository.loadHistory(budgetId, {
       status: validated.status as ItemEventStatus | ItemEventStatus[] | undefined,
@@ -49,6 +53,8 @@ historyApp.get('/budgets/:budgetId/history/item/:itemId', async (c) => {
   const itemId = c.req.param('itemId');
 
   try {
+    const options = getRepositoryOptions(c);
+    const historyRepository = createHistoryRepository(options);
     const history = await historyRepository.findByItemId(itemId);
     return c.json(history);
   } catch (error) {
@@ -67,6 +73,9 @@ historyApp.get('/budgets/:budgetId/history/chart', async (c) => {
     if (!startDate || !endDate) {
       return c.json({ error: 'startDate and endDate are required' }, 400);
     }
+
+    const options = getRepositoryOptions(c);
+    const historyRepository = createHistoryRepository(options);
 
     const history = await historyRepository.getResolvedForDateRange(
       budgetId,
@@ -90,6 +99,10 @@ historyApp.post('/budgets/:budgetId/history', async (c) => {
   try {
     const body = await c.req.json();
     const validated = CreateHistoryEntrySchema.parse(body);
+
+    const options = getRepositoryOptions(c);
+    const userRepository = createUserRepository(options);
+    const historyRepository = createHistoryRepository(options);
 
     // Get or create PostgreSQL user
     const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
@@ -118,6 +131,10 @@ historyApp.post('/budgets/:budgetId/history/:id/undo', async (c) => {
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
+    const options = getRepositoryOptions(c);
+    const userRepository = createUserRepository(options);
+    const historyRepository = createHistoryRepository(options);
+
     // Get or create PostgreSQL user
     const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
 
@@ -134,6 +151,8 @@ historyApp.delete('/budgets/:budgetId/history/:id', async (c) => {
   const historyId = c.req.param('id');
 
   try {
+    const options = getRepositoryOptions(c);
+    const historyRepository = createHistoryRepository(options);
     await historyRepository.deleteHistoryEntry(historyId);
     return c.json({ success: true });
   } catch (error) {

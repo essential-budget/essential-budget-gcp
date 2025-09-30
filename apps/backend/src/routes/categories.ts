@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { categoryRepository, userRepository } from '../repositories';
+import { createCategoryRepository, createUserRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import {
   CreateCategorySchema,
@@ -7,9 +7,11 @@ import {
 } from '@my-eb-app/shared/schemas';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { ZodError } from 'zod';
+import { getRepositoryOptions } from '../utils/repository-helpers';
 
 // Helper to get or create PostgreSQL user from Firebase auth
-async function ensurePostgresUser(firebaseUid: string, email: string | undefined) {
+async function ensurePostgresUser(firebaseUid: string, email: string | undefined, options: ReturnType<typeof getRepositoryOptions>) {
+  const userRepository = createUserRepository(options);
   return userRepository.findOrCreate(firebaseUid, email || '');
 }
 
@@ -24,6 +26,8 @@ categoriesApp.get('/budgets/:budgetId/categories', async (c) => {
   const budgetId = c.req.param('budgetId');
 
   try {
+    const options = getRepositoryOptions(c);
+    const categoryRepository = createCategoryRepository(options);
     const categories = await categoryRepository.findByBudgetId(budgetId);
     return c.json({ categories });
   } catch (error) {
@@ -37,6 +41,8 @@ categoriesApp.get('/budgets/:budgetId/categories/root', async (c) => {
   const budgetId = c.req.param('budgetId');
 
   try {
+    const options = getRepositoryOptions(c);
+    const categoryRepository = createCategoryRepository(options);
     const categories = await categoryRepository.findRootCategories(budgetId);
     return c.json(categories);
   } catch (error) {
@@ -50,6 +56,8 @@ categoriesApp.get('/budgets/:budgetId/categories/:id', async (c) => {
   const categoryId = c.req.param('id');
 
   try {
+    const options = getRepositoryOptions(c);
+    const categoryRepository = createCategoryRepository(options);
     const category = await categoryRepository.findById(categoryId);
     if (!category) {
       return c.json({ error: 'Category not found' }, 404);
@@ -66,6 +74,8 @@ categoriesApp.get('/budgets/:budgetId/categories/:id/children', async (c) => {
   const categoryId = c.req.param('id');
 
   try {
+    const options = getRepositoryOptions(c);
+    const categoryRepository = createCategoryRepository(options);
     const children = await categoryRepository.findChildren(categoryId);
     return c.json(children);
   } catch (error) {
@@ -90,6 +100,12 @@ categoriesApp.post('/budgets/:budgetId/categories', async (c) => {
     console.log('Category creation body:', JSON.stringify(body));
     const validated = CreateCategorySchema.parse(body);
 
+    const user = c.get('user');
+    if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+    const options = getRepositoryOptions(c);
+    const categoryRepository = createCategoryRepository(options);
+
     // Get current categories to determine sort order if not provided
     if (validated.sort === undefined) {
       const existingCategories = await categoryRepository.findByBudgetId(budgetId);
@@ -100,9 +116,7 @@ categoriesApp.post('/budgets/:budgetId/categories', async (c) => {
       validated.sort = siblings.length + 1;
     }
 
-    const user = c.get('user');
-    if (!user) return c.json({ error: 'Unauthorized' }, 401);
-    const pgUser = await ensurePostgresUser(user.uid, user.email);
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
     const category = await categoryRepository.create(pgUser.id, {
       bgt: budgetId,
@@ -128,7 +142,10 @@ categoriesApp.put('/budgets/:budgetId/categories/:id', async (c) => {
   try {
     const body = await c.req.json();
     const validated = UpdateCategorySchema.parse(body);
-    const pgUser = await ensurePostgresUser(user.uid, user.email);
+
+    const options = getRepositoryOptions(c);
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+    const categoryRepository = createCategoryRepository(options);
 
     const category = await categoryRepository.update(pgUser.id, categoryId, validated);
     if (!category) {
@@ -154,7 +171,10 @@ categoriesApp.patch('/budgets/:budgetId/categories/:id', async (c) => {
   try {
     const body = await c.req.json();
     const validated = UpdateCategorySchema.parse(body);
-    const pgUser = await ensurePostgresUser(user.uid, user.email);
+
+    const options = getRepositoryOptions(c);
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+    const categoryRepository = createCategoryRepository(options);
 
     const category = await categoryRepository.update(pgUser.id, categoryId, validated);
     if (!category) {
@@ -182,7 +202,10 @@ categoriesApp.patch('/budgets/:budgetId/categories/:id/sort', async (c) => {
     if (typeof sort !== 'number') {
       return c.json({ error: 'Sort must be a number' }, 400);
     }
-    const pgUser = await ensurePostgresUser(user.uid, user.email);
+
+    const options = getRepositoryOptions(c);
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+    const categoryRepository = createCategoryRepository(options);
 
     await categoryRepository.updateSortOrder(pgUser.id, categoryId, sort);
     return c.json({ success: true });
@@ -199,7 +222,10 @@ categoriesApp.delete('/budgets/:budgetId/categories/:id', async (c) => {
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email);
+    const options = getRepositoryOptions(c);
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+    const categoryRepository = createCategoryRepository(options);
+
     await categoryRepository.delete(pgUser.id, categoryId);
     return c.json({ success: true });
   } catch (error) {

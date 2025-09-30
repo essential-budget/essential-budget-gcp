@@ -19,7 +19,7 @@
  */
 
 import { Repository } from '@/core/repositories/Repository';
-import { User } from '@/features/budget-tracker/types';
+import { User } from '@my-eb-app/shared/types/budget-tracker';
 import { User as FirebaseUser } from 'firebase/auth';
 import { Observable } from 'rxjs';
 

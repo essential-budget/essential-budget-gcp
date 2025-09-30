@@ -112,7 +112,7 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
 
   const formatDate = (timestamp: any) => {
     if (!timestamp) return 'N/A';
-    const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+    const date = timestamp.toDate ? timestamp : new Date(timestamp);
     return format(date, 'MMM dd, yyyy');
   };
 

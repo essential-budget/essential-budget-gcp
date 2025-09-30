@@ -22,7 +22,7 @@ import {
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useHistory } from 'react-router-dom';
 import { ROUTES } from '@/core/features/app/Routes';
-import type { User } from '@/features/budget-tracker/types';
+import type { User } from '@my-eb-app/shared/types/budget-tracker';
 
 interface WelcomeStepProps {
   onContinue: () => void;
@@ -99,8 +99,8 @@ const WelcomeStep: React.FC<WelcomeStepProps> = ({ onContinue, onSkip }) => {
                   <IonLabel>
                     <h3>2. Chat with your AI</h3>
                     <p>
-                      Paste into Gemini 2.5 Pro (recommended) or Claude Opus 4.1 and answer its
-                      questions
+                      Paste into Gemini 2.5 Pro (recommended) or Claude Opus 4.1
+                      and answer its questions
                     </p>
                   </IonLabel>
                 </IonItem>
