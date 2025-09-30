@@ -50,15 +50,14 @@ const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
   let originalDate: string;
   if (isTracking && event?.periodStart && event?.periodEnd) {
     originalDate = formatDateRange(event.periodStart, event.periodEnd);
-  } else if (params.value && typeof params.value.toDate === 'function') {
-    const date = params.value;
-    originalDate = date.toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
+  } else if (params.value instanceof Date) {
+    // Handle Date objects - normalize to noon UTC
+    const normalizedDate = DateUtils.toDateAtNoonUTC(params.value);
+    originalDate = DateUtils.formatDate(normalizedDate);
   } else {
-    originalDate = params.value;
+    // Handle string values - parse and normalize
+    const normalizedDate = DateUtils.toDateAtNoonUTC(String(params.value));
+    originalDate = DateUtils.formatDate(normalizedDate);
   }
 
   // If the event hasn't been moved, just return the date
@@ -68,50 +67,62 @@ const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
 
   // If moved, show both original (crossed out) and new date
   let newDate: string;
-  if (event.payOn && typeof event.payOn.toDate === 'function') {
-    const payOnDate = event.payOn;
+  let payOnDate: Date;
 
-    if (isTracking && event?.periodStart && event?.periodEnd) {
-      // Calculate the new period based on the actual moved date (payOn)
-      // For tracking items, the period length stays the same but starts from the new date
-
-      // Parse the original period dates properly
-      const originalPeriodStart = DateUtils.toDateAtNoonUTC(event.periodStart);
-      const originalPeriodEnd = DateUtils.toDateAtNoonUTC(event.periodEnd);
-
-      // Calculate the period length in days (difference between end and start)
-      // The period is inclusive, so Sep 21-27 means 7 days total
-      const periodLengthMs =
-        originalPeriodEnd.getTime() - originalPeriodStart.getTime();
-      const periodLengthDays = Math.round(
-        periodLengthMs / (1000 * 60 * 60 * 24),
-      );
-
-      // Normalize the payOn date to noon UTC to match how other dates are handled
-      const normalizedPayOnDate = DateUtils.toDateAtNoonUTC(payOnDate);
-
-      // New period starts on the normalized payOn date and extends for the same length
-      // Period length already represents the span from start to end (e.g., 6 days from Sep 21 to Sep 27)
-      const newPeriodStart = normalizedPayOnDate;
-      const newPeriodEnd = DateUtils.addTime(
-        normalizedPayOnDate,
-        periodLengthDays,
-        TimeUnit.Day,
-      );
-
-      newDate = formatDateRange(
-        DateUtils.toISO(newPeriodStart).split('T')[0],
-        DateUtils.toISO(newPeriodEnd).split('T')[0],
-      );
-    } else {
-      newDate = payOnDate.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      });
-    }
+  // Handle different types of payOn values
+  if (event.payOn instanceof Date) {
+    payOnDate = event.payOn;
   } else {
+    // If payOn is not a valid date, show it as unknown
     newDate = 'Unknown';
+    return (
+      <div style={{ textAlign: 'right' }}>
+        <div
+          style={{
+            textDecoration: 'line-through',
+            opacity: 0.6,
+            fontSize: '0.9em',
+          }}
+        >
+          {originalDate}
+        </div>
+        <div style={{ fontWeight: 'bold' }}>{newDate}</div>
+      </div>
+    );
+  }
+
+  if (isTracking && event?.periodStart && event?.periodEnd) {
+    // Calculate the new period based on the actual moved date (payOn)
+    // For tracking items, the period length stays the same but starts from the new date
+
+    // Parse the original period dates properly
+    const originalPeriodStart = DateUtils.toDateAtNoonUTC(event.periodStart);
+    const originalPeriodEnd = DateUtils.toDateAtNoonUTC(event.periodEnd);
+
+    // Calculate the period length in days (difference between end and start)
+    // The period is inclusive, so Sep 21-27 means 7 days total
+    const periodLengthMs =
+      originalPeriodEnd.getTime() - originalPeriodStart.getTime();
+    const periodLengthDays = Math.round(periodLengthMs / (1000 * 60 * 60 * 24));
+
+    // Normalize the payOn date to noon UTC to match how other dates are handled
+    const normalizedPayOnDate = DateUtils.toDateAtNoonUTC(payOnDate);
+
+    // New period starts on the normalized payOn date and extends for the same length
+    // Period length already represents the span from start to end (e.g., 6 days from Sep 21 to Sep 27)
+    const newPeriodStart = normalizedPayOnDate;
+    const newPeriodEnd = DateUtils.addTime(
+      normalizedPayOnDate,
+      periodLengthDays,
+      TimeUnit.Day,
+    );
+
+    newDate = formatDateRange(
+      DateUtils.toISO(newPeriodStart).split('T')[0],
+      DateUtils.toISO(newPeriodEnd).split('T')[0],
+    );
+  } else {
+    newDate = DateUtils.formatDate(payOnDate);
   }
 
   return (

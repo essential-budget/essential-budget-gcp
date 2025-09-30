@@ -5,7 +5,7 @@ if (process.env.NODE_ENV !== 'production') {
 }
 
 import { Hono } from 'hono';
-import { cors } from 'hono/cors';
+// Removed unused import: import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 // Note: compress middleware disabled - CompressionStream not supported in Bun yet
 // import { compress } from 'hono/compress';
@@ -91,7 +91,7 @@ app.use('*', async (c, next) => {
 
   // Handle preflight requests
   if (c.req.method === 'OPTIONS') {
-    return c.text('', 204);
+    return c.body(null, 204);
   }
 
   await next();

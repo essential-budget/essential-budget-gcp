@@ -506,5 +506,13 @@ export class BudgetRepository extends BaseRepository<Budget> {
   }
 }
 
-// Export singleton instance for backend use
+// Export singleton instance for backend use (deprecated - use factory function instead)
 export const budgetRepository = new BudgetRepository();
+
+/**
+ * Factory function to create a new BudgetRepository instance with options
+ * Use this in route handlers to ensure request isolation
+ */
+export function createBudgetRepository(options?: import('./base.repository').RepositoryOptions): BudgetRepository {
+  return new BudgetRepository(options);
+}

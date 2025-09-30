@@ -16,7 +16,16 @@ export { AISessionRepository } from './ai-session.repository';
 export { AIUsageRepository } from './ai-usage.repository';
 export { BaseRepository } from './base.repository';
 
-// Export singleton instances where they exist
+// Export factory functions (PREFERRED - use these for request isolation)
+export { createUserRepository } from './user.repository';
+export { createBudgetRepository } from './budget.repository';
+export { createAccountRepository } from './account.repository';
+export { createCategoryRepository } from './category.repository';
+export { createItemRepository } from './item.repository';
+export { createHistoryRepository } from './history.repository';
+export { createItemEventChangeRepository } from './item-event-change.repository';
+
+// Export singleton instances (DEPRECATED - avoid using in routes, risk of race conditions)
 export { userRepository } from './user.repository';
 export { budgetRepository } from './budget.repository';
 export { accountRepository } from './account.repository';

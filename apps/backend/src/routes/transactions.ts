@@ -1,8 +1,9 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
-import { userRepository } from '../repositories';
+import { createUserRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { z } from 'zod';
+import { getRepositoryOptions } from '../utils/repository-helpers';
 
 const transactionsApp = new Hono<{ Variables: { user: DecodedIdToken } }>();
 
@@ -35,11 +36,14 @@ transactionsApp.post('/transactions/ai-match', async (c) => {
   const correlationId = c.req.header('X-Correlation-ID');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
+  const options = getRepositoryOptions(c);
+
   try {
     const body = await c.req.json();
     const validated = AIMatchSchema.parse(body);
 
     // Get or create PostgreSQL user
+    const userRepository = createUserRepository(options);
     const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
 
     // Use atomic operation service for batch resolution

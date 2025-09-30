@@ -10,6 +10,82 @@ import { sql } from './config';
 export type SqlParameter = string | number | boolean | Date | null;
 export type SqlParameters = SqlParameter[];
 
+// Database row types (raw from PostgreSQL)
+export interface DbCategory {
+  id: string;
+  budget_id: string;
+  type: 'I' | 'E';
+  name: string;
+  description?: string | null;
+  icon_name?: string | null;
+  foreground_color?: string | null;
+  background_color?: string | null;
+  sort_order: number;
+  parent_id?: string | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface DbAccount {
+  id: string;
+  budget_id: string;
+  name: string;
+  description?: string | null;
+  balance: number;
+  foreground_color?: string | null;
+  background_color?: string | null;
+  icon_name?: string | null;
+  sort_order: number;
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface DbSchedule {
+  id: string;
+  item_id: string;
+  amount: number;
+  is_repeating: boolean;
+  is_weekly: boolean;
+  interval_every?: number | null;
+  one_time_date?: Date | null;
+  start_date?: Date | null;
+  has_end: boolean;
+  end_date?: Date | null;
+  monthly_dates?: number[];
+  week_days?: number[];
+  created_at: Date;
+  updated_at: Date;
+}
+
+export interface DbTransactionHash {
+  id: string;
+  item_id: string;
+  hash: string;
+  processed_date: Date;
+  created_at: Date;
+}
+
+export interface DbItemWithRelations {
+  id: string;
+  budget_id: string;
+  account_id: string;
+  category_id: string;
+  name: string;
+  description?: string | null;
+  bank_description?: string | null;
+  track_actuals: boolean;
+  auto_pay: boolean;
+  sort_order: number;
+  created_at: Date;
+  updated_at: Date;
+  schedules: DbSchedule[];
+  deleted_positions: number[];
+  resolved_positions: number[];
+  transaction_hashes: DbTransactionHash[];
+  category: DbCategory | null;
+  account: DbAccount | null;
+}
+
 // User queries
 export const userQueries = {
   async findByFirebaseUid(firebaseUid: string) {
@@ -612,7 +688,7 @@ export const subscriptionQueries = {
 };
 
 // Helper to get complete item with all relations
-export async function getItemWithRelations(itemId: string) {
+export async function getItemWithRelations(itemId: string): Promise<DbItemWithRelations | null> {
   const item = await itemQueries.findById(itemId);
   if (!item) return null;
 
@@ -626,13 +702,24 @@ export async function getItemWithRelations(itemId: string) {
   ]);
 
   return {
-    ...item,
-    schedules,
+    id: item.id,
+    budget_id: item.budget_id,
+    account_id: item.account_id,
+    category_id: item.category_id,
+    name: item.name,
+    description: item.description,
+    bank_description: item.bank_description,
+    track_actuals: item.track_actuals,
+    auto_pay: item.auto_pay,
+    sort_order: item.sort_order,
+    created_at: item.created_at,
+    updated_at: item.updated_at,
+    schedules: schedules as unknown as DbSchedule[],
     deleted_positions: deletedPositions,
     resolved_positions: resolvedPositions,
-    transaction_hashes: transactionHashes,
-    category,
-    account
+    transaction_hashes: transactionHashes as unknown as DbTransactionHash[],
+    category: category as unknown as DbCategory | null,
+    account: account as unknown as DbAccount | null
   };
 }
 

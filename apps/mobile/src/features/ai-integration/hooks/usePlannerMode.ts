@@ -6,8 +6,7 @@ import type {
   ItemEvent,
   GridItemEvent,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { TransactionParser } from '@/features/budget-tracker/utils/TransactionParser';
-import { PromptGenerationService } from '../services/PromptGenerationService';
+import { IntelligentTransactionParser, PromptGenerationService } from '@my-eb-app/shared';
 import { DateUtils, TimeUnit } from '@/core/utils/DateUtils';
 import { buildApiUrl } from '@/config/api';
 
@@ -57,7 +56,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
 
     if (!txData || txData.length === 0) {
       try {
-        const parseResult = await TransactionParser.parse(
+        const parseResult = await IntelligentTransactionParser.parse(
           config.transactionText,
         );
         if (parseResult.success && parseResult.transactions) {
@@ -264,15 +263,17 @@ export function usePlannerMode(config: PlannerModeConfig) {
       };
     });
 
-    // Use the centralized prompt generation service
-
+    // For non-premium users who want to see the prompt, generate it using the shared service
     const prompt = PromptGenerationService.generatePlannerMatchingPrompt(
       accountSections,
       config.budgetCurrency,
     );
 
     setGeneratedPrompt(prompt);
-    return prompt;
+
+    // Return accountSections for backend API calls (premium users)
+    // Non-premium users get the prompt to use with their own AI
+    return { accountSections, prompt };
   };
 
   const processTransactionMatching = async () => {
@@ -286,7 +287,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
 
       try {
         // Parse transactions ONCE
-        const parseResult = await TransactionParser.parse(
+        const parseResult = await IntelligentTransactionParser.parse(
           config.transactionText,
         );
 
@@ -322,8 +323,8 @@ export function usePlannerMode(config: PlannerModeConfig) {
           const transaction = {
             date: tx.date,
             description: tx.description,
-            amount: parseFloat(tx.amount.replace(/[^0-9.-]/g, '')),
-            type: (parseFloat(tx.amount.replace(/[^0-9.-]/g, '')) < 0
+            amount: tx.amount, // Already a number from IntelligentTransactionParser
+            type: (tx.amount < 0
               ? 'debit'
               : 'credit') as 'debit' | 'credit',
             hash: tx.hash, // Include the pre-generated hash
@@ -559,9 +560,9 @@ export function usePlannerMode(config: PlannerModeConfig) {
           return true;
         });
 
-        // Generate prompt with ONLY unique transactions (no duplicates)
-        const prompt = await generatePlannerPrompt(uniqueParsedTxData);
-        const generatedPromptText = prompt;
+        // Generate account sections and prompt for the backend
+        // Backend will generate the prompt server-side using PromptGenerationService
+        const { accountSections, prompt: generatedPromptText } = await generatePlannerPrompt(uniqueParsedTxData);
 
         // Log request after generating prompt with filtered transactions
         AILogger.logAIRequest({
@@ -571,23 +572,22 @@ export function usePlannerMode(config: PlannerModeConfig) {
             .slice(0, 10)
             .map((tx: any) => `${tx.date},"${tx.description}",${tx.amount}`)
             .join('\n'),
-          prompt,
+          prompt: generatedPromptText,
         });
 
         // Set timeout to 5 minutes for AI processing
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 300000); // 5 minutes
 
-        const response = await fetch(buildApiUrl('/api/transactions/analyze'), {
+        const response = await fetch(buildApiUrl('/api/budgets/match-transactions'), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
-            transactions: uniqueTransactions, // Only send non-duplicate transactions
-            itemEvents,
-            prompt: generatedPromptText, // Send the generated prompt to backend
+            accountSections, // Send structured data instead of prompt
+            budgetCurrency: config.budgetCurrency,
           }),
           signal: controller.signal,
         }).finally(() => clearTimeout(timeoutId));

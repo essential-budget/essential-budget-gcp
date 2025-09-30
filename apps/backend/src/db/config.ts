@@ -12,6 +12,7 @@ export const sql = postgres(connectionString, {
   max: 25, // Connection pool size for Cloud Run
   idle_timeout: 20,
   connect_timeout: 10,
+  max_lifetime: 60 * 30, // Close connections after 30 minutes (prevents stale connections)
   // SSL configuration:
   // - Local development (localhost): no SSL needed
   // - Cloud SQL via proxy (localhost:5433): no SSL needed (proxy handles encryption)
@@ -31,6 +32,9 @@ export const sql = postgres(connectionString, {
   },
 
   debug: process.env.NODE_ENV === 'development',
+
+  // Handle connection errors gracefully
+  onnotice: () => {}, // Suppress notices in development
 });
 
 // Helper for transactions

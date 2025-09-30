@@ -22,7 +22,7 @@ import {
   TransactionAnalysisService,
   type ColorTheme,
 } from '../services/TransactionAnalysisService';
-import { PromptGenerationService } from '../services/PromptGenerationService';
+import { PromptGenerationService } from '@my-eb-app/shared';
 import { SubscriptionView } from '@/core/features/subscription/components/SubscriptionView';
 import type {
   User,
@@ -197,22 +197,15 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
       content: fileHandling.fileContents[fileName] || '',
     }));
 
-    const prompt =
-      mode === 'accounts'
-        ? PromptGenerationService.generateAccountImportPrompt(
-            fileHandling.transactionText,
-            colorTheme,
-            formData.name.trim(), // This would be existing budget name for accounts mode
-            formData.cur,
-            fileSections,
-          )
-        : PromptGenerationService.generateBudgetPrompt(
-            fileHandling.transactionText,
-            colorTheme,
-            formData.name.trim(),
-            formData.cur,
-            fileSections,
-          );
+    // Both budget and accounts mode use the same prompt generation
+    // (accounts mode just doesn't show the budget name field in the UI)
+    const prompt = PromptGenerationService.generateBudgetPrompt(
+      fileHandling.transactionText,
+      colorTheme,
+      formData.name.trim(),
+      formData.cur,
+      fileSections,
+    );
 
     setGeneratedPrompt(prompt);
     setError('');
