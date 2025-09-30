@@ -57,9 +57,9 @@ import { sseManager } from '../services/sse-manager';
 import { pubsubService } from '../services/pubsub';
 
 // Uncomment these imports when enabling test endpoints
-// import { ContentCollectorService } from '../services/market-intelligence/content-collector';
+import { ContentCollectorService } from '../services/market-intelligence/content-collector';
 import { MarketIntelligenceRepository } from '../repositories/admin-market-intelligence.repository';
-import type { DataChangeEvent } from '../types/events';
+// import type { DataChangeEvent } from '../types/events';
 // import type {
 //   ItemTopic,
 //   ItemEventChange,

@@ -5,7 +5,6 @@ if (process.env.NODE_ENV !== 'production') {
 }
 
 import { Hono } from 'hono';
-// Removed unused import: import { cors } from 'hono/cors';
 import { logger } from 'hono/logger';
 // Note: compress middleware disabled - CompressionStream not supported in Bun yet
 // import { compress } from 'hono/compress';
@@ -71,6 +70,16 @@ if (!process.env.ALLOWED_ORIGINS) {
 const allowedOrigins = process.env.ALLOWED_ORIGINS.split(',').map((o) =>
   o.trim(),
 );
+
+// Global middleware (Hono convention: apply in order)
+app.use('*', correlationIdMiddleware); // Add correlation ID
+app.use('*', logger());
+// Compression handled by Cloud Run/Load Balancer in production
+// Bun doesn't support CompressionStream API yet (required by Hono's compress middleware)
+// This is actually better for performance as compression at the load balancer level
+// is more efficient than application-level compression
+// app.use('*', compress());
+app.use('*', securityMiddleware);
 
 // Manual CORS middleware (Hono's cors() middleware seems to have issues with Bun)
 app.use('*', async (c, next) => {
