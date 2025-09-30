@@ -76,6 +76,7 @@ export class CloudTasksService {
       console.log(`[DEV] Skipping Cloud Tasks, calling ${url} directly`);
 
       // Fire-and-forget local execution
+      // eslint-disable-next-line no-undef -- fetch is a Bun global, not in ESLint config
       fetch(url, {
         method: 'POST',
         headers: {
@@ -140,6 +141,8 @@ export class CloudTasksService {
     if (process.env.NODE_ENV === 'development') {
       console.log(`[DEV] Skipping Cloud Tasks, calling ${url} directly`);
 
+      // Fire-and-forget local execution
+      // eslint-disable-next-line no-undef -- fetch is a Bun global, not in ESLint config
       fetch(url, {
         method: 'POST',
         headers: {

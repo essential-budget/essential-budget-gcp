@@ -77,7 +77,8 @@ const MarketIntelligenceDashboard: React.FC = () => {
         color: 'success',
         position: 'top',
       });
-    } catch (error) {
+    } catch {
+      // Error details not needed - just show user-friendly message
       await presentToast({
         message: 'Failed to start collection',
         duration: 3000,

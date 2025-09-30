@@ -285,7 +285,8 @@ app.get('/stats/connections', (c) => {
 app.post('/tasks/market-intelligence-collect', async (c) => {
   try {
     const body = await c.req.json();
-    const { runId, adminEmail } = body;
+    // adminEmail was removed - not needed in worker endpoint, only used for logging in orchestrator
+    const { runId } = body;
 
     if (!runId) {
       return c.json({ error: 'runId is required' }, 400);
@@ -345,7 +346,8 @@ app.post('/tasks/market-intelligence-collect', async (c) => {
 app.post('/tasks/market-intelligence-collect-source', async (c) => {
   try {
     const body = await c.req.json();
-    const { runId, sourceId, adminEmail } = body;
+    // adminEmail was removed - not needed in worker endpoint, only used for logging in orchestrator
+    const { runId, sourceId } = body;
 
     if (!runId || !sourceId) {
       return c.json({ error: 'runId and sourceId are required' }, 400);
