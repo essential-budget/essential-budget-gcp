@@ -60,10 +60,10 @@ app.post('/collect', async (c) => {
       appStore: 0,
       playStore: 0,
       blog: 0,
-      total: 0
+      total: 0,
     },
     errors: [] as string[],
-    duration: 0
+    duration: 0,
   };
 
   try {
@@ -72,14 +72,19 @@ app.post('/collect', async (c) => {
     // const collectorService = new ContentCollectorService();
 
     // Start collection run
-    const collectionRun = await repository.startCollectionRun('scheduled', 'cloud-scheduler');
+    const collectionRun = await repository.startCollectionRun(
+      'scheduled',
+      'cloud-scheduler',
+    );
     results.runId = collectionRun.id;
 
     // Get active sources
     const sources = await repository.getSources();
-    const activeSources = sources.filter(s => s.isActive);
+    const activeSources = sources.filter((s) => s.isActive);
 
-    console.log(`Starting scheduled collection for ${activeSources.length} active sources`);
+    console.log(
+      `Starting scheduled collection for ${activeSources.length} active sources`,
+    );
 
     // TODO: Enable collection when ContentCollectorService is implemented
     // Placeholder for collection logic
@@ -90,17 +95,19 @@ app.post('/collect', async (c) => {
     await repository.updateCollectionRun(collectionRun.id, {
       status: results.errors.length > 0 ? 'partial' : 'completed',
       itemsCollected: results.collected.total,
-      errorLog: results.errors.map(error => ({
+      errorLog: results.errors.map((error) => ({
         error,
         timestamp: new Date(),
-        details: {}
-      }))
+        details: {},
+      })),
     });
 
     results.success = true;
     results.duration = Date.now() - startTime;
 
-    console.log(`Collection completed: ${results.collected.total} items in ${results.duration}ms`);
+    console.log(
+      `Collection completed: ${results.collected.total} items in ${results.duration}ms`,
+    );
 
     return c.json(results);
   } catch (error) {
@@ -114,11 +121,13 @@ app.post('/collect', async (c) => {
         const repository = new MarketIntelligenceRepository();
         await repository.updateCollectionRun(results.runId, {
           status: 'failed',
-          errorLog: [{
-            error: String(error),
-            timestamp: new Date(),
-            details: {}
-          }]
+          errorLog: [
+            {
+              error: String(error),
+              timestamp: new Date(),
+              details: {},
+            },
+          ],
         });
       } catch (updateError) {
         console.error('Failed to update collection run:', updateError);
@@ -143,10 +152,10 @@ app.post('/process', async (c) => {
     costs: {
       inputTokens: 0,
       outputTokens: 0,
-      estimatedCost: 0
+      estimatedCost: 0,
     },
     errors: [] as string[],
-    duration: 0
+    duration: 0,
   };
 
   try {
@@ -155,10 +164,13 @@ app.post('/process', async (c) => {
     // const processor = new IntelligenceProcessor();
 
     // Get unprocessed content (limit to control costs)
-    const batchSize = parseInt(process.env.AI_BATCH_SIZE || '50');
-    const unprocessedContent = await repository.getUnprocessedContent(batchSize);
+    const batchSize = parseInt(process.env.ADMIN_AI_BATCH_SIZE || '50');
+    const unprocessedContent =
+      await repository.getUnprocessedContent(batchSize);
 
-    console.log(`Starting AI processing for ${unprocessedContent.length} items`);
+    console.log(
+      `Starting AI processing for ${unprocessedContent.length} items`,
+    );
 
     if (unprocessedContent.length === 0) {
       results.success = true;
@@ -177,7 +189,7 @@ app.post('/process', async (c) => {
 
     console.log(
       `Processing completed: ${results.processed} items processed, ` +
-      `${results.failed} failed, estimated cost: $${results.costs.estimatedCost.toFixed(4)}`
+        `${results.failed} failed, estimated cost: $${results.costs.estimatedCost.toFixed(4)}`,
     );
 
     return c.json(results);
@@ -207,12 +219,13 @@ app.post('/weekly-summary', async (c) => {
 
     // TODO: Enable when IntelligenceProcessor is implemented
     // const summary = await processor.generateWeeklySummary(weekStart.toISOString());
-    const summary = { // Placeholder
+    const summary = {
+      // Placeholder
       weekStart: weekStart.toISOString(),
       weekEnd: new Date().toISOString(),
       totalContentAnalyzed: 0,
       topPainPoints: [],
-      topFeatureRequests: []
+      topFeatureRequests: [],
     };
 
     // Check for urgent brand mentions
@@ -221,13 +234,15 @@ app.post('/weekly-summary', async (c) => {
     // Log summary statistics
     console.log(
       `Weekly summary generated: ${summary.totalContentAnalyzed} items analyzed, ` +
-      `${urgentMentions.length} urgent brand mentions`
+        `${urgentMentions.length} urgent brand mentions`,
     );
 
     // If there are urgent mentions, send notifications (implement based on your notification system)
     if (urgentMentions.length > 0) {
       // TODO: Send email/Slack notification to admin team
-      console.log(`URGENT: ${urgentMentions.length} brand mentions require response`);
+      console.log(
+        `URGENT: ${urgentMentions.length} brand mentions require response`,
+      );
     }
 
     return c.json({
@@ -238,17 +253,20 @@ app.post('/weekly-summary', async (c) => {
         totalAnalyzed: summary.totalContentAnalyzed,
         topPainPoints: summary.topPainPoints.slice(0, 5),
         topFeatures: summary.topFeatureRequests.slice(0, 5),
-        urgentMentions: urgentMentions.length
+        urgentMentions: urgentMentions.length,
       },
-      duration: Date.now() - startTime
+      duration: Date.now() - startTime,
     });
   } catch (error) {
     console.error('Weekly summary generation error:', error);
-    return c.json({
-      success: false,
-      error: String(error),
-      duration: Date.now() - startTime
-    }, 500);
+    return c.json(
+      {
+        success: false,
+        error: String(error),
+        duration: Date.now() - startTime,
+      },
+      500,
+    );
   }
 });
 
@@ -263,7 +281,9 @@ app.post('/cleanup', async (c) => {
     const repository = new MarketIntelligenceRepository();
 
     // Delete data older than retention period (default 90 days)
-    const retentionDays = parseInt(process.env.DATA_RETENTION_DAYS || '90');
+    const retentionDays = parseInt(
+      process.env.ADMIN_DATA_RETENTION_DAYS || '90',
+    );
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - retentionDays);
 
@@ -275,15 +295,18 @@ app.post('/cleanup', async (c) => {
       success: true,
       deletedCount,
       cutoffDate: cutoffDate.toISOString(),
-      duration: Date.now() - startTime
+      duration: Date.now() - startTime,
     });
   } catch (error) {
     console.error('Cleanup error:', error);
-    return c.json({
-      success: false,
-      error: String(error),
-      duration: Date.now() - startTime
-    }, 500);
+    return c.json(
+      {
+        success: false,
+        error: String(error),
+        duration: Date.now() - startTime,
+      },
+      500,
+    );
   }
 });
 
@@ -299,15 +322,18 @@ app.get('/health', async (c) => {
     return c.json({
       status: 'healthy',
       statistics: stats,
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
     });
   } catch (error) {
     console.error('Health check error:', error);
-    return c.json({
-      status: 'unhealthy',
-      error: String(error),
-      timestamp: new Date().toISOString()
-    }, 500);
+    return c.json(
+      {
+        status: 'unhealthy',
+        error: String(error),
+        timestamp: new Date().toISOString(),
+      },
+      500,
+    );
   }
 });
 

@@ -24,7 +24,7 @@ export async function requireServiceAccount(c: Context, next: Next) {
     logger.warn('Service account auth failed: Missing Authorization header', {
       correlationId,
       path: c.req.path,
-      method: c.req.method
+      method: c.req.method,
     });
     return c.json({ error: 'Missing Authorization header' }, 401);
   }
@@ -34,7 +34,7 @@ export async function requireServiceAccount(c: Context, next: Next) {
   if (!token) {
     logger.warn('Service account auth failed: Empty token', {
       correlationId,
-      path: c.req.path
+      path: c.req.path,
     });
     return c.json({ error: 'Invalid Authorization header format' }, 401);
   }
@@ -44,21 +44,25 @@ export async function requireServiceAccount(c: Context, next: Next) {
     const ticket = await client.verifyIdToken({
       idToken: token,
       // The audience should be your Cloud Run service URL
-      audience: process.env.CLOUD_RUN_SERVICE_URL || process.env.BACKEND_URL,
+      audience:
+        process.env.ADMIN_CLOUD_RUN_SERVICE_URL ||
+        process.env.ADMIN_BACKEND_URL,
     });
 
     const payload = ticket.getPayload();
 
     if (!payload) {
       logger.warn('Service account auth failed: No payload in token', {
-        correlationId
+        correlationId,
       });
       return c.json({ error: 'Invalid token payload' }, 401);
     }
 
     // Check if the service account email is in the allowed list
-    const adminEmails = process.env.ADMIN_EMAILS?.split(',').map(email => email.trim()) || [];
-    const schedulerServiceAccount = process.env.SCHEDULER_SERVICE_ACCOUNT_EMAIL;
+    const adminEmails =
+      process.env.ADMIN_EMAILS?.split(',').map((email) => email.trim()) || [];
+    const schedulerServiceAccount =
+      process.env.ADMIN_SCHEDULER_SERVICE_ACCOUNT_EMAIL;
 
     // Add scheduler service account to allowed list if configured
     if (schedulerServiceAccount) {
@@ -69,7 +73,7 @@ export async function requireServiceAccount(c: Context, next: Next) {
       logger.warn('Service account auth failed: Unauthorized email', {
         correlationId,
         email: payload.email,
-        allowedEmails: adminEmails.length
+        allowedEmails: adminEmails.length,
       });
       return c.json({ error: 'Unauthorized service account' }, 403);
     }
@@ -82,27 +86,30 @@ export async function requireServiceAccount(c: Context, next: Next) {
       logger.warn('Service account auth failed: Token expired', {
         correlationId,
         exp: payload.exp,
-        now
+        now,
       });
       return c.json({ error: 'Token expired' }, 401);
     }
 
     // Check token issued time (not in future)
-    if (payload.iat && payload.iat > now + 60) { // Allow 60s clock skew
+    if (payload.iat && payload.iat > now + 60) {
+      // Allow 60s clock skew
       logger.warn('Service account auth failed: Token issued in future', {
         correlationId,
         iat: payload.iat,
-        now
+        now,
       });
       return c.json({ error: 'Token issued in future' }, 401);
     }
 
     // Verify issuer is Google
-    if (payload.iss !== 'https://accounts.google.com' &&
-        !payload.iss?.startsWith('https://accounts.google.com/')) {
+    if (
+      payload.iss !== 'https://accounts.google.com' &&
+      !payload.iss?.startsWith('https://accounts.google.com/')
+    ) {
       logger.warn('Service account auth failed: Invalid issuer', {
         correlationId,
-        issuer: payload.iss
+        issuer: payload.iss,
       });
       return c.json({ error: 'Invalid token issuer' }, 401);
     }
@@ -113,14 +120,14 @@ export async function requireServiceAccount(c: Context, next: Next) {
       isServiceAccount: true,
       subject: payload.sub,
       issuedAt: payload.iat,
-      expiresAt: payload.exp
+      expiresAt: payload.exp,
     });
 
     logger.info('Service account authenticated successfully', {
       correlationId,
       email: payload.email,
       path: c.req.path,
-      method: c.req.method
+      method: c.req.method,
     });
 
     await next();
@@ -128,7 +135,7 @@ export async function requireServiceAccount(c: Context, next: Next) {
     logger.error('Service account verification failed', {
       correlationId,
       error: error instanceof Error ? error.message : 'Unknown error',
-      path: c.req.path
+      path: c.req.path,
     });
 
     // Return appropriate error based on the failure
@@ -165,28 +172,35 @@ export async function requireServiceAccountOrAdmin(c: Context, next: Next) {
   try {
     const ticket = await client.verifyIdToken({
       idToken: token,
-      audience: process.env.CLOUD_RUN_SERVICE_URL || process.env.BACKEND_URL,
+      audience:
+        process.env.ADMIN_CLOUD_RUN_SERVICE_URL ||
+        process.env.ADMIN_BACKEND_URL,
     });
 
     const payload = ticket.getPayload();
     if (payload?.email) {
       // Check if it's a service account
-      const schedulerServiceAccount = process.env.SCHEDULER_SERVICE_ACCOUNT_EMAIL;
-      if (schedulerServiceAccount && payload.email === schedulerServiceAccount) {
+      const schedulerServiceAccount =
+        process.env.ADMIN_SCHEDULER_SERVICE_ACCOUNT_EMAIL;
+      if (
+        schedulerServiceAccount &&
+        payload.email === schedulerServiceAccount
+      ) {
         c.set('serviceAccount', {
           email: payload.email,
-          isServiceAccount: true
+          isServiceAccount: true,
         });
         await next();
         return;
       }
 
       // Check if it's an admin user
-      const adminEmails = process.env.ADMIN_EMAILS?.split(',').map(email => email.trim()) || [];
+      const adminEmails =
+        process.env.ADMIN_EMAILS?.split(',').map((email) => email.trim()) || [];
       if (adminEmails.includes(payload.email)) {
         c.set('user', {
           email: payload.email,
-          isAdmin: true
+          isAdmin: true,
         });
         await next();
         return;
@@ -206,10 +220,12 @@ export async function requireServiceAccountOrAdmin(c: Context, next: Next) {
  */
 export function isSchedulerRequest(c: Context): boolean {
   const serviceAccount = c.get('serviceAccount');
-  const schedulerEmail = process.env.SCHEDULER_SERVICE_ACCOUNT_EMAIL;
+  const schedulerEmail = process.env.ADMIN_SCHEDULER_SERVICE_ACCOUNT_EMAIL;
 
-  return serviceAccount?.isServiceAccount === true &&
-         serviceAccount?.email === schedulerEmail;
+  return (
+    serviceAccount?.isServiceAccount === true &&
+    serviceAccount?.email === schedulerEmail
+  );
 }
 
 /**

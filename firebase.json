@@ -20,11 +20,7 @@
   "hosting": {
     "site": "your-firebase-app",
     "public": "apps/mobile/dist",
-    "ignore": [
-      "firebase.json",
-      "**/.*",
-      "**/node_modules/**"
-    ],
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
     "rewrites": [
       {
         "source": "**",
@@ -42,12 +38,14 @@
       "usage_logging": true
     },
     "auth": {
-      "port": 9099
+      "port": 9099,
+      "host": "localhost"
     },
     "ui": {
       "enabled": true,
-      "port": 4000
-    }
+      "port": 4010
+    },
+    "singleProjectMode": true
   },
   "apphosting": {
     "backendId": "my-eb-app-backend",

@@ -18,14 +18,16 @@
  *   all           - Run all tests
  *
  * Environment:
- *   Set SCHEDULER_DEV_TOKEN in .env.local for authentication
- *   Set BACKEND_URL if not running on localhost:3000
+ *   Set ADMIN_SCHEDULER_DEV_TOKEN in .env.local for authentication
+ *   Set ADMIN_BACKEND_URL if not running on localhost:3000
  */
 
 import { CloudSchedulerService } from '../src/services/CloudSchedulerService';
 
-const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:3000';
-const DEV_TOKEN = process.env.SCHEDULER_DEV_TOKEN || 'dev-scheduler-token';
+const ADMIN_BACKEND_URL =
+  process.env.ADMIN_BACKEND_URL || 'http://localhost:3000';
+const DEV_TOKEN =
+  process.env.ADMIN_SCHEDULER_DEV_TOKEN || 'dev-scheduler-token';
 
 // Color codes for console output
 const colors = {
@@ -36,7 +38,7 @@ const colors = {
   yellow: '\x1b[33m',
   blue: '\x1b[34m',
   magenta: '\x1b[35m',
-  cyan: '\x1b[36m'
+  cyan: '\x1b[36m',
 };
 
 function log(message: string, color: keyof typeof colors = 'reset') {
@@ -53,20 +55,20 @@ function logSection(title: string) {
 async function testEndpoint(
   name: string,
   path: string,
-  method: 'GET' | 'POST' = 'POST'
+  method: 'GET' | 'POST' = 'POST',
 ): Promise<boolean> {
   log(`\n▶ Testing ${name}...`, 'cyan');
 
   try {
-    const response = await fetch(`${BACKEND_URL}${path}`, {
+    const response = await fetch(`${ADMIN_BACKEND_URL}${path}`, {
       method,
       headers: {
-        'Authorization': `Bearer ${DEV_TOKEN}`,
-        'Content-Type': 'application/json'
-      }
+        Authorization: `Bearer ${DEV_TOKEN}`,
+        'Content-Type': 'application/json',
+      },
     });
 
-    const data = await response.json() as Record<string, unknown>;
+    const data = (await response.json()) as Record<string, unknown>;
 
     if (response.ok) {
       log(`✓ ${name} - SUCCESS`, 'green');
@@ -105,7 +107,7 @@ async function testHealth() {
   return await testEndpoint(
     'Health Check',
     '/api/scheduled/market-intelligence/health',
-    'GET'
+    'GET',
   );
 }
 
@@ -113,11 +115,14 @@ async function testCollect() {
   logSection('Content Collection');
   const success = await testEndpoint(
     'Content Collection',
-    '/api/scheduled/market-intelligence/collect'
+    '/api/scheduled/market-intelligence/collect',
   );
 
   if (success) {
-    log('\n  Note: Collection requires API credentials configured in .env', 'yellow');
+    log(
+      '\n  Note: Collection requires API credentials configured in .env',
+      'yellow',
+    );
     log('  - YouTube API Key', 'yellow');
     log('  - Reddit Client ID/Secret/Refresh Token', 'yellow');
   }
@@ -129,7 +134,7 @@ async function testProcess() {
   logSection('AI Processing');
   const success = await testEndpoint(
     'AI Processing',
-    '/api/scheduled/market-intelligence/process'
+    '/api/scheduled/market-intelligence/process',
   );
 
   if (success) {
@@ -143,7 +148,7 @@ async function testWeekly() {
   logSection('Weekly Summary');
   return await testEndpoint(
     'Weekly Summary',
-    '/api/scheduled/market-intelligence/weekly-summary'
+    '/api/scheduled/market-intelligence/weekly-summary',
   );
 }
 
@@ -151,7 +156,7 @@ async function testCleanup() {
   logSection('Data Cleanup');
   return await testEndpoint(
     'Data Cleanup',
-    '/api/scheduled/market-intelligence/cleanup'
+    '/api/scheduled/market-intelligence/cleanup',
   );
 }
 
@@ -163,21 +168,33 @@ function showConfig() {
   const validation = scheduler.validateConfiguration();
 
   log('\n📋 Configuration Status:', 'bright');
-  log(`  Configured: ${status.configured ? '✓' : '✗'}`, status.configured ? 'green' : 'red');
-  log(`  Project ID: ${status.projectId || 'NOT SET'}`, status.projectId ? 'cyan' : 'red');
+  log(
+    `  Configured: ${status.configured ? '✓' : '✗'}`,
+    status.configured ? 'green' : 'red',
+  );
+  log(
+    `  Project ID: ${status.projectId || 'NOT SET'}`,
+    status.projectId ? 'cyan' : 'red',
+  );
   log(`  Location: ${status.location}`, 'cyan');
-  log(`  Service URL: ${status.serviceUrl || 'NOT SET'}`, status.serviceUrl ? 'cyan' : 'red');
-  log(`  Service Account: ${status.serviceAccount || 'NOT SET'}`, status.serviceAccount ? 'cyan' : 'red');
+  log(
+    `  Service URL: ${status.serviceUrl || 'NOT SET'}`,
+    status.serviceUrl ? 'cyan' : 'red',
+  );
+  log(
+    `  Service Account: ${status.serviceAccount || 'NOT SET'}`,
+    status.serviceAccount ? 'cyan' : 'red',
+  );
 
   if (!validation.valid) {
     log('\n⚠️  Configuration Issues:', 'yellow');
-    validation.errors.forEach(error => {
+    validation.errors.forEach((error) => {
       log(`  - ${error}`, 'red');
     });
   }
 
   log('\n📅 Scheduled Jobs:', 'bright');
-  status.jobs.forEach(job => {
+  status.jobs.forEach((job) => {
     log(`\n  ${job.name}`, 'cyan');
     log(`    Schedule: ${job.schedule}`, 'reset');
     log(`    Endpoint: ${job.endpoint}`, 'reset');
@@ -190,9 +207,12 @@ function generateGcloudCommands() {
   const scheduler = new CloudSchedulerService();
   const commands = scheduler.generateGcloudCommands();
 
-  log('\n📝 Copy and run these commands to create Cloud Scheduler jobs:\n', 'bright');
+  log(
+    '\n📝 Copy and run these commands to create Cloud Scheduler jobs:\n',
+    'bright',
+  );
 
-  commands.forEach(cmd => {
+  commands.forEach((cmd) => {
     if (cmd.startsWith('#')) {
       log(cmd, 'yellow');
     } else if (cmd === '') {
@@ -211,7 +231,7 @@ async function runAllTests() {
     collect: await testCollect(),
     process: await testProcess(),
     weekly: await testWeekly(),
-    cleanup: await testCleanup()
+    cleanup: await testCleanup(),
   };
 
   logSection('Test Summary');
@@ -230,7 +250,10 @@ async function runAllTests() {
   });
 
   console.log();
-  log(`Total: ${passed} passed, ${failed} failed`, passed > failed ? 'green' : 'red');
+  log(
+    `Total: ${passed} passed, ${failed} failed`,
+    passed > failed ? 'green' : 'red',
+  );
 
   return failed === 0;
 }
@@ -243,12 +266,15 @@ async function checkServiceAccount() {
   // Try to call an endpoint without a token
   log('\n1. Testing without token...', 'yellow');
   try {
-    const response = await fetch(`${BACKEND_URL}/api/scheduled/market-intelligence/health`, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json'
-      }
-    });
+    const response = await fetch(
+      `${ADMIN_BACKEND_URL}/api/scheduled/market-intelligence/health`,
+      {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      },
+    );
 
     if (response.status === 401) {
       log('  ✓ Correctly rejected (401)', 'green');
@@ -262,13 +288,16 @@ async function checkServiceAccount() {
   // Try with invalid token
   log('\n2. Testing with invalid token...', 'yellow');
   try {
-    const response = await fetch(`${BACKEND_URL}/api/scheduled/market-intelligence/health`, {
-      method: 'GET',
-      headers: {
-        'Authorization': 'Bearer invalid-token',
-        'Content-Type': 'application/json'
-      }
-    });
+    const response = await fetch(
+      `${ADMIN_BACKEND_URL}/api/scheduled/market-intelligence/health`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: 'Bearer invalid-token',
+          'Content-Type': 'application/json',
+        },
+      },
+    );
 
     if (response.status === 401) {
       log('  ✓ Correctly rejected (401)', 'green');
@@ -282,13 +311,16 @@ async function checkServiceAccount() {
   // Try with dev token
   log('\n3. Testing with dev token...', 'yellow');
   try {
-    const response = await fetch(`${BACKEND_URL}/api/scheduled/market-intelligence/health`, {
-      method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${DEV_TOKEN}`,
-        'Content-Type': 'application/json'
-      }
-    });
+    const response = await fetch(
+      `${ADMIN_BACKEND_URL}/api/scheduled/market-intelligence/health`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${DEV_TOKEN}`,
+          'Content-Type': 'application/json',
+        },
+      },
+    );
 
     if (response.ok) {
       log('  ✓ Accepted dev token (development mode)', 'green');
@@ -299,7 +331,10 @@ async function checkServiceAccount() {
     log(`  ✗ Error: ${error}`, 'red');
   }
 
-  log('\n📌 Note: In production, only OIDC tokens from Cloud Scheduler will be accepted', 'yellow');
+  log(
+    '\n📌 Note: In production, only OIDC tokens from Cloud Scheduler will be accepted',
+    'yellow',
+  );
 }
 
 // Main execution
@@ -307,7 +342,7 @@ async function main() {
   const command = process.argv[2] || 'help';
 
   log('🚀 Market Intelligence Scheduler Test Tool', 'bright');
-  log(`Backend URL: ${BACKEND_URL}`, 'cyan');
+  log(`Backend URL: ${ADMIN_BACKEND_URL}`, 'cyan');
 
   switch (command) {
     case 'health':
@@ -364,7 +399,7 @@ Examples:
   }
 }
 
-main().catch(error => {
+main().catch((error) => {
   log(`\n❌ Fatal error: ${error}`, 'red');
   process.exit(1);
 });

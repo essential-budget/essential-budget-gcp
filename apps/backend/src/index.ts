@@ -149,7 +149,7 @@ app.route('/internal', internalApp); // Routes are /internal/*
 // Mount admin routes (protected by admin middleware)
 app.route('/api/admin/dashboard', adminDashboardApp);
 app.route('/api/admin/feedback', adminFeedbackApp);
-app.route('/api/admin/intelligence', adminIntelligenceApp);
+app.route('/api/admin/market-intelligence', adminIntelligenceApp); // Changed from /intelligence to /market-intelligence
 app.route('/api/admin/market-intelligence', adminIntelligenceCollectionApp);
 app.route('/api/admin/market-intelligence', adminIntelligenceProcessingApp);
 app.route('/api/admin/market-intelligence', adminIntelligenceDrilldownApp);

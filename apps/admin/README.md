@@ -5,6 +5,7 @@ A comprehensive admin dashboard for managing the Budget Tracker application, bui
 ## Features
 
 ### 📊 Dashboard Overview
+
 - User metrics (total, active, new users)
 - AI usage tracking and cost analysis
 - System health monitoring
@@ -13,24 +14,28 @@ A comprehensive admin dashboard for managing the Budget Tracker application, bui
 - Subscription revenue tracking
 
 ### 👥 User Management
+
 - Browse and search users
 - View detailed user profiles
 - Monitor user activity and AI usage
 - Track subscription status
 
 ### 🤖 AI Analytics
+
 - Token usage tracking
 - Cost breakdowns by model and endpoint
 - Usage trends and projections
 - Error rate monitoring
 
 ### 💬 Feedback Management
+
 - AI-powered feedback analysis
 - Sentiment scoring and categorization
 - Feature request tracking
 - Bug report aggregation
 
 ### 🔍 Market Intelligence
+
 - YouTube content analysis
 - Competitor mention tracking
 - Pain point identification
@@ -38,6 +43,7 @@ A comprehensive admin dashboard for managing the Budget Tracker application, bui
 - Weekly intelligence summaries
 
 ### 🔒 Security
+
 - Google authentication with admin whitelist
 - Audit logging for all admin actions
 - Role-based access control
@@ -81,7 +87,7 @@ ADMIN_EMAILS=admin1@example.com,admin2@example.com
 
 # Optional: For enhanced features
 OPENAI_API_KEY=your-openai-key
-YOUTUBE_API_KEY=your-youtube-key
+ADMIN_YOUTUBE_API_KEY=your-youtube-key
 ```
 
 ### Database Setup
@@ -94,6 +100,7 @@ bun run migrate
 ```
 
 This creates tables for:
+
 - Feedback collection and analysis
 - Market intelligence sources and content
 - Weekly intelligence summaries
@@ -124,6 +131,7 @@ bun run build
 ## Architecture
 
 ### Frontend Stack
+
 - **React 18.2** - UI framework
 - **Ionic 8** - UI components and styling
 - **TypeScript 5.8** - Type safety
@@ -153,11 +161,13 @@ All admin APIs are protected by authentication and admin email whitelist:
 ### Adding Admin Users
 
 1. Add email to frontend `.env`:
+
    ```env
    VITE_ADMIN_EMAILS=existing@example.com,newadmin@example.com
    ```
 
 2. Add email to backend `.env`:
+
    ```env
    ADMIN_EMAILS=existing@example.com,newadmin@example.com
    ```
@@ -193,6 +203,7 @@ All admin APIs are protected by authentication and admin email whitelist:
 ### Frontend Deployment
 
 1. Build the admin app:
+
    ```bash
    bun run build:production
    ```
@@ -202,6 +213,7 @@ All admin APIs are protected by authentication and admin email whitelist:
 ### Backend Requirements
 
 Ensure backend is deployed with:
+
 - Admin routes registered
 - Database migrations applied
 - Environment variables configured
@@ -246,6 +258,7 @@ Ensure backend is deployed with:
 ### Debug Mode
 
 Enable debug logging:
+
 ```typescript
 // In main.tsx
 console.log('Admin emails:', import.meta.env.VITE_ADMIN_EMAILS);
@@ -273,6 +286,7 @@ console.log('API URL:', import.meta.env.VITE_API_URL);
 ## Support
 
 For issues or questions:
+
 - Check mobile app documentation
 - Review backend API docs
 - Contact development team

@@ -60,9 +60,10 @@ function getOptionalEnv(key: string): string | undefined {
 
 export const config: EnvConfig = {
   // PORT is set by Cloud Run in production, required in development
-  port: process.env.NODE_ENV === 'development'
-    ? (process.env.PORT || '3000')  // Only allow default in dev
-    : getRequiredEnv('PORT'),        // Required in production
+  port:
+    process.env.NODE_ENV === 'development'
+      ? process.env.PORT || '3000' // Only allow default in dev
+      : getRequiredEnv('PORT'), // Required in production
 
   // Node environment - required
   nodeEnv: getRequiredEnv('NODE_ENV') as EnvConfig['nodeEnv'],
@@ -97,7 +98,7 @@ export const config: EnvConfig = {
 
   // Cloud Run specific configuration
   cloudRun: {
-    serviceUrl: getOptionalEnv('CLOUD_RUN_SERVICE_URL'),
+    serviceUrl: getOptionalEnv('ADMIN_CLOUD_RUN_SERVICE_URL'),
     region: getOptionalEnv('CLOUD_RUN_REGION') || 'us-central1',
   },
 
@@ -108,10 +109,10 @@ export const config: EnvConfig = {
 
   // Market Intelligence APIs
   marketIntelligence: {
-    redditClientId: getOptionalEnv('REDDIT_CLIENT_ID'),
-    redditClientSecret: getOptionalEnv('REDDIT_CLIENT_SECRET'),
-    redditRefreshToken: getOptionalEnv('REDDIT_REFRESH_TOKEN'),
-    youtubeApiKey: getOptionalEnv('YOUTUBE_API_KEY'),
+    redditClientId: getOptionalEnv('ADMIN_REDDIT_CLIENT_ID'),
+    redditClientSecret: getOptionalEnv('ADMIN_REDDIT_CLIENT_SECRET'),
+    redditRefreshToken: getOptionalEnv('ADMIN_REDDIT_REFRESH_TOKEN'),
+    youtubeApiKey: getOptionalEnv('ADMIN_YOUTUBE_API_KEY'),
   },
 };
 
@@ -177,11 +178,11 @@ export const env = {
   STRIPE_WEBHOOK_SECRET: config.stripe.webhookSecret,
   GEMINI_API_KEY: config.ai.geminiApiKey,
   FRONTEND_URL: config.frontend.url,
-  CLOUD_RUN_SERVICE_URL: config.cloudRun.serviceUrl,
+  ADMIN_CLOUD_RUN_SERVICE_URL: config.cloudRun.serviceUrl,
   CLOUD_RUN_REGION: config.cloudRun.region,
   ADMIN_EMAILS: config.admin.emails?.split(',').filter(Boolean) || [],
-  REDDIT_CLIENT_ID: config.marketIntelligence.redditClientId,
-  REDDIT_CLIENT_SECRET: config.marketIntelligence.redditClientSecret,
-  REDDIT_REFRESH_TOKEN: config.marketIntelligence.redditRefreshToken,
-  YOUTUBE_API_KEY: config.marketIntelligence.youtubeApiKey,
+  ADMIN_REDDIT_CLIENT_ID: config.marketIntelligence.redditClientId,
+  ADMIN_REDDIT_CLIENT_SECRET: config.marketIntelligence.redditClientSecret,
+  ADMIN_REDDIT_REFRESH_TOKEN: config.marketIntelligence.redditRefreshToken,
+  ADMIN_YOUTUBE_API_KEY: config.marketIntelligence.youtubeApiKey,
 };

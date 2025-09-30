@@ -309,11 +309,11 @@ SELECT
   mi.author,
   mi.published_date,
   mi.raw_content,
-  is.source_name,
-  is.source_type
+  src.source_name,
+  src.source_type
 FROM brand_mentions bm
 JOIN market_intelligence mi ON bm.intelligence_id = mi.id
-LEFT JOIN intelligence_sources is ON mi.source_id = is.id
+LEFT JOIN intelligence_sources src ON mi.source_id = src.id
 ORDER BY bm.created_at DESC;
 
 -- View for engagement opportunities dashboard
@@ -324,8 +324,8 @@ SELECT
   mi.url,
   mi.author,
   mi.published_date,
-  is.source_name,
-  is.source_type,
+  src.source_name,
+  src.source_type,
   calculate_engagement_priority(
     eo.opportunity_type,
     mi.ai_sentiment,
@@ -333,7 +333,7 @@ SELECT
   ) as calculated_priority
 FROM engagement_opportunities eo
 JOIN market_intelligence mi ON eo.intelligence_id = mi.id
-LEFT JOIN intelligence_sources is ON mi.source_id = is.id
+LEFT JOIN intelligence_sources src ON mi.source_id = src.id
 WHERE eo.engaged = false
 ORDER BY calculated_priority DESC, eo.created_at DESC;
 

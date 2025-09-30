@@ -7,12 +7,19 @@ import {
   setupIonicReact,
 } from '@ionic/react';
 import { IonReactRouter } from '@ionic/react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from '../auth/contexts/AuthContext';
 import AdminAuthGuard from '../auth/components/AdminAuthGuard';
 import LoginPage from '../auth/pages/LoginPage';
 import DashboardPage from '../dashboard/pages/DashboardPage';
 import AdminMenu from './components/AdminMenu';
 import { ROUTES } from './Routes';
+
+// Market Intelligence Pages
+import MarketIntelligenceDashboard from '../market-intelligence/pages/MarketIntelligenceDashboard';
+import DrilldownView from '../market-intelligence/pages/DrilldownView';
+import KeywordManager from '../market-intelligence/pages/KeywordManager';
+import BrandMentionReview from '../market-intelligence/pages/BrandMentionReview';
 
 // Import Ionic CSS
 import '@ionic/react/css/core.css';
@@ -35,6 +42,16 @@ setupIonicReact();
 
 const THEME_PREFERENCE_KEY = 'adminAppTheme';
 
+// Create a client for React Query
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
+
 const App: React.FC = () => {
   const [isDark, setIsDark] = useState(false);
 
@@ -55,11 +72,12 @@ const App: React.FC = () => {
 
   return (
     <IonApp>
-      <AuthProvider>
-        <IonReactRouter>
-          <IonSplitPane contentId="main">
-            <AdminMenu isDark={isDark} toggleTheme={toggleTheme} />
-            <IonRouterOutlet id="main">
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <IonReactRouter>
+            <IonSplitPane contentId="main">
+              <AdminMenu isDark={isDark} toggleTheme={toggleTheme} />
+              <IonRouterOutlet id="main">
               <Switch>
                 <Route exact path={ROUTES.LOGIN} component={LoginPage} />
                 <AdminAuthGuard
@@ -67,6 +85,29 @@ const App: React.FC = () => {
                   path={ROUTES.DASHBOARD}
                   component={DashboardPage}
                 />
+
+                {/* Market Intelligence Routes */}
+                <AdminAuthGuard
+                  exact
+                  path={ROUTES.MARKET_INTELLIGENCE}
+                  component={MarketIntelligenceDashboard}
+                />
+                <AdminAuthGuard
+                  exact
+                  path={ROUTES.MARKET_INTELLIGENCE_DRILLDOWN}
+                  component={DrilldownView}
+                />
+                <AdminAuthGuard
+                  exact
+                  path={ROUTES.MARKET_INTELLIGENCE_KEYWORDS}
+                  component={KeywordManager}
+                />
+                <AdminAuthGuard
+                  exact
+                  path={ROUTES.MARKET_INTELLIGENCE_BRAND_MENTIONS}
+                  component={BrandMentionReview}
+                />
+
                 <AdminAuthGuard
                   exact
                   path="/"
@@ -79,6 +120,7 @@ const App: React.FC = () => {
           </IonSplitPane>
         </IonReactRouter>
       </AuthProvider>
+    </QueryClientProvider>
     </IonApp>
   );
 };

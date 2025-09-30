@@ -90,6 +90,10 @@ SECRETS_MISSING=false
 # Define secrets to load (admin doesn't need Stripe)
 SECRETS_TO_LOAD=(
     "GEMINI_API_KEY"
+    "ADMIN_SCHEDULER_DEV_TOKEN"
+    "ADMIN_YOUTUBE_API_KEY"
+    "ADMIN_REDDIT_CLIENT_SECRET"
+    "ADMIN_GOOGLE_CUSTOM_SEARCH_API_KEY"
 )
 
 # Load each secret from Keychain

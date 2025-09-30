@@ -43,16 +43,23 @@ export class CloudSchedulerService {
 
   constructor() {
     this.projectId = process.env.GOOGLE_CLOUD_PROJECT || '';
-    this.location = process.env.SCHEDULER_LOCATION || 'us-central1';
-    this.serviceUrl = process.env.CLOUD_RUN_SERVICE_URL || process.env.BACKEND_URL || '';
-    this.serviceAccountEmail = process.env.SCHEDULER_SERVICE_ACCOUNT_EMAIL || '';
+    this.location = process.env.ADMIN_SCHEDULER_LOCATION || 'us-central1';
+    this.serviceUrl =
+      process.env.ADMIN_CLOUD_RUN_SERVICE_URL ||
+      process.env.ADMIN_BACKEND_URL ||
+      '';
+    this.serviceAccountEmail =
+      process.env.ADMIN_SCHEDULER_SERVICE_ACCOUNT_EMAIL || '';
 
     if (!this.projectId || !this.serviceUrl || !this.serviceAccountEmail) {
-      logger.warn('Cloud Scheduler Service: Missing required environment variables', {
-        hasProjectId: !!this.projectId,
-        hasServiceUrl: !!this.serviceUrl,
-        hasServiceAccount: !!this.serviceAccountEmail
-      });
+      logger.warn(
+        'Cloud Scheduler Service: Missing required environment variables',
+        {
+          hasProjectId: !!this.projectId,
+          hasServiceUrl: !!this.serviceUrl,
+          hasServiceAccount: !!this.serviceAccountEmail,
+        },
+      );
     }
   }
 
@@ -63,7 +70,8 @@ export class CloudSchedulerService {
     return [
       {
         name: 'market-intelligence-collect',
-        description: 'Daily collection of content from Reddit, YouTube, and App Stores',
+        description:
+          'Daily collection of content from Reddit, YouTube, and App Stores',
         schedule: '0 8 * * *', // 8 AM UTC daily
         timeZone: 'UTC',
         httpTarget: {
@@ -71,15 +79,15 @@ export class CloudSchedulerService {
           httpMethod: 'POST',
           oidcToken: {
             serviceAccountEmail: this.serviceAccountEmail,
-            audience: this.serviceUrl
-          }
+            audience: this.serviceUrl,
+          },
         },
         retryConfig: {
           retryCount: 3,
           minBackoffDuration: '5s',
           maxBackoffDuration: '1h',
-          maxDoublings: 3
-        }
+          maxDoublings: 3,
+        },
       },
       {
         name: 'market-intelligence-process',
@@ -91,15 +99,15 @@ export class CloudSchedulerService {
           httpMethod: 'POST',
           oidcToken: {
             serviceAccountEmail: this.serviceAccountEmail,
-            audience: this.serviceUrl
-          }
+            audience: this.serviceUrl,
+          },
         },
         retryConfig: {
           retryCount: 2,
           minBackoffDuration: '10s',
           maxBackoffDuration: '30m',
-          maxDoublings: 2
-        }
+          maxDoublings: 2,
+        },
       },
       {
         name: 'market-intelligence-weekly-report',
@@ -111,14 +119,14 @@ export class CloudSchedulerService {
           httpMethod: 'POST',
           oidcToken: {
             serviceAccountEmail: this.serviceAccountEmail,
-            audience: this.serviceUrl
-          }
+            audience: this.serviceUrl,
+          },
         },
         retryConfig: {
           retryCount: 1,
           minBackoffDuration: '30s',
-          maxBackoffDuration: '5m'
-        }
+          maxBackoffDuration: '5m',
+        },
       },
       {
         name: 'market-intelligence-cleanup',
@@ -130,10 +138,10 @@ export class CloudSchedulerService {
           httpMethod: 'POST',
           oidcToken: {
             serviceAccountEmail: this.serviceAccountEmail,
-            audience: this.serviceUrl
-          }
-        }
-      }
+            audience: this.serviceUrl,
+          },
+        },
+      },
     ];
   }
 
@@ -144,7 +152,8 @@ export class CloudSchedulerService {
     return [
       {
         name: 'brand-monitoring-hourly',
-        description: 'Hourly check for brand mentions requiring immediate attention',
+        description:
+          'Hourly check for brand mentions requiring immediate attention',
         schedule: '0 * * * *', // Every hour
         timeZone: 'UTC',
         httpTarget: {
@@ -152,9 +161,9 @@ export class CloudSchedulerService {
           httpMethod: 'POST',
           oidcToken: {
             serviceAccountEmail: this.serviceAccountEmail,
-            audience: this.serviceUrl
-          }
-        }
+            audience: this.serviceUrl,
+          },
+        },
       },
       {
         name: 'app-reviews-daily',
@@ -166,10 +175,10 @@ export class CloudSchedulerService {
           httpMethod: 'POST',
           oidcToken: {
             serviceAccountEmail: this.serviceAccountEmail,
-            audience: this.serviceUrl
-          }
-        }
-      }
+            audience: this.serviceUrl,
+          },
+        },
+      },
     ];
   }
 
@@ -189,11 +198,14 @@ export class CloudSchedulerService {
       `  --member="serviceAccount:${this.serviceAccountEmail}" \\`,
       `  --role="roles/run.invoker"`,
       '',
-      '# Create Market Intelligence scheduler jobs'
+      '# Create Market Intelligence scheduler jobs',
     ];
 
     // Add commands for each job
-    const allJobs = [...this.getMarketIntelligenceJobs(), ...this.getBrandMonitoringJobs()];
+    const allJobs = [
+      ...this.getMarketIntelligenceJobs(),
+      ...this.getBrandMonitoringJobs(),
+    ];
 
     for (const job of allJobs) {
       commands.push('', `# ${job.description}`);
@@ -205,19 +217,29 @@ export class CloudSchedulerService {
       commands.push(`  --http-method=${job.httpTarget.httpMethod} \\`);
 
       if (job.httpTarget.oidcToken) {
-        commands.push(`  --oidc-service-account-email="${job.httpTarget.oidcToken.serviceAccountEmail}" \\`);
-        commands.push(`  --oidc-token-audience="${job.httpTarget.oidcToken.audience}"`);
+        commands.push(
+          `  --oidc-service-account-email="${job.httpTarget.oidcToken.serviceAccountEmail}" \\`,
+        );
+        commands.push(
+          `  --oidc-token-audience="${job.httpTarget.oidcToken.audience}"`,
+        );
       }
 
       if (job.retryConfig) {
         if (job.retryConfig.retryCount !== undefined) {
-          commands.push(`  --max-retry-attempts=${job.retryConfig.retryCount} \\`);
+          commands.push(
+            `  --max-retry-attempts=${job.retryConfig.retryCount} \\`,
+          );
         }
         if (job.retryConfig.minBackoffDuration) {
-          commands.push(`  --min-backoff=${job.retryConfig.minBackoffDuration} \\`);
+          commands.push(
+            `  --min-backoff=${job.retryConfig.minBackoffDuration} \\`,
+          );
         }
         if (job.retryConfig.maxBackoffDuration) {
-          commands.push(`  --max-backoff=${job.retryConfig.maxBackoffDuration}`);
+          commands.push(
+            `  --max-backoff=${job.retryConfig.maxBackoffDuration}`,
+          );
         }
       }
     }
@@ -230,7 +252,10 @@ export class CloudSchedulerService {
    * Alternative to gcloud CLI for infrastructure as code
    */
   generateTerraformConfig(): string {
-    const jobs = [...this.getMarketIntelligenceJobs(), ...this.getBrandMonitoringJobs()];
+    const jobs = [
+      ...this.getMarketIntelligenceJobs(),
+      ...this.getBrandMonitoringJobs(),
+    ];
 
     const terraform = `
 # Market Intelligence Cloud Scheduler Jobs
@@ -248,7 +273,9 @@ resource "google_cloud_run_service_iam_member" "scheduler_invoker" {
   member   = "serviceAccount:\${google_service_account.scheduler.email}"
 }
 
-${jobs.map(job => `
+${jobs
+  .map(
+    (job) => `
 resource "google_cloud_scheduler_job" "${job.name.replace(/-/g, '_')}" {
   name        = "${job.name}"
   description = "${job.description}"
@@ -272,7 +299,9 @@ resource "google_cloud_scheduler_job" "${job.name.replace(/-/g, '_')}" {
     max_backoff_duration = "${job.retryConfig?.maxBackoffDuration || '1h'}"
   }
 }
-`).join('')}`;
+`,
+  )
+  .join('')}`;
 
     return terraform;
   }
@@ -283,19 +312,20 @@ resource "google_cloud_scheduler_job" "${job.name.replace(/-/g, '_')}" {
    */
   async testSchedulerEndpoint(
     endpoint: string,
-    method: 'GET' | 'POST' = 'POST'
+    method: 'GET' | 'POST' = 'POST',
   ): Promise<{ success: boolean; response?: unknown; error?: string }> {
     try {
       // In production, Cloud Scheduler would send an OIDC token
       // For testing, we use a development token
-      const token = process.env.SCHEDULER_DEV_TOKEN || 'dev-scheduler-token';
+      const token =
+        process.env.ADMIN_SCHEDULER_DEV_TOKEN || 'dev-scheduler-token';
 
       const response = await fetch(endpoint, {
         method,
         headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
       });
 
       const data = await response.json();
@@ -303,23 +333,23 @@ resource "google_cloud_scheduler_job" "${job.name.replace(/-/g, '_')}" {
       if (!response.ok) {
         return {
           success: false,
-          error: `HTTP ${response.status}: ${JSON.stringify(data)}`
+          error: `HTTP ${response.status}: ${JSON.stringify(data)}`,
         };
       }
 
       return {
         success: true,
-        response: data
+        response: data,
       };
     } catch (error) {
       logger.error('Scheduler endpoint test failed', {
         endpoint,
-        error: error instanceof Error ? error.message : String(error)
+        error: error instanceof Error ? error.message : String(error),
       });
 
       return {
         success: false,
-        error: error instanceof Error ? error.message : String(error)
+        error: error instanceof Error ? error.message : String(error),
       };
     }
   }
@@ -335,19 +365,23 @@ resource "google_cloud_scheduler_job" "${job.name.replace(/-/g, '_')}" {
     }
 
     if (!this.serviceUrl) {
-      errors.push('CLOUD_RUN_SERVICE_URL or BACKEND_URL environment variable is not set');
+      errors.push(
+        'ADMIN_CLOUD_RUN_SERVICE_URL or ADMIN_BACKEND_URL environment variable is not set',
+      );
     }
 
     if (!this.serviceAccountEmail) {
-      errors.push('SCHEDULER_SERVICE_ACCOUNT_EMAIL environment variable is not set');
+      errors.push(
+        'ADMIN_SCHEDULER_SERVICE_ACCOUNT_EMAIL environment variable is not set',
+      );
     }
 
     // Check for API credentials needed by collectors
     const requiredCredentials = [
-      { key: 'YOUTUBE_API_KEY', name: 'YouTube API' },
-      { key: 'REDDIT_CLIENT_ID', name: 'Reddit Client ID' },
-      { key: 'REDDIT_CLIENT_SECRET', name: 'Reddit Client Secret' },
-      { key: 'REDDIT_REFRESH_TOKEN', name: 'Reddit Refresh Token' }
+      { key: 'ADMIN_YOUTUBE_API_KEY', name: 'YouTube API' },
+      { key: 'ADMIN_REDDIT_CLIENT_ID', name: 'Reddit Client ID' },
+      { key: 'ADMIN_REDDIT_CLIENT_SECRET', name: 'Reddit Client Secret' },
+      { key: 'ADMIN_REDDIT_REFRESH_TOKEN', name: 'Reddit Refresh Token' },
     ];
 
     for (const cred of requiredCredentials) {
@@ -358,7 +392,7 @@ resource "google_cloud_scheduler_job" "${job.name.replace(/-/g, '_')}" {
 
     return {
       valid: errors.length === 0,
-      errors
+      errors,
     };
   }
 
@@ -373,19 +407,23 @@ resource "google_cloud_scheduler_job" "${job.name.replace(/-/g, '_')}" {
     serviceAccount: string;
     jobs: { name: string; schedule: string; endpoint: string }[];
   } {
-    const jobs = [...this.getMarketIntelligenceJobs(), ...this.getBrandMonitoringJobs()];
+    const jobs = [
+      ...this.getMarketIntelligenceJobs(),
+      ...this.getBrandMonitoringJobs(),
+    ];
 
     return {
-      configured: !!this.projectId && !!this.serviceUrl && !!this.serviceAccountEmail,
+      configured:
+        !!this.projectId && !!this.serviceUrl && !!this.serviceAccountEmail,
       projectId: this.projectId,
       location: this.location,
       serviceUrl: this.serviceUrl,
       serviceAccount: this.serviceAccountEmail,
-      jobs: jobs.map(job => ({
+      jobs: jobs.map((job) => ({
         name: job.name,
         schedule: job.schedule,
-        endpoint: job.httpTarget.uri
-      }))
+        endpoint: job.httpTarget.uri,
+      })),
     };
   }
 }

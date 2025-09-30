@@ -14,15 +14,25 @@ import { MarketIntelligenceRepository } from '../../repositories/admin-market-in
 import { env } from '../../lib/config/env';
 import { withRetry, RETRY_CONFIGS } from '../../utils/retry';
 import { logger } from '../../utils/logger';
-import type {
-  IntelligenceSource
-} from '../../repositories/admin-market-intelligence.repository';
+import type { IntelligenceSource } from '../../repositories/admin-market-intelligence.repository';
 
 export interface CollectionResult {
-  youtube: { collected: number; errors: Array<{ sourceId: string; error: string }> };
-  reddit: { collected: number; errors: Array<{ sourceId: string; error: string }> };
-  blog: { collected: number; errors: Array<{ sourceId: string; error: string }> };
-  appStore: { collected: number; errors: Array<{ sourceId: string; error: string }> };
+  youtube: {
+    collected: number;
+    errors: Array<{ sourceId: string; error: string }>;
+  };
+  reddit: {
+    collected: number;
+    errors: Array<{ sourceId: string; error: string }>;
+  };
+  blog: {
+    collected: number;
+    errors: Array<{ sourceId: string; error: string }>;
+  };
+  appStore: {
+    collected: number;
+    errors: Array<{ sourceId: string; error: string }>;
+  };
   total: number;
 }
 
@@ -40,23 +50,27 @@ export class ContentCollectorService {
 
   private initializeClients(): void {
     // Initialize Reddit API if credentials are available
-    if (env.REDDIT_CLIENT_ID && env.REDDIT_CLIENT_SECRET && env.REDDIT_REFRESH_TOKEN) {
+    if (
+      env.ADMIN_REDDIT_CLIENT_ID &&
+      env.ADMIN_REDDIT_CLIENT_SECRET &&
+      env.ADMIN_REDDIT_REFRESH_TOKEN
+    ) {
       this.reddit = new Snoowrap({
         userAgent: 'eb-app-market-intelligence/1.0.0',
-        clientId: env.REDDIT_CLIENT_ID,
-        clientSecret: env.REDDIT_CLIENT_SECRET,
-        refreshToken: env.REDDIT_REFRESH_TOKEN,
+        clientId: env.ADMIN_REDDIT_CLIENT_ID,
+        clientSecret: env.ADMIN_REDDIT_CLIENT_SECRET,
+        refreshToken: env.ADMIN_REDDIT_REFRESH_TOKEN,
       });
     }
 
     // Initialize YouTube API if key is available
-    if (env.YOUTUBE_API_KEY) {
+    if (env.ADMIN_YOUTUBE_API_KEY) {
       // Dynamic import for Google APIs
       import('@googleapis/youtube').then((module) => {
         // Use the youtube constructor directly from the module
         this.youtube = module.youtube({
           version: 'v3',
-          auth: env.YOUTUBE_API_KEY,
+          auth: env.ADMIN_YOUTUBE_API_KEY,
         });
       });
     }
@@ -74,7 +88,9 @@ export class ContentCollectorService {
    * Collect content from a specific source
    * Public method for route handlers
    */
-  async collectFromSource(source: IntelligenceSource): Promise<{ count: number; errors?: string[] }> {
+  async collectFromSource(
+    source: IntelligenceSource,
+  ): Promise<{ count: number; errors?: string[] }> {
     try {
       switch (source.sourceType) {
         case 'reddit':
@@ -84,12 +100,15 @@ export class ContentCollectorService {
         case 'blog':
           return await this.collectBlogFeed(source);
         default:
-          return { count: 0, errors: [`Unsupported source type: ${source.sourceType}`] };
+          return {
+            count: 0,
+            errors: [`Unsupported source type: ${source.sourceType}`],
+          };
       }
     } catch (error) {
       return {
         count: 0,
-        errors: [error instanceof Error ? error.message : String(error)]
+        errors: [error instanceof Error ? error.message : String(error)],
       };
     }
   }
@@ -140,18 +159,22 @@ export class ContentCollectorService {
         // Update last scraped timestamp
         await this.repository.updateSourceLastScraped(source.id);
       } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        results[source.sourceType as keyof Omit<CollectionResult, 'total'>].errors.push({
+        const errorMessage =
+          error instanceof Error ? error.message : String(error);
+        results[
+          source.sourceType as keyof Omit<CollectionResult, 'total'>
+        ].errors.push({
           sourceId: source.id,
           error: errorMessage,
         });
       }
     }
 
-    results.total = results.youtube.collected +
-                   results.reddit.collected +
-                   results.blog.collected +
-                   results.appStore.collected;
+    results.total =
+      results.youtube.collected +
+      results.reddit.collected +
+      results.blog.collected +
+      results.appStore.collected;
 
     // Complete the collection run
     await this.repository.completeCollectionRun(
@@ -159,15 +182,22 @@ export class ContentCollectorService {
       {
         collected: results.total,
         processed: 0,
-        failed: results.youtube.errors.length + results.reddit.errors.length +
-                results.blog.errors.length + results.appStore.errors.length
+        failed:
+          results.youtube.errors.length +
+          results.reddit.errors.length +
+          results.blog.errors.length +
+          results.appStore.errors.length,
       },
-      [...results.youtube.errors, ...results.reddit.errors,
-       ...results.blog.errors, ...results.appStore.errors].map(e => ({
+      [
+        ...results.youtube.errors,
+        ...results.reddit.errors,
+        ...results.blog.errors,
+        ...results.appStore.errors,
+      ].map((e) => ({
         error: e.error,
         timestamp: new Date(),
-        details: { sourceId: e.sourceId }
-      }))
+        details: { sourceId: e.sourceId },
+      })),
     );
 
     return results;
@@ -176,7 +206,9 @@ export class ContentCollectorService {
   /**
    * Collect from Reddit subreddit with retry logic
    */
-  private async collectRedditSubreddit(source: IntelligenceSource): Promise<{ count: number }> {
+  private async collectRedditSubreddit(
+    source: IntelligenceSource,
+  ): Promise<{ count: number }> {
     if (!this.reddit) {
       throw new Error('Reddit client not initialized');
     }
@@ -185,27 +217,24 @@ export class ContentCollectorService {
     const subreddit = this.reddit.getSubreddit(subredditName);
 
     // Get hot posts from the last week with retry logic
-    const posts = await withRetry(
-      async () => subreddit.getHot({ limit: 25 }),
-      {
-        ...RETRY_CONFIGS.reddit,
-        onRetry: (attempt, error) => {
-          const err = error as { message?: string };
-          logger.warn(`Reddit API retry for subreddit ${subredditName}`, {
-            attempt,
-            error: err.message || String(error),
-            sourceId: source.id
-          });
-        }
-      }
-    );
+    const posts = await withRetry(async () => subreddit.getHot({ limit: 25 }), {
+      ...RETRY_CONFIGS.reddit,
+      onRetry: (attempt, error) => {
+        const err = error as { message?: string };
+        logger.warn(`Reddit API retry for subreddit ${subredditName}`, {
+          attempt,
+          error: err.message || String(error),
+          sourceId: source.id,
+        });
+      },
+    });
 
     let collected = 0;
-    const weekAgo = Date.now() - (7 * 24 * 60 * 60 * 1000);
+    const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
 
     for (const post of posts) {
       // Skip if too old
-      if ((post.created_utc * 1000) < weekAgo) continue;
+      if (post.created_utc * 1000 < weekAgo) continue;
 
       // Check if content already exists
       const exists = await this.repository.contentExists('reddit', post.id);
@@ -220,7 +249,12 @@ export class ContentCollectorService {
 
       try {
         // Get top comments - type assertion for Snoowrap compatibility
-        await (post.expandReplies as unknown as (options: { limit: number; depth: number }) => Promise<void>)({ limit: 10, depth: 1 });
+        await (
+          post.expandReplies as unknown as (options: {
+            limit: number;
+            depth: number;
+          }) => Promise<void>
+        )({ limit: 10, depth: 1 });
         const topComments = post.comments
           .slice(0, 10)
           .map((comment: { body: string }) => comment.body)
@@ -255,7 +289,9 @@ export class ContentCollectorService {
   /**
    * Collect from YouTube channel with retry logic
    */
-  private async collectYouTubeChannel(source: IntelligenceSource): Promise<{ count: number }> {
+  private async collectYouTubeChannel(
+    source: IntelligenceSource,
+  ): Promise<{ count: number }> {
     if (!this.youtube) {
       throw new Error('YouTube client not initialized');
     }
@@ -265,25 +301,29 @@ export class ContentCollectorService {
     weekAgo.setDate(weekAgo.getDate() - 7);
 
     const response = await withRetry(
-      async () => this.youtube!.search.list({
-        part: ['snippet'],
-        channelId: source.sourceIdentifier,
-        publishedAfter: weekAgo.toISOString(),
-        maxResults: 10,
-        order: 'date',
-        type: ['video'],
-      }),
+      async () =>
+        this.youtube!.search.list({
+          part: ['snippet'],
+          channelId: source.sourceIdentifier,
+          publishedAfter: weekAgo.toISOString(),
+          maxResults: 10,
+          order: 'date',
+          type: ['video'],
+        }),
       {
         ...RETRY_CONFIGS.youtube,
         onRetry: (attempt, error) => {
           const err = error as { message?: string };
-          logger.warn(`YouTube API retry for channel ${source.sourceIdentifier}`, {
-            attempt,
-            error: err.message || String(error),
-            sourceId: source.id
-          });
-        }
-      }
+          logger.warn(
+            `YouTube API retry for channel ${source.sourceIdentifier}`,
+            {
+              attempt,
+              error: err.message || String(error),
+              sourceId: source.id,
+            },
+          );
+        },
+      },
     );
 
     let collected = 0;
@@ -350,10 +390,11 @@ export class ContentCollectorService {
         order: 'relevance',
       });
 
-      const comments = response.data.items?.map(item => {
-        const comment = item.snippet?.topLevelComment?.snippet;
-        return `${comment?.authorDisplayName}: ${comment?.textDisplay}`;
-      }) || [];
+      const comments =
+        response.data.items?.map((item) => {
+          const comment = item.snippet?.topLevelComment?.snippet;
+          return `${comment?.authorDisplayName}: ${comment?.textDisplay}`;
+        }) || [];
 
       return comments.join('\n\n');
     } catch (error) {
@@ -365,11 +406,13 @@ export class ContentCollectorService {
   /**
    * Collect from blog RSS feed
    */
-  private async collectBlogFeed(source: IntelligenceSource): Promise<{ count: number }> {
+  private async collectBlogFeed(
+    source: IntelligenceSource,
+  ): Promise<{ count: number }> {
     const feed = await this.rssParser.parseURL(source.sourceIdentifier);
 
     let collected = 0;
-    const weekAgo = Date.now() - (7 * 24 * 60 * 60 * 1000);
+    const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
 
     for (const item of feed.items || []) {
       const publishedDate = item.pubDate ? new Date(item.pubDate) : new Date();
@@ -412,7 +455,10 @@ export class ContentCollectorService {
   /**
    * Collect app store reviews for EB App and competitors
    */
-  async collectAppStoreReviews(appId: string, appName: string): Promise<{ count: number }> {
+  async collectAppStoreReviews(
+    appId: string,
+    appName: string,
+  ): Promise<{ count: number }> {
     let collected = 0;
 
     try {
@@ -430,7 +476,7 @@ export class ContentCollectorService {
 
         // Find or create source for this app
         let source = (await this.repository.getSources()).find(
-          s => s.sourceIdentifier === appId
+          (s) => s.sourceIdentifier === appId,
         );
 
         if (!source) {
@@ -463,7 +509,10 @@ export class ContentCollectorService {
         collected++;
       }
     } catch (error) {
-      console.error(`Error collecting App Store reviews for ${appName}:`, error);
+      console.error(
+        `Error collecting App Store reviews for ${appName}:`,
+        error,
+      );
     }
 
     return { count: collected };
@@ -472,7 +521,10 @@ export class ContentCollectorService {
   /**
    * Collect Google Play reviews for EB App and competitors
    */
-  async collectGooglePlayReviews(appId: string, appName: string): Promise<{ count: number }> {
+  async collectGooglePlayReviews(
+    appId: string,
+    appName: string,
+  ): Promise<{ count: number }> {
     let collected = 0;
 
     try {
@@ -489,7 +541,7 @@ export class ContentCollectorService {
 
         // Find or create source for this app
         let source = (await this.repository.getSources()).find(
-          s => s.sourceIdentifier === appId
+          (s) => s.sourceIdentifier === appId,
         );
 
         if (!source) {
@@ -522,7 +574,10 @@ export class ContentCollectorService {
         collected++;
       }
     } catch (error) {
-      console.error(`Error collecting Google Play reviews for ${appName}:`, error);
+      console.error(
+        `Error collecting Google Play reviews for ${appName}:`,
+        error,
+      );
     }
 
     return { count: collected };
@@ -533,7 +588,7 @@ export class ContentCollectorService {
    */
   private async getRelevantKeywords(): Promise<string[]> {
     const keywords = await this.repository.getActiveKeywords();
-    return keywords.map(k => k.keyword.toLowerCase());
+    return keywords.map((k) => k.keyword.toLowerCase());
   }
 
   /**
@@ -541,7 +596,7 @@ export class ContentCollectorService {
    */
   private isContentRelevant(content: string, keywords: string[]): boolean {
     const contentLower = content.toLowerCase();
-    return keywords.some(keyword => contentLower.includes(keyword));
+    return keywords.some((keyword) => contentLower.includes(keyword));
   }
 
   /**
@@ -591,7 +646,9 @@ export class ContentCollectorService {
   /**
    * Search Reddit for brand mentions
    */
-  private async searchRedditForBrand(brandKeywords: string[]): Promise<{ count: number }> {
+  private async searchRedditForBrand(
+    brandKeywords: string[],
+  ): Promise<{ count: number }> {
     if (!this.reddit) return { count: 0 };
 
     let collected = 0;
@@ -619,7 +676,10 @@ export class ContentCollectorService {
           }) as unknown as Promise<Snoowrap.Listing<Snoowrap.Submission>>);
 
           for (const post of searchResults) {
-            const exists = await this.repository.contentExists('reddit', post.id);
+            const exists = await this.repository.contentExists(
+              'reddit',
+              post.id,
+            );
             if (!exists) {
               // Process as brand mention
               // Implementation continues...
@@ -638,7 +698,9 @@ export class ContentCollectorService {
   /**
    * Search YouTube for brand mentions
    */
-  private async searchYouTubeForBrand(brandKeywords: string[]): Promise<{ count: number }> {
+  private async searchYouTubeForBrand(
+    brandKeywords: string[],
+  ): Promise<{ count: number }> {
     if (!this.youtube) return { count: 0 };
 
     let collected = 0;
@@ -657,7 +719,10 @@ export class ContentCollectorService {
           const videoId = item.id?.videoId;
           if (!videoId) continue;
 
-          const exists = await this.repository.contentExists('youtube', videoId);
+          const exists = await this.repository.contentExists(
+            'youtube',
+            videoId,
+          );
           if (!exists) {
             // Process as brand mention
             // Implementation continues...

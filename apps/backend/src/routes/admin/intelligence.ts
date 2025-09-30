@@ -125,7 +125,7 @@ app.get('/raw-content', async (c) => {
  */
 app.get('/analysis', async (c) => {
   try {
-    const timeRange = c.req.query('range') as '24h' | '7d' | '30d' | '90d' || '7d';
+    const timeRange = c.req.query('timeRange') as '24h' | '7d' | '30d' | '90d' || '7d';
 
     const intelligenceRepo = new MarketIntelligenceRepository();
     const analysis = await intelligenceRepo.getAnalysis(timeRange);
