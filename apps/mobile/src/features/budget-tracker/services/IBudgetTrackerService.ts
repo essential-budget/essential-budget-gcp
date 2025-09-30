@@ -16,8 +16,8 @@ import { User as FirebaseUser } from 'firebase/auth';
 import { ColDef } from 'ag-grid-community';
 import {
   HistoryOptions,
-  HistoryRepository,
-} from '@/features/budget-tracker/history/repositories/HistoryRepository';
+  HistoryService,
+} from '@/features/budget-tracker/history/repositories/HistoryService';
 import { DocumentData, DocumentSnapshot } from 'firebase/firestore';
 
 export interface IBudgetTrackerService {
@@ -108,7 +108,6 @@ export interface IBudgetTrackerService {
   saveItemEventChange(
     event: ItemEvent,
     eventChange: Partial<ItemEventChange>,
-    batch?: any, // WriteBatch from Firebase
   ): Promise<void>;
   batchUpdateItemEventChanges(changes: Array<ItemEventChange>): Promise<void>;
   batchResolveAllItems(
@@ -164,8 +163,8 @@ export interface IBudgetTrackerService {
 
   clearUser(): void;
 
-  // Repository Access
-  getHistoryRepository(): HistoryRepository;
+  // Service Access
+  getHistoryRepository(): HistoryService;
 
   // Service Lifecycle
   dispose(): void;

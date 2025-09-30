@@ -7,6 +7,7 @@ import {
 } from '@my-eb-app/shared/schemas';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { ZodError } from 'zod';
+import { getCorrelationId } from '../middleware/correlationId';
 
 // Helper to get or create PostgreSQL user from Firebase auth
 async function ensurePostgresUser(firebaseUid: string, email: string | undefined) {

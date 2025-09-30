@@ -1,9 +1,11 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
-import { itemRepository, userRepository } from '../repositories';
+import { userRepository } from '../repositories';
+import { createItemRepository } from '../repositories/item.repository';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { z, ZodError } from 'zod';
 import { CreateItemSchema, UpdateItemSchema } from '@my-eb-app/shared';
+import { getRepositoryOptions } from '../utils/repository-helpers';
 
 // Helper to get or create PostgreSQL user from Firebase auth
 async function ensurePostgresUser(firebaseUid: string, email: string | undefined) {
@@ -172,6 +174,9 @@ itemsApp.post('/budgets/:budgetId/items', async (c) => {
     const validated = CreateItemSchema.parse(body);
     const pgUser = await ensurePostgresUser(user.uid, user.email);
 
+    // Create repository instance with correlation ID from context
+    const itemRepository = createItemRepository(getRepositoryOptions(c));
+
     // Get current items to determine sort order if not provided
     if (validated.sort === undefined) {
       const existingItems = await itemRepository.findByBudgetId(budgetId);
@@ -185,6 +190,7 @@ itemsApp.post('/budgets/:budgetId/items', async (c) => {
     };
 
     const item = await itemRepository.create(pgUser.id, budgetId, itemData as Parameters<typeof itemRepository.create>[2]);
+
     return c.json(item, 201);
   } catch (error) {
     if (error instanceof ZodError) {

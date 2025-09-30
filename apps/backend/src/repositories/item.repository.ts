@@ -327,6 +327,29 @@ export class ItemRepository extends BaseRepository<Item> {
       t: hash.processed_date, // Use 't' for timestamp, not 'd'
     }));
 
+    // Transform category and account to frontend format
+    const category = item.category ? {
+      id: item.category.id,
+      bgt: item.category.budget_id,
+      nm: item.category.name,
+      icn: item.category.icon_name,
+      clr: item.category.foreground_color,
+      bg: item.category.background_color,
+      typ: item.category.type,
+      sort: item.category.sort_order,
+    } : undefined;
+
+    const account = item.account ? {
+      id: item.account.id,
+      bgt: item.account.budget_id,
+      nm: item.account.name,
+      icn: item.account.icon_name,
+      clr: item.account.foreground_color,
+      bg: item.account.background_color,
+      typ: item.account.type,
+      sort: item.account.sort_order,
+    } : undefined;
+
     return {
       id: item.id,
       bgt: item.budget_id,
@@ -334,6 +357,8 @@ export class ItemRepository extends BaseRepository<Item> {
       des: item.description,
       act: item.account_id,
       cat: item.category_id,
+      category, // Include full category object
+      account, // Include full account object
       auto: item.auto_pay,
       sort: item.sort_order,
       bnk: item.bank_description,

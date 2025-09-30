@@ -52,6 +52,7 @@ budgetRoutes.get('/', async (c) => {
     const budgets = await budgetRepository.findByUserId(_pgUser.id);
 
     logger.info(`Found ${budgets.length} budgets`);
+    c.header('X-Correlation-ID', correlationId);
     return c.json({ budgets });
   } catch (error) {
     logger.error('Failed to fetch budgets', error);
@@ -123,6 +124,7 @@ budgetRoutes.post('/', async (c) => {
     });
 
     logger.info('Budget created successfully', { budgetId: budget.id });
+    c.header('X-Correlation-ID', correlationId);
     return c.json(budget, 201);
   } catch (error) {
     if (error instanceof ZodError) {

@@ -14,6 +14,7 @@ import { auth } from '@/core/config/firebase-config';
 import { buildApiUrl } from '@/config/api';
 import { dataSyncSSE } from '../DataSyncSSEService';
 import { BehaviorSubject } from 'rxjs';
+import { DateUtils } from '@/core/utils/DateUtils';
 import type {
   Budget,
   Account,
@@ -41,7 +42,9 @@ export class ApiService {
   private selectedCategoryIndexSubject = new BehaviorSubject<number>(0);
   private itemsSubject = new BehaviorSubject<Item[] | null>(null);
   private selectedItemSubject = new BehaviorSubject<Item | null>(null);
+  private changesSubject = new BehaviorSubject<ItemEventChange[]>([]);
   private historySubject = new BehaviorSubject<HistoryItem[] | null>(null);
+  private selectedHistoryItemSubject = new BehaviorSubject<HistoryItem | null>(null);
 
   // Public observables
   public readonly budgets$ = this.budgetsSubject.asObservable();
@@ -55,7 +58,9 @@ export class ApiService {
     this.selectedCategoryIndexSubject.asObservable();
   public readonly items$ = this.itemsSubject.asObservable();
   public readonly selectedItem$ = this.selectedItemSubject.asObservable();
+  public readonly changes$ = this.changesSubject.asObservable();
   public readonly history$ = this.historySubject.asObservable();
+  public readonly selectedHistoryItem$ = this.selectedHistoryItemSubject.asObservable();
 
   private userId: string | null = null;
   private budgetId: string | null = null;
@@ -108,7 +113,45 @@ export class ApiService {
       throw new Error(`API error: ${response.status} - ${error}`);
     }
 
-    return response.json();
+    const data = await response.json();
+    return this.convertDatesToObjects(data);
+  }
+
+  /**
+   * Recursively convert ISO date strings to Date objects (normalized to noon UTC)
+   * Handles nested objects and arrays
+   * Uses DateUtils.toDateAtNoonUTC() to ensure timezone-safe date handling
+   */
+  private convertDatesToObjects<T>(obj: any): T {
+    if (obj === null || obj === undefined) {
+      return obj;
+    }
+
+    // Handle arrays
+    if (Array.isArray(obj)) {
+      return obj.map(item => this.convertDatesToObjects(item)) as any;
+    }
+
+    // Handle objects
+    if (typeof obj === 'object') {
+      const converted: any = {};
+      for (const key in obj) {
+        const value = obj[key];
+
+        // Check if value is an ISO date string
+        if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(value)) {
+          // Normalize to noon UTC for consistent date handling across timezones
+          converted[key] = DateUtils.toDateAtNoonUTC(value);
+        } else if (typeof value === 'object') {
+          converted[key] = this.convertDatesToObjects(value);
+        } else {
+          converted[key] = value;
+        }
+      }
+      return converted;
+    }
+
+    return obj;
   }
 
   /**
@@ -483,14 +526,17 @@ export class ApiService {
   }
 
   async createItem(item: Item): Promise<Item> {
+    console.log('[ApiService.createItem] Starting item creation', { budgetId: this.budgetId, itemName: item.nm });
     if (!this.budgetId) throw new Error('No budget selected');
 
+    console.log('[ApiService.createItem] Making API request to:', `/api/budgets/${this.budgetId}/items`);
     const created = await this.request<Item>(
       'POST',
       `/api/budgets/${this.budgetId}/items`,
       item,
     );
 
+    console.log('[ApiService.createItem] Item created successfully', { itemId: created.id });
     // Update local state
     const current = this.itemsSubject.value ?? [];
     this.itemsSubject.next([...current, created]);
@@ -532,6 +578,216 @@ export class ApiService {
     this.selectedItemSubject.next(item);
   }
 
+  // ============= ITEM EVENT CHANGE OPERATIONS =============
+
+  async loadChanges(): Promise<void> {
+    if (!this.budgetId) return;
+
+    try {
+      const response = await this.request<ItemEventChange[]>(
+        'GET',
+        `/api/budgets/${this.budgetId}/changes`,
+      );
+      this.changesSubject.next(response);
+    } catch (error) {
+      console.error('Failed to load changes:', error);
+      this.changesSubject.next([]);
+    }
+  }
+
+  async getChangesByItemId(itemId: string): Promise<ItemEventChange[]> {
+    if (!this.budgetId) return [];
+
+    try {
+      return await this.request<ItemEventChange[]>(
+        'GET',
+        `/api/budgets/${this.budgetId}/items/${itemId}/changes`,
+      );
+    } catch (error) {
+      console.error('Failed to load changes by item:', error);
+      return [];
+    }
+  }
+
+  async getChangeByPosition(
+    itemId: string,
+    position: number,
+  ): Promise<ItemEventChange | null> {
+    if (!this.budgetId) return null;
+
+    try {
+      return await this.request<ItemEventChange>(
+        'GET',
+        `/api/budgets/${this.budgetId}/items/${itemId}/changes/${position}`,
+      );
+    } catch (error) {
+      console.error('Failed to load change by position:', error);
+      return null;
+    }
+  }
+
+  async upsertChange(change: ItemEventChange): Promise<ItemEventChange> {
+    if (!this.budgetId) throw new Error('No budget selected');
+
+    const created = await this.request<ItemEventChange>(
+      'POST',
+      `/api/budgets/${this.budgetId}/changes`,
+      change,
+    );
+
+    // Update local state
+    const current = this.changesSubject.value;
+    const existingIndex = current.findIndex(
+      (c) => c.itemId === change.itemId && c.pos === change.pos,
+    );
+
+    if (existingIndex >= 0) {
+      current[existingIndex] = created;
+      this.changesSubject.next([...current]);
+    } else {
+      this.changesSubject.next([...current, created]);
+    }
+
+    return created;
+  }
+
+  async deleteChange(changeId: string): Promise<void> {
+    if (!this.budgetId) throw new Error('No budget selected');
+
+    await this.request(
+      'DELETE',
+      `/api/budgets/${this.budgetId}/changes/${changeId}`,
+    );
+
+    // Optimistic update
+    const changes = this.changesSubject.value;
+    this.changesSubject.next(changes.filter((c) => c.id !== changeId));
+  }
+
+  async deleteChangeByPosition(itemId: string, position: number): Promise<void> {
+    if (!this.budgetId) throw new Error('No budget selected');
+
+    await this.request(
+      'DELETE',
+      `/api/budgets/${this.budgetId}/items/${itemId}/changes/${position}`,
+    );
+
+    // Optimistic update
+    const changes = this.changesSubject.value;
+    this.changesSubject.next(
+      changes.filter((c) => !(c.itemId === itemId && c.pos === position)),
+    );
+  }
+
+  // ============= HISTORY OPERATIONS =============
+
+  async loadHistory(options?: {
+    status?: string | string[];
+    searchText?: string;
+    startDate?: string;
+    endDate?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<void> {
+    if (!this.budgetId) return;
+
+    try {
+      const params = new URLSearchParams();
+      if (options?.status) {
+        if (Array.isArray(options.status)) {
+          params.append('status', options.status.join(','));
+        } else {
+          params.append('status', options.status);
+        }
+      }
+      if (options?.searchText) params.append('searchText', options.searchText);
+      if (options?.startDate) params.append('startDate', options.startDate);
+      if (options?.endDate) params.append('endDate', options.endDate);
+      if (options?.limit) params.append('limit', options.limit.toString());
+      if (options?.offset) params.append('offset', options.offset.toString());
+
+      const queryString = params.toString();
+      const path = `/api/budgets/${this.budgetId}/history${queryString ? `?${queryString}` : ''}`;
+
+      const response = await this.request<HistoryItem[]>('GET', path);
+      this.historySubject.next(response);
+    } catch (error) {
+      console.error('Failed to load history:', error);
+      this.historySubject.next(null);
+    }
+  }
+
+  async getHistoryByItemId(itemId: string): Promise<HistoryItem[]> {
+    if (!this.budgetId) return [];
+
+    try {
+      return await this.request<HistoryItem[]>(
+        'GET',
+        `/api/budgets/${this.budgetId}/history/item/${itemId}`,
+      );
+    } catch (error) {
+      console.error('Failed to load history by item:', error);
+      return [];
+    }
+  }
+
+  async getResolvedHistoryForDateRange(
+    startDate: Date,
+    endDate: Date,
+  ): Promise<HistoryItem[]> {
+    if (!this.budgetId) return [];
+
+    try {
+      const params = new URLSearchParams({
+        startDate: startDate.toISOString(),
+        endDate: endDate.toISOString(),
+      });
+
+      return await this.request<HistoryItem[]>(
+        'GET',
+        `/api/budgets/${this.budgetId}/history/chart?${params.toString()}`,
+      );
+    } catch (error) {
+      console.error('Failed to load chart history:', error);
+      return [];
+    }
+  }
+
+  async createHistoryEntry(historyItem: HistoryItem): Promise<string> {
+    if (!this.budgetId) throw new Error('No budget selected');
+
+    const response = await this.request<{ id: string }>(
+      'POST',
+      `/api/budgets/${this.budgetId}/history`,
+      historyItem,
+    );
+
+    // Add to local state
+    const current = this.historySubject.value ?? [];
+    this.historySubject.next([historyItem, ...current]);
+
+    return response.id;
+  }
+
+  async deleteHistoryEntry(historyId: string): Promise<void> {
+    if (!this.budgetId) throw new Error('No budget selected');
+
+    await this.request(
+      'DELETE',
+      `/api/budgets/${this.budgetId}/history/${historyId}`,
+    );
+
+    // Optimistic update
+    const history = this.historySubject.value;
+    if (history) {
+      this.historySubject.next(history.filter((h) => h.id !== historyId));
+    }
+  }
+
+  selectHistoryItem(historyItem: HistoryItem | null): void {
+    this.selectedHistoryItemSubject.next(historyItem);
+  }
+
   // ============= CLEANUP =============
 
   dispose(): void {
@@ -545,6 +801,8 @@ export class ApiService {
     this.selectedCategoryIndexSubject.complete();
     this.itemsSubject.complete();
     this.selectedItemSubject.complete();
+    this.changesSubject.complete();
     this.historySubject.complete();
+    this.selectedHistoryItemSubject.complete();
   }
 }

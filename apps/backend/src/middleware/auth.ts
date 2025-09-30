@@ -31,6 +31,9 @@ export const requireAuth = createMiddleware<{
 
   const token = authHeader.substring(7);
 
+  // Debug logging
+  console.log(`[Auth] Token length: ${token.length}, First 20 chars: ${token.substring(0, 20)}...`);
+
   try {
     const decodedToken = await verifyAuth(token);
     c.set('user', decodedToken);

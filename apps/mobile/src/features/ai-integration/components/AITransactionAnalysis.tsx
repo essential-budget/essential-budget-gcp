@@ -17,6 +17,7 @@ import { Bot } from 'lucide-react';
 import { arrowBack } from 'ionicons/icons';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { db } from '@/core/config/firebase-config';
 import {
   TransactionAnalysisService,
   type ColorTheme,
@@ -83,8 +84,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
 }) => {
   const history = useHistory();
   const { user } = useAuth();
-  const { budgetTrackerService, firestore, setBudgetCreationSuccess } =
-    useApp();
+  const { budgetTrackerService, setBudgetCreationSuccess } = useApp();
   const [presentToast] = useIonToast();
 
   // Core state
@@ -123,7 +123,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
   const aiHandlers = useAITransactionHandlers({
     mode,
     userId: user?.uid || '',
-    firestore,
+    firestore: db,
     budgetTrackerService,
     setBudgetCreationSuccess,
   });

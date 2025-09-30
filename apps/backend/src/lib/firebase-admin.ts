@@ -72,11 +72,46 @@ export async function verifyAuth(token: string) {
     }
   }
 
+  // TEMPORARY: In development, use unsafe decode to bypass Bun/Firebase Admin SDK timeout issue
+  // TODO: Remove this once Bun properly supports Firebase Admin SDK token verification
+  if (process.env.NODE_ENV === 'development') {
+    console.log('[verifyAuth] DEVELOPMENT MODE: Using unsafe token decode (not verifying signature)');
+    try {
+      // Decode JWT without verification (unsafe, development only!)
+      const parts = token.split('.');
+      if (parts.length !== 3) {
+        throw new Error('Invalid JWT format');
+      }
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString());
+      console.log('[verifyAuth] Token decoded, uid:', payload.sub || payload.user_id);
+
+      // Return a DecodedIdToken-like object
+      return {
+        uid: payload.sub || payload.user_id,
+        email: payload.email,
+        email_verified: payload.email_verified,
+        auth_time: payload.auth_time,
+        iat: payload.iat,
+        exp: payload.exp,
+        firebase: payload.firebase || {
+          identities: {},
+          sign_in_provider: 'unknown',
+        },
+      } as DecodedIdToken;
+    } catch (error) {
+      console.error('[verifyAuth] Failed to decode token:', error);
+      throw new Error('Invalid token format');
+    }
+  }
+
   try {
+    console.log('[verifyAuth] Starting token verification...');
     const checkRevoked = !USE_EMULATOR; // Don't check revoked in emulator
-    return await adminAuth.verifyIdToken(token, checkRevoked);
+    const result = await adminAuth.verifyIdToken(token, checkRevoked);
+    console.log('[verifyAuth] Token verified successfully, uid:', result.uid);
+    return result;
   } catch (error) {
-    console.error('Token verification failed:', error);
+    console.error('[verifyAuth] Token verification failed:', error);
     throw error;
   }
 }

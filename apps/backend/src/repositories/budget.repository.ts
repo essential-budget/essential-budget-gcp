@@ -184,7 +184,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
     const result = await this.callProcedure<{ p_budget_id: string }[], typeof params>(
       'sp_create_budget',
-      params
+      params,
+      true // sp_create_budget is a FUNCTION
     );
 
     const budgetId = result[0].p_budget_id;

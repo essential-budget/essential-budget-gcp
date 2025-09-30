@@ -179,6 +179,14 @@ export const budgetQueries = {
 
 // Account queries
 export const accountQueries = {
+  async findById(accountId: string) {
+    const [account] = await sql`
+      SELECT * FROM accounts
+      WHERE id = ${accountId}
+    `;
+    return account || null;
+  },
+
   async findByBudgetId(budgetId: string) {
     return await sql`
       SELECT * FROM accounts
@@ -248,6 +256,14 @@ export const accountQueries = {
 
 // Category queries
 export const categoryQueries = {
+  async findById(categoryId: string) {
+    const [category] = await sql`
+      SELECT * FROM categories
+      WHERE id = ${categoryId}
+    `;
+    return category || null;
+  },
+
   async findByBudgetId(budgetId: string) {
     return await sql`
       SELECT * FROM categories
@@ -600,11 +616,13 @@ export async function getItemWithRelations(itemId: string) {
   const item = await itemQueries.findById(itemId);
   if (!item) return null;
 
-  const [schedules, deletedPositions, resolvedPositions, transactionHashes] = await Promise.all([
+  const [schedules, deletedPositions, resolvedPositions, transactionHashes, category, account] = await Promise.all([
     scheduleQueries.findByItemId(itemId),
     itemPositionQueries.getDeletedPositions(itemId),
     itemPositionQueries.getResolvedPositions(itemId),
-    transactionHashQueries.findByItemId(itemId)
+    transactionHashQueries.findByItemId(itemId),
+    item.category_id ? categoryQueries.findById(item.category_id) : Promise.resolve(null),
+    item.account_id ? accountQueries.findById(item.account_id) : Promise.resolve(null)
   ]);
 
   return {
@@ -612,7 +630,9 @@ export async function getItemWithRelations(itemId: string) {
     schedules,
     deleted_positions: deletedPositions,
     resolved_positions: resolvedPositions,
-    transaction_hashes: transactionHashes
+    transaction_hashes: transactionHashes,
+    category,
+    account
   };
 }
 

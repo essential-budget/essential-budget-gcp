@@ -11,15 +11,16 @@ import { Preferences } from '@capacitor/preferences';
 import { isPlatform } from '@ionic/react';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
-import { FirestoreBudgetRepository } from '@/features/budget-tracker/budgets-mgmt/repositories/FirestoreBudgetRepository';
-import { FirestoreAccountRepository } from '@/features/budget-tracker/accounts-mgmt/repositories/FirestoreAccountRepository';
-import { FirestoreCategoryRepository } from '@/features/budget-tracker/categories-mgmt/repositories/FirestoreCategoryRepository';
-import { FirestoreItemRepository } from '@/features/budget-tracker/items-mgmt/repositories/FirestoreItemRepository';
-import { FirestoreItemChangeRepository } from '@/features/budget-tracker/items-mgmt/repositories/FirestoreItemChangeRepository';
-import { FirestoreHistoryRepository } from '@/features/budget-tracker/history/repositories/FirestoreHistoryRepository';
-import { FirestoreErrorRepository } from '@/core/features/error-logging/repositories/FirestoreErrorRepository';
+import { ApiBudgetService } from '@/features/budget-tracker/budgets-mgmt/repositories/ApiBudgetService';
+import { ApiAccountService } from '@/features/budget-tracker/accounts-mgmt/repositories/ApiAccountService';
+import { ApiCategoryService } from '@/features/budget-tracker/categories-mgmt/repositories/ApiCategoryService';
+import { ApiItemService } from '@/features/budget-tracker/items-mgmt/repositories/ApiItemService';
+import { ApiItemChangeService } from '@/features/budget-tracker/items-mgmt/repositories/ApiItemChangeService';
+import { ApiHistoryService } from '@/features/budget-tracker/history/repositories/ApiHistoryService';
+import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
+import { ApiErrorRepository } from '@/core/features/error-logging/repositories/ApiErrorRepository';
 import { db } from '@/core/config/firebase-config';
-import { doc, getDoc, collection, Firestore } from 'firebase/firestore';
+import { doc, getDoc, collection } from 'firebase/firestore';
 import { useIonToast } from '@ionic/react';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import {
@@ -30,11 +31,6 @@ import {
 } from '@/core/features/user-account/services/SubscriptionService/types';
 import { SubscriptionService } from '@/core/features/user-account/services/SubscriptionService/SubscriptionService';
 import { FirestoreUserRepository } from '../../user-account/repositories/FirestoreUserRepository';
-import { ApiBudgetAdapter } from '@/services/api/adapters/ApiBudgetAdapter';
-// TODO: Import other adapters when created
-// import { ApiAccountAdapter } from '@/services/api/adapters/ApiAccountAdapter';
-// import { ApiCategoryAdapter } from '@/services/api/adapters/ApiCategoryAdapter';
-// import { ApiItemAdapter } from '@/services/api/adapters/ApiItemAdapter';
 
 const PREFERENCES_KEYS = {
   THEME: 'budgetAppTheme',
@@ -42,8 +38,6 @@ const PREFERENCES_KEYS = {
   SINGLE_TAP_EDIT: 'budgetAppSingleTapEdit',
 } as const;
 
-// Feature flag to switch between Firestore and API repositories
-const USE_API = import.meta.env.VITE_USE_API === 'true';
 
 interface PreferencesState {
   isDark: boolean;
@@ -69,7 +63,6 @@ interface BudgetCreationSuccess {
 
 interface AppContextType {
   budgetTrackerService: BudgetTrackerService;
-  firestore: Firestore;
   preferences: PreferencesState;
   preferencesActions: PreferencesActions;
   isMobile: boolean;
@@ -126,29 +119,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   const [presentToast] = useIonToast();
   const { user } = useAuth();
 
-  // Repository instances - use API or Firestore based on feature flag
-  const userRepository = new FirestoreUserRepository(db); // User stays Firestore for now
-  const budgetRepository = USE_API
-    ? new ApiBudgetAdapter()
-    : new FirestoreBudgetRepository(db);
-  // For now, use Firestore for other repositories until adapters are created
-  const accountRepository = new FirestoreAccountRepository(db);
-  const categoryRepository = new FirestoreCategoryRepository(db);
-  const itemRepository = new FirestoreItemRepository(
-    db,
-    accountRepository,
-    categoryRepository,
-  );
-  const itemChangeRepository = new FirestoreItemChangeRepository(db); // Changes stay Firestore for now
-  const historyRepository = new FirestoreHistoryRepository(db); // History stays Firestore for now
-  const errorRepository = new FirestoreErrorRepository(db); // Errors stay Firestore for now
-
-  // Log which repositories are being used
-  useEffect(() => {
-    console.log(
-      `[AppContext] Using ${USE_API ? 'API' : 'Firestore'} repositories`,
-    );
-  }, []);
+  // Service instances - using API services
+  const userRepository = new ApiUserRepository();
+  const budgetRepository = new ApiBudgetService();
+  const accountRepository = new ApiAccountService();
+  const categoryRepository = new ApiCategoryService();
+  const itemRepository = new ApiItemService();
+  const itemChangeRepository = new ApiItemChangeService();
+  const historyRepository = new ApiHistoryService();
+  const errorRepository = new ApiErrorRepository();
 
   const budgetTrackerService = BudgetTrackerService.getInstance({
     userRepository,
@@ -159,7 +138,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     itemChangeRepository,
     historyRepository,
     errorRepository,
-    firestore: db,
   });
 
   // Computed subscription values
@@ -415,7 +393,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const value = {
     budgetTrackerService,
-    firestore: db,
     preferences,
     preferencesActions,
     isMobile,

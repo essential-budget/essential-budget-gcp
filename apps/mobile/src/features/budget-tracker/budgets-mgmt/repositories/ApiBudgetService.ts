@@ -1,24 +1,30 @@
 /**
- * Adapter that implements BudgetRepository interface using ApiService
+ * ApiBudgetService - API-based implementation of BudgetService
  *
- * This adapter delegates all operations to the unified ApiService
- * while conforming to the BudgetRepository interface that the
- * BudgetTrackerService expects.
+ * Replaces FirestoreBudgetRepository with API calls to the backend.
+ * Uses the unified ApiService for all HTTP operations and SSE subscriptions.
+ *
+ * Key Features:
+ * - Implements BudgetService interface exactly
+ * - Delegates to ApiService singleton for HTTP calls
+ * - Maintains same observables as Firestore implementation
+ * - No type conversion needed (API uses frontend types)
  */
 
-import { BudgetRepository } from '@/features/budget-tracker/budgets-mgmt/repositories/BudgetRepository';
+import { BudgetService } from './BudgetService';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
-import { ApiService } from '../ApiService';
-import { Observable } from 'rxjs';
+import { ApiService } from '@/services/api/ApiService';
+import { Observable, firstValueFrom } from 'rxjs';
 
-export class ApiBudgetAdapter implements BudgetRepository {
+export class ApiBudgetService implements BudgetService {
   private apiService: ApiService;
 
   constructor() {
     this.apiService = ApiService.getInstance();
   }
 
-  // Observable streams
+  // ============= OBSERVABLES =============
+
   get budgets$(): Observable<Budget[] | null> {
     return this.apiService.budgets$;
   }
@@ -27,10 +33,12 @@ export class ApiBudgetAdapter implements BudgetRepository {
     return this.apiService.selectedBudget$;
   }
 
+  // ============= INITIALIZATION =============
+
   async setUserId(userId: string | null): Promise<void> {
     this.apiService.setUserId(userId);
     if (userId) {
-      await this.loadBudgets();
+      await this.apiService.loadBudgets();
     }
   }
 
@@ -38,23 +46,23 @@ export class ApiBudgetAdapter implements BudgetRepository {
     await this.apiService.loadBudgets();
   }
 
-  async saveBudget(
-    budget: Budget,
-    batch?: any,
-    select?: boolean,
-  ): Promise<void> {
+  // ============= CRUD OPERATIONS =============
+
+  async saveBudget(budget: Budget, batch?: any, select?: boolean): Promise<void> {
     if (!budget.id) {
       // Create new budget
       budget.sort = budget.sort || 1;
       const created = await this.apiService.createBudget(budget);
       if (select) {
-        await this.selectBudget(created.id);
+        this.apiService.selectBudget(created);
       }
     } else {
       // Update existing budget
       await this.apiService.updateBudget(budget.id, budget);
       if (select) {
-        await this.selectBudget(budget.id);
+        const budgets = await firstValueFrom(this.budgets$);
+        const updated = budgets?.find((b) => b.id === budget.id) || budget;
+        this.apiService.selectBudget(updated);
       }
     }
   }
@@ -64,7 +72,7 @@ export class ApiBudgetAdapter implements BudgetRepository {
   }
 
   async selectBudget(budgetId: string): Promise<void> {
-    const budgets = await this.apiService.budgets$.toPromise();
+    const budgets = await firstValueFrom(this.budgets$);
     const budget = budgets?.find((b) => b.id === budgetId) || null;
     this.apiService.selectBudget(budget);
   }
@@ -74,7 +82,6 @@ export class ApiBudgetAdapter implements BudgetRepository {
   }
 
   getSelectedBudget(): Budget | null {
-    // Need to get current value from observable
     let currentBudget: Budget | null = null;
     this.apiService.selectedBudget$
       .subscribe((b) => (currentBudget = b))
@@ -86,7 +93,8 @@ export class ApiBudgetAdapter implements BudgetRepository {
     await this.changeBudgetSort(budgetId, newPosition);
   }
 
-  // Repository interface methods
+  // ============= REPOSITORY INTERFACE METHODS =============
+
   generateId(): string {
     const timestamp = Date.now().toString(36);
     const randomStr = Math.random().toString(36).substring(2, 9);
@@ -95,7 +103,7 @@ export class ApiBudgetAdapter implements BudgetRepository {
 
   async getAll(): Promise<Budget[]> {
     await this.loadBudgets();
-    const budgets = await this.apiService.budgets$.toPromise();
+    const budgets = await firstValueFrom(this.budgets$);
     return budgets || [];
   }
 
@@ -108,16 +116,15 @@ export class ApiBudgetAdapter implements BudgetRepository {
     await this.apiService.createBudget(item);
   }
 
-  async update(
-    item: Partial<Budget> & { id: string },
-    batch?: any,
-  ): Promise<void> {
+  async update(item: Partial<Budget> & { id: string }, batch?: any): Promise<void> {
     await this.apiService.updateBudget(item.id, item);
   }
 
   async delete(id: string, batch?: any): Promise<void> {
     await this.apiService.deleteBudget(id);
   }
+
+  // ============= CLEANUP =============
 
   dispose(): void {
     // ApiService is a singleton, don't dispose it here

@@ -8,6 +8,7 @@ import {
 } from '@my-eb-app/shared/schemas';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { ZodError } from 'zod';
+import { getCorrelationId } from '../middleware/correlationId';
 
 // Helper to get or create PostgreSQL user from Firebase auth
 async function ensurePostgresUser(firebaseUid: string, email: string | undefined) {
@@ -55,6 +56,8 @@ accountsApp.post('/budgets/:budgetId/accounts', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
+  const correlationId = getCorrelationId(c);
+
   let body: unknown;
   try {
     body = await c.req.json();
@@ -72,11 +75,13 @@ accountsApp.post('/budgets/:budgetId/accounts', async (c) => {
       validated.sort = existingAccounts.length + 1;
     }
 
+    accountRepository.setCorrelationId(correlationId);
     const account = await accountRepository.create(pgUser.id, {
       bgt: budgetId,
       ...validated,
     });
 
+    c.header('X-Correlation-ID', correlationId);
     return c.json(account, 201);
   } catch (error) {
     if (error instanceof ZodError) {
@@ -93,16 +98,20 @@ accountsApp.put('/budgets/:budgetId/accounts/:id', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
+  const correlationId = getCorrelationId(c);
+
   try {
     const body = await c.req.json();
     const validated = UpdateAccountSchema.parse(body);
     const pgUser = await ensurePostgresUser(user.uid, user.email);
 
+    accountRepository.setCorrelationId(correlationId);
     const account = await accountRepository.update(pgUser.id, accountId, validated);
     if (!account) {
       return c.json({ error: 'Account not found' }, 404);
     }
 
+    c.header('X-Correlation-ID', correlationId);
     return c.json(account);
   } catch (error) {
     if (error instanceof ZodError) {
@@ -119,16 +128,20 @@ accountsApp.patch('/budgets/:budgetId/accounts/:id', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
+  const correlationId = getCorrelationId(c);
+
   try {
     const body = await c.req.json();
     const validated = UpdateAccountSchema.parse(body);
     const pgUser = await ensurePostgresUser(user.uid, user.email);
 
+    accountRepository.setCorrelationId(correlationId);
     const account = await accountRepository.update(pgUser.id, accountId, validated);
     if (!account) {
       return c.json({ error: 'Account not found' }, 404);
     }
 
+    c.header('X-Correlation-ID', correlationId);
     return c.json(account);
   } catch (error) {
     if (error instanceof ZodError) {
@@ -181,9 +194,13 @@ accountsApp.delete('/budgets/:budgetId/accounts/:id', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
+  const correlationId = getCorrelationId(c);
+
   try {
     const pgUser = await ensurePostgresUser(user.uid, user.email);
+    accountRepository.setCorrelationId(correlationId);
     await accountRepository.delete(pgUser.id, accountId);
+    c.header('X-Correlation-ID', correlationId);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error deleting account:', error);

@@ -4,8 +4,12 @@ import {
 } from '@my-eb-app/shared/types/budget-tracker';
 import { Observable } from 'rxjs';
 import { DocumentSnapshot, DocumentData } from 'firebase/firestore';
-import { WriteBatch } from 'firebase/firestore';
-import { HistoryDataSourceResult } from './FirestoreHistoryRepository';
+
+export interface HistoryDataSourceResult {
+  items: HistoryItem[];
+  hasMoreRows: boolean;
+  cursor: DocumentSnapshot<DocumentData> | null;
+}
 
 /**
  * Options for history queries
@@ -43,9 +47,9 @@ export interface HistoryOptions {
 }
 
 /**
- * Repository interface for history items
+ * Service interface for history items
  */
-export interface HistoryRepository {
+export interface HistoryService {
   /**
    * Observable for history items
    */
@@ -79,7 +83,7 @@ export interface HistoryRepository {
   /**
    * Creates a new history item
    */
-  createHistoryItem(item: HistoryItem, batch?: WriteBatch): Promise<void>;
+  createHistoryItem(item: HistoryItem): Promise<void>;
 
   /**
    * Searches history items
@@ -107,7 +111,7 @@ export interface HistoryRepository {
   /**
    * Deletes a history item
    */
-  deleteHistoryItem(historyItemId: string, batch?: WriteBatch): Promise<void>;
+  deleteHistoryItem(historyItemId: string): Promise<void>;
 
   /**
    * Gets the last document for pagination

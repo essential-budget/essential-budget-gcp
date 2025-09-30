@@ -24,7 +24,12 @@ CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
 CREATE INDEX IF NOT EXISTS idx_users_email_lower
 ON users(LOWER(email));
 
--- 2. Budget Sharing Composite Index
+-- 2. History Change ID for JOINs
+-- SKIPPED: change_id column doesn't exist in history table
+-- The history table doesn't have a change_id column
+-- Item event changes are tracked in the item_event_changes table
+
+-- 3. Budget Sharing Composite Index
 -- Why: Complex queries need both user and budget filtering
 -- Cost: Low - budget_shares table is small and rarely updated
 -- Benefit: 70-90% faster budget access checks for shared users

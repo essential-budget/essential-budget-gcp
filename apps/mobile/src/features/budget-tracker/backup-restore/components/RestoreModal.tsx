@@ -14,6 +14,7 @@ import {
 } from '@ionic/react';
 import { documentOutline, cloudUploadOutline } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { db } from '@/core/config/firebase-config';
 import {
   BackupRestoreService,
   ValidationResult,
@@ -43,7 +44,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
   initialFile,
   suggestedBudgetName,
 }) => {
-  const { budgetTrackerService, firestore } = useApp();
+  const { budgetTrackerService } = useApp();
   const [present] = useIonToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -67,10 +68,10 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
 
   const backupService = React.useMemo(() => {
     if (userId) {
-      return new BackupRestoreService(firestore, userId);
+      return new BackupRestoreService(db, userId);
     }
     return null;
-  }, [firestore, userId]);
+  }, [userId]);
 
   React.useEffect(() => {
     setToastHandler((message: string, color?: string) => {
