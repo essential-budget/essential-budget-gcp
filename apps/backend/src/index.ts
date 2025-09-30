@@ -39,8 +39,6 @@ import adminIntelligenceKeywordsApp from './routes/admin/market-intelligence-key
 import adminIntelligenceExportApp from './routes/admin/market-intelligence-export.routes';
 import adminUsersApp from './routes/admin/users';
 
-// Import scheduled routes
-import scheduledIntelligenceApp from './routes/scheduled/market-intelligence.routes';
 
 // Import placeholder apps (to be implemented)
 import { stripeRoutes } from './routes/stripe';
@@ -62,17 +60,7 @@ type Variables = {
 
 const app = new Hono<{ Variables: Variables }>();
 
-// Global middleware (Hono convention: apply in order)
-app.use('*', correlationIdMiddleware); // Add correlation ID first
-app.use('*', logger());
-// Compression handled by Cloud Run/Load Balancer in production
-// Bun doesn't support CompressionStream API yet (required by Hono's compress middleware)
-// This is actually better for performance as compression at the load balancer level
-// is more efficient than application-level compression
-// app.use('*', compress());
-app.use('*', securityMiddleware);
-
-// CORS configuration (Hono pattern)
+// CORS configuration (Hono pattern) - MUST BE FIRST for preflight requests
 // ALLOWED_ORIGINS must be explicitly set in environment variables (no fallback for security)
 if (!process.env.ALLOWED_ORIGINS) {
   throw new Error('ALLOWED_ORIGINS environment variable is required');
@@ -86,16 +74,8 @@ app.use(
   '*',
   cors({
     origin: (origin) => {
-      // Allow requests with no origin (e.g., Postman, server-to-server)
-      if (!origin) return null;
-
-      // Only allow origins that are explicitly in our allow list
-      if (allowedOrigins.includes(origin)) {
-        return origin;
-      }
-
-      // No fallback - unauthorized origins are rejected
-      return null;
+      if (!origin) return '*'; // Allow requests with no origin
+      return allowedOrigins.includes(origin) ? origin : null;
     },
     credentials: true,
     allowHeaders: [
@@ -112,8 +92,19 @@ app.use(
       'X-Api-Version',
     ],
     allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
+    exposeHeaders: ['Content-Length', 'X-Request-Id'],
   }),
 );
+
+// Global middleware (Hono convention: apply in order)
+app.use('*', correlationIdMiddleware); // Add correlation ID
+app.use('*', logger());
+// Compression handled by Cloud Run/Load Balancer in production
+// Bun doesn't support CompressionStream API yet (required by Hono's compress middleware)
+// This is actually better for performance as compression at the load balancer level
+// is more efficient than application-level compression
+// app.use('*', compress());
+app.use('*', securityMiddleware);
 
 // Health check (root level)
 app.get('/health', (c) =>
@@ -156,9 +147,6 @@ app.route('/api/admin/market-intelligence', adminIntelligenceDrilldownApp);
 app.route('/api/admin/market-intelligence', adminIntelligenceKeywordsApp);
 app.route('/api/admin/market-intelligence', adminIntelligenceExportApp);
 app.route('/api/admin/users', adminUsersApp);
-
-// Mount scheduled routes (for Cloud Scheduler)
-app.route('/api/scheduled/market-intelligence', scheduledIntelligenceApp);
 
 // Legacy routes (to be refactored)
 app.route('/api/stripe', stripeRoutes);

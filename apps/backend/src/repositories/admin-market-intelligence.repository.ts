@@ -210,6 +210,11 @@ export class MarketIntelligenceRepository extends BaseRepository<MarketIntellige
   async getAnalysis(timeRange: '24h' | '7d' | '30d' | '90d' = '7d'): Promise<IntelligenceAnalysis> {
     const interval = this.getTimeInterval(timeRange);
 
+    // NO_SQL_PARAMETERS: PostgreSQL INTERVAL requires a string literal, not a parameterized value.
+    // INTERVAL '30 days' is valid SQL, but INTERVAL $1 with params ['30 days'] is a syntax error.
+    // Safe because: interval comes from getTimeInterval() which only returns hardcoded values:
+    // '1 day', '7 days', '30 days', or '90 days'. No user input reaches this variable.
+
     // Get top pain points
     const painPoints = await this.sqlClient<{
       pain_point: string;
@@ -221,7 +226,7 @@ export class MarketIntelligenceRepository extends BaseRepository<MarketIntellige
         COUNT(*)::TEXT AS frequency,
         array_agg(DISTINCT source_id) AS sources
       FROM market_intelligence
-      WHERE collected_at >= CURRENT_DATE - INTERVAL ${interval}
+      WHERE collected_at >= CURRENT_DATE - INTERVAL '${this.sqlClient.unsafe(interval)}'
         AND ai_processed = true
       GROUP BY pain_point
       ORDER BY frequency DESC
@@ -239,7 +244,7 @@ export class MarketIntelligenceRepository extends BaseRepository<MarketIntellige
         COUNT(*)::TEXT AS frequency,
         array_agg(DISTINCT author) AS mentioned_by
       FROM market_intelligence
-      WHERE collected_at >= CURRENT_DATE - INTERVAL ${interval}
+      WHERE collected_at >= CURRENT_DATE - INTERVAL '${this.sqlClient.unsafe(interval)}'
         AND ai_processed = true
       GROUP BY feature_request
       ORDER BY frequency DESC
@@ -258,7 +263,7 @@ export class MarketIntelligenceRepository extends BaseRepository<MarketIntellige
         AVG(ai_sentiment)::TEXT AS avg_sentiment
       FROM market_intelligence mi,
            jsonb_each_text(mi.ai_competitor_mentions) AS comp(key, value)
-      WHERE mi.collected_at >= CURRENT_DATE - INTERVAL ${interval}
+      WHERE mi.collected_at >= CURRENT_DATE - INTERVAL '${this.sqlClient.unsafe(interval)}'
         AND mi.ai_processed = true
       GROUP BY key
       ORDER BY mention_count DESC
@@ -274,14 +279,14 @@ export class MarketIntelligenceRepository extends BaseRepository<MarketIntellige
       WITH recent_topics AS (
         SELECT unnest(ai_pain_points || ai_feature_requests) AS topic
         FROM market_intelligence
-        WHERE collected_at >= CURRENT_DATE - INTERVAL ${interval}
+        WHERE collected_at >= CURRENT_DATE - INTERVAL '${this.sqlClient.unsafe(interval)}'
           AND ai_processed = true
       ),
       older_topics AS (
         SELECT unnest(ai_pain_points || ai_feature_requests) AS topic
         FROM market_intelligence
-        WHERE collected_at >= CURRENT_DATE - INTERVAL ${interval} * 2
-          AND collected_at < CURRENT_DATE - INTERVAL ${interval}
+        WHERE collected_at >= CURRENT_DATE - INTERVAL '${this.sqlClient.unsafe(interval)}' * 2
+          AND collected_at < CURRENT_DATE - INTERVAL '${this.sqlClient.unsafe(interval)}'
           AND ai_processed = true
       )
       SELECT
@@ -357,18 +362,39 @@ export class MarketIntelligenceRepository extends BaseRepository<MarketIntellige
     const limit = options.limit || 20;
     const offset = (page - 1) * limit;
 
-    let whereConditions = ['1=1'];
+    // Use proper parameterization for sourceId filter
     if (options.sourceId) {
-      whereConditions.push(`source_id = '${options.sourceId}'`);
+      const content = await this.sqlClient<MarketIntelligence[]>`
+        SELECT
+          mi.*,
+          is.source_name
+        FROM market_intelligence mi
+        LEFT JOIN intelligence_sources is ON mi.source_id = is.id
+        WHERE mi.source_id = ${options.sourceId}
+        ORDER BY mi.collected_at DESC
+        LIMIT ${limit}
+        OFFSET ${offset}
+      `;
+
+      const totalResult = await this.sqlClient<{ count: string }[]>`
+        SELECT COUNT(*) AS count
+        FROM market_intelligence
+        WHERE source_id = ${options.sourceId}
+      `;
+
+      return {
+        content,
+        total: parseInt(totalResult[0].count),
+      };
     }
 
+    // No filter - get all content
     const content = await this.sqlClient<MarketIntelligence[]>`
       SELECT
         mi.*,
         is.source_name
       FROM market_intelligence mi
       LEFT JOIN intelligence_sources is ON mi.source_id = is.id
-      WHERE ${this.sqlClient.unsafe(whereConditions.join(' AND '))}
       ORDER BY mi.collected_at DESC
       LIMIT ${limit}
       OFFSET ${offset}
@@ -377,7 +403,6 @@ export class MarketIntelligenceRepository extends BaseRepository<MarketIntellige
     const totalResult = await this.sqlClient<{ count: string }[]>`
       SELECT COUNT(*) AS count
       FROM market_intelligence
-      WHERE ${this.sqlClient.unsafe(whereConditions.join(' AND '))}
     `;
 
     return {
@@ -894,7 +919,7 @@ export class MarketIntelligenceRepository extends BaseRepository<MarketIntellige
       SELECT mi.*
       FROM market_intelligence mi
       WHERE ${painPoint} = ANY(mi.ai_pain_points)
-        AND mi.collected_at >= CURRENT_DATE - INTERVAL ${interval}
+        AND mi.collected_at >= CURRENT_DATE - INTERVAL '${this.sqlClient.unsafe(interval)}'
         AND mi.ai_processed = true
       ORDER BY mi.published_date DESC
       LIMIT ${limit}
@@ -914,7 +939,7 @@ export class MarketIntelligenceRepository extends BaseRepository<MarketIntellige
       SELECT COUNT(*) as count
       FROM market_intelligence mi
       WHERE ${painPoint} = ANY(mi.ai_pain_points)
-        AND mi.collected_at >= CURRENT_DATE - INTERVAL ${interval}
+        AND mi.collected_at >= CURRENT_DATE - INTERVAL '${this.sqlClient.unsafe(interval)}'
         AND mi.ai_processed = true
     `;
 
@@ -937,7 +962,7 @@ export class MarketIntelligenceRepository extends BaseRepository<MarketIntellige
       SELECT mi.*
       FROM market_intelligence mi
       WHERE ${feature} = ANY(mi.ai_feature_requests)
-        AND mi.collected_at >= CURRENT_DATE - INTERVAL ${interval}
+        AND mi.collected_at >= CURRENT_DATE - INTERVAL '${this.sqlClient.unsafe(interval)}'
         AND mi.ai_processed = true
       ORDER BY mi.published_date DESC
       LIMIT ${limit}
@@ -957,7 +982,7 @@ export class MarketIntelligenceRepository extends BaseRepository<MarketIntellige
       SELECT COUNT(*) as count
       FROM market_intelligence mi
       WHERE ${feature} = ANY(mi.ai_feature_requests)
-        AND mi.collected_at >= CURRENT_DATE - INTERVAL ${interval}
+        AND mi.collected_at >= CURRENT_DATE - INTERVAL '${this.sqlClient.unsafe(interval)}'
         AND mi.ai_processed = true
     `;
 
@@ -983,7 +1008,7 @@ export class MarketIntelligenceRepository extends BaseRepository<MarketIntellige
         SELECT mi.*
         FROM market_intelligence mi
         WHERE mi.ai_competitor_mentions ? ${competitor}
-          AND mi.collected_at >= CURRENT_DATE - INTERVAL ${interval}
+          AND mi.collected_at >= CURRENT_DATE - INTERVAL '${this.sqlClient.unsafe(interval)}'
           AND mi.ai_processed = true
           AND mi.ai_sentiment = ${sentimentFilter}
         ORDER BY mi.published_date DESC
@@ -995,7 +1020,7 @@ export class MarketIntelligenceRepository extends BaseRepository<MarketIntellige
         SELECT mi.*
         FROM market_intelligence mi
         WHERE mi.ai_competitor_mentions ? ${competitor}
-          AND mi.collected_at >= CURRENT_DATE - INTERVAL ${interval}
+          AND mi.collected_at >= CURRENT_DATE - INTERVAL '${this.sqlClient.unsafe(interval)}'
           AND mi.ai_processed = true
         ORDER BY mi.published_date DESC
         LIMIT ${limit}
@@ -1022,7 +1047,7 @@ export class MarketIntelligenceRepository extends BaseRepository<MarketIntellige
         SELECT COUNT(*) as count
         FROM market_intelligence mi
         WHERE mi.ai_competitor_mentions ? ${competitor}
-          AND mi.collected_at >= CURRENT_DATE - INTERVAL ${interval}
+          AND mi.collected_at >= CURRENT_DATE - INTERVAL '${this.sqlClient.unsafe(interval)}'
           AND mi.ai_processed = true
           AND mi.ai_sentiment = ${sentimentFilter}
       `;
@@ -1031,7 +1056,7 @@ export class MarketIntelligenceRepository extends BaseRepository<MarketIntellige
         SELECT COUNT(*) as count
         FROM market_intelligence mi
         WHERE mi.ai_competitor_mentions ? ${competitor}
-          AND mi.collected_at >= CURRENT_DATE - INTERVAL ${interval}
+          AND mi.collected_at >= CURRENT_DATE - INTERVAL '${this.sqlClient.unsafe(interval)}'
           AND mi.ai_processed = true
       `;
     }
@@ -1069,7 +1094,7 @@ export class MarketIntelligenceRepository extends BaseRepository<MarketIntellige
         COUNT(*)::TEXT as total
       FROM market_intelligence mi
       WHERE mi.ai_competitor_mentions ? ${competitor}
-        AND mi.collected_at >= CURRENT_DATE - INTERVAL ${interval}
+        AND mi.collected_at >= CURRENT_DATE - INTERVAL '${this.sqlClient.unsafe(interval)}'
         AND mi.ai_processed = true
     `;
 
@@ -1524,15 +1549,17 @@ export class MarketIntelligenceRepository extends BaseRepository<MarketIntellige
   async addKeywordsToGroup(groupId: string, keywordIds: string[]): Promise<void> {
     if (keywordIds.length === 0) return;
 
-    // Build values string for batch insert
-    const values = keywordIds.map(kid => `('${groupId}', '${kid}')`).join(',');
-    const query = `
-      INSERT INTO keyword_group_members (group_id, keyword_id)
-      VALUES ${values}
+    // Use proper parameterized batch insert to prevent SQL injection
+    // postgres library supports array inserts with proper parameter binding
+    const insertData = keywordIds.map(kid => ({
+      group_id: groupId,
+      keyword_id: kid
+    }));
+
+    await this.sqlClient`
+      INSERT INTO keyword_group_members ${this.sqlClient(insertData, 'group_id', 'keyword_id')}
       ON CONFLICT DO NOTHING
     `;
-
-    await this.sqlClient.unsafe(query);
   }
 
   // ============================================================================

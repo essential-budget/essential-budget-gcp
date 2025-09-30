@@ -5,12 +5,12 @@
  * Handles data fetching, caching, and state management.
  */
 
-import { useCallback } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   fetchAnalysis,
   fetchSources,
-  triggerCollection,
+  triggerCollection as triggerCollectionAPI,
   exportData,
 } from '../services/api';
 import type { IntelligenceAnalysis, IntelligenceSource, ExportOptions } from '../types';
@@ -22,6 +22,7 @@ interface UseMarketIntelligenceOptions {
 export function useMarketIntelligence(options: UseMarketIntelligenceOptions = {}) {
   const { timeRange = '7d' } = options;
   const queryClient = useQueryClient();
+  const [isCollecting, setIsCollecting] = useState(false);
 
   // Fetch analysis data
   const {
@@ -47,14 +48,18 @@ export function useMarketIntelligence(options: UseMarketIntelligenceOptions = {}
     staleTime: 10 * 60 * 1000, // 10 minutes
   });
 
-  // Trigger collection mutation
-  const collectionMutation = useMutation({
-    mutationFn: triggerCollection,
-    onSuccess: () => {
-      // Invalidate queries to refetch latest data
-      queryClient.invalidateQueries({ queryKey: ['market-intelligence'] });
-    },
-  });
+  // Fire-and-forget collection trigger
+  const triggerCollection = useCallback(async () => {
+    setIsCollecting(true);
+    try {
+      await triggerCollectionAPI();
+    } catch (error) {
+      console.error('Failed to trigger collection:', error);
+      throw error;
+    } finally {
+      setIsCollecting(false);
+    }
+  }, []);
 
   // Export data
   const handleExport = useCallback(async (options: ExportOptions) => {
@@ -86,17 +91,20 @@ export function useMarketIntelligence(options: UseMarketIntelligenceOptions = {}
   // Combined error
   const error = analysisError || sourcesError;
 
+  // Manual refresh function
+  const refresh = useCallback(() => {
+    refetchAnalysis();
+    queryClient.invalidateQueries({ queryKey: ['market-intelligence', 'sources'] });
+  }, [refetchAnalysis, queryClient]);
+
   return {
     analysis,
     sources,
     isLoading,
     error,
-    triggerCollection: collectionMutation.mutate,
-    isCollecting: collectionMutation.isPending,
+    triggerCollection,
+    isCollecting,
     exportData: handleExport,
-    refetch: () => {
-      refetchAnalysis();
-      queryClient.invalidateQueries({ queryKey: ['market-intelligence', 'sources'] });
-    },
+    refetch: refresh,
   };
 }

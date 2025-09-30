@@ -9,10 +9,8 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import { zValidator } from '@hono/zod-validator';
 import { requireAdmin } from '../../middleware/admin';
-import { ContentCollectorService } from '../../services/market-intelligence/content-collector';
+import { collectionOrchestrator } from '../../services/market-intelligence/collection-orchestrator';
 import { MarketIntelligenceRepository } from '../../repositories/admin-market-intelligence.repository';
-// SSE notifications will be added later
-// import { sseManager } from '../../services/sse-manager';
 import type { Context } from 'hono';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
@@ -26,75 +24,36 @@ const app = new Hono<{ Variables: Variables }>();
 // Apply admin middleware to all routes
 app.use('*', requireAdmin);
 
-// Initialize repository and collector
-const getServices = (_c: Context) => {
-  const repository = new MarketIntelligenceRepository();
-  const collector = new ContentCollectorService();
-  return { repository, collector };
+// Initialize repository
+const getRepository = (_c: Context) => {
+  return new MarketIntelligenceRepository();
 };
 
 /**
- * Trigger collection for all active sources
- * POST /api/admin/market-intelligence/collect
+ * Trigger manual collection for all active sources
+ * POST /api/admin/market-intelligence/manual-collection
+ *
+ * Fire-and-forget pattern: Enqueues a Cloud Task and returns immediately.
+ * The actual collection work happens asynchronously in the background.
  */
-app.post('/collect', async (c) => {
-  const { collector, repository } = getServices(c);
+app.post('/manual-collection', async (c) => {
   const adminEmail = c.get('adminEmail') || '';
 
-  // Start collection run
-  const run = await repository.startCollectionRun('manual', adminEmail);
-  const runId = run.id;
+  const result = await collectionOrchestrator.triggerFullCollection(adminEmail);
 
-  // TODO: Add SSE notifications
-  // Send SSE update:
-  // sseManager.send({
-  //   type: 'market_intelligence_collection_started',
-  //   data: {
-  //     runId,
-  //     triggeredBy: adminEmail,
-  //     timestamp: new Date().toISOString(),
-  //   },
-  // });
-
-  // Run collection in background
-  collector.collectAll().then(async (results) => {
-    // Update collection run with results
-    await repository.completeCollectionRun(runId, {
-      collected: results.total,
-      processed: results.total,
-      failed: results.reddit.errors.length + results.youtube.errors.length + results.blog.errors.length,
-    }, []);
-
-    // TODO: Add SSE notifications
-    // Send completion SSE:
-    // sseManager.send({
-    //   type: 'market_intelligence_collection_completed',
-    //   data: {
-    //     runId,
-    //     results,
-    //     timestamp: new Date().toISOString(),
-    //   },
-    // });
-  }).catch(async (error) => {
-    // Update collection run with error
-    await repository.updateCollectionRunError(runId, error instanceof Error ? error.message : String(error));
-
-    // TODO: Add SSE notifications
-    // Send error SSE:
-    // sseManager.send({
-    //   type: 'market_intelligence_collection_failed',
-    //   data: {
-    //     runId,
-    //     error: error instanceof Error ? error.message : String(error),
-    //     timestamp: new Date().toISOString(),
-    //   },
-    // });
-  });
-
-  return c.json({
-    message: 'Collection started',
-    runId,
-  });
+  if (result.success) {
+    return c.json({
+      message: result.message,
+      runId: result.runId,
+      taskName: result.taskName,
+    });
+  } else {
+    return c.json({
+      error: result.error,
+      runId: result.runId,
+      details: result.details,
+    }, 500);
+  }
 });
 
 /**
@@ -108,77 +67,27 @@ const sourceParamsSchema = z.object({
 app.post('/collect/source/:sourceId',
   zValidator('param', sourceParamsSchema),
   async (c) => {
-    const { collector, repository } = getServices(c);
     const { sourceId } = c.req.param();
     const adminEmail = c.get('adminEmail') || '';
 
-    // Get source
-    const sources = await repository.getSources();
-    const source = sources.find(s => s.id === sourceId);
-    if (!source) {
-      return c.json({ error: 'Source not found' }, 404);
+    const result = await collectionOrchestrator.triggerSourceCollection(sourceId, adminEmail);
+
+    if (result.success) {
+      return c.json({
+        message: result.message,
+        runId: result.runId,
+        sourceId,
+        taskName: result.taskName,
+      });
+    } else {
+      const statusCode = result.error === 'Source not found' ? 404 : 500;
+      return c.json({
+        error: result.error,
+        runId: result.runId,
+        sourceId,
+        details: result.details,
+      }, statusCode);
     }
-
-    // Start collection for single source
-    const run = await repository.startCollectionRun('manual', adminEmail);
-  const runId = run.id;
-
-    // TODO: Add SSE notifications
-    // Send SSE update:
-    // sseManager.send({
-    //   type: 'market_intelligence_source_collection_started',
-    //   data: {
-    //     runId,
-    //     sourceId,
-    //     sourceName: source.sourceName,
-    //     triggeredBy: adminEmail,
-    //     timestamp: new Date().toISOString(),
-    //   },
-    // });
-
-    // Run collection in background
-    collector.collectFromSource(source).then(async (result) => {
-      // Update collection run
-      await repository.completeCollectionRun(runId, {
-        collected: result.count,
-        processed: result.count,
-        failed: 0,
-      }, []);
-
-      // TODO: Add SSE notifications
-      // Send completion SSE:
-      // sseManager.send({
-      //   type: 'market_intelligence_source_collection_completed',
-      //   data: {
-      //     runId,
-      //     sourceId,
-      //     result,
-      //     timestamp: new Date().toISOString(),
-      //   },
-      // });
-    }).catch(async (error) => {
-      // Update collection run with error
-      await repository.updateCollectionRunError(runId, error instanceof Error ? error.message : String(error));
-
-      // TODO: Add SSE notifications
-      // Send error SSE:
-      // sseManager.send({
-      //   type: 'market_intelligence_source_collection_failed',
-      //   data: {
-      //     runId,
-      //     sourceId,
-      //     error: error instanceof Error ? error.message : String(error),
-      //     timestamp: new Date().toISOString(),
-      //   },
-      // });
-    });
-
-    return c.json({
-      message: 'Collection started for source',
-      runId,
-      sourceId,
-      sourceName: source.sourceName,
-    });
   }
 );
 
@@ -194,7 +103,7 @@ const historyQuerySchema = z.object({
 app.get('/collect/history',
   zValidator('query', historyQuerySchema),
   async (c) => {
-    const { repository } = getServices(c);
+    const repository = getRepository(c);
     const { limit, offset } = c.req.valid('query');
 
     const runs = await repository.getCollectionRuns(limit, offset);
@@ -220,7 +129,7 @@ const runParamsSchema = z.object({
 app.get('/collect/run/:runId',
   zValidator('param', runParamsSchema),
   async (c) => {
-    const { repository } = getServices(c);
+    const repository = getRepository(c);
     const { runId } = c.req.param();
 
     const run = await repository.getCollectionRunById(runId);
@@ -348,7 +257,7 @@ app.post('/collect/test',
  * GET /api/admin/market-intelligence/collect/stats
  */
 app.get('/collect/stats', async (c) => {
-  const { repository } = getServices(c);
+  const repository = getRepository(c);
 
   const stats = await repository.getCollectionStatistics();
 

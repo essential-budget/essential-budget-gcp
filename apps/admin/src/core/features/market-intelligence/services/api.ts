@@ -5,6 +5,7 @@
  * Provides typed interfaces for all request/response data.
  */
 
+import { authenticatedFetch } from '@utils/api';
 import type {
   MarketIntelligence,
   IntelligenceAnalysis,
@@ -13,7 +14,9 @@ import type {
   IntelligenceKeyword,
 } from '../types';
 
-const API_BASE = '/api/admin/market-intelligence';
+// Use full URL to backend instead of relying on Vite proxy
+const BACKEND_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+const API_BASE = `${BACKEND_URL}/api/admin/market-intelligence`;
 
 interface PaginationParams {
   page?: number;
@@ -39,7 +42,7 @@ export async function fetchAnalysis(params: TimeRangeParams): Promise<Intelligen
   const searchParams = new URLSearchParams();
   if (params.timeRange) searchParams.append('timeRange', params.timeRange);
 
-  const response = await fetch(`${API_BASE}/analysis?${searchParams}`);
+  const response = await authenticatedFetch(`${API_BASE}/analysis?${searchParams}`);
   if (!response.ok) throw new Error('Failed to fetch analysis');
   return response.json();
 }
@@ -51,7 +54,7 @@ export async function fetchSourceDetails(
   sourceIds: string[],
   includeAnalysis = true
 ): Promise<{ sources: MarketIntelligence[]; count: number }> {
-  const response = await fetch(`${API_BASE}/sources/details`, {
+  const response = await authenticatedFetch(`${API_BASE}/sources/details`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ sourceIds, includeAnalysis }),
@@ -81,7 +84,7 @@ export async function fetchPainPointSources(
   if (params.page) searchParams.append('page', params.page.toString());
   if (params.limit) searchParams.append('limit', params.limit.toString());
 
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${API_BASE}/pain-points/${encodeURIComponent(painPoint)}/sources?${searchParams}`
   );
   if (!response.ok) throw new Error('Failed to fetch pain point sources');
@@ -109,7 +112,7 @@ export async function fetchFeatureSources(
   if (params.page) searchParams.append('page', params.page.toString());
   if (params.limit) searchParams.append('limit', params.limit.toString());
 
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${API_BASE}/features/${encodeURIComponent(feature)}/sources?${searchParams}`
   );
   if (!response.ok) throw new Error('Failed to fetch feature sources');
@@ -144,7 +147,7 @@ export async function fetchCompetitorSources(
   if (params.limit) searchParams.append('limit', params.limit.toString());
   if (params.sentimentFilter) searchParams.append('sentimentFilter', params.sentimentFilter.toString());
 
-  const response = await fetch(
+  const response = await authenticatedFetch(
     `${API_BASE}/competitors/${encodeURIComponent(competitor)}/sources?${searchParams}`
   );
   if (!response.ok) throw new Error('Failed to fetch competitor sources');
@@ -170,7 +173,7 @@ export async function fetchBrandMentions(params: {
   if (params.page) searchParams.append('page', params.page.toString());
   if (params.limit) searchParams.append('limit', params.limit.toString());
 
-  const response = await fetch(`${API_BASE}/brand-mentions?${searchParams}`);
+  const response = await authenticatedFetch(`${API_BASE}/brand-mentions?${searchParams}`);
   if (!response.ok) throw new Error('Failed to fetch brand mentions');
   return response.json();
 }
@@ -186,7 +189,7 @@ export async function updateBrandMentionResponse(
     responseUrl?: string;
   }
 ): Promise<{ success: boolean; mention: BrandMention }> {
-  const response = await fetch(`${API_BASE}/brand-mentions/${id}/response`, {
+  const response = await authenticatedFetch(`${API_BASE}/brand-mentions/${id}/response`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
@@ -208,7 +211,7 @@ export async function fetchKeywords(params?: {
   if (params?.platform) searchParams.append('platform', params.platform);
   if (params?.isActive !== undefined) searchParams.append('isActive', params.isActive.toString());
 
-  const response = await fetch(`${API_BASE}/keywords?${searchParams}`);
+  const response = await authenticatedFetch(`${API_BASE}/keywords?${searchParams}`);
   if (!response.ok) throw new Error('Failed to fetch keywords');
   return response.json();
 }
@@ -217,7 +220,7 @@ export async function fetchKeywords(params?: {
  * Create a new keyword
  */
 export async function createKeyword(keyword: Omit<IntelligenceKeyword, 'id' | 'createdAt' | 'updatedAt'>): Promise<IntelligenceKeyword> {
-  const response = await fetch(`${API_BASE}/keywords`, {
+  const response = await authenticatedFetch(`${API_BASE}/keywords`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(keyword),
@@ -233,7 +236,7 @@ export async function updateKeyword(
   id: string,
   updates: Partial<IntelligenceKeyword>
 ): Promise<IntelligenceKeyword> {
-  const response = await fetch(`${API_BASE}/keywords/${id}`, {
+  const response = await authenticatedFetch(`${API_BASE}/keywords/${id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(updates),
@@ -246,7 +249,7 @@ export async function updateKeyword(
  * Delete a keyword
  */
 export async function deleteKeyword(id: string): Promise<{ success: boolean }> {
-  const response = await fetch(`${API_BASE}/keywords/${id}`, {
+  const response = await authenticatedFetch(`${API_BASE}/keywords/${id}`, {
     method: 'DELETE',
   });
   if (!response.ok) throw new Error('Failed to delete keyword');
@@ -267,7 +270,7 @@ export async function testKeywords(
     context: string[];
   }>;
 }> {
-  const response = await fetch(`${API_BASE}/keywords/test`, {
+  const response = await authenticatedFetch(`${API_BASE}/keywords/test`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text, keywords }),
@@ -285,7 +288,7 @@ export async function exportData(params: ExportParams): Promise<Blob> {
     if (value !== undefined) searchParams.append(key, value.toString());
   });
 
-  const response = await fetch(`${API_BASE}/export/${params.format}?${searchParams}`);
+  const response = await authenticatedFetch(`${API_BASE}/export/${params.format}?${searchParams}`);
   if (!response.ok) throw new Error('Failed to export data');
   return response.blob();
 }
@@ -294,16 +297,18 @@ export async function exportData(params: ExportParams): Promise<Blob> {
  * Get all intelligence sources
  */
 export async function fetchSources(): Promise<IntelligenceSource[]> {
-  const response = await fetch(`${API_BASE}/sources`);
+  const response = await authenticatedFetch(`${API_BASE}/sources`);
   if (!response.ok) throw new Error('Failed to fetch sources');
-  return response.json();
+  const data = await response.json();
+  return data.sources || data;
 }
 
 /**
- * Trigger manual collection
+ * Trigger manual collection (fire-and-forget)
+ * Returns immediately with runId - actual work happens in background
  */
-export async function triggerCollection(): Promise<{ success: boolean; message: string }> {
-  const response = await fetch(`${API_BASE}/collect`, {
+export async function triggerCollection(): Promise<{ message: string; runId: string }> {
+  const response = await authenticatedFetch(`${API_BASE}/manual-collection`, {
     method: 'POST',
   });
   if (!response.ok) throw new Error('Failed to trigger collection');

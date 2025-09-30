@@ -78,46 +78,8 @@ export class ContentCollectorService {
 
   /**
    * Collect content from all active sources
-   * Public method for route handlers
    */
   async collectAll(): Promise<CollectionResult> {
-    return this.collectFromAllSources();
-  }
-
-  /**
-   * Collect content from a specific source
-   * Public method for route handlers
-   */
-  async collectFromSource(
-    source: IntelligenceSource,
-  ): Promise<{ count: number; errors?: string[] }> {
-    try {
-      switch (source.sourceType) {
-        case 'reddit':
-          return await this.collectRedditSubreddit(source);
-        case 'youtube':
-          return await this.collectYouTubeChannel(source);
-        case 'blog':
-          return await this.collectBlogFeed(source);
-        default:
-          return {
-            count: 0,
-            errors: [`Unsupported source type: ${source.sourceType}`],
-          };
-      }
-    } catch (error) {
-      return {
-        count: 0,
-        errors: [error instanceof Error ? error.message : String(error)],
-      };
-    }
-  }
-
-  /**
-   * Collect content from all active sources
-   * Internal implementation
-   */
-  private async collectFromAllSources(): Promise<CollectionResult> {
     const sources = await this.repository.getSources();
     const collectionRun = await this.repository.startCollectionRun('manual');
 
@@ -201,6 +163,34 @@ export class ContentCollectorService {
     );
 
     return results;
+  }
+
+  /**
+   * Collect content from a specific source
+   */
+  async collectFromSource(
+    source: IntelligenceSource,
+  ): Promise<{ count: number; errors?: string[] }> {
+    try {
+      switch (source.sourceType) {
+        case 'reddit':
+          return await this.collectRedditSubreddit(source);
+        case 'youtube':
+          return await this.collectYouTubeChannel(source);
+        case 'blog':
+          return await this.collectBlogFeed(source);
+        default:
+          return {
+            count: 0,
+            errors: [`Unsupported source type: ${source.sourceType}`],
+          };
+      }
+    } catch (error) {
+      return {
+        count: 0,
+        errors: [error instanceof Error ? error.message : String(error)],
+      };
+    }
   }
 
   /**

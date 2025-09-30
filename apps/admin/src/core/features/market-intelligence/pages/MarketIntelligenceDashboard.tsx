@@ -29,14 +29,15 @@ import {
   IonRefresher,
   IonRefresherContent,
   RefresherEventDetail,
+  useIonToast,
 } from '@ionic/react';
 import {
-  refreshOutline,
   alertCircleOutline,
   trendingUpOutline,
   peopleOutline,
   bulbOutline,
   warningOutline,
+  downloadOutline,
 } from 'ionicons/icons';
 import { useHistory } from 'react-router-dom';
 import { useMarketIntelligence } from '../hooks/useMarketIntelligence';
@@ -49,6 +50,7 @@ import ExportControls from '../components/ExportControls';
 const MarketIntelligenceDashboard: React.FC = () => {
   const [timeRange, setTimeRange] = useState<'24h' | '7d' | '30d' | '90d'>('30d');
   const history = useHistory();
+  const [presentToast] = useIonToast();
 
   const {
     analysis,
@@ -64,6 +66,25 @@ const MarketIntelligenceDashboard: React.FC = () => {
   const handleRefresh = async (event: CustomEvent<RefresherEventDetail>) => {
     await refetch();
     event.detail.complete();
+  };
+
+  const handleCollect = async () => {
+    try {
+      await triggerCollection();
+      await presentToast({
+        message: 'Collection started - refresh data in a few minutes',
+        duration: 3000,
+        color: 'success',
+        position: 'top',
+      });
+    } catch (error) {
+      await presentToast({
+        message: 'Failed to start collection',
+        duration: 3000,
+        color: 'danger',
+        position: 'top',
+      });
+    }
   };
 
   const handlePainPointClick = (painPoint: { point: string; sourceIds: string[] }) => {
@@ -113,11 +134,11 @@ const MarketIntelligenceDashboard: React.FC = () => {
           <IonButton
             slot="end"
             fill="clear"
-            onClick={() => triggerCollection()}
+            onClick={handleCollect}
             disabled={isCollecting}
           >
-            <IonIcon icon={refreshOutline} />
-            {isCollecting ? 'Collecting...' : 'Collect Now'}
+            <IonIcon icon={downloadOutline} slot="start" />
+            {isCollecting ? 'Starting...' : 'Collect Now'}
           </IonButton>
         </IonToolbar>
       </IonHeader>

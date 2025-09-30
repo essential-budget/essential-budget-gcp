@@ -8,6 +8,8 @@
 import { Hono } from 'hono';
 import { sseManager } from '../services/sse-manager';
 import { pubsubService } from '../services/pubsub';
+import { ContentCollectorService } from '../services/market-intelligence/content-collector';
+import { MarketIntelligenceRepository } from '../repositories/admin-market-intelligence.repository';
 import type { DataChangeEvent } from '../types/events';
 import type { Item } from '@my-eb-app/shared/types/budget-tracker';
 import type { Subscription } from '../repositories/subscription.repository';
@@ -271,6 +273,134 @@ app.get('/stats/connections', (c) => {
     })),
     timestamp: new Date().toISOString(),
   });
+});
+
+/**
+ * Cloud Tasks handler for market intelligence collection
+ * POST /internal/tasks/market-intelligence-collect
+ *
+ * This endpoint is called by Cloud Tasks to perform the actual collection work
+ * in the background, avoiding long-running HTTP connections.
+ */
+app.post('/tasks/market-intelligence-collect', async (c) => {
+  try {
+    const body = await c.req.json();
+    const { runId, adminEmail } = body;
+
+    if (!runId) {
+      return c.json({ error: 'runId is required' }, 400);
+    }
+
+    console.log(`[Cloud Tasks] Starting market intelligence collection for run ${runId}`);
+
+    // Create service instances
+    const collector = new ContentCollectorService();
+    const repository = new MarketIntelligenceRepository();
+
+    // Perform the actual collection work
+    try {
+      const results = await collector.collectAll();
+
+      // Update collection run with results
+      await repository.completeCollectionRun(runId, {
+        collected: results.total,
+        processed: results.total,
+        failed: results.reddit.errors.length + results.youtube.errors.length + results.blog.errors.length,
+      }, []);
+
+      console.log(`[Cloud Tasks] Collection completed for run ${runId}:`, {
+        total: results.total,
+        failed: results.reddit.errors.length + results.youtube.errors.length + results.blog.errors.length,
+      });
+
+      return c.json({ success: true, runId, results });
+    } catch (error) {
+      // Update collection run with error
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      await repository.updateCollectionRunError(runId, errorMessage);
+
+      console.error(`[Cloud Tasks] Collection failed for run ${runId}:`, error);
+
+      // Still return 200 to acknowledge task completion (don't retry)
+      return c.json({ success: false, runId, error: errorMessage });
+    }
+  } catch (error) {
+    console.error('[Cloud Tasks] Task handler error:', error);
+
+    // Return 500 to trigger retry if parsing failed
+    return c.json(
+      {
+        error: 'Task handler error',
+        details: error instanceof Error ? error.message : 'Unknown error'
+      },
+      500
+    );
+  }
+});
+
+/**
+ * Cloud Tasks handler for source-specific collection
+ * POST /internal/tasks/market-intelligence-collect-source
+ */
+app.post('/tasks/market-intelligence-collect-source', async (c) => {
+  try {
+    const body = await c.req.json();
+    const { runId, sourceId, adminEmail } = body;
+
+    if (!runId || !sourceId) {
+      return c.json({ error: 'runId and sourceId are required' }, 400);
+    }
+
+    console.log(`[Cloud Tasks] Starting source collection for run ${runId}, source ${sourceId}`);
+
+    // Create service instances
+    const collector = new ContentCollectorService();
+    const repository = new MarketIntelligenceRepository();
+
+    // Get source details
+    const sources = await repository.getSources();
+    const source = sources.find(s => s.id === sourceId);
+    if (!source) {
+      await repository.updateCollectionRunError(runId, `Source ${sourceId} not found`);
+      return c.json({ error: 'Source not found' }, 404);
+    }
+
+    // Perform collection for specific source
+    try {
+      const results = await collector.collectFromSource(source);
+
+      // Update collection run with results
+      await repository.completeCollectionRun(runId, {
+        collected: results.count,
+        processed: results.count,
+        failed: results.errors?.length || 0,
+      }, []);
+
+      console.log(`[Cloud Tasks] Source collection completed for run ${runId}:`, {
+        collected: results.count,
+        failed: results.errors?.length || 0,
+      });
+
+      return c.json({ success: true, runId, sourceId, results });
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      await repository.updateCollectionRunError(runId, errorMessage);
+
+      console.error(`[Cloud Tasks] Source collection failed for run ${runId}:`, error);
+
+      return c.json({ success: false, runId, sourceId, error: errorMessage });
+    }
+  } catch (error) {
+    console.error('[Cloud Tasks] Source task handler error:', error);
+
+    return c.json(
+      {
+        error: 'Task handler error',
+        details: error instanceof Error ? error.message : 'Unknown error'
+      },
+      500
+    );
+  }
 });
 
 export default app;
