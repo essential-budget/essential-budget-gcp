@@ -12,6 +12,8 @@ import appStore from 'app-store-scraper';
 import gplay from 'google-play-scraper';
 import { MarketIntelligenceRepository } from '../../repositories/admin-market-intelligence.repository';
 import { env } from '../../lib/config/env';
+import { withRetry, RETRY_CONFIGS } from '../../utils/retry';
+import { logger } from '../../utils/logger';
 import type {
   IntelligenceSource
 } from '../../repositories/admin-market-intelligence.repository';
@@ -172,7 +174,7 @@ export class ContentCollectorService {
   }
 
   /**
-   * Collect from Reddit subreddit
+   * Collect from Reddit subreddit with retry logic
    */
   private async collectRedditSubreddit(source: IntelligenceSource): Promise<{ count: number }> {
     if (!this.reddit) {
@@ -182,8 +184,21 @@ export class ContentCollectorService {
     const subredditName = source.sourceIdentifier.replace('r/', '');
     const subreddit = this.reddit.getSubreddit(subredditName);
 
-    // Get hot posts from the last week
-    const posts = await subreddit.getHot({ limit: 25 });
+    // Get hot posts from the last week with retry logic
+    const posts = await withRetry(
+      async () => subreddit.getHot({ limit: 25 }),
+      {
+        ...RETRY_CONFIGS.reddit,
+        onRetry: (attempt, error) => {
+          const err = error as { message?: string };
+          logger.warn(`Reddit API retry for subreddit ${subredditName}`, {
+            attempt,
+            error: err.message || String(error),
+            sourceId: source.id
+          });
+        }
+      }
+    );
 
     let collected = 0;
     const weekAgo = Date.now() - (7 * 24 * 60 * 60 * 1000);
@@ -238,7 +253,7 @@ export class ContentCollectorService {
   }
 
   /**
-   * Collect from YouTube channel
+   * Collect from YouTube channel with retry logic
    */
   private async collectYouTubeChannel(source: IntelligenceSource): Promise<{ count: number }> {
     if (!this.youtube) {
@@ -249,14 +264,27 @@ export class ContentCollectorService {
     const weekAgo = new Date();
     weekAgo.setDate(weekAgo.getDate() - 7);
 
-    const response = await this.youtube.search.list({
-      part: ['snippet'],
-      channelId: source.sourceIdentifier,
-      publishedAfter: weekAgo.toISOString(),
-      maxResults: 10,
-      order: 'date',
-      type: ['video'],
-    });
+    const response = await withRetry(
+      async () => this.youtube!.search.list({
+        part: ['snippet'],
+        channelId: source.sourceIdentifier,
+        publishedAfter: weekAgo.toISOString(),
+        maxResults: 10,
+        order: 'date',
+        type: ['video'],
+      }),
+      {
+        ...RETRY_CONFIGS.youtube,
+        onRetry: (attempt, error) => {
+          const err = error as { message?: string };
+          logger.warn(`YouTube API retry for channel ${source.sourceIdentifier}`, {
+            attempt,
+            error: err.message || String(error),
+            sourceId: source.id
+          });
+        }
+      }
+    );
 
     let collected = 0;
 

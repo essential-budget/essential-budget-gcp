@@ -129,9 +129,9 @@ const FeatureRequestsChart: React.FC<FeatureRequestsChartProps> = ({ data, onBar
           data={chartData}
           margin={{ top: 20, right: 30, left: 150, bottom: 20 }}
           onClick={(e) => {
-            const chartEvent = e as any;
+            const chartEvent = e as { activePayload?: Array<{ payload: FeatureRequestData }> };
             if (chartEvent?.activePayload?.[0]?.payload) {
-              handleClick(chartEvent.activePayload[0].payload as FeatureRequestData);
+              handleClick(chartEvent.activePayload[0].payload);
             }
           }}
         >

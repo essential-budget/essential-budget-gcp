@@ -30,6 +30,7 @@
  */
 
 import { Hono } from 'hono';
+import { requireServiceAccount } from '../../middleware/serviceAccountAuth';
 // TODO: These services are implemented in previous phases
 // import { ContentCollectorService } from '../../services/content-collector.service';
 // import { IntelligenceProcessor } from '../../services/intelligence-processor.service';
@@ -38,34 +39,11 @@ import { MarketIntelligenceRepository } from '../../repositories/admin-market-in
 const app = new Hono();
 
 /**
- * Middleware to verify Cloud Scheduler requests
- * Cloud Scheduler adds special headers to authenticate requests
+ * All scheduled routes require service account authentication
+ * Cloud Scheduler sends OIDC tokens when configured with:
+ * --oidc-service-account-email and --oidc-token-audience
  */
-app.use('*', async (c, next) => {
-  // Check for Cloud Scheduler headers
-  const token = c.req.header('X-Cloudscheduler-Token');
-  const serviceAccount = c.req.header('X-Cloudscheduler-Service-Account');
-
-  // In production, verify these against expected values
-  if (process.env.NODE_ENV === 'production') {
-    const expectedToken = process.env.SCHEDULER_TOKEN;
-    const expectedServiceAccount = process.env.SCHEDULER_SERVICE_ACCOUNT;
-
-    if (token !== expectedToken || serviceAccount !== expectedServiceAccount) {
-      return c.json({ error: 'Unauthorized' }, 401);
-    }
-  }
-
-  // For development/testing, allow requests with basic auth
-  if (process.env.NODE_ENV !== 'production') {
-    const authHeader = c.req.header('Authorization');
-    if (authHeader !== `Bearer ${process.env.SCHEDULER_DEV_TOKEN || 'dev-token'}`) {
-      return c.json({ error: 'Unauthorized' }, 401);
-    }
-  }
-
-  await next();
-});
+app.use('*', requireServiceAccount);
 
 /**
  * POST /api/scheduled/market-intelligence/collect

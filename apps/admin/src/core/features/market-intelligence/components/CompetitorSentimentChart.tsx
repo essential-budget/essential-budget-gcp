@@ -147,9 +147,9 @@ const CompetitorSentimentChart: React.FC<CompetitorSentimentChartProps> = ({ dat
           data={chartData}
           margin={{ top: 20, right: 30, left: 20, bottom: 60 }}
           onClick={(e) => {
-            const chartEvent = e as any;
+            const chartEvent = e as { activePayload?: Array<{ payload: CompetitorData }> };
             if (chartEvent?.activePayload?.[0]?.payload) {
-              handleClick(chartEvent.activePayload[0].payload as CompetitorData);
+              handleClick(chartEvent.activePayload[0].payload);
             }
           }}
         >

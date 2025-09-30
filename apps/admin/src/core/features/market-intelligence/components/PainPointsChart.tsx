@@ -123,9 +123,9 @@ const PainPointsChart: React.FC<PainPointsChartProps> = ({ data, onBarClick }) =
           data={chartData}
           margin={{ top: 20, right: 30, left: 20, bottom: 80 }}
           onClick={(e) => {
-            const chartEvent = e as any;
+            const chartEvent = e as { activePayload?: Array<{ payload: PainPointData }> };
             if (chartEvent?.activePayload?.[0]?.payload) {
-              handleClick(chartEvent.activePayload[0].payload as PainPointData);
+              handleClick(chartEvent.activePayload[0].payload);
             }
           }}
         >
