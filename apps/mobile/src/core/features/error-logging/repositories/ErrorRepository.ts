@@ -14,7 +14,6 @@
  * - Resolution status updates
  */
 
-import { Timestamp } from 'firebase/firestore';
 import { Repository } from '@/core/repositories/Repository';
 
 /**
@@ -26,7 +25,7 @@ export interface ErrorRecord {
   /** ID of the user who encountered the error */
   userId: string;
   /** When the error occurred */
-  timestamp: Timestamp;
+  date: Date;
   /** Error details */
   error: {
     /** Error type/name */

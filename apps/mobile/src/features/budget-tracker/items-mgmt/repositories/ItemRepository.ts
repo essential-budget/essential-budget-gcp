@@ -25,7 +25,7 @@
  */
 
 import { Repository } from '@/core/repositories/Repository';
-import { Item } from '@/features/budget-tracker/types';
+import { Item } from '@my-eb-app/shared/types/budget-tracker';
 import { WriteBatch } from 'firebase/firestore';
 import { Observable } from 'rxjs';
 

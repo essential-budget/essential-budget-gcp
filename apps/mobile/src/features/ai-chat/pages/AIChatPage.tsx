@@ -22,7 +22,7 @@ import { sendOutline, sparklesOutline, personOutline } from 'ionicons/icons';
 import { useHistory } from 'react-router-dom';
 import { sseService, SSEMessage } from '@/services/SSEService';
 import { featureGates } from '@/utils/featureGates';
-import { User } from '@/features/budget-tracker/types';
+import { User } from '@my-eb-app/shared/types/budget-tracker';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import './AIChatPage.scss';
 
@@ -38,18 +38,19 @@ const AIChatPage: React.FC = () => {
   const history = useHistory();
   const { budgetTrackerService } = useApp();
   const [user, setUser] = useState<User | null>(null);
-  
+
   useEffect(() => {
     const subscription = budgetTrackerService.user$.subscribe(setUser);
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
   const contentRef = useRef<HTMLIonContentElement>(null);
-  
+
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: '1',
       role: 'assistant',
-      content: 'Hello! I\'m your AI budget assistant. I can help you analyze your spending, create budgets, and provide personalized financial insights. What would you like to know?',
+      content:
+        "Hello! I'm your AI budget assistant. I can help you analyze your spending, create budgets, and provide personalized financial insights. What would you like to know?",
       timestamp: new Date(),
     },
   ]);
@@ -57,7 +58,9 @@ const AIChatPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [sessionId, setSessionId] = useState<string | undefined>();
   const [showUpgradeAlert, setShowUpgradeAlert] = useState(false);
-  const [currentStreamingId, setCurrentStreamingId] = useState<string | null>(null);
+  const [currentStreamingId, setCurrentStreamingId] = useState<string | null>(
+    null,
+  );
 
   // Check premium access
   useEffect(() => {
@@ -76,7 +79,7 @@ const AIChatPage: React.FC = () => {
 
   const handleSendMessage = async () => {
     if (!inputMessage.trim() || isLoading) return;
-    
+
     if (!featureGates.hasAccess('AI_CHAT')) {
       setShowUpgradeAlert(true);
       return;
@@ -116,33 +119,34 @@ const AIChatPage: React.FC = () => {
         sessionId,
         onMessage: (message: SSEMessage) => {
           if (message.type === 'content' && message.content) {
-            setMessages((prev) => 
-              prev.map((msg) => 
+            setMessages((prev) =>
+              prev.map((msg) =>
                 msg.id === assistantMessageId
                   ? { ...msg, content: msg.content + message.content }
-                  : msg
-              )
+                  : msg,
+              ),
             );
           } else if (message.type === 'done') {
             setMessages((prev) =>
               prev.map((msg) =>
                 msg.id === assistantMessageId
                   ? { ...msg, isStreaming: false }
-                  : msg
-              )
+                  : msg,
+              ),
             );
             setCurrentStreamingId(null);
           } else if (message.type === 'error') {
             setMessages((prev) =>
               prev.map((msg) =>
                 msg.id === assistantMessageId
-                  ? { 
-                      ...msg, 
-                      content: 'Sorry, I encountered an error. Please try again.', 
-                      isStreaming: false 
+                  ? {
+                      ...msg,
+                      content:
+                        'Sorry, I encountered an error. Please try again.',
+                      isStreaming: false,
                     }
-                  : msg
-              )
+                  : msg,
+              ),
             );
             setCurrentStreamingId(null);
           }
@@ -152,13 +156,14 @@ const AIChatPage: React.FC = () => {
           setMessages((prev) =>
             prev.map((msg) =>
               msg.id === assistantMessageId
-                ? { 
-                    ...msg, 
-                    content: 'Sorry, I couldn\'t connect to the AI service. Please try again later.', 
-                    isStreaming: false 
+                ? {
+                    ...msg,
+                    content:
+                      "Sorry, I couldn't connect to the AI service. Please try again later.",
+                    isStreaming: false,
                   }
-                : msg
-            )
+                : msg,
+            ),
           );
           setCurrentStreamingId(null);
         },
@@ -171,13 +176,13 @@ const AIChatPage: React.FC = () => {
       setMessages((prev) =>
         prev.map((msg) =>
           msg.id === assistantMessageId
-            ? { 
-                ...msg, 
-                content: 'Sorry, something went wrong. Please try again.', 
-                isStreaming: false 
+            ? {
+                ...msg,
+                content: 'Sorry, something went wrong. Please try again.',
+                isStreaming: false,
               }
-            : msg
-        )
+            : msg,
+        ),
       );
       setIsLoading(false);
       setCurrentStreamingId(null);
@@ -211,14 +216,13 @@ const AIChatPage: React.FC = () => {
       <IonContent ref={contentRef} className="chat-content">
         <IonList className="chat-messages">
           {messages.map((message) => (
-            <div
-              key={message.id}
-              className={`message-wrapper ${message.role}`}
-            >
+            <div key={message.id} className={`message-wrapper ${message.role}`}>
               <div className="message-bubble">
                 <div className="message-header">
-                  <IonIcon 
-                    icon={message.role === 'user' ? personOutline : sparklesOutline} 
+                  <IonIcon
+                    icon={
+                      message.role === 'user' ? personOutline : sparklesOutline
+                    }
                   />
                   <span className="message-role">
                     {message.role === 'user' ? 'You' : 'AI Assistant'}

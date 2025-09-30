@@ -22,7 +22,7 @@ import {
   GridItemEvent,
   PlannerHeaderType,
   EXPENSE_CATEGORY,
-} from '@/features/budget-tracker/types';
+} from '@my-eb-app/shared/types/budget-tracker';
 import {
   Firestore,
   WriteBatch,
@@ -366,9 +366,7 @@ export class FirestoreItemChangeRepository
           const event = newEvents[i];
           if (event.header) continue;
           const itemEvent = event as ItemEvent;
-          if (
-            DateUtils.compareTimestampDates(itemEvent.payOn, newPayOn) !== 0
-          ) {
+          if (DateUtils.compare(itemEvent.payOn, newPayOn) !== 0) {
             break;
           } else if (itemEvent.sort !== draggedEvent.sort) {
             endSort = itemEvent.sort;
@@ -382,9 +380,7 @@ export class FirestoreItemChangeRepository
           const event = newEvents[i];
           if (event.header) continue;
           const itemEvent = event as ItemEvent;
-          if (
-            DateUtils.compareTimestampDates(itemEvent.payOn, newPayOn) !== 0
-          ) {
+          if (DateUtils.compare(itemEvent.payOn, newPayOn) !== 0) {
             break;
           } else if (itemEvent.sort !== draggedEvent.sort) {
             startSort = itemEvent.sort;
@@ -398,9 +394,7 @@ export class FirestoreItemChangeRepository
           const event = newEvents[i];
           if (event.header) continue;
           const itemEvent = event as ItemEvent;
-          if (
-            DateUtils.compareTimestampDates(itemEvent.payOn, newPayOn) !== 0
-          ) {
+          if (DateUtils.compare(itemEvent.payOn, newPayOn) !== 0) {
             break;
           } else if (itemEvent.sort !== draggedEvent.sort) {
             endSort = itemEvent.sort;

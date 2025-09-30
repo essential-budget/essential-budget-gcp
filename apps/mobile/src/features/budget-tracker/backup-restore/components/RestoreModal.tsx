@@ -19,7 +19,7 @@ import {
   ValidationResult,
 } from '@/services/BackupRestoreService';
 import { setToastHandler } from '@/utils/fileSaver';
-import type { Budget } from '@/features/budget-tracker/types';
+import type { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { format } from 'date-fns';
 import { DateUtils } from '@/core/utils/DateUtils';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -92,7 +92,9 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
         setStep('file');
         setFileInfo(null);
         setNewBudgetName('');
-        setScheduleStartDate(DateUtils.toDateAtNoonUTC(new Date()).toISOString());
+        setScheduleStartDate(
+          DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
+        );
         setIsDragging(false);
         if (fileInputRef.current) {
           fileInputRef.current.value = '';
@@ -177,7 +179,9 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
       const result = await backupService.restoreBackup(fileInfo.file, {
         targetType: 'new',
         newBudgetName: newBudgetName,
-        scheduleStartDate: DateUtils.toDateAtNoonUTC(new Date(scheduleStartDate)),
+        scheduleStartDate: DateUtils.toDateAtNoonUTC(
+          new Date(scheduleStartDate),
+        ),
       });
 
       if (result.success) {
@@ -230,7 +234,6 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
       }
     }, 300);
   };
-
 
   const [isDragging, setIsDragging] = useState(false);
 
@@ -385,11 +388,15 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
             const file = e.target.files?.[0];
             if (file) {
               // Validate file type before processing
-              if (file.type === 'application/json' || file.name.endsWith('.json')) {
+              if (
+                file.type === 'application/json' ||
+                file.name.endsWith('.json')
+              ) {
                 await processFile(file);
               } else {
                 present({
-                  message: 'Please select a JSON backup file. For CSV files, use the AI budget creation feature instead.',
+                  message:
+                    'Please select a JSON backup file. For CSV files, use the AI budget creation feature instead.',
                   duration: 3000,
                   color: 'warning',
                   position: 'bottom',
@@ -472,7 +479,9 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
             <DatePicker
               value={scheduleStartDate}
               onChange={(value) =>
-                setScheduleStartDate(value || DateUtils.toDateAtNoonUTC(new Date()).toISOString())
+                setScheduleStartDate(
+                  value || DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
+                )
               }
               placeholder="Select date"
               clearable={false}
@@ -549,7 +558,6 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
       </>
     );
   };
-
 
   const handleContinue = () => {
     switch (step) {

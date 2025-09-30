@@ -19,7 +19,7 @@ import {
   GridItemEvent,
   ItemEvent,
   ItemEventStatus,
-} from '@/features/budget-tracker/types';
+} from '@my-eb-app/shared/types/budget-tracker';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { Timestamp } from 'firebase/firestore';
 import { IonIcon, IonBadge } from '@ionic/react';
@@ -196,41 +196,12 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           itemEvent.id === selectedItemEvent?.id ? '#fbbf24' : color;
 
         // Convert Timestamp to Date - handle different possible formats
-        let eventDate: Date;
-        const payOn = itemEvent.payOn;
-
-        if (payOn && typeof payOn === 'object') {
-          if (payOn instanceof Timestamp) {
-            // Firebase Timestamp object
-            eventDate = payOn.toDate();
-          } else if (
-            'toDate' in payOn &&
-            typeof (payOn as Timestamp).toDate === 'function'
-          ) {
-            // Timestamp-like object with toDate method
-            eventDate = (payOn as Timestamp).toDate();
-          } else if ('seconds' in payOn && 'nanoseconds' in payOn) {
-            // Plain object with seconds/nanoseconds (serialized Timestamp)
-            const serialized = payOn as {
-              seconds: number;
-              nanoseconds: number;
-            };
-            eventDate = DateUtils.toDateAtNoonUTC(
-              new Date(serialized.seconds * 1000),
-            );
-          } else {
-            console.warn('Unknown date format for event:', itemEvent.id, payOn);
-            eventDate = DateUtils.toDateAtNoonUTC(new Date());
-          }
-        } else {
-          console.warn('Could not parse date for event:', itemEvent.id, payOn);
-          eventDate = DateUtils.toDateAtNoonUTC(new Date());
-        }
+        const payOn = DateUtils.toDateAtNoonUTC(itemEvent.payOn);
 
         const calEvent: CalendarEvent = {
           id: itemEvent.id,
           title: `${NumberUtils.formatCurrency(itemEvent.amt, currency)} - ${itemEvent.displayName}`,
-          start: eventDate,
+          start: payOn,
           allDay: true, // Treat as all-day events since we don't have specific times
           color: color,
           borderColor: borderColor,

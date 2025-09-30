@@ -1,8 +1,22 @@
 import React from 'react';
-import { IonContent, IonText, IonIcon, IonItem, IonLabel, IonList, IonNote } from '@ionic/react';
-import { warning, arrowUndoOutline, alertCircle, folderOpen, walletOutline } from 'ionicons/icons';
+import {
+  IonContent,
+  IonText,
+  IonIcon,
+  IonItem,
+  IonLabel,
+  IonList,
+  IonNote,
+} from '@ionic/react';
+import {
+  warning,
+  arrowUndoOutline,
+  alertCircle,
+  folderOpen,
+  walletOutline,
+} from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import type { HistoryItem } from '@/features/budget-tracker/types';
+import type { HistoryItem } from '@my-eb-app/shared/types/budget-tracker';
 
 interface HistoryUndoConfirmDialogProps {
   isOpen: boolean;
@@ -39,19 +53,21 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
       <IonContent>
         <div className="ion-padding">
           {/* Warning Header with Icon */}
-          <div style={{ 
-            display: 'flex', 
-            alignItems: 'center', 
-            gap: '12px',
-            marginBottom: '20px',
-            padding: '16px',
-            backgroundColor: 'rgba(0, 122, 255, 0.1)',
-            borderRadius: '8px',
-            border: '1px solid rgba(0, 122, 255, 0.2)'
-          }}>
-            <IonIcon 
-              icon={arrowUndoOutline} 
-              color="primary" 
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '12px',
+              marginBottom: '20px',
+              padding: '16px',
+              backgroundColor: 'rgba(0, 122, 255, 0.1)',
+              borderRadius: '8px',
+              border: '1px solid rgba(0, 122, 255, 0.2)',
+            }}
+          >
+            <IonIcon
+              icon={arrowUndoOutline}
+              color="primary"
               style={{ fontSize: '32px' }}
             />
             <div style={{ flex: 1 }}>
@@ -62,10 +78,9 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
               </IonText>
               <IonText color="medium">
                 <p style={{ margin: '4px 0 0 0', fontSize: '14px' }}>
-                  {isDeleted 
+                  {isDeleted
                     ? `Restore "${historyItem.nm}" to the planner`
-                    : `Reverse resolution of "${historyItem.nm}"`
-                  }
+                    : `Reverse resolution of "${historyItem.nm}"`}
                 </p>
               </IonText>
             </div>
@@ -76,24 +91,39 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
             <IonText color="dark">
               <h5 style={{ marginBottom: '12px' }}>This action will:</h5>
             </IonText>
-            
+
             <IonList lines="none" style={{ background: 'transparent' }}>
-              <IonItem style={{ '--background': 'transparent', '--padding-start': '0' }}>
+              <IonItem
+                style={{
+                  '--background': 'transparent',
+                  '--padding-start': '0',
+                }}
+              >
                 <IonIcon icon={folderOpen} color="medium" slot="start" />
                 <IonLabel>
                   <strong>Restore to Planner</strong>
                   <br />
-                  <IonNote>The item will be returned to your planner as an active event</IonNote>
+                  <IonNote>
+                    The item will be returned to your planner as an active event
+                  </IonNote>
                 </IonLabel>
               </IonItem>
-              
+
               {!isDeleted && (
-                <IonItem style={{ '--background': 'transparent', '--padding-start': '0' }}>
+                <IonItem
+                  style={{
+                    '--background': 'transparent',
+                    '--padding-start': '0',
+                  }}
+                >
                   <IonIcon icon={walletOutline} color="medium" slot="start" />
                   <IonLabel>
                     <strong>Reverse Balance Change</strong>
                     <br />
-                    <IonNote>Your account balance will be adjusted to reverse the transaction</IonNote>
+                    <IonNote>
+                      Your account balance will be adjusted to reverse the
+                      transaction
+                    </IonNote>
                   </IonLabel>
                 </IonItem>
               )}
@@ -101,18 +131,20 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
           </div>
 
           {/* Confirmation */}
-          <div style={{ 
-            padding: '12px',
-            backgroundColor: 'rgba(52, 199, 89, 0.1)',
-            borderRadius: '8px',
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: '8px',
-            border: '1px solid rgba(52, 199, 89, 0.2)'
-          }}>
-            <IonIcon 
-              icon={alertCircle} 
-              color="success" 
+          <div
+            style={{
+              padding: '12px',
+              backgroundColor: 'rgba(52, 199, 89, 0.1)',
+              borderRadius: '8px',
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '8px',
+              border: '1px solid rgba(52, 199, 89, 0.2)',
+            }}
+          >
+            <IonIcon
+              icon={alertCircle}
+              color="success"
               style={{ fontSize: '20px', marginTop: '2px' }}
             />
             <div>
@@ -121,7 +153,10 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
               </IonText>
               <br />
               <IonText color="medium">
-                <small>The item will appear in your planner and can be edited or resolved again.</small>
+                <small>
+                  The item will appear in your planner and can be edited or
+                  resolved again.
+                </small>
               </IonText>
             </div>
           </div>

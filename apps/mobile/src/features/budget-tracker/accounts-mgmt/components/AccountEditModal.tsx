@@ -9,7 +9,7 @@ import {
   useIonToast,
 } from '@ionic/react';
 import { trash } from 'ionicons/icons';
-import { Account } from '@/features/budget-tracker/types';
+import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import ColorPicker from '@/core/components/ColorPicker';
 import IconPicker from '@/core/components/IconPicker';
@@ -99,19 +99,22 @@ const AccountForm: React.FC<AccountFormProps> = ({
   // Subscribe to accounts
   useEffect(() => {
     if (!selectedBudget) return;
-    
-    const subscription = budgetTrackerService.accounts$.subscribe((accountList) => {
-      setAccounts(accountList || []);
-    });
+
+    const subscription = budgetTrackerService.accounts$.subscribe(
+      (accountList) => {
+        setAccounts(accountList || []);
+      },
+    );
     return () => subscription.unsubscribe();
   }, [budgetTrackerService, selectedBudget]);
 
   // Check for duplicate name
   useEffect(() => {
     if (formData.nm?.trim()) {
-      const duplicate = accounts.some(a => 
-        a.nm.toLowerCase() === formData.nm.trim().toLowerCase() && 
-        (!isEditing || a.id !== account?.id)
+      const duplicate = accounts.some(
+        (a) =>
+          a.nm.toLowerCase() === formData.nm.trim().toLowerCase() &&
+          (!isEditing || a.id !== account?.id),
       );
       setIsDuplicateName(duplicate);
     } else {
@@ -198,16 +201,15 @@ const AccountForm: React.FC<AccountFormProps> = ({
       onSave={handleFormSave}
       title={`${isEditing ? 'Edit' : 'New'} Account`}
       isSaving={isSaving}
-      isValid={!!formData.nm?.trim() && !!formData.bal?.trim() && !isDuplicateName}
+      isValid={
+        !!formData.nm?.trim() && !!formData.bal?.trim() && !isDuplicateName
+      }
     >
       <IonContent>
         <IonList inset={true}>
           <IonItem>
             <div style={{ width: '100%' }}>
-              <FieldLabel
-                label="Account Name"
-                required={true}
-              />
+              <FieldLabel label="Account Name" required={true} />
               <IonInput
                 className="no-underline"
                 value={formData.nm}
@@ -230,10 +232,10 @@ const AccountForm: React.FC<AccountFormProps> = ({
               <FormError
                 message={
                   !formData.nm.trim()
-                    ? "Required"
+                    ? 'Required'
                     : isDuplicateName
                       ? `An account named "${formData.nm.trim()}" already exists`
-                      : ""
+                      : ''
                 }
                 show={touched.nm && (!formData.nm.trim() || isDuplicateName)}
               />
@@ -242,10 +244,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
 
           <IonItem>
             <div style={{ width: '100%' }}>
-              <FieldLabel
-                label="Current Balance"
-                required={true}
-              />
+              <FieldLabel label="Current Balance" required={true} />
               <CurrencyInput
                 value={formData.bal}
                 onIonChange={(e: CustomEvent<{ value: string }>) => {
@@ -265,10 +264,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
 
           <IonItem>
             <div style={{ width: '100%' }}>
-              <FieldLabel
-                label="Description"
-                required={false}
-              />
+              <FieldLabel label="Description" required={false} />
               <IonInput
                 className="no-underline"
                 value={formData.des}

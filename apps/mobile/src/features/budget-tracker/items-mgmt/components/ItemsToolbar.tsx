@@ -9,7 +9,11 @@ import {
 import { sparkles } from 'ionicons/icons';
 import { Pencil, Trash } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { Item, Account, Category } from '@/features/budget-tracker/types';
+import {
+  Item,
+  Account,
+  Category,
+} from '@my-eb-app/shared/types/budget-tracker';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import ItemDeleteConfirmDialog from '@/features/budget-tracker/items-mgmt/components/ItemDeleteConfirmDialog';
 
@@ -32,11 +36,13 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
 
   const handleAdd = () => {
-    console.log(JSON.stringify({
-      event: 'ItemsToolbar:openItemEditModal:add',
-      itemsCount: items.length,
-      timestamp: new Date().toISOString()
-    }));
+    console.log(
+      JSON.stringify({
+        event: 'ItemsToolbar:openItemEditModal:add',
+        itemsCount: items.length,
+        timestamp: new Date().toISOString(),
+      }),
+    );
     budgetTrackerService.selectItem(null);
     setIsModalOpen(true);
   };
@@ -49,13 +55,15 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
       });
       return;
     }
-    console.log(JSON.stringify({
-      event: 'ItemsToolbar:openItemEditModal:edit',
-      itemsCount: items.length,
-      itemId: selectedItem.id,
-      itemName: selectedItem.nm,
-      timestamp: new Date().toISOString()
-    }));
+    console.log(
+      JSON.stringify({
+        event: 'ItemsToolbar:openItemEditModal:edit',
+        itemsCount: items.length,
+        itemId: selectedItem.id,
+        itemName: selectedItem.nm,
+        timestamp: new Date().toISOString(),
+      }),
+    );
     setIsModalOpen(true);
   };
 

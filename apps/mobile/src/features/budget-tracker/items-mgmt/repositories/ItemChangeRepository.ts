@@ -25,7 +25,7 @@ import {
   GridItemEvent,
   ItemEventChange,
   PlannerHeaderType,
-} from '@/features/budget-tracker/types';
+} from '@my-eb-app/shared/types/budget-tracker';
 import { WriteBatch } from 'firebase/firestore';
 import { Observable } from 'rxjs';
 
@@ -84,7 +84,11 @@ export interface ItemChangeRepository extends Repository<ItemEventChange> {
    * @param position Position in the item's schedule
    * @param batch Optional batch to add the delete operation to
    */
-  deleteChangeForPosition(itemId: string, position: number, batch?: WriteBatch): Promise<void>;
+  deleteChangeForPosition(
+    itemId: string,
+    position: number,
+    batch?: WriteBatch,
+  ): Promise<void>;
 
   /**
    * Gets the number of changes for an item

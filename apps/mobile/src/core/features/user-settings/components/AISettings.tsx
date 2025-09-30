@@ -13,7 +13,7 @@ import {
   IonToggle,
 } from '@ionic/react';
 import { lockClosedOutline, sparklesOutline } from 'ionicons/icons';
-import { User } from '@/features/budget-tracker/types';
+import { User } from '@my-eb-app/shared/types/budget-tracker';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '@/core/config/firebase-config';
 import './AISettings.scss';
@@ -25,7 +25,9 @@ interface AISettingsProps {
 
 const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
   const [aiEnabled, setAiEnabled] = useState<boolean>(true); // Default to enabled
-  const [reasoningLevel, setReasoningLevel] = useState<'minimal' | 'low' | 'medium' | 'high'>('low');
+  const [reasoningLevel, setReasoningLevel] = useState<
+    'minimal' | 'low' | 'medium' | 'high'
+  >('low');
   const [showUpgradeAlert, setShowUpgradeAlert] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -49,7 +51,9 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
     await savePreferences({ aiEnabled: checked, reasoningLevel });
   };
 
-  const handleReasoningLevelChange = async (value: 'minimal' | 'low' | 'medium' | 'high') => {
+  const handleReasoningLevelChange = async (
+    value: 'minimal' | 'low' | 'medium' | 'high',
+  ) => {
     if (!isPremium) {
       setShowUpgradeAlert(true);
       return;
@@ -59,7 +63,10 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
     await savePreferences({ aiEnabled, reasoningLevel: value });
   };
 
-  const savePreferences = async (preferences: { aiEnabled: boolean; reasoningLevel: 'minimal' | 'low' | 'medium' | 'high' }) => {
+  const savePreferences = async (preferences: {
+    aiEnabled: boolean;
+    reasoningLevel: 'minimal' | 'low' | 'medium' | 'high';
+  }) => {
     if (!user) return;
 
     setIsSaving(true);
@@ -68,7 +75,7 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
       await updateDoc(userRef, {
         aiPreferences: {
           ...preferences,
-          provider: 'gemini' // Always use Gemini, hardcoded
+          provider: 'gemini', // Always use Gemini, hardcoded
         },
       });
 
@@ -97,7 +104,6 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
     }
   };
 
-
   return (
     <>
       <IonList className="ai-settings">
@@ -121,7 +127,9 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
               disabled={!isPremium || isSaving}
               onIonChange={(e) => handleAiToggle(e.detail.checked)}
             />
-            {!isPremium && <IonIcon icon={lockClosedOutline} slot="end" color="medium" />}
+            {!isPremium && (
+              <IonIcon icon={lockClosedOutline} slot="end" color="medium" />
+            )}
           </IonItem>
         </div>
 
@@ -143,7 +151,11 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
                   <h3>Minimal</h3>
                   <IonNote>{getReasoningLevelDescription('minimal')}</IonNote>
                 </IonLabel>
-                <IonRadio slot="end" value="minimal" disabled={!isPremium || !aiEnabled || isSaving} />
+                <IonRadio
+                  slot="end"
+                  value="minimal"
+                  disabled={!isPremium || !aiEnabled || isSaving}
+                />
               </IonItem>
 
               <IonItem disabled={!isPremium || !aiEnabled || isSaving}>
@@ -151,7 +163,11 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
                   <h3>Low</h3>
                   <IonNote>{getReasoningLevelDescription('low')}</IonNote>
                 </IonLabel>
-                <IonRadio slot="end" value="low" disabled={!isPremium || !aiEnabled || isSaving} />
+                <IonRadio
+                  slot="end"
+                  value="low"
+                  disabled={!isPremium || !aiEnabled || isSaving}
+                />
               </IonItem>
 
               <IonItem disabled={!isPremium || !aiEnabled || isSaving}>
@@ -159,7 +175,11 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
                   <h3>Medium</h3>
                   <IonNote>{getReasoningLevelDescription('medium')}</IonNote>
                 </IonLabel>
-                <IonRadio slot="end" value="medium" disabled={!isPremium || !aiEnabled || isSaving} />
+                <IonRadio
+                  slot="end"
+                  value="medium"
+                  disabled={!isPremium || !aiEnabled || isSaving}
+                />
               </IonItem>
 
               <IonItem disabled={!isPremium || !aiEnabled || isSaving}>
@@ -167,7 +187,11 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
                   <h3>High</h3>
                   <IonNote>{getReasoningLevelDescription('high')}</IonNote>
                 </IonLabel>
-                <IonRadio slot="end" value="high" disabled={!isPremium || !aiEnabled || isSaving} />
+                <IonRadio
+                  slot="end"
+                  value="high"
+                  disabled={!isPremium || !aiEnabled || isSaving}
+                />
               </IonItem>
             </IonRadioGroup>
           </div>
@@ -178,7 +202,10 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
             <IonItem lines="none">
               <IonLabel className="ion-text-wrap">
                 <h3>Unlock AI Budget Creation</h3>
-                <p>Create budgets instantly with advanced AI analysis of your spending patterns.</p>
+                <p>
+                  Create budgets instantly with advanced AI analysis of your
+                  spending patterns.
+                </p>
               </IonLabel>
             </IonItem>
             <IonButton

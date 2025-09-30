@@ -18,7 +18,10 @@
 import { BehaviorSubject } from 'rxjs';
 import { FirestoreRepository } from '@/core/repositories/FirestoreRepository';
 import { HistoryRepository, HistoryOptions } from './HistoryRepository';
-import { HistoryItem, ItemEventStatus } from '@/features/budget-tracker/types';
+import {
+  HistoryItem,
+  ItemEventStatus,
+} from '@my-eb-app/shared/types/budget-tracker';
 import {
   Firestore,
   WriteBatch,
@@ -106,9 +109,9 @@ export class FirestoreHistoryRepository
     if (budgetId) {
       this.budgetId = budgetId;
       // Load both resolved and deleted items for tab enablement
-      this.loadHistory({ 
-        limit: 10, 
-        status: [ItemEventStatus.Resolved, ItemEventStatus.Deleted] 
+      this.loadHistory({
+        limit: 10,
+        status: [ItemEventStatus.Resolved, ItemEventStatus.Deleted],
       });
     }
   }
@@ -489,14 +492,17 @@ export class FirestoreHistoryRepository
   /**
    * Deletes a history item
    */
-  async deleteHistoryItem(historyItemId: string, batch?: WriteBatch): Promise<void> {
+  async deleteHistoryItem(
+    historyItemId: string,
+    batch?: WriteBatch,
+  ): Promise<void> {
     if (!this.budgetId) {
       throw new Error('Budget ID not set. Call setBudgetId first.');
     }
 
     const historyRef = doc(
       this.firestore,
-      `users/${this.userId}/budgets/${this.budgetId}/history/${historyItemId}`
+      `users/${this.userId}/budgets/${this.budgetId}/history/${historyItemId}`,
     );
 
     if (batch) {
@@ -543,29 +549,26 @@ export class FirestoreHistoryRepository
       // If compound index is missing, try simpler query and filter manually
       const simpleQuery = query(
         this.getCollectionRef(),
-        where('sts', '==', ItemEventStatus.Resolved)
+        where('sts', '==', ItemEventStatus.Resolved),
       );
-      
+
       snapshot = await getDocs(simpleQuery);
     }
 
     const items = snapshot.docs
       .map((doc) => {
         const item = this.deserializeDoc(doc);
-        if (item) {
+        if (item?.due) {
           // Check if we need to manually filter by date (in case of fallback query)
-          const itemDueDate = item.due?.toDate ? item.due.toDate() : null;
-          if (itemDueDate) {
-            const inRange = itemDueDate >= startDate && itemDueDate < endDate;
-            if (!inRange) {
-              return null;
-            }
+          const inRange = item.due >= startDate && item.due < endDate;
+          if (!inRange) {
+            return null;
           }
         }
         return item;
       })
       .filter((item): item is HistoryItem => item !== null);
-    
+
     return items;
   }
 

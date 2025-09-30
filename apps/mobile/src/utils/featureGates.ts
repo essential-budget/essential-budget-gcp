@@ -1,4 +1,4 @@
-import { User } from '@/features/budget-tracker/types';
+import { User } from '@my-eb-app/shared/types/budget-tracker';
 import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
 import { PREMIUM_FEATURES } from '@my-eb-app/shared';
 
@@ -14,7 +14,7 @@ const buildFeaturesFromShared = (): Record<string, Feature> => {
   const features: Record<string, Feature> = {};
 
   // Add premium features from shared library using id as the key
-  PREMIUM_FEATURES.forEach(feature => {
+  PREMIUM_FEATURES.forEach((feature) => {
     features[feature.id] = {
       id: feature.id,
       name: feature.name,
@@ -73,7 +73,7 @@ export class FeatureGates {
     if (subscriptionStatus) {
       return subscriptionStatus.tier === 'premium';
     }
-    
+
     // Fallback to user object
     return this.user?.subscription?.status === 'premium';
   }
@@ -81,10 +81,10 @@ export class FeatureGates {
   hasAccess(featureId: FeatureId): boolean {
     const feature = FEATURES[featureId];
     if (!feature) return false;
-    
+
     // Free features are always accessible
     if (!feature.isPremium) return true;
-    
+
     // Premium features require premium subscription
     return this.isPremium();
   }
@@ -96,7 +96,7 @@ export class FeatureGates {
   } {
     const feature = FEATURES[featureId];
     const hasAccess = this.hasAccess(featureId);
-    
+
     return {
       hasAccess,
       feature,
@@ -106,7 +106,7 @@ export class FeatureGates {
 
   getLockedFeatures(): Feature[] {
     return Object.values(FEATURES).filter(
-      (feature) => feature.isPremium && !this.isPremium()
+      (feature) => feature.isPremium && !this.isPremium(),
     );
   }
 
@@ -114,7 +114,7 @@ export class FeatureGates {
     if (this.isPremium()) {
       return Object.values(FEATURES);
     }
-    
+
     return Object.values(FEATURES).filter((feature) => !feature.isPremium);
   }
 
@@ -122,18 +122,21 @@ export class FeatureGates {
   getFeatureLabel(featureId: FeatureId, showPremiumTag = true): string {
     const feature = FEATURES[featureId];
     if (!feature) return '';
-    
+
     const label = feature.name;
-    
+
     if (showPremiumTag && feature.isPremium && !this.isPremium()) {
       return `${label} (Premium)`;
     }
-    
+
     return label;
   }
 
   // Check if user has reached free tier limits
-  checkFreeTierLimits(resourceType: 'budgets' | 'transactions', count: number): {
+  checkFreeTierLimits(
+    resourceType: 'budgets' | 'transactions',
+    count: number,
+  ): {
     withinLimit: boolean;
     limit: number;
     requiresUpgrade: boolean;
@@ -142,10 +145,10 @@ export class FeatureGates {
       budgets: this.isPremium() ? Infinity : 3,
       transactions: this.isPremium() ? Infinity : 100,
     };
-    
+
     const limit = limits[resourceType];
     const withinLimit = count < limit;
-    
+
     return {
       withinLimit,
       limit,

@@ -23,7 +23,7 @@ import {
   ItemEvent,
   ItemEventStatus,
   Category,
-} from '@/features/budget-tracker/types';
+} from '@my-eb-app/shared/types/budget-tracker';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
 import { DateUtils } from '@/core/utils/DateUtils';
@@ -54,7 +54,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   onNavigationStateChange,
 }) => {
   const [isMobile, setIsMobile] = useState(
-    typeof window !== 'undefined' && window.innerWidth < 768
+    typeof window !== 'undefined' && window.innerWidth < 768,
   );
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
@@ -173,14 +173,14 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
         if (isWeeklyView) {
           // For weekly view, group by day of week
-          const billDate = DateUtils.toDateAtNoonUTC(bill.event.dueOn.toDate());
+          const billDate = DateUtils.toDateAtNoonUTC(bill.event.dueOn);
           const dayName = DateUtils.formatDate(billDate, 'EEE');
           groupKey = bill.dueDate; // Use the date as key to ensure uniqueness
           groupName = `${dayName} ${bill.dueDate}`;
         } else {
           // For monthly/quarterly/yearly views, group by week within the period
           const periodStartDate = DateUtils.toDateAtNoonUTC(startDate);
-          const billDate = DateUtils.toDateAtNoonUTC(bill.event.dueOn.toDate());
+          const billDate = DateUtils.toDateAtNoonUTC(bill.event.dueOn);
           const daysFromPeriodStart = Math.floor(
             (billDate.getTime() - periodStartDate.getTime()) /
               (24 * 60 * 60 * 1000),
@@ -205,7 +205,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
         const group = groups.get(groupKey)!;
         group.amount += bill.amount;
         group.count += 1;
-        
+
         // Use the minimum daysUntil (soonest bill in the group)
         if (bill.daysUntil < group.daysUntil) {
           group.daysUntil = bill.daysUntil;
@@ -240,29 +240,32 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     const sortedBills = [...allBills].sort((a, b) => {
       // Sort by eventDate to ensure chronological order
       // Use the eventDate field if available, otherwise fall back to event.dueOn
-      const aDate = (a as any).eventDate ? (a as any).eventDate.getTime() : a.event.dueOn.toDate().getTime();
-      const bDate = (b as any).eventDate ? (b as any).eventDate.getTime() : b.event.dueOn.toDate().getTime();
+      const aDate = (a as any).eventDate
+        ? (a as any).eventDate.getTime()
+        : a.event.dueOn.getTime();
+      const bDate = (b as any).eventDate
+        ? (b as any).eventDate.getTime()
+        : b.event.dueOn.getTime();
       return aDate - bDate;
     });
-    
+
     // Track duplicate names to make them unique
     const nameCount = new Map<string, number>();
-    
-    const displayData = sortedBills
-      .slice(0, 15)
-      .map((bill, index) => {
-        // Make display names unique by adding a counter for duplicates
-        const count = nameCount.get(bill.name) || 0;
-        nameCount.set(bill.name, count + 1);
-        const uniqueDisplayName = count > 0 ? `${bill.name} (${count + 1})` : bill.name;
-        
-        return {
-          ...bill,
-          displayName: uniqueDisplayName,
-          originalName: bill.name,  // Keep original for tooltip
-          sortIndex: index,  // Add explicit sort index
-        };
-      });
+
+    const displayData = sortedBills.slice(0, 15).map((bill, index) => {
+      // Make display names unique by adding a counter for duplicates
+      const count = nameCount.get(bill.name) || 0;
+      nameCount.set(bill.name, count + 1);
+      const uniqueDisplayName =
+        count > 0 ? `${bill.name} (${count + 1})` : bill.name;
+
+      return {
+        ...bill,
+        displayName: uniqueDisplayName,
+        originalName: bill.name, // Keep original for tooltip
+        sortIndex: index, // Add explicit sort index
+      };
+    });
 
     // Final sort to ensure chronological order is maintained
     const finalData = [...displayData].sort((a, b) => {
@@ -286,9 +289,14 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     console.log('Bills after sorting and slicing (top 15):');
     finalData.forEach((bill, index) => {
       const eventDate = (bill as any).eventDate;
-      console.log(`${index + 1}. ${bill.name} - Due: ${bill.dueDate} - Days until: ${bill.daysUntil} - Amount: ${bill.amount} - EventDate: ${eventDate ? eventDate.toISOString() : 'N/A'}`);
+      console.log(
+        `${index + 1}. ${bill.name} - Due: ${bill.dueDate} - Days until: ${bill.daysUntil} - Amount: ${bill.amount} - EventDate: ${eventDate ? eventDate.toISOString() : 'N/A'}`,
+      );
     });
-    console.log('Chart data being returned:', finalData.map(b => b.displayName));
+    console.log(
+      'Chart data being returned:',
+      finalData.map((b) => b.displayName),
+    );
     console.log('========================================');
 
     return {
@@ -626,7 +634,12 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
           <ChartWrapper>
             <BarChart
               data={chartData}
-              margin={{ top: 5, right: isMobile ? 10 : 20, left: isMobile ? 5 : 10, bottom: isMobile ? -30 : -20 }}
+              margin={{
+                top: 5,
+                right: isMobile ? 10 : 20,
+                left: isMobile ? 5 : 10,
+                bottom: isMobile ? -30 : -20,
+              }}
             >
               <CartesianGrid
                 strokeDasharray="3 3"
@@ -647,12 +660,12 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                 tick={{ fontSize: 12 }}
                 stroke="var(--ion-text-color)"
               />
-              <Tooltip 
+              <Tooltip
                 content={<CustomTooltip />}
                 cursor={{ fill: 'transparent' }}
               />
-              <Bar 
-                dataKey="amount" 
+              <Bar
+                dataKey="amount"
                 radius={[4, 4, 0, 0]}
                 onMouseEnter={(_data, index) => setHoveredIndex(index)}
                 onMouseLeave={() => setHoveredIndex(null)}
@@ -661,8 +674,14 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                   <Cell
                     key={`cell-${index}`}
                     fill={getBarColor(entry.urgency)}
-                    fillOpacity={hoveredIndex === null || hoveredIndex === index ? 1 : 0.5}
-                    stroke={hoveredIndex === index ? getBarColor(entry.urgency) : 'none'}
+                    fillOpacity={
+                      hoveredIndex === null || hoveredIndex === index ? 1 : 0.5
+                    }
+                    stroke={
+                      hoveredIndex === index
+                        ? getBarColor(entry.urgency)
+                        : 'none'
+                    }
                     strokeWidth={hoveredIndex === index ? 2 : 0}
                   />
                 ))}

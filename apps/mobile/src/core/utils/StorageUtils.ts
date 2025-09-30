@@ -1,6 +1,6 @@
 // src/utils/StorageUtils.ts
 import { Preferences } from '@capacitor/preferences';
-import { PlannerHeaderType } from '@/features/budget-tracker/types';
+import { PlannerHeaderType } from '@my-eb-app/shared/types/budget-tracker';
 
 const PLANNER_COLUMNS_KEY = 'planner-visible-columns';
 const PLANNER_HEADER_TYPE_KEY = 'planner-header-type';
@@ -93,7 +93,10 @@ export const StorageUtils = {
    * @param columnOrder Array of column IDs in order
    * @param gridId Optional grid identifier (defaults to 'planner' for backwards compatibility)
    */
-  saveColumnState: async (columnOrder: string[], gridId: string = 'planner'): Promise<void> => {
+  saveColumnState: async (
+    columnOrder: string[],
+    gridId: string = 'planner',
+  ): Promise<void> => {
     try {
       const key = `${gridId}-column-state`;
       await Preferences.set({
@@ -110,7 +113,9 @@ export const StorageUtils = {
    * Returns null if no preferences are stored
    * @param gridId Optional grid identifier (defaults to 'planner' for backwards compatibility)
    */
-  getColumnState: async (gridId: string = 'planner'): Promise<string[] | null> => {
+  getColumnState: async (
+    gridId: string = 'planner',
+  ): Promise<string[] | null> => {
     try {
       const key = `${gridId}-column-state`;
       const { value } = await Preferences.get({ key });
@@ -126,7 +131,10 @@ export const StorageUtils = {
    * @param columnState Array of column state objects with width info
    * @param gridId Optional grid identifier (defaults to 'planner' for backwards compatibility)
    */
-  saveColumnWidths: async (columnState: any[], gridId: string = 'planner'): Promise<void> => {
+  saveColumnWidths: async (
+    columnState: any[],
+    gridId: string = 'planner',
+  ): Promise<void> => {
     try {
       const widthsMap: Record<string, number> = {};
       columnState.forEach((col) => {
@@ -149,7 +157,9 @@ export const StorageUtils = {
    * Returns null if no widths are stored
    * @param gridId Optional grid identifier (defaults to 'planner' for backwards compatibility)
    */
-  getColumnWidths: async (gridId: string = 'planner'): Promise<Record<string, number> | null> => {
+  getColumnWidths: async (
+    gridId: string = 'planner',
+  ): Promise<Record<string, number> | null> => {
     try {
       const key = `${gridId}-column-widths`;
       const { value } = await Preferences.get({ key });

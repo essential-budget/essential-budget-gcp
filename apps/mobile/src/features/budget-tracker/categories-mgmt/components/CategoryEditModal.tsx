@@ -9,7 +9,10 @@ import {
   useIonToast,
 } from '@ionic/react';
 import { trash } from 'ionicons/icons';
-import { Category, EXPENSE_CATEGORY } from '@/features/budget-tracker/types';
+import {
+  Category,
+  EXPENSE_CATEGORY,
+} from '@my-eb-app/shared/types/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import ColorPicker from '@/core/components/ColorPicker';
 import IconPicker from '@/core/components/IconPicker';
@@ -108,9 +111,10 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
   // Check for duplicate name
   useEffect(() => {
     if (formData.nm?.trim()) {
-      const duplicate = categories.some(c => 
-        c.nm.toLowerCase() === formData.nm.trim().toLowerCase() && 
-        (!isEditing || c.id !== category?.id)
+      const duplicate = categories.some(
+        (c) =>
+          c.nm.toLowerCase() === formData.nm.trim().toLowerCase() &&
+          (!isEditing || c.id !== category?.id),
       );
       setIsDuplicateName(duplicate);
     } else {
@@ -187,7 +191,10 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
 
   const handleDeleteConfirm = async (replacementCategoryId?: string) => {
     try {
-      await budgetTrackerService.deleteCategory(category!.id, replacementCategoryId);
+      await budgetTrackerService.deleteCategory(
+        category!.id,
+        replacementCategoryId,
+      );
       setShowDeleteConfirmDialog(false);
       onClose();
     } catch (error) {
@@ -221,10 +228,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
         <IonList inset={true}>
           <IonItem>
             <div style={{ width: '100%' }}>
-              <FieldLabel
-                label="Category Name"
-                required={true}
-              />
+              <FieldLabel label="Category Name" required={true} />
               <IonInput
                 className="no-underline"
                 value={formData.nm}
@@ -247,10 +251,10 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
               <FormError
                 message={
                   !formData.nm.trim()
-                    ? "Required"
+                    ? 'Required'
                     : isDuplicateName
                       ? `A category named "${formData.nm.trim()}" already exists`
-                      : ""
+                      : ''
                 }
                 show={touched.nm && (!formData.nm.trim() || isDuplicateName)}
               />
@@ -259,10 +263,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
 
           <IonItem>
             <div style={{ width: '100%' }}>
-              <FieldLabel
-                label="Description"
-                required={false}
-              />
+              <FieldLabel label="Description" required={false} />
               <IonInput
                 className="no-underline"
                 value={formData.des}
@@ -283,10 +284,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
 
           <IonItem>
             <div style={{ width: '100%' }}>
-              <FieldLabel
-                label="Type"
-                required={false}
-              />
+              <FieldLabel label="Type" required={false} />
               <div className="ion-padding-top ion-padding-bottom">
                 <RadioSelector
                   options={typeOptions}

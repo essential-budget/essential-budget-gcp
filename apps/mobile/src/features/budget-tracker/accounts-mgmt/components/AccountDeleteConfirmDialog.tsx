@@ -1,9 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { IonContent, IonText, IonSelect, IonSelectOption, IonItem, IonLabel } from '@ionic/react';
+import {
+  IonContent,
+  IonText,
+  IonSelect,
+  IonSelectOption,
+  IonItem,
+  IonLabel,
+} from '@ionic/react';
 import { firstValueFrom, timeout } from 'rxjs';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import type { Account } from '@/features/budget-tracker/types';
+import type { Account } from '@my-eb-app/shared/types/budget-tracker';
 
 interface AccountDeleteConfirmDialogProps {
   isOpen: boolean;
@@ -31,46 +38,47 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
     isAnalyzing: true,
   });
   const [availableAccounts, setAvailableAccounts] = useState<Account[]>([]);
-  const [selectedReplacementId, setSelectedReplacementId] = useState<string>('');
+  const [selectedReplacementId, setSelectedReplacementId] =
+    useState<string>('');
 
   // Analyze impact when dialog opens
   useEffect(() => {
     if (!isOpen || !account) return;
 
     console.log('AccountDeleteConfirmDialog: Analyzing account', account);
-    
+
     const analyzeImpact = async () => {
-      setAnalysis(prev => ({ ...prev, isAnalyzing: true }));
-      
+      setAnalysis((prev) => ({ ...prev, isAnalyzing: true }));
+
       try {
         // Get current values from observables with a 2-second timeout
         const [items, accounts] = await Promise.all([
+          firstValueFrom(budgetTrackerService.items$.pipe(timeout(2000))).catch(
+            () => [],
+          ),
           firstValueFrom(
-            budgetTrackerService.items$.pipe(
-              timeout(2000)
-            )
+            budgetTrackerService.accounts$.pipe(timeout(2000)),
           ).catch(() => []),
-          firstValueFrom(
-            budgetTrackerService.accounts$.pipe(
-              timeout(2000)
-            )
-          ).catch(() => [])
         ]);
-        
+
         // Calculate affected items
-        const affectedItems = (items || []).filter(item => item.act === account.id);
+        const affectedItems = (items || []).filter(
+          (item) => item.act === account.id,
+        );
         const affectedItemsCount = affectedItems.length;
         const canDeleteWithoutReplacement = affectedItemsCount === 0;
-        
+
         // Get replacement accounts
-        const replacementOptions = (accounts || []).filter(acc => acc.id !== account.id);
+        const replacementOptions = (accounts || []).filter(
+          (acc) => acc.id !== account.id,
+        );
         setAvailableAccounts(replacementOptions);
-        
+
         // Auto-select first available account if needed
         if (replacementOptions.length > 0 && !canDeleteWithoutReplacement) {
           setSelectedReplacementId(replacementOptions[0].id);
         }
-        
+
         setAnalysis({
           affectedItemsCount,
           canDeleteWithoutReplacement,
@@ -85,7 +93,7 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
         });
       }
     };
-    
+
     analyzeImpact();
   }, [isOpen, account, budgetTrackerService]);
 
@@ -93,11 +101,14 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
     if (!analysis.canDeleteWithoutReplacement && !selectedReplacementId) {
       return; // Should not happen due to UI validation
     }
-    
-    onConfirm(analysis.canDeleteWithoutReplacement ? undefined : selectedReplacementId);
+
+    onConfirm(
+      analysis.canDeleteWithoutReplacement ? undefined : selectedReplacementId,
+    );
   };
 
-  const canProceed = analysis.canDeleteWithoutReplacement || !!selectedReplacementId;
+  const canProceed =
+    analysis.canDeleteWithoutReplacement || !!selectedReplacementId;
 
   if (analysis.isAnalyzing) {
     return (
@@ -118,7 +129,8 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
             </IonText>
             <IonText>
               <p>
-                Please wait while we analyze the impact of deleting this account.
+                Please wait while we analyze the impact of deleting this
+                account.
               </p>
             </IonText>
           </div>
@@ -153,7 +165,9 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
               </IonText>
               <ul style={{ margin: '4px 0', paddingLeft: '20px' }}>
                 <li>
-                  {analysis.affectedItemsCount} item{analysis.affectedItemsCount !== 1 ? 's' : ''} currently using this account
+                  {analysis.affectedItemsCount} item
+                  {analysis.affectedItemsCount !== 1 ? 's' : ''} currently using
+                  this account
                 </li>
                 <li>Your planner calculations</li>
               </ul>
@@ -168,11 +182,14 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
               </IonText>
               <IonText>
                 <p>
-                  Since {analysis.affectedItemsCount} item{analysis.affectedItemsCount !== 1 ? 's' : ''} {analysis.affectedItemsCount === 1 ? 'uses' : 'use'} this account, 
-                  please choose where to move {analysis.affectedItemsCount === 1 ? 'it' : 'them'}.
+                  Since {analysis.affectedItemsCount} item
+                  {analysis.affectedItemsCount !== 1 ? 's' : ''}{' '}
+                  {analysis.affectedItemsCount === 1 ? 'uses' : 'use'} this
+                  account, please choose where to move{' '}
+                  {analysis.affectedItemsCount === 1 ? 'it' : 'them'}.
                 </p>
               </IonText>
-              
+
               <IonItem>
                 <IonLabel>Replacement Account</IonLabel>
                 <IonSelect
@@ -180,7 +197,7 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
                   onIonChange={(e) => setSelectedReplacementId(e.detail.value)}
                   placeholder="Select replacement account"
                 >
-                  {availableAccounts.map(acc => (
+                  {availableAccounts.map((acc) => (
                     <IonSelectOption key={acc.id} value={acc.id}>
                       {acc.nm}
                     </IonSelectOption>
@@ -190,7 +207,9 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
 
               {!selectedReplacementId && (
                 <IonText color="danger">
-                  <p><small>Please select an account to continue.</small></p>
+                  <p>
+                    <small>Please select an account to continue.</small>
+                  </p>
                 </IonText>
               )}
             </div>
@@ -201,7 +220,8 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
             <IonText color="medium">
               <p>
                 <strong>This action cannot be undone.</strong>
-                {!analysis.canDeleteWithoutReplacement && ` ${analysis.affectedItemsCount === 1 ? 'The' : 'All'} ${analysis.affectedItemsCount} item${analysis.affectedItemsCount !== 1 ? 's' : ''} will be moved to the selected account.`}
+                {!analysis.canDeleteWithoutReplacement &&
+                  ` ${analysis.affectedItemsCount === 1 ? 'The' : 'All'} ${analysis.affectedItemsCount} item${analysis.affectedItemsCount !== 1 ? 's' : ''} will be moved to the selected account.`}
               </p>
             </IonText>
           </div>

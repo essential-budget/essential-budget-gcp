@@ -17,7 +17,7 @@
 
 import { FirestoreRepository } from '@/core/repositories/FirestoreRepository';
 import { CategoryRepository } from './CategoryRepository';
-import { Category } from '@/features/budget-tracker/types';
+import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import {
   Firestore,
   WriteBatch,
@@ -98,13 +98,14 @@ export class FirestoreCategoryRepository
           .filter((category): category is Category => category !== null);
 
         // Debug: log what we got from Firestore
-        console.log('Loaded categories from Firestore:',
-          categories.map(c => ({
+        console.log(
+          'Loaded categories from Firestore:',
+          categories.map((c) => ({
             id: c.id,
             nm: c.nm,
             par: c.par,
-            sort: c.sort
-          }))
+            sort: c.sort,
+          })),
         );
 
         // Set children references
@@ -279,7 +280,7 @@ export class FirestoreCategoryRepository
           par: category.par,
           sort: category.sort,
         },
-        serialized: serializedData
+        serialized: serializedData,
       });
 
       batch.set(docRef, serializedData, { merge: true });

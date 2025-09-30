@@ -11,12 +11,12 @@ import {
   Schedule,
   GridItemEvent,
   PlannerHeaderType,
-} from '@/features/budget-tracker/types';
+} from '@my-eb-app/shared/types/budget-tracker';
 import { User as FirebaseUser } from 'firebase/auth';
 import { ColDef } from 'ag-grid-community';
-import { 
+import {
   HistoryOptions,
-  HistoryRepository 
+  HistoryRepository,
 } from '@/features/budget-tracker/history/repositories/HistoryRepository';
 import { DocumentData, DocumentSnapshot } from 'firebase/firestore';
 
@@ -122,11 +122,15 @@ export interface IBudgetTrackerService {
       itemId: string;
       position: number;
       transactionHash?: string;
-    }>
+    }>,
   ): Promise<{ successCount: number; errorCount: number; errors: string[] }>;
   batchResolveItems(
-    resolutions: Array<{ itemId: string; position: number; transactionHash?: string }>,
-    updateBalance: boolean
+    resolutions: Array<{
+      itemId: string;
+      position: number;
+      transactionHash?: string;
+    }>,
+    updateBalance: boolean,
   ): Promise<{ successCount: number; errorCount: number; errors: string[] }>;
 
   deleteChangeForItemEvent(itemId: string, position: number): Promise<void>;

@@ -26,7 +26,7 @@ import {
   ItemEvent,
   ItemEventStatus,
   Category,
-} from '@/features/budget-tracker/types';
+} from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@/core/utils/DateUtils';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
@@ -91,7 +91,9 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
   // Touch/click timing state for mobile interaction
   const [touchStartTime, setTouchStartTime] = useState<number | null>(null);
   const [pressedIndex, setPressedIndex] = useState<number | null>(null);
-  const [longPressTimer, setLongPressTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
+  const [longPressTimer, setLongPressTimer] = useState<ReturnType<
+    typeof setTimeout
+  > | null>(null);
 
   useEffect(() => {
     const handleResize = () => {
@@ -421,7 +423,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
 
     mergedEvents
       .filter((event) => {
-        const eventDate = event.dueOn.toDate();
+        const eventDate = event.dueOn;
         const category =
           event.item?.category ||
           categories.find((c) => c.id === event.item?.cat);
@@ -444,7 +446,8 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
         const itemName = event.item?.nm || event.displayName || 'Unknown Item';
         const current = itemTotals.get(itemName) || { value: 0, eventCount: 0 };
         itemTotals.set(itemName, {
-          value: current.value +
+          value:
+            current.value +
             NumberUtils.currencyToMajorUnits(Math.abs(event.amt), currency),
           eventCount: current.eventCount + 1,
         });
@@ -452,7 +455,11 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
 
     // Convert to array and sort
     return Array.from(itemTotals.entries())
-      .map(([name, data]) => ({ name, value: data.value, eventCount: data.eventCount }))
+      .map(([name, data]) => ({
+        name,
+        value: data.value,
+        eventCount: data.eventCount,
+      }))
       .sort((a, b) => b.value - a.value);
   }, [
     selectedParentCategory,
@@ -543,7 +550,10 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
   };
 
   // Handle touch/mouse start for long press detection
-  const handlePressStart = (index: number, callback: (data: any, index: number) => void) => {
+  const handlePressStart = (
+    index: number,
+    callback: (data: any, index: number) => void,
+  ) => {
     if (!isMobile) {
       // On desktop, immediately execute the callback
       callback(null, index);
@@ -622,7 +632,11 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
       } else if (groupByParent && categoryMap && data.payload.categoryId) {
         // Count only subcategories that have expenses
         categoryMap.originalCategories.forEach((item) => {
-          if (item.category && item.category.par === data.payload.categoryId && item.value > 0) {
+          if (
+            item.category &&
+            item.category.par === data.payload.categoryId &&
+            item.value > 0
+          ) {
             subcategoryCount++;
             hasRealSubcategories = true;
           }
@@ -653,21 +667,25 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
           categories,
           periodOffset,
         );
-        
+
         const uniqueItems = new Set<string>();
         mergedEvents
           .filter((event) => {
-            const eventDate = event.dueOn.toDate();
-            const category = event.item?.category || categories.find(c => c.id === event.item?.cat);
+            const eventDate = event.dueOn;
+            const category =
+              event.item?.category ||
+              categories.find((c) => c.id === event.item?.cat);
             return (
               event.sts !== ItemEventStatus.Deleted &&
-              (category?.id === data.payload.categoryId || category?.par === data.payload.categoryId) &&
+              (category?.id === data.payload.categoryId ||
+                category?.par === data.payload.categoryId) &&
               eventDate >= startDate &&
               eventDate < endDate
             );
           })
           .forEach((event) => {
-            const itemName = event.item?.nm || event.displayName || 'Unknown Item';
+            const itemName =
+              event.item?.nm || event.displayName || 'Unknown Item';
             uniqueItems.add(itemName);
           });
         uniqueItemsEstimate = uniqueItems.size;
@@ -710,9 +728,14 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                 }}
               >
                 {eventCount} {eventCount === 1 ? 'event' : 'events'}
-                {uniqueItemsEstimate > 0 && uniqueItemsEstimate !== eventCount && (
-                  <span> from {uniqueItemsEstimate} {uniqueItemsEstimate === 1 ? 'item' : 'items'}</span>
-                )}
+                {uniqueItemsEstimate > 0 &&
+                  uniqueItemsEstimate !== eventCount && (
+                    <span>
+                      {' '}
+                      from {uniqueItemsEstimate}{' '}
+                      {uniqueItemsEstimate === 1 ? 'item' : 'items'}
+                    </span>
+                  )}
               </p>
             </>
           ) : null}
@@ -1101,15 +1124,24 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                             hoveredIndex === null || hoveredIndex === index
                               ? 1
                               : 0.3,
-                          filter: pressedIndex === index ? 'brightness(0.8)' : 'none',
+                          filter:
+                            pressedIndex === index ? 'brightness(0.8)' : 'none',
                           transition: 'opacity 0.2s ease, filter 0.1s ease',
                         }}
-                        onMouseDown={() => !isMobile && handlePressStart(index, handleCategoryClick)}
+                        onMouseDown={() =>
+                          !isMobile &&
+                          handlePressStart(index, handleCategoryClick)
+                        }
                         onMouseUp={!isMobile ? handlePressEnd : undefined}
                         onMouseLeave={!isMobile ? handlePressEnd : undefined}
-                        onTouchStart={() => isMobile && handlePressStart(index, handleCategoryClick)}
+                        onTouchStart={() =>
+                          isMobile &&
+                          handlePressStart(index, handleCategoryClick)
+                        }
                         onTouchEnd={isMobile ? handlePressEnd : undefined}
-                        onClick={() => isMobile && handleCategoryClick(null, index)}
+                        onClick={() =>
+                          isMobile && handleCategoryClick(null, index)
+                        }
                       />
                     ))}
                   </Pie>
@@ -1166,15 +1198,26 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                           fill={COLORS[index % COLORS.length]}
                           style={{
                             cursor: 'pointer',
-                            filter: pressedIndex === index ? 'brightness(0.8)' : 'none',
+                            filter:
+                              pressedIndex === index
+                                ? 'brightness(0.8)'
+                                : 'none',
                             transition: 'filter 0.1s ease',
                           }}
-                          onMouseDown={() => !isMobile && handlePressStart(index, handleSubcategoryClick)}
+                          onMouseDown={() =>
+                            !isMobile &&
+                            handlePressStart(index, handleSubcategoryClick)
+                          }
                           onMouseUp={!isMobile ? handlePressEnd : undefined}
                           onMouseLeave={!isMobile ? handlePressEnd : undefined}
-                          onTouchStart={() => isMobile && handlePressStart(index, handleSubcategoryClick)}
+                          onTouchStart={() =>
+                            isMobile &&
+                            handlePressStart(index, handleSubcategoryClick)
+                          }
                           onTouchEnd={isMobile ? handlePressEnd : undefined}
-                          onClick={() => isMobile && handleSubcategoryClick(entry, index)}
+                          onClick={() =>
+                            isMobile && handleSubcategoryClick(entry, index)
+                          }
                         />
                       ))}
                     </Pie>
@@ -1293,7 +1336,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                               ? ((data.value / total) * 100).toFixed(1)
                               : '0';
                           const eventCount = data.payload.eventCount || 0;
-                          
+
                           return (
                             <div
                               style={{
@@ -1370,32 +1413,34 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                 }}
               >
                 {chartData.map((item, index) => (
-                <span
-                  key={item.name}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    cursor: 'pointer',
-                    opacity:
-                      hoveredIndex === null || hoveredIndex === index ? 1 : 0.3,
-                    transition: 'opacity 0.2s ease',
-                  }}
-                  onMouseEnter={() => setHoveredIndex(index)}
-                  onMouseLeave={() => setHoveredIndex(null)}
-                >
                   <span
+                    key={item.name}
                     style={{
-                      display: 'inline-block',
-                      width: '12px',
-                      height: '12px',
-                      backgroundColor: COLORS[index % COLORS.length],
-                      borderRadius: '2px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      cursor: 'pointer',
+                      opacity:
+                        hoveredIndex === null || hoveredIndex === index
+                          ? 1
+                          : 0.3,
+                      transition: 'opacity 0.2s ease',
                     }}
-                  ></span>
-                  {item.name}
-                </span>
-              ))}
+                    onMouseEnter={() => setHoveredIndex(index)}
+                    onMouseLeave={() => setHoveredIndex(null)}
+                  >
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        width: '12px',
+                        height: '12px',
+                        backgroundColor: COLORS[index % COLORS.length],
+                        borderRadius: '2px',
+                      }}
+                    ></span>
+                    {item.name}
+                  </span>
+                ))}
               </div>
             </>
           )}
@@ -1427,46 +1472,47 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                   fontSize: '12px',
                 }}
               >
-              {drillDownData.map((item, index) => {
-                const percentage = selectedParentCategory
-                  ? ((item.value / selectedParentCategory.total) * 100).toFixed(
-                      1,
-                    )
-                  : '0';
-                // Check if this represents actual subcategories or just expense groupings
-                const hasRealSubcategories =
-                  selectedParentCategory?.categoryId &&
-                  categoryMap?.categories.some(
-                    (cat) => cat.par === selectedParentCategory.categoryId,
-                  );
-                const labelText = hasRealSubcategories
-                  ? item.name
-                  : `${item.name}`;
+                {drillDownData.map((item, index) => {
+                  const percentage = selectedParentCategory
+                    ? (
+                        (item.value / selectedParentCategory.total) *
+                        100
+                      ).toFixed(1)
+                    : '0';
+                  // Check if this represents actual subcategories or just expense groupings
+                  const hasRealSubcategories =
+                    selectedParentCategory?.categoryId &&
+                    categoryMap?.categories.some(
+                      (cat) => cat.par === selectedParentCategory.categoryId,
+                    );
+                  const labelText = hasRealSubcategories
+                    ? item.name
+                    : `${item.name}`;
 
-                return (
-                  <span
-                    key={item.name}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      cursor: 'pointer',
-                    }}
-                    onClick={() => handleSubcategoryClick(item, index)}
-                  >
+                  return (
                     <span
+                      key={item.name}
                       style={{
-                        display: 'inline-block',
-                        width: '12px',
-                        height: '12px',
-                        backgroundColor: COLORS[index % COLORS.length],
-                        borderRadius: '2px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        cursor: 'pointer',
                       }}
-                    />
-                    {labelText} ({percentage}%)
-                  </span>
-                );
-              })}
+                      onClick={() => handleSubcategoryClick(item, index)}
+                    >
+                      <span
+                        style={{
+                          display: 'inline-block',
+                          width: '12px',
+                          height: '12px',
+                          backgroundColor: COLORS[index % COLORS.length],
+                          borderRadius: '2px',
+                        }}
+                      />
+                      {labelText} ({percentage}%)
+                    </span>
+                  );
+                })}
               </div>
             </>
           )}

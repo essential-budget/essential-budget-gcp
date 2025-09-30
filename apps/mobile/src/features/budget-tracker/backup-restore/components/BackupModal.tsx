@@ -17,7 +17,7 @@ import {
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { BackupRestoreService } from '@/services/BackupRestoreService';
 import { setToastHandler } from '@/utils/fileSaver';
-import type { Item, Category } from '@/features/budget-tracker/types';
+import type { Item, Category } from '@my-eb-app/shared/types/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { getBudgetingIcon } from '@/core/features/icons/generated/BudgetingIconMap';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';

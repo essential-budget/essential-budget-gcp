@@ -8,8 +8,14 @@ function formatDateRange(startDate: string, endDate: string): string {
   const start = DateUtils.toDateAtNoonUTC(startDate);
   const end = DateUtils.toDateAtNoonUTC(endDate);
 
-  const startMonth = start.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
-  const endMonth = end.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
+  const startMonth = start.toLocaleDateString('en-US', {
+    month: 'short',
+    timeZone: 'UTC',
+  });
+  const endMonth = end.toLocaleDateString('en-US', {
+    month: 'short',
+    timeZone: 'UTC',
+  });
   const startYear = start.getUTCFullYear();
   const endYear = end.getUTCFullYear();
   const startDay = start.getUTCDate();
@@ -37,18 +43,19 @@ const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
 
   // Check if the event has been moved by using the adj field
   // adj represents the number of days the event has been adjusted from its original date
-  const hasMoved = event?.adj !== 0 && event?.adj !== undefined && event?.adj !== null;
+  const hasMoved =
+    event?.adj !== 0 && event?.adj !== undefined && event?.adj !== null;
 
   // Format the original due date
   let originalDate: string;
   if (isTracking && event?.periodStart && event?.periodEnd) {
     originalDate = formatDateRange(event.periodStart, event.periodEnd);
   } else if (params.value && typeof params.value.toDate === 'function') {
-    const date = params.value.toDate();
+    const date = params.value;
     originalDate = date.toLocaleDateString('en-US', {
       month: 'short',
       day: 'numeric',
-      year: 'numeric'
+      year: 'numeric',
     });
   } else {
     originalDate = params.value;
@@ -62,7 +69,7 @@ const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
   // If moved, show both original (crossed out) and new date
   let newDate: string;
   if (event.payOn && typeof event.payOn.toDate === 'function') {
-    const payOnDate = event.payOn.toDate();
+    const payOnDate = event.payOn;
 
     if (isTracking && event?.periodStart && event?.periodEnd) {
       // Calculate the new period based on the actual moved date (payOn)
@@ -74,8 +81,11 @@ const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
 
       // Calculate the period length in days (difference between end and start)
       // The period is inclusive, so Sep 21-27 means 7 days total
-      const periodLengthMs = originalPeriodEnd.getTime() - originalPeriodStart.getTime();
-      const periodLengthDays = Math.round(periodLengthMs / (1000 * 60 * 60 * 24));
+      const periodLengthMs =
+        originalPeriodEnd.getTime() - originalPeriodStart.getTime();
+      const periodLengthDays = Math.round(
+        periodLengthMs / (1000 * 60 * 60 * 24),
+      );
 
       // Normalize the payOn date to noon UTC to match how other dates are handled
       const normalizedPayOnDate = DateUtils.toDateAtNoonUTC(payOnDate);
@@ -83,17 +93,21 @@ const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
       // New period starts on the normalized payOn date and extends for the same length
       // Period length already represents the span from start to end (e.g., 6 days from Sep 21 to Sep 27)
       const newPeriodStart = normalizedPayOnDate;
-      const newPeriodEnd = DateUtils.addTime(normalizedPayOnDate, periodLengthDays, TimeUnit.Day);
+      const newPeriodEnd = DateUtils.addTime(
+        normalizedPayOnDate,
+        periodLengthDays,
+        TimeUnit.Day,
+      );
 
       newDate = formatDateRange(
         DateUtils.toISO(newPeriodStart).split('T')[0],
-        DateUtils.toISO(newPeriodEnd).split('T')[0]
+        DateUtils.toISO(newPeriodEnd).split('T')[0],
       );
     } else {
       newDate = payOnDate.toLocaleDateString('en-US', {
         month: 'short',
         day: 'numeric',
-        year: 'numeric'
+        year: 'numeric',
       });
     }
   } else {
@@ -102,12 +116,16 @@ const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
 
   return (
     <div style={{ textAlign: 'right' }}>
-      <div style={{ textDecoration: 'line-through', opacity: 0.6, fontSize: '0.9em' }}>
+      <div
+        style={{
+          textDecoration: 'line-through',
+          opacity: 0.6,
+          fontSize: '0.9em',
+        }}
+      >
         {originalDate}
       </div>
-      <div style={{ fontWeight: 'bold' }}>
-        {newDate}
-      </div>
+      <div style={{ fontWeight: 'bold' }}>{newDate}</div>
     </div>
   );
 };

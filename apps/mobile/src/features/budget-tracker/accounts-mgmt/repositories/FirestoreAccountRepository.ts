@@ -8,7 +8,7 @@ import {
 } from 'firebase/firestore';
 import { FirestoreRepository } from '@/core/repositories/FirestoreRepository';
 import { AccountRepository } from './AccountRepository';
-import { Account } from '@/features/budget-tracker/types';
+import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import { BehaviorSubject } from 'rxjs';
 import { removeUndefined } from '@/core/utils/ObjectUtils';
 
@@ -160,10 +160,12 @@ export class FirestoreAccountRepository
 
     // Calculate new sort value using decimal approach
     let newSort: number;
-    
+
     // Remove the dragged account to get the list without it
-    const accountsWithoutDragged = sortedAccounts.filter(a => a.id !== accountId);
-    
+    const accountsWithoutDragged = sortedAccounts.filter(
+      (a) => a.id !== accountId,
+    );
+
     if (accountsWithoutDragged.length === 0) {
       // Only account in the list
       newSort = 1;
@@ -173,7 +175,8 @@ export class FirestoreAccountRepository
       newSort = firstSort / 2;
     } else if (newPosition >= accountsWithoutDragged.length) {
       // Insert at end
-      const lastSort = accountsWithoutDragged[accountsWithoutDragged.length - 1].sort || 0;
+      const lastSort =
+        accountsWithoutDragged[accountsWithoutDragged.length - 1].sort || 0;
       newSort = lastSort + 1;
     } else {
       // Insert between two accounts
@@ -184,7 +187,7 @@ export class FirestoreAccountRepository
 
     // Update only the moved account
     draggedAccount.sort = newSort;
-    
+
     const batch = writeBatch(this.firestore);
     batch.set(this.getDocRef(accountId), this.serialize(draggedAccount), {
       merge: true,

@@ -21,7 +21,11 @@ import {
   getAccountBalanceProjections,
   getPeriodDisplayName,
 } from './periodUtils';
-import { ItemEvent, Account, Category } from '@/features/budget-tracker/types';
+import {
+  ItemEvent,
+  Account,
+  Category,
+} from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@/core/utils/DateUtils';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
@@ -100,18 +104,18 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   const canNavigateNext = useMemo(() => {
     // Limit to 5 years in the future
     const maxFutureOffset = {
-      'daily': 365 * 5,
-      'weekly': 52 * 5,
-      'monthly': 12 * 5,
-      'quarterly': 4 * 5,
-      'yearly': 5,
-      'payperiod': 26 * 5, // Approximately biweekly for 5 years
+      daily: 365 * 5,
+      weekly: 52 * 5,
+      monthly: 12 * 5,
+      quarterly: 4 * 5,
+      yearly: 5,
+      payperiod: 26 * 5, // Approximately biweekly for 5 years
     };
-    
+
     if (periodOffset >= maxFutureOffset[selectedPeriod]) {
       return false;
     }
-    
+
     return canNavigateToNextPeriod(
       mergedEvents,
       selectedPeriod,
@@ -252,16 +256,18 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     });
 
     return (
-      <ul style={{
-        display: 'flex',
-        justifyContent: 'center',
-        listStyle: 'none',
-        padding: 0,
-        margin: 0,
-        fontSize: '14px',
-        flexWrap: 'wrap',
-        gap: '16px'
-      }}>
+      <ul
+        style={{
+          display: 'flex',
+          justifyContent: 'center',
+          listStyle: 'none',
+          padding: 0,
+          margin: 0,
+          fontSize: '14px',
+          flexWrap: 'wrap',
+          gap: '16px',
+        }}
+      >
         {reorderedPayload.map((entry: any, index: number) => (
           <li
             key={`item-${index}`}
@@ -269,18 +275,22 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
               display: 'flex',
               alignItems: 'center',
               cursor: 'pointer',
-              opacity: hiddenLines.has(entry.dataKey) ? 0.3 : 1
+              opacity: hiddenLines.has(entry.dataKey) ? 0.3 : 1,
             }}
             onClick={() => handleLegendClick(entry)}
           >
-            <span style={{
-              display: 'inline-block',
-              width: '14px',
-              height: '2px',
-              backgroundColor: entry.color,
-              marginRight: '6px'
-            }}></span>
-            <span style={{ color: 'var(--ion-text-color)' }}>{entry.value}</span>
+            <span
+              style={{
+                display: 'inline-block',
+                width: '14px',
+                height: '2px',
+                backgroundColor: entry.color,
+                marginRight: '6px',
+              }}
+            ></span>
+            <span style={{ color: 'var(--ion-text-color)' }}>
+              {entry.value}
+            </span>
           </li>
         ))}
       </ul>
@@ -568,7 +578,7 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
               tick={{ fontSize: 12 }}
               stroke="var(--ion-text-color)"
             />
-            <Tooltip 
+            <Tooltip
               content={<CustomTooltip />}
               cursor={{ fill: 'transparent' }}
             />

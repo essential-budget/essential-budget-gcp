@@ -21,7 +21,7 @@ import {
   cloudDownloadOutline,
 } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import type { Budget } from '@/features/budget-tracker/types';
+import type { Budget } from '@my-eb-app/shared/types/budget-tracker';
 
 interface BudgetDeleteConfirmDialogProps {
   isOpen: boolean;

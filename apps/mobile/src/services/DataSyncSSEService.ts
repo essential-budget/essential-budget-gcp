@@ -214,7 +214,7 @@ export class DataSyncSSEService {
   private eventSource: EventSource | null = null;
   private baseUrl: string;
   private listeners = new Map<string, Set<(data: any) => void>>();
-  private reconnectTimer: NodeJS.Timeout | null = null;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectDelay = 1000;
   private maxReconnectDelay = 30000;
   private isConnecting = false;

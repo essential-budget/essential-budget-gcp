@@ -8,12 +8,18 @@ import {
   IonLabel,
   IonBadge,
 } from '@ionic/react';
-import { time, barChart, chevronForward, sparklesOutline, lockClosedOutline } from 'ionicons/icons';
+import {
+  time,
+  barChart,
+  chevronForward,
+  sparklesOutline,
+  lockClosedOutline,
+} from 'ionicons/icons';
 import { useHistory } from 'react-router-dom';
 import { ROUTES } from '@/core/features/app/Routes';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { featureGates } from '@/utils/featureGates';
-import { User } from '@/features/budget-tracker/types';
+import { User } from '@my-eb-app/shared/types/budget-tracker';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import './MorePage.scss';
 
@@ -21,12 +27,12 @@ const MorePage: React.FC = () => {
   const history = useHistory();
   const { budgetTrackerService } = useApp();
   const [user, setUser] = useState<User | null>(null);
-  
+
   useEffect(() => {
     const subscription = budgetTrackerService.user$.subscribe(setUser);
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
-  
+
   // Update feature gates with current user
   useMemo(() => {
     featureGates.setUser(user);
@@ -59,7 +65,7 @@ const MorePage: React.FC = () => {
     },
   ];
 
-  const handleItemClick = (item: typeof menuItems[0]) => {
+  const handleItemClick = (item: (typeof menuItems)[0]) => {
     if (!item.hasAccess) {
       // Show upgrade prompt or navigate to subscription page
       history.push('/account/subscription');
@@ -81,9 +87,9 @@ const MorePage: React.FC = () => {
               onClick={() => handleItemClick(item)}
               className={!item.hasAccess ? 'feature-locked' : ''}
             >
-              <IonIcon 
-                icon={item.icon} 
-                slot="start" 
+              <IonIcon
+                icon={item.icon}
+                slot="start"
                 color={!item.hasAccess ? 'medium' : undefined}
               />
               <IonLabel className={!item.hasAccess ? 'ion-text-nowrap' : ''}>

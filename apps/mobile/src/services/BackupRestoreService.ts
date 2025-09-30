@@ -1,13 +1,6 @@
 import { format } from 'date-fns';
 import { saveFile } from '../utils/fileSaver';
 import {
-  Budget,
-  Account,
-  Category,
-  Item,
-  Schedule,
-} from '../features/budget-tracker/types';
-import {
   validateBackupData,
   correctScheduleStartDate,
 } from './BackupValidationSchema';
@@ -16,17 +9,15 @@ import { DateUtils } from '@/core/utils/DateUtils';
 import {
   Timestamp,
   writeBatch,
-  WriteBatch,
   doc,
   collection,
   Firestore,
   serverTimestamp,
   getDoc,
   getDocs,
-  query,
-  where,
   setDoc,
 } from 'firebase/firestore';
+import { Account, Budget, Category, Item, Schedule } from '@my-eb-app/shared';
 
 export interface BackupOptions {
   budgetId: string;
@@ -619,11 +610,11 @@ export class BackupRestoreService {
           if (correctedSchedule.evy !== undefined)
             schedule.evy = correctedSchedule.evy;
           if (correctedSchedule.on)
-            schedule.on = this.isoToTimestamp(correctedSchedule.on);
+            schedule.on = new Date(correctedSchedule.on);
           if (correctedSchedule.dts) schedule.dts = correctedSchedule.dts;
           if (correctedSchedule.beg) {
             // Use the corrected begin date
-            schedule.beg = this.isoToTimestamp(correctedSchedule.beg);
+            schedule.beg = new Date(correctedSchedule.beg);
           }
           if (correctedSchedule.hasEnd !== undefined)
             schedule.hasEnd = correctedSchedule.hasEnd;
@@ -643,7 +634,7 @@ export class BackupRestoreService {
             const newEnd = DateUtils.toDateAtNoonUTC(
               new Date(correctedBeg.getTime() + duration),
             );
-            schedule.end = Timestamp.fromDate(newEnd);
+            schedule.end = newEnd;
           }
           if (correctedSchedule.dys) schedule.dys = correctedSchedule.dys;
 
@@ -716,7 +707,9 @@ export class BackupRestoreService {
       }
     }
 
-    console.log(`[BackupRestore] Prepared ${itemCount} items, committing batch...`);
+    console.log(
+      `[BackupRestore] Prepared ${itemCount} items, committing batch...`,
+    );
     console.log(`[BackupRestore] Batch contains:`, {
       budget: budgetId,
       accounts: newAccounts.length,
@@ -727,8 +720,12 @@ export class BackupRestoreService {
     // Commit EVERYTHING in a single atomic operation
     try {
       await batch.commit();
-      console.log('[BackupRestore] ✅ Successfully committed all entities to Firestore');
-      console.log(`[BackupRestore] Budget ${budgetId} should now be visible at path: users/${this.userId}/budgets/${budgetId}`);
+      console.log(
+        '[BackupRestore] ✅ Successfully committed all entities to Firestore',
+      );
+      console.log(
+        `[BackupRestore] Budget ${budgetId} should now be visible at path: users/${this.userId}/budgets/${budgetId}`,
+      );
     } catch (error: any) {
       console.error('[BackupRestore] ❌ Batch commit failed:', error);
       console.error('[BackupRestore] Error details:', {
@@ -769,7 +766,7 @@ export class BackupRestoreService {
   ): BackupAccount {
     const sanitized: BackupAccount = {
       nm: account.nm,
-      des: account.des,
+      des: account.des ?? '',
       sort: account.sort,
     };
 
@@ -855,18 +852,14 @@ export class BackupRestoreService {
     if (schedule.rep !== undefined) sanitized.rep = schedule.rep;
     if (schedule.weekly !== undefined) sanitized.weekly = schedule.weekly;
     if (schedule.evy !== undefined) sanitized.evy = schedule.evy;
-    if (schedule.on) sanitized.on = this.timestampToISO(schedule.on);
+    if (schedule.on) sanitized.on = schedule.on.toISOString();
     if (schedule.dts) sanitized.dts = schedule.dts;
-    if (schedule.beg) sanitized.beg = this.timestampToISO(schedule.beg);
+    if (schedule.beg) sanitized.beg = schedule.beg.toISOString();
     if (schedule.hasEnd !== undefined) sanitized.hasEnd = schedule.hasEnd;
-    if (schedule.end) sanitized.end = this.timestampToISO(schedule.end);
+    if (schedule.end) sanitized.end = schedule.end.toISOString();
     if (schedule.dys) sanitized.dys = schedule.dys;
 
     return sanitized;
-  }
-
-  private timestampToISO(timestamp: Timestamp): string {
-    return timestamp.toDate().toISOString();
   }
 
   private isoToTimestamp(iso: string): Timestamp {
@@ -1168,12 +1161,11 @@ export class BackupRestoreService {
         schedule.weekly = correctedSchedule.weekly;
       if (correctedSchedule.evy !== undefined)
         schedule.evy = correctedSchedule.evy;
-      if (correctedSchedule.on)
-        schedule.on = this.isoToTimestamp(correctedSchedule.on);
+      if (correctedSchedule.on) schedule.on = new Date(correctedSchedule.on);
       if (correctedSchedule.dts) schedule.dts = correctedSchedule.dts;
       if (correctedSchedule.beg) {
         // Use the corrected begin date
-        schedule.beg = this.isoToTimestamp(correctedSchedule.beg);
+        schedule.beg = new Date(correctedSchedule.beg);
       }
       if (correctedSchedule.hasEnd !== undefined)
         schedule.hasEnd = correctedSchedule.hasEnd;
@@ -1191,7 +1183,7 @@ export class BackupRestoreService {
         const newEnd = DateUtils.toDateAtNoonUTC(
           new Date(correctedBeg.getTime() + duration),
         );
-        schedule.end = Timestamp.fromDate(newEnd);
+        schedule.end = newEnd;
       }
       if (correctedSchedule.dys) schedule.dys = correctedSchedule.dys;
 

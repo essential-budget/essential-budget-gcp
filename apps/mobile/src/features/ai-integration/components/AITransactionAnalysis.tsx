@@ -23,7 +23,11 @@ import {
 } from '../services/TransactionAnalysisService';
 import { PromptGenerationService } from '../services/PromptGenerationService';
 import { SubscriptionView } from '@/core/features/subscription/components/SubscriptionView';
-import type { User, Budget, ItemEvent } from '@/features/budget-tracker/types';
+import type {
+  User,
+  Budget,
+  ItemEvent,
+} from '@my-eb-app/shared/types/budget-tracker';
 import { TransactionParser } from '@/features/budget-tracker/utils/TransactionParser';
 
 // Extracted Components
@@ -157,7 +161,6 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
     }
   }, [formData.name, budgets, touched.name, mode]);
 
-
   const handleSkip = () => {
     // Clear validation state when going back
     setTouched({ name: false, cur: false });
@@ -230,14 +233,18 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
       console.log('!!! [AITransactionAnalysis] Starting duplicate detection');
       for (const event of plannerItems) {
         if (event.item?.txHsh && Array.isArray(event.item.txHsh)) {
-          console.log(`!!! Item "${event.item.nm}" has ${event.item.txHsh.length} existing hashes:`,
-            event.item.txHsh.map(h => h.h));
+          console.log(
+            `!!! Item "${event.item.nm}" has ${event.item.txHsh.length} existing hashes:`,
+            event.item.txHsh.map((h) => h.h),
+          );
           for (const hashEntry of event.item.txHsh) {
             existingHashes.add(hashEntry.h);
           }
         }
       }
-      console.log(`!!! Total existing hashes collected: ${existingHashes.size}`);
+      console.log(
+        `!!! Total existing hashes collected: ${existingHashes.size}`,
+      );
     }
 
     // Build file sections with filtered transactions
@@ -260,7 +267,9 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
 
         // Filter out duplicates
         const allTransactions = parseResult.transactions || [];
-        console.log(`!!! [AITransactionAnalysis] Parsed ${allTransactions.length} transactions from file`);
+        console.log(
+          `!!! [AITransactionAnalysis] Parsed ${allTransactions.length} transactions from file`,
+        );
 
         const duplicateTransactions: any[] = [];
         const uniqueTransactions = allTransactions.filter((tx: any) => {
@@ -269,7 +278,9 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
             return true;
           }
           if (existingHashes.has(tx.hash)) {
-            console.log(`!!! DUPLICATE FOUND in prompt generation: ${tx.description} - hash: ${tx.hash}`);
+            console.log(
+              `!!! DUPLICATE FOUND in prompt generation: ${tx.description} - hash: ${tx.hash}`,
+            );
             duplicateTransactions.push(tx);
             return false;
           }
@@ -278,20 +289,31 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
 
         // Log duplicate filtering
         if (duplicateTransactions.length > 0) {
-          console.log(`!!! [AITransactionAnalysis] Filtered ${duplicateTransactions.length} duplicate(s) from prompt:`);
-          duplicateTransactions.forEach(tx => {
-            console.log(`!!!   - ${tx.date} "${tx.description}" ${tx.amount} hash: ${tx.hash}`);
+          console.log(
+            `!!! [AITransactionAnalysis] Filtered ${duplicateTransactions.length} duplicate(s) from prompt:`,
+          );
+          duplicateTransactions.forEach((tx) => {
+            console.log(
+              `!!!   - ${tx.date} "${tx.description}" ${tx.amount} hash: ${tx.hash}`,
+            );
           });
         }
-        console.log(`!!! [AITransactionAnalysis] Keeping ${uniqueTransactions.length} unique transactions for prompt`);
+        console.log(
+          `!!! [AITransactionAnalysis] Keeping ${uniqueTransactions.length} unique transactions for prompt`,
+        );
 
         // Convert unique transactions back to CSV format for the prompt
         // Add header and then the filtered transactions
         const header = 'Date,Description,Amount,Hash';
-        const transactionLines = uniqueTransactions.map((tx: any) =>
-          `${tx.date},"${tx.description}",${tx.amount},"${tx.hash}"`
-        ).join('\n');
-        const filteredContent = transactionLines ? `${header}\n${transactionLines}` : header;
+        const transactionLines = uniqueTransactions
+          .map(
+            (tx: any) =>
+              `${tx.date},"${tx.description}",${tx.amount},"${tx.hash}"`,
+          )
+          .join('\n');
+        const filteredContent = transactionLines
+          ? `${header}\n${transactionLines}`
+          : header;
 
         console.log('!!! Filtered content for prompt:');
         console.log('!!!', filteredContent);
@@ -307,7 +329,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
           content: filteredContent, // Use filtered content instead of raw content
           scheduledItems: accountItems,
         };
-      })
+      }),
     );
 
     // Use the service to generate the prompt with budget currency
@@ -812,13 +834,17 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
 
                 // Update parent state to reflect remaining matches
                 // Filter out the resolved matches from aiMatches
-                const resolvedIndices = new Set(selectedMatches.map(m => m.transactionIndex));
-                const remainingMatches = aiMatches.filter(match =>
-                  !selectedMatches.some(selected =>
-                    selected.itemId === match.itemId &&
-                    selected.eventPos === match.eventPos &&
-                    selected.transactionIndex === match.transactionIndex
-                  )
+                const resolvedIndices = new Set(
+                  selectedMatches.map((m) => m.transactionIndex),
+                );
+                const remainingMatches = aiMatches.filter(
+                  (match) =>
+                    !selectedMatches.some(
+                      (selected) =>
+                        selected.itemId === match.itemId &&
+                        selected.eventPos === match.eventPos &&
+                        selected.transactionIndex === match.transactionIndex,
+                    ),
                 );
 
                 // Update state with remaining matches
@@ -831,7 +857,10 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
                 console.error('Error resolving transactions:', error);
                 // Keep modal open on error
                 // Keep modal open on error and show error message
-                const errorMessage = error instanceof Error ? error.message : 'Failed to resolve transactions. Please try again.';
+                const errorMessage =
+                  error instanceof Error
+                    ? error.message
+                    : 'Failed to resolve transactions. Please try again.';
                 setError(errorMessage);
                 // Show error toast
                 await presentToast({
@@ -868,42 +897,49 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
 
 // Wrap component with React.memo for better performance and to prevent unmounting
 // Only re-render if specific important props change
-export const AITransactionAnalysis = React.memo(AITransactionAnalysisComponent, (prevProps, nextProps) => {
-  // Return true if props are equal (skip re-render)
-  // Return false if props changed (re-render needed)
+export const AITransactionAnalysis = React.memo(
+  AITransactionAnalysisComponent,
+  (prevProps, nextProps) => {
+    // Return true if props are equal (skip re-render)
+    // Return false if props changed (re-render needed)
 
-  // Always re-render if mode changes
-  if (prevProps.mode !== nextProps.mode) return false;
+    // Always re-render if mode changes
+    if (prevProps.mode !== nextProps.mode) return false;
 
-  // Always re-render if aiType changes
-  if (prevProps.aiType !== nextProps.aiType) return false;
+    // Always re-render if aiType changes
+    if (prevProps.aiType !== nextProps.aiType) return false;
 
-  // Always re-render if budgetId changes
-  if (prevProps.existingBudgetId !== nextProps.existingBudgetId) return false;
+    // Always re-render if budgetId changes
+    if (prevProps.existingBudgetId !== nextProps.existingBudgetId) return false;
 
-  // For planner mode, do a deeper comparison of plannerItems
-  if (prevProps.mode === 'planner' && nextProps.mode === 'planner') {
-    // Only re-render if the meaningful content changed
-    const prevItemsSummary = JSON.stringify(prevProps.plannerItems?.map(item => ({
-      id: item.id,
-      status: item.sts,  // Track the status (S/P/R/D)
-      txHshCount: item.item?.txHsh?.length || 0
-    })));
-    const nextItemsSummary = JSON.stringify(nextProps.plannerItems?.map(item => ({
-      id: item.id,
-      status: item.sts,  // Track the status (S/P/R/D)
-      txHshCount: item.item?.txHsh?.length || 0
-    })));
+    // For planner mode, do a deeper comparison of plannerItems
+    if (prevProps.mode === 'planner' && nextProps.mode === 'planner') {
+      // Only re-render if the meaningful content changed
+      const prevItemsSummary = JSON.stringify(
+        prevProps.plannerItems?.map((item) => ({
+          id: item.id,
+          status: item.sts, // Track the status (S/P/R/D)
+          txHshCount: item.item?.txHsh?.length || 0,
+        })),
+      );
+      const nextItemsSummary = JSON.stringify(
+        nextProps.plannerItems?.map((item) => ({
+          id: item.id,
+          status: item.sts, // Track the status (S/P/R/D)
+          txHshCount: item.item?.txHsh?.length || 0,
+        })),
+      );
 
-    if (prevItemsSummary !== nextItemsSummary) return false;
-  }
+      if (prevItemsSummary !== nextItemsSummary) return false;
+    }
 
-  // For budget accounts, check if reference changed
-  if (prevProps.budgetAccounts !== nextProps.budgetAccounts) return false;
+    // For budget accounts, check if reference changed
+    if (prevProps.budgetAccounts !== nextProps.budgetAccounts) return false;
 
-  // Skip re-render for all other cases
-  return true;
-});
+    // Skip re-render for all other cases
+    return true;
+  },
+);
 
 // Internal component for the actual implementation
 const AITransactionAnalysisInternal = AITransactionAnalysis;

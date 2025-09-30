@@ -6,7 +6,7 @@ import {
   arrowUndoOutline,
   funnel,
 } from 'ionicons/icons';
-import { HistoryItem } from '@/features/budget-tracker/types';
+import { HistoryItem } from '@my-eb-app/shared/types/budget-tracker';
 
 interface HistoryToolbarProps {
   selectedHistoryItem?: HistoryItem;

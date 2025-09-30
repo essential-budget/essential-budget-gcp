@@ -8,15 +8,10 @@ import {
   IonBadge,
   IonPopover,
 } from '@ionic/react';
-import {
-  swapHorizontal,
-  arrowForward,
-  search,
-  menu,
-} from 'ionicons/icons';
+import { swapHorizontal, arrowForward, search, menu } from 'ionicons/icons';
 import { ReactNode, useEffect, useState } from 'react';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
-import { Budget } from '@/features/budget-tracker/types';
+import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { ThemeToggle } from '@/core/components/ThemeToggle';
 import { useHistory, useLocation } from 'react-router';
 import { ROUTES } from '@/core/features/app/Routes';

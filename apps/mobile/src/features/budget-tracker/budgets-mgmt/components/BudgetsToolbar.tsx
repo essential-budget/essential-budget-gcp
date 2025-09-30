@@ -19,7 +19,7 @@ import {
 } from 'ionicons/icons';
 import { Bot, FileDown, Pencil, Trash } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { Budget } from '@/features/budget-tracker/types';
+import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { BudgetEditModal } from '@/features/budget-tracker/budgets-mgmt/components/BudgetEditModal';
 import BudgetDeleteConfirmDialog from '@/features/budget-tracker/budgets-mgmt/components/BudgetDeleteConfirmDialog';
 import {
@@ -279,7 +279,6 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
         onSave={handleSave}
         budget={budgetToEdit}
       />
-
 
       {selectedBudget && (
         <BudgetDeleteConfirmDialog

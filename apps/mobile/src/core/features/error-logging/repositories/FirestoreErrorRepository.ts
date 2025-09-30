@@ -64,7 +64,7 @@ export class FirestoreErrorRepository
     const errorRecord: ErrorRecord = {
       id: this.generateId(),
       userId: this.userId,
-      timestamp: DateUtils.getServerTimestamp(),
+      date: new Date(),
       error: {
         code: error.name,
         message: error.message,

@@ -2,7 +2,11 @@ import { FirestoreRepository } from '@/core/repositories/FirestoreRepository';
 import { ItemRepository } from './ItemRepository';
 import { AccountRepository } from '../../accounts-mgmt/repositories/AccountRepository';
 import { CategoryRepository } from '../../categories-mgmt/repositories/CategoryRepository';
-import { Item, Account, Category } from '@/features/budget-tracker/types';
+import {
+  Item,
+  Account,
+  Category,
+} from '@my-eb-app/shared/types/budget-tracker';
 import {
   Firestore,
   WriteBatch,
@@ -153,7 +157,7 @@ export class FirestoreItemRepository
 
     const itemsQuery = query(
       this.getCollectionRef(),
-      where('act', '==', accountId)
+      where('act', '==', accountId),
     );
 
     const snapshot = await getDocs(itemsQuery);
@@ -171,7 +175,7 @@ export class FirestoreItemRepository
 
     const itemsQuery = query(
       this.getCollectionRef(),
-      where('cat', '==', categoryId)
+      where('cat', '==', categoryId),
     );
 
     const snapshot = await getDocs(itemsQuery);
@@ -322,7 +326,7 @@ export class FirestoreItemRepository
       });
     }
     await batch.commit();
-    
+
     // Refresh items to update all subscribers with the new account references
     await this.refreshItems();
   }
@@ -358,7 +362,7 @@ export class FirestoreItemRepository
       });
     }
     await batch.commit();
-    
+
     // Refresh items to update all subscribers with the new category references
     await this.refreshItems();
   }

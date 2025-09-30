@@ -1,4 +1,7 @@
-import { HistoryItem, ItemEventStatus } from '@/features/budget-tracker/types';
+import {
+  HistoryItem,
+  ItemEventStatus,
+} from '@my-eb-app/shared/types/budget-tracker';
 import { Observable } from 'rxjs';
 import { DocumentSnapshot, DocumentData } from 'firebase/firestore';
 import { WriteBatch } from 'firebase/firestore';

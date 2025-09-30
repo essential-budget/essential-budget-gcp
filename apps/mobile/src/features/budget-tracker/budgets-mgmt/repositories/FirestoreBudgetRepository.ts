@@ -18,7 +18,7 @@
 import { auth } from '@/core/config/firebase-config';
 import { FirestoreRepository } from '@/core/repositories/FirestoreRepository';
 import { BudgetRepository } from './BudgetRepository';
-import { Budget } from '@/features/budget-tracker/types';
+import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import {
   Firestore,
   WriteBatch,
@@ -90,10 +90,7 @@ export class FirestoreBudgetRepository
       filter: 'x != true',
       userId: this.userId,
     });
-    const budgetsQuery = query(
-      this.getCollectionRef(),
-      where('x', '!=', true),
-    );
+    const budgetsQuery = query(this.getCollectionRef(), where('x', '!=', true));
 
     this.unsubscribeBudgets = onSnapshot(
       budgetsQuery,
@@ -101,7 +98,7 @@ export class FirestoreBudgetRepository
         console.log('[FirestoreBudgetRepository] Snapshot received:', {
           size: snapshot.size,
           empty: snapshot.empty,
-          docs: snapshot.docs.map(doc => ({
+          docs: snapshot.docs.map((doc) => ({
             id: doc.id,
             data: doc.data(),
             exists: doc.exists(),
@@ -111,11 +108,14 @@ export class FirestoreBudgetRepository
           .map((doc) => this.deserializeDoc(doc))
           .filter((budget): budget is Budget => budget !== null);
 
-        console.log('[FirestoreBudgetRepository] Processed budgets:', budgets.map(b => ({
-          id: b.id,
-          name: b.nm,
-          x: b.x,
-        })));
+        console.log(
+          '[FirestoreBudgetRepository] Processed budgets:',
+          budgets.map((b) => ({
+            id: b.id,
+            name: b.nm,
+            x: b.x,
+          })),
+        );
         this.budgetsSubject.next(budgets);
 
         // Update selected budget if it changed
@@ -279,7 +279,7 @@ export class FirestoreBudgetRepository
       budgetRef,
       {
         x: true,
-        ddt: DateUtils.getServerTimestamp(),
+        ddt: new Date(),
       },
       { merge: true },
     );

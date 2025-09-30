@@ -38,7 +38,7 @@ import {
   Item,
   Account,
   Category,
-} from '@/features/budget-tracker/types';
+} from '@my-eb-app/shared/types/budget-tracker';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import { OrderedEntityWithId } from '@/core/types';
@@ -115,9 +115,15 @@ const PlannerPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filteredEvents, setFilteredEvents] = useState<GridItemEvent[]>([]);
   const [filteredCount, setFilteredCount] = useState(0);
-  const [viewMode, setViewMode] = useState<'grid' | 'calendar' | 'ai-import'>('grid');
-  const [aiImportType, setAiImportType] = useState<'easy' | 'easier' | 'easiest'>('easier');
-  const [selectedBudgetId, setSelectedBudgetId] = useState<string | undefined>();
+  const [viewMode, setViewMode] = useState<'grid' | 'calendar' | 'ai-import'>(
+    'grid',
+  );
+  const [aiImportType, setAiImportType] = useState<
+    'easy' | 'easier' | 'easiest'
+  >('easier');
+  const [selectedBudgetId, setSelectedBudgetId] = useState<
+    string | undefined
+  >();
   const [currentCalendarView, setCurrentCalendarView] =
     useState<string>('dayGridMonth');
   const [calendarTitle, setCalendarTitle] = useState<string>('');
@@ -153,7 +159,9 @@ const PlannerPage: React.FC = () => {
 
   // State for Transaction Import (Premium feature)
   // Removed unused TransactionMatcher state - using AITransactionAnalysis flow instead
-  const [previousViewMode, setPreviousViewMode] = useState<'grid' | 'calendar'>('grid');
+  const [previousViewMode, setPreviousViewMode] = useState<'grid' | 'calendar'>(
+    'grid',
+  );
   const { resolveItems } = useTransactionResolver();
 
   // Create a search function
@@ -326,7 +334,6 @@ const PlannerPage: React.FC = () => {
       // Watch for recalculated events
       budgetTrackerService.itemEvents$.subscribe({
         next: (events) => {
-
           setItemEvents(events);
           // Update filtered events when all events change
           if (searchQuery.trim()) {
@@ -457,10 +464,16 @@ const PlannerPage: React.FC = () => {
     toolbarRef.current?.handleEdit();
   };
 
-  const handleViewModeChange = async (mode: 'grid' | 'calendar' | 'ai-import') => {
+  const handleViewModeChange = async (
+    mode: 'grid' | 'calendar' | 'ai-import',
+  ) => {
     // Store the previous view when switching to AI import
     if (mode === 'ai-import') {
-      setPreviousViewMode(viewMode === 'ai-import' ? previousViewMode : viewMode as 'grid' | 'calendar');
+      setPreviousViewMode(
+        viewMode === 'ai-import'
+          ? previousViewMode
+          : (viewMode as 'grid' | 'calendar'),
+      );
     }
 
     setViewMode(mode);
@@ -482,7 +495,7 @@ const PlannerPage: React.FC = () => {
       if (payOn && typeof payOn === 'object') {
         if ('toDate' in payOn && typeof (payOn as any).toDate === 'function') {
           // Firebase Timestamp object
-          eventDate = (payOn as any).toDate();
+          eventDate = payOn as any;
         } else if ('seconds' in payOn) {
           // Plain object with seconds/nanoseconds (serialized Timestamp)
           // Convert timestamp to date at noon UTC
@@ -516,8 +529,9 @@ const PlannerPage: React.FC = () => {
 
   const handleConfirmMatches = async (resolutions: any[], txns?: any[]) => {
     // Pass ItemEvent data directly without transformation
-    const filteredItemEvents = itemEvents
-      .filter((event): event is ItemEvent => !isItemEventHeader(event));
+    const filteredItemEvents = itemEvents.filter(
+      (event): event is ItemEvent => !isItemEventHeader(event),
+    );
 
     await resolveItems(resolutions, filteredItemEvents, txns || []);
 
@@ -527,11 +541,13 @@ const PlannerPage: React.FC = () => {
   // Memoize filtered planner events to prevent unnecessary re-renders
   // MUST be before any early returns to follow React hooks rules
 
-  const filteredPlannerEvents = useMemo(() =>
-    itemEvents.filter((event): event is ItemEvent => !isItemEventHeader(event)),
-    [itemEvents]
+  const filteredPlannerEvents = useMemo(
+    () =>
+      itemEvents.filter(
+        (event): event is ItemEvent => !isItemEventHeader(event),
+      ),
+    [itemEvents],
   );
-
 
   if (isLoading) {
     return <DelayedSpinner delay={500} />;
@@ -585,10 +601,20 @@ const PlannerPage: React.FC = () => {
                   }}
                   currentCalendarView={currentCalendarView}
                   calendarTitle={calendarTitle}
-                  onImportTransactions={canAccessPremiumFeatures ? handleImportTransactions : undefined}
+                  onImportTransactions={
+                    canAccessPremiumFeatures
+                      ? handleImportTransactions
+                      : undefined
+                  }
                 />
               )}
-              <div className={viewMode === 'ai-import' ? 'ai-import-container' : 'grid-container'}>
+              <div
+                className={
+                  viewMode === 'ai-import'
+                    ? 'ai-import-container'
+                    : 'grid-container'
+                }
+              >
                 {/* Always render TransactionImporter but control visibility with isOpen */}
                 <TransactionImporter
                   isOpen={viewMode === 'ai-import'}
@@ -648,13 +674,16 @@ const PlannerPage: React.FC = () => {
                       size="auto"
                       onWillPresent={() => {
                         // Update column order when popover opens
-                        const columnOrder = columnStateService.getColumnOrder('planner');
+                        const columnOrder =
+                          columnStateService.getColumnOrder('planner');
                         if (columnOrder.length === 0) {
                           setMenuColumns(allColumns);
                           return;
                         }
 
-                        const columnMap = new Map(allColumns.map((col) => [col.key, col]));
+                        const columnMap = new Map(
+                          allColumns.map((col) => [col.key, col]),
+                        );
                         const orderedColumns: DataGridColumn[] = [];
 
                         columnOrder.forEach((colId) => {
@@ -667,7 +696,9 @@ const PlannerPage: React.FC = () => {
                         // Add any new columns not in saved state
                         allColumns.forEach((col) => {
                           if (
-                            !orderedColumns.some((orderedCol) => orderedCol.key === col.key)
+                            !orderedColumns.some(
+                              (orderedCol) => orderedCol.key === col.key,
+                            )
                           ) {
                             orderedColumns.push(col);
                           }
@@ -678,21 +709,22 @@ const PlannerPage: React.FC = () => {
                     >
                       <IonContent>
                         <IonList>
-                          {(menuColumns.length > 0 ? menuColumns : allColumns).map(
-                            (column) => (
-                              <IonItem
-                                key={column.key}
-                                button
-                                detail={false}
-                                onClick={() => toggleColumn(column.key)}
-                              >
-                                <IonLabel>{column.headerName || ''}</IonLabel>
-                                {visibleColumns.has(column.key) && (
-                                  <IonIcon slot="end" icon={checkmark} />
-                                )}
-                              </IonItem>
-                            ),
-                          )}
+                          {(menuColumns.length > 0
+                            ? menuColumns
+                            : allColumns
+                          ).map((column) => (
+                            <IonItem
+                              key={column.key}
+                              button
+                              detail={false}
+                              onClick={() => toggleColumn(column.key)}
+                            >
+                              <IonLabel>{column.headerName || ''}</IonLabel>
+                              {visibleColumns.has(column.key) && (
+                                <IonIcon slot="end" icon={checkmark} />
+                              )}
+                            </IonItem>
+                          ))}
                         </IonList>
                       </IonContent>
                     </IonPopover>

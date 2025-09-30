@@ -21,7 +21,7 @@ import { FirestoreErrorRepository } from '@/core/features/error-logging/reposito
 import { db } from '@/core/config/firebase-config';
 import { doc, getDoc, collection, Firestore } from 'firebase/firestore';
 import { useIonToast } from '@ionic/react';
-import { Budget } from '@/features/budget-tracker/types';
+import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import {
   SubscriptionInfo,
   SubscriptionStatus,
@@ -30,12 +30,20 @@ import {
 } from '@/core/features/user-account/services/SubscriptionService/types';
 import { SubscriptionService } from '@/core/features/user-account/services/SubscriptionService/SubscriptionService';
 import { FirestoreUserRepository } from '../../user-account/repositories/FirestoreUserRepository';
+import { ApiBudgetAdapter } from '@/services/api/adapters/ApiBudgetAdapter';
+// TODO: Import other adapters when created
+// import { ApiAccountAdapter } from '@/services/api/adapters/ApiAccountAdapter';
+// import { ApiCategoryAdapter } from '@/services/api/adapters/ApiCategoryAdapter';
+// import { ApiItemAdapter } from '@/services/api/adapters/ApiItemAdapter';
 
 const PREFERENCES_KEYS = {
   THEME: 'budgetAppTheme',
   MENU_OPEN: 'budgetAppMenuOpen',
   SINGLE_TAP_EDIT: 'budgetAppSingleTapEdit',
 } as const;
+
+// Feature flag to switch between Firestore and API repositories
+const USE_API = import.meta.env.VITE_USE_API === 'true';
 
 interface PreferencesState {
   isDark: boolean;
@@ -79,7 +87,9 @@ interface AppContextType {
 
 const checkForMobile = () => {
   // Check if it's a real mobile device OR if the browser width is mobile-sized
-  return isPlatform('mobile') || isPlatform('mobileweb') || window.innerWidth <= 768;
+  return (
+    isPlatform('mobile') || isPlatform('mobileweb') || window.innerWidth <= 768
+  );
 };
 
 const checkForIPhone = () => {
@@ -116,9 +126,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   const [presentToast] = useIonToast();
   const { user } = useAuth();
 
-  // Repository instances
-  const userRepository = new FirestoreUserRepository(db);
-  const budgetRepository = new FirestoreBudgetRepository(db);
+  // Repository instances - use API or Firestore based on feature flag
+  const userRepository = new FirestoreUserRepository(db); // User stays Firestore for now
+  const budgetRepository = USE_API
+    ? new ApiBudgetAdapter()
+    : new FirestoreBudgetRepository(db);
+  // For now, use Firestore for other repositories until adapters are created
   const accountRepository = new FirestoreAccountRepository(db);
   const categoryRepository = new FirestoreCategoryRepository(db);
   const itemRepository = new FirestoreItemRepository(
@@ -126,9 +139,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     accountRepository,
     categoryRepository,
   );
-  const itemChangeRepository = new FirestoreItemChangeRepository(db);
-  const historyRepository = new FirestoreHistoryRepository(db);
-  const errorRepository = new FirestoreErrorRepository(db);
+  const itemChangeRepository = new FirestoreItemChangeRepository(db); // Changes stay Firestore for now
+  const historyRepository = new FirestoreHistoryRepository(db); // History stays Firestore for now
+  const errorRepository = new FirestoreErrorRepository(db); // Errors stay Firestore for now
+
+  // Log which repositories are being used
+  useEffect(() => {
+    console.log(
+      `[AppContext] Using ${USE_API ? 'API' : 'Firestore'} repositories`,
+    );
+  }, []);
 
   const budgetTrackerService = BudgetTrackerService.getInstance({
     userRepository,
@@ -209,7 +229,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
             // User account is deleted, logout immediately
             await AuthService.logout();
             presentToast({
-              message: 'Your account is being permanently deleted. To create a new account, you may need to wait up to 24 hours.',
+              message:
+                'Your account is being permanently deleted. To create a new account, you may need to wait up to 24 hours.',
               duration: 5000,
               color: 'warning',
             });
@@ -236,7 +257,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
                 await SubscriptionService.getSubscriptionStatus();
               setSubscriptionInfo(subscriptionStatus);
             } catch (error) {
-              console.error('Failed to initialize subscription service:', error);
+              console.error(
+                'Failed to initialize subscription service:',
+                error,
+              );
             }
           }
         } catch (error) {
@@ -290,16 +314,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     const initPreferences = async () => {
       try {
-        const [themeValue, menuOpenValue, singleTapEditValue] = await Promise.all([
-          Preferences.get({ key: PREFERENCES_KEYS.THEME }),
-          Preferences.get({ key: PREFERENCES_KEYS.MENU_OPEN }),
-          Preferences.get({ key: PREFERENCES_KEYS.SINGLE_TAP_EDIT }),
-        ]);
+        const [themeValue, menuOpenValue, singleTapEditValue] =
+          await Promise.all([
+            Preferences.get({ key: PREFERENCES_KEYS.THEME }),
+            Preferences.get({ key: PREFERENCES_KEYS.MENU_OPEN }),
+            Preferences.get({ key: PREFERENCES_KEYS.SINGLE_TAP_EDIT }),
+          ]);
 
         setPreferences({
           isDark: themeValue.value ? JSON.parse(themeValue.value) : false,
           isMenuOpen: false, // Always start with menu closed
-          singleTapEdit: singleTapEditValue.value ? JSON.parse(singleTapEditValue.value) : false,
+          singleTapEdit: singleTapEditValue.value
+            ? JSON.parse(singleTapEditValue.value)
+            : false,
           isLoaded: true,
         });
       } catch (error) {

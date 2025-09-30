@@ -17,7 +17,7 @@ import { checkmarkCircleOutline, sparkles, card } from 'ionicons/icons';
 import { Bot } from 'lucide-react';
 import { PREMIUM_FEATURES } from '@my-eb-app/shared';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { User } from '@/features/budget-tracker/types';
+import { User } from '@my-eb-app/shared/types/budget-tracker';
 import { stripeService } from '@/features/subscription/services/StripeService';
 import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
 import { useObservable } from '@/hooks/useObservable';
@@ -106,9 +106,7 @@ export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
               {user?.subscription?.expiresAt && (
                 <p className="expiry">
                   Renews on:{' '}
-                  {new Date(
-                    user.subscription.expiresAt.toDate(),
-                  ).toLocaleDateString()}
+                  {new Date(user.subscription.expiresAt).toLocaleDateString()}
                 </p>
               )}
               <IonButton

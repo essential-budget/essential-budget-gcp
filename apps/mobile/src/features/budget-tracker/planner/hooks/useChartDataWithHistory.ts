@@ -1,11 +1,15 @@
 import { useState, useEffect, useMemo } from 'react';
-import { ItemEvent, Category, HistoryItem } from '@/features/budget-tracker/types';
+import {
+  ItemEvent,
+  Category,
+  HistoryItem,
+} from '@my-eb-app/shared/types/budget-tracker';
 import { PeriodType } from '../components/charts/PeriodSelector';
 import { getDateRangeForPeriod } from '../utils/chartUtils';
-import { 
-  mergeResolvedItemsIntoEvents, 
+import {
+  mergeResolvedItemsIntoEvents,
   shouldQueryHistory,
-  normalizeDateRange 
+  normalizeDateRange,
 } from '../utils/chartDataMerger';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { DateUtils } from '@/core/utils/DateUtils';
@@ -19,7 +23,7 @@ interface UseChartDataWithHistoryResult {
 /**
  * Hook that fetches and merges resolved history items into calculated events for charts.
  * Only queries history when the selected period includes past or current dates.
- * 
+ *
  * @param itemEvents - Calculated item events from ItemEventCalculator
  * @param period - Selected time period for the chart
  * @param offset - Period offset (0 for current, negative for past, positive for future)
@@ -34,7 +38,7 @@ export function useChartDataWithHistory(
   offset: number,
   categories: Category[],
   budgetTrackerService: IBudgetTrackerService | null,
-  accounts?: any[]
+  accounts?: any[],
 ): UseChartDataWithHistoryResult {
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
@@ -42,7 +46,13 @@ export function useChartDataWithHistory(
 
   // Calculate date range for the selected period
   const { startDate, endDate } = useMemo(() => {
-    return getDateRangeForPeriod(period, DateUtils.toDateAtNoonUTC(new Date()), itemEvents, categories, offset);
+    return getDateRangeForPeriod(
+      period,
+      DateUtils.toDateAtNoonUTC(new Date()),
+      itemEvents,
+      categories,
+      offset,
+    );
   }, [period, offset, itemEvents, categories]);
 
   // Determine if we should query history
@@ -70,17 +80,20 @@ export function useChartDataWithHistory(
       try {
         // Normalize date range for consistent queries
         const { start, end } = normalizeDateRange(startDate, endDate);
-        
+
         // Get the history repository from the service
         const historyRepo = budgetTrackerService.getHistoryRepository();
-        
+
         if (!historyRepo) {
           throw new Error('History repository not available');
         }
 
         // Fetch resolved items for the date range
-        const items = await historyRepo.getResolvedItemsForDateRange(start, end);
-        
+        const items = await historyRepo.getResolvedItemsForDateRange(
+          start,
+          end,
+        );
+
         if (!cancelled) {
           setHistoryItems(items);
           setError(null);
@@ -88,7 +101,11 @@ export function useChartDataWithHistory(
       } catch (err) {
         if (!cancelled) {
           console.error('Error fetching history for charts:', err);
-          setError(err instanceof Error ? err.message : 'Failed to load resolved transactions');
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Failed to load resolved transactions',
+          );
           setHistoryItems([]);
         }
       } finally {
@@ -111,12 +128,17 @@ export function useChartDataWithHistory(
     if (!shouldFetchHistory || historyItems.length === 0) {
       return itemEvents;
     }
-    return mergeResolvedItemsIntoEvents(itemEvents, historyItems, accounts, categories);
+    return mergeResolvedItemsIntoEvents(
+      itemEvents,
+      historyItems,
+      accounts,
+      categories,
+    );
   }, [itemEvents, historyItems, shouldFetchHistory, accounts, categories]);
 
   return {
     events: mergedEvents,
     isLoadingHistory,
-    error
+    error,
   };
 }

@@ -1,5 +1,5 @@
 import { Repository } from '@/core/repositories/Repository';
-import { Account } from '@/features/budget-tracker/types';
+import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import { WriteBatch } from 'firebase/firestore';
 import { Observable } from 'rxjs';
 
