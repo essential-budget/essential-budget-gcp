@@ -26,6 +26,7 @@ itemsApp.get('/budgets/:budgetId/items', async (c) => {
   const budgetId = c.req.param('budgetId');
 
   try {
+    const itemRepository = createItemRepository(getRepositoryOptions(c));
     const items = await itemRepository.findByBudgetId(budgetId);
     return c.json({ items });
   } catch (error) {
@@ -42,6 +43,7 @@ itemsApp.get('/budgets/:budgetId/items/by-account/:accountId', async (c) => {
   const accountId = c.req.param('accountId');
 
   try {
+    const itemRepository = createItemRepository(getRepositoryOptions(c));
     const items = await itemRepository.findByAccountId(budgetId, accountId);
     return c.json(items);  // Return array directly, not wrapped in object
   } catch (error) {
@@ -56,6 +58,7 @@ itemsApp.get('/budgets/:budgetId/items/by-category/:categoryId', async (c) => {
   const categoryId = c.req.param('categoryId');
 
   try {
+    const itemRepository = createItemRepository(getRepositoryOptions(c));
     const items = await itemRepository.findByCategoryId(budgetId, categoryId);
     return c.json(items);  // Return array directly, not wrapped in object
   } catch (error) {
@@ -83,6 +86,7 @@ itemsApp.put('/budgets/:budgetId/items/reorder', async (c) => {
       }
     }
 
+    const itemRepository = createItemRepository(getRepositoryOptions(c));
     const updatedCount = await itemRepository.reorderItems(budgetId, body.items);
     return c.json({ success: true, updated: updatedCount });
   } catch (error) {
@@ -103,6 +107,7 @@ itemsApp.put('/budgets/:budgetId/items/update-account-refs', async (c) => {
       return c.json({ error: 'oldAccountId is required' }, 400);
     }
 
+    const itemRepository = createItemRepository(getRepositoryOptions(c));
     const updatedCount = await itemRepository.updateAccountReferences(
       budgetId,
       body.oldAccountId,
@@ -128,6 +133,7 @@ itemsApp.put('/budgets/:budgetId/items/update-category-refs', async (c) => {
       return c.json({ error: 'oldCategoryId is required' }, 400);
     }
 
+    const itemRepository = createItemRepository(getRepositoryOptions(c));
     const updatedCount = await itemRepository.updateCategoryReferences(
       budgetId,
       body.oldCategoryId,
@@ -146,6 +152,7 @@ itemsApp.get('/budgets/:budgetId/items/:id', async (c) => {
   const itemId = c.req.param('id');
 
   try {
+    const itemRepository = createItemRepository(getRepositoryOptions(c));
     const item = await itemRepository.findById(itemId);
     if (!item) {
       return c.json({ error: 'Item not found' }, 404);
@@ -212,6 +219,7 @@ itemsApp.put('/budgets/:budgetId/items/:id', async (c) => {
     const validated = UpdateItemSchema.parse(body);
     const pgUser = await ensurePostgresUser(user.uid, user.email);
 
+    const itemRepository = createItemRepository(getRepositoryOptions(c));
     const item = await itemRepository.update(pgUser.id, itemId, validated);
     if (!item) {
       return c.json({ error: 'Item not found' }, 404);
@@ -238,6 +246,7 @@ itemsApp.patch('/budgets/:budgetId/items/:id', async (c) => {
     const validated = UpdateItemSchema.parse(body);
     const pgUser = await ensurePostgresUser(user.uid, user.email);
 
+    const itemRepository = createItemRepository(getRepositoryOptions(c));
     const item = await itemRepository.update(pgUser.id, itemId, validated);
     if (!item) {
       return c.json({ error: 'Item not found' }, 404);
@@ -261,6 +270,7 @@ itemsApp.post('/budgets/:budgetId/items/:id/resolve', async (c) => {
     const body = await c.req.json();
     const validated = MarkPositionSchema.parse(body);
 
+    const itemRepository = createItemRepository(getRepositoryOptions(c));
     await itemRepository.markResolved(itemId, validated.position);
     return c.json({ success: true });
   } catch (error) {
@@ -277,6 +287,7 @@ itemsApp.post('/budgets/:budgetId/items/:id/delete-position', async (c) => {
     const body = await c.req.json();
     const validated = MarkPositionSchema.parse(body);
 
+    const itemRepository = createItemRepository(getRepositoryOptions(c));
     await itemRepository.markDeleted(itemId, validated.position);
     return c.json({ success: true });
   } catch (error) {
@@ -293,6 +304,7 @@ itemsApp.post('/budgets/:budgetId/items/:id/transaction-hash', async (c) => {
     const body = await c.req.json();
     const validated = AddTransactionHashSchema.parse(body);
 
+    const itemRepository = createItemRepository(getRepositoryOptions(c));
     await itemRepository.addTransactionHash(itemId, validated.hash, validated.date);
     return c.json({ success: true });
   } catch (error) {
@@ -309,6 +321,7 @@ itemsApp.delete('/budgets/:budgetId/items/:id', async (c) => {
 
   try {
     const pgUser = await ensurePostgresUser(user.uid, user.email);
+    const itemRepository = createItemRepository(getRepositoryOptions(c));
     await itemRepository.delete(pgUser.id, itemId);
     return c.json({ success: true });
   } catch (error) {
