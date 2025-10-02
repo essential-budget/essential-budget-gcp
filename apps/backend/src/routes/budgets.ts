@@ -508,13 +508,59 @@ budgetRoutes.post('/create-with-ai', requirePremium, async (c) => {
       }
     }
 
-    // Return the AI-generated budget for frontend validation
+    // Validate AI response server-side using Zod schema
+    const { validateBackupData, correctBackupDataDates } = await import('@my-eb-app/shared');
+    const validationResult = validateBackupData(jsonResponse);
+
+    if (!validationResult.success || !validationResult.data) {
+      console.error('[AI Create Budget] Validation failed:', validationResult.errors);
+      return c.json({
+        error: 'AI generated invalid budget structure',
+        details: validationResult.errors || ['Unknown validation error'],
+        tokens: aiResponse.tokens,
+        model: aiResponse.model,
+      }, 422);
+    }
+
+    console.log('[AI Create Budget] Validation successful');
+
+    // Apply date corrections to schedules
+    const correctedData = correctBackupDataDates(validationResult.data);
+
+    // Add AI metadata to budget
+    const backupDataWithMetadata = {
+      ...correctedData,
+      budget: {
+        ...correctedData.budget,
+        ai: true,
+        int: true, // Integrated AI flag
+      },
+    };
+
+    // Import budget directly to database
+    const options = getRepositoryOptions(c);
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+    const { createBackupRepository } = await import('../repositories');
+    const backupRepo = createBackupRepository(options);
+
+    const importResult = await backupRepo.importBudget(
+      pgUser.id,
+      backupDataWithMetadata,
+      budgetName,
+      new Date().toISOString()
+    );
+
+    console.log('[AI Create Budget] Budget imported successfully:', importResult.budgetId);
+
+    // Return success with budgetId
     return c.json({
       success: true,
-      aiResponse: jsonResponse,
+      budgetId: importResult.budgetId,
+      itemCount: importResult.itemCount,
+      accountCount: importResult.accountCount,
+      categoryCount: importResult.categoryCount,
       tokens: aiResponse.tokens,
       model: aiResponse.model,
-      temperature: aiResponse.temperature,
     });
 
   } catch (error) {

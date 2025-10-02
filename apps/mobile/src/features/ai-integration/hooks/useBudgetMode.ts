@@ -158,55 +158,60 @@ export function useBudgetMode(config: BudgetModeConfig) {
       if (!response.ok) {
         const errorData = await response.json();
         AILogger.logError('ERROR FROM BACKEND', errorData);
+
+        // Handle validation errors from backend
+        if (errorData.details && Array.isArray(errorData.details)) {
+          throw new Error(`Validation failed: ${errorData.details.join(', ')}`);
+        }
+
         throw new Error(errorData.error || 'Failed to process with AI');
       }
 
       const result = await response.json();
 
+      // Backend now validates and imports, so we just need to handle the success
+      if (!result.success || !result.budgetId) {
+        throw new Error(result.error || 'Failed to create budget');
+      }
+
       // Log response
       const { cost: responseCost } = AILogger.logAIResponse({
         model: result.model,
         tokens: result.tokens,
-        response: result.aiResponse,
+        response: { budgetId: result.budgetId }, // Backend no longer returns full JSON
         isRefinement: false,
       });
       totalCost += responseCost;
 
-      // Validate response
-      const expectedAccountNames = config.fileNames.map(
-        (fileName) => config.accountNames[fileName] || `Account ${config.fileNames.indexOf(fileName) + 1}`,
-      );
-
-      const validationResult = service.validateAIResponse(
-        JSON.stringify(result.aiResponse),
-        expectedAccountNames,
-        config.formData.name.trim(),
-        config.formData.cur,
-      );
-
-      if (!validationResult.data) {
-        AILogger.logValidationFailure(validationResult.errors || ['Invalid budget structure']);
-        throw new Error('AI could not generate a valid budget structure');
-      }
-
       AILogger.logValidationSuccess();
 
-      // Create budget
+      // Budget already created by backend
       setLoadingStage('finalizing');
-      setLoadingMessage('Creating your budget from AI analysis...');
+      setLoadingMessage('Finalizing your budget...');
 
-      const budgetId = await restoreBudgetFromBackup(validationResult.data);
+      // Select the budget and prepare success data
+      await config.budgetTrackerService.selectBudget(result.budgetId);
+
+      const successData = {
+        budgetName: config.formData.name.trim(),
+        itemCount: result.itemCount || 0,
+        categoryCount: result.categoryCount || 0,
+        accountCount: result.accountCount || 0,
+        budgetId: result.budgetId,
+      };
+
+      config.setBudgetCreationSuccess(successData);
 
       AILogger.logBudgetCreation({
-        name: validationResult.data.budget.nm,
-        accounts: validationResult.data.accounts.length,
-        categories: validationResult.data.categories.length,
-        items: validationResult.data.items.length,
+        name: config.formData.name.trim(),
+        accounts: result.accountCount || 0,
+        categories: result.categoryCount || 0,
+        items: result.itemCount || 0,
         totalCost,
         isComplete: true,
       });
 
-      config.onSuccess(budgetId);
+      config.onSuccess(result.budgetId);
       setIsProcessing(false);
 
     } catch (err) {
