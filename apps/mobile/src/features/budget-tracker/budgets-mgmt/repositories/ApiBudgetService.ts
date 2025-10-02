@@ -15,6 +15,12 @@ import { BudgetService } from './BudgetService';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { ApiService } from '@/services/api/ApiService';
 import { Observable, firstValueFrom } from 'rxjs';
+import type {
+  BudgetShareResponse,
+  ShareBudgetRequest,
+  UpdateSharePermissionRequest,
+  PermissionLevel,
+} from '@my-eb-app/shared/schemas';
 
 export class ApiBudgetService implements BudgetService {
   private apiService: ApiService;
@@ -170,6 +176,71 @@ export class ApiBudgetService implements BudgetService {
 
   async delete(id: string, batch?: any): Promise<void> {
     await this.apiService.deleteBudget(id);
+  }
+
+  // ============= BUDGET SHARING =============
+
+  /**
+   * Share a budget with another user
+   * @param budgetId Budget ID to share
+   * @param email Email of user to share with
+   * @param permission Permission level (view, edit, admin)
+   */
+  async shareBudget(
+    budgetId: string,
+    email: string,
+    permission: PermissionLevel = 'view'
+  ): Promise<BudgetShareResponse> {
+    const request: ShareBudgetRequest = { email, permission };
+    const response = await this.apiService.request<{ success: boolean; share: BudgetShareResponse }>(
+      'POST',
+      `/budgets/${budgetId}/share`,
+      request
+    );
+    return response.share;
+  }
+
+  /**
+   * Get all shares for a budget
+   * @param budgetId Budget ID
+   */
+  async getBudgetShares(budgetId: string): Promise<BudgetShareResponse[]> {
+    return this.apiService.request<BudgetShareResponse[]>(
+      'GET',
+      `/budgets/${budgetId}/shares`
+    );
+  }
+
+  /**
+   * Update share permission for a user
+   * @param budgetId Budget ID
+   * @param userFirebaseUid Firebase UID of the shared user
+   * @param permission New permission level
+   */
+  async updateSharePermission(
+    budgetId: string,
+    userFirebaseUid: string,
+    permission: PermissionLevel
+  ): Promise<BudgetShareResponse> {
+    const request: UpdateSharePermissionRequest = { permission };
+    const response = await this.apiService.request<{ success: boolean; share: BudgetShareResponse }>(
+      'PATCH',
+      `/budgets/${budgetId}/share/${userFirebaseUid}`,
+      request
+    );
+    return response.share;
+  }
+
+  /**
+   * Revoke budget share for a user
+   * @param budgetId Budget ID
+   * @param userFirebaseUid Firebase UID of the shared user
+   */
+  async revokeShare(budgetId: string, userFirebaseUid: string): Promise<void> {
+    await this.apiService.request<{ success: boolean; message: string }>(
+      'DELETE',
+      `/budgets/${budgetId}/share/${userFirebaseUid}`
+    );
   }
 
   // ============= CLEANUP =============

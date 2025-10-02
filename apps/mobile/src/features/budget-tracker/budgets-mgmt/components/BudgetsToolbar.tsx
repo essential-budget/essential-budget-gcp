@@ -16,12 +16,14 @@ import {
   cloudDownloadOutline,
   sparkles,
   add,
+  peopleOutline,
 } from 'ionicons/icons';
 import { Bot, FileDown, Pencil, Trash } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { BudgetEditModal } from '@/features/budget-tracker/budgets-mgmt/components/BudgetEditModal';
 import BudgetDeleteConfirmDialog from '@/features/budget-tracker/budgets-mgmt/components/BudgetDeleteConfirmDialog';
+import { BudgetSharingModal } from '@/features/budget-tracker/budgets-mgmt/components/BudgetSharingModal';
 import {
   BackupModal,
   RestoreModal,
@@ -52,6 +54,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [showBackupModal, setShowBackupModal] = useState(false);
   const [showRestoreModal, setShowRestoreModal] = useState(false);
+  const [showSharingModal, setShowSharingModal] = useState(false);
   const [showCreateMenu, setShowCreateMenu] = useState<any>(null);
   const modalTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -121,6 +124,18 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
 
     setBudgetToEdit(selectedBudget);
     setIsModalOpen(true);
+  };
+
+  const handleShare = async () => {
+    if (!selectedBudget) {
+      await presentAlert({
+        message: 'Please select a budget to share',
+        buttons: ['OK'],
+      });
+      return;
+    }
+
+    setShowSharingModal(true);
   };
 
   const handleDelete = async () => {
@@ -223,10 +238,13 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
           <IonButton onClick={handleAdd} title="Create Budget Manually">
             <IonIcon slot="icon-only" icon={add} data-testid="add-budget" />
           </IonButton>
-          <IonButton onClick={handleEdit}>
+          <IonButton onClick={handleEdit} title="Edit Budget">
             <Pencil data-testid="edit-budget" size={20} />
           </IonButton>
-          <IonButton onClick={handleDelete}>
+          <IonButton onClick={handleShare} disabled={!selectedBudget} title="Share Budget">
+            <IonIcon slot="icon-only" icon={peopleOutline} data-testid="share-budget" />
+          </IonButton>
+          <IonButton onClick={handleDelete} title="Delete Budget">
             <Trash data-testid="delete-budget" size={20} />
           </IonButton>
         </IonButtons>
@@ -298,6 +316,12 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
       <RestoreModal
         isOpen={showRestoreModal}
         onDismiss={() => setShowRestoreModal(false)}
+      />
+
+      <BudgetSharingModal
+        isOpen={showSharingModal}
+        budget={selectedBudget || null}
+        onClose={() => setShowSharingModal(false)}
       />
     </>
   );

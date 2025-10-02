@@ -91,7 +91,7 @@ export class ApiService {
   /**
    * Make an authenticated API request
    */
-  private async request<T>(
+  public async request<T>(
     method: string,
     path: string,
     body?: any,

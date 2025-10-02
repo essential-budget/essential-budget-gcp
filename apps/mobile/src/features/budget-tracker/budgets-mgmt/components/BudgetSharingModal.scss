@@ -1,0 +1,148 @@
+.budget-sharing-modal {
+  .sharing-container {
+    padding: 16px;
+    max-width: 800px;
+    margin: 0 auto;
+  }
+
+  .section-title {
+    font-size: 18px;
+    font-weight: 600;
+    margin: 24px 0 12px 0;
+    color: var(--ion-color-dark);
+
+    &:first-child {
+      margin-top: 0;
+    }
+  }
+
+  .add-share-section {
+    margin-bottom: 32px;
+  }
+
+  .button-container {
+    margin-top: 16px;
+  }
+
+  .current-shares-section {
+    .loading-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 20px;
+
+      ion-spinner {
+        margin-bottom: 12px;
+      }
+
+      p {
+        margin: 0;
+        color: var(--ion-color-medium);
+      }
+    }
+
+    .empty-state {
+      padding: 40px 20px;
+      text-align: center;
+
+      ion-note {
+        font-size: 14px;
+      }
+    }
+  }
+
+  .share-item {
+    --padding-start: 16px;
+    --padding-end: 8px;
+
+    .share-details {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      flex: 1;
+      gap: 4px;
+
+      ion-label {
+        h3 {
+          font-weight: 500;
+          margin: 0;
+        }
+
+        ion-note {
+          font-size: 12px;
+          margin-top: 2px;
+        }
+      }
+
+      .pending-badge {
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        margin-top: 4px;
+      }
+
+      .accepted-icon {
+        font-size: 16px;
+        margin-top: 4px;
+      }
+    }
+
+    .share-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+
+      .permission-select {
+        min-width: 120px;
+        max-width: 150px;
+      }
+
+      ion-button {
+        --padding-start: 8px;
+        --padding-end: 8px;
+        margin: 0;
+      }
+    }
+  }
+
+  .permission-info {
+    margin-top: 32px;
+    padding: 16px;
+    background: var(--ion-color-light);
+    border-radius: 8px;
+
+    ion-note {
+      font-size: 13px;
+      line-height: 1.5;
+
+      ul {
+        margin: 8px 0 0 0;
+        padding-left: 20px;
+
+        li {
+          margin: 4px 0;
+
+          strong {
+            font-weight: 600;
+          }
+        }
+      }
+    }
+  }
+
+  // Responsive adjustments
+  @media (max-width: 600px) {
+    .share-item {
+      .share-actions {
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 4px;
+
+        .permission-select {
+          min-width: 100px;
+        }
+      }
+    }
+  }
+}

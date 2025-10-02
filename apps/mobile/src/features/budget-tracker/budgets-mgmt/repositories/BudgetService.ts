@@ -22,6 +22,10 @@
 import { Repository } from '@/core/repositories/Repository';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { Observable } from 'rxjs';
+import type {
+  BudgetShareResponse,
+  PermissionLevel,
+} from '@my-eb-app/shared/schemas';
 
 export interface BudgetService extends Repository<Budget> {
   /**
@@ -89,4 +93,41 @@ export interface BudgetService extends Repository<Budget> {
    * Releases resources
    */
   dispose(): void;
+
+  /**
+   * Share a budget with another user
+   * @param budgetId Budget ID to share
+   * @param email Email of user to share with
+   * @param permission Permission level (view, edit, admin)
+   */
+  shareBudget(
+    budgetId: string,
+    email: string,
+    permission?: PermissionLevel
+  ): Promise<BudgetShareResponse>;
+
+  /**
+   * Get all shares for a budget
+   * @param budgetId Budget ID
+   */
+  getBudgetShares(budgetId: string): Promise<BudgetShareResponse[]>;
+
+  /**
+   * Update share permission for a user
+   * @param budgetId Budget ID
+   * @param userFirebaseUid Firebase UID of the shared user
+   * @param permission New permission level
+   */
+  updateSharePermission(
+    budgetId: string,
+    userFirebaseUid: string,
+    permission: PermissionLevel
+  ): Promise<BudgetShareResponse>;
+
+  /**
+   * Revoke budget share for a user
+   * @param budgetId Budget ID
+   * @param userFirebaseUid Firebase UID of the shared user
+   */
+  revokeShare(budgetId: string, userFirebaseUid: string): Promise<void>;
 }
