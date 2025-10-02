@@ -456,6 +456,13 @@ FREQUENCY DETECTION - EXTREMELY IMPORTANT:
   * If dates are ~14 days apart → BI-WEEKLY paycheck
   * Example: transactions on 9/5, 8/29, 8/22, 8/15 = WEEKLY (7 days apart)
 
+MONTHLY SCHEDULE DATES - SPECIAL VALUES:
+- For monthly schedules, use the "dts" array with date values 1-31
+- SPECIAL VALUE 32: Use 32 to represent "last day of any month" (handles Feb 28/29, 30-day months, 31-day months)
+  * Example: "dts": [32] means last day of every month (Jan 31, Feb 28/29, Mar 31, etc.)
+- For specific dates, use 1-31: "dts": [15] means 15th of every month
+- Multiple dates allowed: "dts": [1, 15] means 1st and 15th of every month
+
 🚨 CRITICAL: THE "trk" FIELD - MUST BE SET CORRECTLY 🚨
 The "trk" field determines whether an item tracks actual spending against a budget:
 - "trk": true = Item accumulates multiple transactions toward a budget amount

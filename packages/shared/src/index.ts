@@ -12,6 +12,8 @@ export * from './schemas/receipt-scanner/ocr.schema';
 export {
   CreateItemSchema,
   UpdateItemSchema,
+  MarkPositionSchema,
+  AddTransactionHashSchema,
 } from './schemas/budget-tracker/item.schema';
 
 export {

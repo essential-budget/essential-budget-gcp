@@ -2,8 +2,8 @@ import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
 import { createUserRepository, createItemRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { z, ZodError } from 'zod';
-import { CreateItemSchema, UpdateItemSchema } from '@my-eb-app/shared';
+import { ZodError } from 'zod';
+import { CreateItemSchema, UpdateItemSchema, MarkPositionSchema, AddTransactionHashSchema } from '@my-eb-app/shared';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 
 // Helper to get or create PostgreSQL user from Firebase auth
@@ -11,10 +11,6 @@ async function ensurePostgresUser(firebaseUid: string, email: string | undefined
   const userRepository = createUserRepository(options);
   return userRepository.findOrCreate(firebaseUid, email || '');
 }
-
-// Additional schemas
-const MarkPositionSchema = z.object({ position: z.number() });
-const AddTransactionHashSchema = z.object({ hash: z.string(), date: z.date() });
 
 const itemsApp = new Hono<{ Variables: { user: DecodedIdToken } }>();
 
