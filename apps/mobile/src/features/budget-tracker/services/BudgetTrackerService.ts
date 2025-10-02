@@ -50,6 +50,10 @@ import {
   INCOME_CATEGORY,
   formatItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
+import type {
+  BudgetShareResponse,
+  PermissionLevel,
+} from '@my-eb-app/shared/schemas';
 import { UserRepository } from '@/core/features/user-account/repositories/UserRepository';
 import { BudgetService } from '@/features/budget-tracker/budgets-mgmt/repositories/BudgetService';
 import { AccountService } from '@/features/budget-tracker/accounts-mgmt/repositories/AccountService';
@@ -500,6 +504,70 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         entity: 'Budget',
         data: { budgetId },
       });
+    }
+  }
+
+  async shareBudget(
+    budgetId: string,
+    email: string,
+    permission: PermissionLevel = 'view'
+  ): Promise<BudgetShareResponse> {
+    try {
+      return await this.budgetRepository.shareBudget(budgetId, email, permission);
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'shareBudget',
+        entity: 'Budget',
+        data: { budgetId, email, permission },
+      });
+      throw error;
+    }
+  }
+
+  async getBudgetShares(budgetId: string): Promise<BudgetShareResponse[]> {
+    try {
+      return await this.budgetRepository.getBudgetShares(budgetId);
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'getBudgetShares',
+        entity: 'Budget',
+        data: { budgetId },
+      });
+      throw error;
+    }
+  }
+
+  async updateSharePermission(
+    budgetId: string,
+    userFirebaseUid: string,
+    permission: PermissionLevel
+  ): Promise<BudgetShareResponse> {
+    try {
+      return await this.budgetRepository.updateSharePermission(
+        budgetId,
+        userFirebaseUid,
+        permission
+      );
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'updateSharePermission',
+        entity: 'Budget',
+        data: { budgetId, userFirebaseUid, permission },
+      });
+      throw error;
+    }
+  }
+
+  async revokeShare(budgetId: string, userFirebaseUid: string): Promise<void> {
+    try {
+      await this.budgetRepository.revokeShare(budgetId, userFirebaseUid);
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'revokeShare',
+        entity: 'Budget',
+        data: { budgetId, userFirebaseUid },
+      });
+      throw error;
     }
   }
 

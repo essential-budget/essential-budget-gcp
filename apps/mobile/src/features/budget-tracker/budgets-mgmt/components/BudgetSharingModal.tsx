@@ -220,10 +220,9 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={`Share "${budget?.nm || 'Budget'}"`}
-      showCancel
-      showDone
-      doneText="Done"
-      onDone={onClose}
+      cancelButtonText="Cancel"
+      saveButtonText="Done"
+      onSave={onClose}
     >
       <IonContent className="budget-sharing-modal">
         <div className="sharing-container">
@@ -232,7 +231,7 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
             <h3 className="section-title">Add People</h3>
             <IonList lines="full">
               <IonItem>
-                <FieldLabel position="stacked">Email Address</FieldLabel>
+                <FieldLabel label="Email Address" />
                 <IonInput
                   type="email"
                   placeholder="user@example.com"
@@ -247,7 +246,7 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
               </IonItem>
 
               <IonItem>
-                <FieldLabel position="stacked">Permission</FieldLabel>
+                <FieldLabel label="Permission" />
                 <IonSelect
                   value={newShare.permission}
                   onIonChange={(e) => setNewShare({ ...newShare, permission: e.detail.value })}
