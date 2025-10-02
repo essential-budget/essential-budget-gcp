@@ -10,7 +10,7 @@ import {
   IonCard,
   IonCardContent,
 } from '@ionic/react';
-import { checkmarkCircle, shieldCheckmark, sparkles, time } from 'ionicons/icons';
+import { checkmarkCircle, shieldCheckmark, sparkles, time, warningOutline } from 'ionicons/icons';
 import { useState, useEffect, useCallback } from 'react';
 import { useHistory } from 'react-router-dom';
 import {
@@ -227,6 +227,33 @@ const LoginPage: React.FC = () => {
             </div>
 
             <IonCardContent className="login-page__body">
+              {/* Beta Warning */}
+              <IonCard color="warning" style={{ margin: '0 0 1rem 0' }}>
+                <IonCardContent style={{ padding: '1rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
+                    <IonIcon
+                      icon={warningOutline}
+                      style={{
+                        fontSize: '24px',
+                        marginTop: '2px',
+                        flexShrink: 0,
+                      }}
+                    />
+                    <div style={{ flex: 1 }}>
+                      <IonText>
+                        <strong style={{ display: 'block', marginBottom: '0.5rem' }}>
+                          Beta Software Notice
+                        </strong>
+                        <p style={{ margin: 0, fontSize: '0.9rem' }}>
+                          This is beta software under active development. All user data will be deleted before the official launch.
+                          Please do not rely on this service for critical financial planning during the beta period.
+                        </p>
+                      </IonText>
+                    </div>
+                  </div>
+                </IonCardContent>
+              </IonCard>
+
               <div className="login-page__consent-section">
                 {/* Combined Consent */}
                 <IonItem lines="none" className="login-page__consent-item">

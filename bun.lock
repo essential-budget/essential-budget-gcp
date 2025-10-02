@@ -189,6 +189,7 @@
       "name": "@my-eb-app/shared",
       "version": "1.0.0",
       "dependencies": {
+        "date-fns": "^4.1.0",
         "firebase": "^11.1.0",
         "zod": "^4.1.11",
       },

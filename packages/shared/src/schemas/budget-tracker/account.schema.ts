@@ -1,33 +1,56 @@
 import { z } from 'zod';
+import {
+  nameSchema,
+  descriptionSchema,
+  colorOptionalSchema,
+  iconNameOptionalSchema,
+  sortOrderSchema,
+} from '../validation-helpers';
+
+/**
+ * Account Schema - Matches Account interface from budget-tracker.ts
+ */
 
 // Base account schema (for backups - no ID, no bgt)
 export const AccountBaseSchema = z.object({
-  nm: z.string().min(1, 'Account name is required'),
-  des: z.string().optional(),
-  bal: z.number().default(0),
-  sort: z.number().default(0),
-  on: z.boolean().default(true),
-  tp: z.enum(['checking', 'savings', 'credit', 'loan', 'investment', 'other']).default('checking'),
-  int: z.number().optional(),
-  cLim: z.number().optional(),
-  due: z.number().min(1).max(31).optional(),
+  // Name
+  nm: nameSchema,
+  // Description
+  des: descriptionSchema,
+  // Balance
+  bal: z.coerce
+    .number()
+    .int('Balance must be an integer (stored in minor units, e.g., cents)'),
+  // Foreground color of icon as hex or HTML color name
+  clr: colorOptionalSchema,
+  // Background color of icon as hex or HTML color name
+  bg: colorOptionalSchema,
+  // Icon name (from BudgetingIcons enum)
+  icn: iconNameOptionalSchema,
+  // The sort order in the AccountsGrid.
+  // For a new account, this is the highest sort order + 1.
+  sort: sortOrderSchema,
 });
 
 // Runtime account schema (includes ID and bgt)
 export const AccountSchema = AccountBaseSchema.extend({
+  // The account id (firestore uid)
   id: z.string(),
-  bgt: z.string(), // budget ID
+  // The budget id
+  bgt: z.string(),
 });
 
 // Account creation schema (for API)
-export const CreateAccountSchema = AccountBaseSchema;
+export const CreateAccountSchema = AccountBaseSchema.partial().required({ nm: true, bal: true, sort: true });
 
 // Account update schema (for API)
 export const UpdateAccountSchema = AccountBaseSchema.partial();
 
 // Balance update schema (for API)
 export const UpdateBalanceSchema = z.object({
-  bal: z.number(),
+  bal: z
+    .number()
+    .int('Balance must be an integer (stored in minor units, e.g., cents)'),
 });
 
 // Type exports

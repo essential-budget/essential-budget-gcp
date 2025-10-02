@@ -56,11 +56,8 @@ export const BackupModal: React.FC<BackupModalProps> = ({
   }, [budgetTrackerService]);
 
   const backupService = React.useMemo(() => {
-    if (userId) {
-      return new BackupRestoreService(db, userId);
-    }
-    return null;
-  }, [userId]);
+    return new BackupRestoreService();
+  }, []);
 
   useEffect(() => {
     setToastHandler((message: string, color?: string) => {

@@ -228,7 +228,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
         if (event.item?.txHsh && Array.isArray(event.item.txHsh)) {
           console.log(
             `!!! Item "${event.item.nm}" has ${event.item.txHsh.length} existing hashes:`,
-            event.item.txHsh.map((h) => h.h),
+            event.item.txHsh.map((h: { h: string }) => h.h),
           );
           for (const hashEntry of event.item.txHsh) {
             existingHashes.add(hashEntry.h);

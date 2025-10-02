@@ -18,7 +18,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     budgetId: string,
     includeInHistory = false,
   ): Promise<ItemEventChange[]> {
-    const changes = await sql`
+    const changes = await this.sqlClient`
       SELECT
         c.id,
         c.budget_id as "budgetId",
@@ -44,7 +44,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     const changeIds = changes.map((c) => c.id);
     const transactions =
       changeIds.length > 0
-        ? await sql`
+        ? await this.sqlClient`
       SELECT
         t.id,
         t.item_event_change_id,
@@ -105,7 +105,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
    * Get changes for a specific item
    */
   async findByItemId(itemId: string): Promise<ItemEventChange[]> {
-    const changes = await sql`
+    const changes = await this.sqlClient`
       SELECT
         c.id,
         c.budget_id as "budgetId",
@@ -150,7 +150,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     itemId: string,
     position: number,
   ): Promise<ItemEventChange | null> {
-    const [change] = await sql`
+    const [change] = await this.sqlClient`
       SELECT
         c.id,
         c.budget_id as "budgetId",
@@ -174,7 +174,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     if (!change) return null;
 
     // Get transactions if any
-    const transactions = await sql`
+    const transactions = await this.sqlClient`
       SELECT
         t.id,
         t.amount,
@@ -238,7 +238,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       if (change.payOn !== undefined) updates.pay_on_date = change.payOn;
       if (change.pdOn !== undefined) updates.paid_date = change.pdOn;
 
-      const [updated] = await sql`
+      const [updated] = await this.sqlClient`
         UPDATE item_event_changes
         SET ${sql(updates)}, updated_at = NOW()
         WHERE id = ${existing.id}
@@ -280,7 +280,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       return result;
     } else {
       // Create new
-      const [created] = await sql`
+      const [created] = await this.sqlClient`
         INSERT INTO item_event_changes (
           budget_id,
           item_id,
@@ -353,7 +353,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
    * Find change by ID
    */
   async findById(changeId: string): Promise<ItemEventChange | null> {
-    const [change] = await sql`
+    const [change] = await this.sqlClient`
       SELECT
         c.id,
         c.budget_id,
@@ -399,7 +399,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     const change = await this.findById(changeId);
     if (!change) return;
 
-    await sql`
+    await this.sqlClient`
       DELETE FROM item_event_changes
       WHERE id = ${changeId}
     `;
@@ -433,7 +433,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     const change = await this.findByPosition(itemId, position);
     if (!change) return;
 
-    await sql`
+    await this.sqlClient`
       DELETE FROM item_event_changes
       WHERE item_id = ${itemId} AND position = ${position}
     `;
@@ -466,7 +466,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       description?: string;
     },
   ): Promise<void> {
-    await sql`
+    await this.sqlClient`
       INSERT INTO transactions (
         item_event_change_id,
         amount,
@@ -498,7 +498,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       hash?: string;
     }>,
   ): Promise<void> {
-    await sql.begin(async (tx) => {
+    await this.executeInTransaction(async (tx) => {
       // First, clear existing transactions for this change
       await tx`
         DELETE FROM transactions
@@ -590,7 +590,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     const change = await this.findById(changeId);
     if (!change) return;
 
-    await sql`
+    await this.sqlClient`
       UPDATE item_event_changes
       SET is_in_history = true
       WHERE id = ${changeId}
@@ -621,7 +621,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     const change = await this.findById(changeId);
     if (!change) return;
 
-    await sql`
+    await this.sqlClient`
       UPDATE item_event_changes
       SET is_in_history = false
       WHERE id = ${changeId}

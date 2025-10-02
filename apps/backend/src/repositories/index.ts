@@ -14,6 +14,7 @@ export { ItemEventChangeRepository } from './item-event-change.repository';
 export { SubscriptionRepository } from './subscription.repository';
 export { AISessionRepository } from './ai-session.repository';
 export { AIUsageRepository } from './ai-usage.repository';
+export { BackupRepository } from './backup.repository';
 export { BaseRepository } from './base.repository';
 
 // Export factory functions (PREFERRED - use these for request isolation)
@@ -24,6 +25,7 @@ export { createCategoryRepository } from './category.repository';
 export { createItemRepository } from './item.repository';
 export { createHistoryRepository } from './history.repository';
 export { createItemEventChangeRepository } from './item-event-change.repository';
+export { createBackupRepository } from './backup.repository';
 
 // Export singleton instances (DEPRECATED - avoid using in routes, risk of race conditions)
 export { userRepository } from './user.repository';
@@ -36,3 +38,4 @@ export { itemEventChangeRepository } from './item-event-change.repository';
 export { subscriptionRepository } from './subscription.repository';
 export { aiSessionRepository } from './ai-session.repository';
 export { aiUsageRepository } from './ai-usage.repository';
+export { backupRepository } from './backup.repository';

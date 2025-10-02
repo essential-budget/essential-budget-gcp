@@ -6,7 +6,7 @@
   "scripts": {
     "web": "vite",
     "dev": "vite",
-    "emulate": "firebase emulators:start --ui --project=demo-eb --import ./seed --only firestore,auth --export-on-exit",
+    "emulate": "firebase emulators:start --ui --project=demo-eb --import ./seed --only auth --export-on-exit",
     "emulate:export": "firebase emulators:export --project=demo-eb seed",
     "build": "bun run lint && tsc && vite build",
     "build:production": "bun run lint && tsc && vite build --mode production",

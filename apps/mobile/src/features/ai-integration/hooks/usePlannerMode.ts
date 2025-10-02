@@ -469,7 +469,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
             itemsWithHashes++;
             console.log(
               `[usePlannerMode] Item "${event.item.nm}" has ${event.item.txHsh.length} hashes:`,
-              event.item.txHsh.map((h) => `${h.h.substring(0, 8)}...`),
+              event.item.txHsh.map((h: { h: string }) => `${h.h.substring(0, 8)}...`),
             );
             for (const hashEntry of event.item.txHsh) {
               existingHashes.add(hashEntry.h);

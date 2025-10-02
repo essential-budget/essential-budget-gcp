@@ -201,7 +201,7 @@ export const calculateItemEvents = ({
     // For tracking items with transactions, use the higher of budgeted or actual
     if (event.item.trk && event.change?.txs && event.change.txs.length > 0) {
       const transactionTotal = event.change.txs.reduce(
-        (sum, tx) => sum + Math.abs(tx.amount),
+        (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
         0,
       );
       const budgetedAmount = Math.abs(amount);

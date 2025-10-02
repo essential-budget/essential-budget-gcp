@@ -1,6 +1,5 @@
 import { itemQueries, scheduleQueries, itemPositionQueries, getItemWithRelations, type DbItemWithRelations } from '../db/query-helpers';
 import { Item } from '@my-eb-app/shared/types/budget-tracker';
-import { sql } from '../db/config';
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import { createItemEvent, createBulkEvent } from '../types/events';
 
@@ -187,7 +186,7 @@ export class ItemRepository extends BaseRepository<Item> {
   async addTransactionHash(itemId: string, hash: string, date: Date) {
     // Insert transaction hash for duplicate detection
     // Using UPSERT to handle duplicates gracefully
-    await sql`
+    await this.sqlClient`
       INSERT INTO transaction_hashes (item_id, hash, processed_date)
       VALUES (${itemId}, ${hash}, ${date})
       ON CONFLICT (item_id, hash) DO NOTHING

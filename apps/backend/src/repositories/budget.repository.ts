@@ -1,7 +1,7 @@
-import { sql } from '../db/config';
 import { BaseRepository } from './base.repository';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { createBudgetChangeEvent, createCompositeChangeEvent } from '../types/events';
+import type { BudgetRow } from '../types/database.types';
 
 /**
  * BudgetRepository - Stateless backend repository for budget operations
@@ -16,17 +16,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    */
   async findByUserId(userId: string): Promise<Budget[]> {
     // Query normalized tables and assemble into frontend format
-    const budgets = await sql<Array<{
-      id: string;
-      user_id: string;
-      name: string;
-      currency: string;
-      sort_order: number;
-      is_deleted: boolean | null;
-      deleted_at: Date | null;
-      is_ai_generated: boolean | null;
-      is_integrated_ai: boolean | null;
-    }>>`
+    const budgets = await this.sqlClient<BudgetRow[]>`
       SELECT
         b.id,
         b.user_id,
@@ -87,13 +77,13 @@ export class BudgetRepository extends BaseRepository<Budget> {
    */
   async userHasAccess(userId: string, budgetId: string): Promise<boolean> {
     // First check for pending invitations and accept them
-    const [user] = await sql`
+    const [user] = await this.sqlClient`
       SELECT email FROM users WHERE id = ${userId}::uuid
     `;
 
     if (user?.email) {
       // Auto-accept any pending invitations for this user
-      await sql`
+      await this.sqlClient`
         UPDATE budget_shares
         SET
           shared_with_user_id = ${userId}::uuid,
@@ -105,7 +95,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
     }
 
     // Now check access
-    const [result] = await sql`
+    const [result] = await this.sqlClient`
       SELECT EXISTS(
         -- User owns the budget
         SELECT 1 FROM budgets
@@ -132,7 +122,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Find a single budget by ID
    */
   async findById(budgetId: string): Promise<Budget | null> {
-    const [budget] = await sql<Array<{
+    const [budget] = await this.sqlClient<Array<{
       id: string;
       user_id: string;
       name: string;
@@ -215,7 +205,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    */
   async update(userId: string, budgetId: string, updates: Partial<{ nm: string; cur: string }>): Promise<Budget | null> {
     // Use stored procedure for safe updates
-    await sql`
+    await this.sqlClient`
       CALL sp_update_budget(
         ${userId}::uuid,
         ${budgetId}::uuid,
@@ -250,7 +240,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Soft delete a budget
    */
   async delete(userId: string, budgetId: string): Promise<void> {
-    await sql`
+    await this.sqlClient`
       CALL sp_delete_budget(
         ${userId}::uuid,
         ${budgetId}::uuid
@@ -282,10 +272,44 @@ export class BudgetRepository extends BaseRepository<Budget> {
   }
 
   /**
+   * Update budget sort order
+   */
+  async updateSortOrder(userId: string, budgetId: string, newSort: number): Promise<void> {
+    // Direct SQL update for sort order (doesn't need stored procedure)
+    await this.sqlClient`
+      UPDATE budgets
+      SET sort_order = ${newSort}, updated_at = NOW()
+      WHERE id = ${budgetId}::uuid AND user_id = ${userId}::uuid
+    `;
+
+    // Emit event for SSE distribution
+    const budget = await this.findById(budgetId);
+    if (budget) {
+      this.emit('budget:sort-updated', budget);
+    }
+  }
+
+  /**
+   * Batch update multiple budgets (for sort order changes)
+   */
+  async batchUpdateSortOrders(updates: Array<{ id: string; sort: number }>, userId: string): Promise<void> {
+    // Update each budget's sort order
+    for (const update of updates) {
+      await this.sqlClient`
+        UPDATE budgets
+        SET sort_order = ${update.sort}, updated_at = NOW()
+        WHERE id = ${update.id}::uuid AND user_id = ${userId}::uuid
+      `;
+    }
+
+    this.emit('budgets:sort-updated', updates);
+  }
+
+  /**
    * Reorder budgets
    */
   async reorderBudgets(userId: string, budgetIds: string[]): Promise<void> {
-    await sql`
+    await this.sqlClient`
       CALL sp_reorder_budgets(
         ${userId}::uuid,
         ${budgetIds}::uuid[]
@@ -300,7 +324,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Get list of user IDs that have access to a budget (for event distribution)
    */
   async getSharedUserIds(budgetId: string): Promise<string[]> {
-    const shares = await sql<Array<{ shared_with_user_id: string }>>`
+    const shares = await this.sqlClient<Array<{ shared_with_user_id: string }>>`
       SELECT DISTINCT shared_with_user_id
       FROM budget_shares
       WHERE budget_id = ${budgetId}::uuid
@@ -318,7 +342,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    */
   async canAccess(userId: string, budgetId: string, permission: 'view' | 'edit' | 'admin' = 'view'): Promise<boolean> {
     // First check if user owns the budget
-    const [owner] = await sql`
+    const [owner] = await this.sqlClient`
       SELECT 1 FROM budgets
       WHERE id = ${budgetId}::uuid
       AND user_id = ${userId}::uuid
@@ -328,13 +352,13 @@ export class BudgetRepository extends BaseRepository<Budget> {
     if (owner) return true; // Owners have all permissions
 
     // Check for and accept pending invitations
-    const [user] = await sql`
+    const [user] = await this.sqlClient`
       SELECT email FROM users WHERE id = ${userId}::uuid
     `;
 
     if (user?.email) {
       // Auto-accept any pending invitations for this user
-      await sql`
+      await this.sqlClient`
         UPDATE budget_shares
         SET
           shared_with_user_id = ${userId}::uuid,
@@ -346,7 +370,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
     }
 
     // Check shared permissions
-    const [share] = await sql`
+    const [share] = await this.sqlClient`
       SELECT permission FROM budget_shares
       WHERE budget_id = ${budgetId}::uuid
       AND shared_with_user_id = ${userId}::uuid
@@ -369,7 +393,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    */
   async shareBudget(budgetId: string, sharedByUserId: string, email: string, permission: 'view' | 'edit' | 'admin' = 'view') {
     // Check if user exists by email
-    const [sharedWithUser] = await sql`
+    const [sharedWithUser] = await this.sqlClient`
       SELECT id FROM users WHERE LOWER(email) = LOWER(${email})
     `;
 
@@ -401,7 +425,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       accepted_at: sharedWithUserId ? new Date() : null // Auto-accept if user exists
     };
 
-    const [share] = await sql`
+    const [share] = await this.sqlClient`
       INSERT INTO budget_shares (
         budget_id, shared_by_user_id, shared_with_email,
         shared_with_user_id, permission, accepted_at
@@ -434,7 +458,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Accept a budget share invitation
    */
   async acceptShare(budgetId: string, userId: string, email: string) {
-    const [updated] = await sql`
+    const [updated] = await this.sqlClient`
       UPDATE budget_shares
       SET
         shared_with_user_id = ${userId}::uuid,
@@ -456,7 +480,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Update share permission
    */
   async updateSharePermission(budgetId: string, sharedWithUserId: string, permission: 'view' | 'edit' | 'admin') {
-    const [updated] = await sql`
+    const [updated] = await this.sqlClient`
       UPDATE budget_shares
       SET permission = ${permission}
       WHERE budget_id = ${budgetId}::uuid
@@ -475,7 +499,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Revoke budget share
    */
   async revokeShare(budgetId: string, sharedWithUserId: string) {
-    const [deleted] = await sql`
+    const [deleted] = await this.sqlClient`
       DELETE FROM budget_shares
       WHERE budget_id = ${budgetId}::uuid
       AND shared_with_user_id = ${sharedWithUserId}::uuid
@@ -493,7 +517,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Get all shares for a budget
    */
   async getBudgetShares(budgetId: string) {
-    return await sql`
+    return await this.sqlClient`
       SELECT
         bs.*,
         u.email as user_email,

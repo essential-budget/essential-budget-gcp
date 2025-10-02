@@ -644,7 +644,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                           const existingTransactions =
                             firstMatch.itemEvent?.change?.txs || [];
                           const existingTotal = existingTransactions.reduce(
-                            (sum, tx) => sum + Math.abs(tx.amount),
+                            (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
                             0,
                           );
                           const newTotal = totalAmount + existingTotal;

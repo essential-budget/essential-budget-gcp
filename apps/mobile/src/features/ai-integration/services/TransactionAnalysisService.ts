@@ -1,7 +1,7 @@
 import {
   backupDataSchema,
   type ValidatedBackupData,
-} from '@/services/BackupValidationSchema';
+} from '@my-eb-app/shared';
 import {
   getBackupSchemaPrompt,
   getBackupSchemaReminders,
@@ -565,10 +565,10 @@ You will analyze bank transactions and create a complete budget backup in JSON f
 
 === CRITICAL: YOUR JSON MUST USE THIS EXACT STRUCTURE ===
 
-Items MUST have these field names (NOT abbreviated):
-- "accountName" (NOT "catId" or "accId")
-- "categoryName" (NOT "catId")
-- "schedule" as a NESTED OBJECT containing amt, rep, weekly, etc.
+Items MUST have these field names (abbreviated form):
+- "act" - account name (string)
+- "cat" - category name (string)
+- "sch" - array of schedule objects containing amt, rep, weekly, etc.
 - "trk" (optional) for tracking actual spending
 
 Example item structures:
@@ -578,55 +578,55 @@ Example item structures:
 1️⃣ Fixed payment (NO "trk" field - omit entirely):
 {
   "nm": "Bi-weekly Paycheck",
-  "accountName": "Main Checking",    // ← MUST be "accountName"
-  "categoryName": "Salary",          // ← MUST be "categoryName"
+  "act": "Main Checking",    // ← Account name
+  "cat": "Salary",           // ← Category name
   "auto": true,
   // ⚠️ NO "trk" field for fixed payments - OMIT IT COMPLETELY
   "sort": 0,
-  "schedule": {                      // ← MUST be nested object
+  "sch": [{                  // ← Array of schedules
     "amt": 324500,
     "rep": true,
     "weekly": true,
     "evy": 2,
     "dys": [6],
     "beg": "2024-01-01"
-  }
+  }]
 }
 
 2️⃣ Variable spending - GROCERIES (MUST have "trk": true):
 {
   "nm": "Groceries",
-  "accountName": "Main Checking",
-  "categoryName": "Groceries",
+  "act": "Main Checking",
+  "cat": "Groceries",
   "auto": false,
   "trk": true,                       // ← REQUIRED for groceries!
   "sort": 10,
-  "schedule": {
+  "sch": [{
     "amt": 50000,                    // $500 budget
     "rep": true,
     "weekly": false,
     "evy": 1,
     "dts": [1],
     "beg": "2024-01-01"
-  }
+  }]
 }
 
 3️⃣ Variable spending - GAS (MUST have "trk": true):
 {
   "nm": "Gas",
-  "accountName": "Main Checking",
-  "categoryName": "Transportation",
+  "act": "Main Checking",
+  "cat": "Transportation",
   "auto": false,
   "trk": true,                       // ← REQUIRED for gas!
   "sort": 11,
-  "schedule": {
+  "sch": [{
     "amt": 20000,                    // $200 budget
     "rep": true,
     "weekly": false,
     "evy": 1,
     "dts": [1],
     "beg": "2024-01-01"
-  }
+  }]
 }
 
 === ZOD SCHEMA YOUR OUTPUT MUST VALIDATE AGAINST ===
@@ -1056,8 +1056,8 @@ The response must be valid JSON that can be directly parsed by JSON.parse().`;
       // 2. Category name (alphabetical)
       // 3. Item name (alphabetical)
       validatedData.items.sort((a, b) => {
-        const typeA = categoryTypeMap.get(a.categoryName) || 'E';
-        const typeB = categoryTypeMap.get(b.categoryName) || 'E';
+        const typeA = categoryTypeMap.get(a.cat) || 'E';
+        const typeB = categoryTypeMap.get(b.cat) || 'E';
 
         // First sort by type (I before E)
         if (typeA !== typeB) {
@@ -1065,8 +1065,8 @@ The response must be valid JSON that can be directly parsed by JSON.parse().`;
         }
 
         // Then sort by category name
-        if (a.categoryName !== b.categoryName) {
-          return a.categoryName.localeCompare(b.categoryName);
+        if (a.cat !== b.cat) {
+          return a.cat.localeCompare(b.cat);
         }
 
         // Finally sort by item name
@@ -1083,10 +1083,10 @@ The response must be valid JSON that can be directly parsed by JSON.parse().`;
         {
           totalItems: validatedData.items.length,
           incomeItems: validatedData.items.filter(
-            (item) => categoryTypeMap.get(item.categoryName) === 'I',
+            (item) => categoryTypeMap.get(item.cat) === 'I',
           ).length,
           expenseItems: validatedData.items.filter(
-            (item) => categoryTypeMap.get(item.categoryName) === 'E',
+            (item) => categoryTypeMap.get(item.cat) === 'E',
           ).length,
         },
       );
@@ -1128,13 +1128,13 @@ The response must be valid JSON that can be directly parsed by JSON.parse().`;
     // Build a map of account IDs to account names for quick lookup
     const accountMap = new Map<string, string>();
     validatedData.accounts.forEach(account => {
-      accountMap.set(account.nm, account.nm); // Using nm as both key and value since items reference by accountName
+      accountMap.set(account.nm, account.nm); // Using nm as both key and value since items reference by act
     });
 
     // Track all items and their associated accounts
     validatedData.items.forEach(item => {
       const itemName = item.nm;
-      const accountName = item.accountName || 'Unknown Account';
+      const accountName = item.act || 'Unknown Account';
 
       if (!itemNameOccurrences.has(itemName)) {
         itemNameOccurrences.set(itemName, []);

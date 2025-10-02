@@ -2,6 +2,7 @@ import { sql } from '../db/config';
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import { createCategoryEvent } from '../types/events';
+import type { CategoryRow } from '../types/database.types';
 
 /**
  * CategoryRepository - Backend repository for category operations
@@ -16,18 +17,7 @@ export class CategoryRepository extends BaseRepository<Category> {
    * Returns data in exact frontend format with children populated
    */
   async findByBudgetId(budgetId: string): Promise<Category[]> {
-    const result = await sql<Array<{
-      id: string;
-      budget_id: string;
-      parent_id: string | null;
-      type: 'I' | 'E';
-      name: string;
-      description: string | null;
-      icon_name: string | null;
-      foreground_color: string | null;
-      background_color: string | null;
-      sort_order: number;
-    }>>`
+    const result = await this.sqlClient<CategoryRow[]>`
       SELECT
         id,
         budget_id,
@@ -78,18 +68,7 @@ export class CategoryRepository extends BaseRepository<Category> {
    * Find a single category by ID
    */
   async findById(categoryId: string): Promise<Category | null> {
-    const [category] = await sql<Array<{
-      id: string;
-      budget_id: string;
-      parent_id: string | null;
-      type: 'I' | 'E';
-      name: string;
-      description: string | null;
-      icon_name: string | null;
-      foreground_color: string | null;
-      background_color: string | null;
-      sort_order: number;
-    }>>`
+    const [category] = await this.sqlClient<CategoryRow[]>`
       SELECT
         id,
         budget_id,
@@ -108,18 +87,7 @@ export class CategoryRepository extends BaseRepository<Category> {
     if (!category) return null;
 
     // Get children
-    const children = await sql<Array<{
-      id: string;
-      budget_id: string;
-      parent_id: string | null;
-      type: 'I' | 'E';
-      name: string;
-      description: string | null;
-      icon_name: string | null;
-      foreground_color: string | null;
-      background_color: string | null;
-      sort_order: number;
-    }>>`
+    const children = await this.sqlClient<CategoryRow[]>`
       SELECT * FROM categories
       WHERE parent_id = ${categoryId}
       ORDER BY sort_order, name
@@ -158,7 +126,7 @@ export class CategoryRepository extends BaseRepository<Category> {
    * Create a new category
    */
   async create(userId: string, category: Omit<Category, 'id' | 'children'>): Promise<Category> {
-    const result = await sql`
+    const result = await this.sqlClient`
       INSERT INTO categories (
         budget_id,
         parent_id,
@@ -237,18 +205,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       return this.findById(categoryId);
     }
 
-    const [updated] = await sql<Array<{
-      id: string;
-      budget_id: string;
-      parent_id: string | null;
-      type: 'I' | 'E';
-      name: string;
-      description: string | null;
-      icon_name: string | null;
-      foreground_color: string | null;
-      background_color: string | null;
-      sort_order: number;
-    }>>`
+    const [updated] = await this.sqlClient<CategoryRow[]>`
       UPDATE categories
       SET ${sql(updateFields)}, updated_at = NOW()
       WHERE id = ${categoryId}
@@ -258,18 +215,7 @@ export class CategoryRepository extends BaseRepository<Category> {
     if (!updated) return null;
 
     // Get children for complete object
-    const children = await sql<Array<{
-      id: string;
-      budget_id: string;
-      parent_id: string | null;
-      type: 'I' | 'E';
-      name: string;
-      description: string | null;
-      icon_name: string | null;
-      foreground_color: string | null;
-      background_color: string | null;
-      sort_order: number;
-    }>>`
+    const children = await this.sqlClient<CategoryRow[]>`
       SELECT * FROM categories
       WHERE parent_id = ${categoryId}
       ORDER BY sort_order, name
@@ -315,7 +261,7 @@ export class CategoryRepository extends BaseRepository<Category> {
    * Update category sort order
    */
   async updateSortOrder(userId: string, categoryId: string, newSort: number): Promise<void> {
-    await sql`
+    await this.sqlClient`
       UPDATE categories
       SET sort_order = ${newSort}, updated_at = NOW()
       WHERE id = ${categoryId}
@@ -338,15 +284,15 @@ export class CategoryRepository extends BaseRepository<Category> {
     const category = await this.findById(categoryId);
     if (!category) return;
 
-    await sql.begin(async sql => {
+    await this.executeInTransaction(async (tx) => {
       // Delete children first
-      await sql`
+      await tx`
         DELETE FROM categories
         WHERE parent_id = ${categoryId}
       `;
 
       // Delete the category
-      await sql`
+      await tx`
         DELETE FROM categories
         WHERE id = ${categoryId}
       `;
@@ -370,18 +316,7 @@ export class CategoryRepository extends BaseRepository<Category> {
    * Get children of a category
    */
   async findChildren(parentId: string): Promise<Category[]> {
-    const result = await sql<Array<{
-      id: string;
-      budget_id: string;
-      parent_id: string | null;
-      type: 'I' | 'E';
-      name: string;
-      description: string | null;
-      icon_name: string | null;
-      foreground_color: string | null;
-      background_color: string | null;
-      sort_order: number;
-    }>>`
+    const result = await this.sqlClient<CategoryRow[]>`
       SELECT * FROM categories
       WHERE parent_id = ${parentId}
       ORDER BY sort_order, name

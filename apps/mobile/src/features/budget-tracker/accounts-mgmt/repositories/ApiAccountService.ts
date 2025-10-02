@@ -75,8 +75,52 @@ export class ApiAccountService implements AccountService {
     }
   }
 
-  async changeAccountSort(accountId: string, newSort: number): Promise<void> {
-    await this.apiService.updateAccount(accountId, { sort: newSort });
+  async changeAccountSort(accountId: string, newPosition: number): Promise<void> {
+    // Get accounts in current sort order
+    const allAccounts = await firstValueFrom(this.accounts$);
+    if (!allAccounts) return;
+
+    const sortedAccounts = [...allAccounts].sort((a, b) => a.sort - b.sort);
+    const draggedAccount = sortedAccounts.find((a) => a.id === accountId);
+
+    if (!draggedAccount) return;
+
+    const oldPosition = sortedAccounts.findIndex((a) => a.id === accountId);
+    if (oldPosition === newPosition) return;
+
+    // Remove account from current position
+    sortedAccounts.splice(oldPosition, 1);
+    // Insert at new position
+    sortedAccounts.splice(newPosition, 0, draggedAccount);
+
+    // Determine which accounts need sort updates
+    const accountsToUpdate: Array<{ id: string; sort: number }> = [];
+
+    // Start with the first affected account
+    const startIndex = Math.min(oldPosition, newPosition);
+    let currentSort =
+      startIndex === 0 ? 1 : sortedAccounts[startIndex - 1].sort + 1;
+
+    // Update sort values until we find an account that already has the correct sort
+    for (let i = startIndex; i < sortedAccounts.length; i++) {
+      const account = sortedAccounts[i];
+
+      if (account.sort === currentSort) {
+        // Found an account with the expected sort value, we can stop here
+        break;
+      }
+
+      // This account needs to be updated
+      accountsToUpdate.push({ id: account.id, sort: currentSort });
+      currentSort++;
+    }
+
+    // Update all affected accounts in parallel
+    await Promise.all(
+      accountsToUpdate.map((update) =>
+        this.apiService.updateAccount(update.id, { sort: update.sort })
+      )
+    );
   }
 
   async updateBalance(accountId: string, newBalance: number, batch?: any): Promise<void> {

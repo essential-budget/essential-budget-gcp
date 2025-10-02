@@ -1701,13 +1701,13 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Lazy prune old hashes
       if (item.txHsh) {
-        item.txHsh = item.txHsh.filter((entry) => entry.d > cutoffDate);
+        item.txHsh = item.txHsh.filter((entry: { d: Date; h: string }) => entry.d > cutoffDate);
       } else {
         item.txHsh = [];
       }
 
       // Create a Set of existing hashes for O(1) lookup
-      const existingHashes = new Set(item.txHsh.map((entry) => entry.h));
+      const existingHashes = new Set(item.txHsh.map((entry: { d: Date; h: string }) => entry.h));
 
       // Filter out duplicate transactions
       const uniqueTransactions = transactions.filter((transaction) => {
@@ -1768,7 +1768,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }
 
       // Check if should resolve
-      const totalAmount = change.txs.reduce((sum, tx) => sum + tx.amount, 0);
+      const totalAmount = change.txs.reduce((sum: number, tx: { amount: number }) => sum + tx.amount, 0);
       const shouldResolve = totalAmount >= event.amt;
 
       if (shouldResolve) {
@@ -1956,7 +1956,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
     // Check if there's at least one transaction with amount > 0
     const hasPositiveTransaction =
-      itemEvent.change?.txs?.some((tx) => tx.amount > 0) || false;
+      itemEvent.change?.txs?.some((tx: { amount: number }) => tx.amount > 0) || false;
 
     // Prevent resolution only if there are no positive transactions
     return !hasPositiveTransaction;
@@ -2302,7 +2302,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     let actualAmount: number;
     if (event.item.trk && event.change?.txs && event.change.txs.length > 0) {
       // For tracked items, use the total from transactions as the actual amount
-      actualAmount = event.change.txs.reduce((sum, tx) => sum + tx.amount, 0);
+      actualAmount = event.change.txs.reduce((sum: number, tx: { amount: number }) => sum + tx.amount, 0);
     } else {
       // For non-tracked items, use the event amount (which may be user-modified)
       actualAmount = event.amt;

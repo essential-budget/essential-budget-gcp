@@ -695,7 +695,8 @@ export class ApiService {
       const params = new URLSearchParams();
       if (options?.status) {
         if (Array.isArray(options.status)) {
-          params.append('status', options.status.join(','));
+          // Add each status as a separate query param for proper array handling
+          options.status.forEach(s => params.append('status', s));
         } else {
           params.append('status', options.status);
         }

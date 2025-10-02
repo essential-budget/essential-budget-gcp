@@ -87,7 +87,51 @@ export class ApiItemService implements ItemService {
   }
 
   async reorder(itemId: string, newPosition: number): Promise<void> {
-    await this.apiService.updateItem(itemId, { sort: newPosition });
+    // Get items in current sort order
+    const allItems = await firstValueFrom(this.items$);
+    if (!allItems) return;
+
+    const sortedItems = [...allItems].sort((a, b) => a.sort - b.sort);
+    const draggedItem = sortedItems.find((i) => i.id === itemId);
+
+    if (!draggedItem) return;
+
+    const oldPosition = sortedItems.findIndex((i) => i.id === itemId);
+    if (oldPosition === newPosition) return;
+
+    // Remove item from current position
+    sortedItems.splice(oldPosition, 1);
+    // Insert at new position
+    sortedItems.splice(newPosition, 0, draggedItem);
+
+    // Determine which items need sort updates
+    const itemsToUpdate: Array<{ id: string; sort: number }> = [];
+
+    // Start with the first affected item
+    const startIndex = Math.min(oldPosition, newPosition);
+    let currentSort =
+      startIndex === 0 ? 1 : sortedItems[startIndex - 1].sort + 1;
+
+    // Update sort values until we find an item that already has the correct sort
+    for (let i = startIndex; i < sortedItems.length; i++) {
+      const item = sortedItems[i];
+
+      if (item.sort === currentSort) {
+        // Found an item with the expected sort value, we can stop here
+        break;
+      }
+
+      // This item needs to be updated
+      itemsToUpdate.push({ id: item.id, sort: currentSort });
+      currentSort++;
+    }
+
+    // Update all affected items in parallel
+    await Promise.all(
+      itemsToUpdate.map((update) =>
+        this.apiService.updateItem(update.id, { sort: update.sort })
+      )
+    );
   }
 
   async updateAccountReferences(

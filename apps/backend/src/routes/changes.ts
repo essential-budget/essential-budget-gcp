@@ -90,8 +90,8 @@ changesApp.post('/budgets/:budgetId/changes', async (c) => {
     // Get or create PostgreSQL user
     const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
 
-    // Extract transactions from validated data
-    const { transactions, ...changeData } = validated;
+    // Extract transactions from validated data (txs property in schema)
+    const { txs, ...changeData } = validated;
 
     // Create/update the change
     const change = await itemEventChangeRepository.upsert(pgUser.id, {
@@ -100,8 +100,14 @@ changesApp.post('/budgets/:budgetId/changes', async (c) => {
     } as Parameters<typeof itemEventChangeRepository.upsert>[1]);
 
     // If transactions are provided, store them and update hash registry
-    if (transactions && transactions.length > 0) {
-      await itemEventChangeRepository.updateTransactions(pgUser.id, change.id, change.itemId, transactions);
+    if (txs && txs.length > 0) {
+      // Convert Date objects to ISO strings and ensure description is a string for the repository
+      const txsWithStringDates = txs.map(tx => ({
+        ...tx,
+        date: tx.date instanceof Date ? tx.date.toISOString() : tx.date,
+        description: tx.description || '',
+      }));
+      await itemEventChangeRepository.updateTransactions(pgUser.id, change.id, change.itemId, txsWithStringDates);
     }
 
     return c.json(change, 201);
@@ -137,8 +143,8 @@ changesApp.put('/budgets/:budgetId/changes/:id', async (c) => {
     // Get or create PostgreSQL user
     const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
 
-    // Extract transactions from validated data
-    const { transactions, ...changeData } = validated;
+    // Extract transactions from validated data (txs property in schema)
+    const { txs, ...changeData } = validated;
 
     const change = await itemEventChangeRepository.upsert(pgUser.id, {
       id: changeId,
@@ -149,8 +155,14 @@ changesApp.put('/budgets/:budgetId/changes/:id', async (c) => {
     } as Parameters<typeof itemEventChangeRepository.upsert>[1]);
 
     // If transactions are provided, update them and hash registry
-    if (transactions && transactions.length > 0) {
-      await itemEventChangeRepository.updateTransactions(pgUser.id, changeId, existingChange.itemId, transactions);
+    if (txs && txs.length > 0) {
+      // Convert Date objects to ISO strings and ensure description is a string for the repository
+      const txsWithStringDates = txs.map(tx => ({
+        ...tx,
+        date: tx.date instanceof Date ? tx.date.toISOString() : tx.date,
+        description: tx.description || '',
+      }));
+      await itemEventChangeRepository.updateTransactions(pgUser.id, changeId, existingChange.itemId, txsWithStringDates);
     }
 
     return c.json(change);

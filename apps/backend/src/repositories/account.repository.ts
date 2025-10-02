@@ -2,6 +2,7 @@ import { sql } from '../db/config';
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import { createAccountEvent, createBulkEvent } from '../types/events';
+import type { AccountRow } from '../types/database.types';
 
 /**
  * AccountRepository - Backend repository for account operations
@@ -16,17 +17,7 @@ export class AccountRepository extends BaseRepository<Account> {
    * Returns data in exact frontend format
    */
   async findByBudgetId(budgetId: string): Promise<Account[]> {
-    const result = await sql<Array<{
-      id: string;
-      budget_id: string;
-      name: string;
-      description: string | null;
-      balance: string;
-      foreground_color: string | null;
-      background_color: string | null;
-      icon_name: string | null;
-      sort_order: number;
-    }>>`
+    const result = await this.sqlClient<AccountRow[]>`
       SELECT
         id,
         budget_id,
@@ -47,7 +38,7 @@ export class AccountRepository extends BaseRepository<Account> {
       bgt: account.budget_id,
       nm: account.name,
       ...(account.description && { des: account.description }),
-      bal: Number(account.balance),
+      bal: account.balance,
       ...(account.foreground_color && { clr: account.foreground_color }),
       ...(account.background_color && { bg: account.background_color }),
       ...(account.icon_name && { icn: account.icon_name }),
@@ -59,17 +50,7 @@ export class AccountRepository extends BaseRepository<Account> {
    * Find a single account by ID
    */
   async findById(accountId: string): Promise<Account | null> {
-    const [account] = await sql<Array<{
-      id: string;
-      budget_id: string;
-      name: string;
-      description: string | null;
-      balance: string;
-      foreground_color: string | null;
-      background_color: string | null;
-      icon_name: string | null;
-      sort_order: number;
-    }>>`
+    const [account] = await this.sqlClient<AccountRow[]>`
       SELECT
         id,
         budget_id,
@@ -91,7 +72,7 @@ export class AccountRepository extends BaseRepository<Account> {
       bgt: account.budget_id,
       nm: account.name,
       ...(account.description && { des: account.description }),
-      bal: Number(account.balance),
+      bal: account.balance,
       ...(account.foreground_color && { clr: account.foreground_color }),
       ...(account.background_color && { bg: account.background_color }),
       ...(account.icon_name && { icn: account.icon_name }),
@@ -103,7 +84,7 @@ export class AccountRepository extends BaseRepository<Account> {
    * Create a new account
    */
   async create(userId: string, account: Omit<Account, 'id'>): Promise<Account> {
-    const [created] = await sql<Array<{
+    const [created] = await this.sqlClient<Array<{
       id: string;
       budget_id: string;
       name: string;
@@ -172,7 +153,7 @@ export class AccountRepository extends BaseRepository<Account> {
       return this.findById(accountId);
     }
 
-    const [updated] = await sql<Array<{
+    const [updated] = await this.sqlClient<Array<{
       id: string;
       budget_id: string;
       name: string;
@@ -216,7 +197,7 @@ export class AccountRepository extends BaseRepository<Account> {
    * Update account balance
    */
   async updateBalance(userId: string, accountId: string, newBalance: number): Promise<void> {
-    await sql`
+    await this.sqlClient`
       UPDATE accounts
       SET balance = ${newBalance}, updated_at = NOW()
       WHERE id = ${accountId}
@@ -235,7 +216,7 @@ export class AccountRepository extends BaseRepository<Account> {
    * Update account sort order
    */
   async updateSortOrder(userId: string, accountId: string, newSort: number): Promise<void> {
-    await sql`
+    await this.sqlClient`
       UPDATE accounts
       SET sort_order = ${newSort}, updated_at = NOW()
       WHERE id = ${accountId}
@@ -258,7 +239,7 @@ export class AccountRepository extends BaseRepository<Account> {
     const account = await this.findById(accountId);
     if (!account) return;
 
-    await sql`
+    await this.sqlClient`
       DELETE FROM accounts
       WHERE id = ${accountId}
     `;
@@ -273,9 +254,9 @@ export class AccountRepository extends BaseRepository<Account> {
    * Batch update multiple accounts (for sort order changes)
    */
   async batchUpdateSortOrders(updates: Array<{ id: string; sort: number }>): Promise<void> {
-    await sql.begin(async sql => {
+    await this.executeInTransaction(async (tx) => {
       for (const update of updates) {
-        await sql`
+        await tx`
           UPDATE accounts
           SET sort_order = ${update.sort}, updated_at = NOW()
           WHERE id = ${update.id}

@@ -121,7 +121,7 @@ budgetRoutes.post('/', async (c) => {
     // Create budget with validated data
     const budget = await budgetRepository.create(_pgUser.id, {
       nm: validated.nm,
-      cur: validated.curr
+      cur: validated.cur
     });
 
     logger.info('Budget created successfully', { budgetId: budget.id });
@@ -163,7 +163,7 @@ budgetRoutes.put('/:id', async (c) => {
 
     const updateData: Record<string, unknown> = {};
     if (validated.nm !== undefined) updateData.nm = validated.nm;
-    if (validated.curr !== undefined) updateData.cur = validated.curr;
+    if (validated.cur !== undefined) updateData.cur = validated.cur;
 
     const budgetRepository = createBudgetRepository(options);
     const budget = await budgetRepository.update(_pgUser.id, budgetId, updateData);
@@ -216,7 +216,7 @@ budgetRoutes.patch('/:id', async (c) => {
 
     const updateData: Record<string, unknown> = {};
     if (validated.nm !== undefined) updateData.nm = validated.nm;
-    if (validated.curr !== undefined) updateData.cur = validated.curr;
+    if (validated.cur !== undefined) updateData.cur = validated.cur;
 
     const budget = await budgetRepository.update(pgUser.id, budgetId, updateData);
 
@@ -231,6 +231,31 @@ budgetRoutes.patch('/:id', async (c) => {
     }
     console.error('Error updating budget:', error);
     return c.json({ error: 'Failed to update budget' }, 500);
+  }
+});
+
+// PATCH /api/budgets/:id/sort - Update budget sort order
+budgetRoutes.patch('/:id/sort', async (c) => {
+  const budgetId = c.req.param('id');
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+  const options = getRepositoryOptions(c);
+
+  try {
+    const { sort } = await c.req.json();
+    if (typeof sort !== 'number') {
+      return c.json({ error: 'Sort must be a number' }, 400);
+    }
+
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+    const budgetRepository = createBudgetRepository(options);
+
+    await budgetRepository.updateSortOrder(pgUser.id, budgetId, sort);
+    return c.json({ success: true });
+  } catch (error) {
+    console.error('Error updating sort order:', error);
+    return c.json({ error: 'Failed to update sort order' }, 500);
   }
 });
 

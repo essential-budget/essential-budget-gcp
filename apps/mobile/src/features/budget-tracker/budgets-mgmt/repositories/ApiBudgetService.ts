@@ -68,7 +68,55 @@ export class ApiBudgetService implements BudgetService {
   }
 
   async changeBudgetSort(budgetId: string, newPosition: number): Promise<void> {
-    await this.apiService.updateBudget(budgetId, { sort: newPosition });
+    // Get budgets in current sort order
+    const allBudgets = await firstValueFrom(this.budgets$);
+    if (!allBudgets) return;
+
+    const sortedBudgets = [...allBudgets].sort((a, b) => a.sort - b.sort);
+    const draggedBudget = sortedBudgets.find((b) => b.id === budgetId);
+
+    if (!draggedBudget) return;
+
+    const oldPosition = sortedBudgets.findIndex((b) => b.id === budgetId);
+    if (oldPosition === newPosition) return;
+
+    // Remove budget from current position
+    sortedBudgets.splice(oldPosition, 1);
+    // Insert at new position
+    sortedBudgets.splice(newPosition, 0, draggedBudget);
+
+    // Determine which budgets need sort updates
+    const budgetsToUpdate: Array<{ id: string; sort: number }> = [];
+
+    // Start with the first affected budget
+    const startIndex = Math.min(oldPosition, newPosition);
+    let currentSort =
+      startIndex === 0 ? 1 : sortedBudgets[startIndex - 1].sort + 1;
+
+    // Update sort values until we find a budget that already has the correct sort
+    for (let i = startIndex; i < sortedBudgets.length; i++) {
+      const budget = sortedBudgets[i];
+
+      if (budget.sort === currentSort) {
+        // Found a budget with the expected sort value, we can stop here
+        break;
+      }
+
+      // This budget needs to be updated
+      budgetsToUpdate.push({ id: budget.id, sort: currentSort });
+      currentSort++;
+    }
+
+    // Update all affected budgets in parallel
+    console.log('[Budget Reorder] Updating', budgetsToUpdate.length, 'budgets:', budgetsToUpdate);
+    await Promise.all(
+      budgetsToUpdate.map(async (update) => {
+        console.log('[Budget Reorder] Updating budget', update.id, 'sort to', update.sort);
+        await this.apiService.updateBudget(update.id, { sort: update.sort });
+        console.log('[Budget Reorder] Updated budget', update.id, 'successfully');
+      })
+    );
+    console.log('[Budget Reorder] All updates complete');
   }
 
   async selectBudget(budgetId: string): Promise<void> {

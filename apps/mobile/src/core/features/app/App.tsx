@@ -55,7 +55,6 @@ import UserSettingsPage from '../user-settings/pages/UserSettingsPage';
 import AboutPage from '../about/pages/AboutPage';
 import AccountPage from '../user-account/pages/AccountPage';
 import { useAppLifecycle } from '@/hooks/useAppLifecycle';
-import '@/features/budget-tracker/onboarding/styles/CopyPromptOnboarding.scss';
 import AIChatPage from '@/features/ai-chat/pages/AIChatPage';
 import SubscriptionPage from '@/core/features/subscription/pages/SubscriptionPage';
 import { ReceiptScannerPage } from '@/features/receipt-scanner/pages/ReceiptScannerPage';

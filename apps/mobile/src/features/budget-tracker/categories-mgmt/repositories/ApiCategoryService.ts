@@ -85,7 +85,51 @@ export class ApiCategoryService implements CategoryService {
   }
 
   async reorder(categoryId: string, newPosition: number): Promise<void> {
-    await this.apiService.updateCategory(categoryId, { sort: newPosition });
+    // Get categories in current sort order
+    const allCategories = await firstValueFrom(this.categories$);
+    if (!allCategories) return;
+
+    const sortedCategories = [...allCategories].sort((a, b) => (a.sort || 0) - (b.sort || 0));
+    const draggedCategory = sortedCategories.find((c) => c.id === categoryId);
+
+    if (!draggedCategory) return;
+
+    const oldPosition = sortedCategories.findIndex((c) => c.id === categoryId);
+    if (oldPosition === newPosition) return;
+
+    // Remove category from current position
+    sortedCategories.splice(oldPosition, 1);
+    // Insert at new position
+    sortedCategories.splice(newPosition, 0, draggedCategory);
+
+    // Determine which categories need sort updates
+    const categoriesToUpdate: Array<{ id: string; sort: number }> = [];
+
+    // Start with the first affected category
+    const startIndex = Math.min(oldPosition, newPosition);
+    let currentSort =
+      startIndex === 0 ? 1 : (sortedCategories[startIndex - 1].sort || 0) + 1;
+
+    // Update sort values until we find a category that already has the correct sort
+    for (let i = startIndex; i < sortedCategories.length; i++) {
+      const category = sortedCategories[i];
+
+      if (category.sort === currentSort) {
+        // Found a category with the expected sort value, we can stop here
+        break;
+      }
+
+      // This category needs to be updated
+      categoriesToUpdate.push({ id: category.id, sort: currentSort });
+      currentSort++;
+    }
+
+    // Update all affected categories in parallel
+    await Promise.all(
+      categoriesToUpdate.map((update) =>
+        this.apiService.updateCategory(update.id, { sort: update.sort })
+      )
+    );
   }
 
   async getChildren(parentId: string): Promise<Category[]> {
@@ -113,7 +157,9 @@ export class ApiCategoryService implements CategoryService {
     // Update categories one by one (backend could optimize with bulk endpoint)
     for (const category of categories) {
       if (category.id) {
-        await this.apiService.updateCategory(category.id, category);
+        // Extract only the update fields (exclude id, bgt, and other read-only fields)
+        const { id, bgt, ...updates } = category;
+        await this.apiService.updateCategory(id, updates);
       }
     }
   }

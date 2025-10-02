@@ -60,3 +60,6 @@ export const ERROR_CODES = {
 
 // Export premium features
 export * from './premium-features';
+
+// Export budgeting icons
+export * from './BudgetingIcons';

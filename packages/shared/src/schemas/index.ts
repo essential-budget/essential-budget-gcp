@@ -3,7 +3,9 @@ import { z } from 'zod';
 // Export all budget tracker schemas (abbreviated field names for frontend compatibility)
 export * from './budget-tracker';
 
-// Export backup schemas
+// Export validation helpers for reuse across the application
+export * from './validation-helpers';
+
 export * from './backup/backup.schema';
 
 // Database user schema (normalized database version - different from frontend User type)
@@ -25,7 +27,9 @@ export const subscriptionSchema = z.object({
   user_id: z.string().uuid(),
   stripe_customer_id: z.string().nullable().optional(),
   stripe_subscription_id: z.string().nullable().optional(),
-  status: z.enum(['free', 'trial', 'active', 'canceled', 'past_due', 'paused']).default('free'),
+  status: z
+    .enum(['free', 'trial', 'active', 'canceled', 'past_due', 'paused'])
+    .default('free'),
   tier: z.enum(['free', 'basic', 'premium', 'enterprise']).default('free'),
   source: z.enum(['stripe', 'google_play', 'app_store']).nullable().optional(),
   current_period_start: z.date().nullable().optional(),
@@ -112,7 +116,10 @@ export const dbItemSchema = z.object({
   date: z.date(),
   is_recurring: z.boolean().optional().default(false),
   recurring_schedule: z.record(z.string(), z.unknown()).nullable().optional(), // Keep as JSONB
-  status: z.enum(['pending', 'completed', 'cancelled']).optional().default('pending'),
+  status: z
+    .enum(['pending', 'completed', 'cancelled'])
+    .optional()
+    .default('pending'),
   notes: z.string().nullable().optional(),
   metadata: z.record(z.string(), z.unknown()).nullable().optional(), // Keep as JSONB
   created_at: z.date(),
@@ -243,13 +250,19 @@ export type UpdateItemDto = z.infer<typeof updateItemDto>;
 export const createItemWithRelationsDto = z.object({
   ...createItemDto.shape,
   tags: z.array(z.string()).optional(), // Tag names to attach
-  attachments: z.array(z.object({
-    url: z.string(),
-    type: z.string().optional(),
-    name: z.string().optional(),
-    size_bytes: z.number().optional(),
-  })).optional(),
+  attachments: z
+    .array(
+      z.object({
+        url: z.string(),
+        type: z.string().optional(),
+        name: z.string().optional(),
+        size_bytes: z.number().optional(),
+      }),
+    )
+    .optional(),
   transaction_hash: z.string().optional(), // Single hash for new transactions
 });
 
-export type CreateItemWithRelationsDto = z.infer<typeof createItemWithRelationsDto>;
+export type CreateItemWithRelationsDto = z.infer<
+  typeof createItemWithRelationsDto
+>;

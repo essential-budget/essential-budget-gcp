@@ -1,48 +1,69 @@
 import { z } from 'zod';
 import { ItemEventStatusSchema } from './history.schema';
 
+/**
+ * ItemEventChange Schema - Matches ItemEventChange interface from budget-tracker.ts
+ */
+
+/**
+ * Transaction Schema (for ItemEventChanges)
+ *
+ * **Purpose**: Represents user-created transactions linked to specific
+ * item event changes for tracking actual spending against budgeted amounts.
+ *
+ * **Key Fields**:
+ * - `id`: Unique transaction identifier
+ * - `amount`: Actual transaction amount
+ * - `date`: Date object or ISO string
+ * - `description`: Optional user-provided description
+ *
+ * **Note**: This is different from the Transaction type in transaction.schema.ts,
+ * which represents bank statement imports with hash/type/balance/raw fields.
+ */
+const TransactionSchema = z.object({
+  id: z.string(),
+  amount: z.number(),
+  date: z.date().or(z.string().transform(val => new Date(val))),
+  description: z.string().optional(),
+});
+
 // Base change schema (for backups - no ID, no budgetId)
-export const ChangeBaseSchema = z.object({
+export const ItemEventChangeBaseSchema = z.object({
+  // Changes are unique by id and pos
   itemId: z.string(),
+  /** The event instance of an item's repeating schedule */
   pos: z.number(),
   nm: z.string().optional(),
   des: z.string().optional(),
   cat: z.string().optional(),
-  act: z.string().optional(),
+  act: z.string().optional(), // ID of default account
+  // Undefined unless a sort change is applied, then indicates
+  // the sort order compared to other items with the same payOn date.
   sort: z.number().optional(),
+  /** Schedule properties */
   amt: z.number().optional(),
+  // Status (P=Paid, R=Resolved). If deleted the change will be lost,
+  // and the pos added to the item's deleted array.
   sts: ItemEventStatusSchema.optional(),
+  // Pay On Date - overrides the ItemEvent.dueOn date */
   payOn: z.date().or(z.string().transform(val => new Date(val))).optional(),
-  pdOn: z.date().or(z.string().transform(val => new Date(val))).optional(), // paid on
-  inHist: z.boolean().default(false), // in history
-  tx: z.array(z.object({
-    amount: z.number(),
-    date: z.date().or(z.string().transform(val => new Date(val))),
-    description: z.string().optional(),
-  })).optional(), // transactions
+  // Paid Date
+  pdOn: z.date().or(z.string().transform(val => new Date(val))).optional(),
+  // Transactions array for tracking actual spending against budgeted amount
+  txs: z.array(TransactionSchema).optional(),
 });
 
 // Runtime change schema (includes ID and budgetId)
-export const ChangeSchema = ChangeBaseSchema.extend({
+export const ItemEventChangeSchema = ItemEventChangeBaseSchema.extend({
   id: z.string(),
   budgetId: z.string(),
 });
 
-// Transaction schema for changes
-export const TransactionSchema = z.object({
-  date: z.string(),  // Date string in format YYYY-MM-DD
-  description: z.string(),
-  amount: z.number(),  // Amount in cents
-  hash: z.string().optional(),  // SHA256 hash for duplicate detection
-});
-
 // Change creation/update schema (for API)
-export const UpsertChangeSchema = ChangeBaseSchema.omit({ inHist: true, tx: true }).extend({
-  transactions: z.array(TransactionSchema).optional(),  // Include transactions in payload
-});
+export const UpsertChangeSchema = ItemEventChangeBaseSchema.partial().required({ itemId: true, pos: true });
 
 // Change update schema (for API)
-export const UpdateChangeSchema = UpsertChangeSchema.partial().omit({ itemId: true, pos: true });
+export const UpdateChangeSchema = ItemEventChangeBaseSchema.partial().omit({ itemId: true, pos: true });
 
 // Add transaction schema (for API)
 export const AddTransactionSchema = z.object({
@@ -52,8 +73,8 @@ export const AddTransactionSchema = z.object({
 });
 
 // Type exports
-export type ChangeBase = z.infer<typeof ChangeBaseSchema>;
-export type Change = z.infer<typeof ChangeSchema>;
+export type ItemEventChangeBase = z.infer<typeof ItemEventChangeBaseSchema>;
+export type ItemEventChange = z.infer<typeof ItemEventChangeSchema>;
 export type UpsertChange = z.infer<typeof UpsertChangeSchema>;
 export type UpdateChange = z.infer<typeof UpdateChangeSchema>;
 export type AddTransaction = z.infer<typeof AddTransactionSchema>;

@@ -470,6 +470,9 @@ CREATE TABLE history (
   -- Transaction hash if this resolution was from transaction matching
   transaction_hash TEXT,  -- Used for audit trail and undo operations
 
+  -- Reference to the item_event_change that was resolved/deleted, if any
+  change_id UUID REFERENCES item_event_changes(id) ON DELETE SET NULL,
+
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -480,6 +483,7 @@ CREATE INDEX idx_history_status ON history(status);
 CREATE INDEX idx_history_date_desc ON history(date DESC);
 CREATE INDEX idx_history_due_date ON history(due_date);
 CREATE INDEX idx_history_budget_status_date ON history(budget_id, status, date DESC);
+CREATE INDEX idx_history_change_id ON history(change_id);
 
 -- Full text search table for history
 CREATE TABLE history_search_terms (

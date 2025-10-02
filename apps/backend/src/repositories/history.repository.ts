@@ -114,7 +114,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
     // Get search terms for each history item
     const historyIds = result.map((h) => h.id);
-    const searchTerms = historyIds.length > 0 ? await sql`
+    const searchTerms = historyIds.length > 0 ? await this.sqlClient`
       SELECT history_id, array_agg(search_term) as terms
       FROM history_search_terms
       WHERE history_id = ANY(${historyIds})
@@ -213,13 +213,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
   ): Promise<string> {
     const { item, change } = itemEvent;
 
-    return await sql.begin(async sql => {
+    return await this.executeInTransaction(async (_tx) => {
       // Get current account and category info
-      const [account] = await sql`
+      const [account] = await this.sqlClient`
         SELECT id, name FROM accounts WHERE id = ${change?.act || item.act || null}
       `;
 
-      const [category] = await sql`
+      const [category] = await this.sqlClient`
         SELECT id, name, type, foreground_color, background_color, icon_name
         FROM categories WHERE id = ${change?.cat || item.cat || null}
       `;
@@ -227,7 +227,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // If there's a change record, mark it as in history
       let changeId = null;
       if (change?.id) {
-        await sql`
+        await this.sqlClient`
           UPDATE item_event_changes
           SET is_in_history = true
           WHERE id = ${change.id}
@@ -236,7 +236,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       }
 
       // Insert history record
-      const [history] = await sql`
+      const [history] = await this.sqlClient`
         INSERT INTO history (
           budget_id,
           item_id,
@@ -285,13 +285,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       // Update item's resolved/deleted positions
       if (status === ItemEventStatus.Resolved) {
-        await sql`
+        await this.sqlClient`
           INSERT INTO item_resolved_positions (item_id, position)
           VALUES (${item.id}, ${itemEvent.pos})
           ON CONFLICT (item_id, position) DO NOTHING
         `;
       } else if (status === ItemEventStatus.Deleted) {
-        await sql`
+        await this.sqlClient`
           INSERT INTO item_deleted_positions (item_id, position)
           VALUES (${item.id}, ${itemEvent.pos})
           ON CONFLICT (item_id, position) DO NOTHING
@@ -301,7 +301,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // If resolved, update account balance
       if (status === ItemEventStatus.Resolved && account) {
         const balanceChange = category?.type === 'I' ? (itemEvent.amt || 0) : -(itemEvent.amt || 0);
-        await sql`
+        await this.sqlClient`
           UPDATE accounts
           SET balance = balance + ${balanceChange}
           WHERE id = ${account.id}
@@ -318,7 +318,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       // Insert search terms
       if (searchTerms.length > 0) {
-        await sql`
+        await this.sqlClient`
           INSERT INTO history_search_terms (history_id, search_term)
           SELECT ${history.id}, unnest(${searchTerms}::text[])
         `;
@@ -346,14 +346,14 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
    * Delete a history entry
    */
   async deleteHistoryEntry(historyId: string): Promise<void> {
-    await sql.begin(async sql => {
+    await this.executeInTransaction(async (_tx) => {
       // Delete search terms first
-      await sql`
+      await this.sqlClient`
         DELETE FROM history_search_terms WHERE history_id = ${historyId}
       `;
 
       // Delete the history entry
-      await sql`
+      await this.sqlClient`
         DELETE FROM history WHERE id = ${historyId}
       `;
     });
@@ -372,9 +372,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     position: number;
     changeRestored: boolean;
   }> {
-    return await sql.begin(async sql => {
+    return await this.executeInTransaction(async (_tx) => {
       // Get the history record
-      const [history] = await sql`
+      const [history] = await this.sqlClient`
         SELECT * FROM history WHERE id = ${historyId}
       `;
 
@@ -384,7 +384,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       // If there's an associated change, mark it as not in history
       if (history.change_id) {
-        await sql`
+        await this.sqlClient`
           UPDATE item_event_changes
           SET is_in_history = false
           WHERE id = ${history.change_id}
@@ -393,7 +393,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       // Remove from resolved/deleted positions
       if (history.status === ItemEventStatus.Resolved) {
-        await sql`
+        await this.sqlClient`
           DELETE FROM item_resolved_positions
           WHERE item_id = ${history.item_id} AND position = ${history.position}
         `;
@@ -404,14 +404,14 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             ? -history.amount
             : history.amount;
 
-          await sql`
+          await this.sqlClient`
             UPDATE accounts
             SET balance = balance + ${balanceChange}
             WHERE id = ${history.account_id}
           `;
         }
       } else if (history.status === ItemEventStatus.Deleted) {
-        await sql`
+        await this.sqlClient`
           DELETE FROM item_deleted_positions
           WHERE item_id = ${history.item_id} AND position = ${history.position}
         `;
@@ -419,19 +419,19 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       // Remove transaction hash if exists
       if (history.transaction_hash) {
-        await sql`
+        await this.sqlClient`
           DELETE FROM transaction_hashes
           WHERE item_id = ${history.item_id} AND hash = ${history.transaction_hash}
         `;
       }
 
       // Delete search terms
-      await sql`
+      await this.sqlClient`
         DELETE FROM history_search_terms WHERE history_id = ${historyId}
       `;
 
       // Delete the history record
-      await sql`
+      await this.sqlClient`
         DELETE FROM history WHERE id = ${historyId}
       `;
 
@@ -464,7 +464,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
    * Get history items for a specific item
    */
   async findByItemId(itemId: string): Promise<HistoryItem[]> {
-    const result = await sql`
+    const result = await this.sqlClient`
       SELECT
         h.id,
         h.status as sts,
@@ -511,7 +511,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     startDate: Date,
     endDate: Date
   ): Promise<HistoryItem[]> {
-    const result = await sql`
+    const result = await this.sqlClient`
       SELECT
         h.id,
         h.item_id as "itmId",

@@ -7,3 +7,8 @@ export * from './schedule.schema';
 export * from './item.schema';
 export * from './history.schema';
 export * from './change.schema';
+export * from './settings.schema';
+export * from './dashboard.schema';
+export * from './item-event.schema';
+export * from './ai.schema';
+export * from './transaction.schema';

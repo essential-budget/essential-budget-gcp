@@ -4,7 +4,7 @@ import { auth } from '@/core/config/firebase-config';
 import { DateUtils } from '@/core/utils/DateUtils';
 import { TransactionAnalysisService } from '../services/TransactionAnalysisService';
 import { BackupRestoreService, type BackupData } from '@/services/BackupRestoreService';
-import type { ValidatedBackupData } from '@/services/BackupValidationSchema';
+import type { ValidatedBackupData } from '@my-eb-app/shared';
 import * as AILogger from '@/utils/aiDebugLogger';
 import { buildApiUrl } from '@/config/api';
 
@@ -63,10 +63,9 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
 
     try {
       const uniqueBudgetName = await generateUniqueBudgetName(backup.budget.nm);
-      const backupService = new BackupRestoreService(config.firestore, config.userId);
+      const backupService = new BackupRestoreService();
 
       const backupData: BackupData = {
-        version: backup.version,
         backupDate: DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
         backupType: 'complete' as const,
         budget: {
@@ -82,7 +81,7 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
       setLoadingStage('creating');
       setLoadingMessage('Building your personalized budget structure...');
 
-      const result = await backupService.executeRestore(backupData, {
+      const result = await backupService.restoreFromBackupData(backupData, {
         targetType: 'new',
         newBudgetName: uniqueBudgetName,
         scheduleStartDate: DateUtils.toDateAtNoonUTC(new Date()),
