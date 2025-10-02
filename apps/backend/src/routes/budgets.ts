@@ -14,7 +14,7 @@ import admin from 'firebase-admin';
 import { TraceLogger } from '../utils/trace-logger';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
-import { PromptGenerationService, type FileSection } from '@my-eb-app/shared';
+import { PromptGenerationService, type FileSection, BulkMatchResolutionSchema } from '@my-eb-app/shared';
 
 // Type for user context from auth middleware
 interface UserContext {
@@ -611,6 +611,7 @@ budgetRoutes.post('/match-transactions', requirePremium, async (c) => {
   try {
     const user = c.get('user');
     const userId = user.uid;
+    const correlationId = c.req.header('X-Correlation-ID');
 
     console.log('[Match Transactions] Processing for user:', userId);
 
@@ -627,9 +628,73 @@ budgetRoutes.post('/match-transactions', requirePremium, async (c) => {
       });
     }
 
-    // Parse request - expecting accountSections and budgetCurrency
-    const { accountSections, budgetCurrency } = await c.req.json();
+    // Parse request body
+    const body = await c.req.json();
 
+    // If matchesToConfirm is provided, validate and resolve them server-side (optimized path)
+    if (body.matchesToConfirm && Array.isArray(body.matchesToConfirm) && body.matchesToConfirm.length > 0) {
+      // Validate with Zod schema
+      const validationResult = BulkMatchResolutionSchema.safeParse(body);
+
+      if (!validationResult.success) {
+        console.error('[Match Transactions] Validation failed:', validationResult.error.issues);
+        throw new HTTPException(400, {
+          message: 'Invalid match resolution data',
+          cause: validationResult.error.issues
+        });
+      }
+
+      const { budgetId, matchesToConfirm } = validationResult.data;
+
+      console.log('[Match Transactions] Confirming', matchesToConfirm.length, 'matches');
+
+      const options = getRepositoryOptions(c);
+      const userRepository = createUserRepository(options);
+      const pgUser = await userRepository.findOrCreate(userId, user.email || '');
+
+      // Import atomic operations
+      const { atomicOperations } = await import('../services/AtomicOperations');
+
+      // Resolve each match atomically
+      const results = await Promise.all(
+        matchesToConfirm.map(async (match) => {
+          try {
+            const result = await atomicOperations.resolveItemEvent(
+              pgUser.id,
+              budgetId,
+              match.itemId,
+              match.eventPos,
+              correlationId
+            );
+            return { success: result.success, itemId: match.itemId, eventPos: match.eventPos, error: result.error };
+          } catch (error) {
+            return {
+              success: false,
+              itemId: match.itemId,
+              eventPos: match.eventPos,
+              error: error instanceof Error ? error.message : 'Unknown error'
+            };
+          }
+        })
+      );
+
+      const successCount = results.filter(r => r.success).length;
+      const failedMatches = results.filter(r => !r.success);
+
+      console.log('[Match Transactions] Resolved', successCount, 'matches successfully');
+
+      return c.json({
+        success: true,
+        resolvedCount: successCount,
+        failedCount: failedMatches.length,
+        failures: failedMatches.length > 0 ? failedMatches : undefined,
+      });
+    }
+
+    // Extract accountSections and budgetCurrency for AI matching
+    const { accountSections, budgetCurrency } = body;
+
+    // Otherwise, generate matches using AI (original path for copy prompt mode)
     if (!accountSections || !Array.isArray(accountSections)) {
       throw new HTTPException(400, {
         message: 'Missing required field: accountSections (array)'

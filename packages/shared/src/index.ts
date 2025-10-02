@@ -31,6 +31,13 @@ export {
   correctBackupDataDates,
 } from './schemas/backup/backup.schema';
 
+export {
+  ItemResolutionSchema,
+  type ItemResolution,
+  BulkMatchResolutionSchema,
+  type BulkMatchResolution,
+} from './schemas/budget-tracker/transaction-matching.schema';
+
 // Constants
 export * from './constants';
 
