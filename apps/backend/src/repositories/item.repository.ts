@@ -1,4 +1,4 @@
-import { itemQueries, scheduleQueries, itemPositionQueries, getItemWithRelations, type DbItemWithRelations } from '../db/query-helpers';
+import { itemQueries, itemPositionQueries, getItemWithRelations, type DbItemWithRelations } from '../db/query-helpers';
 import { Item } from '@my-eb-app/shared/types/budget-tracker';
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import { createItemEvent, createBulkEvent } from '../types/events';
@@ -82,34 +82,54 @@ export class ItemRepository extends BaseRepository<Item> {
     // Extract schedules from data
     const { sch, ...itemData } = data;
 
-    // Create the item
-    const item = await itemQueries.create({
-      budget_id: budgetId,
-      account_id: itemData.act || '',
-      category_id: itemData.cat || '', // Use empty string as default
-      name: itemData.nm,
-      description: itemData.des,
-      bank_description: itemData.bnk,
-      track_actuals: itemData.trk || false,
-      auto_pay: itemData.auto || false,
-      sort_order: itemData.sort || 0,
-    });
+    // Create the item using this.sqlClient to respect transactions
+    const [item] = await this.sqlClient`
+      INSERT INTO items (
+        budget_id, account_id, category_id, name, description,
+        bank_description, track_actuals, auto_pay, sort_order
+      ) VALUES (
+        ${budgetId}, ${itemData.act || ''}, ${itemData.cat || ''},
+        ${itemData.nm}, ${itemData.des || null},
+        ${itemData.bnk || null}, ${itemData.trk || false},
+        ${itemData.auto || false}, ${itemData.sort || 0}
+      )
+      RETURNING *
+    `;
 
     // Create schedules if provided
     if (sch && Array.isArray(sch)) {
       for (const schedule of sch) {
-        await scheduleQueries.create(item.id, {
-          amount: schedule.amt,
-          is_repeating: schedule.rep || false,
-          is_weekly: Boolean(('wkly' in schedule && schedule.wkly) || schedule.weekly), // Support both wkly and weekly
-          interval_every: schedule.evy,
-          one_time_date: schedule.on,
-          start_date: schedule.beg,
-          has_end: schedule.hasEnd || false,
-          end_date: schedule.end,
-          monthly_dates: schedule.dts || [],
-          week_days: schedule.dys || [],
-        });
+        // Create schedule using this.sqlClient to respect transactions
+        const [createdSchedule] = await this.sqlClient`
+          INSERT INTO schedules (
+            item_id, amount, is_repeating, is_weekly, interval_every,
+            one_time_date, start_date, has_end, end_date
+          ) VALUES (
+            ${item.id}, ${schedule.amt}, ${schedule.rep || false},
+            ${Boolean(('wkly' in schedule && schedule.wkly) || schedule.weekly)}, ${schedule.evy || null},
+            ${schedule.on || null}, ${schedule.beg || null},
+            ${schedule.hasEnd || false}, ${schedule.end || null}
+          )
+          RETURNING *
+        `;
+
+        // Insert monthly dates if provided
+        const monthlyDates = schedule.dts || [];
+        for (const dayOfMonth of monthlyDates) {
+          await this.sqlClient`
+            INSERT INTO schedule_monthly_dates (schedule_id, day_of_month)
+            VALUES (${createdSchedule.id}, ${dayOfMonth})
+          `;
+        }
+
+        // Insert week days if provided
+        const weekDays = schedule.dys || [];
+        for (const dayOfWeek of weekDays) {
+          await this.sqlClient`
+            INSERT INTO schedule_weekdays (schedule_id, day_of_week)
+            VALUES (${createdSchedule.id}, ${dayOfWeek})
+          `;
+        }
       }
     }
 

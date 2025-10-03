@@ -26,6 +26,7 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
   const [loadingMessage, setLoadingMessage] = useState('');
   const [aiError, setAiError] = useState<any>(null);
   const [error, setError] = useState('');
+  const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const [successMessage, setSuccessMessage] = useState('');
 
   const generateUniqueBudgetName = async (baseName: string): Promise<string> => {
@@ -60,6 +61,7 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
     setIsCreating(true);
     setLoadingStage('analyzing');
     setLoadingMessage('Preparing your financial data...');
+    setValidationErrors([]); // Clear any previous validation errors
 
     try {
       const uniqueBudgetName = await generateUniqueBudgetName(backup.budget.nm);
@@ -88,7 +90,12 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
       });
 
       if (!result.success) {
-        throw new Error(result.errors?.join(', ') || 'Failed to restore budget');
+        // If there are validation errors, set them to state for display
+        if (result.errors && result.errors.length > 0) {
+          setValidationErrors(result.errors);
+          throw new Error('Backup validation failed');
+        }
+        throw new Error('Failed to restore budget');
       }
 
       setLoadingStage('finalizing');
@@ -98,9 +105,9 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
 
       const successData = {
         budgetName: uniqueBudgetName,
-        itemCount: result.itemCount || 0,
-        categoryCount: result.newCategories?.length || 0,
-        accountCount: result.newAccounts?.length || 0,
+        itemCount: result.itemCount,
+        categoryCount: result.categoryCount,
+        accountCount: result.accountCount,
         budgetId: result.budgetId,
       };
 
@@ -299,6 +306,8 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
     setAiError,
     error,
     setError,
+    validationErrors,
+    setValidationErrors,
     successMessage,
     setSuccessMessage,
     processAIBudgetCreation,

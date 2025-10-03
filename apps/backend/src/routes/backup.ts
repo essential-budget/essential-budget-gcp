@@ -3,10 +3,6 @@ import { HTTPException } from 'hono/http-exception';
 import { requireAuth } from '../middleware/auth';
 import type { AuthenticatedUser } from '../middleware/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import type {
-  AccountBase,
-  CategoryBase,
-} from '@my-eb-app/shared/schemas/budget-tracker';
 import { createUserRepository, createBackupRepository } from '../repositories';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import type { Context } from 'hono';
@@ -92,12 +88,6 @@ app.post('/import', async (c) => {
     const body = await c.req.json();
     const { data, options = {} } = body;
 
-    if (!data || !data.version) {
-      throw new HTTPException(400, {
-        message: 'Invalid backup data format',
-      });
-    }
-
     // Get or create PostgreSQL user
     const pgUser = await ensurePostgresUser(firebaseUid, user.email, c);
     const userId = pgUser.id;
@@ -110,7 +100,7 @@ app.post('/import', async (c) => {
       options,
     );
 
-    // Import all user data
+    // Import all user data (validation happens in repository)
     const results = await backupRepo.importAllUserData(userId, data, options);
 
     // Log the import action
@@ -146,13 +136,6 @@ app.post('/validate', async (c) => {
     const { data } = body;
     const errors = [];
     const warnings = [];
-
-    // Check version compatibility
-    if (data.version !== '1.0') {
-      warnings.push(
-        `Backup version ${data.version} may not be fully compatible`,
-      );
-    }
 
     // Validate required fields
     if (!data.user) {
@@ -269,12 +252,6 @@ app.post('/budget', async (c) => {
     const body = await c.req.json();
     const { data, newBudgetName, scheduleStartDate } = body;
 
-    if (!data || !data.version) {
-      throw new HTTPException(400, {
-        message: 'Invalid backup data format',
-      });
-    }
-
     console.log(
       `Starting budget restore for user ${firebaseUid}, name: ${newBudgetName}`,
     );
@@ -287,7 +264,7 @@ app.post('/budget', async (c) => {
     const options = getRepositoryOptions(c);
     const backupRepo = createBackupRepository(options);
 
-    // Import budget
+    // Import budget (validation happens in repository using Zod schema)
     const result = await backupRepo.importBudget(
       userId,
       data,
@@ -309,11 +286,27 @@ app.post('/budget', async (c) => {
       success: true,
       budgetId: result.budgetId,
       itemCount: result.itemCount,
-      newAccounts: data.accounts?.map((a: AccountBase) => a.nm) || [],
-      newCategories: data.categories?.map((c: CategoryBase) => c.nm) || [],
+      accountCount: result.accountCount,
+      categoryCount: result.categoryCount,
     });
   } catch (error) {
     console.error('Error importing budget:', error);
+
+    // Check if this is a validation error with the errors array
+    const isValidationError = error instanceof Error && 'validationErrors' in error;
+
+    if (isValidationError) {
+      const validationError = error as Error & { validationErrors?: string[] };
+      return c.json(
+        {
+          success: false,
+          error: 'Backup validation failed',
+          validationErrors: validationError.validationErrors || [],
+        },
+        400
+      );
+    }
+
     throw new HTTPException(500, {
       message: `Failed to import budget: ${error instanceof Error ? error.message : String(error)}`,
     });
@@ -329,14 +322,13 @@ app.post('/budget/validate', async (c) => {
     const body = await c.req.json();
     const { data } = body;
 
-    if (!data || !data.version) {
+    if (!data) {
       return c.json({
         valid: false,
-        version: '',
         itemCount: 0,
         accounts: [],
         categories: [],
-        errors: ['Invalid backup format: missing version'],
+        errors: ['Invalid backup format'],
       });
     }
 
@@ -368,7 +360,6 @@ app.post('/budget/validate', async (c) => {
     console.error('Error validating budget backup:', error);
     return c.json({
       valid: false,
-      version: '',
       itemCount: 0,
       accounts: [],
       categories: [],

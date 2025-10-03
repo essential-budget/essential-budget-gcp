@@ -10,7 +10,7 @@ import {
   IonIcon,
 } from '@ionic/react';
 import { arrowBack, checkmarkCircle, copy } from 'ionicons/icons';
-
+import './PasteResponseSection.scss';
 interface PasteResponseSectionProps {
   aiResponse: string;
   validationErrors: string[];
@@ -53,8 +53,7 @@ export const PasteResponseSection: React.FC<PasteResponseSectionProps> = ({
       <IonCardContent>
         <IonText>
           <p>
-            Paste the complete budget JSON object from your AI assistant
-            below:
+            Paste the complete budget JSON object from your AI assistant below:
           </p>
         </IonText>
 
@@ -84,9 +83,7 @@ export const PasteResponseSection: React.FC<PasteResponseSectionProps> = ({
         {validationErrors.length > 0 && (
           <div className="validation-feedback">
             <IonText color="warning">
-              <h4>
-                Almost there! The AI response needs a few adjustments:
-              </h4>
+              <h4>Almost there! The AI response needs a few adjustments:</h4>
             </IonText>
             <div className="error-list">
               {validationErrors.slice(0, 5).map((err, index) => (
@@ -118,13 +115,8 @@ export const PasteResponseSection: React.FC<PasteResponseSectionProps> = ({
               onClick={onCopyErrors}
               className="copy-errors-button"
             >
-              <IonIcon
-                icon={copied ? checkmarkCircle : copy}
-                slot="start"
-              />
-              {copied
-                ? 'Copied! Now paste this to your AI'
-                : 'Copy All Errors'}
+              <IonIcon icon={copied ? checkmarkCircle : copy} slot="start" />
+              {copied ? 'Copied! Now paste this to your AI' : 'Copy All Errors'}
             </IonButton>
           </div>
         )}
@@ -139,11 +131,7 @@ export const PasteResponseSection: React.FC<PasteResponseSectionProps> = ({
         )}
 
         <div className="action-buttons">
-          <IonButton
-            fill="outline"
-            onClick={onBack}
-            color="primary"
-          >
+          <IonButton fill="outline" onClick={onBack} color="primary">
             <IonIcon icon={arrowBack} slot="start" />
             Back
           </IonButton>

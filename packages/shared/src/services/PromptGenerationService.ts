@@ -219,28 +219,467 @@ GENERAL RULES:
 }
 
 function getBackupSchemaPrompt(): string {
-  return `JSON Schema Requirements:
-- Root must have: version, backupDate, backupType, budget, accounts, categories, items
-- All amounts in cents (integers)
-- All dates in ISO format (YYYY-MM-DD or full ISO)
-- Category types: "I" (Income) or "E" (Expense)
-- All categories need: typ, nm, icn, clr, bg
-- Items need: nm, accountName, categoryName, auto, sort, schedule
-- Schedule needs: amt, rep (must be true), weekly, evy, and either dys or dts`;
+  return `# Budget Backup JSON Schema - Recurring Transactions Only
+# This schema is for capturing RECURRING transactions from bank/financial data
+# DO NOT include one-time purchases or irregular transactions
+
+root_object:
+  required_fields:
+    - backupDate: string # ISO 8601 format with or without time (e.g., "2024-01-15" or "2024-01-15T10:30:00.000Z")
+    - backupType: string # Must be EXACTLY "partial" or "complete" (case-sensitive)
+    - budget: object # Budget metadata (see budget_object below)
+    - accounts: array # Array of account objects - MINIMUM 1 required
+    - categories: array # Array of category objects - MINIMUM 1 required
+    - items: array # Array of item objects (can be empty)
+
+  validation_rules:
+    - NO additional fields allowed at root level (strict validation)
+    - All field names are case-sensitive
+    - accounts array must have at least 1 account
+    - categories array must have at least 1 category
+    - items array can be empty but must be present
+
+budget_object:
+  required_fields:
+    - nm: string # Budget name (1-50 chars, trimmed, no whitespace-only)
+    - cur: string # Currency code (EXACTLY 3 uppercase letters, e.g., "USD", "EUR")
+    - sort: number # Sort order (integer 0-999999)
+
+  validation_rules:
+    - NO additional fields allowed (strict validation)
+    - nm: 1-50 characters after trimming, cannot be only whitespace
+    - cur: Must match pattern ^[A-Z]{3}$ (exactly 3 uppercase letters)
+    - sort: Integer between 0 and 999999
+
+account_object:
+  required_fields:
+    - nm: string # Account name (1-50 chars, trimmed, no whitespace-only)
+    - des: string # Description (0-1000 chars, trimmed) - defaults to empty string if omitted
+    - sort: number # Sort order (integer 0-999999)
+
+  optional_fields:
+    - bal: number # Balance in CENTS (integer, can be negative, must be finite)
+    - clr: string # Text color - 6-digit hex (#RRGGBB) or empty string
+    - bg: string # Background color - 6-digit hex (#RRGGBB) or empty string
+    - icn: string # Icon name - must be from valid icon list or empty
+
+  validation_rules:
+    - NO additional fields allowed (strict validation)
+    - nm: 1-50 characters after trimming, cannot be only whitespace
+    - des: Maximum 1000 characters after trimming
+    - Account names must be unique (case-insensitive comparison)
+    - sort: Integer between 0 and 999999
+    - bal: Must be integer (no decimals), finite number
+    - clr/bg: Must match ^#[0-9A-Fa-f]{6}$ or be empty string
+    - icn: Must be from BudgetingIcons list (see valid_icons section)
+
+category_object:
+  required_fields:
+    - typ: string # Type - EXACTLY "I" for Income or "E" for Expense (case-sensitive)
+    - nm: string # Category name (1-50 chars, trimmed, no whitespace-only)
+    - icn: string # REQUIRED - Icon name from valid_icons list (contextually relevant)
+    - clr: string # REQUIRED - Text/foreground color as 6-digit hex (#RRGGBB)
+    - bg: string # REQUIRED - Background color as 6-digit hex (#RRGGBB), complementary to clr
+
+  optional_fields:
+    - des: string # Description (0-1000 chars, trimmed)
+    - sort: number # Sort order (integer 0-999999) - optional, defaults if omitted
+    - par: string # Parent category NAME (not ID) - must exist in same categories array
+
+  validation_rules:
+    - NO additional fields allowed (strict validation)
+    - typ: Must be EXACTLY "I" or "E" (case-sensitive, no other values)
+    - nm: 1-50 characters after trimming, cannot be only whitespace
+    - des: Maximum 1000 characters after trimming
+    - Category names must be unique within same type (case-insensitive)
+    - sort: Integer between 0 and 999999 (if provided)
+    - icn: REQUIRED - Must be from BudgetingIcons list (see valid_icons section)
+    - clr: REQUIRED - Must be 6-digit hex color (#RRGGBB format)
+    - bg: REQUIRED - Must be 6-digit hex color (#RRGGBB format)
+    - COLOR RULES:
+      * clr and bg must be BRIGHT, HIGH-CONTRAST complementary colors
+      * Use saturated, vibrant colors - NOT pastels or light tints
+      * Examples of BRIGHT complementary pairs:
+        - Blue text (#0066FF) with orange background (#FF6600)
+        - Green text (#00AA00) with red background (#FF0044)
+        - Purple text (#8800FF) with yellow background (#FFD700)
+        - Cyan text (#00CCFF) with red-orange background (#FF3300)
+        - Magenta text (#FF00AA) with green background (#00FF44)
+    - Parent (par) if specified:
+      * Must be the NAME of another category in the same array
+      * Cannot be the category's own name (no self-reference)
+      * Cannot create circular references
+      * Must NOT be a Firebase ID or any other ID format
+      * Case-sensitive exact match required
+    - ALL categories (parent and subcategories) MUST have:
+      * icn: Contextually relevant icon (e.g., "House" for Housing)
+      * clr: Foreground/text color
+      * bg: Background color (complementary to clr)
+
+item_object:
+  # IMPORTANT: Only include recurring transactions (bills, subscriptions, regular income)
+  # GROUP similar transactions together (e.g., all grocery stores → "Weekly Groceries")
+  # Identify patterns in transaction data - if it repeats, include it
+  required_fields:
+    - nm: string # Descriptive name like "Weekly Groceries", not store names (1-50 chars)
+    - act: string # Account name - Must match an account nm from accounts array (case-sensitive)
+    - cat: string # Category name - Must match a category nm from categories array (case-sensitive)
+    - auto: boolean # Auto-add to planner flag (typically true for recurring)
+    - sort: number # Sort order (integer 0-999999)
+    - sch: array # ARRAY of schedule objects - REQUIRED, must contain at least 1 schedule
+
+  optional_fields:
+    - des: string # Description (0-1000 chars, trimmed)
+    - bnk: string # Bank statement name for transaction matching
+    - trk: boolean # Track actual spending - accumulate transactions until budget is met
+
+  validation_rules:
+    - NO additional fields allowed (strict validation)
+    - nm: 1-50 characters after trimming, cannot be only whitespace
+    - des: Maximum 1000 characters after trimmed (if provided)
+    - act: Must exactly match an account nm (case-sensitive)
+    - cat: Must exactly match a category nm (case-sensitive)
+    - sort: Integer between 0 and 999999
+    - auto: Boolean value (true/false)
+    - sch: REQUIRED array field - must contain at least 1 schedule object
+    - bnk: Optional string for bank statement matching
+    - trk: Optional boolean (true/false) for tracking actual spending
+      * Set to true for variable spending items (groceries, gas, dining, shopping)
+      * Set to false or omit for fixed payments (rent, insurance, utilities, salary)
+      * When true, enables accumulation of multiple transactions to meet budget
+
+schedule_object:
+  required_fields:
+    - amt: number # Amount in CENTS (must be positive integer, greater than 0)
+    - rep: boolean # MUST be true (only recurring items should be captured)
+
+  required_fields_for_recurring:
+    - weekly: boolean # Weekly schedule (true) or monthly (false)
+    - evy: number # Every N weeks/months (integer 1-99, default to 1 if pattern is every week/month)
+
+  conditional_required_fields:
+    - dts: array[number] # REQUIRED for monthly: days of month (1-31, or 32 for "last day"), min 1 item, max 31, no duplicates
+    - dys: array[number] # REQUIRED for weekly: days of week (1-7), min 1 item, max 7, no duplicates
+
+  optional_fields:
+    - beg: string # Start date "YYYY-MM-DD" or ISO with time (recommended)
+    - hasEnd: boolean # Has end date (if true, end is required)
+    - end: string # End date "YYYY-MM-DD" or ISO with time (required if hasEnd=true)
+
+  validation_rules:
+    - amt: REQUIRED, must be positive integer > 0 (amount in CENTS)
+    - rep: MUST be true (only capture recurring transactions)
+    - weekly: REQUIRED boolean to specify weekly (true) or monthly (false) schedule
+    - evy: Integer between 1-99 (frequency interval, use 1 for "every")
+    - Date format: "YYYY-MM-DD" or full ISO "YYYY-MM-DDTHH:MM:SS.sssZ"
+    - For weekly schedules (weekly: true):
+      * dys array REQUIRED with days of week (1=Sunday...7=Saturday)
+      * dys must have 1-7 unique values, no duplicates
+      * dts array is ignored/omitted
+      * evy is "every N weeks" (1-99)
+    - For monthly schedules (weekly: false):
+      * dts array REQUIRED with days of month (1-31, or 32 for "last day")
+      * dts must have 1-32 unique values, no duplicates
+      * Use 32 to represent "last day of month" (adjusts to 28/29/30/31 automatically)
+      * dys array is ignored/omitted
+      * evy is "every N months" (1-99)
+    - beg (begin date) recommended for proper scheduling
+    - If hasEnd is true, end date REQUIRED and must be after beg
+    - End date must allow at least one occurrence
+    - IMPORTANT: Only include items that repeat in the transaction data
+
+CRITICAL_RULES:
+  recurring_only:
+    - ONLY capture recurring transactions (bills, subscriptions, regular income)
+    - DO NOT include one-time purchases or irregular transactions
+    - Analyze patterns: if transaction repeats weekly/monthly, it's recurring
+    - Look for: rent, utilities, subscriptions, salary, loan payments, insurance
+    - Ignore: one-off purchases, irregular transfers, variable amounts without pattern
+    - All schedules must have rep: true (no rep: false allowed)
+
+  frequency_detection:
+    - CRITICAL: Analyze ACTUAL days between transactions, not just count
+    - Weekly pattern: transactions ~7 days apart (6-8 days)
+      * Set: weekly=true, evy=1
+      * Example: 9/5, 8/29, 8/22, 8/15 = WEEKLY (7 days between each)
+    - Bi-weekly pattern: transactions ~14 days apart (13-15 days)
+      * Set: weekly=true, evy=2
+      * Example: 9/15, 9/1, 8/18, 8/4 = BI-WEEKLY (14 days between each)
+    - Monthly pattern: transactions ~30 days apart (28-32 days)
+      * Set: weekly=false, evy=1, dts=[day of month]
+      * For last day of month payments: Use dts=[32]
+      * Example: Rent on 31st of Jan, 28th of Feb, 31st of Mar → Use dts=[32]
+    - PAYCHECK DETECTION: Count days between occurrences
+      * If same payee appears every ~7 days → WEEKLY income
+      * If same payee appears every ~14 days → BI-WEEKLY income
+      * DO NOT assume bi-weekly just because it's a paycheck
+
+  last_day_of_month_handling:
+    - IMPORTANT: Use dts=[32] for transactions on last day of month
+    - When to use 32:
+      * Transactions consistently on 31st, 30th, or 28th/29th (end of month)
+      * Payments that adjust to last available day (31st → 30th in April)
+      * Rent/mortgage on month's end
+    - Examples:
+      * Jan 31, Feb 28, Mar 31 → Use dts=[32] (last day pattern)
+      * Sep 30, Oct 31, Nov 30 → Use dts=[32] (last day pattern)
+      * NOT Jan 30, Feb 28, Mar 30 → Use dts=[30] (fixed 30th, Feb is coincidence)
+    - The value 32 automatically adjusts:
+      * January: becomes 31st
+      * February: becomes 28th or 29th
+      * April/June/Sept/Nov: becomes 30th
+      * Other months: becomes 31st
+
+  grouping_similar_transactions:
+    - GROUP multiple similar transactions into single recurring items
+    - Examples of grouping:
+      * Multiple grocery store visits → "Weekly Groceries" with average amount
+      * Multiple gas station visits → "Weekly Gas" with average amount
+      * Multiple coffee shop visits → "Coffee" with weekly/monthly schedule
+      * Multiple restaurant visits → "Dining Out" with typical frequency
+    - How to group:
+      * Identify category pattern (groceries, gas, dining, entertainment)
+      * Calculate average amount from all similar transactions
+      * Determine frequency using ACTUAL day counting (see frequency_detection)
+      * Create ONE item representing the pattern, not individual transactions
+    - Use descriptive names: "Weekly Groceries" not "WALMART #1234"
+    - IMPORTANT: Set "trk": true for grouped items (multiple transactions accumulate to budget)
+    - Set "trk": false or omit for single predictable transactions (rent, insurance, salary)
+
+  amounts:
+    - ALL amounts are in CENTS (multiply dollars by 100)
+    - Example: $25.99 must be 2599, not 25.99
+    - Amounts must be positive integers (no decimals)
+    - Amounts must be greater than 0
+    - Balance can be negative, but schedule amounts cannot
+
+  references:
+    - Items reference accounts/categories by NAME, not by ID
+    - Parent categories reference other categories by NAME, not by ID
+    - All references are case-sensitive exact matches
+
+  category_colors_and_icons:
+    - ALL categories (both parent and subcategories) MUST have:
+      * icn: Icon from valid_icons list, contextually relevant
+      * clr: Text/foreground color as 6-digit hex (#RRGGBB)
+      * bg: Background color as 6-digit hex (#RRGGBB)
+    - Colors MUST be BRIGHT & HIGH-CONTRAST complementary pairs:
+      * Blue (#0066FF) ↔ Orange (#FF6600)
+      * Green (#00AA00) ↔ Red (#FF0044)
+      * Purple (#8800FF) ↔ Yellow (#FFD700)
+      * Cyan (#00CCFF) ↔ Red-Orange (#FF3300)
+      * Magenta (#FF00AA) ↔ Green (#00FF44)
+      * NO PASTELS - use saturated, vibrant colors only
+    - Icon examples:
+      * Housing → "House", Rent → "Building", Utilities → "Zap"
+      * Transportation → "Car", Gas → "Fuel", Car Payment → "Key"
+      * Food → "UtensilsCrossed", Groceries → "ShoppingCart", Coffee → "Coffee"
+      * Insurance → "Shield", Life Insurance → "Heart", Auto Insurance → "Car"
+      * Financial → "Landmark", Loans → "CreditCard", Transfers → "DollarSign"
+      * Income → "TrendingUp", Salary → "Briefcase"
+
+  data_types:
+    - Strings: Must be valid UTF-8, properly escaped JSON strings
+    - Numbers: Must be valid JSON numbers (no quotes), integers only for amounts
+    - Booleans: Must be true or false (lowercase, no quotes)
+    - Arrays: accounts/categories need minimum 1 item, items can be empty
+    - Dates: String format "YYYY-MM-DD" or ISO "YYYY-MM-DDTHH:MM:SS.sssZ"
+    - All strings are trimmed of leading/trailing whitespace
+
+  no_extra_fields:
+    - Every object must contain ONLY the specified fields
+    - No additional properties are allowed at any level
+    - This is strictly enforced by the validator
+
+valid_icons:
+  # Icon names must be one of these exact values (case-sensitive)
+  - Armchair, Baby, Badge, BedDouble, Beer, Bike, Binary, BookOpen, Bot
+  - Briefcase, Building, Building2, Bus, Cake, Calendar, Car, CarTaxiFront, Cat
+  - ChartBar, CircleParking, CirclePlay, Coffee, CreditCard, Diamond, Dog
+  - DollarSign, Droplet, Dumbbell, Eye, FileCheck, FileText, Film, Fish
+  - Flower2, FolderKanban, Fuel, Gamepad2, Gift, GraduationCap, GripHorizontal
+  - Handshake, Heart, House, Key, Landmark, Lock, Luggage, Monitor, Music
+  - PartyPopper, PawPrint, PenTool, Phone, PiggyBank, Pill, Pizza, Plane
+  - Rabbit, Receipt, Scissors, Shield, ShieldCheck, Shirt, ShoppingCart
+  - Smile, Sparkles, SprayCan, Squirrel, Stethoscope, Target, Tent
+  - TrainFront, Trash2, Trees, TrendingUp, Trophy, Turtle, Tv, Umbrella
+  - Users, UtensilsCrossed, Vault, Wallet, Wifi, Wrench, Zap
+
+EXAMPLE_STRUCTURE:
+{
+  "backupDate": "2024-01-15T10:30:00.000Z",
+  "backupType": "complete",
+  "budget": {
+    "nm": "Personal Budget",
+    "cur": "USD",
+    "sort": 0,
+  },
+  "accounts": [
+    {
+      "nm": "Main Checking",
+      "des": "Primary checking account",
+      "sort": 0,
+      "bal": 150000,
+      "clr": "#4169E1",
+      "bg": "#F0F8FF",
+      "icn": "Wallet"
+    }
+  ],
+  "categories": [
+    {
+      "typ": "I",
+      "nm": "Income",
+      "des": "Income sources",
+      "sort": 0,
+      "icn": "TrendingUp",
+      "clr": "#00AA00",
+      "bg": "#FF0044"
+    },
+    {
+      "typ": "I",
+      "nm": "Salary",
+      "des": "Employment income",
+      "sort": 1,
+      "icn": "Briefcase",
+      "clr": "#0066FF",
+      "bg": "#FF6600",
+      "par": "Income"
+    },
+    {
+      "typ": "E",
+      "nm": "Housing",
+      "des": "Housing expenses",
+      "sort": 2,
+      "icn": "House",
+      "clr": "#8800FF",
+      "bg": "#FFD700"
+    },
+    {
+      "typ": "E",
+      "nm": "Rent/Mortgage",
+      "des": "Monthly housing payment",
+      "sort": 3,
+      "icn": "Building",
+      "clr": "#00CCFF",
+      "bg": "#FF3300",
+      "par": "Housing"
+    },
+    {
+      "typ": "E",
+      "nm": "Insurance",
+      "des": "All insurance expenses",
+      "sort": 4,
+      "icn": "Shield",
+      "clr": "#FF00AA",
+      "bg": "#00FF44"
+    },
+    {
+      "typ": "E",
+      "nm": "Life Insurance",
+      "des": "Life insurance premiums",
+      "sort": 5,
+      "icn": "Heart",
+      "clr": "#FF3300",
+      "bg": "#00CCFF",
+      "par": "Insurance"
+    }
+  ],
+  "items": [
+    {
+      "nm": "Monthly Salary",
+      "des": "Regular paycheck",
+      "act": "Main Checking",
+      "cat": "Salary",
+      "auto": true,
+      "sort": 0,
+      "sch": [{
+        "amt": 500000,
+        "rep": true,
+        "weekly": false,
+        "evy": 1,
+        "dts": [15],
+        "beg": "2024-01-15"
+      }]
+    },
+    {
+      "nm": "Rent Payment",
+      "des": "Monthly apartment rent",
+      "act": "Main Checking",
+      "cat": "Rent/Mortgage",
+      "auto": true,
+      "sort": 1,
+      "sch": [{
+        "amt": 150000,
+        "rep": true,
+        "weekly": false,
+        "evy": 1,
+        "dts": [1],
+        "beg": "2024-01-01"
+      }]
+    },
+    {
+      "nm": "Life Insurance",
+      "des": "Monthly life insurance premium",
+      "act": "Main Checking",
+      "cat": "Life Insurance",
+      "auto": true,
+      "sort": 2,
+      "bnk": "BANNER LIFE",
+      "sch": [{
+        "amt": 9791,
+        "rep": true,
+        "weekly": false,
+        "evy": 1,
+        "dts": [20],
+        "beg": "2024-01-20"
+      }]
+    },
+    {
+      "nm": "Weekly Groceries",
+      "des": "Grouped from multiple grocery stores",
+      "act": "Main Checking",
+      "cat": "Groceries",
+      "auto": true,
+      "trk": true,
+      "sort": 3,
+      "bnk": "GROCERY",
+      "sch": [{
+        "amt": 5000,
+        "rep": true,
+        "weekly": true,
+        "evy": 1,
+        "dys": [3],
+        "beg": "2024-01-03"
+      }]
+    }
+  ]
+}`;
 }
 
 function getBackupSchemaReminders(): string {
-  return `CRITICAL REMINDERS:
-- Use "accountName" field (not "acctId") - must match account.nm exactly
-- Use "categoryName" field (not "catId") - must match category.nm exactly
-- Schedule is a NESTED object inside item, not separate fields
-- All amounts are INTEGERS in cents (multiply dollars by 100)
-- All dates are STRINGS in ISO format
-- rep: true for all items (only recurring transactions)
-- weekly: true for weekly/biweekly, false for monthly
-- evy: number of weeks/months between occurrences
-- Use dys array for weekly schedules (1-7 for days)
-- Use dts array for monthly schedules (1-31 for dates)`;
+  return `CRITICAL REMINDERS FOR VALID JSON:
+1. ONLY RECURRING TRANSACTIONS - no one-time purchases or irregular items
+2. GROUP similar transactions (groceries, gas, dining) into single items
+3. ALL schedules must have rep: true (recurring only)
+4. ALL amounts in CENTS (multiply dollars by 100, use average for grouped)
+5. ALL items MUST reference existing account/category NAMES using "act" and "cat" fields (case-sensitive)
+6. Use descriptive names: "Weekly Groceries" not "WALMART #1234"
+7. Parent categories reference other category NAMES (not IDs)
+8. Dates: "YYYY-MM-DD" or full ISO format with time
+9. Category type must be EXACTLY "I" or "E" (case-sensitive)
+10. NO extra fields allowed - strict validation enforced
+11. Weekly: set weekly=true, provide dys array (1=Sunday...7=Saturday)
+12. Monthly: set weekly=false, provide dts array (1-31 for days, 32 for "last day")
+13. All names trimmed, max 50 chars, no whitespace-only
+14. "sch" is REQUIRED for every item - must be an ARRAY containing schedule objects
+15. FREQUENCY DETECTION: Count ACTUAL days between occurrences
+    - ~7 days apart = WEEKLY (not bi-weekly!)
+    - ~14 days apart = BI-WEEKLY
+    - ~30 days apart = MONTHLY
+16. ALL categories MUST have icn, clr, and bg fields (no exceptions)
+17. Colors must be complementary: clr and bg should be opposite on color wheel
+18. Set trk: true for grouped transactions, false/omit for single fixed payments
+19. CRITICAL FIELD NAMES: Use "act" (account), "cat" (category), "sch" (schedule array) - NOT full names`;
 }
 
 export class PromptGenerationService {
@@ -312,68 +751,68 @@ You will analyze bank transactions and create a complete budget backup in JSON f
 
 === CRITICAL: YOUR JSON MUST USE THIS EXACT STRUCTURE ===
 
-Items MUST have these field names (NOT abbreviated):
-- "accountName" (NOT "catId" or "accId")
-- "categoryName" (NOT "catId")
-- "schedule" as a NESTED OBJECT containing amt, rep, weekly, etc.
+Items MUST have these ABBREVIATED field names:
+- "act" (account name string - NOT "accountName" or "accId")
+- "cat" (category name string - NOT "categoryName" or "catId")
+- "sch" as an ARRAY of schedule objects (NOT "schedule" or "schedules")
 - "trk" (optional) for tracking actual spending
 
 Example item structures:
 
-🚨 CRITICAL EXAMPLES - PAY ATTENTION TO "trk" FIELD:
+🚨 CRITICAL EXAMPLES - PAY ATTENTION TO FIELD NAMES AND "trk" FIELD:
 
 1️⃣ Fixed payment (NO "trk" field - omit entirely):
 {
   "nm": "Bi-weekly Paycheck",
-  "accountName": "Main Checking",    // ← MUST be "accountName"
-  "categoryName": "Salary",          // ← MUST be "categoryName"
+  "act": "Main Checking",           // ← MUST be "act" (account name)
+  "cat": "Salary",                  // ← MUST be "cat" (category name)
   "auto": true,
   // ⚠️ NO "trk" field for fixed payments - OMIT IT COMPLETELY
   "sort": 0,
-  "schedule": {                      // ← MUST be nested object
+  "sch": [{                         // ← MUST be "sch" as ARRAY of schedule objects
     "amt": 324500,
     "rep": true,
     "weekly": true,
     "evy": 2,
     "dys": [6],
     "beg": "2024-01-01"
-  }
+  }]
 }
 
 2️⃣ Variable spending - GROCERIES (MUST have "trk": true):
 {
   "nm": "Groceries",
-  "accountName": "Main Checking",
-  "categoryName": "Groceries",
+  "act": "Main Checking",
+  "cat": "Groceries",
   "auto": false,
-  "trk": true,                       // ← REQUIRED for groceries!
+  "trk": true,                      // ← REQUIRED for groceries!
   "sort": 10,
-  "schedule": {
-    "amt": 50000,                    // $500 budget
+  "sch": [{                         // ← Array with single schedule object
+    "amt": 50000,                   // $500 budget
     "rep": true,
     "weekly": false,
     "evy": 1,
     "dts": [1],
     "beg": "2024-01-01"
-  }
+  }]
 }
 
 3️⃣ Variable spending - GAS (MUST have "trk": true):
 {
   "nm": "Gas",
-  "accountName": "Main Checking",
-  "categoryName": "Transportation",
+  "act": "Main Checking",
+  "cat": "Transportation",
   "auto": false,
-  "trk": true,                       // ← REQUIRED for gas!
+  "trk": true,                      // ← REQUIRED for gas!
   "sort": 11,
-  "schedule": {
-    "amt": 20000,                    // $200 budget
+  "sch": [{                         // ← Array with single schedule object
+    "amt": 20000,                   // $200 budget
     "rep": true,
     "weekly": false,
     "evy": 1,
     "dts": [1],
     "beg": "2024-01-01"
-  }
+  }]
 }
 
 === ZOD SCHEMA YOUR OUTPUT MUST VALIDATE AGAINST ===
@@ -392,7 +831,6 @@ ${getBackupSchemaReminders()}
 
 REQUIRED ROOT STRUCTURE:
 {
-  "version": "1.0.0",
   "backupDate": "${currentDate}T00:00:00.000Z",
   "backupType": "complete",
   "budget": {
@@ -494,6 +932,49 @@ TRANSACTION GROUPING:
 - Average amounts across multiple occurrences to find typical spending
 - NO ONE-TIME ITEMS - the budget is for planning future expenses
 
+CRITICAL - HANDLING PAYMENT DATE VARIATIONS & DUPLICATES:
+- If payment dates vary for the same vendor (e.g., 1st one month, 2nd another):
+  * This is ONE monthly payment, NOT multiple payments per month
+  * Use the earliest or most common date
+  * NEVER create multiple recurring dates (dts) for the same monthly bill
+- Detection rules:
+  * Dates <20 days apart = SAME bill (payment variation/processing delay)
+  * Dates ~30 days apart = Separate billing cycles
+  * Consecutive dates (12th, 13th, 14th) = SAME payment, use earliest (12th)
+- Common patterns:
+  * Cellular Service on 1st & 30th (month 1), 2nd (month 3):
+    - WRONG: dts=[1,30] (creates 2 payments/month)
+    - CORRECT: dts=[1] (single monthly payment)
+  * Utility bill on 28th of month 1, 2nd of month 2 = SAME monthly bill
+  * Insurance on 15th and 16th same month = processing delay, SAME payment
+  * Subscription on 30th month 1, 1st month 2 = SAME monthly subscription
+- Bills shift dates due to weekends/holidays - this is normal
+- When in doubt, assume ONE payment per billing cycle
+
+CRITICAL RULE - Do NOT Combine Different Merchant Names:
+- Even if transactions occur on the same day with similar amounts, if the merchant names are different, they MUST be kept as separate budget items
+- Example: "Salary/Regular Income from U.S. Dept. of XYZ" and "Department of XYZ Deposit" on the 1st of each month should be TWO separate items
+- Only combine transactions if the consistent part of the merchant descriptions (used for the "bnk" field) are IDENTICAL
+- This rule ensures accurate transaction matching and prevents confusion
+
+CRITICAL RULE - Always Include ALL Recurring Income:
+- ANY income that appears 3+ times over the data period MUST be included
+- For irregular income (not strictly monthly/weekly/biweekly):
+  * Calculate frequency: occurrences ÷ months of data
+  * If averages to 0.5+ times per month: Create as MONTHLY with average monthly amount
+  * If less frequent but still 3+ occurrences: Create as MONTHLY with (total ÷ months)
+  * Examples: Freelance deposits, irregular bonuses, consulting payments, reimbursements
+- Account balance validation: If excluding ANY income would result in negative balance, it MUST be included
+- When in doubt about including income: ALWAYS INCLUDE IT
+- Rationale: Missing income breaks budgets - users need visibility of ALL income sources even if irregular
+
+SPECIAL HANDLING - CREDIT CARDS & LOANS:
+- If multiple payments to same credit card/loan in multiple months:
+  * Create ONE monthly item with AVERAGED payment amount
+  * Example: Card payments of $200, $300, $250 across 3 months = $250/month average
+  * Use most common payment date or earliest date in month
+- This reflects real-world payment patterns where people pay varying amounts
+
 CRITICAL FIELD REQUIREMENTS:
 
 1. DESCRIPTION FIELD (des) - Generic description + reasoning:
@@ -516,6 +997,14 @@ CRITICAL FIELD REQUIREMENTS:
      * Analyze multiple transactions to identify the stable portion
      * Use only the part that appears consistently across months
      * This handles variable transaction IDs, dates, and reference numbers
+     * Examples of identifying the repeating part:
+       - "SKYLINK WIRELESS*AUTOPAY 3847" → "SKYLINK WIRELESS*AUTOPAY 9213" → bnk: "SKYLINK WIRELESS"
+       - "GLOBALNET 800-555-0100 TX4521" → "GLOBALNET 800-555-0100 TX8937" → bnk: "GLOBALNET 800-555-0100"
+       - "STREAMFLIX.COM 10/23" → "STREAMFLIX.COM 11/23" → bnk: "STREAMFLIX.COM"
+       - "FIRST NATIONAL CARD 1234 PMT" → "FIRST NATIONAL CARD 1234 EPAY" → bnk: "FIRST NATIONAL CARD 1234"
+       - "Direct Deposit from TECHCORP INC 10/15" → "Direct Deposit from TECHCORP INC 10/30" → bnk: "Direct Deposit from TECHCORP"
+   - The consistent part helps AI match transactions while handling monthly variations
+   - Provides enough context to distinguish between similar accounts
 
 === OUTPUT FORMAT ===
 Return ONLY valid JSON. No text, no backticks, no explanations.
@@ -551,15 +1040,27 @@ Before outputting your JSON, verify EVERY item below:
   - "trk" field OMITTED for fixed payments (Rent, Insurance, Salary, Subscriptions)
   - NEVER set "trk": false - either set to true or omit the field entirely
 
+✓ Description and Bank Name Fields:
+  - NO brand names in "des" field (generic descriptions only)
+  - ALL items have "bnk" field populated with merchant/vendor identifiers
+  - Amounts averaged across multiple occurrences
+
+✓ Category Structure:
+  - Income category with appropriate subcategories if multiple income sources
+  - All required expense categories created (Housing, Transportation, etc.)
+  - Proper parent-child relationships using "par" field
+  - Insurance as separate top-level category for ALL insurance types
+
 === CRITICAL: FINAL REVIEW ===
 Before outputting your JSON, carefully review and verify that:
 1. Your JSON validates against ALL rules in the Zod schema documentation provided above
 2. Your JSON is syntactically valid and would pass JSON.parse() without errors
 3. Every single validation rule and requirement has been followed
 4. EVERY item's "des" field includes reasoning about how the schedule was determined
-5. 🚨 ACCOUNT NAMES: Verify you have EXACTLY ${fileSections?.length || 1} account(s) with names: ${accountsList}
-6. 🚨 BUDGET NAME: Verify budget.nm is EXACTLY "${budgetName}"
-7. 🚨 CURRENCY: Verify budget.cur is EXACTLY "${currency}"
+5. Credit card/loan payments with multiple transactions are averaged into ONE monthly item
+6. 🚨 ACCOUNT NAMES: Verify you have EXACTLY ${fileSections?.length || 1} account(s) with names: ${accountsList}
+7. 🚨 BUDGET NAME: Verify budget.nm is EXACTLY "${budgetName}"
+8. 🚨 CURRENCY: Verify budget.cur is EXACTLY "${currency}"
 
 If ANY verification fails, fix the issue before outputting the JSON.
 

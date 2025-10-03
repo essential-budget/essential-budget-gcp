@@ -94,9 +94,9 @@ export function useBudgetMode(config: BudgetModeConfig) {
 
     const successData = {
       budgetName: uniqueBudgetName,
-      itemCount: result.itemCount || 0,
-      categoryCount: result.newCategories?.length || 0,
-      accountCount: result.newAccounts?.length || 0,
+      itemCount: result.itemCount,
+      categoryCount: result.categoryCount,
+      accountCount: result.accountCount,
       budgetId: result.budgetId,
     };
 

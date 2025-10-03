@@ -30,9 +30,7 @@ export const PromptCopySection: React.FC<PromptCopySectionProps> = ({
       </IonCardHeader>
       <IonCardContent>
         <IonText>
-          <p>
-            Copy the prompt below and paste it into your AI assistant:
-          </p>
+          <p>Copy the prompt below and paste it into your AI assistant:</p>
           <div
             className="ai-model-recommendations"
             style={{
@@ -48,10 +46,29 @@ export const PromptCopySection: React.FC<PromptCopySectionProps> = ({
             </p>
             <ul style={{ margin: '0 0 0 20px', padding: 0 }}>
               <li>
-                <strong>Gemini 2.5 Pro</strong>
+                <strong>
+                  <a
+                    href="https://gemini.google.com/"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Google Gemini 2.5 Pro
+                  </a>
+                </strong>
               </li>
               <li>
-                <strong>Claude Opus 4.1</strong>
+                <strong>
+                  <a href="https://claude.ai/" target="_blank" rel="noreferrer">
+                    Anthropic Claude Sonnet 4.5
+                  </a>
+                </strong>
+              </li>
+              <li>
+                <strong>
+                  <a href="https://claude.ai/" target="_blank" rel="noreferrer">
+                    Anthropic Claude Opus 4.1
+                  </a>
+                </strong>
               </li>
             </ul>
             <p
@@ -61,8 +78,8 @@ export const PromptCopySection: React.FC<PromptCopySectionProps> = ({
                 fontStyle: 'italic',
               }}
             >
-              In our testing, these models performed the best at analyzing
-              bank transactions and converting them into accurate budgets.
+              In our testing, these models performed the best at analyzing bank
+              transactions and converting them into accurate budgets.
             </p>
           </div>
         </IonText>
@@ -93,14 +110,8 @@ export const PromptCopySection: React.FC<PromptCopySectionProps> = ({
             <IonIcon icon={arrowBack} slot="start" />
             Back
           </IonButton>
-          <IonButton
-            onClick={onCopy}
-            color={copied ? 'success' : 'primary'}
-          >
-            <IonIcon
-              icon={copied ? checkmarkCircle : copy}
-              slot="start"
-            />
+          <IonButton onClick={onCopy} color={copied ? 'success' : 'primary'}>
+            <IonIcon icon={copied ? checkmarkCircle : copy} slot="start" />
             {copied ? 'Copied!' : 'Copy Prompt'}
           </IonButton>
         </div>

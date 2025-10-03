@@ -407,31 +407,6 @@ export const itemQueries = {
     `;
   },
 
-  async create(data: {
-    budget_id: string;
-    account_id: string;
-    category_id: string;
-    name: string;
-    description?: string;
-    bank_description?: string;
-    track_actuals?: boolean;
-    auto_pay?: boolean;
-    sort_order?: number;
-  }) {
-    const [item] = await sql`
-      INSERT INTO items (
-        budget_id, account_id, category_id, name, description,
-        bank_description, track_actuals, auto_pay, sort_order
-      ) VALUES (
-        ${data.budget_id}, ${data.account_id}, ${data.category_id},
-        ${data.name}, ${data.description || null},
-        ${data.bank_description || null}, ${data.track_actuals || false},
-        ${data.auto_pay || false}, ${data.sort_order || 0}
-      )
-      RETURNING *
-    `;
-    return item;
-  },
 
   async update(id: string, data: Partial<{
     name: string;
@@ -508,53 +483,6 @@ export const scheduleQueries = {
     return schedules;
   },
 
-  async create(itemId: string, data: {
-    amount: number;
-    is_repeating?: boolean;
-    is_weekly?: boolean;
-    interval_every?: number;
-    one_time_date?: Date;
-    start_date?: Date;
-    has_end?: boolean;
-    end_date?: Date;
-    monthly_dates?: number[];
-    week_days?: number[];
-  }) {
-    const [schedule] = await sql`
-      INSERT INTO schedules (
-        item_id, amount, is_repeating, is_weekly, interval_every,
-        one_time_date, start_date, has_end, end_date
-      ) VALUES (
-        ${itemId}, ${data.amount}, ${data.is_repeating || false},
-        ${data.is_weekly || false}, ${data.interval_every || null},
-        ${data.one_time_date || null}, ${data.start_date || null},
-        ${data.has_end || false}, ${data.end_date || null}
-      )
-      RETURNING *
-    `;
-
-    // Add monthly dates if provided
-    if (data.monthly_dates && data.monthly_dates.length > 0) {
-      for (const day of data.monthly_dates) {
-        await sql`
-          INSERT INTO schedule_monthly_dates (schedule_id, day_of_month)
-          VALUES (${schedule.id}, ${day})
-        `;
-      }
-    }
-
-    // Add week days if provided
-    if (data.week_days && data.week_days.length > 0) {
-      for (const day of data.week_days) {
-        await sql`
-          INSERT INTO schedule_weekdays (schedule_id, day_of_week)
-          VALUES (${schedule.id}, ${day})
-        `;
-      }
-    }
-
-    return schedule;
-  }
 };
 
 // Item positions (resolved/deleted)

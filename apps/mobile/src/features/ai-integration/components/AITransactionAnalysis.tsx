@@ -485,6 +485,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
   const handleProcessResponse = () => {
     setError('');
     setValidationErrors([]);
+    aiHandlers.setValidationErrors([]); // Clear backend validation errors
 
     const expectedAccountNames = fileHandling.fileNames.map(
       (fileName) =>
@@ -519,8 +520,10 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
   };
 
   const handleCopyErrors = async () => {
+    // Merge frontend and backend validation errors for copying
+    const allErrors = [...validationErrors, ...aiHandlers.validationErrors];
     const errorText =
-      PromptGenerationService.generateErrorCorrectionPrompt(validationErrors);
+      PromptGenerationService.generateErrorCorrectionPrompt(allErrors);
 
     try {
       await navigator.clipboard.writeText(errorText);
@@ -710,7 +713,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
         ) : (
           <PasteResponseSection
             aiResponse={aiResponse}
-            validationErrors={validationErrors}
+            validationErrors={[...validationErrors, ...aiHandlers.validationErrors]}
             error={error || fileHandling.error || aiHandlers.error}
             copied={copied}
             mode={mode}
@@ -719,6 +722,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
               setAiResponse('');
               setError('');
               setValidationErrors([]);
+              aiHandlers.setValidationErrors([]);
             }}
             onProcess={handleProcessResponse}
             onCopyErrors={handleCopyErrors}

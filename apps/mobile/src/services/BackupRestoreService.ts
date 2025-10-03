@@ -28,8 +28,8 @@ export interface RestoreResult {
   success: boolean;
   budgetId: string;
   itemCount: number;
-  newAccounts: string[];
-  newCategories: string[];
+  accountCount: number;
+  categoryCount: number;
   errors?: string[];
 }
 
@@ -73,6 +73,26 @@ export class BackupRestoreService {
     });
 
     if (!response.ok) {
+      // Try to parse JSON error response first
+      const contentType = response.headers.get('content-type');
+      if (contentType?.includes('application/json')) {
+        try {
+          const errorData = await response.json();
+          // If there are validation errors, attach them to the error object
+          if (errorData.validationErrors && Array.isArray(errorData.validationErrors)) {
+            const error = new Error(errorData.error || 'Validation failed') as Error & { validationErrors?: string[] };
+            error.validationErrors = errorData.validationErrors;
+            throw error;
+          }
+          throw new Error(errorData.message || errorData.error || 'API error');
+        } catch (parseError) {
+          if ((parseError as any).validationErrors) {
+            throw parseError; // Re-throw if it's our custom validation error
+          }
+          // If JSON parsing failed, fall through to text handling
+        }
+      }
+
       const errorText = await response.text();
       throw new Error(`API error: ${response.status} - ${errorText}`);
     }
@@ -175,13 +195,20 @@ export class BackupRestoreService {
       });
     } catch (error: any) {
       console.error('Error restoring backup:', error);
+
+      // Check if this error has validation errors attached
+      const validationErrors = error.validationErrors;
+      const errors = validationErrors && Array.isArray(validationErrors)
+        ? validationErrors
+        : [error.message || 'Failed to restore backup'];
+
       return {
         success: false,
         budgetId: '',
         itemCount: 0,
-        newAccounts: [],
-        newCategories: [],
-        errors: [error.message || 'Failed to restore backup'],
+        accountCount: 0,
+        categoryCount: 0,
+        errors,
       };
     }
   }

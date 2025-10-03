@@ -6,6 +6,7 @@ import type {
   BudgetRow,
 } from '../types/database.types';
 import type { ValidatedBackupData as Backup } from '@my-eb-app/shared/schemas';
+import { validateBackupData } from '@my-eb-app/shared/schemas';
 import {
   createBudgetRepository,
   createAccountRepository,
@@ -236,10 +237,22 @@ export class BackupRepository extends BaseRepository<unknown> {
    */
   async importBudget(
     userId: string,
-    data: Backup,
+    data: unknown,
     newBudgetName: string,
     scheduleStartDate?: string,
   ): Promise<ImportResult> {
+    // Validate backup data against Zod schema
+    const validationResult = validateBackupData(data);
+
+    if (!validationResult.success) {
+      // Create a custom error that includes the errors array
+      const error = new Error('Backup validation failed') as Error & { validationErrors?: string[] };
+      error.validationErrors = validationResult.errors;
+      throw error;
+    }
+
+    const validatedData = validationResult.data!;
+
     return this.executeInTransaction(async (tx) => {
       // Create repositories with transaction context
       const txOptions = {
@@ -255,8 +268,8 @@ export class BackupRepository extends BaseRepository<unknown> {
       // Create the budget
       const budget = await budgetRepo.create(userId, {
         nm: newBudgetName,
-        cur: data.budget.cur || 'USD',
-        so: data.budget.sort || 0,
+        cur: validatedData.budget.cur,
+        so: validatedData.budget.sort,
       });
 
       const budgetId = budget.id;
@@ -264,9 +277,11 @@ export class BackupRepository extends BaseRepository<unknown> {
       // Create ID mappings for relationships (name-based since we're creating new entities)
       const accountIdMap: Record<string, string> = {};
       const categoryIdMap: Record<string, string> = {};
+      let actualAccountCount = 0;
+      let actualCategoryCount = 0;
 
       // Import accounts
-      for (const accountData of data.accounts || []) {
+      for (const accountData of validatedData.accounts) {
         const account = await accountRepo.create(userId, {
           bgt: budgetId,
           nm: accountData.nm,
@@ -278,11 +293,14 @@ export class BackupRepository extends BaseRepository<unknown> {
           sort: accountData.sort || 0,
         });
 
-        accountIdMap[accountData.nm] = account.id;
+        if (account && account.id) {
+          accountIdMap[accountData.nm] = account.id;
+          actualAccountCount++;
+        }
       }
 
       // Import categories (two passes for parent relationships)
-      const categoryData = data.categories || [];
+      const categoryData = validatedData.categories;
 
       // First pass: create all categories without parents
       for (const catData of categoryData) {
@@ -297,7 +315,10 @@ export class BackupRepository extends BaseRepository<unknown> {
           sort: catData.sort || 0,
         });
 
-        categoryIdMap[catData.nm] = category.id;
+        if (category && category.id) {
+          categoryIdMap[catData.nm] = category.id;
+          actualCategoryCount++;
+        }
       }
 
       // Second pass: update parent relationships
@@ -315,14 +336,59 @@ export class BackupRepository extends BaseRepository<unknown> {
         : new Date();
       let itemCount = 0;
 
-      for (const itemData of data.items || []) {
+      for (const itemData of validatedData.items) {
         // Items use act/cat as names - look up IDs from the maps
-        const accountId = accountIdMap[itemData.act];
-        const categoryId = categoryIdMap[itemData.cat];
+        let accountId = accountIdMap[itemData.act];
+        let categoryId = categoryIdMap[itemData.cat];
+
+        // Auto-create missing account if needed
+        if (!accountId && itemData.act) {
+          const account = await accountRepo.create(userId, {
+            bgt: budgetId,
+            nm: itemData.act,
+            des: 'Auto-created from item',
+            bal: 0,
+            clr: '',
+            bg: '',
+            icn: 'wallet-outline',
+            sort: Object.keys(accountIdMap).length,
+          });
+
+          if (account && account.id) {
+            accountIdMap[itemData.act] = account.id;
+            accountId = account.id;
+            actualAccountCount++;
+          }
+        }
+
+        // Auto-create missing category if needed
+        if (!categoryId && itemData.cat) {
+          // Determine type based on common patterns
+          const isIncome = itemData.cat.toLowerCase().includes('income') ||
+                          itemData.cat.toLowerCase().includes('salary') ||
+                          itemData.cat.toLowerCase().includes('paycheck');
+
+          const category = await categoryRepo.create(userId, {
+            bgt: budgetId,
+            typ: isIncome ? 'I' : 'E',
+            nm: itemData.cat,
+            des: 'Auto-created from item',
+            icn: isIncome ? 'cash-outline' : 'cart-outline',
+            clr: '',
+            bg: '',
+            sort: Object.keys(categoryIdMap).length,
+          });
+
+          if (category && category.id) {
+            categoryIdMap[itemData.cat] = category.id;
+            categoryId = category.id;
+            actualCategoryCount++;
+          }
+        }
 
         if (!accountId || !categoryId) {
           console.warn(
-            `Skipping item ${itemData.nm}: account "${itemData.act}" or category "${itemData.cat}" not found`,
+            `Skipping item ${itemData.nm}: unable to create account "${itemData.act}" or category "${itemData.cat}"`,
           );
           continue;
         }
@@ -357,7 +423,7 @@ export class BackupRepository extends BaseRepository<unknown> {
           }
         }
 
-        await itemRepo.create(userId, budgetId, {
+        const createdItem = await itemRepo.create(userId, budgetId, {
           nm: itemData.nm,
           des: itemData.des,
           bnk: itemData.bnk,
@@ -368,14 +434,17 @@ export class BackupRepository extends BaseRepository<unknown> {
           sort: itemData.sort || 0,
           sch: schedules,
         } as Parameters<typeof itemRepo.create>[2]);
-        itemCount++;
+
+        if (createdItem) {
+          itemCount++;
+        }
       }
 
       return {
         budgetId,
         itemCount,
-        accountCount: data.accounts?.length || 0,
-        categoryCount: data.categories?.length || 0,
+        accountCount: actualAccountCount,
+        categoryCount: actualCategoryCount,
       };
     });
   }
@@ -498,6 +567,7 @@ export class BackupRepository extends BaseRepository<unknown> {
 
   /**
    * Log audit event for backup/restore operations
+   * NOTE: This is non-critical - if audit_logs table doesn't exist, we don't fail the operation
    */
   async logAuditEvent(
     userId: string,
@@ -506,23 +576,29 @@ export class BackupRepository extends BaseRepository<unknown> {
     resourceId: string | null,
     details: string,
   ): Promise<void> {
-    await this.sqlClient`
-      INSERT INTO audit_logs (
-        user_id,
-        action,
-        resource,
-        resource_id,
-        details,
-        created_at
-      ) VALUES (
-        ${userId},
-        ${action},
-        ${resource},
-        ${resourceId},
-        ${details},
-        NOW()
-      )
-    `;
+    try {
+      await this.sqlClient`
+        INSERT INTO audit_logs (
+          user_id,
+          action,
+          resource,
+          resource_id,
+          details,
+          created_at
+        ) VALUES (
+          ${userId},
+          ${action},
+          ${resource},
+          ${resourceId},
+          ${details},
+          NOW()
+        )
+      `;
+    } catch (error: any) {
+      // Don't fail the operation if audit logging fails
+      // This might happen if audit_logs table doesn't exist
+      console.warn('Failed to log audit event:', error.message || error);
+    }
   }
 }
 
