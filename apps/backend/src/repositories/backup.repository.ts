@@ -594,10 +594,11 @@ export class BackupRepository extends BaseRepository<unknown> {
           NOW()
         )
       `;
-    } catch (error: any) {
+    } catch (error) {
       // Don't fail the operation if audit logging fails
       // This might happen if audit_logs table doesn't exist
-      console.warn('Failed to log audit event:', error.message || error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      console.warn('Failed to log audit event:', errorMessage);
     }
   }
 }
