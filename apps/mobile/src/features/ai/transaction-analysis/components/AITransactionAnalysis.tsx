@@ -11,6 +11,7 @@ import {
   IonSpinner,
   IonContent,
   useIonToast,
+  IonToggle,
 } from '@ionic/react';
 import { useHistory } from 'react-router-dom';
 import { Bot } from 'lucide-react';
@@ -18,6 +19,7 @@ import { arrowBack } from 'ionicons/icons';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { db } from '@/core/config/firebase-config';
+import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
 import {
   TransactionAnalysisService,
   type ColorTheme,
@@ -34,30 +36,31 @@ import { TransactionParser } from '@/features/budget-tracker/utils/TransactionPa
 // Extracted Components
 import { FileUploadArea } from './FileUploadArea';
 import { AILoadingModal, type LoadingStage } from './AILoadingModal';
-import { AIErrorModal, type AIErrorInfo } from './AIErrorModal';
+import { AIErrorModal } from './AIErrorModal';
 import { AIInfoModal } from './AIInfoModal';
 import { BudgetFormSection } from './BudgetFormSection';
 import { IntroCard } from './IntroCard';
 import { PromptCopySection } from './PromptCopySection';
 import { PasteResponseSection } from './PasteResponseSection';
-import { MatchReviewModal, type TransactionMatch } from './MatchReviewModal';
+import { MatchReviewModal } from './MatchReviewModal';
 import { ErrorBoundary } from './ErrorBoundary';
 
 // Hooks
 import { useFileHandling } from '../hooks/useFileHandling';
 import { useAITransactionHandlers } from '../hooks/useAITransactionHandlers';
 import { usePlannerMode } from '../hooks/usePlannerMode';
+import { useWorkflowState } from '../hooks/useWorkflowState';
+import { useTransactionMatching } from '../hooks/useTransactionMatching';
+import { useAIMode } from '../hooks/useAIMode';
 
 // Styles
 import '../styles/AIBudgetCreationView.scss';
 import '../styles/TransactionImport.scss';
 
 export type AIAnalysisMode = 'budget' | 'accounts' | 'planner';
-export type AIType = 'CopyPrompt' | 'Integrated';
 
 interface AITransactionAnalysisProps {
   mode?: AIAnalysisMode;
-  aiType?: AIType;
   existingBudgetId?: string;
   budgetAccounts?: any[];
   plannerItems?: ItemEvent[]; // Now expects ItemEvent array directly
@@ -75,7 +78,6 @@ interface FormData {
 
 const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
   mode = 'budget',
-  aiType = 'CopyPrompt',
   existingBudgetId,
   budgetAccounts,
   plannerItems,
@@ -96,30 +98,52 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
   const [isDuplicateName, setIsDuplicateName] = useState(false);
   const [colorTheme, setColorTheme] = useState<ColorTheme>('ocean');
 
-  // Workflow state
-  const [step, setStep] = useState<'input' | 'prompt' | 'paste'>('input');
-  const [generatedPrompt, setGeneratedPrompt] = useState('');
-  const [aiResponse, setAiResponse] = useState('');
-  const [copied, setCopied] = useState(false);
-  const [validationErrors, setValidationErrors] = useState<string[]>([]);
-  const [error, setError] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
-
-  const [showMatchReview, setShowMatchReview] = useState(false);
-  const [aiMatches, setAiMatches] = useState<TransactionMatch[]>([]);
-  const [transactions, setTransactions] = useState<any[]>([]);
-  const [infoMessage, setInfoMessage] = useState<{
-    title: string;
-    message: string;
-    type?: 'info' | 'success' | 'warning';
-  } | null>(null);
-
   const service = TransactionAnalysisService.getInstance();
-  const userIsPremium = budgetUser?.subscription?.status === 'premium';
-  const isPremium = aiType === 'Integrated' && userIsPremium;
+
+  // Check premium status from subscription service (single source of truth)
+  const userIsPremium = subscriptionService.isPremium();
+
+  // Use extracted hooks
+  const workflow = useWorkflowState();
+  const matching = useTransactionMatching();
+  const aiMode = useAIMode(budgetUser, userIsPremium);
+
+  // Destructure for backward compatibility
+  const {
+    step,
+    setStep,
+    generatedPrompt,
+    aiResponse,
+    setAiResponse,
+    copied,
+    setCopied,
+    validationErrors,
+    setValidationErrors,
+    error,
+    setError,
+    successMessage,
+    setSuccessMessage,
+  } = workflow;
+
+  const {
+    showMatchReview,
+    aiMatches,
+    setAiMatches,
+    transactions,
+    infoMessage,
+  } = matching;
+
+  const {
+    useIntegratedAI,
+    setUseIntegratedAI,
+    effectiveUseIntegratedAI,
+    isPremium,
+  } = aiMode;
 
   // Use custom hooks
-  const fileHandling = useFileHandling(aiType, userIsPremium);
+  // Convert boolean to AIType for the hook
+  const aiTypeForHook = effectiveUseIntegratedAI ? 'Integrated' : 'CopyPrompt';
+  const fileHandling = useFileHandling(aiTypeForHook, userIsPremium);
   const aiHandlers = useAITransactionHandlers({
     mode,
     userId: user?.uid || '',
@@ -173,6 +197,8 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
     }
   };
 
+  const handleAIModeToggle = aiMode.handleToggle;
+
   const handleGeneratePrompt = () => {
     // For planner mode, use specialized prompt generation
     if (mode === 'planner') {
@@ -207,9 +233,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
       fileSections,
     );
 
-    setGeneratedPrompt(prompt);
-    setError('');
-    setStep('prompt');
+    workflow.goToPromptStep(prompt);
   };
 
   const handleGeneratePlannerPrompt = async () => {
@@ -331,9 +355,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
       budgetCurrency,
     );
 
-    setGeneratedPrompt(prompt);
-    setError('');
-    setStep('prompt');
+    workflow.goToPromptStep(prompt);
   };
 
   // Get the current budget's currency for planner mode
@@ -349,7 +371,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
     transactionText: fileHandling.transactionText,
     budgetAccounts: budgetAccounts || [],
     plannerItems: plannerItems || [],
-    isPremium,
+    isPremium: effectiveUseIntegratedAI,
     budgetCurrency: mode === 'planner' ? budgetCurrency : undefined,
     onSuccess: (result) => {
       // Handle successful matching
@@ -378,11 +400,11 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
         'message' in result &&
         !(result as any).matches?.length
       ) {
-        setInfoMessage({
-          title: 'No New Transactions',
-          message: (result as any).message,
-          type: 'info',
-        });
+        matching.showInfo(
+          'No New Transactions',
+          (result as any).message,
+          'info',
+        );
         return;
       }
 
@@ -411,17 +433,14 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
         );
 
         if (matchesArray.length > 0) {
-          setAiMatches(matchesArray);
-          setTransactions(transactionsArray);
-          setShowMatchReview(true);
+          matching.openMatchReview(matchesArray, transactionsArray);
         } else {
           // Show info modal instead of error for no matches
-          setInfoMessage({
-            title: 'No Matches Found',
-            message:
-              "No matching scheduled items were found for these transactions. This is normal if the transactions don't correspond to any of your scheduled budget items, or if they have already been resolved.",
-            type: 'info',
-          });
+          matching.showInfo(
+            'No Matches Found',
+            "No matching scheduled items were found for these transactions. This is normal if the transactions don't correspond to any of your scheduled budget items, or if they have already been resolved.",
+            'info',
+          );
         }
       } else {
         setError('Invalid response format from AI');
@@ -513,7 +532,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
       await navigator.clipboard.writeText(generatedPrompt);
       setCopied(true);
       setTimeout(() => setCopied(false), 3000);
-      setTimeout(() => setStep('paste'), 1500);
+      setTimeout(() => workflow.goToPasteStep(), 1500);
     } catch (err) {
       setError('Failed to copy to clipboard');
     }
@@ -553,62 +572,92 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
     );
   }
 
-  if (aiType === 'Integrated' && !userIsPremium) {
-    return (
-      <SubscriptionView
-        onClose={() =>
-          onCancel ? onCancel() : history.push('/tracker/budgets')
-        }
-      />
-    );
-  }
+  // This check is now handled by the switch UI below
+  // Free users with switch ON will see SubscriptionView in the main render
 
   const getTitle = () => {
     const titles = {
-      accounts: isPremium
-        ? 'Import Accounts with AI'
-        : 'AI-Assisted Account Import',
-      planner: isPremium
-        ? 'Match & Resolve Transactions with AI'
-        : 'AI-Assisted Transaction Matching',
-      budget: isPremium
-        ? 'Premium AI Assistant'
-        : 'AI-Assisted Budget Creation',
+      accounts: effectiveUseIntegratedAI
+        ? 'AI Account Creation'
+        : 'Bring Your Own AI Account Creation',
+      planner: effectiveUseIntegratedAI
+        ? 'AI Transaction Matching'
+        : 'Bring Your Own AI Transaction Matching',
+      budget: effectiveUseIntegratedAI
+        ? 'AI Budget Creation'
+        : 'AI Budget Creation',
     };
     return titles[mode];
+  };
+
+  const getSubTitle = () => {
+    return useIntegratedAI
+      ? 'Integrated AI - Single Step'
+      : 'Bring Your Own AI - Generate Prompt';
   };
 
   return (
     <div className="ai-budget-creation-view">
       <div className="page-header">
-        <Bot
-          size={48}
-          className="header-icon"
-          style={{
-            color: isPremium
-              ? 'var(--ion-color-success)'
-              : 'var(--ion-color-primary)',
-          }}
-        />
         <h1
           style={{
-            color: isPremium
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: effectiveUseIntegratedAI
               ? 'var(--ion-color-success)'
               : 'var(--ion-color-primary)',
           }}
         >
+          <Bot
+            size={40}
+            className="header-icon"
+            style={{
+              marginRight: '10px',
+              position: 'relative',
+              top: '2px',
+              color: effectiveUseIntegratedAI
+                ? 'var(--ion-color-success)'
+                : 'var(--ion-color-primary)',
+            }}
+          />
           {getTitle()}
         </h1>
+        <h2
+          style={{
+            fontStyle: 'italic',
+            fontSize: '1rem',
+            fontWeight: '400',
+            color: 'var(--ion-color-medium)',
+            marginTop: '0.25rem',
+          }}
+        >
+          {getSubTitle()}
+        </h2>
+      </div>
+
+      {/* AI Mode Switch */}
+      <div
+        style={{ display: 'flex', justifyContent: 'center', marginTop: '10px' }}
+      >
+        <IonToggle
+          checked={useIntegratedAI}
+          onIonChange={(e) => handleAIModeToggle(e.detail.checked)}
+          color="primary"
+        />
       </div>
 
       <div className="ion-padding">
-        {isPremium || step === 'input' ? (
+        {/* Show SubscriptionView if free user has switch ON */}
+        {useIntegratedAI && !isPremium ? (
+          <SubscriptionView onClose={() => setUseIntegratedAI(false)} />
+        ) : effectiveUseIntegratedAI || step === 'input' ? (
           <div className="transaction-import input-step">
             <IonCard>
               <IonCardHeader>
                 <IonCardTitle
                   style={{
-                    color: isPremium
+                    color: effectiveUseIntegratedAI
                       ? 'var(--ion-color-success)'
                       : 'var(--ion-color-primary)',
                   }}
@@ -620,7 +669,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
               </IonCardHeader>
               <IonCardContent>
                 <div className="left-column">
-                  <IntroCard mode={mode} isPremium={isPremium} />
+                  <IntroCard mode={mode} isPremium={effectiveUseIntegratedAI} />
                 </div>
                 <div className="right-column">
                   <BudgetFormSection
@@ -645,7 +694,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
                     accountNames={fileHandling.accountNames}
                     budgetAccounts={budgetAccounts}
                     mode={mode}
-                    aiType={aiType}
+                    useIntegratedAI={effectiveUseIntegratedAI}
                     userIsPremium={userIsPremium}
                     isDragging={fileHandling.isDragging}
                     onFileSelect={(files, append) =>
@@ -672,23 +721,25 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
                   <IonButton
                     fill="outline"
                     onClick={handleSkip}
-                    color={isPremium ? 'success' : 'primary'}
+                    color={effectiveUseIntegratedAI ? 'success' : 'primary'}
                   >
                     <IonIcon icon={arrowBack} slot="start" />
                     Back
                   </IonButton>
                   <IonButton
                     onClick={
-                      isPremium ? handleIntegratedAI : handleGeneratePrompt
+                      effectiveUseIntegratedAI
+                        ? handleIntegratedAI
+                        : handleGeneratePrompt
                     }
                     disabled={
                       !fileHandling.transactionText.trim() ||
                       (mode === 'budget' &&
                         (!formData.name.trim() || isDuplicateName))
                     }
-                    color={isPremium ? 'success' : 'primary'}
+                    color={effectiveUseIntegratedAI ? 'success' : 'primary'}
                   >
-                    {isPremium
+                    {effectiveUseIntegratedAI
                       ? mode === 'planner'
                         ? 'Match Transactions'
                         : mode === 'accounts'
@@ -713,7 +764,10 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
         ) : (
           <PasteResponseSection
             aiResponse={aiResponse}
-            validationErrors={[...validationErrors, ...aiHandlers.validationErrors]}
+            validationErrors={[
+              ...validationErrors,
+              ...aiHandlers.validationErrors,
+            ]}
             error={error || fileHandling.error || aiHandlers.error}
             copied={copied}
             mode={mode}
@@ -756,7 +810,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
         onRetry={() => {
           aiHandlers.setAiError(null);
           plannerMode.setError(null);
-          if (isPremium) {
+          if (effectiveUseIntegratedAI) {
             handleIntegratedAI();
           } else {
             handleGeneratePrompt();
@@ -765,9 +819,9 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
         onUseManual={() => {
           aiHandlers.setAiError(null);
           plannerMode.setError(null);
-          setStep('input');
+          workflow.goBackToInput();
         }}
-        isPremium={isPremium}
+        isPremium={effectiveUseIntegratedAI}
         mode={mode}
       />
 
@@ -831,9 +885,6 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
 
                 // Update parent state to reflect remaining matches
                 // Filter out the resolved matches from aiMatches
-                const resolvedIndices = new Set(
-                  selectedMatches.map((m) => m.transactionIndex),
-                );
                 const remainingMatches = aiMatches.filter(
                   (match) =>
                     !selectedMatches.some(
@@ -869,8 +920,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
             }
           }}
           onCancel={() => {
-            setShowMatchReview(false);
-            setAiMatches([]);
+            matching.closeMatchReview();
           }}
         />
 
@@ -881,7 +931,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
           message={infoMessage?.message || ''}
           type={infoMessage?.type}
           onClose={() => {
-            setInfoMessage(null);
+            matching.clearInfo();
             if (onCancel) {
               onCancel();
             }
@@ -902,9 +952,6 @@ export const AITransactionAnalysis = React.memo(
 
     // Always re-render if mode changes
     if (prevProps.mode !== nextProps.mode) return false;
-
-    // Always re-render if aiType changes
-    if (prevProps.aiType !== nextProps.aiType) return false;
 
     // Always re-render if budgetId changes
     if (prevProps.existingBudgetId !== nextProps.existingBudgetId) return false;

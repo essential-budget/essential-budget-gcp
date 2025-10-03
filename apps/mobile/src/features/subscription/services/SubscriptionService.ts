@@ -7,7 +7,7 @@ import { auth, db } from '@/core/config/firebase-config';
 import type { User } from 'firebase/auth';
 import { doc, onSnapshot, Unsubscribe } from 'firebase/firestore';
 import { BehaviorSubject, Observable } from 'rxjs';
-import { PREMIUM_FEATURES, PremiumFeature } from '@my-eb-app/shared';
+import { PREMIUM_FEATURES, PremiumFeature, FEATURE_IDS } from '@my-eb-app/shared';
 import type { SubscriptionData, SubscriptionTier } from '../types';
 
 interface SubscriptionStatus {
@@ -282,25 +282,25 @@ export class SubscriptionService {
       // Map feature IDs to subscription status feature flags for more granular control if needed
       if (!bypassEnabled && status?.features) {
         switch (feature.id) {
-          case 'AI_CHAT':
+          case FEATURE_IDS.AI_AUTOMATION:
             isAvailable = status.features.aiAssistant || false;
             break;
-          case 'CHARTS':
+          case FEATURE_IDS.CHARTS:
             isAvailable = status.features.advancedCharts || false;
             break;
           case 'EXPORT':
             isAvailable = status.features.dataExport || false;
             break;
-          case 'PRICE_INTELLIGENCE':
+          case FEATURE_IDS.PRICE_INTELLIGENCE:
             isAvailable = status.features.priceIntelligence || false;
             break;
           case 'UNLIMITED_BUDGETS':
             isAvailable = status.features.unlimitedBudgets || false;
             break;
-          case 'RECEIPT_SCANNING':
+          case FEATURE_IDS.RECEIPT_SCANNING:
             isAvailable = status.features.receiptScanning || false;
             break;
-          case 'HISTORY':
+          case FEATURE_IDS.TRANSACTION_HISTORY:
             // Transaction history doesn't have a specific flag, use premium status
             isAvailable = isPremium;
             break;

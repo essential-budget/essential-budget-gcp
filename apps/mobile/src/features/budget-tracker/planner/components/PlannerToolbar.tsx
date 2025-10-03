@@ -19,7 +19,7 @@ import {
 } from '@ionic/react';
 import {
   checkmark,
-  sparkles,
+  sparklesOutline,
   reorderFourSharp,
   calendarOutline,
   chevronBack,
@@ -322,7 +322,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
               onClick={(e) => setShowImportMenu(e.nativeEvent)}
               title="Import & Match Transactions with AI"
             >
-              <IonIcon slot="icon-only" icon={sparkles} />
+              <IonIcon slot="icon-only" icon={sparklesOutline} />
             </IonButton>
           )}
 

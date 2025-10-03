@@ -118,9 +118,6 @@ const PlannerPage: React.FC = () => {
   const [viewMode, setViewMode] = useState<'grid' | 'calendar' | 'ai-import'>(
     'grid',
   );
-  const [aiImportType, setAiImportType] = useState<
-    'easy' | 'easier' | 'easiest'
-  >('easier');
   const [selectedBudgetId, setSelectedBudgetId] = useState<
     string | undefined
   >();
@@ -520,7 +517,7 @@ const PlannerPage: React.FC = () => {
   // Transaction Import Handlers (Premium feature)
   const handleImportTransactions = (method: 'easy' | 'easier' | 'easiest') => {
     if (canAccessPremiumFeatures) {
-      setAiImportType(method);
+      // The switch inside AITransactionAnalysis will handle mode selection
       handleViewModeChange('ai-import');
     }
   };
@@ -621,7 +618,6 @@ const PlannerPage: React.FC = () => {
                   onClose={() => {
                     handleViewModeChange(previousViewMode);
                   }}
-                  aiType={aiImportType}
                   existingBudgetId={selectedBudgetId}
                   budgetItems={items}
                   accounts={accounts}

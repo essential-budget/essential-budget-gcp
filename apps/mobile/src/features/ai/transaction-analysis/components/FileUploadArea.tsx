@@ -22,7 +22,7 @@ interface FileUploadAreaProps {
   accountNames: { [fileName: string]: string };
   budgetAccounts?: any[];
   mode: 'budget' | 'accounts' | 'planner';
-  aiType: 'CopyPrompt' | 'Integrated';
+  useIntegratedAI: boolean;
   userIsPremium: boolean;
   isDragging: boolean;
   onFileSelect: (files: FileList | File[], append: boolean) => void;
@@ -39,7 +39,7 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
   accountNames,
   budgetAccounts,
   mode,
-  aiType,
+  useIntegratedAI,
   userIsPremium,
   isDragging,
   onFileSelect,
@@ -74,7 +74,7 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
     }
   };
 
-  const usingIntegratedAI = aiType === 'Integrated' && userIsPremium;
+  const usingIntegratedAI = useIntegratedAI;
 
   return (
     <>
@@ -266,9 +266,7 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
                     fontWeight: 'bold',
                   }}
                 >
-                  {usingIntegratedAI
-                    ? 'Max 200KB per file'
-                    : 'Max 1MB per file'}
+                  Max 200KB per file
                 </p>
               </IonText>
             </>

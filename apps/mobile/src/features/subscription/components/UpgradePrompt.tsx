@@ -14,7 +14,7 @@ import {
   IonText,
   IonIcon,
 } from '@ionic/react';
-import { sparkles } from 'ionicons/icons';
+import { sparklesOutline } from 'ionicons/icons';
 import { stripeService } from '../services/StripeService';
 
 interface UpgradePromptProps {
@@ -64,7 +64,7 @@ export const UpgradePrompt: React.FC<UpgradePromptProps> = ({
           onClick={handleUpgrade}
           disabled={loading}
         >
-          <IonIcon icon={sparkles} slot="start" />
+          <IonIcon icon={sparklesOutline} slot="start" />
           {buttonText} - {priceText}
         </IonButton>
         {error && (
@@ -82,7 +82,7 @@ export const UpgradePrompt: React.FC<UpgradePromptProps> = ({
       <IonCard>
         <IonCardHeader>
           <IonCardTitle>
-            <IonIcon icon={sparkles} style={{ marginRight: '8px' }} />
+            <IonIcon icon={sparklesOutline} style={{ marginRight: '8px' }} />
             {title}
           </IonCardTitle>
         </IonCardHeader>
@@ -101,7 +101,7 @@ export const UpgradePrompt: React.FC<UpgradePromptProps> = ({
               onClick={handleUpgrade}
               disabled={loading}
             >
-              <IonIcon icon={sparkles} slot="start" />
+              <IonIcon icon={sparklesOutline} slot="start" />
               {buttonText}
             </IonButton>
 

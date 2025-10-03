@@ -1,7 +1,7 @@
 import React from 'react';
 import { IonModal, IonContent, IonIcon } from '@ionic/react';
 import { Bot } from 'lucide-react';
-import { sparkles, checkmarkCircle, ellipse } from 'ionicons/icons';
+import { sparklesOutline, checkmarkCircle, ellipse } from 'ionicons/icons';
 
 export type LoadingStage = 'analyzing' | 'creating' | 'finalizing';
 
@@ -113,7 +113,7 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
                 <IonIcon
                   icon={
                     isProcessingAI || loadingStage === 'analyzing'
-                      ? sparkles
+                      ? sparklesOutline
                       : checkmarkCircle
                   }
                   style={{
@@ -152,7 +152,7 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
                   <IonIcon
                     icon={
                       loadingStage === 'creating'
-                        ? sparkles
+                        ? sparklesOutline
                         : loadingStage === 'finalizing'
                           ? checkmarkCircle
                           : ellipse
@@ -192,7 +192,9 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
                   }}
                 >
                   <IonIcon
-                    icon={loadingStage === 'finalizing' ? sparkles : ellipse}
+                    icon={
+                      loadingStage === 'finalizing' ? sparklesOutline : ellipse
+                    }
                     style={{
                       fontSize: '1.5rem',
                       marginRight: '1rem',

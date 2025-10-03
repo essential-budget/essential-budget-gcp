@@ -6,7 +6,7 @@ import {
   IonIcon,
   useIonAlert,
 } from '@ionic/react';
-import { sparkles } from 'ionicons/icons';
+import { add } from 'ionicons/icons';
 import { Pencil, Trash } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
@@ -100,7 +100,7 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
       <IonToolbar data-testid="items-toolbar">
         <IonButtons slot="end">
           <IonButton onClick={handleAdd}>
-            <IonIcon data-testid="add-item" slot="icon-only" icon={sparkles} />
+            <IonIcon data-testid="add-item" slot="icon-only" icon={add} />
           </IonButton>
           <IonButton onClick={handleEdit}>
             <Pencil data-testid="edit-item" size={20} />

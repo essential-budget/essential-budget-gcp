@@ -1,6 +1,6 @@
 import { User } from '@my-eb-app/shared/types/budget-tracker';
 import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
-import { PREMIUM_FEATURES } from '@my-eb-app/shared';
+import { PREMIUM_FEATURES, FEATURE_IDS, type FeatureId } from '@my-eb-app/shared';
 
 export interface Feature {
   id: string;
@@ -24,15 +24,15 @@ const buildFeaturesFromShared = (): Record<string, Feature> => {
   });
 
   // Add non-premium features that aren't in the shared library
-  features.PLANNER = {
-    id: 'planner',
+  features[FEATURE_IDS.PLANNER] = {
+    id: FEATURE_IDS.PLANNER,
     name: 'Budget Planner',
     description: 'Plan your budget and track upcoming expenses',
     isPremium: false,
   };
 
-  features.DASHBOARD = {
-    id: 'dashboard',
+  features[FEATURE_IDS.DASHBOARD] = {
+    id: FEATURE_IDS.DASHBOARD,
     name: 'Dashboard',
     description: 'Overview of your budget status',
     isPremium: false,
@@ -43,18 +43,16 @@ const buildFeaturesFromShared = (): Record<string, Feature> => {
 
 // Create the FEATURES object with proper TypeScript typing
 export const FEATURES = buildFeaturesFromShared() as {
-  readonly AI_CHAT: Feature;
-  readonly HISTORY: Feature;
-  readonly CHARTS: Feature;
-  readonly EXPORT: Feature;
-  readonly RECEIPT_SCANNING: Feature;
-  readonly PRICE_INTELLIGENCE: Feature;
-  readonly UNLIMITED_BUDGETS: Feature;
-  readonly PLANNER: Feature;
-  readonly DASHBOARD: Feature;
+  readonly [FEATURE_IDS.AI_AUTOMATION]: Feature;
+  readonly [FEATURE_IDS.TRANSACTION_HISTORY]: Feature;
+  readonly [FEATURE_IDS.CHARTS]: Feature;
+  readonly [FEATURE_IDS.RECEIPT_SCANNING]: Feature;
+  readonly [FEATURE_IDS.PRICE_INTELLIGENCE]: Feature;
+  readonly [FEATURE_IDS.PLANNER]: Feature;
+  readonly [FEATURE_IDS.DASHBOARD]: Feature;
 };
 
-export type FeatureId = keyof typeof FEATURES;
+export type { FeatureId };
 
 export class FeatureGates {
   private user: User | null = null;

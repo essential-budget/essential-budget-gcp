@@ -16,6 +16,7 @@ import { lockClosedOutline, sparklesOutline } from 'ionicons/icons';
 import { User } from '@my-eb-app/shared/types/budget-tracker';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '@/core/config/firebase-config';
+import { stripeService } from '@/features/subscription/services/StripeService';
 import './AISettings.scss';
 
 interface AISettingsProps {
@@ -230,10 +231,12 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
             role: 'cancel',
           },
           {
-            text: 'Upgrade',
-            handler: () => {
-              // Navigate to subscription page
-              window.location.href = '/account/subscription';
+            text: 'Upgrade - $9.99/month',
+            handler: async () => {
+              const priceId = import.meta.env.VITE_STRIPE_PRICE_ID;
+              if (priceId) {
+                await stripeService.redirectToCheckout(priceId);
+              }
             },
           },
         ]}

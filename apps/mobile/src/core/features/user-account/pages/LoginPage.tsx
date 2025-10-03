@@ -10,7 +10,13 @@ import {
   IonCard,
   IonCardContent,
 } from '@ionic/react';
-import { checkmarkCircle, shieldCheckmark, sparkles, time, warningOutline } from 'ionicons/icons';
+import {
+  checkmarkCircle,
+  shieldCheckmark,
+  sparklesOutline,
+  time,
+  warningOutline,
+} from 'ionicons/icons';
 import { useState, useEffect, useCallback } from 'react';
 import { useHistory } from 'react-router-dom';
 import {
@@ -199,27 +205,31 @@ const LoginPage: React.FC = () => {
               <div className="login-page__desktop-features">
                 <div className="feature-list">
                   <div className="feature-item">
-                    <IonIcon icon={sparkles} />
+                    <IonIcon icon={sparklesOutline} />
                     <span>
-                      AI intelligently matches your transactions to budget events
+                      AI intelligently matches your transactions to budget
+                      events
                     </span>
                   </div>
                   <div className="feature-item">
                     <IonIcon icon={checkmarkCircle} />
                     <span>
-                      Fine-tune your budget with an intuitive drag and drop interface
+                      Fine-tune your budget with an intuitive drag and drop
+                      interface
                     </span>
                   </div>
                   <div className="feature-item">
                     <IonIcon icon={shieldCheckmark} />
                     <span>
-                      View your future running balances from paycheck to paycheck
+                      View your future running balances from paycheck to
+                      paycheck
                     </span>
                   </div>
                   <div className="feature-item">
                     <IonIcon icon={time} />
                     <span>
-                      Manage your complete budget in just a few minutes each week
+                      Manage your complete budget in just a few minutes each
+                      week
                     </span>
                   </div>
                 </div>
@@ -230,7 +240,13 @@ const LoginPage: React.FC = () => {
               {/* Beta Warning */}
               <IonCard color="warning" style={{ margin: '0 0 1rem 0' }}>
                 <IonCardContent style={{ padding: '1rem' }}>
-                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: '0.75rem',
+                    }}
+                  >
                     <IonIcon
                       icon={warningOutline}
                       style={{
@@ -241,12 +257,16 @@ const LoginPage: React.FC = () => {
                     />
                     <div style={{ flex: 1 }}>
                       <IonText>
-                        <strong style={{ display: 'block', marginBottom: '0.5rem' }}>
+                        <strong
+                          style={{ display: 'block', marginBottom: '0.5rem' }}
+                        >
                           Beta Software Notice
                         </strong>
                         <p style={{ margin: 0, fontSize: '0.9rem' }}>
-                          This is beta software under active development. All user data will be deleted before the official launch.
-                          Please do not rely on this service for critical financial planning during the beta period.
+                          This is beta software under active development. All
+                          user data will be deleted before the official launch.
+                          Please do not rely on this service for critical
+                          financial planning during the beta period.
                         </p>
                       </IonText>
                     </div>
@@ -315,14 +335,17 @@ const LoginPage: React.FC = () => {
             <div className="login-page__features">
               <div className="login-page__feature-list">
                 <div className="login-page__feature-item">
-                  <IonIcon icon={sparkles} />
+                  <IonIcon icon={sparklesOutline} />
                   <span>
                     AI intelligently matches your transactions to budget events
                   </span>
                 </div>
                 <div className="login-page__feature-item">
                   <IonIcon icon={checkmarkCircle} />
-                  <span>Fine-tune your budget with an intuitive drag and drop interface</span>
+                  <span>
+                    Fine-tune your budget with an intuitive drag and drop
+                    interface
+                  </span>
                 </div>
                 <div className="login-page__feature-item">
                   <IonIcon icon={shieldCheckmark} />

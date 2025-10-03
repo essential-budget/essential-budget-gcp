@@ -24,6 +24,8 @@ import { sseService, SSEMessage } from '@/services/SSEService';
 import { featureGates } from '@/utils/featureGates';
 import { User } from '@my-eb-app/shared/types/budget-tracker';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { stripeService } from '@/features/subscription/services/StripeService';
+import { FEATURE_IDS } from '@my-eb-app/shared';
 import './AIChatPage.scss';
 
 interface ChatMessage {
@@ -65,7 +67,7 @@ const AIChatPage: React.FC = () => {
   // Check premium access
   useEffect(() => {
     featureGates.setUser(user);
-    if (!featureGates.hasAccess('AI_CHAT')) {
+    if (!featureGates.hasAccess(FEATURE_IDS.AI_AUTOMATION)) {
       setShowUpgradeAlert(true);
     }
   }, [user]);
@@ -80,7 +82,7 @@ const AIChatPage: React.FC = () => {
   const handleSendMessage = async () => {
     if (!inputMessage.trim() || isLoading) return;
 
-    if (!featureGates.hasAccess('AI_CHAT')) {
+    if (!featureGates.hasAccess(FEATURE_IDS.AI_AUTOMATION)) {
       setShowUpgradeAlert(true);
       return;
     }
@@ -295,7 +297,6 @@ const AIChatPage: React.FC = () => {
         isOpen={showUpgradeAlert}
         onDidDismiss={() => {
           setShowUpgradeAlert(false);
-          history.push('/account/subscription');
         }}
         header="Premium Feature"
         message="AI Assistant is available to premium subscribers. Upgrade to get personalized budget insights and recommendations."
@@ -308,9 +309,12 @@ const AIChatPage: React.FC = () => {
             },
           },
           {
-            text: 'Upgrade',
-            handler: () => {
-              history.push('/account/subscription');
+            text: 'Upgrade - $9.99/month',
+            handler: async () => {
+              const priceId = import.meta.env.VITE_STRIPE_PRICE_ID;
+              if (priceId) {
+                await stripeService.redirectToCheckout(priceId);
+              }
             },
           },
         ]}

@@ -30,6 +30,7 @@ export const UserBaseSchema = z.object({
     aiEnabled: z.boolean().optional(),
     provider: z.enum(['openai', 'gemini']),
     reasoningLevel: z.enum(['minimal', 'low', 'medium', 'high']),
+    useIntegratedAI: z.boolean().optional(), // Premium users' preference for integrated AI vs copy prompt
   }).optional(),
 });
 

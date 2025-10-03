@@ -35,8 +35,6 @@ import BudgetMethodSelector, {
 } from '../components/BudgetMethodSelector';
 import { BudgetEditModal } from '../components/BudgetEditModal';
 import { AIBudgetCreationView } from '../components/AIBudgetCreationView';
-import { SubscriptionView } from '@/core/features/subscription/components/SubscriptionView';
-import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
 import '../components/BudgetMethodSelector.scss';
 import './BudgetsPage.scss';
 
@@ -63,22 +61,12 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
   );
   const [isCreateModalOpen, setIsCreateModalOpen] = React.useState(false);
 
-  // Check if user is premium
-  const isPremium = subscriptionService.isPremium();
-
   // Get view from URL params, default to 'grid'
   const params = new URLSearchParams(location.search);
-  const viewParam = params.get('view') as
-    | 'grid'
-    | 'ai'
-    | 'subscription'
-    | 'integrated-ai'
-    | null;
+  const viewParam = params.get('view') as 'grid' | 'ai' | null;
   const currentView = viewParam || 'grid';
 
-  const setCurrentView = (
-    view: 'grid' | 'ai' | 'subscription' | 'integrated-ai',
-  ) => {
+  const setCurrentView = (view: 'grid' | 'ai') => {
     const newParams = new URLSearchParams(location.search);
     if (view === 'grid') {
       newParams.delete('view');
@@ -88,14 +76,6 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
     const search = newParams.toString();
     history.replace(`${location.pathname}${search ? `?${search}` : ''}`);
   };
-
-  // Check if non-premium user is trying to access integrated-ai view
-  React.useEffect(() => {
-    if (currentView === 'integrated-ai' && !isPremium) {
-      // Redirect to subscription page if non-premium user tries to access integrated AI
-      setCurrentView('subscription');
-    }
-  }, [currentView, isPremium]);
 
   // when budgets is no longer null, the data is loaded
   console.log('>>> budgets in BudgetsPage', budgets);
@@ -114,7 +94,7 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
   // Handle method selection
   const handleMethodSelection = (method: BudgetCreationMethod) => {
     switch (method) {
-      case 'easy':
+      case 'manual':
         // Always open the create modal here, regardless of budget count
         // This avoids the toolbar having to manage its own modal
         setIsCreateModalOpen(true);
@@ -123,19 +103,9 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
           history.replace(ROUTES.BUDGET_TRACKER_BUDGETS);
         }
         break;
-      case 'easier':
+      case 'ai':
+        // Show AI view - the component will handle switching between modes
         setCurrentView('ai');
-        break;
-      case 'easiest':
-        // Check if user is premium before allowing access to integrated AI
-        if (!isPremium) {
-          setCurrentView('subscription');
-        } else {
-          setCurrentView('integrated-ai');
-        }
-        break;
-      case 'premium-upgrade':
-        setCurrentView('subscription');
         break;
     }
   };
@@ -211,10 +181,6 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
     setCurrentView('grid');
   };
 
-  const handleSubscriptionClose = () => {
-    setCurrentView('grid');
-  };
-
   if (!budgets) {
     return (
       <IonPage>
@@ -244,13 +210,10 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
             />
           )}
 
-          {currentView === 'ai' || currentView === 'integrated-ai' ? (
+          {currentView === 'ai' ? (
             <AIBudgetCreationView
               onCancel={handleAICancel}
-              aiType={currentView === 'ai' ? 'CopyPrompt' : 'Integrated'}
             />
-          ) : currentView === 'subscription' ? (
-            <SubscriptionView onClose={handleSubscriptionClose} />
           ) : budgetsToDisplay.length === 0 ? (
             searchQuery.trim() ? (
               <EmptyListMessage

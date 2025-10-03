@@ -18,7 +18,7 @@ import {
   IonLoading,
   IonText,
 } from '@ionic/react';
-import { checkmarkCircleOutline, sparkles, card } from 'ionicons/icons';
+import { checkmarkCircleOutline, sparklesOutline, card } from 'ionicons/icons';
 import { Bot } from 'lucide-react';
 import { PREMIUM_FEATURES } from '@my-eb-app/shared';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -167,7 +167,10 @@ const SubscriptionPage: React.FC = () => {
               <IonCard className="upgrade-card">
                 <IonCardHeader>
                   <IonCardTitle>
-                    <IonIcon icon={sparkles} style={{ marginRight: '8px' }} />
+                    <IonIcon
+                      icon={sparklesOutline}
+                      style={{ marginRight: '8px' }}
+                    />
                     Upgrade to Premium
                   </IonCardTitle>
                 </IonCardHeader>
@@ -189,7 +192,7 @@ const SubscriptionPage: React.FC = () => {
                     className="ion-margin-top"
                     disabled={checkoutLoading}
                   >
-                    <IonIcon icon={sparkles} slot="start" />
+                    <IonIcon icon={sparklesOutline} slot="start" />
                     Upgrade Now
                   </IonButton>
                   {error && (

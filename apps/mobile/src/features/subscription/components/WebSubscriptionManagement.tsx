@@ -25,7 +25,7 @@ import {
 import {
   checkmarkCircle,
   closeCircle,
-  sparkles,
+  sparklesOutline,
   card,
   arrowForward,
 } from 'ionicons/icons';
@@ -65,32 +65,34 @@ export const WebSubscriptionManagement: React.FC = () => {
 
   useEffect(() => {
     // Subscribe to subscription status changes
-    const subscription = subscriptionService.getSubscriptionStatus().subscribe(
-      (newStatus) => {
+    const subscription = subscriptionService
+      .getSubscriptionStatus()
+      .subscribe((newStatus) => {
         setStatus(newStatus);
-      }
-    );
+      });
 
     // Subscribe to loading state
-    const loadingSubscription = subscriptionService.isLoading().subscribe(
-      (isLoading) => {
+    const loadingSubscription = subscriptionService
+      .isLoading()
+      .subscribe((isLoading) => {
         setLoading(isLoading);
-      }
-    );
+      });
 
     // Subscribe to error state
-    const errorSubscription = subscriptionService.getError().subscribe(
-      (errorMessage) => {
+    const errorSubscription = subscriptionService
+      .getError()
+      .subscribe((errorMessage) => {
         setError(errorMessage);
-      }
-    );
+      });
 
     // Initial fetch with error handling
     // Note: refreshSubscriptionStatus doesn't actually fetch anything, it's using real-time updates
     // The loading state is managed by the subscription service itself
-    subscriptionService.refreshSubscriptionStatus().catch(err => {
+    subscriptionService.refreshSubscriptionStatus().catch((err) => {
       console.error('Failed to fetch subscription status:', err);
-      setError(`Failed to load subscription status: ${err.message || 'Unknown error'}`);
+      setError(
+        `Failed to load subscription status: ${err.message || 'Unknown error'}`,
+      );
     });
 
     // Check URL params for Stripe redirect
@@ -100,13 +102,14 @@ export const WebSubscriptionManagement: React.FC = () => {
     if (sessionId) {
       // Process checkout success with fallback
       setLoading(true);
-      stripeService.processCheckoutSuccess(sessionId)
+      stripeService
+        .processCheckoutSuccess(sessionId)
         .then(() => {
           setShowSuccessAlert(true);
           // Refresh subscription status
           return subscriptionService.refreshSubscriptionStatus();
         })
-        .catch(err => {
+        .catch((err) => {
           console.error('Failed to process checkout:', err);
           // Still try to refresh status in case webhook worked
           subscriptionService.refreshSubscriptionStatus();
@@ -114,7 +117,11 @@ export const WebSubscriptionManagement: React.FC = () => {
         .finally(() => {
           setLoading(false);
           // Clean up URL
-          window.history.replaceState({}, document.title, window.location.pathname);
+          window.history.replaceState(
+            {},
+            document.title,
+            window.location.pathname,
+          );
         });
     } else if (urlParams.get('success') === 'true') {
       setShowSuccessAlert(true);
@@ -162,36 +169,56 @@ export const WebSubscriptionManagement: React.FC = () => {
     setError(null);
 
     try {
-      console.log('[WebSubscriptionManagement] Calling stripeService.redirectToPortal()...');
+      console.log(
+        '[WebSubscriptionManagement] Calling stripeService.redirectToPortal()...',
+      );
       // Redirect to Stripe customer portal
       await stripeService.redirectToPortal();
-      console.log('[WebSubscriptionManagement] Portal redirect should have happened (if we get here, something is wrong)');
+      console.log(
+        '[WebSubscriptionManagement] Portal redirect should have happened (if we get here, something is wrong)',
+      );
     } catch (err) {
-      console.error('[WebSubscriptionManagement] Failed to open customer portal:', err);
+      console.error(
+        '[WebSubscriptionManagement] Failed to open customer portal:',
+        err,
+      );
       console.error('[WebSubscriptionManagement] Error type:', typeof err);
-      console.error('[WebSubscriptionManagement] Error instance:', err instanceof Error);
+      console.error(
+        '[WebSubscriptionManagement] Error instance:',
+        err instanceof Error,
+      );
 
       // Check if the error is due to missing subscription
-      const errorMessage = err instanceof Error ? err.message : 'Failed to open customer portal';
+      const errorMessage =
+        err instanceof Error ? err.message : 'Failed to open customer portal';
       console.log('[WebSubscriptionManagement] Error message:', errorMessage);
 
-      if (errorMessage.includes('No subscription found') || errorMessage.includes('404')) {
-        setError('No active subscription found. Please subscribe first to access the customer portal.');
+      if (
+        errorMessage.includes('No subscription found') ||
+        errorMessage.includes('404')
+      ) {
+        setError(
+          'No active subscription found. Please subscribe first to access the customer portal.',
+        );
       } else if (errorMessage.includes('No such customer')) {
-        setError('Your subscription data is outdated. Please contact support or create a new subscription.');
+        setError(
+          'Your subscription data is outdated. Please contact support or create a new subscription.',
+        );
       } else {
         setError(errorMessage);
       }
     } finally {
       // Always reset the managing state, even if there's an unexpected error
-      console.log('[WebSubscriptionManagement] Resetting managing state to false (in finally block)');
+      console.log(
+        '[WebSubscriptionManagement] Resetting managing state to false (in finally block)',
+      );
       setManaging(false);
     }
   };
 
   const getPremiumFeatures = () => {
     // Map the shared features to include runtime availability status
-    return PREMIUM_FEATURES.map(feature => ({
+    return PREMIUM_FEATURES.map((feature) => ({
       ...feature,
       available: status?.tier === 'premium' || false,
     }));
@@ -255,7 +282,11 @@ export const WebSubscriptionManagement: React.FC = () => {
                   <IonItem>
                     <IonLabel>
                       <h3>Next Billing Date</h3>
-                      <p>{new Date(status.billing.nextBillingDate).toLocaleDateString()}</p>
+                      <p>
+                        {new Date(
+                          status.billing.nextBillingDate,
+                        ).toLocaleDateString()}
+                      </p>
                     </IonLabel>
                   </IonItem>
                 )}
@@ -274,14 +305,16 @@ export const WebSubscriptionManagement: React.FC = () => {
           </IonList>
 
           {error && (
-            <div style={{
-              marginTop: '16px',
-              padding: '12px',
-              backgroundColor: '#ffebee',
-              borderRadius: '8px',
-              border: '1px solid #ef5350',
-              color: '#c62828'
-            }}>
+            <div
+              style={{
+                marginTop: '16px',
+                padding: '12px',
+                backgroundColor: '#ffebee',
+                borderRadius: '8px',
+                border: '1px solid #ef5350',
+                color: '#c62828',
+              }}
+            >
               <strong>Error:</strong> {error}
             </div>
           )}
@@ -302,7 +335,7 @@ export const WebSubscriptionManagement: React.FC = () => {
                   </>
                 ) : (
                   <>
-                    <IonIcon icon={sparkles} slot="start" />
+                    <IonIcon icon={sparklesOutline} slot="start" />
                     Upgrade to Premium - $9.99/month
                   </>
                 )}
@@ -350,7 +383,10 @@ export const WebSubscriptionManagement: React.FC = () => {
           <IonGrid style={{ padding: 0 }}>
             {getPremiumFeatures().map((feature) => (
               <IonRow key={feature.id} style={{ marginTop: '12px' }}>
-                <IonCol size="1" style={{ display: 'flex', alignItems: 'center' }}>
+                <IonCol
+                  size="1"
+                  style={{ display: 'flex', alignItems: 'center' }}
+                >
                   <IonIcon
                     icon={feature.icon}
                     color={feature.available ? 'success' : 'medium'}
@@ -365,11 +401,17 @@ export const WebSubscriptionManagement: React.FC = () => {
                         <IonIcon
                           icon={checkmarkCircle}
                           color="success"
-                          style={{ marginLeft: '8px', fontSize: '16px', verticalAlign: 'middle' }}
+                          style={{
+                            marginLeft: '8px',
+                            fontSize: '16px',
+                            verticalAlign: 'middle',
+                          }}
                         />
                       )}
                     </h3>
-                    <p style={{ margin: 0, fontSize: '14px' }}>{feature.description}</p>
+                    <p style={{ margin: 0, fontSize: '14px' }}>
+                      {feature.description}
+                    </p>
                   </IonText>
                 </IonCol>
               </IonRow>

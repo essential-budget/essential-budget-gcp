@@ -95,8 +95,9 @@ export function useFileHandling(
 
     const validExtensions = ['.csv', '.tsv', '.txt'];
     const usingIntegratedAI = aiType === 'Integrated' && userIsPremium;
-    const maxSizePerFile = usingIntegratedAI ? 200 * 1024 : 1024 * 1024;
-    const maxTotalSize = usingIntegratedAI ? 600 * 1024 : 3 * 1024 * 1024;
+    // Both Copy Prompt and Integrated AI use 200KB limit
+    const maxSizePerFile = 200 * 1024; // 200KB per file
+    const maxTotalSize = 600 * 1024; // 600KB total
 
     const validFiles: File[] = [];
     const fileContentArray: string[] = [];

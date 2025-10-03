@@ -55,8 +55,7 @@ import UserSettingsPage from '../user-settings/pages/UserSettingsPage';
 import AboutPage from '../about/pages/AboutPage';
 import AccountPage from '../user-account/pages/AccountPage';
 import { useAppLifecycle } from '@/hooks/useAppLifecycle';
-import AIChatPage from '@/features/ai-chat/pages/AIChatPage';
-import SubscriptionPage from '@/core/features/subscription/pages/SubscriptionPage';
+import AIChatPage from '@/features/ai/chat/pages/AIChatPage';
 import { ReceiptScannerPage } from '@/features/receipt-scanner/pages/ReceiptScannerPage';
 import { PriceInsightsPage } from '@/features/price-intelligence';
 
@@ -298,11 +297,6 @@ const AppContent: React.FC = () => {
             exact
             path={ROUTES.PRICE_INSIGHTS}
             component={PriceInsightsPage}
-          />
-          <PrivateRoute
-            exact
-            path={ROUTES.USER_SUBSCRIPTION}
-            component={SubscriptionPage}
           />
           <Route path="*">
             <Redirect to="/" />

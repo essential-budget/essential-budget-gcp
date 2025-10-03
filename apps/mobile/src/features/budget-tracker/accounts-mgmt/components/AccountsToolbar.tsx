@@ -7,7 +7,7 @@ import {
   useIonAlert,
   useIonToast,
 } from '@ionic/react';
-import { sparkles } from 'ionicons/icons';
+import { add } from 'ionicons/icons';
 import { Pencil, Trash } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
@@ -116,11 +116,7 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
         <IonToolbar data-testid="accounts-toolbar" style={{ width: '100%' }}>
           <IonButtons slot="end">
             <IonButton onClick={handleAdd}>
-              <IonIcon
-                data-testid="add-account"
-                slot="icon-only"
-                icon={sparkles}
-              />
+              <IonIcon data-testid="add-account" slot="icon-only" icon={add} />
             </IonButton>
             <IonButton onClick={handleEdit}>
               <Pencil data-testid="edit-account" size={20} />

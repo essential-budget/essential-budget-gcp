@@ -59,7 +59,7 @@ export const ERROR_CODES = {
 } as const;
 
 // Export premium features
-export * from './premium-features';
+export { PREMIUM_FEATURES, FEATURE_IDS, type FeatureId, type PremiumFeature, getPremiumFeatureById } from './premium-features';
 
 // Export budgeting icons
 export * from './BudgetingIcons';

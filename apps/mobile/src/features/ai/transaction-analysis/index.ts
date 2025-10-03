@@ -11,7 +11,7 @@
 // Main Component - Export the internal one for backward compatibility if needed
 export { AITransactionAnalysisInternal as AITransactionAnalysis } from './components/AITransactionAnalysis';
 export { default as AITransactionAnalysisWithErrorBoundary } from './components/AITransactionAnalysis';
-export type { AIAnalysisMode, AIType } from './components/AITransactionAnalysis';
+export type { AIAnalysisMode } from './components/AITransactionAnalysis';
 
 // Services
 export { TransactionAnalysisService } from './services/TransactionAnalysisService';
