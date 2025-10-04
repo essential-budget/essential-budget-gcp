@@ -26,11 +26,11 @@ DECLARE
   v_ai_enabled BOOLEAN;
   v_reasoning_level TEXT;
 BEGIN
-  -- Insert user
+  -- Insert user (WITHOUT last_login - that's only set on login, not signup)
   INSERT INTO users (
-    firebase_uid, email, display_name, provider, locale, photo_url, last_login
+    firebase_uid, email, display_name, provider, locale, photo_url
   ) VALUES (
-    p_firebase_uid, p_email, p_display_name, p_provider, p_locale, p_photo_url, NOW()
+    p_firebase_uid, p_email, p_display_name, p_provider, p_locale, p_photo_url
   ) RETURNING id INTO p_user_id;
 
   -- Insert email preferences if provided
@@ -43,6 +43,10 @@ BEGIN
       COALESCE((p_email_preferences->>'svcUpdates')::BOOLEAN, false),
       COALESCE((p_email_preferences->>'features')::BOOLEAN, false)
     );
+  ELSE
+    -- Create default email preferences if not provided
+    INSERT INTO email_preferences (user_id, opt_out_all, opt_out_service_updates, opt_out_features)
+    VALUES (p_user_id, false, false, false);
   END IF;
 
   -- Extract ai settings from ai_preferences if provided
@@ -55,8 +59,8 @@ BEGIN
   END IF;
 
   -- Create default user settings with ai preferences
-  INSERT INTO user_settings (user_id, planner_header_type, ai_enabled, ai_reasoning_level)
-  VALUES (p_user_id, 0, v_ai_enabled, v_reasoning_level);
+  INSERT INTO user_settings (user_id, planner_header_type, ai_enabled, ai_reasoning_level, use_integrated_ai)
+  VALUES (p_user_id, 0, v_ai_enabled, v_reasoning_level, true);
 END;
 $$;
 
@@ -67,13 +71,14 @@ CREATE OR REPLACE PROCEDURE sp_update_user(
   p_locale TEXT DEFAULT NULL,
   p_email_preferences JSONB DEFAULT NULL,
   p_ai_preferences JSONB DEFAULT NULL,
-  p_settings JSONB DEFAULT NULL
+  p_settings TEXT DEFAULT NULL  -- TEXT because repository passes JSON.stringify() result
 )
 LANGUAGE plpgsql
 AS $$
 DECLARE
   v_ai_enabled BOOLEAN;
   v_reasoning_level TEXT;
+  v_settings JSONB;
 BEGIN
   -- Update user fields if provided
   IF p_display_name IS NOT NULL OR p_locale IS NOT NULL THEN
@@ -116,24 +121,49 @@ BEGIN
       updated_at = NOW();
   END IF;
 
-  -- Update settings
+  -- Update settings (partial updates supported)
   IF p_settings IS NOT NULL THEN
+    -- Cast TEXT to JSONB
+    v_settings := p_settings::JSONB;
+
     INSERT INTO user_settings (
-      user_id, last_selected_budget_id, planner_header_type, ai_enabled, ai_reasoning_level
+      user_id, last_selected_budget_id, planner_header_type, ai_enabled, ai_reasoning_level, use_integrated_ai
     ) VALUES (
       p_user_id,
-      (p_settings->>'bgt')::UUID,
-      COALESCE((p_settings->>'plnHd')::INTEGER, 0),
-      COALESCE((p_settings->>'aiEnabled')::BOOLEAN, true),
-      COALESCE(p_settings->>'aiReasoningLevel', 'low')
+      (v_settings->>'bgt')::UUID,
+      (v_settings->>'plnHd')::INTEGER,
+      (v_settings->>'aiEnabled')::BOOLEAN,
+      v_settings->>'aiReasoningLevel',
+      (v_settings->>'useIntegratedAI')::BOOLEAN
     )
     ON CONFLICT (user_id) DO UPDATE SET
       last_selected_budget_id = COALESCE(EXCLUDED.last_selected_budget_id, user_settings.last_selected_budget_id),
       planner_header_type = COALESCE(EXCLUDED.planner_header_type, user_settings.planner_header_type),
       ai_enabled = COALESCE(EXCLUDED.ai_enabled, user_settings.ai_enabled),
       ai_reasoning_level = COALESCE(EXCLUDED.ai_reasoning_level, user_settings.ai_reasoning_level),
+      use_integrated_ai = COALESCE(EXCLUDED.use_integrated_ai, user_settings.use_integrated_ai),
       updated_at = NOW();
   END IF;
+END;
+$$;
+
+-- Update user login timestamp and provider (called on each login)
+-- Only updates: last_login, display_name (if changed), provider
+CREATE OR REPLACE PROCEDURE sp_update_user_login(
+  p_user_id UUID,
+  p_display_name TEXT DEFAULT NULL,
+  p_provider TEXT DEFAULT NULL
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  UPDATE users
+  SET
+    last_login = NOW(),
+    display_name = COALESCE(p_display_name, display_name),
+    provider = COALESCE(p_provider, provider),
+    updated_at = NOW()
+  WHERE id = p_user_id;
 END;
 $$;
 

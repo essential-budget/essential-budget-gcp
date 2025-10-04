@@ -27,12 +27,12 @@ usersApp.post('/login', async (c) => {
       fbUser.name
     );
 
-    // Update login timestamp
-    pgUser = await userRepository.update(pgUser.id, {
-      in: new Date(), // last login date
-      nm: fbUser.name || pgUser.nm, // update name if provided
-      prv: fbUser.firebase?.sign_in_provider || pgUser.prv, // provider
-    }) || pgUser;
+    // Update login timestamp, name, and provider (only updates these fields, not profile data)
+    pgUser = await userRepository.updateLogin(
+      pgUser.id,
+      fbUser.name,
+      fbUser.firebase?.sign_in_provider
+    ) || pgUser;
 
     return c.json(pgUser);
   } catch (error) {

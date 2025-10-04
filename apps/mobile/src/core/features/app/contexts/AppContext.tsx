@@ -164,14 +164,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     }
 
     try {
-      await userRepository.setUser(user);
-      // Get user profile which should include settings
-      const userProfile = await userRepository.getById(user.uid);
-      if (userProfile) {
-        // Load settings separately - backend loadSettings method
-        const loadedSettings = await userRepository.loadSettings(user.uid);
-        setSettings(loadedSettings);
-      }
+      // Don't call setUser here - that triggers a login endpoint
+      // Just load the settings directly
+      const loadedSettings = await userRepository.loadSettings(user.uid);
+      setSettings(loadedSettings);
     } catch (error) {
       console.error('Failed to load settings:', error);
       setSettings(null);

@@ -82,12 +82,13 @@ export class ApiUserRepository implements UserRepository {
 
   async updateSettings(settings: Partial<import('@my-eb-app/shared/types/budget-tracker').Settings>): Promise<void> {
     try {
-      const updated = await this.request<User>(
+      await this.request<import('@my-eb-app/shared/types/budget-tracker').Settings>(
         'PATCH',
         '/api/users/settings',
         settings,
       );
-      this.userSubject.next(updated);
+      // Settings are managed separately in AppContext via refreshSettings()
+      // Don't update user subject here
     } catch (error) {
       console.error('Failed to update settings:', error);
       throw error;

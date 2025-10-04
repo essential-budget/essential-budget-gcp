@@ -40,12 +40,12 @@ export const UserSettingsPage: React.FC = () => {
       if (user) {
         try {
           await userRepository.setUser(user);
-          const userData = await userRepository.getById(user.uid);
-          if (userData?.emlPref) {
+          const settings = await userRepository.loadSettings(user.uid);
+          if (settings?.emlPref) {
             setEmailPreferences({
-              optOut: userData.emlPref.optOut || false,
-              svcUpdates: userData.emlPref.svcUpdates || false,
-              features: userData.emlPref.features || false,
+              optOut: settings.emlPref.optOut || false,
+              svcUpdates: settings.emlPref.svcUpdates || false,
+              features: settings.emlPref.features || false,
             });
           }
         } catch (error) {
@@ -78,7 +78,7 @@ export const UserSettingsPage: React.FC = () => {
 
       if (user) {
         await userRepository.setUser(user);
-        await userRepository.updateProfile({
+        await userRepository.updateSettings({
           emlPref: newPreferences,
         });
       }

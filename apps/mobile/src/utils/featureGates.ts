@@ -55,25 +55,25 @@ export const FEATURES = buildFeaturesFromShared() as {
 export type { FeatureId };
 
 export class FeatureGates {
-  private user: User | null = null;
-
-  constructor(user?: User | null) {
-    this.user = user || null;
+  constructor(_user?: User | null) {
+    // User parameter kept for backwards compatibility but not used
+    // Subscription status is now checked via subscription service
   }
 
-  setUser(user: User | null): void {
-    this.user = user;
+  setUser(_user: User | null): void {
+    // User parameter kept for backwards compatibility but not used
+    // Subscription status is now checked via subscription service
   }
 
   isPremium(): boolean {
-    // Check subscription service first for real-time status
+    // Check subscription service for real-time status
     const subscriptionStatus = subscriptionService.getCurrentStatus();
     if (subscriptionStatus) {
       return subscriptionStatus.tier === 'premium';
     }
 
-    // Fallback to user object
-    return this.user?.subscription?.status === 'premium';
+    // No subscription found
+    return false;
   }
 
   hasAccess(featureId: FeatureId): boolean {

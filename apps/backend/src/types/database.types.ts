@@ -40,6 +40,7 @@ export interface UserSettingsRow {
   planner_header_type: number;
   ai_enabled: boolean;
   ai_reasoning_level: 'minimal' | 'low' | 'medium' | 'high';
+  use_integrated_ai: boolean;
   created_at: Date;
   updated_at: Date;
 }

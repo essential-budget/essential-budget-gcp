@@ -12,6 +12,16 @@ export const LocalSettingsSchema = z.object({
   offline: z.boolean(),
 });
 
+// Email preferences schema
+export const EmailPreferencesSchema = z.object({
+  /** opt out of all emails */
+  optOut: z.boolean().optional(),
+  /** opt out of service updates */
+  svcUpdates: z.boolean().optional(),
+  /** opt out of feature announcements */
+  features: z.boolean().optional(),
+});
+
 // Settings schema
 export const SettingsSchema = z.object({
   /** same as the user id */
@@ -25,6 +35,10 @@ export const SettingsSchema = z.object({
   aiEnabled: z.boolean().optional(),
   /** AI reasoning level (default 'low') */
   aiReasoningLevel: z.enum(['minimal', 'low', 'medium', 'high']).optional(),
+  /** Use integrated AI vs copy prompt (premium feature, default true) */
+  useIntegratedAI: z.boolean().optional(),
+  /** email preferences */
+  emlPref: EmailPreferencesSchema.optional(),
 });
 
 // Type exports

@@ -16,6 +16,7 @@ import { lockClosedOutline, sparklesOutline } from 'ionicons/icons';
 import { User, Settings } from '@my-eb-app/shared/types/budget-tracker';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { stripeService } from '@/features/subscription/services/StripeService';
+import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
 import './AISettings.scss';
 
 interface AISettingsProps {
@@ -33,7 +34,8 @@ const AISettings: React.FC<AISettingsProps> = ({ user, settings, onUpdate }) => 
   const [isSaving, setIsSaving] = useState(false);
   const userRepository = new ApiUserRepository();
 
-  const isPremium = user?.subscription?.status === 'premium';
+  const subscriptionStatus = subscriptionService.getCurrentStatus();
+  const isPremium = subscriptionStatus?.tier === 'premium';
 
   useEffect(() => {
     if (settings) {

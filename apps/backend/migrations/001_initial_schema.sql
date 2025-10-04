@@ -45,6 +45,7 @@ CREATE TABLE user_settings (
   planner_header_type INTEGER DEFAULT 0 CHECK (planner_header_type BETWEEN 0 AND 5),
   ai_enabled BOOLEAN DEFAULT true,
   ai_reasoning_level TEXT DEFAULT 'low' CHECK (ai_reasoning_level IN ('minimal', 'low', 'medium', 'high')),
+  use_integrated_ai BOOLEAN DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -615,9 +616,8 @@ SELECT
   ep.opt_out_all as email_opt_out_all,
   ep.opt_out_service_updates as email_opt_out_service,
   ep.opt_out_features as email_opt_out_features,
-  ap.ai_enabled,
-  ap.provider as ai_provider,
-  ap.reasoning_level as ai_reasoning_level,
+  us.ai_enabled,
+  us.ai_reasoning_level,
   s.status as subscription_status,
   s.tier as subscription_tier,
   s.source as subscription_source,
@@ -628,7 +628,6 @@ SELECT
   us.planner_header_type
 FROM users u
 LEFT JOIN email_preferences ep ON u.id = ep.user_id
-LEFT JOIN ai_preferences ap ON u.id = ap.user_id
 LEFT JOIN subscriptions s ON u.id = s.user_id
 LEFT JOIN user_settings us ON u.id = us.user_id;
 

@@ -57,6 +57,8 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
   v_user_id UUID;
+  v_ai_enabled BOOLEAN;
+  v_reasoning_level TEXT;
 BEGIN
   -- Insert user
   INSERT INTO users (
@@ -77,20 +79,18 @@ BEGIN
     );
   END IF;
 
-  -- Insert AI preferences if provided
+  -- Extract ai settings from ai_preferences if provided
   IF p_ai_preferences IS NOT NULL THEN
-    INSERT INTO ai_preferences (
-      user_id, ai_enabled, provider, reasoning_level
-    ) VALUES (
-      v_user_id,
-      COALESCE((p_ai_preferences->>'enabled')::BOOLEAN, false),
-      COALESCE(p_ai_preferences->>'provider', 'gemini'),
-      COALESCE((p_ai_preferences->>'reasoningLvl')::INTEGER, 0)
-    );
+    v_ai_enabled := COALESCE((p_ai_preferences->>'aiEnabled')::BOOLEAN, true);
+    v_reasoning_level := COALESCE(p_ai_preferences->>'reasoningLevel', 'low');
+  ELSE
+    v_ai_enabled := true;
+    v_reasoning_level := 'low';
   END IF;
 
-  -- Insert default user settings
-  INSERT INTO user_settings (user_id) VALUES (v_user_id);
+  -- Insert user settings with AI preferences
+  INSERT INTO user_settings (user_id, planner_header_type, ai_enabled, ai_reasoning_level)
+  VALUES (v_user_id, 0, v_ai_enabled, v_reasoning_level);
 
   -- Return the user ID
   RETURN QUERY SELECT v_user_id AS p_user_id;

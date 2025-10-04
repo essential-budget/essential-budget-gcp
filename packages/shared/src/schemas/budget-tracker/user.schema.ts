@@ -14,18 +14,6 @@ export const UserBaseSchema = z.object({
   up: z.date().or(z.string().transform(val => new Date(val))).optional(), // sign up date/time
   x: z.boolean().optional(), // indicates soft delete
   ddt: z.date().or(z.string().transform(val => new Date(val))).optional(), // Deletion date (for soft deletes)
-  emlPref: z.object({
-    optOut: z.boolean().optional(), // opt out of all emails
-    svcUpdates: z.boolean().optional(), // opt out of service updates
-    features: z.boolean().optional(), // opt out of feature announcements
-  }).optional(), // email preferences
-  subscription: z.object({
-    status: z.enum(['free', 'premium']),
-    source: z.enum(['stripe', 'google_play', 'app_store']).optional(),
-    expiresAt: z.date().or(z.string().transform(val => new Date(val))).optional(),
-    stripeCustomerId: z.string().optional(),
-    stripeSubscriptionId: z.string().optional(),
-  }).optional(),
 });
 
 // Runtime user schema (includes ID)

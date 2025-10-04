@@ -5,6 +5,8 @@
 -- All read operations should use these views to ensure consistent field names.
 
 -- View for users with all related data and field mappings
+-- Note: subscription is accessed via a separate endpoint
+-- Note: emlPref is now in v_settings
 CREATE OR REPLACE VIEW v_users AS
 SELECT
   u.id AS id,
@@ -14,31 +16,9 @@ SELECT
   u.provider AS prv,
   u.locale AS loc,
   u.last_login AS "in",
-  u.created_at AS up,
+  u.created_at AS up
 
-  -- Email preferences as nested object
-  json_build_object(
-    'optOut', ep.opt_out_all,
-    'svcUpdates', ep.opt_out_service_updates,
-    'features', ep.opt_out_features
-  ) AS "emlPref",
-
-  -- Subscription info
-  CASE
-    WHEN s.id IS NOT NULL THEN
-      json_build_object(
-        'status', s.status,
-        'source', s.source,
-        'expiresAt', s.expires_at,
-        'stripeCustomerId', s.stripe_customer_id,
-        'stripeSubscriptionId', s.stripe_subscription_id
-      )
-    ELSE NULL
-  END AS subscription
-
-FROM users u
-LEFT JOIN email_preferences ep ON u.id = ep.user_id
-LEFT JOIN subscriptions s ON u.id = s.user_id;
+FROM users u;
 
 -- View for settings with field mappings
 CREATE OR REPLACE VIEW v_settings AS
@@ -48,8 +28,18 @@ SELECT
   us.last_selected_budget_id AS bgt,
   us.planner_header_type AS "plnHd",
   us.ai_enabled AS "aiEnabled",
-  us.ai_reasoning_level AS "aiReasoningLevel"
-FROM user_settings us;
+  us.ai_reasoning_level AS "aiReasoningLevel",
+  us.use_integrated_ai AS "useIntegratedAI",
+
+  -- Email preferences as nested object
+  json_build_object(
+    'optOut', ep.opt_out_all,
+    'svcUpdates', ep.opt_out_service_updates,
+    'features', ep.opt_out_features
+  ) AS "emlPref"
+
+FROM user_settings us
+LEFT JOIN email_preferences ep ON us.user_id = ep.user_id;
 
 -- View for budgets with field mappings
 CREATE OR REPLACE VIEW v_budgets AS

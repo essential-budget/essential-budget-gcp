@@ -21,9 +21,7 @@ import {
 import { checkmarkCircleOutline, sparklesOutline, card } from 'ionicons/icons';
 import { Bot } from 'lucide-react';
 import { PREMIUM_FEATURES } from '@my-eb-app/shared';
-import { useApp } from '@/core/features/app/contexts/AppContext';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
-import { User } from '@my-eb-app/shared/types/budget-tracker';
 import { stripeService } from '@/features/subscription/services/StripeService';
 import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
 import { useObservable } from '@/hooks/useObservable';
@@ -31,10 +29,8 @@ import { useHistory, useLocation } from 'react-router-dom';
 import './SubscriptionPage.scss';
 
 const SubscriptionPage: React.FC = () => {
-  const { budgetTrackerService } = useApp();
   const history = useHistory();
   const location = useLocation();
-  const [user, setUser] = useState<User | null>(null);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [portalLoading, setPortalLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,11 +40,6 @@ const SubscriptionPage: React.FC = () => {
     subscriptionService.getSubscriptionStatus(),
   );
   const subscriptionLoading = useObservable(subscriptionService.isLoading());
-
-  useEffect(() => {
-    const subscription = budgetTrackerService.user$.subscribe(setUser);
-    return () => subscription.unsubscribe();
-  }, [budgetTrackerService]);
 
   // Check for checkout success/cancel in URL params
   useEffect(() => {
@@ -136,10 +127,10 @@ const SubscriptionPage: React.FC = () => {
               <IonCardContent>
                 <p>Thank you for being a premium member!</p>
                 <p>You have access to all premium features.</p>
-                {user?.subscription?.expiresAt && (
+                {subscriptionStatus?.currentPeriodEnd && (
                   <p className="expiry">
                     Renews on:{' '}
-                    {new Date(user.subscription.expiresAt).toLocaleDateString()}
+                    {new Date(subscriptionStatus.currentPeriodEnd).toLocaleDateString()}
                   </p>
                 )}
                 <IonButton

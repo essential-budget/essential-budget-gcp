@@ -104,7 +104,7 @@ export class UserRepository extends BaseRepository<User> {
       p_user_id: userId,
       p_display_name: updates.nm || null,
       p_locale: updates.loc || null,
-      p_email_preferences: updates.emlPref ? JSON.stringify(updates.emlPref) : null,
+      p_email_preferences: null, // Email preferences moved to settings
       p_ai_preferences: null, // AI preferences moved to settings
       p_settings: null
     };
@@ -116,6 +116,29 @@ export class UserRepository extends BaseRepository<User> {
     if (user) {
       // Emit event for SSE
       this.emit('user:updated', user);
+    }
+
+    return user;
+  }
+
+  /**
+   * Update user login timestamp (called on each login)
+   * Only updates: last_login, display_name (if changed), provider
+   */
+  async updateLogin(userId: string, displayName?: string, provider?: string): Promise<User | null> {
+    const params = {
+      p_user_id: userId,
+      p_display_name: displayName || null,
+      p_provider: provider || null
+    };
+
+    await this.callProcedure<void, typeof params>('sp_update_user_login', params);
+
+    const user = await this.findById(userId);
+
+    if (user) {
+      // Emit event for SSE
+      this.emit('user:login', user);
     }
 
     return user;
