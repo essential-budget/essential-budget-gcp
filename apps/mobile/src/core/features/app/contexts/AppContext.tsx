@@ -22,7 +22,7 @@ import { ApiErrorRepository } from '@/core/features/error-logging/repositories/A
 import { db } from '@/core/config/firebase-config';
 import { doc, getDoc, collection } from 'firebase/firestore';
 import { useIonToast } from '@ionic/react';
-import { Budget } from '@my-eb-app/shared/types/budget-tracker';
+import { Budget, Settings } from '@my-eb-app/shared/types/budget-tracker';
 import {
   SubscriptionInfo,
   SubscriptionStatus,
@@ -30,7 +30,6 @@ import {
   SubscriptionManagerDelegate,
 } from '@/core/features/user-account/services/SubscriptionService/types';
 import { SubscriptionService } from '@/core/features/user-account/services/SubscriptionService/SubscriptionService';
-import { FirestoreUserRepository } from '../../user-account/repositories/FirestoreUserRepository';
 
 const PREFERENCES_KEYS = {
   THEME: 'budgetAppTheme',
@@ -76,6 +75,8 @@ interface AppContextType {
   canAccessPremiumFeatures: boolean;
   budgetCreationSuccess: BudgetCreationSuccess | null;
   setBudgetCreationSuccess: (success: BudgetCreationSuccess | null) => void;
+  settings: Settings | null;
+  refreshSettings: () => Promise<void>;
 }
 
 const checkForMobile = () => {
@@ -116,6 +117,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     useState<SubscriptionInfo | null>(null);
   const [budgetCreationSuccess, setBudgetCreationSuccess] =
     useState<BudgetCreationSuccess | null>(null);
+  const [settings, setSettings] = useState<Settings | null>(null);
   const [presentToast] = useIonToast();
   const { user } = useAuth();
 
@@ -154,12 +156,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     },
   };
 
+  // Function to load user settings
+  const refreshSettings = useCallback(async () => {
+    if (!user) {
+      setSettings(null);
+      return;
+    }
+
+    try {
+      await userRepository.setUser(user);
+      // Get user profile which should include settings
+      const userProfile = await userRepository.getById(user.uid);
+      if (userProfile) {
+        // Load settings separately - backend loadSettings method
+        const loadedSettings = await userRepository.loadSettings(user.uid);
+        setSettings(loadedSettings);
+      }
+    } catch (error) {
+      console.error('Failed to load settings:', error);
+      setSettings(null);
+    }
+  }, [user, userRepository]);
+
   // Function to reset all user-specific state
   const resetUserState = useCallback(() => {
     console.log('Resetting all user state to loading states');
     setBudgets(null);
     setSelectedBudget(undefined);
     setSubscriptionInfo(null);
+    setSettings(null);
     // Add any other user-specific state resets here as needed
   }, []);
 
@@ -223,6 +248,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
             console.log('Setting user in BudgetTrackerService:', user.uid);
             await budgetTrackerService.setUser(user);
             console.log('User set successfully');
+
+            // Load user settings
+            await refreshSettings();
 
             // Initialize subscription service
             try {
@@ -406,6 +434,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     canAccessPremiumFeatures,
     budgetCreationSuccess,
     setBudgetCreationSuccess,
+    settings,
+    refreshSettings,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

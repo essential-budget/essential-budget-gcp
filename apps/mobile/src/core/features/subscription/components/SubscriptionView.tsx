@@ -27,28 +27,19 @@ interface SubscriptionViewProps {
   onClose?: () => void;
 }
 
-export const SubscriptionView: React.FC<SubscriptionViewProps> = ({
-  onClose,
-}) => {
+export const SubscriptionView: React.FC<SubscriptionViewProps> = () => {
   const { budgetTrackerService } = useApp();
   const [user, setUser] = useState<User | null>(null);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [portalLoading, setPortalLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const subscriptionStatus = useObservable(
-    subscriptionService.getSubscriptionStatus(),
-  );
   const subscriptionLoading = useObservable(subscriptionService.isLoading());
 
   useEffect(() => {
     const subscription = budgetTrackerService.user$.subscribe(setUser);
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
-
-  // Use subscription service as the single source of truth for premium status
-  // The subscription service checks the actual Stripe subscription status in Firestore
-  const isPremium = subscriptionStatus?.tier === 'premium';
 
   const handleUpgrade = async () => {
     setCheckoutLoading(true);

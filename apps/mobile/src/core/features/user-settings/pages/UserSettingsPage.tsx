@@ -13,8 +13,7 @@ import {
 import { settings, mail } from 'ionicons/icons';
 import { useTheme } from '@/core/features/app/App';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
-import { FirestoreUserRepository } from '@/core/features/user-account/repositories/FirestoreUserRepository';
-import { db } from '@/core/config/firebase-config';
+import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import CheckboxSelectorWithDescription from '@/core/components/CheckboxSelector/CheckboxSelectorWithDescription';
 import './UserSettingsPage.scss';
@@ -31,7 +30,7 @@ export const UserSettingsPage: React.FC = () => {
   const [showErrorToast, setShowErrorToast] = React.useState(false);
 
   const userRepository = React.useMemo(
-    () => new FirestoreUserRepository(db),
+    () => new ApiUserRepository(),
     [],
   );
 

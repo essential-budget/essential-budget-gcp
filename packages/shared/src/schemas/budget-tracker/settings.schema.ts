@@ -21,6 +21,10 @@ export const SettingsSchema = z.object({
   bgt: z.string().optional(),
   /** planner tab - header type */
   plnHd: z.number().optional(), // PlannerHeaderType
+  /** AI budget creation enabled (default true) */
+  aiEnabled: z.boolean().optional(),
+  /** AI reasoning level (default 'low') */
+  aiReasoningLevel: z.enum(['minimal', 'low', 'medium', 'high']).optional(),
 });
 
 // Type exports

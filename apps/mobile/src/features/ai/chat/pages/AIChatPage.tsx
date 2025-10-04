@@ -38,7 +38,7 @@ interface ChatMessage {
 
 const AIChatPage: React.FC = () => {
   const history = useHistory();
-  const { budgetTrackerService } = useApp();
+  const { budgetTrackerService, settings } = useApp();
   const [user, setUser] = useState<User | null>(null);
 
   useEffect(() => {
@@ -109,15 +109,12 @@ const AIChatPage: React.FC = () => {
     setCurrentStreamingId(assistantMessageId);
 
     try {
-      const preferences = user?.aiPreferences || {
-        provider: 'gemini' as const,
-        reasoningLevel: 'low' as const,
-      };
+      const reasoningLevel = settings?.aiReasoningLevel || 'low';
 
       await sseService.startStream({
         message: inputMessage,
-        provider: preferences.provider,
-        reasoningLevel: preferences.reasoningLevel,
+        provider: 'gemini' as const,
+        reasoningLevel,
         sessionId,
         onMessage: (message: SSEMessage) => {
           if (message.type === 'content' && message.content) {

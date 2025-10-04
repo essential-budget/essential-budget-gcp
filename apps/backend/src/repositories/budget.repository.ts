@@ -23,13 +23,10 @@ export class BudgetRepository extends BaseRepository<Budget> {
         b.name,
         b.currency,
         b.sort_order,
-        b.is_deleted,
-        b.deleted_at,
         b.is_ai_generated,
         b.is_integrated_ai
       FROM budgets b
       WHERE b.user_id = ${userId}
-        AND (b.is_deleted = false OR b.is_deleted IS NULL)
 
       UNION
 
@@ -39,15 +36,12 @@ export class BudgetRepository extends BaseRepository<Budget> {
         b.name,
         b.currency,
         b.sort_order,
-        b.is_deleted,
-        b.deleted_at,
         b.is_ai_generated,
         b.is_integrated_ai
       FROM budgets b
       INNER JOIN budget_shares bs ON b.id = bs.budget_id
       WHERE bs.shared_with_user_id = ${userId}
         AND bs.accepted_at IS NOT NULL
-        AND (b.is_deleted = false OR b.is_deleted IS NULL)
 
       ORDER BY sort_order, name
     `;
@@ -59,8 +53,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
       nm: b.name,
       cur: b.currency,
       sort: b.sort_order,
-      ...(b.is_deleted && { x: true }),
-      ...(b.deleted_at && { ddt: b.deleted_at.toISOString() }),
       ...(b.is_ai_generated && { ai: true }),
       ...(b.is_integrated_ai && { int: true })
     }));
@@ -101,7 +93,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
         SELECT 1 FROM budgets
         WHERE id = ${budgetId}::uuid
         AND user_id = ${userId}::uuid
-        AND (is_deleted = false OR is_deleted IS NULL)
 
         UNION
 
@@ -112,7 +103,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
         AND bs.shared_with_user_id = ${userId}::uuid
         AND bs.accepted_at IS NOT NULL
         AND (bs.expires_at IS NULL OR bs.expires_at > NOW())
-        AND (b.is_deleted = false OR b.is_deleted IS NULL)
       ) as has_access
     `;
     return result?.has_access || false;
@@ -128,8 +118,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
       name: string;
       currency: string;
       sort_order: number;
-      is_deleted: boolean | null;
-      deleted_at: Date | null;
       is_ai_generated: boolean | null;
       is_integrated_ai: boolean | null;
     }>>`
@@ -147,8 +135,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
       nm: budget.name,
       cur: budget.currency,
       sort: budget.sort_order,
-      ...(budget.is_deleted && { x: true }),
-      ...(budget.deleted_at && { ddt: budget.deleted_at.toISOString() }),
       ...(budget.is_ai_generated && { ai: true }),
       ...(budget.is_integrated_ai && { int: true })
     };
@@ -237,7 +223,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
   }
 
   /**
-   * Soft delete a budget
+   * Hard delete a budget (with cascading)
    */
   async delete(userId: string, budgetId: string): Promise<void> {
     await this.sqlClient`
@@ -346,7 +332,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
       SELECT 1 FROM budgets
       WHERE id = ${budgetId}::uuid
       AND user_id = ${userId}::uuid
-      AND (is_deleted = false OR is_deleted IS NULL)
     `;
 
     if (owner) return true; // Owners have all permissions

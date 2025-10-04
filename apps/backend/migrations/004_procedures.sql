@@ -22,6 +22,9 @@ CREATE OR REPLACE PROCEDURE sp_create_user(
 )
 LANGUAGE plpgsql
 AS $$
+DECLARE
+  v_ai_enabled BOOLEAN;
+  v_reasoning_level TEXT;
 BEGIN
   -- Insert user
   INSERT INTO users (
@@ -42,21 +45,18 @@ BEGIN
     );
   END IF;
 
-  -- Insert AI preferences if provided
+  -- Extract ai settings from ai_preferences if provided
   IF p_ai_preferences IS NOT NULL THEN
-    INSERT INTO ai_preferences (
-      user_id, ai_enabled, provider, reasoning_level
-    ) VALUES (
-      p_user_id,
-      COALESCE((p_ai_preferences->>'aiEnabled')::BOOLEAN, false),
-      p_ai_preferences->>'provider',
-      p_ai_preferences->>'reasoningLevel'
-    );
+    v_ai_enabled := COALESCE((p_ai_preferences->>'aiEnabled')::BOOLEAN, true);
+    v_reasoning_level := COALESCE(p_ai_preferences->>'reasoningLevel', 'low');
+  ELSE
+    v_ai_enabled := true;
+    v_reasoning_level := 'low';
   END IF;
 
-  -- Create default user settings
-  INSERT INTO user_settings (user_id, planner_header_type)
-  VALUES (p_user_id, 0);
+  -- Create default user settings with ai preferences
+  INSERT INTO user_settings (user_id, planner_header_type, ai_enabled, ai_reasoning_level)
+  VALUES (p_user_id, 0, v_ai_enabled, v_reasoning_level);
 END;
 $$;
 
@@ -71,6 +71,9 @@ CREATE OR REPLACE PROCEDURE sp_update_user(
 )
 LANGUAGE plpgsql
 AS $$
+DECLARE
+  v_ai_enabled BOOLEAN;
+  v_reasoning_level TEXT;
 BEGIN
   -- Update user fields if provided
   IF p_display_name IS NOT NULL OR p_locale IS NOT NULL THEN
@@ -99,37 +102,51 @@ BEGIN
       updated_at = NOW();
   END IF;
 
-  -- Update AI preferences
+  -- Extract ai settings from ai_preferences if provided (for backwards compatibility)
   IF p_ai_preferences IS NOT NULL THEN
-    INSERT INTO ai_preferences (
-      user_id, ai_enabled, provider, reasoning_level
-    ) VALUES (
-      p_user_id,
-      COALESCE((p_ai_preferences->>'aiEnabled')::BOOLEAN, false),
-      p_ai_preferences->>'provider',
-      p_ai_preferences->>'reasoningLevel'
-    )
+    v_ai_enabled := COALESCE((p_ai_preferences->>'aiEnabled')::BOOLEAN, true);
+    v_reasoning_level := COALESCE(p_ai_preferences->>'reasoningLevel', 'low');
+
+    -- Update or insert user_settings with ai preferences
+    INSERT INTO user_settings (user_id, ai_enabled, ai_reasoning_level)
+    VALUES (p_user_id, v_ai_enabled, v_reasoning_level)
     ON CONFLICT (user_id) DO UPDATE SET
       ai_enabled = EXCLUDED.ai_enabled,
-      provider = EXCLUDED.provider,
-      reasoning_level = EXCLUDED.reasoning_level,
+      ai_reasoning_level = EXCLUDED.ai_reasoning_level,
       updated_at = NOW();
   END IF;
 
   -- Update settings
   IF p_settings IS NOT NULL THEN
     INSERT INTO user_settings (
-      user_id, last_selected_budget_id, planner_header_type
+      user_id, last_selected_budget_id, planner_header_type, ai_enabled, ai_reasoning_level
     ) VALUES (
       p_user_id,
       (p_settings->>'bgt')::UUID,
-      COALESCE((p_settings->>'plnHd')::INTEGER, 0)
+      COALESCE((p_settings->>'plnHd')::INTEGER, 0),
+      COALESCE((p_settings->>'aiEnabled')::BOOLEAN, true),
+      COALESCE(p_settings->>'aiReasoningLevel', 'low')
     )
     ON CONFLICT (user_id) DO UPDATE SET
-      last_selected_budget_id = EXCLUDED.last_selected_budget_id,
-      planner_header_type = EXCLUDED.planner_header_type,
+      last_selected_budget_id = COALESCE(EXCLUDED.last_selected_budget_id, user_settings.last_selected_budget_id),
+      planner_header_type = COALESCE(EXCLUDED.planner_header_type, user_settings.planner_header_type),
+      ai_enabled = COALESCE(EXCLUDED.ai_enabled, user_settings.ai_enabled),
+      ai_reasoning_level = COALESCE(EXCLUDED.ai_reasoning_level, user_settings.ai_reasoning_level),
       updated_at = NOW();
   END IF;
+END;
+$$;
+
+-- Delete user (hard delete with cascading)
+CREATE OR REPLACE PROCEDURE sp_delete_user(
+  p_user_id UUID
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  -- Hard delete (cascades to all related data via ON DELETE CASCADE)
+  DELETE FROM users
+  WHERE id = p_user_id;
 END;
 $$;
 
@@ -193,7 +210,7 @@ BEGIN
 END;
 $$;
 
--- Delete budget (soft delete)
+-- Delete budget (hard delete with cascading)
 CREATE OR REPLACE PROCEDURE sp_delete_budget(
   p_user_id UUID,
   p_budget_id UUID
@@ -206,12 +223,8 @@ BEGIN
     RAISE EXCEPTION 'User does not have permission to delete this budget';
   END IF;
 
-  -- Soft delete
-  UPDATE budgets
-  SET
-    is_deleted = true,
-    deleted_at = NOW(),
-    updated_at = NOW()
+  -- Hard delete (cascades to all related data via ON DELETE CASCADE)
+  DELETE FROM budgets
   WHERE id = p_budget_id;
 END;
 $$;

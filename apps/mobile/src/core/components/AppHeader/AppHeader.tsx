@@ -40,6 +40,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   const [selectedBudget, setSelectedBudget] = useState<Budget | undefined>();
   const [showPopover, setShowPopover] = useState<any>(null);
   const isInBudgetsRoute = location.pathname === ROUTES.BUDGET_TRACKER_BUDGETS;
+  // eslint-disable-next-line no-undef
   const searchbarRef = useRef<HTMLIonSearchbarElement>(null);
 
   // console.log('>>> filteredCount', filteredCount);

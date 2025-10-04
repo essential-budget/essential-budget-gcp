@@ -1,17 +1,14 @@
-import { useState, useEffect } from 'react';
-import { doc, updateDoc } from 'firebase/firestore';
-import { db } from '@/core/config/firebase-config';
-import type { User } from '@my-eb-app/shared/types/budget-tracker';
+import { useState } from 'react';
+import { useApp } from '@/core/features/app/contexts/AppContext';
+import type { Settings } from '@my-eb-app/shared/types/budget-tracker';
+import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 
 interface AIPreferences {
   aiEnabled?: boolean;
-  provider?: 'openai' | 'gemini';
   reasoningLevel?: 'minimal' | 'low' | 'medium' | 'high';
-  useIntegratedAI?: boolean;
 }
 
 interface UserPreferencesResult {
-  user: User | null;
   isPremium: boolean;
   aiPreferences: AIPreferences;
   updateAIPreference: <K extends keyof AIPreferences>(
@@ -19,46 +16,45 @@ interface UserPreferencesResult {
     value: AIPreferences[K],
   ) => Promise<void>;
   isLoading: boolean;
+  settings: Settings | null;
 }
 
 /**
  * Hook for managing user preferences, especially AI-related settings.
- * Provides subscription status checking and Firestore persistence.
+ * Provides subscription status checking and backend persistence via settings.
  *
- * @param userSource - User object from your user management system
  * @returns User preferences and update functions
  */
-export function useUserPreferences(
-  userSource: User | null,
-): UserPreferencesResult {
-  const [user, setUser] = useState<User | null>(userSource);
+export function useUserPreferences(): UserPreferencesResult {
+  const { settings, subscriptionInfo, refreshSettings } = useApp();
   const [isLoading, setIsLoading] = useState(false);
 
-  useEffect(() => {
-    setUser(userSource);
-  }, [userSource]);
-
-  const isPremium = user?.subscription?.status === 'premium';
+  const isPremium = subscriptionInfo?.status === 'active';
 
   const aiPreferences: AIPreferences = {
-    aiEnabled: user?.aiPreferences?.aiEnabled,
-    provider: user?.aiPreferences?.provider,
-    reasoningLevel: user?.aiPreferences?.reasoningLevel,
-    useIntegratedAI: user?.aiPreferences?.useIntegratedAI,
+    aiEnabled: settings?.aiEnabled,
+    reasoningLevel: settings?.aiReasoningLevel,
   };
 
   const updateAIPreference = async <K extends keyof AIPreferences>(
     key: K,
     value: AIPreferences[K],
   ): Promise<void> => {
-    if (!user) return;
+    if (!settings) return;
 
     setIsLoading(true);
     try {
-      const userRef = doc(db, 'users', user.id);
-      await updateDoc(userRef, {
-        [`aiPreferences.${key}`]: value,
-      });
+      const userRepository = new ApiUserRepository();
+      const settingsUpdate: Partial<Settings> = {};
+
+      if (key === 'aiEnabled') {
+        settingsUpdate.aiEnabled = value as boolean;
+      } else if (key === 'reasoningLevel') {
+        settingsUpdate.aiReasoningLevel = value as 'minimal' | 'low' | 'medium' | 'high';
+      }
+
+      await userRepository.updateSettings(settingsUpdate);
+      await refreshSettings();
     } catch (error) {
       console.error(`Error saving AI preference ${String(key)}:`, error);
       throw error;
@@ -68,10 +64,10 @@ export function useUserPreferences(
   };
 
   return {
-    user,
     isPremium,
     aiPreferences,
     updateAIPreference,
     isLoading,
+    settings,
   };
 }

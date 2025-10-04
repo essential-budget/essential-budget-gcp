@@ -3,16 +3,8 @@
  * The repository layer will map between these and the database snake_case fields.
  */
 
-// Re-export all budget tracker types from shared
+// Re-export all budget tracker types from shared (includes Settings)
 export * from '@my-eb-app/shared/types/budget-tracker';
-
-// Add Settings type for user repository
-export interface Settings {
-  currency?: string;
-  locale?: string;
-  theme?: string;
-  notifications?: boolean;
-}
 
 // Additional backend-specific type for budget sharing
 export interface BudgetShare {

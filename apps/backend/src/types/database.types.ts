@@ -21,8 +21,6 @@ export interface UserRow {
   locale: string | null;
   photo_url: string | null;
   last_login: Date | null;
-  is_deleted: boolean;
-  deleted_at: Date | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -36,19 +34,12 @@ export interface EmailPreferencesRow {
   updated_at: Date;
 }
 
-export interface AiPreferencesRow {
-  user_id: string;
-  ai_enabled: boolean;
-  provider: 'openai' | 'gemini' | null;
-  reasoning_level: 'minimal' | 'low' | 'medium' | 'high' | null;
-  created_at: Date;
-  updated_at: Date;
-}
-
 export interface UserSettingsRow {
   user_id: string;
   last_selected_budget_id: string | null;
   planner_header_type: number;
+  ai_enabled: boolean;
+  ai_reasoning_level: 'minimal' | 'low' | 'medium' | 'high';
   created_at: Date;
   updated_at: Date;
 }
@@ -78,8 +69,6 @@ export interface BudgetRow {
   name: string;
   currency: string;
   sort_order: number;
-  is_deleted: boolean;
-  deleted_at: Date | null;
   is_ai_generated: boolean;
   is_integrated_ai: boolean;
   created_at: Date;

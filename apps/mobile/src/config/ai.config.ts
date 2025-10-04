@@ -104,17 +104,6 @@ export function getModelForReasoningLevel(
   return AI_CONFIG.gemini.models[level];
 }
 
-// Helper function to check if AI is available for user
-export function isAIAvailable(user: {
-  subscription?: { status?: string };
-  aiPreferences?: { aiEnabled?: boolean };
-}): boolean {
-  const isPremium = user.subscription?.status === 'premium';
-  // Check if user has explicitly disabled AI, otherwise default to enabled
-  const userEnabled = user.aiPreferences?.aiEnabled !== false;
-  return AI_CONFIG.enabled && userEnabled && (!AI_CONFIG.premiumOnly || isPremium);
-}
-
 // Cost calculation helper
 export function estimateAICost(
   inputTokens: number,

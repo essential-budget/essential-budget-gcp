@@ -25,7 +25,6 @@ import {
   chevronDown,
   chevronForward,
   calendar,
-  alertCircle,
 } from 'ionicons/icons';
 import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@/core/utils/DateUtils';
@@ -68,10 +67,6 @@ interface MatchReviewModalProps {
   onCancel: () => void;
 }
 
-// Maximum number of transactions that can be resolved in a single batch
-// With ~4 Firestore operations per transaction and a 450 operation safety limit,
-// we can safely handle 100 transactions (400 operations) in a single batch
-const MAX_BATCH_SIZE = 100;
 
 export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
   isOpen,
@@ -234,11 +229,6 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       if (newSet.has(matchId)) {
         newSet.delete(matchId);
       } else {
-        // Check if adding this would exceed the batch size
-        if (newSet.size >= MAX_BATCH_SIZE) {
-          // Don't add, the limit message will explain why
-          return prev;
-        }
         newSet.add(matchId);
       }
       return newSet;
@@ -281,28 +271,12 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
           newSet.delete(match.id);
         });
       } else {
-        // Selecting all - but respect the batch size limit
-        let added = 0;
-        for (const match of allAccountMatches) {
+        // Selecting all
+        allAccountMatches.forEach((match) => {
           if (!newSet.has(match.id)) {
-            if (newSet.size + added >= MAX_BATCH_SIZE) {
-              break; // Stop adding when we hit the limit
-            }
-            added++;
-          }
-        }
-
-        // Now actually add them
-        added = 0;
-        for (const match of allAccountMatches) {
-          if (!newSet.has(match.id)) {
-            if (newSet.size >= MAX_BATCH_SIZE) {
-              break;
-            }
             newSet.add(match.id);
-            added++;
           }
-        }
+        });
       }
       return newSet;
     });
@@ -328,15 +302,12 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
           newSet.delete(match.id);
         });
       } else {
-        // Selecting all - but respect the batch size limit
-        for (const match of groupMatches) {
+        // Selecting all
+        groupMatches.forEach((match) => {
           if (!newSet.has(match.id)) {
-            if (newSet.size >= MAX_BATCH_SIZE) {
-              break; // Stop adding when we hit the limit
-            }
             newSet.add(match.id);
           }
-        }
+        });
       }
       return newSet;
     });
@@ -355,9 +326,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
   };
 
   const handleSelectAll = () => {
-    // Select up to MAX_BATCH_SIZE matches
-    const toSelect = enhancedMatches.slice(0, MAX_BATCH_SIZE);
-    setSelectedMatchIds(new Set(toSelect.map((m) => m.id)));
+    setSelectedMatchIds(new Set(enhancedMatches.map((m) => m.id)));
   };
 
   const handleDeselectAll = () => {
@@ -1129,30 +1098,6 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
               </div>
             </IonCardContent>
           </IonCard>
-
-          {/* Batch size limit warning */}
-          {selectedMatchIds.size >= MAX_BATCH_SIZE && (
-            <IonCard color="warning">
-              <IonCardContent>
-                <div
-                  style={{ display: 'flex', alignItems: 'center', gap: '12px' }}
-                >
-                  <IonIcon
-                    icon={alertCircle}
-                    style={{ fontSize: '24px', flexShrink: 0 }}
-                  />
-                  <div>
-                    <strong>Batch Limit Reached</strong>
-                    <p style={{ margin: '4px 0 0 0', fontSize: '0.9em' }}>
-                      You can resolve up to {MAX_BATCH_SIZE} transactions at a
-                      time. After resolving this batch, you can select and
-                      resolve more.
-                    </p>
-                  </div>
-                </div>
-              </IonCardContent>
-            </IonCard>
-          )}
 
           {/* Account Groups with all matches or completion message */}
           {remainingMatches.length > 0

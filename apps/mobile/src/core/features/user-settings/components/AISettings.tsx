@@ -13,34 +13,35 @@ import {
   IonToggle,
 } from '@ionic/react';
 import { lockClosedOutline, sparklesOutline } from 'ionicons/icons';
-import { User } from '@my-eb-app/shared/types/budget-tracker';
-import { doc, updateDoc } from 'firebase/firestore';
-import { db } from '@/core/config/firebase-config';
+import { User, Settings } from '@my-eb-app/shared/types/budget-tracker';
+import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { stripeService } from '@/features/subscription/services/StripeService';
 import './AISettings.scss';
 
 interface AISettingsProps {
   user: User | null;
+  settings: Settings | null;
   onUpdate?: () => void;
 }
 
-const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
+const AISettings: React.FC<AISettingsProps> = ({ user, settings, onUpdate }) => {
   const [aiEnabled, setAiEnabled] = useState<boolean>(true); // Default to enabled
   const [reasoningLevel, setReasoningLevel] = useState<
     'minimal' | 'low' | 'medium' | 'high'
   >('low');
   const [showUpgradeAlert, setShowUpgradeAlert] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const userRepository = new ApiUserRepository();
 
   const isPremium = user?.subscription?.status === 'premium';
 
   useEffect(() => {
-    if (user?.aiPreferences) {
+    if (settings) {
       // Default to enabled if not explicitly set
-      setAiEnabled(user.aiPreferences.aiEnabled !== false);
-      setReasoningLevel(user.aiPreferences.reasoningLevel || 'low');
+      setAiEnabled(settings.aiEnabled !== false);
+      setReasoningLevel(settings.aiReasoningLevel || 'low');
     }
-  }, [user]);
+  }, [settings]);
 
   const handleAiToggle = async (checked: boolean) => {
     if (!isPremium) {
@@ -68,16 +69,14 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
     aiEnabled: boolean;
     reasoningLevel: 'minimal' | 'low' | 'medium' | 'high';
   }) => {
-    if (!user) return;
+    if (!user || !settings) return;
 
     setIsSaving(true);
     try {
-      const userRef = doc(db, 'users', user.id);
-      await updateDoc(userRef, {
-        aiPreferences: {
-          ...preferences,
-          provider: 'gemini', // Always use Gemini, hardcoded
-        },
+      await userRepository.updateSettings({
+        id: user.id,
+        aiEnabled: preferences.aiEnabled,
+        aiReasoningLevel: preferences.reasoningLevel,
       });
 
       if (onUpdate) {

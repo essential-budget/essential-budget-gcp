@@ -212,7 +212,7 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     if (!user) return;
 
-    // Get user document from Firestore to access loc field
+    // Get user document to access loc field
     const subscription = budgetTrackerService.user$.subscribe({
       next: (userData) => {
         // Use user's locale preference or default to en-US

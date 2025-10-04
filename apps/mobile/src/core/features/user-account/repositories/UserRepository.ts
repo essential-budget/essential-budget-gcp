@@ -9,7 +9,7 @@
  * Key Features:
  * - Supports both email and OAuth provider data
  * - Tracks first and last login dates
- * - Manages soft deletion of users
+ * - Manages hard deletion of users with cascading deletes
  * - Handles user profile updates
  *
  * @remarks
@@ -43,10 +43,10 @@ export interface UserRepository extends Repository<User> {
   updateProfile(profile: Partial<User>): Promise<void>;
 
   /**
-   * Soft deletes the current user's account
+   * Hard deletes the current user's account with cascading deletes
    * @throws Error if no user is currently logged in
    */
-  softDelete(): Promise<void>;
+  hardDelete(): Promise<void>;
 
   /**
    * Checks if the current user exists

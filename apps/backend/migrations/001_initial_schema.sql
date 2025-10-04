@@ -20,8 +20,6 @@ CREATE TABLE users (
   locale TEXT DEFAULT 'en-US',
   photo_url TEXT,
   last_login TIMESTAMPTZ,
-  is_deleted BOOLEAN DEFAULT false,
-  deleted_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -29,7 +27,6 @@ CREATE TABLE users (
 CREATE INDEX idx_users_firebase_uid ON users(firebase_uid);
 CREATE INDEX idx_users_email ON users(email);
 CREATE INDEX idx_users_created_desc ON users(created_at DESC);
-CREATE INDEX idx_users_deleted ON users(is_deleted) WHERE is_deleted = true;
 
 -- Email preferences (normalized from User.emlPref)
 CREATE TABLE email_preferences (
@@ -41,21 +38,13 @@ CREATE TABLE email_preferences (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- AI preferences (normalized from User.aiPreferences)
-CREATE TABLE ai_preferences (
-  user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  ai_enabled BOOLEAN DEFAULT false,
-  provider TEXT CHECK (provider IN ('openai', 'gemini')),
-  reasoning_level TEXT CHECK (reasoning_level IN ('minimal', 'low', 'medium', 'high')),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
 -- User settings (normalized from Settings interface)
 CREATE TABLE user_settings (
   user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   last_selected_budget_id UUID,
   planner_header_type INTEGER DEFAULT 0 CHECK (planner_header_type BETWEEN 0 AND 5),
+  ai_enabled BOOLEAN DEFAULT true,
+  ai_reasoning_level TEXT DEFAULT 'low' CHECK (ai_reasoning_level IN ('minimal', 'low', 'medium', 'high')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -93,8 +82,6 @@ CREATE TABLE budgets (
   name TEXT NOT NULL,
   currency TEXT NOT NULL DEFAULT 'USD',
   sort_order INTEGER NOT NULL DEFAULT 0,
-  is_deleted BOOLEAN DEFAULT false,
-  deleted_at TIMESTAMPTZ,
   is_ai_generated BOOLEAN DEFAULT false,
   is_integrated_ai BOOLEAN DEFAULT false,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -102,7 +89,6 @@ CREATE TABLE budgets (
 );
 
 CREATE INDEX idx_budgets_user_sort ON budgets(user_id, sort_order);
-CREATE INDEX idx_budgets_user_active ON budgets(user_id, is_deleted) WHERE is_deleted = false;
 CREATE INDEX idx_budgets_created_desc ON budgets(created_at DESC);
 
 -- Accounts table
@@ -512,8 +498,6 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER update_users_updated_at BEFORE UPDATE ON users
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 CREATE TRIGGER update_email_preferences_updated_at BEFORE UPDATE ON email_preferences
-  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
-CREATE TRIGGER update_ai_preferences_updated_at BEFORE UPDATE ON ai_preferences
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 CREATE TRIGGER update_user_settings_updated_at BEFORE UPDATE ON user_settings
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();

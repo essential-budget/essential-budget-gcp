@@ -131,8 +131,13 @@ export class ApiBudgetService implements BudgetService {
     this.apiService.selectBudget(budget);
   }
 
-  async softDelete(budgetId: string, retentionDays?: number): Promise<void> {
+  async hardDelete(budgetId: string): Promise<void> {
     await this.apiService.deleteBudget(budgetId);
+  }
+
+  // Legacy method name for backward compatibility
+  async softDelete(budgetId: string, retentionDays?: number): Promise<void> {
+    await this.hardDelete(budgetId);
   }
 
   getSelectedBudget(): Budget | null {

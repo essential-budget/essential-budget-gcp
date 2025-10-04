@@ -15,8 +15,6 @@ SELECT
   u.locale AS loc,
   u.last_login AS "in",
   u.created_at AS up,
-  u.is_deleted AS x,
-  u.deleted_at AS ddt,
 
   -- Email preferences as nested object
   json_build_object(
@@ -24,17 +22,6 @@ SELECT
     'svcUpdates', ep.opt_out_service_updates,
     'features', ep.opt_out_features
   ) AS "emlPref",
-
-  -- AI preferences as nested object
-  CASE
-    WHEN ap.ai_enabled IS NOT NULL THEN
-      json_build_object(
-        'aiEnabled', ap.ai_enabled,
-        'provider', ap.provider,
-        'reasoningLevel', ap.reasoning_level
-      )
-    ELSE NULL
-  END AS "aiPreferences",
 
   -- Subscription info
   CASE
@@ -51,7 +38,6 @@ SELECT
 
 FROM users u
 LEFT JOIN email_preferences ep ON u.id = ep.user_id
-LEFT JOIN ai_preferences ap ON u.id = ap.user_id
 LEFT JOIN subscriptions s ON u.id = s.user_id;
 
 -- View for settings with field mappings
@@ -60,7 +46,9 @@ SELECT
   us.user_id AS user_id,
   us.user_id AS id,
   us.last_selected_budget_id AS bgt,
-  us.planner_header_type AS "plnHd"
+  us.planner_header_type AS "plnHd",
+  us.ai_enabled AS "aiEnabled",
+  us.ai_reasoning_level AS "aiReasoningLevel"
 FROM user_settings us;
 
 -- View for budgets with field mappings
@@ -71,8 +59,6 @@ SELECT
   b.name AS nm,
   b.currency AS cur,
   b.sort_order AS sort,
-  b.is_deleted AS x,
-  b.deleted_at AS ddt,
   b.is_ai_generated AS ai,
   b.is_integrated_ai AS "int"
 FROM budgets b;
@@ -271,8 +257,6 @@ SELECT
   b.nm,
   b.cur,
   b.sort,
-  b.x,
-  b.ddt,
   b.ai,
   b."int",
 
@@ -348,8 +332,7 @@ SELECT
    WHERE budget_id = b.id
   ) AS total_balance
 
-FROM v_budgets b
-WHERE b.x IS NOT TRUE; -- Only active budgets
+FROM v_budgets b;
 
 -- View for user's accessible budgets (owned or shared)
 CREATE OR REPLACE VIEW v_user_accessible_budgets AS
@@ -359,8 +342,6 @@ SELECT
   b.nm,
   b.cur,
   b.sort,
-  b.x,
-  b.ddt,
   b.ai,
   b."int",
   u.id AS viewer_user_id,
@@ -377,8 +358,6 @@ SELECT
   b.nm,
   b.cur,
   b.sort,
-  b.x,
-  b.ddt,
   b.ai,
   b."int",
   bs.shared_with_user_id AS viewer_user_id,

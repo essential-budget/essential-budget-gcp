@@ -26,12 +26,6 @@ export const UserBaseSchema = z.object({
     stripeCustomerId: z.string().optional(),
     stripeSubscriptionId: z.string().optional(),
   }).optional(),
-  aiPreferences: z.object({
-    aiEnabled: z.boolean().optional(),
-    provider: z.enum(['openai', 'gemini']),
-    reasoningLevel: z.enum(['minimal', 'low', 'medium', 'high']),
-    useIntegratedAI: z.boolean().optional(), // Premium users' preference for integrated AI vs copy prompt
-  }).optional(),
 });
 
 // Runtime user schema (includes ID)

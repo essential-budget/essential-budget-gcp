@@ -105,7 +105,7 @@ export class UserRepository extends BaseRepository<User> {
       p_display_name: updates.nm || null,
       p_locale: updates.loc || null,
       p_email_preferences: updates.emlPref ? JSON.stringify(updates.emlPref) : null,
-      p_ai_preferences: updates.aiPreferences ? JSON.stringify(updates.aiPreferences) : null,
+      p_ai_preferences: null, // AI preferences moved to settings
       p_settings: null
     };
 
@@ -165,7 +165,7 @@ export class UserRepository extends BaseRepository<User> {
   }
 
   /**
-   * Delete user (soft delete)
+   * Delete user (hard delete with cascading)
    */
   async delete(userId: string): Promise<void> {
     await this.callProcedure<void, { p_user_id: string }>('sp_delete_user', { p_user_id: userId });

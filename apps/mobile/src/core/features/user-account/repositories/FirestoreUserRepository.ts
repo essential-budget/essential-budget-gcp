@@ -3,7 +3,7 @@
  * Manages user data in Firestore with the following features:
  * - Document path: 'users/{userId}'
  * - Automatic timestamp management
- * - Soft deletion with retention period
+ * - Hard deletion (Firestore only - not used in production)
  * - Profile updates with merge support
  * - Email lookup via query
  *
@@ -11,7 +11,6 @@
  * User documents include metadata fields:
  * - in: Last login timestamp
  * - up: Sign up timestamp (initial registration)
- * - ddt: Deletion date (for soft deletes)
  * Uses server timestamps for all date fields via DateUtils
  */
 
@@ -128,15 +127,12 @@ export class FirestoreUserRepository
   }
 
   /**
-   * Soft deletes a user account
+   * Hard deletes a user account (Firestore only - not used in production)
    */
-  async softDelete(): Promise<void> {
+  async hardDelete(): Promise<void> {
     const userId = this.getCurrentUserId();
-
-    await updateDoc(doc(this.getCollectionRef(), userId), {
-      x: true,
-      ddt: new Date(),
-    });
+    await this.delete(userId);
+    this.userSubject.next(null);
   }
 
   /**
