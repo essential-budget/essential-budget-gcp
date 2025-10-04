@@ -15,7 +15,7 @@ import {
 } from '@ionic/react';
 import { person, trash } from 'ionicons/icons';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
-import { SubscriptionManagement } from '@/core/features/user-account/components/SubscriptionManagement/SubscriptionManagement';
+import { SubscriptionManagement } from '@/core/features/subscription/components/SubscriptionManagement';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
 import AppHeader from '@/core/components/AppHeader/AppHeader';

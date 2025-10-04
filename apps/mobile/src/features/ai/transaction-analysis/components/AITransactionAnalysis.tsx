@@ -19,7 +19,7 @@ import { arrowBack } from 'ionicons/icons';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { db } from '@/core/config/firebase-config';
-import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
+import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import {
   TransactionAnalysisService,
   type ColorTheme,
@@ -577,15 +577,9 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
 
   const getTitle = () => {
     const titles = {
-      accounts: effectiveUseIntegratedAI
-        ? 'AI Account Creation'
-        : 'Bring Your Own AI Account Creation',
-      planner: effectiveUseIntegratedAI
-        ? 'AI Transaction Matching'
-        : 'Bring Your Own AI Transaction Matching',
-      budget: effectiveUseIntegratedAI
-        ? 'AI Budget Creation'
-        : 'AI Budget Creation',
+      budget: 'AI Budget Creation',
+      accounts: 'AI Account Creation',
+      planner: 'AI Transaction Matching',
     };
     return titles[mode];
   };

@@ -15,8 +15,8 @@ import {
 import { lockClosedOutline, sparklesOutline } from 'ionicons/icons';
 import { User, Settings } from '@my-eb-app/shared/types/budget-tracker';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
-import { stripeService } from '@/features/subscription/services/StripeService';
-import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
+import { stripeService } from '@/core/features/subscription/services/StripeService';
+import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import './AISettings.scss';
 
 interface AISettingsProps {

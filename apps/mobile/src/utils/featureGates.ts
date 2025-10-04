@@ -1,5 +1,5 @@
 import { User } from '@my-eb-app/shared/types/budget-tracker';
-import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
+import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import { PREMIUM_FEATURES, FEATURE_IDS, type FeatureId } from '@my-eb-app/shared';
 
 export interface Feature {

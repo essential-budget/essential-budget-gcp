@@ -22,7 +22,7 @@ import {
 } from '@/core/features/user-account/contexts/AuthContext';
 import { AppProvider, useApp } from '@/core/features/app/contexts/AppContext';
 // Initialize subscription service early to check status on app load
-import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
+import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import PrivateRoute from '@/core/route-guards/PrivateRoute';
 import TabsContainer from '@/features/budget-tracker/budgets-mgmt/components/TabsContainer';
 import LoginPage from '@/core/features/user-account/pages/LoginPage';

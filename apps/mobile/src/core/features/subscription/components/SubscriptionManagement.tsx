@@ -28,11 +28,11 @@ import { useSubscription } from '@/core/features/user-account/hooks/useSubscript
 import {
   SubscriptionStatus,
   GOOGLE_PLAY_POLICY_TEXT,
-} from '../../services/SubscriptionService/types';
+} from '@/core/features/user-account/services/SubscriptionService/types';
 import { format } from 'date-fns';
 import './SubscriptionManagement.scss';
-import { SubscriptionService } from '../../services/SubscriptionService/SubscriptionService';
-import { WebSubscriptionManagement } from '@/features/subscription/components/WebSubscriptionManagement';
+import { SubscriptionService } from '@/core/features/user-account/services/SubscriptionService/SubscriptionService';
+import { WebSubscriptionManagement } from './WebSubscriptionManagement';
 
 interface SubscriptionManagementProps {
   compact?: boolean;

@@ -21,7 +21,7 @@ import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { featureGates } from '@/utils/featureGates';
 import { User } from '@my-eb-app/shared/types/budget-tracker';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
+import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import { FEATURE_IDS } from '@my-eb-app/shared';
 import './MorePage.scss';
 

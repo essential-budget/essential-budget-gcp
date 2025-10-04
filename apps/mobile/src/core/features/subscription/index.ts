@@ -7,9 +7,9 @@ export { stripeService } from './services/StripeService';
 export { subscriptionService } from './services/SubscriptionService';
 
 // Components
-export { SubscriptionStatus } from './components/SubscriptionStatus';
-export { PremiumFeaturesList } from './components/PremiumFeaturesList';
-export { UpgradePrompt } from './components/UpgradePrompt';
+export { SubscriptionView } from './components/SubscriptionView';
+export { SubscriptionManagement } from './components/SubscriptionManagement';
+export { WebSubscriptionManagement } from './components/WebSubscriptionManagement';
 
 // Types
 export type {

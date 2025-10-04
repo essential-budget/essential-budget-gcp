@@ -24,7 +24,7 @@ import { sseService, SSEMessage } from '@/services/SSEService';
 import { featureGates } from '@/utils/featureGates';
 import { User } from '@my-eb-app/shared/types/budget-tracker';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { stripeService } from '@/features/subscription/services/StripeService';
+import { stripeService } from '@/core/features/subscription/services/StripeService';
 import { FEATURE_IDS } from '@my-eb-app/shared';
 import './AIChatPage.scss';
 
