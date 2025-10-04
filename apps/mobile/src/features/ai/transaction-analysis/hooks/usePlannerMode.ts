@@ -255,7 +255,6 @@ export function usePlannerMode(config: PlannerModeConfig) {
       }
 
       return {
-        fileName,
         accountId,
         accountName,
         content: transactionContent,

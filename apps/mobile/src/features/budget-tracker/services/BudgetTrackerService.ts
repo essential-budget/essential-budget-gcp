@@ -495,6 +495,17 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
+  async loadBudgets(): Promise<void> {
+    try {
+      await this.budgetRepository.loadBudgets();
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'loadBudgets',
+        entity: 'Budget',
+      });
+    }
+  }
+
   async deleteBudget(budgetId: string): Promise<void> {
     try {
       await this.budgetRepository.softDelete(budgetId);

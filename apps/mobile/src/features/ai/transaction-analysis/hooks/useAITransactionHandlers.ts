@@ -101,6 +101,9 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
       setLoadingStage('finalizing');
       setLoadingMessage('Organizing categories and setting up accounts...');
 
+      // Refresh budgets list to include the newly created budget
+      await config.budgetTrackerService.loadBudgets();
+
       await config.budgetTrackerService.selectBudget(result.budgetId);
 
       const successData = {
@@ -160,12 +163,24 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
       const timeoutId = setTimeout(() => controller.abort(), 300000); // 5 minute timeout
 
       console.log('[AI Budget] Starting fetch request to backend...');
-      console.log('[AI Budget] Backend URL:', buildApiUrl('/api/ai/create-budget'));
+      console.log('[AI Budget] Backend URL:', buildApiUrl('/api/budgets/create-with-ai'));
       console.log('[AI Budget] Token present:', !!token);
+
+      // Convert transaction text to fileSections format
+      // Create one section per expected account, or a single section if no accounts specified
+      const fileSections = expectedAccountNames.length > 0
+        ? expectedAccountNames.map(accountName => ({
+            accountName,
+            content: transactionText,
+          }))
+        : [{
+            accountName: 'Checking',
+            content: transactionText,
+          }];
 
       try {
         const response = await fetch(
-          buildApiUrl('/api/ai/create-budget'),
+          buildApiUrl('/api/budgets/create-with-ai'),
           {
             method: 'POST',
             headers: {
@@ -173,9 +188,10 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
               Authorization: `Bearer ${token}`,
             },
             body: JSON.stringify({
-              prompt,
-              csvContent: transactionText,
-              iconTheme: colorTheme,
+              budgetName,
+              currency,
+              colorTheme,
+              fileSections,
             }),
             signal: controller.signal,
           },
@@ -196,40 +212,52 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
         const result = await response.json();
         console.log('[AI Budget] Result received from backend:', result);
 
+        // Backend now creates the budget server-side and returns the result
+        if (!result.success || !result.budgetId) {
+          throw new Error('Backend failed to create budget');
+        }
+
         const { cost: responseCost } = AILogger.logAIResponse({
           model: result.model,
           tokens: result.tokens,
-          response: result.aiResponse,
+          response: { budgetId: result.budgetId }, // Budget already created
           isRefinement: false,
         });
         totalCost += responseCost;
 
-        const validationResult = service.validateAIResponse(
-          JSON.stringify(result.aiResponse),
-          expectedAccountNames,
-          budgetName,
-          currency,
-        );
-
-        if (!validationResult.data) {
-          AILogger.logValidationFailure(validationResult.errors || ['Invalid budget structure']);
-          throw new Error('AI could not generate a valid budget structure');
-        }
-
+        // Budget is already created and validated server-side
         AILogger.logValidationSuccess();
         setLoadingStage('finalizing');
-        setLoadingMessage('Creating your budget from AI analysis...');
+        setLoadingMessage('Finalizing your budget...');
 
-        await restoreBudgetFromBackup(validationResult.data);
+        // Refresh budgets list to include the newly created budget
+        await config.budgetTrackerService.loadBudgets();
+
+        // Select the newly created budget
+        await config.budgetTrackerService.selectBudget(result.budgetId);
+
+        // Set success data for display
+        const successData = {
+          budgetName,
+          itemCount: result.itemCount,
+          categoryCount: result.categoryCount,
+          accountCount: result.accountCount,
+          budgetId: result.budgetId,
+        };
+
+        config.setBudgetCreationSuccess(successData);
 
         AILogger.logBudgetCreation({
-          name: validationResult.data.budget.nm,
-          accounts: validationResult.data.accounts.length,
-          categories: validationResult.data.categories.length,
-          items: validationResult.data.items.length,
+          name: budgetName,
+          accounts: result.accountCount,
+          categories: result.categoryCount,
+          items: result.itemCount,
           totalCost,
           isComplete: true,
         });
+
+        // Navigate to the budgets page
+        history.push('/tracker/budgets');
 
         setIsProcessingAI(false);
       } catch (fetchError: any) {

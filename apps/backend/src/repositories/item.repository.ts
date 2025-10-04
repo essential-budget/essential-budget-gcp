@@ -1,4 +1,4 @@
-import { itemQueries, itemPositionQueries, getItemWithRelations, type DbItemWithRelations } from '../db/query-helpers';
+import { itemQueries, itemPositionQueries, getItemWithRelations, type DbItemWithRelations, type DbSchedule } from '../db/query-helpers';
 import { Item } from '@my-eb-app/shared/types/budget-tracker';
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import { createItemEvent, createBulkEvent } from '../types/events';
@@ -96,7 +96,8 @@ export class ItemRepository extends BaseRepository<Item> {
       RETURNING *
     `;
 
-    // Create schedules if provided
+    // Create schedules if provided and collect them
+    const createdSchedules: DbSchedule[] = [];
     if (sch && Array.isArray(sch)) {
       for (const schedule of sch) {
         // Create schedule using this.sqlClient to respect transactions
@@ -115,26 +116,58 @@ export class ItemRepository extends BaseRepository<Item> {
 
         // Insert monthly dates if provided
         const monthlyDates = schedule.dts || [];
+        const monthlyDatesResult: number[] = [];
         for (const dayOfMonth of monthlyDates) {
           await this.sqlClient`
             INSERT INTO schedule_monthly_dates (schedule_id, day_of_month)
             VALUES (${createdSchedule.id}, ${dayOfMonth})
           `;
+          monthlyDatesResult.push(dayOfMonth);
         }
 
         // Insert week days if provided
         const weekDays = schedule.dys || [];
+        const weekDaysResult: number[] = [];
         for (const dayOfWeek of weekDays) {
           await this.sqlClient`
             INSERT INTO schedule_weekdays (schedule_id, day_of_week)
             VALUES (${createdSchedule.id}, ${dayOfWeek})
           `;
+          weekDaysResult.push(dayOfWeek);
         }
+
+        // Build schedule object with monthly_dates and week_days
+        createdSchedules.push({
+          ...createdSchedule,
+          monthly_dates: monthlyDatesResult,
+          week_days: weekDaysResult,
+        } as DbSchedule);
       }
     }
 
-    // Return complete item in frontend format
-    const itemWithRelations = await getItemWithRelations(item.id);
+    // Build item with relations object directly from created data (transaction-safe)
+    const itemWithRelations: DbItemWithRelations = {
+      id: item.id,
+      budget_id: item.budget_id,
+      account_id: item.account_id,
+      category_id: item.category_id,
+      name: item.name,
+      description: item.description,
+      bank_description: item.bank_description,
+      track_actuals: item.track_actuals,
+      auto_pay: item.auto_pay,
+      sort_order: item.sort_order,
+      created_at: item.created_at,
+      updated_at: item.updated_at,
+      schedules: createdSchedules,
+      deleted_positions: [],
+      resolved_positions: [],
+      transaction_hashes: [],
+      category: null,
+      account: null,
+    };
+
+    // Transform to frontend format
     const frontendItem = this.transformToFrontend(itemWithRelations);
 
     // Publish event

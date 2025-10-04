@@ -54,6 +54,10 @@ budgetAIRoutes.post('/create-with-ai', requirePremium, async (c) => {
 
     console.log('[AI Create Budget] Processing for user:', userId);
 
+    // Get PostgreSQL user early - needed for AI usage tracking
+    const options = getRepositoryOptions(c);
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+
     // Check rate limit (100 budget creations per day)
     const isAllowed = await rateLimiter.checkLimit(
       userId,
@@ -113,7 +117,7 @@ budgetAIRoutes.post('/create-with-ai', requirePremium, async (c) => {
     let aiResponse;
     try {
       aiResponse = await trackedAIProvider.getCompletion(
-        userId,
+        pgUser.id,
         'budget-create',
         messages,
         'high'
@@ -217,8 +221,6 @@ budgetAIRoutes.post('/create-with-ai', requirePremium, async (c) => {
     };
 
     // Import budget directly to database
-    const options = getRepositoryOptions(c);
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
     const backupRepo = createBackupRepository(options);
 
     const importResult = await backupRepo.importBudget(
@@ -306,6 +308,11 @@ budgetAIRoutes.post('/match-transactions', requirePremium, async (c) => {
       });
     }
 
+    // Get PostgreSQL user early - needed for AI usage tracking
+    const options = getRepositoryOptions(c);
+    const userRepository = createUserRepository(options);
+    const pgUser = await userRepository.findOrCreate(userId, user.email || '');
+
     // Parse request body
     const body = await c.req.json();
 
@@ -325,10 +332,6 @@ budgetAIRoutes.post('/match-transactions', requirePremium, async (c) => {
       const { budgetId, matchesToConfirm } = validationResult.data;
 
       console.log('[Match Transactions] Confirming', matchesToConfirm.length, 'matches');
-
-      const options = getRepositoryOptions(c);
-      const userRepository = createUserRepository(options);
-      const pgUser = await userRepository.findOrCreate(userId, user.email || '');
 
       // Import atomic operations
       const { atomicOperations } = await import('../services/AtomicOperations');
@@ -406,7 +409,7 @@ budgetAIRoutes.post('/match-transactions', requirePremium, async (c) => {
     let aiResponse;
     try {
       aiResponse = await trackedAIProvider.getCompletion(
-        userId,
+        pgUser.id,
         'transaction-match',
         messages,
         'medium'

@@ -169,7 +169,6 @@ export const COLOR_THEMES: Record<ColorTheme, ColorThemeConfig> = {
 };
 
 export interface FileSection {
-  fileName: string;
   accountName: string;
   content: string;
 }
@@ -719,9 +718,8 @@ export class PromptGenerationService {
       transactionSections += 'Transactions to analyze:\n';
       transactionSections += `${'='.repeat(50)}\n\n`;
 
-      fileSections.forEach(({ fileName, accountName, content }, index) => {
-        transactionSections += `FILE ${index + 1}: ${fileName}\n`;
-        transactionSections += `ACCOUNT NAME (USE EXACTLY): "${accountName}"\n`;
+      fileSections.forEach(({ accountName, content }, index) => {
+        transactionSections += `ACCOUNT ${index + 1}: "${accountName}"\n`;
         transactionSections += `⚠️ USE THE EXACT NAME "${accountName}" IN YOUR JSON OUTPUT ⚠️\n`;
         transactionSections += `${'-'.repeat(40)}\n`;
         transactionSections += `${content || transactionText}\n`;
@@ -1088,7 +1086,6 @@ ${section.scheduledItems.length > 0
   : 'No scheduled items found for this account'}
 
 BANK TRANSACTIONS FOR ${section.accountName}:
-File: ${section.fileName}
 ${section.content}
 `).join('\n\n');
 

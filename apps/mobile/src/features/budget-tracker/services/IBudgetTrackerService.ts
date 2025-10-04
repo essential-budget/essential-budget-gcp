@@ -46,6 +46,7 @@ export interface IBudgetTrackerService {
   // Budget Operations
   selectBudget(budgetId: string): Promise<void>;
   saveBudget(budget: Budget, select?: boolean): Promise<void>;
+  loadBudgets(): Promise<void>;
   deleteBudget(budgetId: string): Promise<void>;
   reorderBudgets(budgetId: string, newPosition: number): Promise<void>;
 
