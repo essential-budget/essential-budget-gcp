@@ -29,7 +29,6 @@ import {
 import {
   FileSpreadsheet,
   FileText,
-  Bot,
   FileDown,
   Pencil,
   Trash,
@@ -98,7 +97,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const [budget, setBudget] = useState<any>(null);
     const [present] = useIonToast();
     const exportService = ExportService.getInstance();
-    const [showImportMenu, setShowImportMenu] = useState<any>(null);
     const [showActionsMenu, setShowActionsMenu] = useState<any>(null);
 
     // Set up toast handler
@@ -318,8 +316,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           {/* Import Transactions with AI (Premium feature) */}
           {onImportTransactions && (
             <IonButton
-              id="import-menu-trigger"
-              onClick={(e) => setShowImportMenu(e.nativeEvent)}
+              onClick={() => onImportTransactions('easiest')}
               title="Import & Match Transactions with AI"
             >
               <IonIcon slot="icon-only" icon={sparklesOutline} />
@@ -404,75 +401,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           categories={categories}
           onEditItem={onEditItem}
         />
-
-        {/* Import Menu Popover */}
-        {onImportTransactions && (
-          <IonPopover
-            isOpen={!!showImportMenu}
-            event={showImportMenu}
-            onDidDismiss={() => setShowImportMenu(null)}
-            showBackdrop={true}
-            dismissOnSelect={true}
-            keepContentsMounted={true}
-            side="bottom"
-            alignment="center"
-          >
-            <IonList style={{ minWidth: '280px' }}>
-              <IonItem lines="full">
-                <IonLabel>
-                  <h2
-                    style={{
-                      fontWeight: 600,
-                      color: 'var(--ion-color-medium)',
-                    }}
-                  >
-                    Import & Match Transactions
-                  </h2>
-                </IonLabel>
-              </IonItem>
-              <IonItem
-                button
-                onClick={() => {
-                  setShowImportMenu(null);
-                  onImportTransactions('easier');
-                }}
-                lines="none"
-              >
-                <Bot
-                  size={24}
-                  style={{
-                    marginRight: '12px',
-                    color: 'var(--ion-color-primary)',
-                  }}
-                />
-                <IonLabel>
-                  <h3>Your Own AI</h3>
-                  <p>Generate AI matching prompt</p>
-                </IonLabel>
-              </IonItem>
-              <IonItem
-                button
-                onClick={() => {
-                  setShowImportMenu(null);
-                  onImportTransactions('easiest');
-                }}
-                lines="none"
-              >
-                <Bot
-                  size={24}
-                  style={{
-                    marginRight: '12px',
-                    color: 'var(--ion-color-success)',
-                  }}
-                />
-                <IonLabel>
-                  <h3>Integrated AI</h3>
-                  <p>Premium: Automatic AI matching</p>
-                </IonLabel>
-              </IonItem>
-            </IonList>
-          </IonPopover>
-        )}
 
         {/* Download popover - only render when in grid view */}
         {viewMode === 'grid' && (

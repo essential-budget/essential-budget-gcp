@@ -40,7 +40,6 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
   budgetAccounts,
   mode,
   useIntegratedAI,
-  userIsPremium,
   isDragging,
   onFileSelect,
   onRemoveFile,
@@ -133,7 +132,9 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
                       {formatFileSize(fileSizes[fileName] || 0)}
                     </IonText>
                   </div>
-                  {mode === 'planner' && budgetAccounts && budgetAccounts.length > 0 ? (
+                  {mode === 'planner' &&
+                  budgetAccounts &&
+                  budgetAccounts.length > 0 ? (
                     <IonSelect
                       value={accountNames[fileName] || budgetAccounts[0].id}
                       onIonChange={(e) => {
@@ -197,117 +198,125 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
 
       {/* File Upload Area - Compact when files loaded */}
       {fileNames.length < 3 && (
-        <div
-          className={`file-upload-area ${isDragging ? 'dragging' : ''} ${fileNames.length > 0 ? 'compact' : ''}`}
-          onDragOver={onDragOver}
-          onDragLeave={onDragLeave}
-          onDrop={onDrop}
-          onClick={handleChooseFile}
-          style={{
-            border: `2px dashed ${isDragging ? 'var(--ion-color-primary)' : 'var(--ion-color-medium)'}`,
-            borderRadius: '12px',
-            padding: fileNames.length > 0 ? '20px' : '40px 20px',
-            textAlign: 'center',
-            cursor: 'pointer',
-            background: isDragging
-              ? 'var(--ion-color-primary-tint)'
-              : 'var(--ion-color-light)',
-            transition: 'all 0.3s ease',
-            minHeight: fileNames.length > 0 ? '80px' : '200px',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'center',
-            alignItems: 'center',
-            marginTop: '16px',
-          }}
-        >
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"
-            onChange={handleFileInputChange}
-            multiple
-            style={{ display: 'none' }}
-          />
+        <>
+          <p
+            style={{
+              margin: 0,
+              color: 'var(--ion-color-medium)',
+            }}
+          >
+            {mode === 'planner' || mode === 'accounts'
+              ? 'Include 3 or more months of transactions so that AI can identify recurring income and expenses.'
+              : "Include the last 30 days of transactions or more if you haven't synced recently."}
+          </p>
+          <div
+            className={`file-upload-area ${isDragging ? 'dragging' : ''} ${fileNames.length > 0 ? 'compact' : ''}`}
+            onDragOver={onDragOver}
+            onDragLeave={onDragLeave}
+            onDrop={onDrop}
+            onClick={handleChooseFile}
+            style={{
+              border: `2px dashed ${isDragging ? 'var(--ion-color-primary)' : 'var(--ion-color-medium)'}`,
+              borderRadius: '12px',
+              padding: fileNames.length > 0 ? '20px' : '40px 20px',
+              textAlign: 'center',
+              cursor: 'pointer',
+              background: isDragging
+                ? 'var(--ion-color-primary-tint)'
+                : 'var(--ion-color-light)',
+              transition: 'all 0.3s ease',
+              minHeight: fileNames.length > 0 ? '80px' : '200px',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'center',
+              alignItems: 'center',
+              marginTop: '16px',
+              marginBottom: '24px',
+            }}
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"
+              onChange={handleFileInputChange}
+              multiple
+              style={{ display: 'none' }}
+            />
 
-          {fileNames.length === 0 ? (
-            <>
-              <IonIcon
-                icon={cloudUploadOutline}
-                style={{
-                  fontSize: '48px',
-                  color: 'var(--ion-color-medium)',
-                  marginBottom: '16px',
-                }}
-              />
-              <IonText>
-                <h3 style={{ margin: '0 0 8px 0' }}>
-                  Drop bank transaction files here
-                </h3>
-                <p
+            {fileNames.length === 0 ? (
+              <>
+                <IonIcon
+                  icon={cloudUploadOutline}
                   style={{
-                    margin: 0,
+                    fontSize: '48px',
                     color: 'var(--ion-color-medium)',
+                    marginBottom: '16px',
                   }}
+                />
+                <IonText>
+                  <h3 style={{ margin: '0 0 8px 0' }}>
+                    Drop bank transaction files here
+                  </h3>
+                </IonText>
+                <IonText
+                  color="medium"
+                  style={{ marginTop: '16px', fontSize: '0.9em' }}
                 >
-                  or click to browse
-                </p>
-              </IonText>
-              <IonText
-                color="medium"
-                style={{ marginTop: '16px', fontSize: '0.9em' }}
-              >
-                <p style={{ margin: 0 }}>
-                  Accepts: Up to 3 CSV, TSV, or TXT files
-                </p>
-                <p
-                  style={{
-                    margin: '4px 0 0 0',
-                    fontWeight: 'bold',
-                  }}
-                >
-                  Max 200KB per file
-                </p>
-              </IonText>
-            </>
-          ) : (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-              }}
-            >
-              <IonIcon
-                icon={addCircleOutline}
-                style={{
-                  fontSize: '32px',
-                  color: 'var(--ion-color-medium)',
-                }}
-              />
-              <IonText color="medium">
-                <p style={{ margin: 0, fontSize: '14px' }}>
-                  Add more files ({3 - fileNames.length} remaining)
-                </p>
-                {usingIntegratedAI && (
+                  <p style={{ margin: 0 }}>
+                    Accepts: Up to 3 CSV, TSV, or TXT files
+                  </p>
                   <p
                     style={{
                       margin: '4px 0 0 0',
-                      fontSize: '12px',
+                      fontWeight: 'bold',
                     }}
                   >
-                    Max 200KB each •{' '}
-                    {Math.round(
-                      600 -
-                        Object.values(fileSizes).reduce((sum, size) => sum + size / 1024, 0),
-                    )}
-                    KB remaining
+                    Max 200KB per file
                   </p>
-                )}
-              </IonText>
-            </div>
-          )}
-        </div>
+                </IonText>
+              </>
+            ) : (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '12px',
+                }}
+              >
+                <IonIcon
+                  icon={addCircleOutline}
+                  style={{
+                    fontSize: '32px',
+                    color: 'var(--ion-color-medium)',
+                  }}
+                />
+                <IonText color="medium">
+                  <p style={{ margin: 0, fontSize: '14px' }}>
+                    Add more files ({3 - fileNames.length} remaining)
+                  </p>
+                  {usingIntegratedAI && (
+                    <p
+                      style={{
+                        margin: '4px 0 0 0',
+                        fontSize: '12px',
+                      }}
+                    >
+                      Max 200KB each •{' '}
+                      {Math.round(
+                        600 -
+                          Object.values(fileSizes).reduce(
+                            (sum, size) => sum + size / 1024,
+                            0,
+                          ),
+                      )}
+                      KB remaining
+                    </p>
+                  )}
+                </IonText>
+              </div>
+            )}
+          </div>
+        </>
       )}
     </>
   );

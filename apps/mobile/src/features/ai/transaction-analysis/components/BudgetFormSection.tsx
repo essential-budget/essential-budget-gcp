@@ -56,7 +56,9 @@ export const BudgetFormSection: React.FC<BudgetFormSectionProps> = ({
           <IonSelect
             interface="popover"
             value={colorTheme}
-            onIonChange={(e) => onColorThemeChange(e.detail.value as ColorTheme)}
+            onIonChange={(e) =>
+              onColorThemeChange(e.detail.value as ColorTheme)
+            }
             placeholder="Select Color Theme"
           >
             {Object.entries(COLOR_THEMES).map(([key, theme]) => (
@@ -100,7 +102,7 @@ export const BudgetFormSection: React.FC<BudgetFormSectionProps> = ({
 
   // Budget mode - show all fields
   return (
-    <IonList style={{ padding: 0, margin: 0 }}>
+    <IonList style={{ padding: 0, margin: 0, background: 'transparent' }}>
       <IonItem
         lines="none"
         style={{
@@ -114,7 +116,9 @@ export const BudgetFormSection: React.FC<BudgetFormSectionProps> = ({
         <IonInput
           className="no-underline"
           value={formData.name}
-          onIonInput={(e) => onFormChange('name', e.detail.value?.slice(0, 50) ?? '')}
+          onIonInput={(e) =>
+            onFormChange('name', e.detail.value?.slice(0, 50) ?? '')
+          }
           onIonBlur={() => onFieldBlur('name')}
           maxlength={50}
           placeholder="Enter budget name"
@@ -131,10 +135,7 @@ export const BudgetFormSection: React.FC<BudgetFormSectionProps> = ({
                 ? `A budget named "${formData.name.trim()}" already exists`
                 : ''
           }
-          show={
-            touched.name &&
-            (!formData.name.trim() || isDuplicateName)
-          }
+          show={touched.name && (!formData.name.trim() || isDuplicateName)}
         />
       </IonItem>
 

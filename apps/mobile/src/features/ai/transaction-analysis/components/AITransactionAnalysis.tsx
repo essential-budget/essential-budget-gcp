@@ -5,8 +5,6 @@ import {
   IonIcon,
   IonCard,
   IonCardContent,
-  IonCardHeader,
-  IonCardTitle,
   IonPage,
   IonSpinner,
   IonContent,
@@ -39,7 +37,6 @@ import { AILoadingModal, type LoadingStage } from './AILoadingModal';
 import { AIErrorModal } from './AIErrorModal';
 import { AIInfoModal } from './AIInfoModal';
 import { BudgetFormSection } from './BudgetFormSection';
-import { IntroCard } from './IntroCard';
 import { PromptCopySection } from './PromptCopySection';
 import { PasteResponseSection } from './PasteResponseSection';
 import { MatchReviewModal } from './MatchReviewModal';
@@ -598,9 +595,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            color: effectiveUseIntegratedAI
-              ? 'var(--ion-color-success)'
-              : 'var(--ion-color-primary)',
+            color: 'var(--ion-color-primary)',
           }}
         >
           <Bot
@@ -610,9 +605,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
               marginRight: '10px',
               position: 'relative',
               top: '2px',
-              color: effectiveUseIntegratedAI
-                ? 'var(--ion-color-success)'
-                : 'var(--ion-color-primary)',
+              color: 'var(--ion-color-primary)',
             }}
           />
           {getTitle()}
@@ -651,104 +644,82 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
         {useIntegratedAI && !isPremium ? (
           <SubscriptionView onClose={() => setUseIntegratedAI(false)} />
         ) : effectiveUseIntegratedAI || step === 'input' ? (
-          <div className="transaction-import input-step">
-            <IonCard>
-              <IonCardHeader>
-                <IonCardTitle
-                  style={{
-                    color: effectiveUseIntegratedAI
-                      ? 'var(--ion-color-success)'
-                      : 'var(--ion-color-primary)',
-                  }}
-                >
-                  {mode === 'planner'
-                    ? 'Match & Resolve Transactions'
-                    : 'Import Bank Transactions'}
-                </IonCardTitle>
-              </IonCardHeader>
-              <IonCardContent>
-                <div className="left-column">
-                  <IntroCard mode={mode} isPremium={effectiveUseIntegratedAI} />
-                </div>
-                <div className="right-column">
-                  <BudgetFormSection
-                    mode={mode}
-                    formData={formData}
-                    colorTheme={colorTheme}
-                    touched={touched}
-                    isDuplicateName={isDuplicateName}
-                    onFormChange={(field, value) => {
-                      setFormData((prev) => ({ ...prev, [field]: value }));
-                      if (field === 'name')
-                        setTouched((prev) => ({ ...prev, name: true }));
-                    }}
-                    onColorThemeChange={setColorTheme}
-                    onFieldBlur={(field) =>
-                      setTouched((prev) => ({ ...prev, [field]: true }))
-                    }
-                  />
-                  <FileUploadArea
-                    fileNames={fileHandling.fileNames}
-                    fileSizes={fileHandling.fileSizes}
-                    accountNames={fileHandling.accountNames}
-                    budgetAccounts={budgetAccounts}
-                    mode={mode}
-                    useIntegratedAI={effectiveUseIntegratedAI}
-                    userIsPremium={userIsPremium}
-                    isDragging={fileHandling.isDragging}
-                    onFileSelect={(files, append) =>
-                      fileHandling.handleFileSelect(
-                        files,
-                        append,
-                        mode,
-                        budgetAccounts,
-                      )
-                    }
-                    onRemoveFile={fileHandling.handleRemoveFile}
-                    onAccountNameChange={(fileName, value) =>
-                      fileHandling.setAccountNames((prev) => ({
-                        ...prev,
-                        [fileName]: value,
-                      }))
-                    }
-                    onDragOver={fileHandling.handleDragOver}
-                    onDragLeave={fileHandling.handleDragLeave}
-                    onDrop={fileHandling.handleDrop}
-                  />
-                </div>
-                <div className="action-buttons">
-                  <IonButton
-                    fill="outline"
-                    onClick={handleSkip}
-                    color={effectiveUseIntegratedAI ? 'success' : 'primary'}
-                  >
-                    <IonIcon icon={arrowBack} slot="start" />
-                    Back
-                  </IonButton>
-                  <IonButton
-                    onClick={
-                      effectiveUseIntegratedAI
-                        ? handleIntegratedAI
-                        : handleGeneratePrompt
-                    }
-                    disabled={
-                      !fileHandling.transactionText.trim() ||
-                      (mode === 'budget' &&
-                        (!formData.name.trim() || isDuplicateName))
-                    }
-                    color={effectiveUseIntegratedAI ? 'success' : 'primary'}
-                  >
-                    {effectiveUseIntegratedAI
-                      ? mode === 'planner'
-                        ? 'Match Transactions'
-                        : mode === 'accounts'
-                          ? 'Import Accounts'
-                          : 'Create Budget'
-                      : 'Generate AI Prompt'}
-                  </IonButton>
-                </div>
-              </IonCardContent>
-            </IonCard>
+          <div>
+            {/* <IonCard>
+              <IonCardContent> */}
+            <BudgetFormSection
+              mode={mode}
+              formData={formData}
+              colorTheme={colorTheme}
+              touched={touched}
+              isDuplicateName={isDuplicateName}
+              onFormChange={(field, value) => {
+                setFormData((prev) => ({ ...prev, [field]: value }));
+                if (field === 'name')
+                  setTouched((prev) => ({ ...prev, name: true }));
+              }}
+              onColorThemeChange={setColorTheme}
+              onFieldBlur={(field) =>
+                setTouched((prev) => ({ ...prev, [field]: true }))
+              }
+            />
+            <FileUploadArea
+              fileNames={fileHandling.fileNames}
+              fileSizes={fileHandling.fileSizes}
+              accountNames={fileHandling.accountNames}
+              budgetAccounts={budgetAccounts}
+              mode={mode}
+              useIntegratedAI={effectiveUseIntegratedAI}
+              userIsPremium={userIsPremium}
+              isDragging={fileHandling.isDragging}
+              onFileSelect={(files, append) =>
+                fileHandling.handleFileSelect(
+                  files,
+                  append,
+                  mode,
+                  budgetAccounts,
+                )
+              }
+              onRemoveFile={fileHandling.handleRemoveFile}
+              onAccountNameChange={(fileName, value) =>
+                fileHandling.setAccountNames((prev) => ({
+                  ...prev,
+                  [fileName]: value,
+                }))
+              }
+              onDragOver={fileHandling.handleDragOver}
+              onDragLeave={fileHandling.handleDragLeave}
+              onDrop={fileHandling.handleDrop}
+            />
+            <div className="action-buttons">
+              <IonButton fill="outline" onClick={handleSkip} color="primary">
+                <IonIcon icon={arrowBack} slot="start" />
+                Back
+              </IonButton>
+              <IonButton
+                onClick={
+                  effectiveUseIntegratedAI
+                    ? handleIntegratedAI
+                    : handleGeneratePrompt
+                }
+                disabled={
+                  !fileHandling.transactionText.trim() ||
+                  (mode === 'budget' &&
+                    (!formData.name.trim() || isDuplicateName))
+                }
+                color="primary"
+              >
+                {effectiveUseIntegratedAI
+                  ? mode === 'planner'
+                    ? 'Match Transactions'
+                    : mode === 'accounts'
+                      ? 'Import Accounts'
+                      : 'Create Budget'
+                  : 'Generate AI Prompt'}
+              </IonButton>
+            </div>
+            {/* </IonCardContent>
+            </IonCard> */}
           </div>
         ) : step === 'prompt' ? (
           <PromptCopySection
