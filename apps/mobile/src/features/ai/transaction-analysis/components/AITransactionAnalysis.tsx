@@ -10,6 +10,9 @@ import {
   IonContent,
   useIonToast,
   IonToggle,
+  IonList,
+  IonItem,
+  IonLabel,
 } from '@ionic/react';
 import { useHistory } from 'react-router-dom';
 import { Bot } from 'lucide-react';
@@ -33,7 +36,6 @@ import { TransactionParser } from '@/features/budget-tracker/utils/TransactionPa
 
 // Extracted Components
 import { FileUploadArea } from './FileUploadArea';
-import { AILoadingModal, type LoadingStage } from './AILoadingModal';
 import { AIErrorModal } from './AIErrorModal';
 import { AIInfoModal } from './AIInfoModal';
 import { BudgetFormSection } from './BudgetFormSection';
@@ -41,6 +43,7 @@ import { PromptCopySection } from './PromptCopySection';
 import { PasteResponseSection } from './PasteResponseSection';
 import { MatchReviewModal } from './MatchReviewModal';
 import { ErrorBoundary } from './ErrorBoundary';
+import type { LoadingStage } from './AILoadingModal';
 
 // Hooks
 import { useFileHandling } from '../hooks/useFileHandling';
@@ -66,6 +69,8 @@ interface AITransactionAnalysisProps {
     resolutions: any[],
     transactions?: any[],
   ) => void | Promise<void>; // For planner mode - handle confirmed matches
+  showHeader?: boolean; // Whether to show the page header (title, toggle, etc.)
+  onLoadingChange?: (isLoading: boolean, stage?: LoadingStage, message?: string) => void;
 }
 
 interface FormData {
@@ -80,6 +85,8 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
   plannerItems,
   onCancel,
   onConfirm,
+  showHeader = false,
+  onLoadingChange,
 }) => {
   const history = useHistory();
   const { user } = useAuth();
@@ -189,7 +196,12 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
 
     if (onCancel) {
       onCancel();
+    } else if (!showHeader) {
+      // In dialog mode without onCancel, just close
+      // This shouldn't happen but handle it gracefully
+      console.warn('Dialog mode but no onCancel provided');
     } else {
+      // Standalone page mode - navigate
       history.push('/tracker/budgets/create');
     }
   };
@@ -205,13 +217,16 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
     setTouched({ name: true, cur: false });
 
     if (!fileHandling.transactionText.trim()) {
-      setError('Please upload a bank transaction file');
+      fileHandling.setError('Please upload a bank transaction file');
       return;
     }
 
     if (mode === 'budget' && (!formData.name.trim() || isDuplicateName)) {
       return;
     }
+
+    // Clear file errors if validation passed
+    fileHandling.setError('');
 
     const fileSections = fileHandling.fileNames.map((fileName, index) => ({
       fileName,
@@ -235,9 +250,12 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
 
   const handleGeneratePlannerPrompt = async () => {
     if (!fileHandling.transactionText.trim()) {
-      setError('Please upload a bank transaction file (CSV, TSV, or TXT)');
+      fileHandling.setError('Please upload a bank transaction file (CSV, TSV, or TXT)');
       return;
     }
+
+    // Clear file errors if validation passed
+    fileHandling.setError('');
 
     // Parse transactions and filter duplicates BEFORE generating prompt
     const existingHashes = new Set<string>();
@@ -370,6 +388,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
     plannerItems: plannerItems || [],
     isPremium: effectiveUseIntegratedAI,
     budgetCurrency: mode === 'planner' ? budgetCurrency : undefined,
+    onLoadingChange,
     onSuccess: (result) => {
       // Handle successful matching
       console.log('Transaction analysis result:', result);
@@ -447,7 +466,20 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
 
   const handleIntegratedAI = async () => {
     if (mode === 'planner') {
+      // Validate files before processing
+      if (!fileHandling.transactionText.trim()) {
+        fileHandling.setError('Please upload a bank transaction file');
+        return;
+      }
+
+      // Clear errors and close modal
+      fileHandling.setError('');
+      if (onCancel) {
+        onCancel();
+      }
+
       // Use the planner mode handler for transaction matching
+      // (it will handle loading state via onLoadingChange passed to the hook)
       await plannerMode.processTransactionMatching();
       return;
     }
@@ -457,14 +489,26 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
       return;
     }
 
+    // Validate files
     if (!fileHandling.transactionText.trim()) {
-      setError('Please upload a CSV file first');
+      fileHandling.setError('Please upload a bank transaction file (CSV, TSV, or TXT)');
       return;
     }
 
+    // Validate budget name
     setTouched({ name: true, cur: false });
     if (!formData.name.trim() || isDuplicateName) {
       return;
+    }
+
+    // All validation passed - clear errors, close modal, and trigger parent loading state
+    fileHandling.setError('');
+    setError('');
+    if (onCancel) {
+      onCancel();
+    }
+    if (onLoadingChange) {
+      onLoadingChange(true, 'analyzing', 'Analyzing your transaction patterns...');
     }
 
     const fileSections = fileHandling.fileNames.map((fileName, index) => ({
@@ -495,6 +539,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
       expectedAccountNames,
       formData.name.trim(),
       formData.cur,
+      onLoadingChange,
     );
   };
 
@@ -589,57 +634,83 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
 
   return (
     <div className="ai-budget-creation-view">
-      <div className="page-header">
-        <h1
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: 'var(--ion-color-primary)',
-          }}
-        >
-          <Bot
-            size={40}
-            className="header-icon"
+      {showHeader && (
+        <div className="page-header">
+          <h1
             style={{
-              marginRight: '10px',
-              position: 'relative',
-              top: '2px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
               color: 'var(--ion-color-primary)',
             }}
-          />
-          {getTitle()}
-        </h1>
+          >
+            <Bot
+              size={40}
+              className="header-icon"
+              style={{
+                marginRight: '10px',
+                position: 'relative',
+                top: '2px',
+                color: 'var(--ion-color-primary)',
+              }}
+            />
+            {getTitle()}
+          </h1>
 
-        {/* AI Mode Toggle with label */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            marginTop: '0.5rem',
-            gap: '0.75rem',
-          }}
-        >
-          <span
+          {/* AI Mode Toggle with label */}
+          <div
             style={{
-              fontStyle: 'italic',
-              fontSize: '1rem',
-              fontWeight: '400',
-              color: 'var(--ion-color-medium)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              marginTop: '0.5rem',
+              gap: '0.75rem',
             }}
           >
-            {getSubTitle()}
-          </span>
-          <IonToggle
-            checked={useIntegratedAI}
-            onIonChange={(e) => handleAIModeToggle(e.detail.checked)}
-            color="primary"
-          />
+            <span
+              style={{
+                fontStyle: 'italic',
+                fontSize: '1rem',
+                fontWeight: '400',
+                color: 'var(--ion-color-medium)',
+              }}
+            >
+              {getSubTitle()}
+            </span>
+            <IonToggle
+              checked={useIntegratedAI}
+              onIonChange={(e) => handleAIModeToggle(e.detail.checked)}
+              color="primary"
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="content-wrapper">
+        {/* Show AI Mode Toggle inline when in dialog mode (no header) */}
+        {!showHeader && (
+          <IonList style={{ padding: 0, margin: 0, marginBottom: '1rem' }}>
+            <IonItem
+              lines="none"
+              style={{
+                '--padding-start': '0',
+                '--padding-end': '0',
+              }}
+            >
+              <IonLabel>
+                <h3>AI Mode</h3>
+                <p>{getSubTitle()}</p>
+              </IonLabel>
+              <IonToggle
+                slot="end"
+                checked={useIntegratedAI}
+                onIonChange={(e) => handleAIModeToggle(e.detail.checked)}
+                color="primary"
+              />
+            </IonItem>
+          </IonList>
+        )}
+
         {/* Show SubscriptionView if free user has switch ON */}
         {useIntegratedAI && !isPremium ? (
           <SubscriptionView onClose={() => setUseIntegratedAI(false)} />
@@ -672,6 +743,7 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
               useIntegratedAI={effectiveUseIntegratedAI}
               userIsPremium={userIsPremium}
               isDragging={fileHandling.isDragging}
+              error={fileHandling.error}
               onFileSelect={(files, append) =>
                 fileHandling.handleFileSelect(
                   files,
@@ -692,10 +764,12 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
               onDrop={fileHandling.handleDrop}
             />
             <div className="action-buttons">
-              <IonButton fill="outline" onClick={handleSkip} color="primary">
-                <IonIcon icon={arrowBack} slot="start" />
-                Back
-              </IonButton>
+              {showHeader && (
+                <IonButton fill="outline" onClick={handleSkip} color="primary">
+                  <IonIcon icon={arrowBack} slot="start" />
+                  Back
+                </IonButton>
+              )}
               <IonButton
                 onClick={
                   effectiveUseIntegratedAI
@@ -755,22 +829,6 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
         )}
       </div>
 
-      <AILoadingModal
-        isOpen={
-          aiHandlers.isCreating ||
-          aiHandlers.isProcessingAI ||
-          plannerMode.isProcessing
-        }
-        isProcessingAI={aiHandlers.isProcessingAI || plannerMode.isProcessing}
-        loadingStage={aiHandlers.loadingStage as LoadingStage}
-        mode={mode === 'planner' ? 'planner' : 'budget'}
-        loadingMessage={
-          plannerMode.isProcessing
-            ? plannerMode.loadingMessage
-            : aiHandlers.loadingMessage
-        }
-      />
-
       <AIErrorModal
         error={aiHandlers.aiError || plannerMode.error}
         onDismiss={() => {
@@ -796,13 +854,12 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
       />
 
       <IonToast
-        isOpen={!!error || !!fileHandling.error || !!aiHandlers.error}
+        isOpen={!!error || !!aiHandlers.error}
         onDidDismiss={() => {
           setError('');
-          fileHandling.setError('');
           aiHandlers.setError('');
         }}
-        message={error || fileHandling.error || aiHandlers.error}
+        message={error || aiHandlers.error}
         duration={3000}
         color="danger"
       />

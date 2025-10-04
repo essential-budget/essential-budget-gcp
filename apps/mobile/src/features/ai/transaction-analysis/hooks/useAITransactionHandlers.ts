@@ -135,11 +135,13 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
     expectedAccountNames: string[],
     budgetName: string,
     currency: string,
+    onLoadingChange?: (isLoading: boolean, stage?: 'analyzing' | 'creating' | 'finalizing', message?: string) => void,
   ) => {
     setIsProcessingAI(true);
     setError('');
     setLoadingStage('analyzing');
     setLoadingMessage('Analyzing your transaction patterns...');
+    onLoadingChange?.(true, 'analyzing', 'Analyzing your transaction patterns...');
     let totalCost = 0;
 
     try {
@@ -157,6 +159,7 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
       });
 
       setLoadingMessage('Processing with AI to identify recurring expenses...');
+      onLoadingChange?.(true, 'analyzing', 'Processing with AI to identify recurring expenses...');
 
       // Create an AbortController for timeout
       const controller = new AbortController();
@@ -229,6 +232,7 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
         AILogger.logValidationSuccess();
         setLoadingStage('finalizing');
         setLoadingMessage('Finalizing your budget...');
+        onLoadingChange?.(true, 'finalizing', 'Finalizing your budget...');
 
         // Refresh budgets list to include the newly created budget
         await config.budgetTrackerService.loadBudgets();
@@ -260,6 +264,7 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
         history.push('/tracker/budgets');
 
         setIsProcessingAI(false);
+        onLoadingChange?.(false);
       } catch (fetchError: any) {
         clearTimeout(timeoutId);
 
@@ -281,6 +286,7 @@ export function useAITransactionHandlers(config: AIHandlerConfig) {
     } catch (err) {
       console.error('Error processing with AI:', err);
       setIsProcessingAI(false);
+      onLoadingChange?.(false);
 
       const errorMessage = err instanceof Error ? err.message : 'An error occurred';
 

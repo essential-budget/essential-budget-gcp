@@ -41,6 +41,7 @@ export interface PlannerModeConfig {
   isPremium: boolean;
   budgetCurrency?: string; // Currency of the current budget (e.g., 'USD', 'EUR')
   onSuccess: (matches: AIMatchResult) => void;
+  onLoadingChange?: (isLoading: boolean, stage?: 'analyzing' | 'creating' | 'finalizing', message?: string) => void;
 }
 
 export function usePlannerMode(config: PlannerModeConfig) {
@@ -283,6 +284,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
       setLoadingMessage(
         'Analyzing transactions and matching to scheduled items...',
       );
+      config.onLoadingChange?.(true, 'analyzing', 'Analyzing transactions and matching to scheduled items...');
 
       try {
         // Parse transactions ONCE
@@ -515,6 +517,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
         // If all transactions are duplicates, inform the user
         if (uniqueTransactions.length === 0) {
           setIsProcessing(false); // Stop loading animation
+          config.onLoadingChange?.(false);
           config.onSuccess({
             transactions: [],
             matches: [],
@@ -634,6 +637,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
         });
       } finally {
         setIsProcessing(false);
+        config.onLoadingChange?.(false);
       }
     } else {
       // Non-premium: Just generate the prompt for copy/paste

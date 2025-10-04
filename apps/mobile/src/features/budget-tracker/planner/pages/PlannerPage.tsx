@@ -46,7 +46,8 @@ import EmptyListMessage from '@/core/components/EmptyListMessage';
 import { SearchUtils } from '@/core/utils/SearchUtils';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
-import TransactionImporter from '../components/TransactionImporter';
+import AITransactionAnalysisDialog from '@/features/ai/transaction-analysis/components/AITransactionAnalysisDialog';
+import { AILoadingModal, type LoadingStage } from '@/features/ai/transaction-analysis/components/AILoadingModal';
 import { useTransactionResolver } from '../hooks/useTransactionResolver';
 import { DateUtils } from '@/core/utils/DateUtils';
 
@@ -115,15 +116,17 @@ const PlannerPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filteredEvents, setFilteredEvents] = useState<GridItemEvent[]>([]);
   const [filteredCount, setFilteredCount] = useState(0);
-  const [viewMode, setViewMode] = useState<'grid' | 'calendar' | 'ai-import'>(
-    'grid',
-  );
+  const [viewMode, setViewMode] = useState<'grid' | 'calendar'>('grid');
   const [selectedBudgetId, setSelectedBudgetId] = useState<
     string | undefined
   >();
   const [currentCalendarView, setCurrentCalendarView] =
     useState<string>('dayGridMonth');
   const [calendarTitle, setCalendarTitle] = useState<string>('');
+  const [isAIDialogOpen, setIsAIDialogOpen] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiLoadingStage, setAiLoadingStage] = useState<LoadingStage>('analyzing');
+  const [aiLoadingMessage, setAiLoadingMessage] = useState('');
 
   // Use ref to track current viewMode for subscriptions
   const viewModeRef = useRef(viewMode);
@@ -154,11 +157,7 @@ const PlannerPage: React.FC = () => {
   const [categories, setCategories] = useState<Category[]>([]);
   const [items, setItems] = useState<Item[]>([]);
 
-  // State for Transaction Import (Premium feature)
-  // Removed unused TransactionMatcher state - using AITransactionAnalysis flow instead
-  const [previousViewMode, setPreviousViewMode] = useState<'grid' | 'calendar'>(
-    'grid',
-  );
+  // Transaction resolver for AI import
   const { resolveItems } = useTransactionResolver();
 
   // Create a search function
@@ -461,24 +460,9 @@ const PlannerPage: React.FC = () => {
     toolbarRef.current?.handleEdit();
   };
 
-  const handleViewModeChange = async (
-    mode: 'grid' | 'calendar' | 'ai-import',
-  ) => {
-    // Store the previous view when switching to AI import
-    if (mode === 'ai-import') {
-      setPreviousViewMode(
-        viewMode === 'ai-import'
-          ? previousViewMode
-          : (viewMode as 'grid' | 'calendar'),
-      );
-    }
-
+  const handleViewModeChange = async (mode: 'grid' | 'calendar') => {
     setViewMode(mode);
-
-    // Only store grid/calendar preference
-    if (mode !== 'ai-import') {
-      await StorageUtils.set('plannerViewMode', mode);
-    }
+    await StorageUtils.set('plannerViewMode', mode);
 
     // If switching to grid view and there's a selected item, the DataGrid
     // will automatically scroll to it via its useEffect
@@ -517,12 +501,15 @@ const PlannerPage: React.FC = () => {
   // Transaction Import Handlers (Premium feature)
   const handleImportTransactions = (method: 'easy' | 'easier' | 'easiest') => {
     if (canAccessPremiumFeatures) {
-      // The switch inside AITransactionAnalysis will handle mode selection
-      handleViewModeChange('ai-import');
+      setIsAIDialogOpen(true);
     }
   };
 
-  // Removed unused handleTransactionsAnalyzed - AITransactionAnalysis handles its own modal
+  const handleAILoadingChange = (isLoading: boolean, stage?: LoadingStage, message?: string) => {
+    setAiLoading(isLoading);
+    if (stage) setAiLoadingStage(stage);
+    if (message) setAiLoadingMessage(message);
+  };
 
   const handleConfirmMatches = async (resolutions: any[], txns?: any[]) => {
     // Pass ItemEvent data directly without transformation
@@ -532,7 +519,8 @@ const PlannerPage: React.FC = () => {
 
     await resolveItems(resolutions, filteredItemEvents, txns || []);
 
-    // Important: Do NOT change viewMode here - keep AI import view open
+    // Keep dialog open so user can import more transactions if needed
+    // User can close it manually when done
   };
 
   // Memoize filtered planner events to prevent unnecessary re-renders
@@ -579,52 +567,31 @@ const PlannerPage: React.FC = () => {
             )
           ) : (
             <>
-              {viewMode !== 'ai-import' && (
-                <PlannerToolbar
-                  ref={toolbarRef}
-                  selectedItemEvent={selectedItemEvent ?? undefined}
-                  onEditItem={handleEditItem}
-                  itemEvents={eventsToDisplay}
-                  accounts={accounts}
-                  activeColumns={activeColumns}
-                  viewMode={viewMode as 'grid' | 'calendar'}
-                  onViewModeChange={handleViewModeChange}
-                  onCalendarPrev={() => calendarRef.current?.prev()}
-                  onCalendarNext={() => calendarRef.current?.next()}
-                  onCalendarToday={() => calendarRef.current?.today()}
-                  onCalendarViewChange={(view) => {
-                    calendarRef.current?.changeView(view);
-                    setCurrentCalendarView(view);
-                  }}
-                  currentCalendarView={currentCalendarView}
-                  calendarTitle={calendarTitle}
-                  onImportTransactions={
-                    canAccessPremiumFeatures
-                      ? handleImportTransactions
-                      : undefined
-                  }
-                />
-              )}
-              <div
-                className={
-                  viewMode === 'ai-import'
-                    ? 'ai-import-container'
-                    : 'grid-container'
+              <PlannerToolbar
+                ref={toolbarRef}
+                selectedItemEvent={selectedItemEvent ?? undefined}
+                onEditItem={handleEditItem}
+                itemEvents={eventsToDisplay}
+                accounts={accounts}
+                activeColumns={activeColumns}
+                viewMode={viewMode}
+                onViewModeChange={handleViewModeChange}
+                onCalendarPrev={() => calendarRef.current?.prev()}
+                onCalendarNext={() => calendarRef.current?.next()}
+                onCalendarToday={() => calendarRef.current?.today()}
+                onCalendarViewChange={(view) => {
+                  calendarRef.current?.changeView(view);
+                  setCurrentCalendarView(view);
+                }}
+                currentCalendarView={currentCalendarView}
+                calendarTitle={calendarTitle}
+                onImportTransactions={
+                  canAccessPremiumFeatures
+                    ? handleImportTransactions
+                    : undefined
                 }
-              >
-                {/* Always render TransactionImporter but control visibility with isOpen */}
-                <TransactionImporter
-                  isOpen={viewMode === 'ai-import'}
-                  onClose={() => {
-                    handleViewModeChange(previousViewMode);
-                  }}
-                  existingBudgetId={selectedBudgetId}
-                  budgetItems={items}
-                  accounts={accounts}
-                  plannerEvents={filteredPlannerEvents}
-                  // onTransactionsAnalyzed not needed - AITransactionAnalysis handles its own modal
-                  onConfirm={handleConfirmMatches}
-                />
+              />
+              <div className="grid-container">
                 {viewMode === 'grid' ? (
                   <>
                     <PlannerGrid
@@ -760,7 +727,25 @@ const PlannerPage: React.FC = () => {
         items={items}
       />
 
-      {/* Transaction matching modal is handled by AITransactionAnalysis component */}
+      <AITransactionAnalysisDialog
+        isOpen={isAIDialogOpen}
+        onClose={() => setIsAIDialogOpen(false)}
+        mode="planner"
+        existingBudgetId={selectedBudgetId}
+        budgetAccounts={accounts}
+        plannerItems={filteredPlannerEvents}
+        onConfirm={handleConfirmMatches}
+        onLoadingChange={handleAILoadingChange}
+      />
+
+      {/* AI Loading Modal - managed by parent to persist after dialog closes */}
+      <AILoadingModal
+        isOpen={aiLoading}
+        isProcessingAI={aiLoading}
+        loadingStage={aiLoadingStage}
+        mode="planner"
+        loadingMessage={aiLoadingMessage}
+      />
     </IonPage>
   );
 };

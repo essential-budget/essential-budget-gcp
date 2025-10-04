@@ -15,6 +15,7 @@ import {
   addCircleOutline,
   closeCircleOutline,
 } from 'ionicons/icons';
+import FormError from '@/core/components/FormError';
 
 interface FileUploadAreaProps {
   fileNames: string[];
@@ -25,6 +26,7 @@ interface FileUploadAreaProps {
   useIntegratedAI: boolean;
   userIsPremium: boolean;
   isDragging: boolean;
+  error?: string;
   onFileSelect: (files: FileList | File[], append: boolean) => void;
   onRemoveFile: (fileName: string) => void;
   onAccountNameChange: (fileName: string, value: string) => void;
@@ -41,6 +43,7 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
   mode,
   useIntegratedAI,
   isDragging,
+  error,
   onFileSelect,
   onRemoveFile,
   onAccountNameChange,
@@ -196,19 +199,20 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
         </div>
       )}
 
+      <p
+        style={{
+          margin: '10px 0',
+          color: 'var(--ion-color-medium)',
+        }}
+      >
+        {mode === 'planner' || mode === 'accounts'
+          ? 'Include 3 or more months of transactions so that AI can identify recurring income and expenses.'
+          : "Include the last 30 days of transactions or more if you haven't synced recently."}
+      </p>
+
       {/* File Upload Area - Compact when files loaded */}
       {fileNames.length < 3 && (
         <>
-          <p
-            style={{
-              margin: 0,
-              color: 'var(--ion-color-medium)',
-            }}
-          >
-            {mode === 'planner' || mode === 'accounts'
-              ? 'Include 3 or more months of transactions so that AI can identify recurring income and expenses.'
-              : "Include the last 30 days of transactions or more if you haven't synced recently."}
-          </p>
           <div
             className={`file-upload-area ${isDragging ? 'dragging' : ''} ${fileNames.length > 0 ? 'compact' : ''}`}
             onDragOver={onDragOver}
@@ -317,6 +321,14 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
             )}
           </div>
         </>
+      )}
+
+      {/* Display file upload error */}
+      {error && (
+        <FormError
+          message={error}
+          show={true}
+        />
       )}
     </>
   );

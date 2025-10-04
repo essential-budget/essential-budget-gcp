@@ -34,7 +34,8 @@ import BudgetMethodSelector, {
   BudgetCreationMethod,
 } from '../components/BudgetMethodSelector';
 import { BudgetEditModal } from '../components/BudgetEditModal';
-import { AIBudgetCreationView } from '../components/AIBudgetCreationView';
+import AITransactionAnalysisDialog from '@/features/ai/transaction-analysis/components/AITransactionAnalysisDialog';
+import { AILoadingModal, type LoadingStage } from '@/features/ai/transaction-analysis/components/AILoadingModal';
 import '../components/BudgetMethodSelector.scss';
 import './BudgetsPage.scss';
 
@@ -60,22 +61,10 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
     undefined,
   );
   const [isCreateModalOpen, setIsCreateModalOpen] = React.useState(false);
-
-  // Get view from URL params, default to 'grid'
-  const params = new URLSearchParams(location.search);
-  const viewParam = params.get('view') as 'grid' | 'ai' | null;
-  const currentView = viewParam || 'grid';
-
-  const setCurrentView = (view: 'grid' | 'ai') => {
-    const newParams = new URLSearchParams(location.search);
-    if (view === 'grid') {
-      newParams.delete('view');
-    } else {
-      newParams.set('view', view);
-    }
-    const search = newParams.toString();
-    history.replace(`${location.pathname}${search ? `?${search}` : ''}`);
-  };
+  const [isAIDialogOpen, setIsAIDialogOpen] = React.useState(false);
+  const [aiLoading, setAiLoading] = React.useState(false);
+  const [aiLoadingStage, setAiLoadingStage] = React.useState<LoadingStage>('analyzing');
+  const [aiLoadingMessage, setAiLoadingMessage] = React.useState('');
 
   // when budgets is no longer null, the data is loaded
   console.log('>>> budgets in BudgetsPage', budgets);
@@ -98,14 +87,10 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
         // Always open the create modal here, regardless of budget count
         // This avoids the toolbar having to manage its own modal
         setIsCreateModalOpen(true);
-        // If not in grid view, return to it
-        if (currentView !== 'grid') {
-          history.replace(ROUTES.BUDGET_TRACKER_BUDGETS);
-        }
         break;
       case 'ai':
-        // Show AI view - the component will handle switching between modes
-        setCurrentView('ai');
+        // Open AI dialog
+        setIsAIDialogOpen(true);
         break;
     }
   };
@@ -119,6 +104,12 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
     } catch (error) {
       console.error('Error reordering budgets:', error);
     }
+  };
+
+  const handleAILoadingChange = (isLoading: boolean, stage?: LoadingStage, message?: string) => {
+    setAiLoading(isLoading);
+    if (stage) setAiLoadingStage(stage);
+    if (message) setAiLoadingMessage(message);
   };
 
   const handleSelected = useCallback(
@@ -177,10 +168,6 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
     }
   };
 
-  const handleAICancel = () => {
-    setCurrentView('grid');
-  };
-
   if (!budgets) {
     return (
       <IonPage>
@@ -195,26 +182,20 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
   return (
     <IonPage>
       <AppHeader
-        onSearch={currentView === 'grid' ? handleSearch : undefined}
-        searchQuery={currentView === 'grid' ? searchQuery : undefined}
-        filteredCount={currentView === 'grid' ? filteredCount : undefined}
+        onSearch={handleSearch}
+        searchQuery={searchQuery}
+        filteredCount={filteredCount}
       />
       <IonContent scrollY={true}>
         <div className="page-layout">
-          {currentView === 'grid' && (
-            <BudgetsToolbar
-              selectedBudget={selectedBudget ?? undefined}
-              autoOpenModal={shouldOpenModal}
-              onModalOpened={() => setShouldOpenModal(false)}
-              onMethodSelected={handleMethodSelection}
-            />
-          )}
+          <BudgetsToolbar
+            selectedBudget={selectedBudget ?? undefined}
+            autoOpenModal={shouldOpenModal}
+            onModalOpened={() => setShouldOpenModal(false)}
+            onMethodSelected={handleMethodSelection}
+          />
 
-          {currentView === 'ai' ? (
-            <AIBudgetCreationView
-              onCancel={handleAICancel}
-            />
-          ) : budgetsToDisplay.length === 0 ? (
+          {budgetsToDisplay.length === 0 ? (
             searchQuery.trim() ? (
               <EmptyListMessage
                 listName="Results"
@@ -265,6 +246,22 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
             budget={undefined}
           />
         )}
+
+        <AITransactionAnalysisDialog
+          isOpen={isAIDialogOpen}
+          onClose={() => setIsAIDialogOpen(false)}
+          mode="budget"
+          onLoadingChange={handleAILoadingChange}
+        />
+
+        {/* AI Loading Modal - managed by parent to persist after dialog closes */}
+        <AILoadingModal
+          isOpen={aiLoading}
+          isProcessingAI={aiLoading}
+          loadingStage={aiLoadingStage}
+          mode="budget"
+          loadingMessage={aiLoadingMessage}
+        />
       </IonContent>
 
       {/* Budget Creation Success Modal */}
