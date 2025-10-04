@@ -592,8 +592,8 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
 
   const getSubTitle = () => {
     return useIntegratedAI
-      ? 'Integrated AI - Single Step'
-      : 'Bring Your Own AI - Generate Prompt';
+      ? 'Integrated AI (Premium) '
+      : 'Bring Your Own AI (Free)';
   };
 
   return (
@@ -623,31 +623,36 @@ const AITransactionAnalysisComponent: React.FC<AITransactionAnalysisProps> = ({
           />
           {getTitle()}
         </h1>
-        <h2
+
+        {/* AI Mode Toggle with label */}
+        <div
           style={{
-            fontStyle: 'italic',
-            fontSize: '1rem',
-            fontWeight: '400',
-            color: 'var(--ion-color-medium)',
-            marginTop: '0.25rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginTop: '0.5rem',
+            gap: '0.75rem',
           }}
         >
-          {getSubTitle()}
-        </h2>
+          <span
+            style={{
+              fontStyle: 'italic',
+              fontSize: '1rem',
+              fontWeight: '400',
+              color: 'var(--ion-color-medium)',
+            }}
+          >
+            {getSubTitle()}
+          </span>
+          <IonToggle
+            checked={useIntegratedAI}
+            onIonChange={(e) => handleAIModeToggle(e.detail.checked)}
+            color="primary"
+          />
+        </div>
       </div>
 
-      {/* AI Mode Switch */}
-      <div
-        style={{ display: 'flex', justifyContent: 'center', marginTop: '10px' }}
-      >
-        <IonToggle
-          checked={useIntegratedAI}
-          onIonChange={(e) => handleAIModeToggle(e.detail.checked)}
-          color="primary"
-        />
-      </div>
-
-      <div className="ion-padding">
+      <div className="content-wrapper">
         {/* Show SubscriptionView if free user has switch ON */}
         {useIntegratedAI && !isPremium ? (
           <SubscriptionView onClose={() => setUseIntegratedAI(false)} />
