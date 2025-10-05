@@ -183,19 +183,18 @@ export class BackupRepository extends BaseRepository<unknown> {
     ]);
 
     // Transform to shared Backup format
-    const backupData: Backup = {
+    // Note: sort property is omitted - items are exported in sort_order but field is not included
+    const backupData = {
       backupDate: new Date().toISOString(),
       backupType: 'complete',
       budget: {
         nm: budget.name,
         cur: budget.currency || 'USD',
-        sort: budget.sort_order,
       },
       accounts: accounts.map((a) => ({
         nm: a.name,
         des: a.description || '',
         bal: a.balance,
-        sort: a.sort_order,
         clr: a.foreground_color || '',
         bg: a.background_color || '',
         icn: a.icon_name || '',
@@ -207,7 +206,6 @@ export class BackupRepository extends BaseRepository<unknown> {
         clr: c.foreground_color || '',
         bg: c.background_color || '',
         des: c.description ?? undefined,
-        sort: c.sort_order,
         par: c.parent_id ?? undefined,
       })),
       items: items.map((i) => {
@@ -222,7 +220,6 @@ export class BackupRepository extends BaseRepository<unknown> {
           act: account?.name || '', // Export account name
           cat: category?.name || '', // Export category name
           auto: i.auto_pay,
-          sort: i.sort_order,
           trk: i.track_actuals ?? undefined,
           sch: [], // TODO: Load schedule data from schedules table
         };
@@ -265,11 +262,11 @@ export class BackupRepository extends BaseRepository<unknown> {
       const categoryRepo = createCategoryRepository(txOptions);
       const itemRepo = createItemRepository(txOptions);
 
-      // Create the budget
+      // Create the budget (override AI sort with 100)
       const budget = await budgetRepo.create(userId, {
         nm: newBudgetName,
         cur: validatedData.budget.cur,
-        so: validatedData.budget.sort,
+        so: 100,
       });
 
       const budgetId = budget.id;
@@ -280,8 +277,9 @@ export class BackupRepository extends BaseRepository<unknown> {
       let actualAccountCount = 0;
       let actualCategoryCount = 0;
 
-      // Import accounts
-      for (const accountData of validatedData.accounts) {
+      // Import accounts (override AI sort values to start at 100)
+      for (let i = 0; i < validatedData.accounts.length; i++) {
+        const accountData = validatedData.accounts[i];
         const account = await accountRepo.create(userId, {
           bgt: budgetId,
           nm: accountData.nm,
@@ -290,7 +288,7 @@ export class BackupRepository extends BaseRepository<unknown> {
           clr: accountData.clr || '',
           bg: accountData.bg || '',
           icn: accountData.icn || '',
-          sort: accountData.sort || 0,
+          sort: 100 + i,
         });
 
         if (account && account.id) {
@@ -299,11 +297,12 @@ export class BackupRepository extends BaseRepository<unknown> {
         }
       }
 
-      // Import categories (two passes for parent relationships)
+      // Import categories (two passes for parent relationships, override AI sort values to start at 100)
       const categoryData = validatedData.categories;
 
       // First pass: create all categories without parents
-      for (const catData of categoryData) {
+      for (let i = 0; i < categoryData.length; i++) {
+        const catData = categoryData[i];
         const category = await categoryRepo.create(userId, {
           bgt: budgetId,
           typ: catData.typ as 'I' | 'E',
@@ -312,7 +311,7 @@ export class BackupRepository extends BaseRepository<unknown> {
           icn: catData.icn || '',
           clr: catData.clr || '',
           bg: catData.bg || '',
-          sort: catData.sort || 0,
+          sort: 100 + i,
         });
 
         if (category && category.id) {
@@ -330,13 +329,14 @@ export class BackupRepository extends BaseRepository<unknown> {
         }
       }
 
-      // Import items
+      // Import items (override AI sort values to start at 100)
       const startDate = scheduleStartDate
         ? new Date(scheduleStartDate)
         : new Date();
       let itemCount = 0;
 
-      for (const itemData of validatedData.items) {
+      for (let itemIndex = 0; itemIndex < validatedData.items.length; itemIndex++) {
+        const itemData = validatedData.items[itemIndex];
         // Items use act/cat as names - look up IDs from the maps
         let accountId = accountIdMap[itemData.act];
         let categoryId = categoryIdMap[itemData.cat];
@@ -351,7 +351,7 @@ export class BackupRepository extends BaseRepository<unknown> {
             clr: '',
             bg: '',
             icn: 'wallet-outline',
-            sort: Object.keys(accountIdMap).length,
+            sort: 100 + Object.keys(accountIdMap).length,
           });
 
           if (account && account.id) {
@@ -376,7 +376,7 @@ export class BackupRepository extends BaseRepository<unknown> {
             icn: isIncome ? 'cash-outline' : 'cart-outline',
             clr: '',
             bg: '',
-            sort: Object.keys(categoryIdMap).length,
+            sort: 100 + Object.keys(categoryIdMap).length,
           });
 
           if (category && category.id) {
@@ -431,7 +431,7 @@ export class BackupRepository extends BaseRepository<unknown> {
           cat: categoryId,
           auto: itemData.auto || false,
           trk: itemData.trk || false,
-          sort: itemData.sort || 0,
+          sort: 100 + itemIndex,
           sch: schedules,
         } as Parameters<typeof itemRepo.create>[2]);
 

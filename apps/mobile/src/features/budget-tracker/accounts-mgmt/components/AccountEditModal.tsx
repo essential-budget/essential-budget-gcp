@@ -153,7 +153,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
         clr: formData.clr,
         bg: formData.bg,
         icn: formData.icn,
-        sort: isEditing ? account!.sort : 0, // Sort will be set by repository for new accounts
+        sort: isEditing ? account!.sort : Math.max(...accounts.map(a => a.sort), 99) + 1,
       };
 
       await onSave(accountToSave);

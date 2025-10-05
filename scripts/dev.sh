@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Development Script
-# Starts backend, frontend, and Stripe webhook listener for local development
+# Starts backend, frontend, Stripe webhook listener, and Pub/Sub emulator for local development
 
 set -e  # Exit on any error
 
@@ -12,6 +12,10 @@ YELLOW='\033[1;33m'
 CYAN='\033[0;36m'
 MAGENTA='\033[0;35m'
 NC='\033[0m' # No Color
+
+# Configuration
+PUBSUB_PORT=8085
+FIREBASE_AUTH_PORT=9099
 
 echo -e "${GREEN}========================================${NC}"
 echo -e "${GREEN}  Starting Development Environment${NC}"
@@ -33,10 +37,19 @@ check_and_kill_port() {
     fi
 }
 
-# Check and clear ports
-echo -e "${CYAN}Checking ports...${NC}"
+# Check and clear all ports before starting
+echo -e "${CYAN}Checking and clearing ports...${NC}"
+
+# Kill any leftover processes from previous runs
+pkill -f "cloud-pubsub-emulator" 2>/dev/null || true
+pkill -f "firebase.*emulators" 2>/dev/null || true
+pkill -f "stripe listen" 2>/dev/null || true
+
 check_and_kill_port 3000 "backend"
 check_and_kill_port 4000 "frontend"
+check_and_kill_port 4242 "Stripe CLI"
+check_and_kill_port $PUBSUB_PORT "Pub/Sub emulator"
+check_and_kill_port $FIREBASE_AUTH_PORT "Firebase Auth emulator"
 echo ""
 
 # Check if Stripe CLI is installed
@@ -48,27 +61,6 @@ if ! command -v stripe &> /dev/null; then
     SKIP_STRIPE=true
 else
     SKIP_STRIPE=false
-
-    # Check for existing Stripe webhook listeners
-    echo -e "${CYAN}Checking for existing Stripe listeners...${NC}"
-
-    # Check if stripe listen process is running
-    if pgrep -f "stripe listen" > /dev/null 2>&1; then
-        echo -e "${YELLOW}⚠️  Found existing Stripe webhook listener. Stopping it...${NC}"
-        pkill -f "stripe listen" 2>/dev/null || true
-        sleep 1
-        echo -e "${GREEN}✓ Stripe listener stopped${NC}"
-    fi
-
-    # Also check if port 4242 is in use (Stripe CLI's default local port)
-    if lsof -Pi :4242 -sTCP:LISTEN -t >/dev/null 2>&1; then
-        echo -e "${YELLOW}⚠️  Port 4242 (Stripe CLI) is in use. Clearing...${NC}"
-        lsof -Pi :4242 -sTCP:LISTEN -t | xargs kill -9 2>/dev/null || true
-        sleep 1
-        echo -e "${GREEN}✓ Port 4242 cleared${NC}"
-    fi
-
-    echo ""
 fi
 
 # Check if concurrently is available
@@ -92,22 +84,101 @@ cleanup() {
     echo ""
     echo -e "${YELLOW}Shutting down development environment...${NC}"
 
-    # Kill all child processes gracefully
+    # Kill all child processes gracefully (SIGTERM)
     jobs -p | xargs -r kill 2>/dev/null || true
 
-    # Give processes time to shut down
-    sleep 1
+    # Stop Pub/Sub emulator
+    pkill -f "cloud-pubsub-emulator" 2>/dev/null || true
+
+    # Stop Firebase Auth emulator
+    pkill -f "firebase.*emulators" 2>/dev/null || true
+
+    # Give processes time to shut down gracefully
+    sleep 2
+
+    # Force kill any processes that didn't stop (SIGKILL)
+    jobs -p | xargs -r kill -9 2>/dev/null || true
+    pkill -9 -f "cloud-pubsub-emulator" 2>/dev/null || true
+    pkill -9 -f "firebase.*emulators" 2>/dev/null || true
+
+    # Verify all ports are cleared
+    for port in 3000 4000 4242 $PUBSUB_PORT $FIREBASE_AUTH_PORT; do
+        if lsof -Pi :$port -sTCP:LISTEN -t >/dev/null 2>&1; then
+            echo -e "${YELLOW}⚠️  Port $port still in use, force clearing...${NC}"
+            lsof -Pi :$port -sTCP:LISTEN -t | xargs kill -9 2>/dev/null || true
+        fi
+    done
 
     echo -e "${GREEN}Development environment stopped.${NC}"
     exit 0
 }
 
-# Trap exit signals to cleanup (only trap INT for Ctrl+C)
-trap cleanup INT
+# Function to start Pub/Sub emulator
+start_pubsub_emulator() {
+    echo -e "${CYAN}Starting Pub/Sub emulator on port $PUBSUB_PORT...${NC}"
+
+    # Check if already running
+    if lsof -Pi :$PUBSUB_PORT -sTCP:LISTEN -t >/dev/null 2>&1; then
+        echo -e "${GREEN}✓ Pub/Sub emulator already running${NC}"
+        return
+    fi
+
+    # Start emulator in background
+    nohup gcloud beta emulators pubsub start --host-port=localhost:$PUBSUB_PORT > /dev/null 2>&1 &
+
+    # Wait for startup
+    for i in {1..10}; do
+        if lsof -Pi :$PUBSUB_PORT -sTCP:LISTEN -t >/dev/null 2>&1; then
+            echo -e "${GREEN}✓ Pub/Sub emulator started${NC}"
+            return
+        fi
+        sleep 1
+    done
+
+    echo -e "${RED}✗ Failed to start Pub/Sub emulator${NC}"
+    exit 1
+}
+
+# Function to start Firebase Auth emulator
+start_firebase_auth_emulator() {
+    echo -e "${CYAN}Starting Firebase Auth emulator on port $FIREBASE_AUTH_PORT...${NC}"
+
+    # Check if already running
+    if lsof -Pi :$FIREBASE_AUTH_PORT -sTCP:LISTEN -t >/dev/null 2>&1; then
+        echo -e "${GREEN}✓ Firebase Auth emulator already running${NC}"
+        return
+    fi
+
+    # Start emulator in background (from repo root where firebase.json is)
+    nohup firebase emulators:start --only auth --project my-eb-app > /dev/null 2>&1 &
+
+    # Wait for startup
+    for i in {1..30}; do
+        if curl -s "http://localhost:$FIREBASE_AUTH_PORT" >/dev/null 2>&1; then
+            echo -e "${GREEN}✓ Firebase Auth emulator started${NC}"
+            return
+        fi
+        sleep 1
+    done
+
+    echo -e "${YELLOW}⚠️  Firebase Auth emulator may not have started${NC}"
+    echo -e "${YELLOW}   Continuing anyway...${NC}"
+}
+
+# Trap exit signals to cleanup (INT for Ctrl+C, EXIT for any script termination)
+trap cleanup INT EXIT
+
+# Start emulators
+echo -e "${CYAN}Starting emulators...${NC}"
+start_pubsub_emulator
+start_firebase_auth_emulator
+echo ""
 
 echo -e "${CYAN}Starting services:${NC}"
 echo "  • Backend (http://localhost:3000)"
 echo "  • Frontend (http://localhost:4000)"
+echo "  • Pub/Sub Emulator (localhost:$PUBSUB_PORT)"
+echo "  • Firebase Auth Emulator (localhost:$FIREBASE_AUTH_PORT)"
 if [ "$SKIP_STRIPE" = false ]; then
     echo "  • Stripe Webhook Listener"
 fi
@@ -115,6 +186,13 @@ echo ""
 
 # Add bun to PATH
 export PATH="$HOME/.bun/bin:$PATH"
+
+# Set emulator environment variables
+export PUBSUB_EMULATOR_HOST="localhost:$PUBSUB_PORT"
+export FIREBASE_AUTH_EMULATOR_HOST="localhost:$FIREBASE_AUTH_PORT"
+export USE_FIREBASE_EMULATOR=true
+export FIREBASE_PROJECT_ID=my-eb-app
+export GOOGLE_CLOUD_PROJECT=my-eb-app
 
 # Load secrets from macOS Keychain
 echo -e "${CYAN}Loading secrets from Keychain...${NC}"

@@ -35,7 +35,9 @@ import BudgetMethodSelector, {
 } from '../components/BudgetMethodSelector';
 import { BudgetEditModal } from '../components/BudgetEditModal';
 import AITransactionAnalysisDialog from '@/features/ai/transaction-analysis/components/AITransactionAnalysisDialog';
-import { AILoadingModal, type LoadingStage } from '@/features/ai/transaction-analysis/components/AILoadingModal';
+import { AILoadingModal } from '@/features/ai/transaction-analysis/components/AILoadingModal';
+import { AIErrorModal } from '@/features/ai/transaction-analysis/components/AIErrorModal';
+import { useAIBudgetCreation } from '../hooks/useAIBudgetCreation';
 import '../components/BudgetMethodSelector.scss';
 import './BudgetsPage.scss';
 
@@ -62,9 +64,16 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
   );
   const [isCreateModalOpen, setIsCreateModalOpen] = React.useState(false);
   const [isAIDialogOpen, setIsAIDialogOpen] = React.useState(false);
-  const [aiLoading, setAiLoading] = React.useState(false);
-  const [aiLoadingStage, setAiLoadingStage] = React.useState<LoadingStage>('analyzing');
-  const [aiLoadingMessage, setAiLoadingMessage] = React.useState('');
+
+  // AI budget creation hook - persists when dialog closes
+  const {
+    aiLoading,
+    aiLoadingStage,
+    aiLoadingMessage,
+    aiError,
+    setAiError,
+    createBudget,
+  } = useAIBudgetCreation();
 
   // when budgets is no longer null, the data is loaded
   console.log('>>> budgets in BudgetsPage', budgets);
@@ -106,11 +115,6 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
     }
   };
 
-  const handleAILoadingChange = (isLoading: boolean, stage?: LoadingStage, message?: string) => {
-    setAiLoading(isLoading);
-    if (stage) setAiLoadingStage(stage);
-    if (message) setAiLoadingMessage(message);
-  };
 
   const handleSelected = useCallback(
     (budget: Budget | null) => {
@@ -251,7 +255,7 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
           isOpen={isAIDialogOpen}
           onClose={() => setIsAIDialogOpen(false)}
           mode="budget"
-          onLoadingChange={handleAILoadingChange}
+          onCreateBudget={createBudget}
         />
 
         {/* AI Loading Modal - managed by parent to persist after dialog closes */}
@@ -261,6 +265,18 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
           loadingStage={aiLoadingStage}
           mode="budget"
           loadingMessage={aiLoadingMessage}
+        />
+
+        {/* AI Error Modal - managed by parent to persist after dialog closes */}
+        <AIErrorModal
+          error={aiError}
+          onDismiss={() => setAiError(null)}
+          onRetry={() => {
+            setAiError(null);
+            setIsAIDialogOpen(true);
+          }}
+          isPremium={true}
+          mode="budget"
         />
       </IonContent>
 

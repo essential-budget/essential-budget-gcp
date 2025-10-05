@@ -31,6 +31,11 @@ const HTML_COLOR_NAMES = [
 
 const validIconNames = Object.values(BudgetingIcons) as string[];
 
+// Create a case-insensitive lookup map: lowercase -> correct case
+const iconNameMap = new Map<string, string>(
+  validIconNames.map((name) => [name.toLowerCase(), name])
+);
+
 /**
  * Color validation - accepts hex color (#RRGGBB) or HTML color name
  * Optional - allows empty string
@@ -66,23 +71,34 @@ export const colorRequiredSchema = z
   );
 
 /**
- * Icon name validation - must match BudgetingIcons enum
- * Optional
+ * Icon name validation - must match BudgetingIcons enum (case-insensitive)
+ * Optional - transforms to correct case
  */
 export const iconNameOptionalSchema = z
   .string()
-  .refine((val) => !val || validIconNames.includes(val), {
+  .transform((val) => {
+    if (!val) return val;
+    // Case-insensitive lookup and transform to correct case
+    const correctCase = iconNameMap.get(val.toLowerCase());
+    return correctCase || val; // Return original if not found (will fail refine)
+  })
+  .refine((val) => !val || iconNameMap.has(val.toLowerCase()), {
     message: `Invalid icon name. Must be one of the valid BudgetingIcons`,
   })
   .optional();
 
 /**
- * Icon name validation - must match BudgetingIcons enum
- * Required
+ * Icon name validation - must match BudgetingIcons enum (case-insensitive)
+ * Required - transforms to correct case
  */
 export const iconNameRequiredSchema = z
   .string()
-  .refine((val) => validIconNames.includes(val), {
+  .transform((val) => {
+    // Case-insensitive lookup and transform to correct case
+    const correctCase = iconNameMap.get(val.toLowerCase());
+    return correctCase || val; // Return original if not found (will fail refine)
+  })
+  .refine((val) => iconNameMap.has(val.toLowerCase()), {
     message: `Invalid icon name. Must be one of the valid BudgetingIcons`,
   });
 
@@ -106,12 +122,12 @@ export const descriptionSchema = z
   .optional();
 
 /**
- * Sort order validation - non-negative integer with max constraint
+ * Sort order validation - allows decimals for fractional positioning
+ * Must be at least 1 - items start at 1+ but can be divided down to fractional values
  */
 export const sortOrderSchema = z
   .number()
-  .int('Sort order must be an integer')
-  .min(0, 'Sort order must be non-negative')
+  .min(1, 'Sort order must be at least 1')
   .max(999999, 'Sort order too large');
 
 /**

@@ -213,6 +213,19 @@ try {
   }
 }
 
+// Initialize Pub/Sub service
+import { pubsubService } from './services/pubsub';
+try {
+  await pubsubService.initialize();
+  console.log('✅ Pub/Sub service initialized');
+} catch (error) {
+  console.error('❌ Pub/Sub initialization failed:', error);
+  // Don't exit - allow server to start without Pub/Sub in development
+  if (process.env.NODE_ENV === 'production') {
+    process.exit(1);
+  }
+}
+
 console.log(`🚀 Server starting on port ${port}`);
 console.log(`📝 Environment: ${process.env.NODE_ENV}`);
 console.log(`🔗 ALLOWED_ORIGINS: ${process.env.ALLOWED_ORIGINS}`);

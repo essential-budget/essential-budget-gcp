@@ -68,7 +68,7 @@ export const PasteResponseSection: React.FC<PasteResponseSectionProps> = ({
           <IonTextarea
             shape="round"
             className="transaction-textarea"
-            placeholder="Paste the AI response here (should be a complete budget JSON object that validates against the backup restore schema)"
+            placeholder="Paste the AI response here."
             value={aiResponse}
             onIonInput={(e) => onResponseChange(e.detail.value || '')}
             rows={10}

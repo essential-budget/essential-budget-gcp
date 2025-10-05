@@ -205,7 +205,7 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
           color: 'var(--ion-color-medium)',
         }}
       >
-        {mode === 'planner' || mode === 'accounts'
+        {mode === 'budget' || mode === 'accounts'
           ? 'Include 3 or more months of transactions so that AI can identify recurring income and expenses.'
           : "Include the last 30 days of transactions or more if you haven't synced recently."}
       </p>
@@ -324,12 +324,7 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
       )}
 
       {/* Display file upload error */}
-      {error && (
-        <FormError
-          message={error}
-          show={true}
-        />
-      )}
+      {error && <FormError message={error} show={true} />}
     </>
   );
 };

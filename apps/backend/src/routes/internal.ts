@@ -163,11 +163,16 @@ app.post('/pubsub/data-changes', verifyPubSubToken, async (c) => {
     // Log the event for debugging
     console.log(`Received ${eventWithMetadata.event.eventType} event:`, {
       eventId: eventWithMetadata.metadata.eventId,
-      userId: eventWithMetadata.event.userId,
+      eventType: eventWithMetadata.event.eventType,
       operation: eventWithMetadata.event.operation,
+      userId: eventWithMetadata.event.userId,
       entityId:
         'entityId' in eventWithMetadata.event
           ? (eventWithMetadata.event as { entityId: string }).entityId
+          : undefined,
+      budgetId:
+        'budgetId' in eventWithMetadata.event
+          ? (eventWithMetadata.event as { budgetId: string }).budgetId
           : undefined,
     });
 

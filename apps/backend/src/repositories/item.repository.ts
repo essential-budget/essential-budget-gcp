@@ -91,7 +91,7 @@ export class ItemRepository extends BaseRepository<Item> {
         ${budgetId}, ${itemData.act || ''}, ${itemData.cat || ''},
         ${itemData.nm}, ${itemData.des || null},
         ${itemData.bnk || null}, ${itemData.trk || false},
-        ${itemData.auto || false}, ${itemData.sort || 0}
+        ${itemData.auto || false}, ${itemData.sort || 100}
       )
       RETURNING *
     `;

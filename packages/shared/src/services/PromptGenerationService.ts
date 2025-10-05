@@ -37,133 +37,369 @@ export const COLOR_THEMES: Record<ColorTheme, ColorThemeConfig> = {
     description: 'Bright, high-contrast complementary colors',
     examples: [
       { text: '#FFFFFF', background: '#0066FF', description: 'White on Blue' },
-      { text: '#FFFFFF', background: '#8800FF', description: 'White on Purple' },
+      {
+        text: '#FFFFFF',
+        background: '#8800FF',
+        description: 'White on Purple',
+      },
       { text: '#000000', background: '#FFD700', description: 'Black on Gold' },
       { text: '#FFFFFF', background: '#FF0044', description: 'White on Red' },
-      { text: '#FFFFFF', background: '#4B0082', description: 'White on Indigo' },
-      { text: '#FFFFFF', background: '#FF6600', description: 'White on Orange' },
-      { text: '#000000', background: '#FFFF00', description: 'Black on Yellow' },
-      { text: '#FFFFFF', background: '#FF00AA', description: 'White on Magenta' },
-      { text: '#FFFFFF', background: '#6600CC', description: 'White on Violet' },
-      { text: '#FFFFFF', background: '#FF1493', description: 'White on Deep Pink' },
+      {
+        text: '#FFFFFF',
+        background: '#4B0082',
+        description: 'White on Indigo',
+      },
+      {
+        text: '#FFFFFF',
+        background: '#FF6600',
+        description: 'White on Orange',
+      },
+      {
+        text: '#000000',
+        background: '#FFFF00',
+        description: 'Black on Yellow',
+      },
+      {
+        text: '#FFFFFF',
+        background: '#FF00AA',
+        description: 'White on Magenta',
+      },
+      {
+        text: '#FFFFFF',
+        background: '#6600CC',
+        description: 'White on Violet',
+      },
+      {
+        text: '#FFFFFF',
+        background: '#FF1493',
+        description: 'White on Deep Pink',
+      },
       { text: '#000000', background: '#FFB300', description: 'Black on Amber' },
-      { text: '#FFFFFF', background: '#1E90FF', description: 'White on Dodger Blue' },
+      {
+        text: '#FFFFFF',
+        background: '#1E90FF',
+        description: 'White on Dodger Blue',
+      },
     ],
     incomeColors: [
       { text: '#FFFFFF', background: '#00AA00', description: 'White on Green' },
       { text: '#000000', background: '#00FF00', description: 'Black on Lime' },
-      { text: '#FFFFFF', background: '#228B22', description: 'White on Forest Green' },
-      { text: '#000000', background: '#32CD32', description: 'Black on Lime Green' },
+      {
+        text: '#FFFFFF',
+        background: '#228B22',
+        description: 'White on Forest Green',
+      },
+      {
+        text: '#000000',
+        background: '#32CD32',
+        description: 'Black on Lime Green',
+      },
     ],
   },
   pastel: {
     name: 'Pastel',
     description: 'Soft colors with strong contrast',
     examples: [
-      { text: '#2C3E50', background: '#FFE5E5', description: 'Dark on Soft Pink' },
-      { text: '#1B4F72', background: '#E5F4FF', description: 'Navy on Soft Blue' },
-      { text: '#7D3C98', background: '#F4E5FF', description: 'Purple on Lavender' },
+      {
+        text: '#2C3E50',
+        background: '#FFE5E5',
+        description: 'Dark on Soft Pink',
+      },
+      {
+        text: '#1B4F72',
+        background: '#E5F4FF',
+        description: 'Navy on Soft Blue',
+      },
+      {
+        text: '#7D3C98',
+        background: '#F4E5FF',
+        description: 'Purple on Lavender',
+      },
       { text: '#B85450', background: '#FFF5E5', description: 'Rust on Cream' },
       { text: '#8B4513', background: '#FFE5CC', description: 'Brown on Peach' },
       { text: '#6C5B7B', background: '#FFE8F7', description: 'Plum on Pink' },
-      { text: '#355C7D', background: '#FFF8DC', description: 'Blue on Cornsilk' },
+      {
+        text: '#355C7D',
+        background: '#FFF8DC',
+        description: 'Blue on Cornsilk',
+      },
       { text: '#8B4513', background: '#E5F2FF', description: 'Brown on Sky' },
-      { text: '#FF6B6B', background: '#FFF0F5', description: 'Coral on Lavender Blush' },
-      { text: '#4169E1', background: '#F0F8FF', description: 'Royal Blue on Alice Blue' },
+      {
+        text: '#FF6B6B',
+        background: '#FFF0F5',
+        description: 'Coral on Lavender Blush',
+      },
+      {
+        text: '#4169E1',
+        background: '#F0F8FF',
+        description: 'Royal Blue on Alice Blue',
+      },
     ],
     incomeColors: [
       { text: '#145A32', background: '#E8F8E8', description: 'Forest on Mint' },
-      { text: '#2F4F4F', background: '#F0FFF0', description: 'Slate on Honeydew' },
-      { text: '#006400', background: '#E0FFE0', description: 'Dark Green on Light Green' },
-      { text: '#228B22', background: '#F5FFFA', description: 'Forest on Mint Cream' },
+      {
+        text: '#2F4F4F',
+        background: '#F0FFF0',
+        description: 'Slate on Honeydew',
+      },
+      {
+        text: '#006400',
+        background: '#E0FFE0',
+        description: 'Dark Green on Light Green',
+      },
+      {
+        text: '#228B22',
+        background: '#F5FFFA',
+        description: 'Forest on Mint Cream',
+      },
     ],
   },
   dark: {
     name: 'Dark',
     description: 'Deep, rich colors with light text',
     examples: [
-      { text: '#FFFFFF', background: '#1A1A2E', description: 'White on Dark Blue' },
+      {
+        text: '#FFFFFF',
+        background: '#1A1A2E',
+        description: 'White on Dark Blue',
+      },
       { text: '#FFFFFF', background: '#16213E', description: 'White on Navy' },
-      { text: '#FFD700', background: '#0F3460', description: 'Gold on Deep Blue' },
+      {
+        text: '#FFD700',
+        background: '#0F3460',
+        description: 'Gold on Deep Blue',
+      },
       { text: '#FF6B6B', background: '#1E1E1E', description: 'Coral on Black' },
-      { text: '#FFE66D', background: '#4A0080', description: 'Yellow on Purple' },
-      { text: '#9370DB', background: '#292929', description: 'Purple on Dark Gray' },
+      {
+        text: '#FFE66D',
+        background: '#4A0080',
+        description: 'Yellow on Purple',
+      },
+      {
+        text: '#9370DB',
+        background: '#292929',
+        description: 'Purple on Dark Gray',
+      },
       { text: '#FF8C94', background: '#3E3E3E', description: 'Pink on Gray' },
       { text: '#FFA502', background: '#2F2F2F', description: 'Orange on Dark' },
-      { text: '#87CEEB', background: '#1C1C1C', description: 'Sky Blue on Black' },
-      { text: '#FF69B4', background: '#2B2B2B', description: 'Hot Pink on Dark' },
+      {
+        text: '#87CEEB',
+        background: '#1C1C1C',
+        description: 'Sky Blue on Black',
+      },
+      {
+        text: '#FF69B4',
+        background: '#2B2B2B',
+        description: 'Hot Pink on Dark',
+      },
     ],
     incomeColors: [
-      { text: '#00FF88', background: '#1A3A1A', description: 'Mint on Dark Green' },
-      { text: '#90EE90', background: '#0D2818', description: 'Light Green on Dark Green' },
+      {
+        text: '#00FF88',
+        background: '#1A3A1A',
+        description: 'Mint on Dark Green',
+      },
+      {
+        text: '#90EE90',
+        background: '#0D2818',
+        description: 'Light Green on Dark Green',
+      },
       { text: '#00FF00', background: '#1C3A1C', description: 'Lime on Forest' },
-      { text: '#32CD32', background: '#0A1F0A', description: 'Lime Green on Deep Green' },
+      {
+        text: '#32CD32',
+        background: '#0A1F0A',
+        description: 'Lime Green on Deep Green',
+      },
     ],
   },
   earth: {
     name: 'Earth Tones',
     description: 'Natural colors with strong contrast',
     examples: [
-      { text: '#FFFFFF', background: '#8B4513', description: 'White on Saddle Brown' },
-      { text: '#000000', background: '#DEB887', description: 'Black on Burlywood' },
-      { text: '#FFFFFF', background: '#A0522D', description: 'White on Sienna' },
+      {
+        text: '#FFFFFF',
+        background: '#8B4513',
+        description: 'White on Saddle Brown',
+      },
+      {
+        text: '#000000',
+        background: '#DEB887',
+        description: 'Black on Burlywood',
+      },
+      {
+        text: '#FFFFFF',
+        background: '#A0522D',
+        description: 'White on Sienna',
+      },
       { text: '#000000', background: '#F4A460', description: 'Black on Sandy' },
       { text: '#FFFFFF', background: '#704214', description: 'White on Sepia' },
       { text: '#000000', background: '#D2B48C', description: 'Black on Tan' },
-      { text: '#FFFFFF', background: '#8B7355', description: 'White on Wheat Brown' },
+      {
+        text: '#FFFFFF',
+        background: '#8B7355',
+        description: 'White on Wheat Brown',
+      },
       { text: '#FFFFFF', background: '#6B4423', description: 'White on Umber' },
-      { text: '#000000', background: '#FFDEAD', description: 'Black on Navajo' },
+      {
+        text: '#000000',
+        background: '#FFDEAD',
+        description: 'Black on Navajo',
+      },
       { text: '#FFFFFF', background: '#CD853F', description: 'White on Peru' },
     ],
     incomeColors: [
       { text: '#FFFFFF', background: '#556B2F', description: 'White on Olive' },
-      { text: '#FFFFFF', background: '#6B8E23', description: 'White on Olive Drab' },
-      { text: '#000000', background: '#9ACD32', description: 'Black on Yellow Green' },
-      { text: '#FFFFFF', background: '#228B22', description: 'White on Forest Green' },
+      {
+        text: '#FFFFFF',
+        background: '#6B8E23',
+        description: 'White on Olive Drab',
+      },
+      {
+        text: '#000000',
+        background: '#9ACD32',
+        description: 'Black on Yellow Green',
+      },
+      {
+        text: '#FFFFFF',
+        background: '#228B22',
+        description: 'White on Forest Green',
+      },
     ],
   },
   ocean: {
     name: 'Ocean',
     description: 'Marine colors with high contrast',
     examples: [
-      { text: '#FFFFFF', background: '#006994', description: 'White on Ocean Blue' },
-      { text: '#FFFFFF', background: '#0077BE', description: 'White on Sea Blue' },
-      { text: '#000000', background: '#87CEEB', description: 'Black on Sky Blue' },
-      { text: '#FFFFFF', background: '#4682B4', description: 'White on Steel Blue' },
-      { text: '#000000', background: '#B0C4DE', description: 'Black on Light Steel Blue' },
-      { text: '#FFFFFF', background: '#4169E1', description: 'White on Royal Blue' },
-      { text: '#000000', background: '#ADD8E6', description: 'Black on Light Blue' },
-      { text: '#FFFFFF', background: '#000080', description: 'White on Navy Blue' },
-      { text: '#FFFFFF', background: '#191970', description: 'White on Midnight Blue' },
-      { text: '#FFFFFF', background: '#483D8B', description: 'White on Dark Slate Blue' },
+      {
+        text: '#FFFFFF',
+        background: '#006994',
+        description: 'White on Ocean Blue',
+      },
+      {
+        text: '#FFFFFF',
+        background: '#0077BE',
+        description: 'White on Sea Blue',
+      },
+      {
+        text: '#000000',
+        background: '#87CEEB',
+        description: 'Black on Sky Blue',
+      },
+      {
+        text: '#FFFFFF',
+        background: '#4682B4',
+        description: 'White on Steel Blue',
+      },
+      {
+        text: '#000000',
+        background: '#B0C4DE',
+        description: 'Black on Light Steel Blue',
+      },
+      {
+        text: '#FFFFFF',
+        background: '#4169E1',
+        description: 'White on Royal Blue',
+      },
+      {
+        text: '#000000',
+        background: '#ADD8E6',
+        description: 'Black on Light Blue',
+      },
+      {
+        text: '#FFFFFF',
+        background: '#000080',
+        description: 'White on Navy Blue',
+      },
+      {
+        text: '#FFFFFF',
+        background: '#191970',
+        description: 'White on Midnight Blue',
+      },
+      {
+        text: '#FFFFFF',
+        background: '#483D8B',
+        description: 'White on Dark Slate Blue',
+      },
     ],
     incomeColors: [
-      { text: '#FFFFFF', background: '#2E8B57', description: 'White on Sea Green' },
-      { text: '#FFFFFF', background: '#3CB371', description: 'White on Medium Sea Green' },
-      { text: '#000000', background: '#20B2AA', description: 'Black on Light Sea Green' },
-      { text: '#FFFFFF', background: '#006400', description: 'White on Dark Green' },
+      {
+        text: '#FFFFFF',
+        background: '#2E8B57',
+        description: 'White on Sea Green',
+      },
+      {
+        text: '#FFFFFF',
+        background: '#3CB371',
+        description: 'White on Medium Sea Green',
+      },
+      {
+        text: '#000000',
+        background: '#20B2AA',
+        description: 'Black on Light Sea Green',
+      },
+      {
+        text: '#FFFFFF',
+        background: '#006400',
+        description: 'White on Dark Green',
+      },
     ],
   },
   sunset: {
     name: 'Sunset',
     description: 'Warm sunset colors with high contrast',
     examples: [
-      { text: '#FFFFFF', background: '#FF6B35', description: 'White on Sunset Orange' },
-      { text: '#000000', background: '#FFD23F', description: 'Black on Golden' },
-      { text: '#FFFFFF', background: '#F77F00', description: 'White on Tangerine' },
-      { text: '#FFFFFF', background: '#D62828', description: 'White on Crimson' },
+      {
+        text: '#FFFFFF',
+        background: '#FF6B35',
+        description: 'White on Sunset Orange',
+      },
+      {
+        text: '#000000',
+        background: '#FFD23F',
+        description: 'Black on Golden',
+      },
+      {
+        text: '#FFFFFF',
+        background: '#F77F00',
+        description: 'White on Tangerine',
+      },
+      {
+        text: '#FFFFFF',
+        background: '#D62828',
+        description: 'White on Crimson',
+      },
       { text: '#000000', background: '#FCBF49', description: 'Black on Honey' },
       { text: '#FFFFFF', background: '#F48C06', description: 'White on Amber' },
       { text: '#FFFFFF', background: '#E63946', description: 'White on Red' },
       { text: '#000000', background: '#FFB700', description: 'Black on Gold' },
-      { text: '#FFFFFF', background: '#FB5607', description: 'White on Orange Red' },
-      { text: '#FFFFFF', background: '#8B008B', description: 'White on Dark Magenta' },
+      {
+        text: '#FFFFFF',
+        background: '#FB5607',
+        description: 'White on Orange Red',
+      },
+      {
+        text: '#FFFFFF',
+        background: '#8B008B',
+        description: 'White on Dark Magenta',
+      },
     ],
     incomeColors: [
-      { text: '#FFFFFF', background: '#228B22', description: 'White on Forest Green' },
-      { text: '#000000', background: '#90EE90', description: 'Black on Light Green' },
+      {
+        text: '#FFFFFF',
+        background: '#228B22',
+        description: 'White on Forest Green',
+      },
+      {
+        text: '#000000',
+        background: '#90EE90',
+        description: 'Black on Light Green',
+      },
       { text: '#FFFFFF', background: '#008000', description: 'White on Green' },
-      { text: '#000000', background: '#ADFF2F', description: 'Black on Green Yellow' },
+      {
+        text: '#000000',
+        background: '#ADFF2F',
+        description: 'Black on Green Yellow',
+      },
     ],
   },
 };
@@ -185,11 +421,17 @@ function getColorThemeInstructions(theme: ColorTheme = 'vibrant'): string {
   const expenseColors = themeConfig.examples;
 
   const incomeExamples = incomeColors
-    .map((ex) => `  * ${ex.description}: text ${ex.text} with background ${ex.background}`)
+    .map(
+      (ex) =>
+        `  * ${ex.description}: text ${ex.text} with background ${ex.background}`,
+    )
     .join('\n');
 
   const expenseExamples = expenseColors
-    .map((ex) => `  * ${ex.description}: text ${ex.text} with background ${ex.background}`)
+    .map(
+      (ex) =>
+        `  * ${ex.description}: text ${ex.text} with background ${ex.background}`,
+    )
     .join('\n');
 
   return `CATEGORY COLOR THEME: ${themeConfig.name}
@@ -242,47 +484,42 @@ budget_object:
   required_fields:
     - nm: string # Budget name (1-50 chars, trimmed, no whitespace-only)
     - cur: string # Currency code (EXACTLY 3 uppercase letters, e.g., "USD", "EUR")
-    - sort: number # Sort order (integer 0-999999)
 
   validation_rules:
     - NO additional fields allowed (strict validation)
     - nm: 1-50 characters after trimming, cannot be only whitespace
     - cur: Must match pattern ^[A-Z]{3}$ (exactly 3 uppercase letters)
-    - sort: Integer between 0 and 999999
 
 account_object:
   required_fields:
     - nm: string # Account name (1-50 chars, trimmed, no whitespace-only)
     - des: string # Description (0-1000 chars, trimmed) - defaults to empty string if omitted
-    - sort: number # Sort order (integer 0-999999)
 
   optional_fields:
     - bal: number # Balance in CENTS (integer, can be negative, must be finite)
     - clr: string # Text color - 6-digit hex (#RRGGBB) or empty string
     - bg: string # Background color - 6-digit hex (#RRGGBB) or empty string
-    - icn: string # Icon name - must be from valid icon list or empty
+    - icn: string # Icon name - must be from valid_icons list (case-insensitive) or empty
 
   validation_rules:
     - NO additional fields allowed (strict validation)
     - nm: 1-50 characters after trimming, cannot be only whitespace
     - des: Maximum 1000 characters after trimming
     - Account names must be unique (case-insensitive comparison)
-    - sort: Integer between 0 and 999999
     - bal: Must be integer (no decimals), finite number
     - clr/bg: Must match ^#[0-9A-Fa-f]{6}$ or be empty string
-    - icn: Must be from BudgetingIcons list (see valid_icons section)
+    - icn: Must be one of the icon names from valid_icons list (case-insensitive)
 
 category_object:
   required_fields:
     - typ: string # Type - EXACTLY "I" for Income or "E" for Expense (case-sensitive)
     - nm: string # Category name (1-50 chars, trimmed, no whitespace-only)
-    - icn: string # REQUIRED - Icon name from valid_icons list (contextually relevant)
+    - icn: string # REQUIRED - must be from valid_icons list (case-insensitive)
     - clr: string # REQUIRED - Text/foreground color as 6-digit hex (#RRGGBB)
     - bg: string # REQUIRED - Background color as 6-digit hex (#RRGGBB), complementary to clr
 
   optional_fields:
     - des: string # Description (0-1000 chars, trimmed)
-    - sort: number # Sort order (integer 0-999999) - optional, defaults if omitted
     - par: string # Parent category NAME (not ID) - must exist in same categories array
 
   validation_rules:
@@ -291,8 +528,7 @@ category_object:
     - nm: 1-50 characters after trimming, cannot be only whitespace
     - des: Maximum 1000 characters after trimming
     - Category names must be unique within same type (case-insensitive)
-    - sort: Integer between 0 and 999999 (if provided)
-    - icn: REQUIRED - Must be from BudgetingIcons list (see valid_icons section)
+    - icn: REQUIRED - Must be one icon name from valid_icons (case-insensitive, but no variations/abbreviations)
     - clr: REQUIRED - Must be 6-digit hex color (#RRGGBB format)
     - bg: REQUIRED - Must be 6-digit hex color (#RRGGBB format)
     - COLOR RULES:
@@ -324,7 +560,6 @@ item_object:
     - act: string # Account name - Must match an account nm from accounts array (case-sensitive)
     - cat: string # Category name - Must match a category nm from categories array (case-sensitive)
     - auto: boolean # Auto-add to planner flag (typically true for recurring)
-    - sort: number # Sort order (integer 0-999999)
     - sch: array # ARRAY of schedule objects - REQUIRED, must contain at least 1 schedule
 
   optional_fields:
@@ -338,7 +573,6 @@ item_object:
     - des: Maximum 1000 characters after trimmed (if provided)
     - act: Must exactly match an account nm (case-sensitive)
     - cat: Must exactly match a category nm (case-sensitive)
-    - sort: Integer between 0 and 999999
     - auto: Boolean value (true/false)
     - sch: REQUIRED array field - must contain at least 1 schedule object
     - bnk: Optional string for bank statement matching
@@ -388,6 +622,17 @@ schedule_object:
     - IMPORTANT: Only include items that repeat in the transaction data
 
 CRITICAL_RULES:
+  icon_name_rules:
+    - 🚨 MUST use icon names from valid_icons list (case-insensitive)
+    - NO variations or abbreviations - use the exact name
+    - Common mappings to remember:
+      * "Home" is not valid → use "House"
+      * "Utensils" is not valid → use "UtensilsCrossed"
+      * "Money" is not valid → use "DollarSign"
+      * "Cash" is not valid → use "Wallet"
+      * "Bank" is not valid → use "Landmark"
+      * "Gas/Gasoline" is not valid → use "Fuel"
+
   recurring_only:
     - ONLY capture recurring transactions (bills, subscriptions, regular income)
     - DO NOT include one-time purchases or irregular transactions
@@ -491,18 +736,111 @@ CRITICAL_RULES:
     - This is strictly enforced by the validator
 
 valid_icons:
-  # Icon names must be one of these exact values (case-sensitive)
-  - Armchair, Baby, Badge, BedDouble, Beer, Bike, Binary, BookOpen, Bot
-  - Briefcase, Building, Building2, Bus, Cake, Calendar, Car, CarTaxiFront, Cat
-  - ChartBar, CircleParking, CirclePlay, Coffee, CreditCard, Diamond, Dog
-  - DollarSign, Droplet, Dumbbell, Eye, FileCheck, FileText, Film, Fish
-  - Flower2, FolderKanban, Fuel, Gamepad2, Gift, GraduationCap, GripHorizontal
-  - Handshake, Heart, House, Key, Landmark, Lock, Luggage, Monitor, Music
-  - PartyPopper, PawPrint, PenTool, Phone, PiggyBank, Pill, Pizza, Plane
-  - Rabbit, Receipt, Scissors, Shield, ShieldCheck, Shirt, ShoppingCart
-  - Smile, Sparkles, SprayCan, Squirrel, Stethoscope, Target, Tent
-  - TrainFront, Trash2, Trees, TrendingUp, Trophy, Turtle, Tv, Umbrella
-  - Users, UtensilsCrossed, Vault, Wallet, Wifi, Wrench, Zap
+  # 🚨 CRITICAL: Icon names must be from this list (case-insensitive, but no variations/abbreviations)
+  # DO NOT use similar names or abbreviations - use the exact icon name
+  # Example: Use "House" NOT "Home", use "UtensilsCrossed" NOT "Utensils"
+
+  Complete list of valid icon names:
+  - Armchair
+  - Baby
+  - Badge
+  - BedDouble
+  - Beer
+  - Bike
+  - Binary
+  - BookOpen
+  - Bot
+  - Briefcase
+  - Building
+  - Building2
+  - Bus
+  - Cake
+  - Calendar
+  - Car
+  - CarTaxiFront
+  - Cat
+  - ChartBar
+  - CircleParking
+  - CirclePlay
+  - Coffee
+  - CreditCard
+  - Diamond
+  - Dog
+  - DollarSign
+  - Droplet
+  - Dumbbell
+  - Eye
+  - FileCheck
+  - FileText
+  - Film
+  - Fish
+  - Flower2
+  - FolderKanban
+  - Fuel
+  - Gamepad2
+  - Gift
+  - GraduationCap
+  - GripHorizontal
+  - Handshake
+  - Heart
+  - House
+  - Key
+  - Landmark
+  - Lock
+  - Luggage
+  - Monitor
+  - Music
+  - PartyPopper
+  - PawPrint
+  - PenTool
+  - Phone
+  - PiggyBank
+  - Pill
+  - Pizza
+  - Plane
+  - Rabbit
+  - Receipt
+  - Scissors
+  - Shield
+  - ShieldCheck
+  - Shirt
+  - ShoppingCart
+  - Smile
+  - Sparkles
+  - SprayCan
+  - Squirrel
+  - Stethoscope
+  - Target
+  - Tent
+  - TrainFront
+  - Trash2
+  - Trees
+  - TrendingUp
+  - Trophy
+  - Turtle
+  - Tv
+  - Umbrella
+  - Users
+  - UtensilsCrossed
+  - Vault
+  - Wallet
+  - Wifi
+  - Wrench
+  - Zap
+
+  Common icon mappings (use the exact name on the right):
+  - Home → House
+  - Utensils → UtensilsCrossed
+  - Food → UtensilsCrossed or ShoppingCart
+  - Money → DollarSign
+  - Cash → Wallet
+  - Bank → Landmark
+  - Card → CreditCard
+  - Medical → Stethoscope or Pill
+  - Health → Heart or Shield
+  - Gas/Gasoline → Fuel
+  - Groceries → ShoppingCart
+  - Restaurant → UtensilsCrossed
 
 EXAMPLE_STRUCTURE:
 {
@@ -510,14 +848,12 @@ EXAMPLE_STRUCTURE:
   "backupType": "complete",
   "budget": {
     "nm": "Personal Budget",
-    "cur": "USD",
-    "sort": 0,
+    "cur": "USD"
   },
   "accounts": [
     {
       "nm": "Main Checking",
       "des": "Primary checking account",
-      "sort": 0,
       "bal": 150000,
       "clr": "#4169E1",
       "bg": "#F0F8FF",
@@ -529,7 +865,6 @@ EXAMPLE_STRUCTURE:
       "typ": "I",
       "nm": "Income",
       "des": "Income sources",
-      "sort": 0,
       "icn": "TrendingUp",
       "clr": "#00AA00",
       "bg": "#FF0044"
@@ -538,7 +873,6 @@ EXAMPLE_STRUCTURE:
       "typ": "I",
       "nm": "Salary",
       "des": "Employment income",
-      "sort": 1,
       "icn": "Briefcase",
       "clr": "#0066FF",
       "bg": "#FF6600",
@@ -548,7 +882,6 @@ EXAMPLE_STRUCTURE:
       "typ": "E",
       "nm": "Housing",
       "des": "Housing expenses",
-      "sort": 2,
       "icn": "House",
       "clr": "#8800FF",
       "bg": "#FFD700"
@@ -557,7 +890,6 @@ EXAMPLE_STRUCTURE:
       "typ": "E",
       "nm": "Rent/Mortgage",
       "des": "Monthly housing payment",
-      "sort": 3,
       "icn": "Building",
       "clr": "#00CCFF",
       "bg": "#FF3300",
@@ -567,7 +899,6 @@ EXAMPLE_STRUCTURE:
       "typ": "E",
       "nm": "Insurance",
       "des": "All insurance expenses",
-      "sort": 4,
       "icn": "Shield",
       "clr": "#FF00AA",
       "bg": "#00FF44"
@@ -576,7 +907,6 @@ EXAMPLE_STRUCTURE:
       "typ": "E",
       "nm": "Life Insurance",
       "des": "Life insurance premiums",
-      "sort": 5,
       "icn": "Heart",
       "clr": "#FF3300",
       "bg": "#00CCFF",
@@ -590,7 +920,6 @@ EXAMPLE_STRUCTURE:
       "act": "Main Checking",
       "cat": "Salary",
       "auto": true,
-      "sort": 0,
       "sch": [{
         "amt": 500000,
         "rep": true,
@@ -606,7 +935,6 @@ EXAMPLE_STRUCTURE:
       "act": "Main Checking",
       "cat": "Rent/Mortgage",
       "auto": true,
-      "sort": 1,
       "sch": [{
         "amt": 150000,
         "rep": true,
@@ -622,7 +950,6 @@ EXAMPLE_STRUCTURE:
       "act": "Main Checking",
       "cat": "Life Insurance",
       "auto": true,
-      "sort": 2,
       "bnk": "BANNER LIFE",
       "sch": [{
         "amt": 9791,
@@ -640,7 +967,6 @@ EXAMPLE_STRUCTURE:
       "cat": "Groceries",
       "auto": true,
       "trk": true,
-      "sort": 3,
       "bnk": "GROCERY",
       "sch": [{
         "amt": 5000,
@@ -657,28 +983,29 @@ EXAMPLE_STRUCTURE:
 
 function getBackupSchemaReminders(): string {
   return `CRITICAL REMINDERS FOR VALID JSON:
-1. ONLY RECURRING TRANSACTIONS - no one-time purchases or irregular items
-2. GROUP similar transactions (groceries, gas, dining) into single items
-3. ALL schedules must have rep: true (recurring only)
-4. ALL amounts in CENTS (multiply dollars by 100, use average for grouped)
-5. ALL items MUST reference existing account/category NAMES using "act" and "cat" fields (case-sensitive)
-6. Use descriptive names: "Weekly Groceries" not "WALMART #1234"
-7. Parent categories reference other category NAMES (not IDs)
-8. Dates: "YYYY-MM-DD" or full ISO format with time
-9. Category type must be EXACTLY "I" or "E" (case-sensitive)
-10. NO extra fields allowed - strict validation enforced
-11. Weekly: set weekly=true, provide dys array (1=Sunday...7=Saturday)
-12. Monthly: set weekly=false, provide dts array (1-31 for days, 32 for "last day")
-13. All names trimmed, max 50 chars, no whitespace-only
-14. "sch" is REQUIRED for every item - must be an ARRAY containing schedule objects
-15. FREQUENCY DETECTION: Count ACTUAL days between occurrences
+1. 🚨 ICON NAMES: Use names from valid_icons list (case-insensitive, but no variations/abbreviations)
+2. ONLY RECURRING TRANSACTIONS - no one-time purchases or irregular items
+3. GROUP similar transactions (groceries, gas, dining) into single items
+4. ALL schedules must have rep: true (recurring only)
+5. ALL amounts in CENTS (multiply dollars by 100, use average for grouped)
+6. ALL items MUST reference existing account/category NAMES using "act" and "cat" fields (case-sensitive)
+7. Use descriptive names: "Weekly Groceries" not "WALMART #1234"
+8. Parent categories reference other category NAMES (not IDs)
+9. Dates: "YYYY-MM-DD" or full ISO format with time
+10. Category type must be EXACTLY "I" or "E" (case-sensitive)
+11. NO extra fields allowed - strict validation enforced
+12. Weekly: set weekly=true, provide dys array (1=Sunday...7=Saturday)
+13. Monthly: set weekly=false, provide dts array (1-31 for days, 32 for "last day")
+14. All names trimmed, max 50 chars, no whitespace-only
+15. "sch" is REQUIRED for every item - must be an ARRAY containing schedule objects
+16. FREQUENCY DETECTION: Count ACTUAL days between occurrences
     - ~7 days apart = WEEKLY (not bi-weekly!)
     - ~14 days apart = BI-WEEKLY
     - ~30 days apart = MONTHLY
-16. ALL categories MUST have icn, clr, and bg fields (no exceptions)
-17. Colors must be complementary: clr and bg should be opposite on color wheel
-18. Set trk: true for grouped transactions, false/omit for single fixed payments
-19. CRITICAL FIELD NAMES: Use "act" (account), "cat" (category), "sch" (schedule array) - NOT full names`;
+17. ALL categories MUST have icn, clr, and bg fields (no exceptions)
+18. Colors must be complementary: clr and bg should be opposite on color wheel
+19. Set trk: true for grouped transactions, false/omit for single fixed payments
+20. CRITICAL FIELD NAMES: Use "act" (account), "cat" (category), "sch" (schedule array) - NOT full names`;
 }
 
 export class PromptGenerationService {
@@ -691,7 +1018,7 @@ export class PromptGenerationService {
     colorTheme: ColorTheme,
     budgetName: string,
     currency: string,
-    fileSections: FileSection[]
+    fileSections: FileSection[],
   ): string {
     const currentDate = new Date().toISOString().split('T')[0];
     const colorInstructions = getColorThemeInstructions(colorTheme);
@@ -713,7 +1040,8 @@ export class PromptGenerationService {
       fileSections.forEach(({ accountName }, index) => {
         transactionSections += `  ${index + 1}. "${accountName}"\n`;
       });
-      transactionSections += '\nDO NOT create any other accounts. DO NOT change these names.\n';
+      transactionSections +=
+        '\nDO NOT create any other accounts. DO NOT change these names.\n';
       transactionSections += `${'='.repeat(50)}\n\n`;
       transactionSections += 'Transactions to analyze:\n';
       transactionSections += `${'='.repeat(50)}\n\n`;
@@ -766,7 +1094,6 @@ Example item structures:
   "cat": "Salary",                  // ← MUST be "cat" (category name)
   "auto": true,
   // ⚠️ NO "trk" field for fixed payments - OMIT IT COMPLETELY
-  "sort": 0,
   "sch": [{                         // ← MUST be "sch" as ARRAY of schedule objects
     "amt": 324500,
     "rep": true,
@@ -784,7 +1111,6 @@ Example item structures:
   "cat": "Groceries",
   "auto": false,
   "trk": true,                      // ← REQUIRED for groceries!
-  "sort": 10,
   "sch": [{                         // ← Array with single schedule object
     "amt": 50000,                   // $500 budget
     "rep": true,
@@ -802,7 +1128,6 @@ Example item structures:
   "cat": "Transportation",
   "auto": false,
   "trk": true,                      // ← REQUIRED for gas!
-  "sort": 11,
   "sch": [{                         // ← Array with single schedule object
     "amt": 20000,                   // $200 budget
     "rep": true,
@@ -833,8 +1158,7 @@ REQUIRED ROOT STRUCTURE:
   "backupType": "complete",
   "budget": {
     "nm": "${budgetName}",
-    "cur": "${currency}",
-    "sort": 0
+    "cur": "${currency}"
   },
   "accounts": [...],   // Your accounts here
   "categories": [...], // Your categories here
@@ -852,13 +1176,12 @@ ${accountNamesArray
   - DO NOT use any other names like "BOA", "Chase", "Wells Fargo", etc.
   - Use EXACTLY the names specified above, character for character
   - bal: Starting balance in minor units/cents (calculate from most recent transaction if possible)
-  - icn: Choose an appropriate icon (e.g., "CreditCard", "Cash", "Wallet")
-  - sort: Order number (0 for first account, 1 for second, etc.)
+  - icn: Choose an appropriate icon from valid_icons list EXACTLY (e.g., "Wallet", "CreditCard")
 - Income category (typ="I", nm="Income") with subcategories like "Salary", "Freelance" if multiple income sources detected
 - Top-level expense categories (typ="E"): Housing, Transportation, Food, Entertainment, Healthcare, Shopping
 
 CATEGORY REQUIREMENTS - ALL CATEGORIES MUST HAVE:
-- icn: Icon from valid_icons list (contextually relevant)
+- icn: Icon from valid_icons list (case-insensitive, but must be exact icon name)
 - clr: Text color as 6-digit hex
 - bg: Background color as 6-digit hex (complementary to clr)
 
@@ -1011,6 +1334,7 @@ Return ONLY valid JSON. No text, no backticks, no explanations.
 Before outputting your JSON, verify EVERY item below:
 
 ✓ Schema Compliance:
+  - 🚨 ALL icon names (icn) match valid_icons list (no variations/abbreviations)
   - All amounts are integers in cents (multiply dollars by 100)
   - All dates are ISO format strings (YYYY-MM-DD or full ISO)
   - All required fields are present (nm, typ, icn, clr, bg for categories)
@@ -1072,26 +1396,39 @@ The response must be valid JSON that can be directly parsed by JSON.parse().`;
    */
   static generatePlannerMatchingPrompt(
     accountSections: PlannerFileSection[],
-    budgetCurrency?: string
+    budgetCurrency?: string,
   ): string {
-    const sectionsText = accountSections.map(section => `
+    const sectionsText = accountSections
+      .map(
+        (section) => `
 ACCOUNT: ${section.accountName}
 =================================
 
 UPCOMING SCHEDULED ITEMS FOR THIS ACCOUNT:
-${section.scheduledItems.length > 0
-  ? section.scheduledItems.map((item: any, index: number) =>
-      `${index + 1}. ${item.itemName || item.nm || 'Unknown'} - Amount: $${((item.amount || item.amt || 0) / 100).toFixed(2)} - Date: ${item.date} - ItemID: ${item.itemId} - Position: ${item.pos}${item.trk ? ' - TRACKS SPENDING (trk=true)' : ''}${item.frequency ? ` - Frequency: ${item.frequency}` : ''}${item.periodStart && item.periodEnd ? ` - Period: ${item.periodStart} to ${item.periodEnd}` : ''}`
-    ).join('\n')
-  : 'No scheduled items found for this account'}
+${
+  section.scheduledItems.length > 0
+    ? section.scheduledItems
+        .map(
+          (item: any, index: number) =>
+            `${index + 1}. ${item.itemName || item.nm || 'Unknown'} - Amount: $${((item.amount || item.amt || 0) / 100).toFixed(2)} - Date: ${item.date} - ItemID: ${item.itemId} - Position: ${item.pos}${item.trk ? ' - TRACKS SPENDING (trk=true)' : ''}${item.frequency ? ` - Frequency: ${item.frequency}` : ''}${item.periodStart && item.periodEnd ? ` - Period: ${item.periodStart} to ${item.periodEnd}` : ''}`,
+        )
+        .join('\n')
+    : 'No scheduled items found for this account'
+}
 
 BANK TRANSACTIONS FOR ${section.accountName}:
 ${section.content}
-`).join('\n\n');
+`,
+      )
+      .join('\n\n');
 
-    const exampleStructure = accountSections.length > 1
-      ? `,\n  ${accountSections.slice(1).map(s => `"${s.accountName}": []`).join(',\n  ')}`
-      : '';
+    const exampleStructure =
+      accountSections.length > 1
+        ? `,\n  ${accountSections
+            .slice(1)
+            .map((s) => `"${s.accountName}": []`)
+            .join(',\n  ')}`
+        : '';
 
     return `TRANSACTION MATCHING TASK
 Match bank transactions to scheduled budget items.
@@ -1151,8 +1488,15 @@ Return JSON with hierarchical matches structure. Each match must include: date, 
           // Multiple for tracking items, single for fixed
         ]
       }
-    ]${exampleStructure ? `,
-    ${accountSections.slice(1).map(s => `"${s.accountName}": []`).join(',\n    ')}` : ''}
+    ]${
+      exampleStructure
+        ? `,
+    ${accountSections
+      .slice(1)
+      .map((s) => `"${s.accountName}": []`)
+      .join(',\n    ')}`
+        : ''
+    }
   }
 }
 
@@ -1162,22 +1506,24 @@ REMINDERS:
 • Tracking items: include ALL qualifying transactions in period
 • Fixed items: ONE match per occurrence
 • High confidence only - empty arrays OK
-• No separate "transactions" array${budgetCurrency ? `
+• No separate "transactions" array${
+      budgetCurrency
+        ? `
 
 CURRENCY VALIDATION:
 - This budget uses ${budgetCurrency} currency
 - If the transactions appear to use a different currency (e.g., different currency symbols, € instead of $, £ instead of $, or amounts that suggest a different currency), return an error:
 {
   "error": "Currency mismatch: Transactions appear to be in [DETECTED_CURRENCY] but budget is configured for ${budgetCurrency}"
-}` : ''}`;
+}`
+        : ''
+    }`;
   }
 
   /**
    * Generate error correction prompt for validation failures
    */
-  static generateErrorCorrectionPrompt(
-    validationErrors: string[]
-  ): string {
+  static generateErrorCorrectionPrompt(validationErrors: string[]): string {
     return `The budget JSON you generated has some validation errors. Please fix these issues and generate a corrected version:
 
 ${validationErrors.map((err, i) => `${i + 1}. ${err}`).join('\n')}
@@ -1190,7 +1536,7 @@ Please generate the complete corrected JSON object that validates against the sc
    */
   static generateRefinementPrompt(
     originalResponse: string,
-    refinementInstructions: string
+    refinementInstructions: string,
   ): string {
     return `Please refine the following budget based on these additional instructions:
 

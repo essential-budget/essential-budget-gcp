@@ -38,10 +38,6 @@ import {
  *   - Maximum 1000 characters
  *   - Automatically trimmed
  *
- * • Sort Order (sort):
- *   - Non-negative integer (0-999999)
- *   - Used for UI ordering
- *
  * • Colors (clr, bg):
  *   - Must be 6-digit hex format (#RRGGBB) or HTML color name
  *   - REQUIRED for categories
@@ -160,29 +156,41 @@ import {
 
 /**
  * Budget schema - extends base with backup-specific validations
+ * Note: sort is optional and ignored during restore (auto-generated as 100)
  */
-const backupBudgetSchema = BudgetBaseSchema.omit({ usr: true }) // User ID not included in backup files
+const backupBudgetSchema = BudgetBaseSchema.omit({ usr: true, sort: true }) // User ID and sort not included in backup files
+  .extend({
+    sort: sortOrderSchema.optional(), // Make sort optional since it's ignored during restore
+  })
   .strict();
 
 /**
  * Account schema - extends base with backup-specific validations
+ * Note: sort is optional and ignored during restore (auto-generated starting at 100)
  */
-const backupAccountSchema = AccountBaseSchema.extend({
-  des: descriptionSchema.default(''), // Add default value
-  bal: z
-    .number()
-    .int('Balance must be an integer (stored in minor units, e.g., cents)')
-    .optional(), // Make optional and add validation messages
-}).strict();
+const backupAccountSchema = AccountBaseSchema.omit({ sort: true })
+  .extend({
+    des: descriptionSchema.default(''), // Add default value
+    bal: z
+      .number()
+      .int('Balance must be an integer (stored in minor units, e.g., cents)')
+      .optional(), // Make optional and add validation messages
+    sort: sortOrderSchema.optional(), // Make sort optional since it's ignored during restore
+  })
+  .strict();
 
 /**
  * Category schema - extends base with backup-specific validations
+ * Note: sort is optional and ignored during restore (auto-generated starting at 100)
  */
-const backupCategorySchema = CategoryBaseSchema.extend({
-  icn: iconNameRequiredSchema, // REQUIRED with validation
-  clr: colorRequiredSchema, // REQUIRED color
-  bg: colorRequiredSchema, // REQUIRED color
-}).strict();
+const backupCategorySchema = CategoryBaseSchema.omit({ sort: true })
+  .extend({
+    icn: iconNameRequiredSchema, // REQUIRED with validation
+    clr: colorRequiredSchema, // REQUIRED color
+    bg: colorRequiredSchema, // REQUIRED color
+    sort: sortOrderSchema.optional(), // Make sort optional since it's ignored during restore
+  })
+  .strict();
 
 /**
  * Schedule schema - extends base with backup-specific validations
@@ -278,12 +286,19 @@ const backupScheduleSchema = ScheduleBaseSchema.omit({
 /**
  * Item schema for backup format
  * In backups, act/cat contain names (not IDs). During restore, names are replaced with IDs.
+ * Note: sort is optional and ignored during restore (auto-generated starting at 100)
  */
-const backupItemSchema = ItemBaseSchema.omit({ sch: true, act: true, cat: true })
+const backupItemSchema = ItemBaseSchema.omit({
+  sch: true,
+  act: true,
+  cat: true,
+  sort: true,
+})
   .extend({
     act: nameSchema, // Account name in backup format (will be replaced with ID on restore)
     cat: nameSchema, // Category name in backup format (will be replaced with ID on restore)
     sch: z.array(backupScheduleSchema), // Use backup schedule schema with date strings
+    sort: sortOrderSchema.optional(), // Make sort optional since it's ignored during restore
   })
   .strict();
 
@@ -401,18 +416,14 @@ export const backupDataSchema = z
     const categoryNames = new Set(data.categories.map((c) => c.nm));
 
     const invalidItems = data.items.filter(
-      (item) =>
-        !accountNames.has(item.act) ||
-        !categoryNames.has(item.cat),
+      (item) => !accountNames.has(item.act) || !categoryNames.has(item.cat),
     );
 
     if (invalidItems.length > 0) {
       console.error('Invalid item references found:');
       invalidItems.forEach((item) => {
         if (!accountNames.has(item.act)) {
-          console.error(
-            `  Item "${item.nm}": account "${item.act}" not found`,
-          );
+          console.error(`  Item "${item.nm}": account "${item.act}" not found`);
         }
         if (!categoryNames.has(item.cat)) {
           console.error(
@@ -594,8 +605,8 @@ function findNextMonthlyOccurrence(
 
   // Handle value 32 (last day of month) in target dates
   const daysInCurrentMonth = getDaysInMonth(currentYear, currentMonth);
-  const resolvedTargetDates = targetDates.map(d =>
-    d === 32 ? daysInCurrentMonth : d
+  const resolvedTargetDates = targetDates.map((d) =>
+    d === 32 ? daysInCurrentMonth : d,
   );
 
   // Check if today is already one of the target dates
@@ -634,10 +645,12 @@ function findNextMonthlyOccurrence(
 
     const daysInCheckMonth = getDaysInMonth(checkYear, checkMonth);
     // Resolve 32 to last day of this specific month
-    const resolvedDatesForMonth = targetDates.map(d =>
-      d === 32 ? daysInCheckMonth : d
+    const resolvedDatesForMonth = targetDates.map((d) =>
+      d === 32 ? daysInCheckMonth : d,
     );
-    const validDatesInMonth = resolvedDatesForMonth.filter((d) => d <= daysInCheckMonth);
+    const validDatesInMonth = resolvedDatesForMonth.filter(
+      (d) => d <= daysInCheckMonth,
+    );
 
     if (validDatesInMonth.length > 0) {
       // Found a valid date in this month
@@ -656,7 +669,8 @@ function findNextMonthlyOccurrence(
   const daysInNextMonth = getDaysInMonth(nextYear, nextMonth);
 
   // Resolve 32 to last day of next month
-  const firstTargetDate = targetDates[0] === 32 ? daysInNextMonth : targetDates[0];
+  const firstTargetDate =
+    targetDates[0] === 32 ? daysInNextMonth : targetDates[0];
   const nextDate = DateUtils.setDayOfMonth(
     DateUtils.toDateAtNoonUTC(nextMonthDate.toISOString()),
     Math.min(firstTargetDate, daysInNextMonth),
@@ -851,7 +865,7 @@ export function correctBackupDataDates(
     ...data,
     items: data.items.map((item) => ({
       ...item,
-      sch: item.sch.map(schedule => correctScheduleStartDate(schedule)),
+      sch: item.sch.map((schedule) => correctScheduleStartDate(schedule)),
     })),
   };
 }

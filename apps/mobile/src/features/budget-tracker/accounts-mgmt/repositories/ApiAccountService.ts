@@ -88,39 +88,27 @@ export class ApiAccountService implements AccountService {
     const oldPosition = sortedAccounts.findIndex((a) => a.id === accountId);
     if (oldPosition === newPosition) return;
 
-    // Remove account from current position
+    // Remove account from current position to get the correct neighbors
     sortedAccounts.splice(oldPosition, 1);
-    // Insert at new position
-    sortedAccounts.splice(newPosition, 0, draggedAccount);
 
-    // Determine which accounts need sort updates
-    const accountsToUpdate: Array<{ id: string; sort: number }> = [];
+    // Calculate new sort value based on neighbors at new position
+    let newSort: number;
 
-    // Start with the first affected account
-    const startIndex = Math.min(oldPosition, newPosition);
-    let currentSort =
-      startIndex === 0 ? 1 : sortedAccounts[startIndex - 1].sort + 1;
-
-    // Update sort values until we find an account that already has the correct sort
-    for (let i = startIndex; i < sortedAccounts.length; i++) {
-      const account = sortedAccounts[i];
-
-      if (account.sort === currentSort) {
-        // Found an account with the expected sort value, we can stop here
-        break;
-      }
-
-      // This account needs to be updated
-      accountsToUpdate.push({ id: account.id, sort: currentSort });
-      currentSort++;
+    if (newPosition === 0) {
+      // Moving to first position
+      newSort = sortedAccounts[0].sort / 2;
+    } else if (newPosition >= sortedAccounts.length) {
+      // Moving to last position
+      newSort = sortedAccounts[sortedAccounts.length - 1].sort + 1;
+    } else {
+      // Moving between two items
+      const prevAccount = sortedAccounts[newPosition - 1];
+      const nextAccount = sortedAccounts[newPosition];
+      newSort = (prevAccount.sort + nextAccount.sort) / 2;
     }
 
-    // Update all affected accounts in parallel
-    await Promise.all(
-      accountsToUpdate.map((update) =>
-        this.apiService.updateAccount(update.id, { sort: update.sort })
-      )
-    );
+    // Update only the dragged account
+    await this.apiService.updateAccount(accountId, { sort: newSort });
   }
 
   async updateBalance(accountId: string, newBalance: number, batch?: any): Promise<void> {

@@ -113,10 +113,11 @@ budgetRoutes.post('/', async (c) => {
 
     const budgetRepository = createBudgetRepository(options);
 
-    // Create budget with validated data
+    // Create budget with validated data (sort defaults to 100 if not provided)
     const budget = await budgetRepository.create(_pgUser.id, {
       nm: validated.nm,
-      cur: validated.cur
+      cur: validated.cur,
+      so: validated.sort ?? 100
     });
 
     logger.info('Budget created successfully', { budgetId: budget.id });

@@ -84,10 +84,17 @@ export class PubSubService {
         const [subExists] = await this.subscription.exists();
         if (!subExists) {
           console.log(`Creating subscription: ${PUBSUB_CONFIG.subscription}`);
+
+          // Configure push endpoint based on environment
+          const pushEndpoint = PUBSUB_CONFIG.emulatorHost
+            ? `http://localhost:${process.env.PORT || 3000}/internal/pubsub/data-changes`
+            : ''; // In production, this is configured via gcloud CLI
+
+          console.log(`Subscription push endpoint: ${pushEndpoint || 'none (configured via gcloud)'}`);
+
           await this.subscription.create({
             pushConfig: {
-              // This will be configured via gcloud CLI for Cloud Run
-              pushEndpoint: '',
+              pushEndpoint,
             },
             ackDeadlineSeconds: 30,
             retryPolicy: {

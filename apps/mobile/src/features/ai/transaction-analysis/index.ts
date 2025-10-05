@@ -8,11 +8,9 @@
  * - Transaction matching for planner reconciliation
  */
 
-// Main Component - Export the internal one for backward compatibility if needed
-export { AITransactionAnalysisInternal as AITransactionAnalysis } from './components/AITransactionAnalysis';
-export { default as AITransactionAnalysisWithErrorBoundary } from './components/AITransactionAnalysis';
+// Main Component
 export { default as AITransactionAnalysisDialog } from './components/AITransactionAnalysisDialog';
-export type { AIAnalysisMode } from './components/AITransactionAnalysis';
+export type { AIAnalysisMode } from './components/AITransactionAnalysisDialog';
 
 // Services
 export { TransactionAnalysisService } from './services/TransactionAnalysisService';
@@ -22,7 +20,6 @@ export type { ColorTheme } from './services/TransactionAnalysisService';
 // Hooks
 export { useAITransactionHandlers } from './hooks/useAITransactionHandlers';
 export { useFileHandling } from './hooks/useFileHandling';
-export { useBudgetMode } from './hooks/useBudgetMode';
 export { usePlannerMode } from './hooks/usePlannerMode';
 
 // Components (for advanced usage)

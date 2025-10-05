@@ -148,28 +148,51 @@ export class BudgetRepository extends BaseRepository<Budget> {
   /**
    * Create a new budget
    */
-  async create(userId: string, data: { nm: string; cur?: string; so?: number }): Promise<Budget> {
-    // Call stored procedure using BaseRepository's helper method
-    const params = {
-      p_user_id: userId,
-      p_name: data.nm,
-      p_currency: data.cur || 'USD',
-      p_is_ai_generated: false,
-      p_is_integrated_ai: false
+  async create(userId: string, data: { nm: string; cur?: string; so: number }): Promise<Budget> {
+    // Insert budget directly (sort calculated by caller)
+    const [created] = await this.sqlClient<Array<{
+      id: string;
+      user_id: string;
+      name: string;
+      currency: string;
+      sort_order: number;
+      is_ai_generated: boolean;
+      is_integrated_ai: boolean;
+    }>>`
+      INSERT INTO budgets (
+        user_id,
+        name,
+        currency,
+        sort_order,
+        is_ai_generated,
+        is_integrated_ai
+      ) VALUES (
+        ${userId},
+        ${data.nm},
+        ${data.cur || 'USD'},
+        ${data.so},
+        false,
+        false
+      )
+      RETURNING *
+    `;
+
+    // Update user's last selected budget
+    await this.sqlClient`
+      UPDATE user_settings
+      SET last_selected_budget_id = ${created.id}, updated_at = NOW()
+      WHERE user_id = ${userId}
+    `;
+
+    const budget = {
+      id: created.id,
+      usr: created.user_id,
+      nm: created.name,
+      cur: created.currency,
+      sort: created.sort_order,
+      ...(created.is_ai_generated && { ai: true }),
+      ...(created.is_integrated_ai && { int: true })
     };
-
-    const result = await this.callProcedure<{ p_budget_id: string }[], typeof params>(
-      'sp_create_budget',
-      params,
-      true // sp_create_budget is a FUNCTION
-    );
-
-    const budgetId = result[0].p_budget_id;
-    const budget = await this.findById(budgetId);
-
-    if (!budget) {
-      throw new Error('Failed to create budget');
-    }
 
     // Publish event to Pub/Sub for SSE distribution
     await this.publishEvent(

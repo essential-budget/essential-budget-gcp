@@ -99,39 +99,27 @@ export class ApiItemService implements ItemService {
     const oldPosition = sortedItems.findIndex((i) => i.id === itemId);
     if (oldPosition === newPosition) return;
 
-    // Remove item from current position
+    // Remove item from current position to get the correct neighbors
     sortedItems.splice(oldPosition, 1);
-    // Insert at new position
-    sortedItems.splice(newPosition, 0, draggedItem);
 
-    // Determine which items need sort updates
-    const itemsToUpdate: Array<{ id: string; sort: number }> = [];
+    // Calculate new sort value based on neighbors at new position
+    let newSort: number;
 
-    // Start with the first affected item
-    const startIndex = Math.min(oldPosition, newPosition);
-    let currentSort =
-      startIndex === 0 ? 1 : sortedItems[startIndex - 1].sort + 1;
-
-    // Update sort values until we find an item that already has the correct sort
-    for (let i = startIndex; i < sortedItems.length; i++) {
-      const item = sortedItems[i];
-
-      if (item.sort === currentSort) {
-        // Found an item with the expected sort value, we can stop here
-        break;
-      }
-
-      // This item needs to be updated
-      itemsToUpdate.push({ id: item.id, sort: currentSort });
-      currentSort++;
+    if (newPosition === 0) {
+      // Moving to first position
+      newSort = sortedItems[0].sort / 2;
+    } else if (newPosition >= sortedItems.length) {
+      // Moving to last position
+      newSort = sortedItems[sortedItems.length - 1].sort + 1;
+    } else {
+      // Moving between two items
+      const prevItem = sortedItems[newPosition - 1];
+      const nextItem = sortedItems[newPosition];
+      newSort = (prevItem.sort + nextItem.sort) / 2;
     }
 
-    // Update all affected items in parallel
-    await Promise.all(
-      itemsToUpdate.map((update) =>
-        this.apiService.updateItem(update.id, { sort: update.sort })
-      )
-    );
+    // Update only the dragged item
+    await this.apiService.updateItem(itemId, { sort: newSort });
   }
 
   async updateAccountReferences(

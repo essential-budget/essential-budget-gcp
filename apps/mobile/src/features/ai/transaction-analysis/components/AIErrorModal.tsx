@@ -48,6 +48,7 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
   isPremium = false,
   mode = 'budget',
 }) => {
+  console.log('[AIErrorModal] Rendering with error:', error);
   if (!error) return null;
 
   return (

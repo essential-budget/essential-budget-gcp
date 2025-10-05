@@ -12,24 +12,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
--- Function to get next sort order for a collection
-CREATE OR REPLACE FUNCTION fn_get_next_sort_order(
-  p_table_name TEXT,
-  p_filter_column TEXT,
-  p_filter_value UUID
-) RETURNS INTEGER AS $$
-DECLARE
-  v_max_sort INTEGER;
-BEGIN
-  EXECUTE format(
-    'SELECT COALESCE(MAX(sort_order), -1) + 1 FROM %I WHERE %I = $1',
-    p_table_name, p_filter_column
-  ) INTO v_max_sort USING p_filter_value;
-
-  RETURN v_max_sort;
-END;
-$$ LANGUAGE plpgsql;
-
 -- Function to check if a day number represents last day of month (32)
 CREATE OR REPLACE FUNCTION fn_is_last_day_indicator(day_number INTEGER)
 RETURNS BOOLEAN AS $$

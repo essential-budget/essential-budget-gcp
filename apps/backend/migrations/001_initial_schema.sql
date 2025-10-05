@@ -82,7 +82,7 @@ CREATE TABLE budgets (
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   currency TEXT NOT NULL DEFAULT 'USD',
-  sort_order INTEGER NOT NULL DEFAULT 0,
+  sort_order NUMERIC(15, 8) NOT NULL DEFAULT 100,
   is_ai_generated BOOLEAN DEFAULT false,
   is_integrated_ai BOOLEAN DEFAULT false,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -102,7 +102,7 @@ CREATE TABLE accounts (
   foreground_color TEXT,
   background_color TEXT,
   icon_name TEXT,
-  sort_order INTEGER NOT NULL DEFAULT 0,
+  sort_order NUMERIC(15, 8) NOT NULL DEFAULT 100,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -121,7 +121,7 @@ CREATE TABLE categories (
   icon_name TEXT,
   foreground_color TEXT,
   background_color TEXT,
-  sort_order INTEGER NOT NULL DEFAULT 0,
+  sort_order NUMERIC(15, 8) NOT NULL DEFAULT 100,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -141,7 +141,7 @@ CREATE TABLE items (
   bank_description TEXT, -- How it appears on bank statements (premium)
   track_actuals BOOLEAN DEFAULT false, -- Track actual spending vs budget
   auto_pay BOOLEAN DEFAULT false,
-  sort_order INTEGER NOT NULL DEFAULT 0,
+  sort_order NUMERIC(15, 8) NOT NULL DEFAULT 100,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -215,7 +215,7 @@ CREATE TABLE item_event_changes (
   description TEXT,
   category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
   account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
-  sort_order NUMERIC(10, 2),
+  sort_order NUMERIC(15, 8) NOT NULL DEFAULT 100,
   amount INTEGER, -- Amount in minor units (cents)
   status CHAR(1) CHECK (status IN ('S', 'P', 'R', 'D')), -- Scheduled/Paid/Resolved/Deleted
   pay_on_date DATE,
@@ -344,7 +344,8 @@ CREATE TABLE ai_usage (
   total_cost_cents INTEGER NOT NULL,
 
   -- Additional context
-  request_id TEXT, -- For correlation with logs
+  request_id TEXT, -- Internal request ID generated for this AI call
+  correlation_id TEXT, -- Correlation ID from X-Correlation-ID HTTP header for distributed tracing
   error TEXT, -- If the request failed
   metadata JSONB, -- Additional data like temperature, etc.
 

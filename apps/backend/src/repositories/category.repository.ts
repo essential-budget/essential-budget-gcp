@@ -199,7 +199,7 @@ export class CategoryRepository extends BaseRepository<Category> {
     if (updates.clr !== undefined) updateFields.foreground_color = updates.clr;
     if (updates.bg !== undefined) updateFields.background_color = updates.bg;
     if (updates.sort !== undefined) updateFields.sort_order = updates.sort;
-    if (updates.par !== undefined) updateFields.parent_id = updates.par;
+    if (updates.par !== undefined) updateFields.parent_id = updates.par || null;
 
     if (Object.keys(updateFields).length === 0) {
       return this.findById(categoryId);

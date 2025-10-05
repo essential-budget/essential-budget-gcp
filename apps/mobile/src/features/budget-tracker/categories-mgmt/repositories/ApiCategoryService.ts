@@ -89,7 +89,7 @@ export class ApiCategoryService implements CategoryService {
     const allCategories = await firstValueFrom(this.categories$);
     if (!allCategories) return;
 
-    const sortedCategories = [...allCategories].sort((a, b) => (a.sort || 0) - (b.sort || 0));
+    const sortedCategories = [...allCategories].sort((a, b) => (a.sort ?? 100) - (b.sort ?? 100));
     const draggedCategory = sortedCategories.find((c) => c.id === categoryId);
 
     if (!draggedCategory) return;
@@ -97,39 +97,27 @@ export class ApiCategoryService implements CategoryService {
     const oldPosition = sortedCategories.findIndex((c) => c.id === categoryId);
     if (oldPosition === newPosition) return;
 
-    // Remove category from current position
+    // Remove category from current position to get the correct neighbors
     sortedCategories.splice(oldPosition, 1);
-    // Insert at new position
-    sortedCategories.splice(newPosition, 0, draggedCategory);
 
-    // Determine which categories need sort updates
-    const categoriesToUpdate: Array<{ id: string; sort: number }> = [];
+    // Calculate new sort value based on neighbors at new position
+    let newSort: number;
 
-    // Start with the first affected category
-    const startIndex = Math.min(oldPosition, newPosition);
-    let currentSort =
-      startIndex === 0 ? 1 : (sortedCategories[startIndex - 1].sort || 0) + 1;
-
-    // Update sort values until we find a category that already has the correct sort
-    for (let i = startIndex; i < sortedCategories.length; i++) {
-      const category = sortedCategories[i];
-
-      if (category.sort === currentSort) {
-        // Found a category with the expected sort value, we can stop here
-        break;
-      }
-
-      // This category needs to be updated
-      categoriesToUpdate.push({ id: category.id, sort: currentSort });
-      currentSort++;
+    if (newPosition === 0) {
+      // Moving to first position
+      newSort = (sortedCategories[0]?.sort ?? 100) / 2;
+    } else if (newPosition >= sortedCategories.length) {
+      // Moving to last position
+      newSort = (sortedCategories[sortedCategories.length - 1]?.sort ?? 100) + 1;
+    } else {
+      // Moving between two items
+      const prevCategory = sortedCategories[newPosition - 1];
+      const nextCategory = sortedCategories[newPosition];
+      newSort = ((prevCategory?.sort ?? 100) + (nextCategory?.sort ?? 100)) / 2;
     }
 
-    // Update all affected categories in parallel
-    await Promise.all(
-      categoriesToUpdate.map((update) =>
-        this.apiService.updateCategory(update.id, { sort: update.sort })
-      )
-    );
+    // Update only the dragged category
+    await this.apiService.updateCategory(categoryId, { sort: newSort });
   }
 
   async getChildren(parentId: string): Promise<Category[]> {

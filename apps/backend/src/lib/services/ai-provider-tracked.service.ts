@@ -56,13 +56,14 @@ export class TrackedAIProvider {
     endpoint: string,
     messages: AIMessage[],
     level: ReasoningLevel = 'medium',
-    temperature?: number
+    temperature?: number,
+    correlationId?: string
   ): Promise<AIResponse> {
     // Check token limit before making request
     await this.checkTokenLimit(userId);
 
     const startTime = Date.now();
-    const requestId = this.generateRequestId();
+    const requestId = this.generateRequestId(); // Internal request ID for this AI call
 
     try {
       // Get completion from base provider
@@ -89,7 +90,8 @@ export class TrackedAIProvider {
         promptCostCents: costs.promptCostCents,
         completionCostCents: costs.completionCostCents,
         totalCostCents: costs.totalCostCents,
-        requestId,
+        requestId, // Internal request ID
+        correlationId, // Correlation ID from HTTP header
         metadata: {
           temperature: response.temperature,
         },
@@ -119,7 +121,8 @@ export class TrackedAIProvider {
         promptCostCents: 0,
         completionCostCents: 0,
         totalCostCents: 0,
-        requestId,
+        requestId, // Internal request ID
+        correlationId, // Correlation ID from HTTP header
         error: error instanceof Error ? error.message : 'Unknown error',
       });
 
@@ -135,13 +138,14 @@ export class TrackedAIProvider {
     endpoint: string,
     messages: AIMessage[],
     level: ReasoningLevel = 'medium',
-    temperature?: number
+    temperature?: number,
+    correlationId?: string
   ): AsyncGenerator<StreamChunk> {
     // Check token limit before making request
     await this.checkTokenLimit(userId);
 
     const startTime = Date.now();
-    const requestId = this.generateRequestId();
+    const requestId = this.generateRequestId(); // Internal request ID for this AI call
     let totalTokens = { prompt: 0, completion: 0, total: 0 };
     let model = '';
 
@@ -178,7 +182,8 @@ export class TrackedAIProvider {
             promptCostCents: costs.promptCostCents,
             completionCostCents: costs.completionCostCents,
             totalCostCents: costs.totalCostCents,
-            requestId,
+            requestId, // Internal request ID
+            correlationId, // Correlation ID from HTTP header
             metadata: {
               temperature,
               streamed: true,
@@ -202,7 +207,8 @@ export class TrackedAIProvider {
         promptCostCents: 0,
         completionCostCents: 0,
         totalCostCents: 0,
-        requestId,
+        requestId, // Internal request ID
+        correlationId, // Correlation ID from HTTP header
         error: error instanceof Error ? error.message : 'Unknown error',
         metadata: {
           streamed: true,

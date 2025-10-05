@@ -549,7 +549,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       act: formData.act,
       cat: formData.cat,
       auto: formData.auto,
-      sort: isEditing ? item!.sort : 0,
+      sort: isEditing ? item!.sort : Math.max(...items.map(i => i.sort), 99) + 1,
       bnk: formData.bnk?.trim() || undefined, // Premium feature - bank statement name
       trk: formData.trk || false,
       sch: formData.sch as any, // Type cast: schedules without IDs will get IDs from the database

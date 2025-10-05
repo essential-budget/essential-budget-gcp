@@ -213,6 +213,89 @@ export class BackupRestoreService {
     }
   }
 
+  /**
+   * Generate a unique budget name by appending a number if the name already exists
+   * @param baseName - The base name to use
+   * @param budgetTrackerService - Service to check existing budgets
+   * @returns A unique budget name
+   */
+  async generateUniqueBudgetName(
+    baseName: string,
+    budgetTrackerService: any
+  ): Promise<string> {
+    try {
+      const existingBudgets = await budgetTrackerService.getBudgets();
+      const activeBudgets = existingBudgets.filter((b: any) => !b.x);
+
+      const nameExists = activeBudgets.some((b: any) => b.nm === baseName);
+      if (!nameExists) {
+        return baseName;
+      }
+
+      let counter = 2;
+      while (activeBudgets.some((b: any) => b.nm === `${baseName} ${counter}`)) {
+        counter++;
+      }
+
+      return `${baseName} ${counter}`;
+    } catch (error) {
+      console.error('Error checking existing budgets:', error);
+      return baseName;
+    }
+  }
+
+  /**
+   * Restore an AI-generated budget from backup data
+   * This is the single method for AI budget creation, handling:
+   * - Generating a unique budget name
+   * - Setting AI flags and metadata
+   * - Restoring the budget
+   * - Selecting the new budget
+   *
+   * @param backup - The validated backup data from AI
+   * @param budgetTrackerService - Service to interact with budgets
+   * @param isPremium - Whether the user has premium (for integrated AI)
+   * @returns RestoreResult with success status and created budget details
+   */
+  async restoreAIGeneratedBudget(
+    backup: ValidatedBackupData,
+    budgetTrackerService: any,
+    isPremium: boolean
+  ): Promise<RestoreResult> {
+    const uniqueBudgetName = await this.generateUniqueBudgetName(
+      backup.budget.nm,
+      budgetTrackerService
+    );
+
+    const backupData: BackupData = {
+      backupDate: DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
+      backupType: 'complete' as const,
+      budget: {
+        ...backup.budget,
+        ai: true,
+        int: isPremium,
+      },
+      accounts: backup.accounts,
+      categories: backup.categories,
+      items: backup.items,
+    };
+
+    const result = await this.restoreFromBackupData(backupData, {
+      targetType: 'new',
+      newBudgetName: uniqueBudgetName,
+      scheduleStartDate: DateUtils.toDateAtNoonUTC(new Date()),
+    });
+
+    if (result.success) {
+      // Load budgets to include the newly created one
+      await budgetTrackerService.loadBudgets();
+      // Select the new budget
+      await budgetTrackerService.selectBudget(result.budgetId);
+    }
+
+    return result;
+  }
+
   private generateBackupFileName(budgetName: string, type: string): string {
     const date = format(DateUtils.toDateAtNoonUTC(new Date()), 'yyyy-MM-dd');
     const suffix = type === 'partial' ? 'partial' : 'backup';

@@ -269,19 +269,6 @@ export abstract class BaseRepository<T> extends EventEmitter {
     return internalResult;
   }
 
-  /**
-   * Get next sort order for a collection
-   */
-  protected async getNextSortOrder(
-    tableName: string,
-    filterColumn: string,
-    filterValue: string
-  ): Promise<number> {
-    return this.callFunction<number>(
-      'fn_get_next_sort_order',
-      [tableName, filterColumn, filterValue]
-    );
-  }
 
   /**
    * Generate entity hash for change detection

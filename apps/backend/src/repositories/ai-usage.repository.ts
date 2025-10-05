@@ -26,7 +26,8 @@ export interface AIUsageEntry {
   promptCostCents: number;
   completionCostCents: number;
   totalCostCents: number;
-  requestId?: string;
+  requestId?: string; // Internal request ID for this AI call
+  correlationId?: string; // Correlation ID from X-Correlation-ID HTTP header
   error?: string;
   metadata?: Record<string, unknown>;
   createdAt?: Date;
@@ -63,6 +64,7 @@ export class AIUsageRepository {
           completion_cost_cents,
           total_cost_cents,
           request_id,
+          correlation_id,
           error,
           metadata
         ) VALUES (
@@ -78,12 +80,14 @@ export class AIUsageRepository {
           ${usage.completionCostCents},
           ${usage.totalCostCents},
           ${usage.requestId || null},
+          ${usage.correlationId || null},
           ${usage.error || null},
           ${usage.metadata ? JSON.stringify(usage.metadata) : null}::JSONB
         )
       `;
 
-      console.log(`[AI Usage] Recorded: user=${usage.userId}, endpoint=${usage.endpoint}, tokens=${usage.totalTokens}, cost=$${(usage.totalCostCents / 100).toFixed(4)}`);
+      const formatCost = (cents: number) => `$${(cents / 100).toFixed(4)}`;
+      console.log(`[AI Usage] [${usage.correlationId || 'unknown'}] Recorded: user=${usage.userId}, endpoint=${usage.endpoint}, model=${usage.model}, requestId=${usage.requestId || 'none'} - Input: ${usage.promptTokens} tokens (${formatCost(usage.promptCostCents)}), Output: ${usage.completionTokens} tokens (${formatCost(usage.completionCostCents)}), Total: ${usage.totalTokens} tokens (${formatCost(usage.totalCostCents)})`);
     } catch (error) {
       console.error('[AI Usage] Failed to record usage:', error);
       // Don't throw - we don't want to break the AI request if logging fails
