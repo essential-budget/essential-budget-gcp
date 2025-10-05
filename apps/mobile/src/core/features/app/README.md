@@ -144,7 +144,7 @@ const handleMouseDown = (e: React.MouseEvent) => {
 The app feature integrates all repository services:
 
 ```typescript
-// Repository instances - using PostgreSQL via API
+// Repository instances - using PostgreSQL via API backend
 const userRepository = new ApiUserRepository();
 const budgetRepository = new ApiBudgetService();
 const accountRepository = new ApiAccountService();
@@ -164,7 +164,6 @@ const budgetTrackerService = BudgetTrackerService.getInstance({
   itemChangeRepository,
   historyRepository,
   errorRepository,
-  firestore: db,
 });
 ```
 
@@ -233,7 +232,8 @@ useEffect(() => {
 - **Ionic Framework** - UI components and platform detection
 - **React Router** - Navigation and routing
 - **Capacitor** - Native platform integration
-- **Firebase** - Authentication and data persistence
+- **Firebase Auth** - User authentication (JWT tokens only)
+- **PostgreSQL Backend** - Data storage via Hono API
 
 ### Internal Dependencies
 
