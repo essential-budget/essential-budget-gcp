@@ -184,7 +184,7 @@ describe('chartDataMerger', () => {
       ];
 
       const categories: Category[] = [
-        { id: 'cat2', nm: 'Groceries', typ: 'E', bgt: '' },
+        { id: 'cat2', nm: 'Groceries', typ: 'E', bgt: '', sort: 100 },
         // Note: Housing category is NOT in current categories (deleted)
       ];
 

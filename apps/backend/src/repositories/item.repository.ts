@@ -388,7 +388,7 @@ export class ItemRepository extends BaseRepository<Item> {
       clr: item.category.foreground_color,
       bg: item.category.background_color,
       typ: item.category.type,
-      sort: item.category.sort_order,
+      sort: Number(item.category.sort_order),
     } : undefined;
 
     const account = item.account ? {
@@ -400,7 +400,7 @@ export class ItemRepository extends BaseRepository<Item> {
       icn: item.account.icon_name,
       clr: item.account.foreground_color,
       bg: item.account.background_color,
-      sort: item.account.sort_order,
+      sort: Number(item.account.sort_order),
     } : undefined;
 
     return {
@@ -413,7 +413,7 @@ export class ItemRepository extends BaseRepository<Item> {
       category, // Include full category object
       account, // Include full account object
       auto: item.auto_pay,
-      sort: item.sort_order,
+      sort: Number(item.sort_order),
       bnk: item.bank_description,
       trk: item.track_actuals,
       del: item.deleted_positions || [],

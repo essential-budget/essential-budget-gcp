@@ -8,6 +8,16 @@ import { getGeminiModel } from './config/ai.config';
 export type AIProvider = 'gemini';
 export type ReasoningLevel = 'minimal' | 'low' | 'medium' | 'high';
 
+interface GeminiErrorDetail {
+  '@type': string;
+  retryDelay?: string;
+}
+
+interface GeminiError extends Error {
+  status?: number;
+  errorDetails?: GeminiErrorDetail[];
+}
+
 export interface AIMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
@@ -140,13 +150,14 @@ class AIProviderService {
 
         // Success - return from generator
         return;
-      } catch (error: any) {
-        lastError = error;
+      } catch (error) {
+        lastError = error as Error;
+        const geminiError = error as GeminiError;
 
         // Check if it's a 429 rate limit error
-        if (error?.status === 429) {
-          const retryInfo = error?.errorDetails?.find(
-            (d: any) => d['@type'] === 'type.googleapis.com/google.rpc.RetryInfo'
+        if (geminiError.status === 429) {
+          const retryInfo = geminiError.errorDetails?.find(
+            (d) => d['@type'] === 'type.googleapis.com/google.rpc.RetryInfo'
           );
           const retryDelay = retryInfo?.retryDelay;
 
@@ -246,13 +257,14 @@ class AIProviderService {
           model,
           temperature: effectiveTemperature,
         };
-      } catch (error: any) {
-        lastError = error;
+      } catch (error) {
+        lastError = error as Error;
+        const geminiError = error as GeminiError;
 
         // Check if it's a 429 rate limit error
-        if (error?.status === 429) {
-          const retryInfo = error?.errorDetails?.find(
-            (d: any) => d['@type'] === 'type.googleapis.com/google.rpc.RetryInfo'
+        if (geminiError.status === 429) {
+          const retryInfo = geminiError.errorDetails?.find(
+            (d) => d['@type'] === 'type.googleapis.com/google.rpc.RetryInfo'
           );
           const retryDelay = retryInfo?.retryDelay;
 

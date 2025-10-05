@@ -27,7 +27,7 @@ export const CategoryBaseSchema = z.object({
   bg: colorOptionalSchema,
   // The sort order of the category
   // If it has a parent, the sort applies only within the parent
-  sort: sortOrderSchema.optional(),
+  sort: sortOrderSchema,
   // The category id of the parent category or undefined if it's a top level category
   par: z.string().optional(),
 });

@@ -28,9 +28,7 @@ const CategoriesPage: React.FC = () => {
     const subscriptions = [
       budgetTrackerService.categories$.subscribe({
         next: (newCategories) => {
-          console.log('Subscription update received');
           setCategories(newCategories);
-          // Categories are now always from the server
         },
         error: (error) => {
           console.error('Error loading categories:', error);
@@ -136,11 +134,15 @@ const CategoriesPage: React.FC = () => {
 
       // Find the dragged category
       const draggedCategory = categories?.find((c) => c.id === activeId);
-      if (!draggedCategory) return;
+      if (!draggedCategory) {
+        return;
+      }
 
       // Find position of dragged category in the new order
       const newPosition = orderedIds.indexOf(activeId);
-      if (newPosition === -1) return;
+      if (newPosition === -1) {
+        return;
+      }
 
       // Get categories at this level sorted by their current sort order
       const categoriesAtLevel = categories
@@ -178,11 +180,13 @@ const CategoriesPage: React.FC = () => {
       const needsSortUpdate = draggedCategory.sort !== newSort;
 
       if (needsParentUpdate || needsSortUpdate) {
-        await budgetTrackerService.updateCategories([{
+        const updatedCategory = {
           ...draggedCategory,
           par: parentId || '',
           sort: newSort,
-        }]);
+        };
+
+        await budgetTrackerService.updateCategories([updatedCategory]);
       }
     } catch (error) {
       console.error('Error updating categories:', error);

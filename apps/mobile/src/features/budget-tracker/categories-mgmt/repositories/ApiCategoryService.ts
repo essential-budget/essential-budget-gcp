@@ -89,7 +89,13 @@ export class ApiCategoryService implements CategoryService {
     const allCategories = await firstValueFrom(this.categories$);
     if (!allCategories) return;
 
-    const sortedCategories = [...allCategories].sort((a, b) => (a.sort ?? 100) - (b.sort ?? 100));
+    // Convert sort to numbers (defensive - backend should return numbers but handle cached string data)
+    const sortedCategories = [...allCategories]
+      .map(cat => ({
+        ...cat,
+        sort: typeof cat.sort === 'string' ? Number(cat.sort) : (cat.sort ?? 100),
+      }))
+      .sort((a, b) => a.sort - b.sort);
     const draggedCategory = sortedCategories.find((c) => c.id === categoryId);
 
     if (!draggedCategory) return;
@@ -147,6 +153,7 @@ export class ApiCategoryService implements CategoryService {
       if (category.id) {
         // Extract only the update fields (exclude id, bgt, and other read-only fields)
         const { id, bgt, ...updates } = category;
+
         await this.apiService.updateCategory(id, updates);
       }
     }

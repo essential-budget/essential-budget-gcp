@@ -186,7 +186,7 @@ export class BackupRepository extends BaseRepository<unknown> {
     // Note: sort property is omitted - items are exported in sort_order but field is not included
     const backupData = {
       backupDate: new Date().toISOString(),
-      backupType: 'complete',
+      backupType: 'complete' as const,
       budget: {
         nm: budget.name,
         cur: budget.currency || 'USD',

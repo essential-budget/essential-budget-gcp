@@ -44,7 +44,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       ...(cat.icon_name && { icn: cat.icon_name }),
       ...(cat.foreground_color && { clr: cat.foreground_color }),
       ...(cat.background_color && { bg: cat.background_color }),
-      sort: cat.sort_order,
+      sort: Number(cat.sort_order),
       ...(cat.parent_id && { par: cat.parent_id }),
       children: [] as Category[],
     }));
@@ -102,7 +102,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       ...(child.icon_name && { icn: child.icon_name }),
       ...(child.foreground_color && { clr: child.foreground_color }),
       ...(child.background_color && { bg: child.background_color }),
-      sort: child.sort_order,
+      sort: Number(child.sort_order),
       par: categoryId,
       children: [] as Category[],
     }));
@@ -116,7 +116,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       ...(category.icon_name && { icn: category.icon_name }),
       ...(category.foreground_color && { clr: category.foreground_color }),
       ...(category.background_color && { bg: category.background_color }),
-      sort: category.sort_order,
+      sort: Number(category.sort_order),
       ...(category.parent_id && { par: category.parent_id }),
       children: transformedChildren,
     };
@@ -173,7 +173,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       ...(created.icon_name && { icn: created.icon_name }),
       ...(created.foreground_color && { clr: created.foreground_color }),
       ...(created.background_color && { bg: created.background_color }),
-      sort: created.sort_order,
+      sort: Number(created.sort_order),
       ...(created.parent_id && { par: created.parent_id }),
       children: [],
     };
@@ -230,7 +230,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       ...(child.icon_name && { icn: child.icon_name }),
       ...(child.foreground_color && { clr: child.foreground_color }),
       ...(child.background_color && { bg: child.background_color }),
-      sort: child.sort_order,
+      sort: Number(child.sort_order),
       par: categoryId,
       children: [] as Category[],
     }));
@@ -244,7 +244,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       ...(updated.icon_name && { icn: updated.icon_name }),
       ...(updated.foreground_color && { clr: updated.foreground_color }),
       ...(updated.background_color && { bg: updated.background_color }),
-      sort: updated.sort_order,
+      sort: Number(updated.sort_order),
       ...(updated.parent_id && { par: updated.parent_id }),
       children: transformedChildren,
     };
@@ -331,7 +331,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       ...(cat.icon_name && { icn: cat.icon_name }),
       ...(cat.foreground_color && { clr: cat.foreground_color }),
       ...(cat.background_color && { bg: cat.background_color }),
-      sort: cat.sort_order,
+      sort: Number(cat.sort_order),
       par: parentId,
       children: [],
     }));

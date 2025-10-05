@@ -463,9 +463,24 @@ export class ApiService {
       category,
     );
 
-    // Update local state
+    // Update local state with hierarchy rebuild
     const current = this.categoriesSubject.value ?? [];
-    this.categoriesSubject.next([...current, created]);
+    const updated = [...current, { ...created, children: [] as Category[] }].map(c => ({ ...c, children: [] as Category[] }));
+
+    // Sort by sort field (same as loadCategories)
+    updated.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+
+    // Rebuild the hierarchy - same logic as backend
+    for (const cat of updated) {
+      if (cat.par) {
+        const parent = updated.find(c => c.id === cat.par);
+        if (parent) {
+          parent.children!.push(cat);
+        }
+      }
+    }
+
+    this.categoriesSubject.next(updated);
 
     return created;
   }
@@ -479,12 +494,28 @@ export class ApiService {
       updates,
     );
 
-    // Optimistic update
+    // Optimistic update with hierarchy rebuild
     const categories = this.categoriesSubject.value;
     if (categories) {
-      this.categoriesSubject.next(
-        categories.map((c) => (c.id === id ? { ...c, ...updates } : c)),
+      // Update the category in the flat array
+      const updated = categories.map((c) =>
+        c.id === id ? { ...c, ...updates, children: [] as Category[] } : { ...c, children: [] as Category[] }
       );
+
+      // Sort by sort field (same as loadCategories)
+      updated.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+
+      // Rebuild the hierarchy - same logic as backend
+      for (const category of updated) {
+        if (category.par) {
+          const parent = updated.find(c => c.id === category.par);
+          if (parent) {
+            parent.children!.push(category);
+          }
+        }
+      }
+
+      this.categoriesSubject.next(updated);
     }
   }
 
@@ -496,10 +527,22 @@ export class ApiService {
       `/api/budgets/${this.budgetId}/categories/${id}`,
     );
 
-    // Optimistic update
+    // Optimistic update with hierarchy rebuild
     const categories = this.categoriesSubject.value;
     if (categories) {
-      this.categoriesSubject.next(categories.filter((c) => c.id !== id));
+      const updated = categories.filter((c) => c.id !== id).map(c => ({ ...c, children: [] as Category[] }));
+
+      // Rebuild the hierarchy - same logic as backend
+      for (const cat of updated) {
+        if (cat.par) {
+          const parent = updated.find(c => c.id === cat.par);
+          if (parent) {
+            parent.children!.push(cat);
+          }
+        }
+      }
+
+      this.categoriesSubject.next(updated);
     }
   }
 

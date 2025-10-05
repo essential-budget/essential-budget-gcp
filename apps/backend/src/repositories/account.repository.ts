@@ -42,7 +42,7 @@ export class AccountRepository extends BaseRepository<Account> {
       ...(account.foreground_color && { clr: account.foreground_color }),
       ...(account.background_color && { bg: account.background_color }),
       ...(account.icon_name && { icn: account.icon_name }),
-      sort: account.sort_order,
+      sort: Number(account.sort_order),
     }));
   }
 
@@ -76,7 +76,7 @@ export class AccountRepository extends BaseRepository<Account> {
       ...(account.foreground_color && { clr: account.foreground_color }),
       ...(account.background_color && { bg: account.background_color }),
       ...(account.icon_name && { icn: account.icon_name }),
-      sort: account.sort_order,
+      sort: Number(account.sort_order),
     };
   }
 
@@ -126,7 +126,7 @@ export class AccountRepository extends BaseRepository<Account> {
       ...(created.foreground_color && { clr: created.foreground_color }),
       ...(created.background_color && { bg: created.background_color }),
       ...(created.icon_name && { icn: created.icon_name }),
-      sort: created.sort_order,
+      sort: Number(created.sort_order),
     };
 
     // Publish event
@@ -181,7 +181,7 @@ export class AccountRepository extends BaseRepository<Account> {
       ...(updated.foreground_color && { clr: updated.foreground_color }),
       ...(updated.background_color && { bg: updated.background_color }),
       ...(updated.icon_name && { icn: updated.icon_name }),
-      sort: updated.sort_order,
+      sort: Number(updated.sort_order),
     };
 
     // Emit event for SSE

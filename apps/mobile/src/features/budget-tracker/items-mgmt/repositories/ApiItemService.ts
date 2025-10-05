@@ -91,7 +91,13 @@ export class ApiItemService implements ItemService {
     const allItems = await firstValueFrom(this.items$);
     if (!allItems) return;
 
-    const sortedItems = [...allItems].sort((a, b) => a.sort - b.sort);
+    // Convert sort to numbers (defensive - backend should return numbers but handle cached string data)
+    const sortedItems = [...allItems]
+      .map(item => ({
+        ...item,
+        sort: typeof item.sort === 'string' ? Number(item.sort) : item.sort,
+      }))
+      .sort((a, b) => a.sort - b.sort);
     const draggedItem = sortedItems.find((i) => i.id === itemId);
 
     if (!draggedItem) return;

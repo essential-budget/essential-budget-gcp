@@ -214,6 +214,10 @@ export class ApiItemChangeService implements ItemChangeService {
         }
       }
 
+      // Convert to numbers (defensive - backend should return numbers but handle cached string data)
+      startSort = typeof startSort === 'string' ? Number(startSort) : startSort;
+      endSort = endSort !== null ? (typeof endSort === 'string' ? Number(endSort) : endSort) : null;
+
       // Ensure that endSort is always greater than startSort
       if (!endSort || endSort <= startSort) {
         endSort = startSort + 1;

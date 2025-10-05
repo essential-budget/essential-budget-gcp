@@ -123,12 +123,13 @@ export const descriptionSchema = z
 
 /**
  * Sort order validation - allows decimals for fractional positioning
- * Must be at least 1 - items start at 1+ but can be divided down to fractional values
+ * Matches NUMERIC(15, 8) database type - 8 decimal places precision
+ * Fractional positioning algorithm produces values like 0.7890625
  */
 export const sortOrderSchema = z
   .number()
-  .min(1, 'Sort order must be at least 1')
-  .max(999999, 'Sort order too large');
+  .min(0.00000001, 'Sort order must be positive')
+  .max(9999999, 'Sort order too large');
 
 /**
  * Date string validation - ISO format
