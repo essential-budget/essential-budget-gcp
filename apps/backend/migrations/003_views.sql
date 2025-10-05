@@ -239,53 +239,6 @@ FROM budget_shares bs
 JOIN budgets b ON bs.budget_id = b.id
 JOIN users u ON bs.shared_by_user_id = u.id;
 
--- Composite view for budget with all related data (for efficient fetching)
-CREATE OR REPLACE VIEW v_budget_complete AS
-SELECT
-  b.id,
-  b.usr,
-  b.nm,
-  b.cur,
-  b.sort,
-  b.ai,
-  b."int",
-
-  -- Accounts array
-  (SELECT json_agg(
-    json_build_object(
-      'id', a.id,
-      'bgt', a.bgt,
-      'nm', a.nm,
-      'des', a.des,
-      'bal', a.bal,
-      'clr', a.clr,
-      'bg', a.bg,
-      'icn', a.icn,
-      'sort', a.sort
-    ) ORDER BY a.sort
-  ) FROM v_accounts a WHERE a.bgt = b.id) AS accounts,
-
-  -- Categories array
-  (SELECT json_agg(
-    json_build_object(
-      'id', c.id,
-      'bgt', c.bgt,
-      'typ', c.typ,
-      'nm', c.nm,
-      'des', c.des,
-      'icn', c.icn,
-      'clr', c.clr,
-      'bg', c.bg,
-      'sort', c.sort,
-      'par', c.par
-    ) ORDER BY c.sort
-  ) FROM v_categories c WHERE c.bgt = b.id) AS categories,
-
-  -- Items count
-  (SELECT COUNT(*) FROM items WHERE budget_id = b.id) AS items_count
-
-FROM v_budgets b;
-
 -- View for dashboard data aggregation
 CREATE OR REPLACE VIEW v_dashboard_summary AS
 SELECT

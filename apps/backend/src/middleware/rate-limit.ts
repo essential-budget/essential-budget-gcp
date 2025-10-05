@@ -272,24 +272,6 @@ export function createUserRateLimiter(
 }
 
 /**
- * Middleware to reset rate limit for a specific user (admin use)
- */
-export async function resetRateLimit(c: Context, next: Next) {
-  const resetKey = c.req.header('X-Reset-RateLimit-Key');
-  const adminKey = process.env.ADMIN_RATE_LIMIT_KEY;
-
-  if (resetKey && adminKey && resetKey === adminKey) {
-    const targetUser = c.req.header('X-Reset-RateLimit-User');
-    if (targetUser) {
-      globalStore.reset(targetUser);
-      c.header('X-RateLimit-Reset-Status', 'success');
-    }
-  }
-
-  await next();
-}
-
-/**
  * Get rate limit status for monitoring
  */
 export function getRateLimitStatus(key: string): { count: number; resetTime: number } | null {
@@ -301,6 +283,5 @@ export default {
   rateLimit,
   rateLimiters,
   createUserRateLimiter,
-  resetRateLimit,
   getRateLimitStatus,
 };

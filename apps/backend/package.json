@@ -24,8 +24,7 @@
     "db:generate-types": "~/.bun/bin/bun run scripts/generate-types.ts",
     "db:seed": "~/.bun/bin/bun run scripts/seed.ts",
     "db:setup:local": "./scripts/setup-local-postgres.sh",
-    "db:setup:cloud": "./scripts/setup-cloud-sql.sh",
-    "migrate:firestore": "~/.bun/bin/bun run src/scripts/migrate-firestore-to-pg.ts"
+    "db:setup:cloud": "./scripts/setup-cloud-sql.sh"
   },
   "dependencies": {
     "@google-cloud/pubsub": "^5.2.0",

@@ -136,8 +136,6 @@ const TabsContainer: React.FC = () => {
       }),
 
       // History items subscription - only check if there are items for the tab
-      // The subscription for the grid needs to be in useFirestoreSearch where
-      // it can track when isSearching reliably.
       budgetTrackerService.historyItems$.subscribe({
         next: (newHistoryItems) => {
           setHasHistoryItems(

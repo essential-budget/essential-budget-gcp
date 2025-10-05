@@ -101,7 +101,6 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
                 textAlign: 'left',
               }}
             >
-              {/* Step 1 */}
               <div
                 style={{
                   display: 'flex',
@@ -139,84 +138,6 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
                   </div>
                 </div>
               </div>
-
-              {/* Step 2 - Only show for budget mode */}
-              {mode === 'budget' && (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    opacity: loadingStage === 'creating' ? 1 : 0.5,
-                  }}
-                >
-                  <IonIcon
-                    icon={
-                      loadingStage === 'creating'
-                        ? sparklesOutline
-                        : loadingStage === 'finalizing'
-                          ? checkmarkCircle
-                          : ellipse
-                    }
-                    style={{
-                      fontSize: '1.5rem',
-                      marginRight: '1rem',
-                      color:
-                        loadingStage === 'creating'
-                          ? 'var(--ion-color-warning)'
-                          : loadingStage === 'finalizing'
-                            ? 'var(--ion-color-success)'
-                            : 'var(--ion-color-medium)',
-                    }}
-                  />
-                  <div>
-                    <strong>Building Budget Structure</strong>
-                    <div
-                      style={{
-                        fontSize: '0.9rem',
-                        color: 'var(--ion-color-medium)',
-                      }}
-                    >
-                      Creating accounts and categories
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Step 3 - Only show for budget mode */}
-              {mode === 'budget' && (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    opacity: loadingStage === 'finalizing' ? 1 : 0.5,
-                  }}
-                >
-                  <IonIcon
-                    icon={
-                      loadingStage === 'finalizing' ? sparklesOutline : ellipse
-                    }
-                    style={{
-                      fontSize: '1.5rem',
-                      marginRight: '1rem',
-                      color:
-                        loadingStage === 'finalizing'
-                          ? 'var(--ion-color-warning)'
-                          : 'var(--ion-color-medium)',
-                    }}
-                  />
-                  <div>
-                    <strong>Finalizing Setup</strong>
-                    <div
-                      style={{
-                        fontSize: '0.9rem',
-                        color: 'var(--ion-color-medium)',
-                      }}
-                    >
-                      Setting up items and schedules
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
 

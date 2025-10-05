@@ -22,15 +22,7 @@ import {
   of,
   Subscription,
 } from 'rxjs';
-import {
-  Firestore,
-  writeBatch,
-  WriteBatch,
-  collection,
-  doc,
-  DocumentSnapshot,
-  DocumentData,
-} from 'firebase/firestore';
+
 import { User as FirebaseUser } from 'firebase/auth';
 import { ColDef } from 'ag-grid-community';
 import {
@@ -63,6 +55,7 @@ import { ItemChangeService } from '@/features/budget-tracker/items-mgmt/reposito
 import {
   HistoryOptions,
   HistoryService,
+  PaginationCursor,
 } from '@/features/budget-tracker/history/repositories/HistoryService';
 import { ErrorRepository } from '@/core/features/error-logging/repositories/ErrorRepository';
 import { DateUtils } from '@/core/utils/DateUtils';
@@ -70,9 +63,8 @@ import { calculateItemEvents } from '@/core/utils/ItemEventCalculator';
 import { IBudgetTrackerService } from './IBudgetTrackerService';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { StorageUtils } from '@/core/utils/StorageUtils';
-import { FullTextIndexingUtils } from '@/core/utils/FullTextIndexingUtils';
 import { EntityHasher } from '@/core/utils/EntityHasher';
-// import { HistoryDataSourceResult } from '@/features/budget-tracker/history/repositories/FirestoreHistoryRepository';
+
 
 export class BudgetTrackerService implements IBudgetTrackerService {
   private static instance: BudgetTrackerService;
@@ -119,7 +111,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     private readonly itemChangeRepository: ItemChangeService,
     private readonly historyRepository: HistoryService,
     private readonly errorRepository: ErrorRepository,
-    // private readonly firestore: Firestore, / removed - API handles atomicity
+    
   ) {
     // Initialize observable streams
     this.user$ = this.userRepository.user$;
@@ -1133,7 +1125,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error('Budget ID not set. Select a budget first.');
       }
 
-      // Update the balance in Firestore
+      
       await this.accountRepository.updateBalance(accountId, newBalance);
 
       // Reload accounts to refresh the UI
@@ -1556,7 +1548,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
   /**
    * Unified batch resolution for both tracking and regular items
-   * Automatically chunks large batches to stay within Firestore limits (500 operations per batch)
+   * Automatically chunks large batches
    */
   async batchResolveAllItems(
     trackingResolutions: Array<{
@@ -1579,7 +1571,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Estimate operations per item type
       const TRACKING_OPS = 4; // item save, change save, history create, balance update
       const REGULAR_OPS = 4; // item save, history create, balance update, change delete (if exists)
-      const MAX_OPS_PER_BATCH = 450; // Conservative limit (Firestore max is 500)
+      const MAX_OPS_PER_BATCH = 450; // Conservative limit Max is 500
       // Note: Using 4 ops for regular items as worst case (when change exists)
 
       const totalEstimatedOps =
@@ -1623,7 +1615,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   }
 
   /**
-   * Process items in chunks to stay within Firestore batch limits
+   * Process items in chunks
    * If any chunk fails, stops processing and returns error
    */
   private async processInChunks(
@@ -2017,7 +2009,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     // Commit all operations in a single batch
     await batch.commit();
 
-    // The Firestore snapshot listener should automatically update items
+    
     // and trigger recalculation of item events
 
     return { successCount, errorCount, errors };
@@ -2347,7 +2339,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   /**
    * Builds optimized search terms for history items from multiple fields
    * @param event - The item event to generate search terms for
-   * @returns An array of search terms for Firestore indexing
+   * @returns An array of search terms for search indexing
    */
   private buildSearchTerms(event: ItemEvent): string[] {
     // Create an array of the fields to index
@@ -2357,13 +2349,25 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       event.item.account.nm,
     ];
 
-    // Filter out empty fields
+    // Filter out empty fields and create search index
     const validFields = fieldsToIndex.filter(
       (field) => field && field.trim().length > 0,
     );
 
-    // Use the improved indexing with automatic duplicate elimination
-    return FullTextIndexingUtils.generateSearchIndex(validFields);
+    // Generate search index: lowercase, split words, remove duplicates
+    const searchTerms = new Set<string>();
+    validFields.forEach((field) => {
+      const normalized = field.toLowerCase().trim();
+      searchTerms.add(normalized);
+      // Also add individual words for better search
+      normalized.split(/\s+/).forEach((word: string) => {
+        if (word.length > 0) {
+          searchTerms.add(word);
+        }
+      });
+    });
+
+    return Array.from(searchTerms);
   }
 
   private async createHistoryItemFromEvent(
@@ -2633,7 +2637,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   /**
    * Get the last document for pagination
    */
-  getHistoryLastDocument(): DocumentSnapshot<DocumentData> | null {
+  getHistoryLastDocument(): PaginationCursor | null {
     return this.historyRepository.getLastDocument();
   }
 

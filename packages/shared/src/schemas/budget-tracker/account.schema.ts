@@ -34,14 +34,18 @@ export const AccountBaseSchema = z.object({
 
 // Runtime account schema (includes ID and bgt)
 export const AccountSchema = AccountBaseSchema.extend({
-  // The account id (firestore uid)
+  // The account id (firebase uid)
   id: z.string(),
   // The budget id
   bgt: z.string(),
 });
 
 // Account creation schema (for API)
-export const CreateAccountSchema = AccountBaseSchema.partial().required({ nm: true, bal: true, sort: true });
+export const CreateAccountSchema = AccountBaseSchema.partial().required({
+  nm: true,
+  bal: true,
+  sort: true,
+});
 
 // Account update schema (for API)
 export const UpdateAccountSchema = AccountBaseSchema.partial();

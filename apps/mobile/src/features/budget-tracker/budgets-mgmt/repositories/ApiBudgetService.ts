@@ -1,13 +1,11 @@
 /**
  * ApiBudgetService - API-based implementation of BudgetService
  *
- * Replaces FirestoreBudgetRepository with API calls to the backend.
  * Uses the unified ApiService for all HTTP operations and SSE subscriptions.
  *
  * Key Features:
  * - Implements BudgetService interface exactly
  * - Delegates to ApiService singleton for HTTP calls
- * - Maintains same observables as Firestore implementation
  * - No type conversion needed (API uses frontend types)
  */
 

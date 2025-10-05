@@ -3,18 +3,18 @@
  *
  * Provides a unified interface for handling dates across different formats and use cases,
  * with special support for:
- * - Firebase Timestamp conversions
+ * - PostgreSQL DATE type conversions
  * - Locale-aware formatting
- * - Date ranges (day, week, month, quarter, year)
+ * - Date ranges (month)
  * - ISO date string handling
  * - User input parsing
+ * - Timezone-safe date operations
  *
  * Features:
  * - Uses native Intl.DateTimeFormat for locale-aware formatting
  * - Supports all browser-supported locales
  * - Handles RTL languages and different numeral systems
- * - Timezone-aware date handling
- * - Firebase Timestamp integration
+ * - Timezone-aware date handling with toDateAtNoonUTC()
  *
  * @example
  * Basic usage in a React component:
@@ -24,27 +24,6 @@
  *     <IonText>
  *       {DateUtils.formatDate(date)}
  *     </IonText>
- *   );
- * }
- * ```
- *
- * @example
- * Using with Firebase Timestamps:
- * ```tsx
- * function TransactionList({ transactions }: { transactions: QueryDocumentSnapshot[] }) {
- *   return (
- *     <IonList>
- *       {transactions.map(doc => {
- *         const data = doc.data();
- *         return (
- *           <IonItem key={doc.id}>
- *             <IonLabel>
- *               {DateUtils.formatTimestamp(data.date)}
- *             </IonLabel>
- *           </IonItem>
- *         );
- *       })}
- *     </IonList>
  *   );
  * }
  * ```
@@ -70,16 +49,9 @@
 import { PlannerHeaderType } from '@my-eb-app/shared/types/budget-tracker';
 import {
   parse,
-  startOfDay,
-  endOfDay,
   startOfWeek,
-  endOfWeek,
   startOfMonth,
   endOfMonth,
-  startOfQuarter,
-  endOfQuarter,
-  startOfYear,
-  endOfYear,
   formatISO,
   parseISO,
   addHours,
@@ -93,17 +65,12 @@ import {
   subMonths,
   subYears,
   isAfter,
-  isBefore,
   isEqual,
   differenceInDays,
   lastDayOfMonth,
   getDate,
   setDate,
 } from 'date-fns';
-import {
-  Timestamp,
-  serverTimestamp, // Add this import
-} from 'firebase/firestore';
 
 /**
  * Time units available for the addTime method
@@ -119,11 +86,6 @@ export enum TimeUnit {
 export interface DateRange {
   start: Date;
   end: Date;
-}
-
-export interface TimestampRange {
-  start: Timestamp;
-  end: Timestamp;
 }
 
 export class DateUtils {
@@ -163,187 +125,6 @@ export class DateUtils {
   }
 
   /**
-   * Converts a DateRange to a TimestampRange
-   * @param range - DateRange object
-   * @returns Equivalent TimestampRange
-   *
-   * @example
-   * ```ts
-   * // Internal usage
-   * const dateRange = DateUtils.getMonthDateRange();
-   * const timestampRange = DateUtils['dateRangeToTimestampRange'](dateRange);
-   * ```
-   */
-  private static dateRangeToTimestampRange(range: DateRange): TimestampRange {
-    return {
-      start: DateUtils.toTimestamp(range.start),
-      end: DateUtils.toTimestamp(range.end),
-    };
-  }
-
-  // Add this new method to DateUtils class
-  /**
-   * Gets a server timestamp for use in Firestore documents
-   * @returns Firestore server timestamp
-   *
-   * @example
-   * ```typescript
-   * const doc = {
-   *   createdAt: new Date(),
-   *   updatedAt: new Date()
-   * };
-   * await setDoc(docRef, doc);
-   * ```
-   */
-  static getServerTimestamp(): Timestamp {
-    return serverTimestamp() as unknown as Timestamp;
-  }
-
-  /**
-   * Gets a timestamp from the client's local time.
-   * Useful for mocks.
-   */
-  static getClientTimestamp(): Timestamp {
-    return this.toTimestamp(new Date());
-  }
-
-  static isTimestamp(value: any): value is Timestamp {
-    return (
-      value &&
-      typeof value === 'object' &&
-      'toDate' in value &&
-      'toMillis' in value &&
-      'seconds' in value &&
-      'nanoseconds' in value
-    );
-  }
-
-  /**
-   * Converts a JavaScript Date to a Firestore Timestamp
-   * @param date - JavaScript Date object
-   * @returns Firestore Timestamp
-   *
-   * @example
-   * ```tsx
-   * function SaveTransaction({ date, amount }: { date: Date; amount: number }) {
-   *   const handleSave = async () => {
-   *     await addDoc(collection(db, 'transactions'), {
-   *       date: DateUtils.toTimestamp(date),
-   *       amount
-   *     });
-   *   };
-   *
-   *   return (
-   *     <IonButton onClick={handleSave}>Save</IonButton>
-   *   );
-   * }
-   * ```
-   */
-  static toTimestamp(date: Date): Timestamp {
-    return Timestamp.fromDate(date);
-  }
-
-  /**
-   * Gets a date range for a specific day
-   * @param date - Optional date to get range for (defaults to current date)
-   * @returns DateRange for the specified day
-   *
-   * @example
-   * ```tsx
-   * function DailyTransactions({ date = new Date() }) {
-   *   const range = DateUtils.getDayDateRange(date);
-   *   const q = query(
-   *     collection(db, 'transactions'),
-   *     where('date', '>=', DateUtils.toTimestamp(range.start)),
-   *     where('date', '<=', DateUtils.toTimestamp(range.end))
-   *   );
-   *
-   *   // Use query...
-   * }
-   * ```
-   */
-  static getDayDateRange(date: Date = new Date()): DateRange {
-    return {
-      start: startOfDay(date),
-      end: endOfDay(date),
-    };
-  }
-
-  /**
-   * Gets a timestamp range for a specific day
-   * @param date - Optional date to get range for (defaults to current date)
-   * @returns TimestampRange for the specified day
-   *
-   * @example
-   * ```tsx
-   * function DailyReport() {
-   *   const range = DateUtils.getDayTimestampRange();
-   *   const q = query(
-   *     collection(db, 'transactions'),
-   *     where('date', '>=', range.start),
-   *     where('date', '<=', range.end)
-   *   );
-   *
-   *   // Use query...
-   * }
-   * ```
-   */
-  static getDayTimestampRange(date?: Date): TimestampRange {
-    return this.dateRangeToTimestampRange(this.getDayDateRange(date));
-  }
-
-  /**
-   * Gets a date range for a specific week
-   * @param date - Optional date to get week range for (defaults to current date)
-   * @returns DateRange for the week containing the specified date
-   *
-   * @example
-   * ```tsx
-   * function WeekSelector() {
-   *   const [selectedDate, setSelectedDate] = useState(new Date());
-   *   const range = DateUtils.getWeekDateRange(selectedDate);
-   *
-   *   return (
-   *     <IonItem>
-   *       <IonLabel>
-   *         Week: {DateUtils.formatDate(range.start)} - {DateUtils.formatDate(range.end)}
-   *       </IonLabel>
-   *     </IonItem>
-   *   );
-   * }
-   * ```
-   */
-  static getWeekDateRange(date: Date = new Date()): DateRange {
-    return {
-      start: startOfWeek(date, { weekStartsOn: 0 }), // 0 = Sunday
-      end: endOfWeek(date, { weekStartsOn: 0 }),
-    };
-  }
-
-  /**
-   * Gets a timestamp range for a specific week
-   * @param date - Optional date to get week range for (defaults to current date)
-   * @returns TimestampRange for the week containing the specified date
-   *
-   * @example
-   * ```tsx
-   * function WeeklyTransactions() {
-   *   const range = DateUtils.getWeekTimestampRange();
-   *   const q = query(
-   *     collection(db, 'transactions'),
-   *     where('date', '>=', range.start),
-   *     where('date', '<=', range.end)
-   *   );
-   *
-   *   // Use query...
-   * }
-   * ```
-   */
-  static getWeekTimestampRange(date?: Date): TimestampRange {
-    return this.dateRangeToTimestampRange(this.getWeekDateRange(date));
-  }
-
-  /**
    * Gets a date range for a specific month
    * @param date - Optional date to get month range for (defaults to current date)
    * @returns DateRange for the month containing the specified date
@@ -373,133 +154,6 @@ export class DateUtils {
       start: startOfMonth(date),
       end: endOfMonth(date),
     };
-  }
-
-  /**
-   * Gets a timestamp range for a specific month
-   * @param date - Optional date to get month range for (defaults to current date)
-   * @returns TimestampRange for the month containing the specified date
-   *
-   * @example
-   * ```tsx
-   * function MonthlyReport() {
-   *   const range = DateUtils.getMonthTimestampRange();
-   *   const q = query(
-   *     collection(db, 'transactions'),
-   *     where('date', '>=', range.start),
-   *     where('date', '<=', range.end)
-   *   );
-   *
-   *   // Use query...
-   * }
-   * ```
-   */
-  static getMonthTimestampRange(date?: Date): TimestampRange {
-    return this.dateRangeToTimestampRange(this.getMonthDateRange(date));
-  }
-
-  /**
-   * Gets a date range for a specific quarter
-   * @param date - Optional date to get quarter range for (defaults to current date)
-   * @returns DateRange for the quarter containing the specified date
-   *
-   * @example
-   * ```tsx
-   * function QuarterlyOverview() {
-   *   const range = DateUtils.getQuarterDateRange();
-   *
-   *   return (
-   *     <IonCard>
-   *       <IonCardHeader>
-   *         <IonCardTitle>
-   *           Quarter: {DateUtils.formatDate(range.start)} - {DateUtils.formatDate(range.end)}
-   *         </IonCardTitle>
-   *       </IonCardHeader>
-   *     </IonCard>
-   *   );
-   * }
-   * ```
-   */
-  static getQuarterDateRange(date: Date = new Date()): DateRange {
-    return {
-      start: startOfQuarter(date),
-      end: endOfQuarter(date),
-    };
-  }
-
-  /**
-   * Gets a timestamp range for a specific quarter
-   * @param date - Optional date to get quarter range for (defaults to current date)
-   * @returns TimestampRange for the quarter containing the specified date
-   *
-   * @example
-   * ```tsx
-   * function QuarterlyReport() {
-   *   const range = DateUtils.getQuarterTimestampRange();
-   *   const q = query(
-   *     collection(db, 'transactions'),
-   *     where('date', '>=', range.start),
-   *     where('date', '<=', range.end)
-   *   );
-   *
-   *   // Use query...
-   * }
-   * ```
-   */
-  static getQuarterTimestampRange(date?: Date): TimestampRange {
-    return this.dateRangeToTimestampRange(this.getQuarterDateRange(date));
-  }
-
-  /**
-   * Gets a date range for a specific year
-   * @param date - Optional date to get year range for (defaults to current date)
-   * @returns DateRange for the year containing the specified date
-   *
-   * @example
-   * ```tsx
-   * function YearlyOverview() {
-   *   const range = DateUtils.getYearDateRange();
-   *
-   *   return (
-   *     <IonCard>
-   *       <IonCardHeader>
-   *         <IonCardTitle>
-   *           Year: {DateUtils.formatDate(range.start)} - {DateUtils.formatDate(range.end)}
-   *         </IonCardTitle>
-   *       </IonCardHeader>
-   *     </IonCard>
-   *   );
-   * }
-   * ```
-   */
-  static getYearDateRange(date: Date = new Date()): DateRange {
-    return {
-      start: startOfYear(date),
-      end: endOfYear(date),
-    };
-  }
-
-  /**
-   * Gets a timestamp range for a specific year
-   * @param date - Optional date to get year range for (defaults to current date)
-   * @returns TimestampRange for the year containing the specified date
-   *
-   * @example
-   * ```tsx
-   * function YearlyReport() {
-   *   const range = DateUtils.getYearTimestampRange();
-   *   const q = query(
-   *     collection(db, 'transactions'),
-   *     where('date', '>=', range.start),
-   *     where('date', '<=', range.end)
-   *   );
-   *
-   *   // Use query...
-   * }
-   * ```
-   */
-  static getYearTimestampRange(date?: Date): TimestampRange {
-    return this.dateRangeToTimestampRange(this.getYearDateRange(date));
   }
 
   /**
@@ -640,17 +294,17 @@ export class DateUtils {
   }
 
   /**
-   * Formats a date/timestamp with both date and time components
-   * @param value - Date, Timestamp, or any value that can be converted to a Date
+   * Formats a date with both date and time components
+   * @param value - Date or any value that can be converted to a Date
    * @param locale - Optional locale string (e.g., 'en-US', 'ja-JP')
    * @returns Formatted date and time string, or 'Invalid Date' if conversion fails
    *
    * @example
    * ```tsx
-   * function ActionTime({ timestamp }: { timestamp: Timestamp }) {
+   * function ActionTime({ date }: { date: Date }) {
    *   return (
    *     <IonText>
-   *       {DateUtils.formatDateTime(timestamp)}
+   *       {DateUtils.formatDateTime(date)}
    *     </IonText>
    *   );
    * }
@@ -660,11 +314,6 @@ export class DateUtils {
     if (!value) return '';
 
     try {
-      // Handle Firestore Timestamp
-      if (this.isTimestamp(value)) {
-        return this.formatDateTime(value, locale);
-      }
-
       // Handle Date objects
       if (value instanceof Date) {
         const formatter = new Intl.DateTimeFormat(locale || 'en-US', {
@@ -676,11 +325,6 @@ export class DateUtils {
           hour12: true,
         });
         return formatter.format(value);
-      }
-
-      // Handle other date-like objects (with toDate method)
-      if (typeof value === 'object' && value.toDate) {
-        return this.formatDateTime(value, locale);
       }
 
       // Try to convert to Date
@@ -851,58 +495,6 @@ export class DateUtils {
     return isAfter(d1, d2) ? 1 : -1;
   }
 
-  /**
-   * Checks if a date/timestamp is between a start and end date/timestamp
-   * @param date Date to check
-   * @param start Start of range
-   * @param end End of range
-   * @param inclusive Include start/end dates in comparison
-   * @returns True if date is within range
-   */
-  static isBetween(
-    date: Date,
-    start: Date,
-    end: Date,
-    inclusive: boolean = true,
-  ): boolean {
-    const d = date instanceof Date ? date : date;
-    const s = start instanceof Date ? start : start;
-    const e = end instanceof Date ? end : end;
-
-    if (inclusive) {
-      return !isBefore(d, s) && !isAfter(d, e);
-    }
-    return isAfter(d, s) && isBefore(d, e);
-  }
-
-  /**
-   * Ensures a value is a Firebase Timestamp
-   * @param value Date, Timestamp, or ISO string to convert
-   * @returns Firebase Timestamp
-   */
-  static ensureTimestamp(value: Date | string): Timestamp {
-    if (this.isTimestamp(value)) {
-      return value;
-    }
-    if (value instanceof Date) {
-      return Timestamp.fromDate(value);
-    }
-    return Timestamp.fromDate(parseISO(value));
-  }
-
-  /**
-   * Gets a descriptive string for a date range
-   * @param range Date or timestamp range
-   * @param locale Optional locale for formatting
-   * @returns Formatted string like "Jan 1 - Jan 31, 2024"
-   */
-  static formatDateRange(range: DateRange, locale?: string): string {
-    const start = 'toDate' in range.start ? range.start : range.start;
-    const end = 'toDate' in range.end ? range.end : range.end;
-
-    const formatter = this.getFormatter(locale);
-    return `${formatter.format(start)} - ${formatter.format(end)}`;
-  }
 
   static getGroupHeaderTitle(date: Date, scope: PlannerHeaderType): string {
     switch (scope) {
@@ -924,7 +516,7 @@ export class DateUtils {
 
   /**
    * Gets the Unix timestamp in seconds for the start of day
-   * for a given Firestore timestamp, preserving the date in the user's timezone.
+   * for a given date, preserving the date in the user's timezone.
    * This is used for sorting events by date while maintaining their relative positions.
    */
   static getStartOfDaySeconds(date: Date | null | undefined): number {

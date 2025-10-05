@@ -271,7 +271,7 @@ $$ LANGUAGE plpgsql;
 -- ============================================================================
 
 -- Main receipt search function with ranking
-CREATE OR REPLACE FUNCTION search_receipts(
+CREATE OR REPLACE FUNCTION fn_search_receipts(
   p_user_id UUID,
   p_search_text TEXT,
   p_limit INTEGER DEFAULT 50,
@@ -316,7 +316,7 @@ END;
 $$;
 
 -- Search receipt items across all receipts
-CREATE OR REPLACE FUNCTION search_receipt_items(
+CREATE OR REPLACE FUNCTION fn_search_receipt_items(
   p_user_id UUID,
   p_product_search TEXT,
   p_limit INTEGER DEFAULT 50
@@ -359,7 +359,7 @@ END;
 $$;
 
 -- Analyze purchase patterns for predictive suggestions
-CREATE OR REPLACE FUNCTION analyze_purchase_patterns(
+CREATE OR REPLACE FUNCTION fn_analyze_purchase_patterns(
   p_user_id UUID,
   p_min_purchases INTEGER DEFAULT 3,
   p_lookback_months INTEGER DEFAULT 6
@@ -463,7 +463,7 @@ END;
 $$;
 
 -- Get best prices for a product across stores
-CREATE OR REPLACE FUNCTION get_best_prices(
+CREATE OR REPLACE FUNCTION fn_get_best_prices(
   p_product_normalized VARCHAR(255),
   p_state VARCHAR(2),
   p_city VARCHAR(100) DEFAULT NULL,
@@ -519,7 +519,7 @@ END;
 $$;
 
 -- Find alternative products with better prices
-CREATE OR REPLACE FUNCTION find_alternative_products(
+CREATE OR REPLACE FUNCTION fn_find_alternative_products(
   p_product_normalized VARCHAR(255),
   p_state VARCHAR(2),
   p_city VARCHAR(100) DEFAULT NULL,
@@ -584,7 +584,7 @@ END;
 $$;
 
 -- Generate smart grocery list suggestions
-CREATE OR REPLACE FUNCTION generate_smart_suggestions(
+CREATE OR REPLACE FUNCTION fn_generate_smart_suggestions(
   p_user_id UUID,
   p_probability_threshold DECIMAL DEFAULT 0.5
 )
@@ -644,3 +644,16 @@ BEGIN
     p.purchase_probability DESC;
 END;
 $$;
+
+-- ============================================================================
+-- LEGAL COMPLIANCE FUNCTIONS
+-- ============================================================================
+
+-- Clean up old rate limit logs (older than 7 days)
+CREATE OR REPLACE FUNCTION fn_cleanup_old_rate_limits()
+RETURNS void AS $$
+BEGIN
+  DELETE FROM rate_limit_log
+  WHERE created_at < CURRENT_TIMESTAMP - INTERVAL '7 days';
+END;
+$$ LANGUAGE plpgsql;

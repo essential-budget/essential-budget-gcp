@@ -1,7 +1,6 @@
 /**
  * ApiItemService - API-based implementation of ItemService
  *
- * Replaces FirestoreItemRepository with API calls to the backend.
  * Uses the unified ApiService for all HTTP operations and SSE subscriptions.
  */
 

@@ -42,13 +42,13 @@ export const ItemBaseSchema = z.object({
   // Each hash represents a unique transaction that has been processed
   // Prevents duplicate processing when same file uploaded multiple times
   txHsh: z.array(TransactionHashSchema).optional(),
-  // This object is for runtime use only, it is not persisted to firestore.
+  // This object is for runtime use only, it is not persisted to the database.
   sch: z.array(ScheduleBaseSchema), // schedules
 });
 
 // Runtime item schema (includes ID and bgt)
 export const ItemSchema = ItemBaseSchema.extend({
-  // The item id (firestore uid)
+  // The item id
   id: z.string(),
   // The budget id
   bgt: z.string(),

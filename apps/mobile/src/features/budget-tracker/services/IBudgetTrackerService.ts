@@ -18,7 +18,7 @@ import {
   HistoryOptions,
   HistoryService,
 } from '@/features/budget-tracker/history/repositories/HistoryService';
-import { DocumentData, DocumentSnapshot } from 'firebase/firestore';
+import { PaginationCursor } from '../history/repositories/HistoryService';
 
 export interface IBudgetTrackerService {
   // Observable streams (including missing ones from data.service)
@@ -140,7 +140,7 @@ export interface IBudgetTrackerService {
   selectHistoryItem(historyItemId: string | null): void;
   searchHistory(searchText: string, options?: HistoryOptions): Promise<void>;
   loadMoreHistory(options?: HistoryOptions): Promise<void>;
-  getHistoryLastDocument(): DocumentSnapshot<DocumentData> | null;
+  getHistoryLastDocument(): PaginationCursor | null;
   clearHistorySearch(limit?: number): Promise<void>;
   // createHistoryItem(event: ItemEvent, deleted?: boolean): Promise<void>;
 

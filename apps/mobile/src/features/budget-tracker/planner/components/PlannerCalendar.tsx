@@ -21,7 +21,6 @@ import {
   ItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { NumberUtils } from '@/core/utils/NumberUtils';
-import { Timestamp } from 'firebase/firestore';
 import { IonIcon, IonBadge } from '@ionic/react';
 import { checkmark } from 'ionicons/icons';
 import { parseItemName } from '@/utils/itemNameUtils';

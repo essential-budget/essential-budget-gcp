@@ -26,7 +26,6 @@
 
 import { Repository } from '@/core/repositories/Repository';
 import { Item } from '@my-eb-app/shared/types/budget-tracker';
-import { WriteBatch } from 'firebase/firestore';
 import { Observable } from 'rxjs';
 
 export interface ItemService extends Repository<Item> {

@@ -35,13 +35,13 @@ export const CategoryBaseSchema = z.object({
 // Type exports (defined before schema to avoid circular reference)
 export type CategoryBase = z.infer<typeof CategoryBaseSchema>;
 export interface Category extends CategoryBase {
-  // The category id (firestore uid)
+  // The category id
   id: string;
   // The budget id
   bgt: string;
   // If par is undefined, search other categories that reference this
   // category with the par property, then add them to this array.
-  // This array is for runtime use only, it is not persisted to firestore.
+  // This array is for runtime use only, it is not persisted to the database.
   children?: Category[];
 }
 

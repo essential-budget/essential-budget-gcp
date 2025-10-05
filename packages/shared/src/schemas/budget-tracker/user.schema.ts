@@ -26,7 +26,7 @@ export const UserBaseSchema = z.object({
 
 // Runtime user schema (includes ID)
 export const UserSchema = UserBaseSchema.extend({
-  id: z.string(), // firestore document id
+  id: z.string(), // document id
 });
 
 // User creation schema (for API)

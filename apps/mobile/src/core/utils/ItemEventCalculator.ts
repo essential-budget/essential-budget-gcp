@@ -72,7 +72,6 @@ import {
   ItemEventStatus,
   formatItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { Timestamp } from 'firebase/firestore';
 import { DateUtils, TimeUnit } from './DateUtils';
 
 // Type Definitions
@@ -174,7 +173,7 @@ export const calculateItemEvents = ({
   // console.log(JSON.stringify(itemEvents.map(e => (`event - nm: ${e.nm}, payOn: ${e.payOn.toISOString()} pos: ${e.pos}, sort: ${e.sort} | change - sort: ${e.change?.sort ?? 'undefined'}`)), null, 2))
 
   // Calculate running totals and add headers if needed
-  const totals = accounts.map((act) => ({ nm: act.nm, bal: act.bal })); // Already in cents from Firestore
+  const totals = accounts.map((act) => ({ nm: act.nm, bal: act.bal })); // Already in cents
   const itemEventsWithHeaders: GridItemEvent[] = [];
   let currentHeader: ItemEventHeader | undefined;
 
@@ -591,7 +590,7 @@ function generateMonthlyEvents(
  *
  * This sort is designed to handle both changed and unchanged events consistently,
  * where unchanged events are those generated in memory from schedules without
- * corresponding changes in Firestore.
+ * corresponding changes.
  *
  * @example
  * Events will be ordered like:

@@ -8,7 +8,7 @@ export { AIDisclaimer, AIDisclaimerCompact, AIDisclaimerFull } from './component
 export { ConsentManager } from './services/ConsentManager';
 export { auditLogger, AuditAction } from './services/AuditLogger';
 export { rateLimiter } from './services/RateLimiter';
-export { DataRetentionService } from './services/DataRetentionService';
+// DataRetentionService removed - future roadmap feature
 export { featureGate, PremiumFeature, FreeFeature } from './services/FeatureGate';
 
 // Types

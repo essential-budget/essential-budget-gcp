@@ -70,7 +70,7 @@ export class UserRepository extends BaseRepository<User> {
       p_ai_preferences: null
     };
 
-    const result = await this.callProcedure<CreateUserResult[], CreateUserParams>('sp_create_user', params, true);
+    const result = await this.callProcedure<CreateUserResult[], CreateUserParams>('fn_create_user', params, true);
     const userId = result[0].p_user_id;
     const user = await this.findById(userId);
 

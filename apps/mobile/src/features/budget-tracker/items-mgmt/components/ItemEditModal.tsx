@@ -424,7 +424,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     const bankNameChanged =
       normalizeString(formData.bnk).trim() !== normalizeString(item.bnk).trim();
 
-    // For schedules, we need to handle Firestore Timestamps specially
     // Convert both to comparable strings, handling Timestamp objects and property ordering
     const serializeSchedule = (sch: any[]) => {
       if (!sch || !Array.isArray(sch)) return '[]';

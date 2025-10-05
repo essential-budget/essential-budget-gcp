@@ -13,7 +13,6 @@
     "test:integration": "cd apps/backend && bun test:integration",
     "verify": "./scripts/verify.sh",
     "dev": "./scripts/dev.sh",
-    "dev:admin": "./scripts/dev-admin.sh",
     "store-secret": "./scripts/store-secret.sh",
     "setup-secrets": "./scripts/setup-secrets.sh",
     "deploy:frontend": "./scripts/deploy-frontend.sh",

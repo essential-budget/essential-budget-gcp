@@ -15,7 +15,6 @@ import {
   IonButton,
 } from '@ionic/react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { db } from '@/core/config/firebase-config';
 import { BackupRestoreService } from '@/services/BackupRestoreService';
 import { setToastHandler } from '@/utils/fileSaver';
 import type { Item, Category } from '@my-eb-app/shared/types/budget-tracker';

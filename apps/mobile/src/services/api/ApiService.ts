@@ -25,6 +25,7 @@ import type {
   HistoryItem,
   User,
 } from '@my-eb-app/shared/types/budget-tracker';
+import type { CreateHistoryEntry } from '@my-eb-app/shared/schemas';
 
 /**
  * Unified API Service that handles all entity types
@@ -797,18 +798,20 @@ export class ApiService {
     }
   }
 
-  async createHistoryEntry(historyItem: HistoryItem): Promise<string> {
+  async createHistoryEntry(entry: CreateHistoryEntry): Promise<string> {
     if (!this.budgetId) throw new Error('No budget selected');
 
     const response = await this.request<{ id: string }>(
       'POST',
       `/api/budgets/${this.budgetId}/history`,
-      historyItem,
+      entry,
     );
 
-    // Add to local state
-    const current = this.historySubject.value ?? [];
-    this.historySubject.next([historyItem, ...current]);
+    // Reload history to get the server-created item with correct ID
+    await this.loadHistory({
+      status: this.historySubject.value?.[0]?.sts ? [this.historySubject.value[0].sts] : undefined,
+      limit: 50,
+    });
 
     return response.id;
   }

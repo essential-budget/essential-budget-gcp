@@ -36,11 +36,6 @@ export interface PaginatedResponse<T> {
   totalPages: number;
 }
 
-export interface FirestoreTimestamps {
-  createdAt: any; // Firestore Timestamp or FieldValue
-  updatedAt: any; // Firestore Timestamp or FieldValue
-}
-
 export interface SubscriptionTier {
   type: 'free' | 'premium';
   features: string[];

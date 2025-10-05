@@ -16,12 +16,6 @@ export const EXPENSE_CATEGORY = 'E';
 // Time Constants
 export const DAYS_IN_WEEK = 7;
 
-// Transaction Tracking Limits (for Firestore document size constraints)
-export const TRANSACTION_LIMITS = {
-  MAX_TRANSACTIONS_PER_EVENT: 500, // Maximum number of transactions in txs array
-  MAX_DESCRIPTION_LENGTH: 200, // Maximum characters in transaction description
-} as const;
-
 // Import and re-export types from schemas
 export type { User } from '../schemas/budget-tracker/user.schema';
 export type { Budget } from '../schemas/budget-tracker/budget.schema';
@@ -30,11 +24,29 @@ export type { Category } from '../schemas/budget-tracker/category.schema';
 export type { Schedule } from '../schemas/budget-tracker/schedule.schema';
 export type { ItemEventChange } from '../schemas/budget-tracker/change.schema';
 export type { HistoryItem } from '../schemas/budget-tracker/history.schema';
-export type { ItemTopic, ItemPersisted } from '../schemas/budget-tracker/item.schema';
-export type { LocalSettings, Settings } from '../schemas/budget-tracker/settings.schema';
-export type { CategoryTotal, DashboardRange, DashboardData } from '../schemas/budget-tracker/dashboard.schema';
-export type { ItemEventHeader, ItemEvent, GridItemEvent } from '../schemas/budget-tracker/item-event.schema';
-export type { AISession, AIMessage, AISessionMode } from '../schemas/budget-tracker/ai.schema';
+export type {
+  ItemTopic,
+  ItemPersisted,
+} from '../schemas/budget-tracker/item.schema';
+export type {
+  LocalSettings,
+  Settings,
+} from '../schemas/budget-tracker/settings.schema';
+export type {
+  CategoryTotal,
+  DashboardRange,
+  DashboardData,
+} from '../schemas/budget-tracker/dashboard.schema';
+export type {
+  ItemEventHeader,
+  ItemEvent,
+  GridItemEvent,
+} from '../schemas/budget-tracker/item-event.schema';
+export type {
+  AISession,
+  AIMessage,
+  AISessionMode,
+} from '../schemas/budget-tracker/ai.schema';
 export type { Transaction } from '../schemas/budget-tracker/transaction.schema';
 export { ItemEventStatusSchema } from '../schemas/budget-tracker/history.schema';
 export type { ItemEventStatus as ItemEventStatusType } from '../schemas/budget-tracker/history.schema';
@@ -51,9 +63,9 @@ import type { ItemEventStatus as SchemaItemEventStatus } from '../schemas/budget
  * These are hydrated at runtime from separate collections
  */
 export interface Item extends ItemPersisted {
-  // This object is for runtime use only, it is not persisted to firestore.
+  // This object is for runtime use only, it is not persisted to the database.
   category: Category; //not for saving
-  // This object is for runtime use only, it is not persisted to firestore.
+  // This object is for runtime use only, it is not persisted to the database.
   account: Account; //not for saving
 }
 
@@ -65,7 +77,9 @@ export enum ItemEventStatus {
   Deleted = 'D',
 }
 
-export const formatItemEventStatus = (status: ItemEventStatus | SchemaItemEventStatus): string => {
+export const formatItemEventStatus = (
+  status: ItemEventStatus | SchemaItemEventStatus,
+): string => {
   switch (status) {
     case 'S':
       return 'Scheduled';

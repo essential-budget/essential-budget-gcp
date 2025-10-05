@@ -24,22 +24,10 @@ import historyApp from './routes/history';
 import changesApp from './routes/changes';
 import sseApp from './routes/sse';
 import aiUsageApp from './routes/ai-usage';
-import aiUsageAdminApp from './routes/ai-usage-admin';
 import internalApp from './routes/internal';
 import usersApp from './routes/users';
 import legalApp from './routes/legal';
 import backupApp from './routes/backup';
-
-// Import admin routes
-import adminDashboardApp from './routes/admin/dashboard';
-import adminFeedbackApp from './routes/admin/feedback';
-import adminIntelligenceApp from './routes/admin/intelligence';
-import adminIntelligenceCollectionApp from './routes/admin/market-intelligence-collection.routes';
-import adminIntelligenceProcessingApp from './routes/admin/market-intelligence-processing.routes';
-import adminIntelligenceDrilldownApp from './routes/admin/market-intelligence-drilldown.routes';
-import adminIntelligenceKeywordsApp from './routes/admin/market-intelligence-keywords.routes';
-import adminIntelligenceExportApp from './routes/admin/market-intelligence-export.routes';
-import adminUsersApp from './routes/admin/users';
 
 // Import placeholder apps (to be implemented)
 import { stripeRoutes } from './routes/stripe';
@@ -122,7 +110,6 @@ app.route('/api/budgets', budgetsApp);
 app.route('/api/users', usersApp);
 app.route('/api', transactionsApp); // Routes are /api/transactions
 app.route('/api/ai-usage', aiUsageApp);
-app.route('/api/ai-usage-admin', aiUsageAdminApp);
 
 // Mount core budget tracker APIs
 app.route('/api', accountsApp); // Routes are /api/budgets/:budgetId/accounts
@@ -141,17 +128,6 @@ app.route('/internal', internalApp); // Routes are /internal/*
 // Mount legal/compliance and backup routes
 app.route('/api/legal', legalApp); // Routes are /api/legal/*
 app.route('/api/backup', backupApp); // Routes are /api/backup/*
-
-// Mount admin routes (protected by admin middleware)
-app.route('/api/admin/dashboard', adminDashboardApp);
-app.route('/api/admin/feedback', adminFeedbackApp);
-app.route('/api/admin/market-intelligence', adminIntelligenceApp); // Changed from /intelligence to /market-intelligence
-app.route('/api/admin/market-intelligence', adminIntelligenceCollectionApp);
-app.route('/api/admin/market-intelligence', adminIntelligenceProcessingApp);
-app.route('/api/admin/market-intelligence', adminIntelligenceDrilldownApp);
-app.route('/api/admin/market-intelligence', adminIntelligenceKeywordsApp);
-app.route('/api/admin/market-intelligence', adminIntelligenceExportApp);
-app.route('/api/admin/users', adminUsersApp);
 
 // Legacy routes (to be refactored)
 app.route('/api/stripe', stripeRoutes);

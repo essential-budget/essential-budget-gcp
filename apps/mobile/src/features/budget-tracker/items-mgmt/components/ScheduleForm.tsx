@@ -13,7 +13,6 @@ import {
   IonNote,
 } from '@ionic/react';
 import type { ScheduleBase } from '@my-eb-app/shared/schemas';
-import { Timestamp } from 'firebase/firestore';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { DateUtils } from '@/core/utils/DateUtils';
 import CurrencyInput from '@/core/components/CurrencyInput';

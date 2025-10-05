@@ -6,7 +6,6 @@ import type {
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { ItemEventStatus } from '@my-eb-app/shared/types/budget-tracker';
-import { Timestamp } from 'firebase/firestore';
 
 describe('chartDataMerger', () => {
   describe('mergeResolvedItemsIntoEvents', () => {

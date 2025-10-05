@@ -19,8 +19,6 @@ import { ApiItemChangeService } from '@/features/budget-tracker/items-mgmt/repos
 import { ApiHistoryService } from '@/features/budget-tracker/history/repositories/ApiHistoryService';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { ApiErrorRepository } from '@/core/features/error-logging/repositories/ApiErrorRepository';
-import { db } from '@/core/config/firebase-config';
-import { doc, getDoc, collection } from 'firebase/firestore';
 import { useIonToast } from '@ionic/react';
 import { Budget, Settings } from '@my-eb-app/shared/types/budget-tracker';
 import {
@@ -36,7 +34,6 @@ const PREFERENCES_KEYS = {
   MENU_OPEN: 'budgetAppMenuOpen',
   SINGLE_TAP_EDIT: 'budgetAppSingleTapEdit',
 } as const;
-
 
 interface PreferencesState {
   isDark: boolean;
@@ -222,21 +219,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     const setUser = async () => {
       if (user) {
         try {
-          // Check if user is deleted before proceeding
-          const userDoc = await getDoc(doc(collection(db, 'users'), user.uid));
-          if (userDoc.exists() && userDoc.data()?.x === true) {
-            // User account is deleted, logout immediately
-            await AuthService.logout();
-            presentToast({
-              message:
-                'Your account is being permanently deleted. To create a new account, you may need to wait up to 24 hours.',
-              duration: 5000,
-              color: 'warning',
-            });
-            return;
-          }
-
-          // Only proceed with user setup if user is not deleted and is a new user
+          // Check if user is a new user
           if (user.uid !== budgetTrackerService.getCurrentUserId()) {
             // IMMEDIATELY reset all state to loading states when user changes
             resetUserState();
@@ -251,7 +234,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
             // Initialize subscription service
             try {
               await SubscriptionService.initialize(
-                db,
                 user.uid,
                 subscriptionDelegate,
               );

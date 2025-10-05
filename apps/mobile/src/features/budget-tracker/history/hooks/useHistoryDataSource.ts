@@ -1,7 +1,7 @@
 import { useCallback, useRef, useEffect, useMemo } from 'react';
 import { IGetRowsParams, IDatasource } from 'ag-grid-community';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { DocumentSnapshot, DocumentData } from 'firebase/firestore';
+import { PaginationCursor } from '../repositories/HistoryService';
 import { ItemEventStatus } from '@my-eb-app/shared/types/budget-tracker';
 
 export function useHistoryDataSource(
@@ -12,7 +12,7 @@ export function useHistoryDataSource(
   const { budgetTrackerService } = useApp();
 
   const cursorCache = useRef<
-    Map<number, DocumentSnapshot<DocumentData> | null>
+    Map<number, PaginationCursor | null>
   >(new Map());
   const reachedEndRef = useRef<boolean>(false);
 

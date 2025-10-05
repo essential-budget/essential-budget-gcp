@@ -3,12 +3,16 @@ import {
   ItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { Observable } from 'rxjs';
-import { DocumentSnapshot, DocumentData } from 'firebase/firestore';
+
+/**
+ * Generic cursor type for pagination
+ */
+export type PaginationCursor = unknown;
 
 export interface HistoryDataSourceResult {
   items: HistoryItem[];
   hasMoreRows: boolean;
-  cursor: DocumentSnapshot<DocumentData> | null;
+  cursor: PaginationCursor | null;
 }
 
 /**
@@ -33,7 +37,7 @@ export interface HistoryOptions {
   /**
    * Last document from previous query (for pagination)
    */
-  lastDoc?: DocumentSnapshot<DocumentData> | null;
+  lastDoc?: PaginationCursor | null;
 
   /**
    * Field to sort by
@@ -75,7 +79,7 @@ export interface HistoryService {
    */
   getHistoryItemsWithCursor(
     searchText: string | null,
-    startAfterDoc: DocumentSnapshot<DocumentData> | null,
+    startAfterDoc: PaginationCursor | null,
     pageLimit: number,
     statusFilter?: ItemEventStatus[],
   ): Promise<HistoryDataSourceResult>;
@@ -116,7 +120,7 @@ export interface HistoryService {
   /**
    * Gets the last document for pagination
    */
-  getLastDocument(): DocumentSnapshot<DocumentData> | null;
+  getLastDocument(): PaginationCursor | null;
 
   /**
    * Gets resolved history items within a date range

@@ -36,7 +36,6 @@ yarn-error.log*
 # Firebase
 .firebase/
 firebase-debug.log
-firestore-debug.log
 service-account.json
 
 # Android Keystore files - NEVER commit these

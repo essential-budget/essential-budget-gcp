@@ -1,7 +1,6 @@
 /**
  * ApiCategoryService - API-based implementation of CategoryService
  *
- * Replaces FirestoreCategoryRepository with API calls to the backend.
  * Uses the unified ApiService for all HTTP operations and SSE subscriptions.
  */
 

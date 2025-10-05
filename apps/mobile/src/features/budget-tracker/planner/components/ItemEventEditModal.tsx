@@ -15,7 +15,6 @@ import {
 } from '@ionic/react';
 import { add } from 'ionicons/icons';
 import { Trash } from 'lucide-react';
-import { Timestamp } from 'firebase/firestore';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
   ItemEvent,

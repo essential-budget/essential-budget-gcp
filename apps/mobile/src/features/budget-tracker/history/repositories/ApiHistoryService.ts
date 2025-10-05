@@ -6,13 +6,13 @@ import {
   HistoryService,
   HistoryOptions,
   HistoryDataSourceResult,
+  PaginationCursor,
 } from './HistoryService';
 import {
   HistoryItem,
   ItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { Observable } from 'rxjs';
-import { DocumentSnapshot, DocumentData } from 'firebase/firestore';
 import { ApiService } from '@/services/api/ApiService';
 
 export class ApiHistoryService implements HistoryService {
@@ -49,12 +49,16 @@ export class ApiHistoryService implements HistoryService {
 
   async getHistoryItemsWithCursor(
     searchText: string | null,
-    _startAfterDoc: DocumentSnapshot<DocumentData> | null,
+    _startAfterDoc: PaginationCursor | null,
     pageLimit: number,
     statusFilter?: ItemEventStatus[],
   ): Promise<HistoryDataSourceResult> {
-    // API uses offset-based pagination, not cursor-based
-    // For now, return current loaded history
+    await this.loadHistory({
+      searchText: searchText || undefined,
+      status: statusFilter,
+      limit: pageLimit,
+    });
+
     const items = await new Promise<HistoryItem[]>((resolve) => {
       const sub = this.history$.subscribe((history) => {
         resolve(history || []);
@@ -63,14 +67,33 @@ export class ApiHistoryService implements HistoryService {
     });
 
     return {
-      items: items.slice(0, pageLimit),
-      hasMoreRows: items.length > pageLimit,
-      cursor: null, // API doesn't use Firestore cursors
+      items,
+      hasMoreRows: items.length >= pageLimit,
+      cursor: null,
     };
   }
 
   async createHistoryItem(item: HistoryItem): Promise<void> {
-    await this.apiService.createHistoryEntry(item);
+    const createHistoryEntry = {
+      itemEvent: {
+        id: '', // Not used by backend
+        pos: item.pos,
+        dueOn: item.due,
+        amt: item.amt,
+        schedule: item.bgtAmt ? { amt: item.bgtAmt } : undefined,
+        item: {
+          id: item.itmId,
+          nm: item.nm,
+          des: item.des,
+          act: item.actId,
+          cat: item.catId,
+        },
+        change: item.chg,
+      },
+      status: item.sts as 'R' | 'D', // Only resolved or deleted can be created
+    };
+
+    await this.apiService.createHistoryEntry(createHistoryEntry);
   }
 
   async search(
@@ -110,8 +133,8 @@ export class ApiHistoryService implements HistoryService {
     await this.apiService.deleteHistoryEntry(historyItemId);
   }
 
-  getLastDocument(): DocumentSnapshot<DocumentData> | null {
-    // API-based pagination doesn't use DocumentSnapshot
+  getLastDocument(): PaginationCursor | null {
+    // API-based pagination doesn't use cursors
     // This method exists for interface compatibility
     return null;
   }

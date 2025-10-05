@@ -1,8 +1,8 @@
 /**
  * Receipt Service with PostgreSQL Integration
- * 
+ *
  * Handles receipt operations using PostgreSQL via Firebase Data Connect
- * for full-text search capabilities that Firestore cannot provide.
+ * for full-text search capabilities.
  */
 
 // Data Connect service has been removed - these features need PostgreSQL repositories
@@ -83,13 +83,15 @@ export class ReceiptPostgresService {
     }
 
     // TODO: Implement with PostgreSQL repository
-    throw new Error('Receipt creation not yet implemented - requires PostgreSQL repository');
+    throw new Error(
+      'Receipt creation not yet implemented - requires PostgreSQL repository',
+    );
   }
 
   /**
    * Search receipts using PostgreSQL full-text search
    * This is THE KEY FEATURE that requires PostgreSQL
-   * 
+   *
    * Examples:
    * - "milk" - finds all receipts containing milk
    * - "whole foods" - finds receipts from Whole Foods
@@ -97,7 +99,7 @@ export class ReceiptPostgresService {
    */
   async searchReceipts(
     query: string,
-    options?: SearchOptions
+    options?: SearchOptions,
   ): Promise<SearchResult[]> {
     if (!this.userId) {
       throw new Error('User authentication required');
@@ -128,7 +130,10 @@ export class ReceiptPostgresService {
   /**
    * Get user's receipts with pagination
    */
-  async getUserReceipts(limit: number = 20, offset: number = 0): Promise<Receipt[]> {
+  async getUserReceipts(
+    limit: number = 20,
+    offset: number = 0,
+  ): Promise<Receipt[]> {
     if (!this.userId) {
       throw new Error('User authentication required');
     }
@@ -147,7 +152,13 @@ export class ReceiptPostgresService {
     }
 
     // Remove readonly fields
-    const { id: _id, userId: _userId, createdAt: _createdAt, updatedAt: _updatedAt, ...validUpdates } = updates;
+    const {
+      id: _id,
+      userId: _userId,
+      createdAt: _createdAt,
+      updatedAt: _updatedAt,
+      ...validUpdates
+    } = updates;
 
     // TODO: Implement with PostgreSQL repository
     console.log('Update receipt not yet implemented:', id, validUpdates);
@@ -173,7 +184,7 @@ export class ReceiptPostgresService {
   async getReceiptsByDateRange(
     startDate: Date,
     endDate: Date,
-    searchQuery?: string
+    searchQuery?: string,
   ): Promise<Receipt[] | SearchResult[]> {
     if (!this.userId) {
       throw new Error('User authentication required');
@@ -184,14 +195,14 @@ export class ReceiptPostgresService {
       return await this.searchReceipts(searchQuery, {
         startDate,
         endDate,
-        limit: 100
+        limit: 100,
       });
     } else {
       // TODO: Implement with PostgreSQL repository
       const receipts: Receipt[] = [];
-      
+
       // Filter by date range
-      return receipts.filter(r => {
+      return receipts.filter((r) => {
         const txDate = new Date(r.transactionDate);
         return txDate >= startDate && txDate <= endDate;
       });
@@ -201,7 +212,10 @@ export class ReceiptPostgresService {
   /**
    * Get receipt statistics
    */
-  async getReceiptStatistics(startDate?: Date, endDate?: Date): Promise<{
+  async getReceiptStatistics(
+    startDate?: Date,
+    endDate?: Date,
+  ): Promise<{
     totalReceipts: number;
     totalAmount: number;
     averageAmount: number;
@@ -216,7 +230,7 @@ export class ReceiptPostgresService {
     const receipts: Receipt[] = [];
 
     // Filter by date range if provided
-    const filteredReceipts = receipts.filter(r => {
+    const filteredReceipts = receipts.filter((r) => {
       if (!startDate || !endDate) return true;
       const txDate = new Date(r.transactionDate);
       return txDate >= startDate && txDate <= endDate;
@@ -227,19 +241,30 @@ export class ReceiptPostgresService {
       totalReceipts: filteredReceipts.length,
       totalAmount: 0,
       averageAmount: 0,
-      topMerchants: [] as Array<{ merchant: string; count: number; total: number }>,
-      monthlyTrend: [] as Array<{ month: string; count: number; total: number }>
+      topMerchants: [] as Array<{
+        merchant: string;
+        count: number;
+        total: number;
+      }>,
+      monthlyTrend: [] as Array<{
+        month: string;
+        count: number;
+        total: number;
+      }>,
     };
 
     // Merchant aggregation
     const merchantMap = new Map<string, { count: number; total: number }>();
     const monthMap = new Map<string, { count: number; total: number }>();
 
-    filteredReceipts.forEach(receipt => {
+    filteredReceipts.forEach((receipt) => {
       stats.totalAmount += receipt.total;
 
       // Aggregate by merchant
-      const merchantData = merchantMap.get(receipt.merchant) || { count: 0, total: 0 };
+      const merchantData = merchantMap.get(receipt.merchant) || {
+        count: 0,
+        total: 0,
+      };
       merchantData.count++;
       merchantData.total += receipt.total;
       merchantMap.set(receipt.merchant, merchantData);
@@ -253,9 +278,8 @@ export class ReceiptPostgresService {
     });
 
     // Calculate average
-    stats.averageAmount = stats.totalReceipts > 0 
-      ? stats.totalAmount / stats.totalReceipts 
-      : 0;
+    stats.averageAmount =
+      stats.totalReceipts > 0 ? stats.totalAmount / stats.totalReceipts : 0;
 
     // Top merchants (sorted by total spending)
     stats.topMerchants = Array.from(merchantMap.entries())
@@ -274,10 +298,10 @@ export class ReceiptPostgresService {
   /**
    * Bulk import receipts (useful for migration or batch processing)
    */
-  async bulkImportReceipts(receipts: ReceiptData[]): Promise<{ 
-    success: number; 
-    failed: number; 
-    errors: Array<{ index: number; error: string }> 
+  async bulkImportReceipts(receipts: ReceiptData[]): Promise<{
+    success: number;
+    failed: number;
+    errors: Array<{ index: number; error: string }>;
   }> {
     if (!this.userId) {
       throw new Error('User authentication required');
@@ -286,7 +310,7 @@ export class ReceiptPostgresService {
     const results = {
       success: 0,
       failed: 0,
-      errors: [] as Array<{ index: number; error: string }>
+      errors: [] as Array<{ index: number; error: string }>,
     };
 
     // Process receipts in parallel batches of 5
@@ -302,15 +326,17 @@ export class ReceiptPostgresService {
           results.failed++;
           results.errors.push({
             index,
-            error: error instanceof Error ? error.message : 'Unknown error'
+            error: error instanceof Error ? error.message : 'Unknown error',
           });
         }
       });
-      
+
       await Promise.all(promises);
     }
 
-    console.log(`Bulk import completed: ${results.success} success, ${results.failed} failed`);
+    console.log(
+      `Bulk import completed: ${results.success} success, ${results.failed} failed`,
+    );
 
     return results;
   }

@@ -2,25 +2,31 @@ import { initializeApp, getApps } from 'firebase-admin/app';
 import { getAuth, DecodedIdToken } from 'firebase-admin/auth';
 
 // Check if we should use Firebase Emulator
-const USE_EMULATOR = process.env.FIREBASE_AUTH_EMULATOR_HOST || process.env.USE_FIREBASE_EMULATOR === 'true';
+const USE_EMULATOR =
+  process.env.FIREBASE_AUTH_EMULATOR_HOST ||
+  process.env.USE_FIREBASE_EMULATOR === 'true';
 
 // Initialize Firebase Admin SDK for Authentication ONLY
-// No Firestore - we use PostgreSQL for data storage
 if (!getApps().length) {
   if (USE_EMULATOR) {
     // Test environment: Use Firebase Auth Emulator
-    process.env.FIREBASE_AUTH_EMULATOR_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST || 'localhost:9099';
+    process.env.FIREBASE_AUTH_EMULATOR_HOST =
+      process.env.FIREBASE_AUTH_EMULATOR_HOST || 'localhost:9099';
     initializeApp({
       projectId: 'test-project', // Can be any value for emulator
     });
-    console.log(`🧪 Firebase Admin: Using Auth Emulator at ${process.env.FIREBASE_AUTH_EMULATOR_HOST}`);
+    console.log(
+      `🧪 Firebase Admin: Using Auth Emulator at ${process.env.FIREBASE_AUTH_EMULATOR_HOST}`,
+    );
   } else if (process.env.NODE_ENV === 'development') {
     // Development: Use Application Default Credentials (ADC)
     // Run 'gcloud auth application-default login' once on your machine
     initializeApp({
       projectId: process.env.FIREBASE_PROJECT_ID,
     });
-    console.log('Firebase Admin: Initialized with Application Default Credentials');
+    console.log(
+      'Firebase Admin: Initialized with Application Default Credentials',
+    );
   } else {
     // Production: Cloud Run provides credentials automatically
     initializeApp();
@@ -37,7 +43,10 @@ export async function verifyIdToken(token: string) {
     if (USE_EMULATOR) {
       console.log('[Firebase Emulator] Token verified, uid:', result.uid);
     } else {
-      console.log('[Firebase Admin] Token verified successfully, uid:', result.uid);
+      console.log(
+        '[Firebase Admin] Token verified successfully, uid:',
+        result.uid,
+      );
     }
     return result;
   } catch (error) {
@@ -75,7 +84,9 @@ export async function verifyAuth(token: string) {
   // TEMPORARY: In development, use unsafe decode to bypass Bun/Firebase Admin SDK timeout issue
   // TODO: Remove this once Bun properly supports Firebase Admin SDK token verification
   if (process.env.NODE_ENV === 'development') {
-    console.log('[verifyAuth] DEVELOPMENT MODE: Using unsafe token decode (not verifying signature)');
+    console.log(
+      '[verifyAuth] DEVELOPMENT MODE: Using unsafe token decode (not verifying signature)',
+    );
     try {
       // Decode JWT without verification (unsafe, development only!)
       const parts = token.split('.');
@@ -83,7 +94,10 @@ export async function verifyAuth(token: string) {
         throw new Error('Invalid JWT format');
       }
       const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString());
-      console.log('[verifyAuth] Token decoded, uid:', payload.sub || payload.user_id);
+      console.log(
+        '[verifyAuth] Token decoded, uid:',
+        payload.sub || payload.user_id,
+      );
 
       // Return a DecodedIdToken-like object
       return {

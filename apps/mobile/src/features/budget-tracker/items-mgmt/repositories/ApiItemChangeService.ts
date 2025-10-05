@@ -265,7 +265,6 @@ export class ApiItemChangeService implements ItemChangeService {
   /**
    * Compares two dates by day only (ignoring time components)
    * Returns 0 if same day, negative if date1 < date2, positive if date1 > date2
-   * This matches the Firestore DateUtils.compareTimestampDates behavior
    */
   private compareDatesByDay(date1: Date, date2: Date): number {
     // Normalize both dates to start of day for comparison
