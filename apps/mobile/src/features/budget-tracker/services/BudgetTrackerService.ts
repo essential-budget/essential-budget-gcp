@@ -477,8 +477,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         const duplicateBudget = existingBudgets.find(
           (b) =>
             b.nm.toLowerCase() === budget.nm.toLowerCase() &&
-            b.id !== budget.id &&
-            b.x !== true,
+            b.id !== budget.id,
         );
         if (duplicateBudget) {
           throw new Error(`A budget named "${budget.nm}" already exists`);

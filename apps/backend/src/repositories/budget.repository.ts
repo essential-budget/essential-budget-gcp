@@ -212,7 +212,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
   /**
    * Update a budget
    */
-  async update(userId: string, budgetId: string, updates: Partial<{ nm: string; cur: string }>): Promise<Budget | null> {
+  async update(userId: string, budgetId: string, updates: Partial<{ nm: string; cur: string; sort: number; ddt?: string; ai?: boolean; int?: boolean }>): Promise<Budget | null> {
     // Use stored procedure for safe updates
     await this.sqlClient`
       CALL sp_update_budget(
@@ -222,6 +222,32 @@ export class BudgetRepository extends BaseRepository<Budget> {
         ${updates.cur || null}::text
       )
     `;
+
+    // Update sort order if provided (stored procedure doesn't handle this)
+    if (updates.sort !== undefined) {
+      await this.sqlClient`
+        UPDATE budgets
+        SET sort_order = ${updates.sort}, updated_at = NOW()
+        WHERE id = ${budgetId}::uuid AND user_id = ${userId}::uuid
+      `;
+    }
+
+    // Update AI flags if provided
+    if (updates.ai !== undefined) {
+      await this.sqlClient`
+        UPDATE budgets
+        SET is_ai_generated = ${updates.ai}, updated_at = NOW()
+        WHERE id = ${budgetId}::uuid AND user_id = ${userId}::uuid
+      `;
+    }
+
+    if (updates.int !== undefined) {
+      await this.sqlClient`
+        UPDATE budgets
+        SET is_integrated_ai = ${updates.int}, updated_at = NOW()
+        WHERE id = ${budgetId}::uuid AND user_id = ${userId}::uuid
+      `;
+    }
 
     const budget = await this.findById(budgetId);
 

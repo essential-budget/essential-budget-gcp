@@ -78,7 +78,12 @@ export class ApiBudgetService implements BudgetService {
     const allBudgets = await firstValueFrom(this.budgets$);
     if (!allBudgets) return;
 
-    const sortedBudgets = [...allBudgets].sort((a, b) => a.sort - b.sort);
+    // Filter budgets with valid sort values and sort them
+    // Budgets without sort values are treated as having sort = 0
+    const sortedBudgets = [...allBudgets]
+      .map((b) => ({ ...b, sort: b.sort ?? 0 }))
+      .sort((a, b) => a.sort - b.sort);
+
     const draggedBudget = sortedBudgets.find((b) => b.id === budgetId);
 
     if (!draggedBudget) return;
@@ -94,21 +99,23 @@ export class ApiBudgetService implements BudgetService {
 
     if (newPosition === 0) {
       // Moving to first position
-      newSort = sortedBudgets[0].sort / 2;
+      const firstSort = sortedBudgets[0]?.sort ?? 1;
+      newSort = firstSort / 2;
     } else if (newPosition >= sortedBudgets.length) {
       // Moving to last position
-      newSort = sortedBudgets[sortedBudgets.length - 1].sort + 1;
+      const lastSort = sortedBudgets[sortedBudgets.length - 1]?.sort ?? 0;
+      newSort = lastSort + 1;
     } else {
       // Moving between two items
       const prevBudget = sortedBudgets[newPosition - 1];
       const nextBudget = sortedBudgets[newPosition];
-      newSort = (prevBudget.sort + nextBudget.sort) / 2;
+      const prevSort = prevBudget?.sort ?? 0;
+      const nextSort = nextBudget?.sort ?? 1;
+      newSort = (prevSort + nextSort) / 2;
     }
 
     // Update only the dragged budget
-    console.log('[Budget Reorder] Updating budget', budgetId, 'sort from', draggedBudget.sort, 'to', newSort);
     await this.apiService.updateBudget(budgetId, { sort: newSort });
-    console.log('[Budget Reorder] Update complete');
   }
 
   async selectBudget(budgetId: string): Promise<void> {

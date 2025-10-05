@@ -2,7 +2,10 @@ import { Hono } from 'hono';
 import { createBudgetRepository, createUserRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
 import { ZodError } from 'zod';
-import { CreateBudgetSchema, UpdateBudgetSchema } from '@my-eb-app/shared/schemas';
+import {
+  CreateBudgetSchema,
+  UpdateBudgetSchema,
+} from '@my-eb-app/shared/schemas';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { sql } from '../db/config';
 import { TraceLogger } from '../utils/trace-logger';
@@ -24,7 +27,11 @@ const budgetRoutes = new Hono<{ Variables: UserContext }>();
 budgetRoutes.use('*', authMiddleware);
 
 // Middleware to get or create PostgreSQL user from Firebase auth
-async function ensurePostgresUser(firebaseUid: string, email: string | undefined, options: ReturnType<typeof getRepositoryOptions>) {
+async function ensurePostgresUser(
+  firebaseUid: string,
+  email: string | undefined,
+  options: ReturnType<typeof getRepositoryOptions>,
+) {
   const userRepository = createUserRepository(options);
   return userRepository.findOrCreate(firebaseUid, email || '');
 }
@@ -60,7 +67,8 @@ budgetRoutes.get('/:id', async (c) => {
   const budgetId = c.req.param('id');
 
   // Validate UUID format
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const uuidRegex =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if (!uuidRegex.test(budgetId)) {
     return c.json({ error: 'Invalid budget ID format' }, 400);
   }
@@ -117,7 +125,7 @@ budgetRoutes.post('/', async (c) => {
     const budget = await budgetRepository.create(_pgUser.id, {
       nm: validated.nm,
       cur: validated.cur,
-      so: validated.sort ?? 100
+      so: validated.sort ?? 100,
     });
 
     logger.info('Budget created successfully', { budgetId: budget.id });
@@ -139,7 +147,8 @@ budgetRoutes.put('/:id', async (c) => {
   const budgetId = c.req.param('id');
 
   // Validate UUID format
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const uuidRegex =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if (!uuidRegex.test(budgetId)) {
     return c.json({ error: 'Invalid budget ID format' }, 400);
   }
@@ -160,9 +169,17 @@ budgetRoutes.put('/:id', async (c) => {
     const updateData: Record<string, unknown> = {};
     if (validated.nm !== undefined) updateData.nm = validated.nm;
     if (validated.cur !== undefined) updateData.cur = validated.cur;
+    if (validated.sort !== undefined) updateData.sort = validated.sort;
+    if (validated.ddt !== undefined) updateData.ddt = validated.ddt;
+    if (validated.ai !== undefined) updateData.ai = validated.ai;
+    if (validated.int !== undefined) updateData.int = validated.int;
 
     const budgetRepository = createBudgetRepository(options);
-    const budget = await budgetRepository.update(_pgUser.id, budgetId, updateData);
+    const budget = await budgetRepository.update(
+      _pgUser.id,
+      budgetId,
+      updateData,
+    );
 
     if (!budget) {
       return c.json({ error: 'Budget not found' }, 404);
@@ -185,7 +202,8 @@ budgetRoutes.patch('/:id', async (c) => {
   const budgetId = c.req.param('id');
 
   // Validate UUID format
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const uuidRegex =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if (!uuidRegex.test(budgetId)) {
     return c.json({ error: 'Invalid budget ID format' }, 400);
   }
@@ -205,16 +223,31 @@ budgetRoutes.patch('/:id', async (c) => {
 
     const budgetRepository = createBudgetRepository(options);
     // Check if user has edit permission for this budget
-    const canEdit = await budgetRepository.canAccess(pgUser.id, budgetId, 'edit');
+    const canEdit = await budgetRepository.canAccess(
+      pgUser.id,
+      budgetId,
+      'edit',
+    );
     if (!canEdit) {
-      return c.json({ error: 'You do not have permission to edit this budget' }, 403);
+      return c.json(
+        { error: 'You do not have permission to edit this budget' },
+        403,
+      );
     }
 
     const updateData: Record<string, unknown> = {};
     if (validated.nm !== undefined) updateData.nm = validated.nm;
     if (validated.cur !== undefined) updateData.cur = validated.cur;
+    if (validated.sort !== undefined) updateData.sort = validated.sort;
+    if (validated.ddt !== undefined) updateData.ddt = validated.ddt;
+    if (validated.ai !== undefined) updateData.ai = validated.ai;
+    if (validated.int !== undefined) updateData.int = validated.int;
 
-    const budget = await budgetRepository.update(pgUser.id, budgetId, updateData);
+    const budget = await budgetRepository.update(
+      pgUser.id,
+      budgetId,
+      updateData,
+    );
 
     if (!budget) {
       return c.json({ error: 'Budget not found' }, 404);
@@ -262,7 +295,8 @@ budgetRoutes.delete('/:id', async (c) => {
   const budgetId = c.req.param('id');
 
   // Validate UUID format
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const uuidRegex =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if (!uuidRegex.test(budgetId)) {
     return c.json({ error: 'Invalid budget ID format' }, 400);
   }
@@ -332,7 +366,10 @@ budgetRoutes.post('/reorder', async (c) => {
     const { budgetId, newPosition } = body;
 
     if (!budgetId || typeof newPosition !== 'number') {
-      return c.json({ error: 'Invalid input. Required: budgetId, newPosition' }, 400);
+      return c.json(
+        { error: 'Invalid input. Required: budgetId, newPosition' },
+        400,
+      );
     }
 
     const pgUser = await ensurePostgresUser(user.uid, user.email, options);
@@ -352,8 +389,6 @@ budgetRoutes.post('/reorder', async (c) => {
     return c.json({ error: 'Failed to reorder budgets' }, 500);
   }
 });
-
-
 
 // POST /api/budgets/:id/restore - Restore a budget with all entities
 budgetRoutes.post('/:id/restore', async (c) => {
@@ -380,11 +415,6 @@ budgetRoutes.post('/:id/restore', async (c) => {
       return c.json({ error: 'Budget not found' }, 404);
     }
 
-    // Check if budget is deleted
-    if (!budget.x) {
-      return c.json({ error: 'Budget is not deleted' }, 400);
-    }
-
     // Restore the budget - remove the 'x' field as it's not in the budget schema
     await budgetRepository.update(pgUser.id, budgetId, {
       // Restore logic will be handled differently once we have soft delete support
@@ -395,14 +425,17 @@ budgetRoutes.post('/:id/restore', async (c) => {
 
     return c.json({
       success: true,
-      message: 'Budget restored successfully'
+      message: 'Budget restored successfully',
     });
   } catch (error) {
     console.error('Error restoring budget:', error);
-    return c.json({
-      error: 'Failed to restore budget',
-      details: error instanceof Error ? error.message : 'Unknown error'
-    }, 500);
+    return c.json(
+      {
+        error: 'Failed to restore budget',
+        details: error instanceof Error ? error.message : 'Unknown error',
+      },
+      500,
+    );
   }
 });
 
@@ -429,24 +462,29 @@ budgetRoutes.delete('/:id/cascade', async (c) => {
     try {
       await budgetRepository.delete(pgUser.id, budgetId);
     } catch {
-      return c.json({
-        error: 'Failed to delete budget'
-      }, 400);
+      return c.json(
+        {
+          error: 'Failed to delete budget',
+        },
+        400,
+      );
     }
 
     return c.json({
       success: true,
-      message: 'Budget and all related data deleted'
+      message: 'Budget and all related data deleted',
     });
   } catch (error) {
     console.error('Error deleting budget:', error);
-    return c.json({
-      error: 'Failed to delete budget',
-      details: error instanceof Error ? error.message : 'Unknown error'
-    }, 500);
+    return c.json(
+      {
+        error: 'Failed to delete budget',
+        details: error instanceof Error ? error.message : 'Unknown error',
+      },
+      500,
+    );
   }
 });
-
 
 // ============================================================================
 // SHARING ENDPOINTS - Moved to budgets-sharing.routes.ts

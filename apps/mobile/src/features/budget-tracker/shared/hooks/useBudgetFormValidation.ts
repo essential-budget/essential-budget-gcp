@@ -74,8 +74,7 @@ export function useBudgetFormValidation({
       const duplicate = existingBudgets.some(
         (budget) =>
           budget.nm.toLowerCase() === formData.name.trim().toLowerCase() &&
-          budget.id !== currentBudgetId &&
-          budget.x !== true, // Only check non-deleted budgets
+          budget.id !== currentBudgetId,
       );
       setIsDuplicateName(duplicate);
     } else {

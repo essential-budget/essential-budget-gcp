@@ -10,10 +10,18 @@ export const UserBaseSchema = z.object({
   nm: z.string().optional(), // display name
   prv: z.string().optional(), // firebase auth provider
   loc: z.string().optional(), // user's selected locale (en-US by default)
-  in: z.date().or(z.string().transform(val => new Date(val))).optional(), // last login date/time
-  up: z.date().or(z.string().transform(val => new Date(val))).optional(), // sign up date/time
-  x: z.boolean().optional(), // indicates soft delete
-  ddt: z.date().or(z.string().transform(val => new Date(val))).optional(), // Deletion date (for soft deletes)
+  in: z
+    .date()
+    .or(z.string().transform((val) => new Date(val)))
+    .optional(), // last login date/time
+  up: z
+    .date()
+    .or(z.string().transform((val) => new Date(val)))
+    .optional(), // sign up date/time
+  ddt: z
+    .date()
+    .or(z.string().transform((val) => new Date(val)))
+    .optional(), // Deletion date (for soft deletes)
 });
 
 // Runtime user schema (includes ID)

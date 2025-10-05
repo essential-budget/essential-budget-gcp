@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { nameSchema, sortOrderSchema, currencyCodeSchema } from '../validation-helpers';
+import {
+  nameSchema,
+  sortOrderSchema,
+  currencyCodeSchema,
+} from '../validation-helpers';
 
 /**
  * Budget Schema - Matches Budget interface from budget-tracker.ts
@@ -15,8 +19,6 @@ export const BudgetBaseSchema = z.object({
   cur: currencyCodeSchema.default('USD'),
   // Sort order
   sort: sortOrderSchema,
-  // Soft deleted if true
-  x: z.boolean().optional(),
   // Date it was soft deleted
   ddt: z.string().optional(),
   // AI-generated budget indicator (exists for both copy prompt and integrated AI)
@@ -42,7 +44,6 @@ export const UpdateBudgetSchema = z.object({
   nm: z.string().min(1).optional(),
   cur: currencyCodeSchema.optional(),
   sort: z.number().optional(),
-  x: z.boolean().optional(),
   ddt: z.string().optional(),
   ai: z.boolean().optional(),
   int: z.boolean().optional(),

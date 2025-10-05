@@ -190,7 +190,7 @@ const AITransactionAnalysisDialog: React.FC<
     if (mode === 'budget' && touched.name && formData.name?.trim()) {
       const duplicate = budgets.some(
         (b) =>
-          b.nm.toLowerCase() === formData.name.trim().toLowerCase() && !b.x,
+          b.nm.toLowerCase() === formData.name.trim().toLowerCase(),
       );
       setIsDuplicateName(duplicate);
     } else {
