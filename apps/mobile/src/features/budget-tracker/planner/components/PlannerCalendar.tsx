@@ -772,24 +772,14 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         // Use the date we tracked during mousemove - this is where we showed the visual animation
         // This is more accurate than FullCalendar's drop date, especially when dropping below
         // the last event where the margin-bottom creates visual space but mouse might be in next cell
-        // However, when dragging to a different date, mousemove might not track it correctly
         let normalizedDate = dropTargetDateRef.current;
         let insertAfterEventId = dropInsertAfterEventIdRef.current;
 
         // Get FullCalendar's drop date for comparison
         const fcDate = info.event.start ? DateUtils.toDateAtNoonUTC(info.event.start) : null;
 
-        // Check if mousemove tracked a different date than where FullCalendar dropped
-        let isDifferentDate = false;
-        if (normalizedDate && fcDate && normalizedDate.getTime() !== fcDate.getTime()) {
-          console.log('!!! CROSS-DATE FIX:', JSON.stringify({
-            tracked: normalizedDate.toISOString(),
-            fc: fcDate.toISOString(),
-          }));
-          normalizedDate = fcDate;
-          isDifferentDate = true;
-        }
-
+        // Only use FullCalendar's date if we didn't track a date during mousemove
+        // The mousemove tracking is more accurate because it shows where we displayed the gap animation
         if (!normalizedDate) {
           // Fall back to FullCalendar's drop date
           if (!info.event.start) {
@@ -797,7 +787,13 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             return;
           }
           normalizedDate = DateUtils.toDateAtNoonUTC(info.event.start);
-          isDifferentDate = true;
+          console.log('!!! FALLBACK TO FC DATE:', normalizedDate.toISOString());
+        } else if (fcDate && normalizedDate.getTime() !== fcDate.getTime()) {
+          // Log when dates differ but trust our mousemove tracking
+          console.log('!!! DATES DIFFER (trusting mousemove):', JSON.stringify({
+            tracked: normalizedDate.toISOString(),
+            fc: fcDate.toISOString(),
+          }));
         }
 
         // Always validate insertAfterEventId is on the target date
@@ -978,12 +974,15 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         insertAfter: dropInsertAfterEventIdRef.current,
       }));
 
-      // Check if this was a same-date drag (eventDrop won't fire for these)
       const originalEvent = info.event.extendedProps.originalEvent as ItemEvent;
       const originalDate = DateUtils.toDateAtNoonUTC(originalEvent.payOn);
       const trackedDate = dropTargetDateRef.current;
 
-      if (trackedDate && originalDate.getTime() === trackedDate.getTime()) {
+      // Check if we tracked a valid drop target during mousemove
+      if (trackedDate) {
+        const isSameDate = originalDate.getTime() === trackedDate.getTime();
+
+        if (isSameDate) {
         // Same-date drag - eventDrop won't fire, so handle it here
         const insertAfterEventId = dropInsertAfterEventIdRef.current;
         console.log('!!! SAME-DATE DRAG:', JSON.stringify({
@@ -1106,7 +1105,29 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             setLocalEvents(events);
           }
         }
+      } else {
+        // Different-date drag where eventDrop didn't fire
+        // This happens when dragging upward/downward between vertically aligned dates
+        // FullCalendar doesn't always register the drop, but we tracked it in mousemove
+        console.log('!!! CROSS-DATE DRAG (no eventDrop):', JSON.stringify({
+          event: originalEvent.displayName,
+          from: originalDate.toISOString(),
+          to: trackedDate.toISOString(),
+          insertAfter: dropInsertAfterEventIdRef.current,
+        }));
+
+        // Trigger handleEventDrop manually with a synthetic event
+        if (onReorder) {
+          await handleEventDrop({
+            event: info.event,
+            oldEvent: info.event,
+            delta: { years: 0, months: 0, days: 0, milliseconds: 0 },
+            revert: () => {}, // no-op since we handle revert ourselves
+            view: info.view,
+          } as any);
+        }
       }
+    }
 
       draggedEventRef.current = null;
       draggedHarnessRef.current = null;
@@ -1116,7 +1137,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         cleanupDragRef.current();
         cleanupDragRef.current = null;
       }
-    }, [onReorder, events]);
+    }, [onReorder, events, handleEventDrop]);
 
     // Handle more link click - attempt to make popover events draggable
     const handleMoreLinkClick = useCallback((info: any) => {
