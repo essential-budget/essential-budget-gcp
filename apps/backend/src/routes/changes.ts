@@ -28,6 +28,7 @@ changesApp.get('/budgets/:budgetId/changes', async (c) => {
       budgetId,
       includeInHistory === 'true'
     );
+
     return c.json(changes);
   } catch (error) {
     console.error('Error fetching changes:', error);

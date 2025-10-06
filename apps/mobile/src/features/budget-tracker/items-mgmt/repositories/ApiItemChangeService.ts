@@ -21,7 +21,7 @@ export class ApiItemChangeService implements ItemChangeService {
     this.apiService = ApiService.getInstance();
   }
 
-  public get changes$(): Observable<ItemEventChange[]> {
+  public get changes$(): Observable<ItemEventChange[] | null> {
     return this.apiService.changes$;
   }
 
@@ -41,7 +41,7 @@ export class ApiItemChangeService implements ItemChangeService {
     // Get from ApiService observable
     return new Promise((resolve) => {
       const sub = this.apiService.changes$.subscribe((changes) => {
-        resolve(changes);
+        resolve(changes || []);
         sub.unsubscribe();
       });
     });
@@ -84,7 +84,7 @@ export class ApiItemChangeService implements ItemChangeService {
     // Synchronously get count from current observable value
     let count = 0;
     const sub = this.apiService.changes$.subscribe((changes) => {
-      count = changes.filter((c) => c.itemId === itemId).length;
+      count = (changes || []).filter((c) => c.itemId === itemId).length;
     });
     sub.unsubscribe();
     return count;

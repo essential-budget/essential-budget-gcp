@@ -97,7 +97,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   public readonly selectedItem$: Observable<Item | null>;
   public readonly itemEvents$: Observable<GridItemEvent[]>;
   public readonly selectedItemEvent$: Observable<ItemEvent | null>;
-  public readonly itemChanges$: Observable<ItemEventChange[]>;
+  public readonly itemChanges$: Observable<ItemEventChange[] | null>;
   public readonly historyItems$: Observable<HistoryItem[] | null>;
   public readonly selectedHistoryItem$: Observable<HistoryItem | null>;
   private currentCalculation?: Subscription;
@@ -2734,8 +2734,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         filter((items) => items !== null && items.length > 0),
       );
 
-      // Get the current changes - use take(1) to get current state only
-      const changes$ = this.itemChangeRepository.changes$.pipe(take(1));
+      // Wait for changes to be loaded (not null), similar to other repositories
+      // This ensures we don't calculate with an empty changes array before loadChanges() completes
+      const changes$ = this.itemChangeRepository.changes$.pipe(
+        filter((changes) => changes !== null),
+      );
 
       // combineLatest creates an Observable that emits an array of the latest values
       // from all source Observables whenever any source Observable emits

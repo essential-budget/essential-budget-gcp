@@ -34,7 +34,7 @@ export interface IBudgetTrackerService {
   readonly selectedItem$: Observable<Item | null>;
   readonly itemEvents$: Observable<GridItemEvent[]>;
   readonly selectedItemEvent$: Observable<ItemEvent | null>;
-  readonly itemChanges$: Observable<ItemEventChange[]>;
+  readonly itemChanges$: Observable<ItemEventChange[] | null>;
   readonly historyItems$: Observable<HistoryItem[] | null>;
   readonly selectedHistoryItem$: Observable<HistoryItem | null>;
   readonly headerType$: Observable<PlannerHeaderType>;

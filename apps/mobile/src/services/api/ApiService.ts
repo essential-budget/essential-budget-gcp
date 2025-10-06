@@ -43,7 +43,7 @@ export class ApiService {
   private selectedCategoryIndexSubject = new BehaviorSubject<number>(0);
   private itemsSubject = new BehaviorSubject<Item[] | null>(null);
   private selectedItemSubject = new BehaviorSubject<Item | null>(null);
-  private changesSubject = new BehaviorSubject<ItemEventChange[]>([]);
+  private changesSubject = new BehaviorSubject<ItemEventChange[] | null>(null);
   private historySubject = new BehaviorSubject<HistoryItem[] | null>(null);
   private selectedHistoryItemSubject = new BehaviorSubject<HistoryItem | null>(null);
 
@@ -632,10 +632,11 @@ export class ApiService {
         'GET',
         `/api/budgets/${this.budgetId}/changes`,
       );
+
       this.changesSubject.next(response);
     } catch (error) {
       console.error('Failed to load changes:', error);
-      this.changesSubject.next([]);
+      this.changesSubject.next(null);
     }
   }
 
@@ -680,7 +681,7 @@ export class ApiService {
     );
 
     // Update local state
-    const current = this.changesSubject.value;
+    const current = this.changesSubject.value || [];
     const existingIndex = current.findIndex(
       (c) => c.itemId === change.itemId && c.pos === change.pos,
     );
@@ -704,7 +705,7 @@ export class ApiService {
     );
 
     // Optimistic update
-    const changes = this.changesSubject.value;
+    const changes = this.changesSubject.value || [];
     this.changesSubject.next(changes.filter((c) => c.id !== changeId));
   }
 
@@ -717,7 +718,7 @@ export class ApiService {
     );
 
     // Optimistic update
-    const changes = this.changesSubject.value;
+    const changes = this.changesSubject.value || [];
     this.changesSubject.next(
       changes.filter((c) => !(c.itemId === itemId && c.pos === position)),
     );

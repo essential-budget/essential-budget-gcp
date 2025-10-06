@@ -209,6 +209,14 @@
     .fc-daygrid-day {
       border-color: $medium-gray; // Match DataGrid border color
 
+      // Drop target highlight
+      &.fc-day-drop-target {
+        outline: 3px solid #fbbf24 !important; // Yellow border
+        outline-offset: -3px;
+        z-index: 1;
+        position: relative;
+      }
+
       &.fc-day-today {
         background-color: var(--ion-color-primary-tint);
         background-color: rgba(var(--ion-color-primary-rgb), 0.1);
@@ -231,14 +239,12 @@
     .fc-event {
       border-radius: 4px;
       border-width: 2px;
-      cursor: pointer;
-      transition: all 0.2s;
+      cursor: grab;
       font-size: 0.9em;
       padding: 2px 4px;
 
-      &:hover {
-        transform: translateY(-1px);
-        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+      &:active {
+        cursor: grabbing;
       }
 
       .fc-event-content {
@@ -271,6 +277,17 @@
           flex-shrink: 0;
           line-height: 1;
         }
+      }
+    }
+
+    // Event harness separation during drag - smooth animation for margin changes
+    .fc-daygrid-event-harness.fc-event-shift-down {
+      transition: margin-top 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
+
+      // Disable hover effects when shifting
+      .fc-event:hover {
+        transform: none !important;
+        box-shadow: none !important;
       }
     }
 
@@ -690,7 +707,10 @@
   margin-left: -40px !important;
   margin-top: -12px !important;
   z-index: 10000 !important;
-  opacity: 0.75;
+  opacity: 0.85 !important;
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.3) !important;
+  transform: scale(1.08) rotate(2deg) !important;
+  transition: transform 0.1s cubic-bezier(0.4, 0, 0.2, 1) !important;
 }
 
 // For events being dragged from popover, they might have different offsets
@@ -715,4 +735,57 @@
     position: fixed !important;
     z-index: 10001 !important;
   }
+}
+
+// Subtle highlight for drop target area (FullCalendar's built-in drop indicator)
+.fc-highlight {
+  background-color: rgba(var(--ion-color-primary-rgb), 0.05) !important;
+  border-radius: 4px !important;
+}
+
+// Drop zone indicator - shows where the event will be inserted
+.fc-drop-zone-indicator {
+  height: 3px;
+  background: var(--ion-color-primary);
+  border-radius: 2px;
+  margin: 2px 4px;
+  position: relative;
+  animation: dropZonePulse 0.8s ease-in-out infinite;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 8px;
+    height: 8px;
+    background: var(--ion-color-primary);
+    border-radius: 50%;
+  }
+
+  &::before {
+    left: -4px;
+  }
+
+  &::after {
+    right: -4px;
+  }
+}
+
+@keyframes dropZonePulse {
+  0%, 100% {
+    opacity: 0.6;
+    transform: scaleY(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1.5);
+  }
+}
+
+// When an event is being dragged, fade out the original slightly
+.fc-event-dragging:not(.fc-event-mirror) {
+  opacity: 0.3 !important;
+  transition: opacity 0.15s ease !important;
 }

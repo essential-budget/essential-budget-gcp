@@ -238,12 +238,27 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       if (change.payOn !== undefined) updates.pay_on_date = change.payOn;
       if (change.pdOn !== undefined) updates.paid_date = change.pdOn;
 
+      console.log('[ItemEventChangeRepository] Updating change:', {
+        id: existing.id,
+        itemId: change.itemId,
+        pos: change.pos,
+        updates,
+        changeSort: change.sort,
+        existingSort: existing.sort
+      });
+
       const [updated] = await this.sqlClient`
         UPDATE item_event_changes
         SET ${sql(updates)}, updated_at = NOW()
         WHERE id = ${existing.id}
         RETURNING *
       `;
+
+      console.log('[ItemEventChangeRepository] Update result:', {
+        id: updated.id,
+        sort_order: updated.sort_order,
+        pay_on_date: updated.pay_on_date
+      });
 
       const result: ItemEventChange = {
         id: updated.id,

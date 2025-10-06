@@ -47,28 +47,12 @@ export class SubscriptionService {
   private sseUnsubscribe: (() => void) | null = null;
 
   constructor() {
-    console.log(
-      '[SubscriptionService] Constructor called - setting up auth listener',
-    );
     // Listen for auth state changes
     auth.onAuthStateChanged((user: User | null) => {
-      console.log(
-        '[SubscriptionService] Auth state changed - user:',
-        user?.uid || 'null',
-      );
-      console.log('[SubscriptionService] User email:', user?.email || 'null');
-
       if (user) {
-        console.log(
-          '[SubscriptionService] Auth state changed - user authenticated with UID:',
-          user.uid,
-        );
         this.fetchSubscriptionStatus();
         this.subscribeToSSE();
       } else {
-        console.log(
-          '[SubscriptionService] Auth state changed - user logged out',
-        );
         this.unsubscribeFromSSE();
         this.subscriptionStatus$.next(null);
       }
@@ -103,13 +87,7 @@ export class SubscriptionService {
     }
 
     const status = this.subscriptionStatus$.value;
-    console.log(
-      '[SubscriptionService] isPremium check - Current status:',
-      status,
-    );
-    console.log('[SubscriptionService] isPremium check - Tier:', status?.tier);
     const isPremium = status?.tier === 'premium';
-    console.log('[SubscriptionService] isPremium result:', isPremium);
     return isPremium;
   }
 
@@ -197,10 +175,6 @@ export class SubscriptionService {
       }
 
       const data = await response.json();
-      console.log(
-        '[SubscriptionService] Subscription data from API:',
-        JSON.stringify(data, null, 2),
-      );
 
       const isPremium = data.isPremium || false;
       const tier = (data.subscriptionTier || 'free') as SubscriptionTier;
@@ -229,18 +203,9 @@ export class SubscriptionService {
               }
             : undefined,
       };
-
-      console.log(
-        '[SubscriptionService] Final status object:',
-        JSON.stringify(status, null, 2),
-      );
       this.subscriptionStatus$.next(status);
       this.loading$.next(false);
     } catch (error) {
-      console.error(
-        '[SubscriptionService] Error fetching subscription status:',
-        error,
-      );
       this.error$.next(
         error instanceof Error
           ? error.message
@@ -272,11 +237,6 @@ export class SubscriptionService {
 
     // Subscribe to subscription events
     this.sseUnsubscribe = dataSyncSSE.subscribe('subscription', (event) => {
-      console.log(
-        '[SubscriptionService] Received SSE subscription event:',
-        event,
-      );
-
       if (isSubscriptionChangeEvent(event)) {
         this.handleSubscriptionChange(event.data);
       }

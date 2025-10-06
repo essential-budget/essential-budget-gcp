@@ -349,7 +349,6 @@ function createEvent(
         Math.sign(event.amt) * Math.max(budgetedAmount, transactionTotal);
     }
     if (change.sort !== undefined) {
-      // console.log(`>>> changing sort from event.sort ${event.sort} to change.sort ${change.sort}`);
       event.sort = change.sort ?? 0;
       // console.log(JSON.stringify(
       //   {
