@@ -280,10 +280,22 @@
       }
     }
 
+    // Smooth transitions for all event harnesses during drag operations
+    .fc-daygrid-event-harness {
+      transition:
+        height 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+        margin-top 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+        margin-bottom 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+        padding-top 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+        padding-bottom 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+        opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+
+      // Performance hint for browsers to optimize animation
+      will-change: height, margin-top, margin-bottom, padding-top, padding-bottom, opacity;
+    }
+
     // Event harness separation during drag - smooth animation for margin changes
     .fc-daygrid-event-harness.fc-event-shift-down {
-      transition: margin-top 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
-
       // Disable hover effects when shifting
       .fc-event:hover {
         transform: none !important;
