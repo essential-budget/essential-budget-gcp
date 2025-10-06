@@ -640,12 +640,6 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
                 harness.classList.remove('fc-event-shift-down');
               });
 
-              // Skip animations if dragging within same day and target position == original position
-              if (draggedHarnessInThisContainer && targetPositionInFullArray === draggedOriginalIndex) {
-                console.log('!!! SKIP: same position');
-                return;
-              }
-
               // Apply margin to create a single gap at the insertion point
               const gapSize = draggedHeight + 4; // 4px extra margin
 
