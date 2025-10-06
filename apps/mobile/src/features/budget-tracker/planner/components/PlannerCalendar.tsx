@@ -401,6 +401,25 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       const draggedHarness = draggedElement.closest('.fc-daygrid-event-harness') as HTMLElement;
       draggedHarnessRef.current = draggedHarness;
 
+      // Collapse the original dragged element to make it look like it was removed
+      if (draggedHarness) {
+        const computedStyle = window.getComputedStyle(draggedHarness);
+        draggedHarness.dataset.originalHeight = computedStyle.height;
+        draggedHarness.dataset.originalMarginTop = computedStyle.marginTop;
+        draggedHarness.dataset.originalMarginBottom = computedStyle.marginBottom;
+        draggedHarness.dataset.originalPaddingTop = computedStyle.paddingTop;
+        draggedHarness.dataset.originalPaddingBottom = computedStyle.paddingBottom;
+
+        // Collapse to zero height with smooth transition
+        draggedHarness.style.setProperty('height', '0', 'important');
+        draggedHarness.style.setProperty('margin-top', '0', 'important');
+        draggedHarness.style.setProperty('margin-bottom', '0', 'important');
+        draggedHarness.style.setProperty('padding-top', '0', 'important');
+        draggedHarness.style.setProperty('padding-bottom', '0', 'important');
+        draggedHarness.style.setProperty('overflow', 'hidden', 'important');
+        draggedHarness.style.setProperty('opacity', '0', 'important');
+      }
+
       // Get the original index of the dragged harness in its day
       const dayCell = draggedElement.closest('.fc-daygrid-day') as HTMLElement;
       const allHarnessesInOriginDay = Array.from(dayCell.querySelectorAll('.fc-daygrid-event-harness:not(.fc-daygrid-event-harness-abs)')) as HTMLElement[];
@@ -636,6 +655,32 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       const cleanup = () => {
         isDragging = false;
         document.removeEventListener('mousemove', handleMouseMove);
+
+        // Restore the dragged harness to its original dimensions
+        if (draggedHarness) {
+          if (draggedHarness.dataset.originalHeight) {
+            draggedHarness.style.setProperty('height', draggedHarness.dataset.originalHeight, 'important');
+            delete draggedHarness.dataset.originalHeight;
+          }
+          if (draggedHarness.dataset.originalMarginTop) {
+            draggedHarness.style.setProperty('margin-top', draggedHarness.dataset.originalMarginTop, 'important');
+            delete draggedHarness.dataset.originalMarginTop;
+          }
+          if (draggedHarness.dataset.originalMarginBottom) {
+            draggedHarness.style.setProperty('margin-bottom', draggedHarness.dataset.originalMarginBottom, 'important');
+            delete draggedHarness.dataset.originalMarginBottom;
+          }
+          if (draggedHarness.dataset.originalPaddingTop) {
+            draggedHarness.style.setProperty('padding-top', draggedHarness.dataset.originalPaddingTop, 'important');
+            delete draggedHarness.dataset.originalPaddingTop;
+          }
+          if (draggedHarness.dataset.originalPaddingBottom) {
+            draggedHarness.style.setProperty('padding-bottom', draggedHarness.dataset.originalPaddingBottom, 'important');
+            delete draggedHarness.dataset.originalPaddingBottom;
+          }
+          draggedHarness.style.removeProperty('overflow');
+          draggedHarness.style.removeProperty('opacity');
+        }
 
         // Remove drop target highlight
         document.querySelectorAll('.fc-day-drop-target').forEach(el => {
