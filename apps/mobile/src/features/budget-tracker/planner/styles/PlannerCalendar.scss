@@ -209,10 +209,9 @@
     .fc-daygrid-day {
       border-color: $medium-gray; // Match DataGrid border color
 
-      // Drop target highlight
+      // Drop target highlight - use box-shadow to create yellow border on all 4 sides
       &.fc-day-drop-target {
-        outline: 3px solid #fbbf24 !important; // Yellow border
-        outline-offset: -3px;
+        box-shadow: inset 0 0 0 1px #fbbf24 !important; // Yellow border on all sides
         z-index: 1;
         position: relative;
       }
@@ -800,4 +799,11 @@
 .fc-event-dragging:not(.fc-event-mirror) {
   opacity: 0.3 !important;
   transition: opacity 0.15s ease !important;
+}
+
+// Force harness to stay hidden (used during drop to prevent flicker)
+.fc-daygrid-event-harness.force-hidden-harness {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
 }

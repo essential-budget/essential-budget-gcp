@@ -5,6 +5,7 @@ import React, {
   useImperativeHandle,
   forwardRef,
 } from 'react';
+import { flushSync } from 'react-dom';
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import listPlugin from '@fullcalendar/list';
@@ -254,6 +255,20 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       return calEvents;
     }, [localEvents, currency, selectedItemEvent]);
 
+    // Debug: Log when calendarEvents changes (this triggers FullCalendar re-render)
+    React.useEffect(() => {
+      console.log('🟣 [RENDER] calendarEvents changed, FullCalendar will re-render');
+      console.log('🟣 [RENDER] Checking gap state at render time');
+      const gaps = document.querySelectorAll('.fc-daygrid-event-harness.fc-event-shift-down');
+      console.log('🟣 [RENDER] Gaps at render time:', gaps.length);
+      if (gaps.length > 0) {
+        gaps.forEach((gap, idx) => {
+          const harness = gap as HTMLElement;
+          console.log(`🟣 [RENDER] Gap ${idx}: marginTop=${harness.style.marginTop}, marginBottom=${harness.style.marginBottom}`);
+        });
+      }
+    }, [calendarEvents]);
+
     // Handle event click (selection)
     const handleEventClick = useCallback(
       (clickInfo: EventClickArg) => {
@@ -406,21 +421,18 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       const draggedHarness = draggedElement.closest('.fc-daygrid-event-harness') as HTMLElement;
       draggedHarnessRef.current = draggedHarness;
 
-      // Collapse the original dragged element to make it look like it was removed
+      // Collapse the dragged element to remove the gap
       if (draggedHarness) {
         const computedStyle = window.getComputedStyle(draggedHarness);
         draggedHarness.dataset.originalHeight = computedStyle.height;
         draggedHarness.dataset.originalMarginTop = computedStyle.marginTop;
         draggedHarness.dataset.originalMarginBottom = computedStyle.marginBottom;
-        draggedHarness.dataset.originalPaddingTop = computedStyle.paddingTop;
-        draggedHarness.dataset.originalPaddingBottom = computedStyle.paddingBottom;
+        draggedHarness.dataset.originalOpacity = computedStyle.opacity;
 
-        // Collapse to zero height with smooth transition
+        // Collapse to zero height to remove the gap
         draggedHarness.style.setProperty('height', '0', 'important');
         draggedHarness.style.setProperty('margin-top', '0', 'important');
         draggedHarness.style.setProperty('margin-bottom', '0', 'important');
-        draggedHarness.style.setProperty('padding-top', '0', 'important');
-        draggedHarness.style.setProperty('padding-bottom', '0', 'important');
         draggedHarness.style.setProperty('overflow', 'hidden', 'important');
         draggedHarness.style.setProperty('opacity', '0', 'important');
       }
@@ -658,43 +670,30 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
 
       // Store cleanup function in ref so it can be called from drop or drag stop
       const cleanup = () => {
+        console.log('🔴 [CLEANUP] Starting cleanup');
         isDragging = false;
         document.removeEventListener('mousemove', handleMouseMove);
-
-        // Restore the dragged harness to its original dimensions
-        if (draggedHarness) {
-          if (draggedHarness.dataset.originalHeight) {
-            draggedHarness.style.setProperty('height', draggedHarness.dataset.originalHeight, 'important');
-            delete draggedHarness.dataset.originalHeight;
-          }
-          if (draggedHarness.dataset.originalMarginTop) {
-            draggedHarness.style.setProperty('margin-top', draggedHarness.dataset.originalMarginTop, 'important');
-            delete draggedHarness.dataset.originalMarginTop;
-          }
-          if (draggedHarness.dataset.originalMarginBottom) {
-            draggedHarness.style.setProperty('margin-bottom', draggedHarness.dataset.originalMarginBottom, 'important');
-            delete draggedHarness.dataset.originalMarginBottom;
-          }
-          if (draggedHarness.dataset.originalPaddingTop) {
-            draggedHarness.style.setProperty('padding-top', draggedHarness.dataset.originalPaddingTop, 'important');
-            delete draggedHarness.dataset.originalPaddingTop;
-          }
-          if (draggedHarness.dataset.originalPaddingBottom) {
-            draggedHarness.style.setProperty('padding-bottom', draggedHarness.dataset.originalPaddingBottom, 'important');
-            delete draggedHarness.dataset.originalPaddingBottom;
-          }
-          draggedHarness.style.removeProperty('overflow');
-          draggedHarness.style.removeProperty('opacity');
-        }
 
         // Remove drop target highlight
         document.querySelectorAll('.fc-day-drop-target').forEach(el => {
           el.classList.remove('fc-day-drop-target');
         });
 
-        // Ensure all animations are cleared
-        document.querySelectorAll('.fc-daygrid-event-harness.fc-event-shift-down').forEach(el => {
+        // Remove all gap margin animations IMMEDIATELY
+        // This must happen BEFORE the optimistic update triggers a re-render
+        // Otherwise FullCalendar will render the event below the gap
+        const gapsToClean = document.querySelectorAll('.fc-daygrid-event-harness.fc-event-shift-down');
+        console.log('🔴 [CLEANUP] Found', gapsToClean.length, 'gaps to clean');
+
+        gapsToClean.forEach((el, idx) => {
           const harness = el as HTMLElement;
+          const beforeMarginTop = harness.style.marginTop;
+          const beforeMarginBottom = harness.style.marginBottom;
+
+          // CRITICAL: Disable CSS transitions before removing margins
+          // Otherwise the 0.2s margin transition causes the event to appear below the gap and slide up
+          harness.style.setProperty('transition', 'none', 'important');
+
           if (harness.dataset.originalMarginTop) {
             harness.style.setProperty('margin-top', harness.dataset.originalMarginTop, 'important');
             delete harness.dataset.originalMarginTop;
@@ -704,7 +703,20 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             delete harness.dataset.originalMarginBottom;
           }
           harness.classList.remove('fc-event-shift-down');
+
+          // Re-enable transitions after a frame (margins are now set)
+          requestAnimationFrame(() => {
+            harness.style.removeProperty('transition');
+          });
+
+          console.log(`🔴 [CLEANUP] Gap ${idx}: ${beforeMarginTop}/${beforeMarginBottom} → ${harness.style.marginTop}/${harness.style.marginBottom}`);
         });
+
+        console.log('🔴 [CLEANUP] Cleanup complete');
+
+        // DON'T restore the dragged harness opacity
+        // It stays invisible (opacity: 0) until React re-renders with the correct position
+        // This prevents showing the event in the old position during the transition
       };
 
       cleanupDragRef.current = cleanup;
@@ -713,6 +725,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
     // Handle event drop - reorder the event
     const handleEventDrop = useCallback(
       async (info: EventDropArg) => {
+        console.log('🟠 [DROP] FullCalendar eventDrop fired');
         console.log('!!! DROP:', JSON.stringify({
           event: info.event.title,
           fcDate: info.event.start?.toISOString(),
@@ -720,9 +733,13 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           insertAfter: dropInsertAfterEventIdRef.current,
         }));
 
+        // DON'T call info.revert() - it causes flicker
+        // DON'T try to hide elements - FullCalendar manages its own DOM
+        // Instead: Our optimistic update will override FullCalendar's state immediately
+        // FullCalendar will re-render based on our events prop with the correct sort order
+
         if (!onReorder) {
           console.error('!!! [PlannerCalendar] No onReorder handler provided');
-          info.revert();
           return;
         }
 
@@ -732,7 +749,6 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
 
         if (!originalEvent) {
           console.error('No original event found in drop info');
-          info.revert();
           return;
         }
 
@@ -761,7 +777,6 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           // Fall back to FullCalendar's drop date
           if (!info.event.start) {
             console.error('!!! No target date available from FullCalendar or mousemove tracking');
-            info.revert();
             return;
           }
           normalizedDate = DateUtils.toDateAtNoonUTC(info.event.start);
@@ -804,8 +819,26 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           console.log('!!! INSERT AT START (null is valid)');
         }
 
-        // Apply optimistic update to local events immediately
-        setLocalEvents(prevEvents => {
+        // CRITICAL: Clean up gap margins BEFORE optimistic update
+        // This ensures FullCalendar renders the event in the correct position (not below the gap)
+        console.log('🔵 [DROP] BEFORE cleanup - checking gap state');
+        const gapsBeforeCleanup = document.querySelectorAll('.fc-daygrid-event-harness.fc-event-shift-down');
+        console.log('🔵 [DROP] Gaps before cleanup:', gapsBeforeCleanup.length);
+
+        if (cleanupDragRef.current) {
+          cleanupDragRef.current();
+          cleanupDragRef.current = null;
+        }
+
+        const gapsAfterCleanup = document.querySelectorAll('.fc-daygrid-event-harness.fc-event-shift-down');
+        console.log('🔵 [DROP] Gaps after cleanup:', gapsAfterCleanup.length);
+        console.log('🔵 [DROP] Calling setLocalEvents with flushSync (forces IMMEDIATE React re-render)');
+
+        // CRITICAL: Use flushSync to force React to update SYNCHRONOUSLY
+        // This ensures FullCalendar re-renders with correct data BEFORE it can show stale state
+        flushSync(() => {
+          setLocalEvents(prevEvents => {
+          console.log('🟢 [DROP] Inside setLocalEvents callback');
           // Update the dragged event's date
           const newEvents = prevEvents.map(e => {
             if ('header' in e && e.header === true) return e;
@@ -870,7 +903,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           }
 
           // Return updated events with new sort value for dragged event only
-          return newEvents.map(e => {
+          const finalEvents = newEvents.map(e => {
             if ('header' in e && e.header === true) return e;
             const itemEvent = e as ItemEvent;
 
@@ -882,14 +915,20 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             }
             return itemEvent;
           });
+          console.log('🟢 [DROP] Returning updated events from setLocalEvents, newSort:', newSort);
+          return finalEvents;
+          });
         });
 
-        // Clean up gap AFTER React renders with optimistic position
+        console.log('🔵 [DROP] flushSync completed - React has rendered synchronously');
+
+        // Clean up the force-hidden class after React renders
         requestAnimationFrame(() => {
-          // Full cleanup
-          if (cleanupDragRef.current) {
-            cleanupDragRef.current();
-            cleanupDragRef.current = null;
+          if (draggedHarnessRef.current) {
+            console.log('🟠 [DROP] Removing force-hidden class after React render');
+            draggedHarnessRef.current.classList.remove('force-hidden-harness');
+            draggedHarnessRef.current.style.removeProperty('visibility');
+            // Keep opacity: 0 for now - FullCalendar will handle it when it re-renders
           }
         });
 
@@ -908,7 +947,6 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           console.error('Error during reorder:', error);
           // On error, revert to original events from props
           setLocalEvents(events);
-          info.revert();
         }
       },
       [onReorder, calendarEvents, events],
@@ -938,8 +976,46 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         }));
 
         if (onReorder) {
-          // Apply optimistic update to local events immediately
-          setLocalEvents(prevEvents => {
+          // CRITICAL: Clean up gap margins BEFORE optimistic update
+          // This ensures FullCalendar renders the event in the correct position (not below the gap)
+          if (cleanupDragRef.current) {
+            cleanupDragRef.current();
+            cleanupDragRef.current = null;
+          }
+
+          // CRITICAL: For same-date drags, restore the collapsed harness dimensions
+          // Otherwise FullCalendar can't properly render the event at its new position
+          if (draggedHarnessRef.current && draggedHarnessRef.current.parentElement) {
+            console.log('🔵 [DRAG STOP] Restoring dragged harness for same-date reorder');
+            const harness = draggedHarnessRef.current;
+
+            // Restore dimensions (but keep transition disabled for instant change)
+            harness.style.setProperty('transition', 'none', 'important');
+
+            if (harness.dataset.originalHeight) {
+              harness.style.setProperty('height', harness.dataset.originalHeight, 'important');
+              delete harness.dataset.originalHeight;
+            }
+            if (harness.dataset.originalMarginTop) {
+              harness.style.setProperty('margin-top', harness.dataset.originalMarginTop, 'important');
+              delete harness.dataset.originalMarginTop;
+            }
+            if (harness.dataset.originalMarginBottom) {
+              harness.style.setProperty('margin-bottom', harness.dataset.originalMarginBottom, 'important');
+              delete harness.dataset.originalMarginBottom;
+            }
+            harness.style.removeProperty('overflow');
+            harness.style.removeProperty('opacity');
+
+            // Re-enable transitions after a frame
+            requestAnimationFrame(() => {
+              harness.style.removeProperty('transition');
+            });
+          }
+
+          // Apply optimistic update with flushSync for immediate synchronous render
+          flushSync(() => {
+            setLocalEvents(prevEvents => {
             // Get all events on the target date (including dragged event since same date)
             const allEventsOnTargetDate = prevEvents.filter(e => {
               if ('header' in e && e.header === true) return false;
@@ -1002,15 +1078,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
               }
               return itemEvent;
             });
-          });
-
-          // Clean up gap AFTER React renders with optimistic position
-          requestAnimationFrame(() => {
-            // Full cleanup
-            if (cleanupDragRef.current) {
-              cleanupDragRef.current();
-              cleanupDragRef.current = null;
-            }
+            });
           });
 
           try {
