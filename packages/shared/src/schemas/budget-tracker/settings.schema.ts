@@ -31,6 +31,8 @@ export const SettingsSchema = z.object({
   bgt: z.string().optional(),
   /** planner tab - header type */
   plnHd: z.number().optional(), // PlannerHeaderType
+  /** planner calendar - max events per day (null = show all) */
+  maxEvtDay: z.number().nullable().optional(),
   /** AI budget creation enabled (default true) */
   aiEnabled: z.boolean().optional(),
   /** AI reasoning level (default 'low') */

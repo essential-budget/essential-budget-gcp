@@ -657,3 +657,55 @@ BEGIN
   WHERE created_at < CURRENT_TIMESTAMP - INTERVAL '7 days';
 END;
 $$ LANGUAGE plpgsql;
+
+-- ============================================================================
+-- USER MANAGEMENT FUNCTIONS
+-- ============================================================================
+
+-- Create a new user with settings and preferences
+CREATE OR REPLACE FUNCTION fn_create_user(
+  p_firebase_uid TEXT,
+  p_email TEXT,
+  p_display_name TEXT,
+  p_provider TEXT,
+  p_locale TEXT,
+  p_photo_url TEXT,
+  p_email_preferences TEXT,
+  p_ai_preferences TEXT
+)
+RETURNS TABLE(p_user_id UUID) AS $$
+DECLARE
+  v_user_id UUID;
+  v_email_prefs JSONB;
+BEGIN
+  -- Generate new user ID
+  v_user_id := uuid_generate_v4();
+
+  -- Insert user
+  INSERT INTO users (
+    id, firebase_uid, email, display_name, provider, locale, photo_url
+  ) VALUES (
+    v_user_id, p_firebase_uid, p_email, p_display_name, p_provider, p_locale, p_photo_url
+  );
+
+  -- Create user settings (with defaults)
+  INSERT INTO user_settings (user_id)
+  VALUES (v_user_id);
+
+  -- Create email preferences if provided
+  IF p_email_preferences IS NOT NULL THEN
+    v_email_prefs := p_email_preferences::JSONB;
+    INSERT INTO email_preferences (
+      user_id, opt_out_all, opt_out_service_updates, opt_out_features
+    ) VALUES (
+      v_user_id,
+      COALESCE((v_email_prefs->>'optOut')::BOOLEAN, false),
+      COALESCE((v_email_prefs->>'svcUpdates')::BOOLEAN, false),
+      COALESCE((v_email_prefs->>'features')::BOOLEAN, false)
+    );
+  END IF;
+
+  -- Return the user ID
+  RETURN QUERY SELECT v_user_id;
+END;
+$$ LANGUAGE plpgsql;

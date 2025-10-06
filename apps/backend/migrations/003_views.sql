@@ -27,6 +27,7 @@ SELECT
   us.user_id AS id,
   us.last_selected_budget_id AS bgt,
   us.planner_header_type AS "plnHd",
+  us.max_events_per_day AS "maxEvtDay",
   us.ai_enabled AS "aiEnabled",
   us.ai_reasoning_level AS "aiReasoningLevel",
   us.use_integrated_ai AS "useIntegratedAI",

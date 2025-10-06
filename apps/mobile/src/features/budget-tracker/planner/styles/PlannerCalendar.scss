@@ -19,7 +19,7 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
-    
+
     // Remove all outer borders from the main calendar container
     border: none !important;
 
@@ -55,7 +55,7 @@
       &:has(.fc-toolbar-chunk:empty) {
         margin-bottom: 0;
       }
-      
+
       // Special case: ensure margin when title has content
       &:has(.fc-toolbar-title:not(:empty)) {
         margin-bottom: 10px;
@@ -97,30 +97,31 @@
       border: none; // Remove outer border
       flex: 1;
       min-height: 0;
-      
+
       // Set inner borders to match DataGrid
       table {
         border: none;
       }
-      
-      td, th {
+
+      td,
+      th {
         // Light theme border color
         border-color: $medium-gray;
       }
-      
+
       // Remove outer borders from first/last cells (except top)
       // Remove left border from leftmost cells
       td:first-child,
       th:first-child {
         border-left: none;
       }
-      
+
       // Remove right border from rightmost cells
       td:last-child,
       th:last-child {
         border-right: none;
       }
-      
+
       // Remove bottom border from bottom row
       tbody tr:last-child td {
         border-bottom: none;
@@ -131,7 +132,7 @@
     .fc-view-harness {
       height: 100%;
       position: relative;
-      
+
       // Remove outer borders from view container
       & > div {
         border: none !important;
@@ -166,10 +167,6 @@
       // Make day view events stack nicely
       .fc-daygrid-day-events {
         margin-top: 8px;
-      }
-
-      .fc-event {
-        margin-bottom: 4px;
       }
 
       // Larger font for single day view
@@ -281,6 +278,7 @@
 
     // Smooth transitions for all event harnesses during drag operations
     .fc-daygrid-event-harness {
+      margin-bottom: 2px;
       transition:
         height 0.2s cubic-bezier(0.4, 0, 0.2, 1),
         margin-top 0.2s cubic-bezier(0.4, 0, 0.2, 1),
@@ -290,7 +288,8 @@
         opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 
       // Performance hint for browsers to optimize animation
-      will-change: height, margin-top, margin-bottom, padding-top, padding-bottom, opacity;
+      will-change:
+        height, margin-top, margin-bottom, padding-top, padding-bottom, opacity;
     }
 
     // Event harness separation during drag - smooth animation for margin changes
@@ -347,16 +346,16 @@
         max-height: calc(60vh - 60px);
 
         .fc-daygrid-event-harness {
-          margin-bottom: 4px;
+          margin-bottom: 2px;
         }
 
         .fc-event {
-          margin: 2px 0;
+          margin: 0.5px;
         }
 
         // Drop target highlight for popover body
         &.fc-popover-drop-target {
-          box-shadow: inset 0 0 0 2px #fbbf24 !important; // Yellow border on all sides
+          box-shadow: inset 0 0 0 1px #fbbf24 !important; // Yellow border on all sides
           border-radius: 4px;
         }
       }
@@ -529,41 +528,42 @@
     .fc {
       // Dark theme borders to match DataGrid
       .fc-scrollgrid {
-        td, th {
+        td,
+        th {
           border-color: $light-slate; // Dark theme border color
         }
       }
-      
+
       .fc-scrollgrid-section-header {
         .fc-col-header-cell {
           border-color: $light-slate;
         }
       }
-      
+
       .fc-daygrid-day {
         border-color: $light-slate;
       }
-      
+
       .fc-popover {
         border-color: $light-slate;
-        
+
         .fc-popover-header {
           border-bottom-color: $light-slate;
         }
       }
-      
+
       .fc-list {
         border-color: $light-slate;
-        
+
         .fc-list-day {
           border-color: $light-slate;
         }
-        
+
         .fc-list-event td {
           border-color: $light-slate;
         }
       }
-      
+
       .fc-button {
         &:not(.fc-button-active):not(:hover) {
           background-color: var(--ion-color-primary);
@@ -678,9 +678,9 @@
 
 // Selected event highlight (yellow/amber)
 .fc-event[style*='rgb(251, 191, 36)'] {
+  border-width: 1px !important;
   border-color: #fbbf24 !important;
-  border-width: 3px !important;
-  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.3);
+  box-shadow: inset 0 0 0 1px #fbbf24 !important;
 }
 
 // Global dark mode overrides for list view using Ionic's dark mode class
@@ -791,7 +791,8 @@
 }
 
 @keyframes dropZonePulse {
-  0%, 100% {
+  0%,
+  100% {
     opacity: 0.6;
     transform: scaleY(1);
   }

@@ -35,6 +35,7 @@ interface PlannerCalendarProps {
   currency: string;
   onTitleChange?: (title: string) => void;
   hideTitle?: boolean;
+  maxEventsPerDay?: number | null;
 }
 
 export interface PlannerCalendarRef {
@@ -77,6 +78,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       currency,
       onTitleChange,
       hideTitle = false,
+      maxEventsPerDay = 5,
     },
     ref,
   ) => {
@@ -1159,7 +1161,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           dragScroll={false}
           fixedMirrorParent={document.body}
           height="100%"
-          dayMaxEvents={20}
+          dayMaxEvents={maxEventsPerDay ?? false}
           moreLinkClick={handleMoreLinkClick}
           moreLinkClassNames="fc-more-link-custom"
           moreLinkContent={(args) => `+${args.num} more`}
@@ -1176,7 +1178,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           dayPopoverFormat={{ month: 'long', day: 'numeric', year: 'numeric' }}
           views={{
             dayGridMonth: {
-              dayMaxEvents: 20,
+              dayMaxEvents: maxEventsPerDay ?? false,
               moreLinkClick: handleMoreLinkClick,
             },
             dayGridWeek: {

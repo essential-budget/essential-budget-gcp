@@ -25,6 +25,7 @@ import {
   chevronBack,
   chevronForward,
   ellipsisVertical,
+  eyeOutline,
 } from 'ionicons/icons';
 import {
   FileSpreadsheet,
@@ -63,6 +64,8 @@ interface PlannerToolbarProps {
   onCalendarViewChange?: (view: string) => void;
   currentCalendarView?: string;
   calendarTitle?: string;
+  maxEventsPerDay?: number | null;
+  onMaxEventsPerDayChange?: (value: number | null) => void;
   onImportTransactions?: (method: 'easy' | 'easier' | 'easiest') => void;
 }
 
@@ -86,6 +89,8 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       onCalendarViewChange,
       currentCalendarView = 'dayGridMonth',
       calendarTitle,
+      maxEventsPerDay = 5,
+      onMaxEventsPerDayChange,
       onImportTransactions,
     },
     ref,
@@ -249,6 +254,13 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 <IonSelectOption value="dayGridWeek">Week</IonSelectOption>
                 <IonSelectOption value="dayGridDay">Day</IonSelectOption>
               </IonSelect>
+
+              {/* Max Events Per Day Button - Only visible in month view */}
+              {currentCalendarView === 'dayGridMonth' && (
+                <IonButton id="max-events-selector">
+                  <IonIcon slot="icon-only" icon={eyeOutline} />
+                </IonButton>
+              )}
 
               {/* Left chevron button */}
               <IonButton onClick={onCalendarPrev}>
@@ -414,6 +426,63 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 <IonLabel>Export to CSV</IonLabel>
               </IonItem>
             </IonList>
+          </IonPopover>
+        )}
+
+        {/* Max Events Per Day Popover - only render when in calendar month view */}
+        {viewMode === 'calendar' && currentCalendarView === 'dayGridMonth' && (
+          <IonPopover trigger="max-events-selector" dismissOnSelect={true}>
+            <div style={{ padding: '8px 0' }}>
+              <div
+                style={{
+                  padding: '8px 16px',
+                  fontSize: '14px',
+                  fontWeight: '600',
+                  color: 'var(--ion-color-medium)',
+                  borderBottom: '1px solid var(--ion-color-light)',
+                }}
+              >
+                Max Events/Day
+              </div>
+              <IonList lines="none">
+                <IonItem button onClick={() => onMaxEventsPerDayChange?.(3)}>
+                  <IonLabel>3 events</IonLabel>
+                  {maxEventsPerDay === 3 && (
+                    <IonIcon slot="end" icon={checkmark} />
+                  )}
+                </IonItem>
+                <IonItem button onClick={() => onMaxEventsPerDayChange?.(5)}>
+                  <IonLabel>5 events</IonLabel>
+                  {maxEventsPerDay === 5 && (
+                    <IonIcon slot="end" icon={checkmark} />
+                  )}
+                </IonItem>
+                <IonItem button onClick={() => onMaxEventsPerDayChange?.(10)}>
+                  <IonLabel>10 events</IonLabel>
+                  {maxEventsPerDay === 10 && (
+                    <IonIcon slot="end" icon={checkmark} />
+                  )}
+                </IonItem>
+                <IonItem button onClick={() => onMaxEventsPerDayChange?.(20)}>
+                  <IonLabel>20 events</IonLabel>
+                  {maxEventsPerDay === 20 && (
+                    <IonIcon slot="end" icon={checkmark} />
+                  )}
+                </IonItem>
+                <IonItem button onClick={() => onMaxEventsPerDayChange?.(30)}>
+                  <IonLabel>30 events</IonLabel>
+                  {maxEventsPerDay === 30 && (
+                    <IonIcon slot="end" icon={checkmark} />
+                  )}
+                </IonItem>
+                <IonItem button onClick={() => onMaxEventsPerDayChange?.(null)}>
+                  <IonLabel>All</IonLabel>
+                  {maxEventsPerDay === null && (
+                    <IonIcon slot="end" icon={checkmark} />
+                  )}
+                </IonItem>
+              </IonList>
+            </div>
           </IonPopover>
         )}
 

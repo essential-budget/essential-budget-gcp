@@ -127,11 +127,12 @@ BEGIN
     v_settings := p_settings::JSONB;
 
     INSERT INTO user_settings (
-      user_id, last_selected_budget_id, planner_header_type, ai_enabled, ai_reasoning_level, use_integrated_ai
+      user_id, last_selected_budget_id, planner_header_type, max_events_per_day, ai_enabled, ai_reasoning_level, use_integrated_ai
     ) VALUES (
       p_user_id,
       (v_settings->>'bgt')::UUID,
       (v_settings->>'plnHd')::INTEGER,
+      (v_settings->>'maxEvtDay')::INTEGER,
       (v_settings->>'aiEnabled')::BOOLEAN,
       v_settings->>'aiReasoningLevel',
       (v_settings->>'useIntegratedAI')::BOOLEAN
@@ -139,6 +140,7 @@ BEGIN
     ON CONFLICT (user_id) DO UPDATE SET
       last_selected_budget_id = COALESCE(EXCLUDED.last_selected_budget_id, user_settings.last_selected_budget_id),
       planner_header_type = COALESCE(EXCLUDED.planner_header_type, user_settings.planner_header_type),
+      max_events_per_day = COALESCE(EXCLUDED.max_events_per_day, user_settings.max_events_per_day),
       ai_enabled = COALESCE(EXCLUDED.ai_enabled, user_settings.ai_enabled),
       ai_reasoning_level = COALESCE(EXCLUDED.ai_reasoning_level, user_settings.ai_reasoning_level),
       use_integrated_ai = COALESCE(EXCLUDED.use_integrated_ai, user_settings.use_integrated_ai),

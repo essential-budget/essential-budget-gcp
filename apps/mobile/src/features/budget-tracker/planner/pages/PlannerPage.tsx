@@ -50,6 +50,7 @@ import AITransactionAnalysisDialog from '@/features/ai/transaction-analysis/comp
 import { AILoadingModal, type LoadingStage } from '@/features/ai/transaction-analysis/components/AILoadingModal';
 import { useTransactionResolver } from '../hooks/useTransactionResolver';
 import { DateUtils } from '@/core/utils/DateUtils';
+import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 
 // Type guard to check if an item is a header
 const isItemEventHeader = (event: GridItemEvent): event is ItemEventHeader => {
@@ -94,7 +95,7 @@ export function findNearestItemEvent(
 }
 
 const PlannerPage: React.FC = () => {
-  const { currency, canAccessPremiumFeatures } = useApp();
+  const { currency, canAccessPremiumFeatures, settings, refreshSettings } = useApp();
 
   const headerOptions = [
     { type: PlannerHeaderType.None, label: 'No Headers' },
@@ -123,6 +124,7 @@ const PlannerPage: React.FC = () => {
   const [currentCalendarView, setCurrentCalendarView] =
     useState<string>('dayGridMonth');
   const [calendarTitle, setCalendarTitle] = useState<string>('');
+  const [maxEventsPerDay, setMaxEventsPerDay] = useState<number | null>(5);
   const [isAIDialogOpen, setIsAIDialogOpen] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiLoadingStage, setAiLoadingStage] = useState<LoadingStage>('analyzing');
@@ -245,6 +247,13 @@ const PlannerPage: React.FC = () => {
       }
     }, 300);
   }, [itemEvents, searchEvents, selectedHeaderType]);
+
+  // Load maxEventsPerDay from settings
+  useEffect(() => {
+    if (settings?.maxEvtDay !== undefined) {
+      setMaxEventsPerDay(settings.maxEvtDay);
+    }
+  }, [settings]);
 
   // Handle window resize for large screen detection
   useEffect(() => {
@@ -523,6 +532,20 @@ const PlannerPage: React.FC = () => {
     // User can close it manually when done
   };
 
+  const handleMaxEventsPerDayChange = async (value: number | null) => {
+    setMaxEventsPerDay(value);
+    try {
+      const userRepository = new ApiUserRepository();
+      if (budgetTrackerService.getCurrentUserId()) {
+        await userRepository.updateSettings({ maxEvtDay: value });
+        // Refresh settings to keep AppContext in sync
+        await refreshSettings();
+      }
+    } catch (error) {
+      console.error('Failed to save maxEventsPerDay setting:', error);
+    }
+  };
+
   // Memoize filtered planner events to prevent unnecessary re-renders
   // MUST be before any early returns to follow React hooks rules
 
@@ -585,6 +608,8 @@ const PlannerPage: React.FC = () => {
                 }}
                 currentCalendarView={currentCalendarView}
                 calendarTitle={calendarTitle}
+                maxEventsPerDay={maxEventsPerDay}
+                onMaxEventsPerDayChange={handleMaxEventsPerDayChange}
                 onImportTransactions={
                   canAccessPremiumFeatures
                     ? handleImportTransactions
@@ -699,6 +724,7 @@ const PlannerPage: React.FC = () => {
                     selectedItemEvent={selectedItemEvent ?? undefined}
                     onSelect={handleSelected}
                     onDoubleClick={handleRowDoubleClick}
+                    maxEventsPerDay={maxEventsPerDay}
                     onReorder={async (eventId, targetDate, insertAfterEventId) => {
                       console.log('Calendar drop: eventId:', eventId, 'targetDate:', targetDate.toLocaleDateString(), 'insertAfterEventId:', insertAfterEventId);
 

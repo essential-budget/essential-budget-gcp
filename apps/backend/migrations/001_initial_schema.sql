@@ -43,12 +43,15 @@ CREATE TABLE user_settings (
   user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   last_selected_budget_id UUID,
   planner_header_type INTEGER DEFAULT 0 CHECK (planner_header_type BETWEEN 0 AND 5),
+  max_events_per_day INTEGER DEFAULT 5 CHECK (max_events_per_day > 0 OR max_events_per_day IS NULL),
   ai_enabled BOOLEAN DEFAULT true,
   ai_reasoning_level TEXT DEFAULT 'low' CHECK (ai_reasoning_level IN ('minimal', 'low', 'medium', 'high')),
   use_integrated_ai BOOLEAN DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+COMMENT ON COLUMN user_settings.max_events_per_day IS 'Maximum number of events to display per day in calendar month view (NULL = show all)';
 
 -- Subscriptions table
 CREATE TABLE subscriptions (
