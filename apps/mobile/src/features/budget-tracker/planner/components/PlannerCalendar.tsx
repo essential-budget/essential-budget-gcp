@@ -437,9 +437,12 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         draggedHarness.style.setProperty('opacity', '0', 'important');
       }
 
-      // Get the original index of the dragged harness in its day
+      // Get the original index of the dragged harness in its container (day cell or popover)
       const dayCell = draggedElement.closest('.fc-daygrid-day') as HTMLElement;
-      const allHarnessesInOriginDay = Array.from(dayCell.querySelectorAll('.fc-daygrid-event-harness:not(.fc-daygrid-event-harness-abs)')) as HTMLElement[];
+      const popoverBody = draggedElement.closest('.fc-popover-body') as HTMLElement;
+      const containerEl = popoverBody || dayCell;
+
+      const allHarnessesInOriginDay = Array.from(containerEl.querySelectorAll('.fc-daygrid-event-harness:not(.fc-daygrid-event-harness-abs)')) as HTMLElement[];
       const draggedOriginalIndex = allHarnessesInOriginDay.indexOf(draggedHarness);
 
       // Track last insertion state to prevent unnecessary updates
@@ -460,16 +463,18 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           mirror.style.position = 'fixed';
         }
 
-        // Find which day cell the mouse is over
+        // Find which container (day cell or popover) the mouse is over
         const elementsUnderCursor = document.elementsFromPoint(e.clientX, e.clientY);
         const dayCell = elementsUnderCursor.find(el => el.classList.contains('fc-daygrid-day')) as HTMLElement;
+        const popoverBody = elementsUnderCursor.find(el => el.classList.contains('fc-popover-body')) as HTMLElement;
+        const dropContainer = popoverBody || dayCell;
 
 
-        // If we moved to a different day, clear all animations globally
-        if (dayCell !== lastDayCell) {
-          // Remove highlight from previous day
-          document.querySelectorAll('.fc-day-drop-target').forEach(el => {
-            el.classList.remove('fc-day-drop-target');
+        // If we moved to a different container, clear all animations globally
+        if (dropContainer !== lastDayCell) {
+          // Remove highlight from previous container
+          document.querySelectorAll('.fc-day-drop-target, .fc-popover-drop-target').forEach(el => {
+            el.classList.remove('fc-day-drop-target', 'fc-popover-drop-target');
           });
 
           document.querySelectorAll('.fc-daygrid-event-harness.fc-event-shift-down').forEach(el => {
@@ -485,25 +490,29 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             harness.classList.remove('fc-event-shift-down');
           });
 
-          // Add highlight to new day
-          if (dayCell) {
-            dayCell.classList.add('fc-day-drop-target');
+          // Add highlight to new container
+          if (dropContainer) {
+            if (popoverBody) {
+              popoverBody.classList.add('fc-popover-drop-target');
+            } else if (dayCell) {
+              dayCell.classList.add('fc-day-drop-target');
+            }
           }
 
-          lastDayCell = dayCell;
+          lastDayCell = dropContainer;
           lastInsertIndex = -1;
         }
 
-        if (dayCell) {
-          // Get all event harnesses in this day cell (not the hidden ones)
-          const allHarnesses = Array.from(dayCell.querySelectorAll('.fc-daygrid-event-harness:not(.fc-daygrid-event-harness-abs)')) as HTMLElement[];
+        if (dropContainer) {
+          // Get all event harnesses in this container (not the hidden ones)
+          const allHarnesses = Array.from(dropContainer.querySelectorAll('.fc-daygrid-event-harness:not(.fc-daygrid-event-harness-abs)')) as HTMLElement[];
 
           // Filter out the dragged harness by direct reference
           const harnesses = allHarnesses.filter(harness => harness !== draggedHarnessRef.current);
 
-          // Log all harnesses for debugging (only when day changes to avoid spam)
-          if (dayCell !== lastDayCell) {
-            console.log('!!! HARNESSES IN DAY:', JSON.stringify(harnesses.map((h, idx) => {
+          // Log all harnesses for debugging (only when container changes to avoid spam)
+          if (dropContainer !== lastDayCell) {
+            console.log('!!! HARNESSES IN CONTAINER:', JSON.stringify(harnesses.map((h, idx) => {
               const fcEventEl = h?.querySelector('.fc-event') as HTMLElement;
               const fcSeg = (fcEventEl as any)?.fcSeg;
               const fcEvent = fcSeg?.eventRange?.def;
@@ -519,8 +528,8 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
 
           if (harnesses.length > 0) {
             // Calculate insertion index based on mouse Y position with hysteresis
-            const dayRect = dayCell.getBoundingClientRect();
-            const relativeY = e.clientY - dayRect.top;
+            const containerRect = dropContainer.getBoundingClientRect();
+            const relativeY = e.clientY - containerRect.top;
 
             let insertIndex = harnesses.length; // Default to end
 
@@ -529,7 +538,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
               const harness = harnesses[i];
               const harnessRect = harness.getBoundingClientRect();
               // Use the middle of the harness as the threshold point
-              const harnessMiddle = harnessRect.top - dayRect.top + (harnessRect.height / 2);
+              const harnessMiddle = harnessRect.top - containerRect.top + (harnessRect.height / 2);
 
               if (relativeY < harnessMiddle) {
                 insertIndex = i;
@@ -537,19 +546,32 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
               }
             }
 
-            // Check if we're dragging within the same day
-            const draggedHarnessInThisDay = allHarnesses.includes(draggedHarnessRef.current!);
+            // Check if we're dragging within the same container (day or popover)
+            const draggedHarnessInThisContainer = allHarnesses.includes(draggedHarnessRef.current!);
 
             // Calculate the target position in the full array context
-            // When dragging within the same day, we need to account for the dragged item's original position
+            // When dragging within the same container, we need to account for the dragged item's original position
             let targetPositionInFullArray = insertIndex;
-            if (draggedHarnessInThisDay && insertIndex > draggedOriginalIndex) {
+            if (draggedHarnessInThisContainer && insertIndex > draggedOriginalIndex) {
               // If inserting after the original position, account for the removed item
               targetPositionInFullArray = insertIndex + 1;
             }
 
             // Store the target date and insertion index for use in drop handler
-            const dateAttr = dayCell.dataset.date;
+            // For popovers, get date from the first event; for day cells, use data-date attribute
+            let dateAttr: string | undefined;
+            if (popoverBody) {
+              // Get date from the first event in the popover
+              const firstEvent = harnesses[0]?.querySelector('.fc-event') as HTMLElement;
+              const fcSeg = (firstEvent as any)?.fcSeg;
+              const eventStart = fcSeg?.eventRange?.range?.start;
+              if (eventStart) {
+                dateAttr = eventStart.toISOString().split('T')[0]; // YYYY-MM-DD format
+              }
+            } else {
+              dateAttr = dayCell?.dataset.date;
+            }
+
             if (dateAttr) {
               const [yearStr, monthStr, dayOfMonthStr] = dateAttr.split('-');
               const year = parseInt(yearStr, 10);
@@ -599,12 +621,12 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
               console.log('!!! MARGIN UPDATE:', JSON.stringify({
                 insertIndex,
                 harnessCount: harnesses.length,
-                draggedInThisDay: draggedHarnessInThisDay,
+                draggedInThisContainer: draggedHarnessInThisContainer,
                 targetPosInFullArray: targetPositionInFullArray,
                 draggedOriginalIndex,
               }));
 
-              // First, reset ALL harnesses in this day to original state
+              // First, reset ALL harnesses in this container to original state
               harnesses.forEach((harness) => {
                 if (harness.dataset.originalMarginTop) {
                   harness.style.setProperty('margin-top', harness.dataset.originalMarginTop, 'important');
@@ -618,7 +640,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
               });
 
               // Skip animations if dragging within same day and target position == original position
-              if (draggedHarnessInThisDay && targetPositionInFullArray === draggedOriginalIndex) {
+              if (draggedHarnessInThisContainer && targetPositionInFullArray === draggedOriginalIndex) {
                 console.log('!!! SKIP: same position');
                 return;
               }
