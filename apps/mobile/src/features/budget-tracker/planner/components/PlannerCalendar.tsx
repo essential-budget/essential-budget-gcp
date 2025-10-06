@@ -8,7 +8,6 @@ import React, {
 import { flushSync } from 'react-dom';
 import FullCalendar from '@fullcalendar/react';
 import dayGridPlugin from '@fullcalendar/daygrid';
-import listPlugin from '@fullcalendar/list';
 import interactionPlugin from '@fullcalendar/interaction';
 import type {
   EventClickArg,
@@ -1139,7 +1138,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       <div className="planner-calendar">
         <FullCalendar
           ref={calendarRef}
-          plugins={[dayGridPlugin, listPlugin, interactionPlugin]}
+          plugins={[dayGridPlugin, interactionPlugin]}
           initialView="dayGridMonth"
           headerToolbar={{
             left: '',
@@ -1186,16 +1185,6 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             },
             dayGridDay: {
               dayMaxEvents: false,
-            },
-            listMonth: {
-              listDayFormat: {
-                weekday: 'long',
-                month: 'long',
-                day: 'numeric',
-                year: 'numeric',
-              },
-              listDaySideFormat: false,
-              noEventsContent: 'No events for this month',
             },
           }}
         />

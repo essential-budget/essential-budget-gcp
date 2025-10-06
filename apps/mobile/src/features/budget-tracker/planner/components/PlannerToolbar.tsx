@@ -248,7 +248,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 <IonSelectOption value="dayGridMonth">Month</IonSelectOption>
                 <IonSelectOption value="dayGridWeek">Week</IonSelectOption>
                 <IonSelectOption value="dayGridDay">Day</IonSelectOption>
-                <IonSelectOption value="listMonth">List</IonSelectOption>
               </IonSelect>
 
               {/* Left chevron button */}
