@@ -329,7 +329,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
                 )}
                 <div className="fc-event-amount">
                   {isIncome ? '+' : ''}
-                  {formattedAmount} ({originalEvent.sort.toFixed(2)})
+                  {formattedAmount}
                 </div>
               </div>
               <div className="fc-event-title">
