@@ -64,8 +64,18 @@ const setupCloudSQLConnection = async (): Promise<postgres.Options<Record<string
       throw new Error('Failed to get access token for Cloud SQL IAM authentication');
     }
 
+    // Debug logging
+    console.log('[Cloud SQL IAM] Successfully fetched OAuth token, length:', accessTokenResponse.token.length);
+    console.log('[Cloud SQL IAM] Token prefix:', accessTokenResponse.token.substring(0, 20) + '...');
+
     return accessTokenResponse.token;
   };
+
+  // Debug logging
+  console.log('[Cloud SQL IAM] Connection config:');
+  console.log('  - Host:', socketPath);
+  console.log('  - Database:', database);
+  console.log('  - Username:', username);
 
   return {
     host: socketPath,
