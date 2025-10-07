@@ -56,8 +56,8 @@ jobs:
 
       - name: Deploy to Cloud Run (Production Mode)
         run: |
-          # Deploy without setting any environment variables
-          # All env vars (secrets and config) are managed directly in Cloud Run
+          # Deploy with environment variables from backend.env.yaml
+          # Secrets are loaded from Secret Manager (STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, GEMINI_API_KEY)
           # To update Cloud Run settings without code changes, run: ./scripts/set-prod-vars.sh
           gcloud run deploy ${{ env.SERVICE }} \
             --image ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }} \
@@ -73,6 +73,8 @@ jobs:
             --timeout 60 \
             --service-account ${{ env.PROJECT_ID }}@appspot.gserviceaccount.com \
             --add-cloudsql-instances ${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod \
+            --env-vars-file backend.env.yaml \
+            --update-secrets STRIPE_SECRET_KEY=STRIPE_SECRET_KEY:latest,STRIPE_WEBHOOK_SECRET=STRIPE_WEBHOOK_SECRET:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest \
             --project ${{ env.PROJECT_ID }} \
             --quiet
 
