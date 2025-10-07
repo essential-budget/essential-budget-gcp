@@ -1,18 +1,47 @@
 import postgres from 'postgres'; // v3.4.7
 
-// Database connection string
-const connectionString = process.env.DATABASE_URL ||
-  `postgresql://${process.env.DB_USER}:${process.env.DB_PASSWORD}@${process.env.DB_HOST}/${process.env.DB_NAME}`;
+// Database connection configuration
+// For Cloud SQL IAM auth, we need to use connection options instead of URL
+// because service account emails contain @ which breaks URL parsing
+const connectionString = process.env.DATABASE_URL;
 
 // Determine if we're connecting to localhost (local development)
-const isLocalhost = connectionString.includes('localhost') || connectionString.includes('127.0.0.1');
+const isLocalhost = connectionString?.includes('localhost') || connectionString?.includes('127.0.0.1');
 
 // Optimized postgres v3.4.7 configuration for performance
 // DB_POOL_SIZE environment variable allows configuring pool size without code changes
 // Recommended: 10 for beta (Cloud SQL 628 MB RAM), scale up as needed
 const poolSize = parseInt(process.env.DB_POOL_SIZE || '10', 10);
 
-export const sql = postgres(connectionString, {
+// For Cloud SQL IAM authentication via unix socket, use object config
+// instead of URL string to avoid parsing issues with @ in service account email
+const getConnectionConfig = (): string | postgres.Options<any> => {
+  if (!connectionString) {
+    throw new Error('DATABASE_URL environment variable is required');
+  }
+
+  // If it's a simple localhost connection, use the URL string directly
+  if (isLocalhost) {
+    return connectionString;
+  }
+
+  // For Cloud SQL unix socket with IAM auth, parse and use object config
+  // Expected format: postgresql://USER@/DATABASE?host=/cloudsql/CONNECTION
+  // Parse the connection string manually to avoid @ parsing issues
+  const url = new URL(connectionString);
+  const username = decodeURIComponent(url.username);
+  const database = url.pathname.slice(1); // Remove leading /
+  const host = url.searchParams.get('host');
+
+  return {
+    host: host || undefined,
+    database,
+    username,
+    // No password for IAM authentication
+  } as postgres.Options<any>;
+};
+
+export const sql = postgres(getConnectionConfig() as any, {
   max: poolSize, // Connection pool size (configurable via DB_POOL_SIZE env var)
   idle_timeout: 20,
   connect_timeout: 10,
