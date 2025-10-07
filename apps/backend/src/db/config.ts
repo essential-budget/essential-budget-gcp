@@ -94,21 +94,44 @@ const setupCloudSQLConnection = async (): Promise<postgres.Options<Record<string
     database,
     user: username,
     password: token,
-  };
+    // Include all connection options here
+    max: poolSize,
+    idle_timeout: 20,
+    connect_timeout: 10,
+    max_lifetime: 60 * 30,
+    ssl: false,  // Disabled for unix socket (proxy handles encryption)
+    prepare: true,
+    transform: {
+      undefined: null,
+    },
+    debug: process.env.NODE_ENV === 'development',
+    onnotice: () => {},
+  } as const;
 };
 
 // Initialize connection - use top-level await (ES modules)
 console.log('[DB CONFIG] DATABASE_URL:', connectionString);
 console.log('[DB CONFIG] isLocalhost:', isLocalhost);
 
-let connectionConfig: string | postgres.Options<Record<string, never>>;
+let connectionConfig: any;
 if (isLocalhost) {
-  console.log('[DB CONFIG] Using localhost connection string');
-  connectionConfig = connectionString!;
+  console.log('[DB CONFIG] Using localhost connection');
+  // For localhost, use connection string + options
+  connectionConfig = [connectionString!, {
+    max: poolSize,
+    idle_timeout: 20,
+    connect_timeout: 10,
+    max_lifetime: 60 * 30,
+    ssl: false,
+    prepare: true,
+    transform: { undefined: null },
+    debug: process.env.NODE_ENV === 'development',
+    onnotice: () => {},
+  }];
 } else {
   try {
     console.log('[Cloud SQL IAM] Initializing connection...');
-    connectionConfig = await setupCloudSQLConnection();
+    connectionConfig = [await setupCloudSQLConnection()];
     console.log('[Cloud SQL IAM] Connection config initialized successfully');
   } catch (error) {
     console.error('[Cloud SQL IAM] FATAL: Failed to initialize connection:', error);
@@ -116,39 +139,9 @@ if (isLocalhost) {
   }
 }
 
-// TypeScript has trouble with the union type here, but both string and Options are valid
-// This is safe because postgres() has overloads for both string and Options
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const sql = postgres(connectionConfig as any, {
-  max: poolSize, // Connection pool size (configurable via DB_POOL_SIZE env var)
-  idle_timeout: 20,
-  connect_timeout: 10,
-  max_lifetime: 60 * 30, // Close connections after 30 minutes (prevents stale connections)
-  // SSL configuration:
-  // - Local development (localhost): no SSL needed
-  // - Cloud SQL unix socket: SSL DISABLED (Cloud SQL Auth Proxy already encrypts)
-  // Important: For IAM auth over unix sockets, use sslmode=disable
-  // The proxy handles TLS 1.3 encryption, adding SSL causes connection issues
-  // See: https://cloud.google.com/sql/docs/postgres/known-issues
-  ssl: false,
-
-  // Performance optimizations
-  prepare: true, // Use prepared statements
-  types: {
-    bigint: postgres.BigInt,
-  },
-
-  // Transform for consistent date handling
-  transform: {
-    undefined: null, // Convert undefined to null
-    // Don't use camelCase transformation for now - it interferes with database column names
-  },
-
-  debug: process.env.NODE_ENV === 'development',
-
-  // Handle connection errors gracefully
-  onnotice: () => {}, // Suppress notices in development
-});
+// Create postgres instance
+// @ts-ignore - Dynamic configuration based on environment
+export const sql = postgres(...connectionConfig);
 
 // Helper for transactions
 export async function transaction<T>(
