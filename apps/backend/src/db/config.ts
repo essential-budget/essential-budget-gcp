@@ -98,8 +98,12 @@ const setupCloudSQLConnection = async (): Promise<postgres.Options<Record<string
 };
 
 // Initialize connection - use top-level await (ES modules)
+console.log('[DB CONFIG] DATABASE_URL:', connectionString);
+console.log('[DB CONFIG] isLocalhost:', isLocalhost);
+
 let connectionConfig: string | postgres.Options<Record<string, never>>;
 if (isLocalhost) {
+  console.log('[DB CONFIG] Using localhost connection string');
   connectionConfig = connectionString!;
 } else {
   try {
