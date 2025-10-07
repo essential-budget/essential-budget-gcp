@@ -3,13 +3,14 @@ FROM oven/bun:1.2.22-alpine
 
 WORKDIR /app
 
-# Copy package files first for better caching
-COPY package.json bun.lock ./
+# Copy package files and workspace config for better caching
+COPY package.json bun.lock turbo.json ./
 COPY apps/backend/package.json apps/backend/
 COPY packages/shared/package.json packages/shared/
 
 # Install dependencies using Bun (much faster than npm)
-RUN bun install --frozen-lockfile
+# Using --no-save to allow platform-specific dependencies while keeping lockfile unchanged
+RUN bun install --no-save
 
 # Copy source code
 COPY . .
