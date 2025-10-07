@@ -63,9 +63,17 @@ export class ApiService {
   public readonly history$ = this.historySubject.asObservable();
   public readonly selectedHistoryItem$ = this.selectedHistoryItemSubject.asObservable();
 
+  // Synchronous getter for current changes (no Promise overhead)
+  public get currentChanges(): ItemEventChange[] {
+    return this.changesSubject.value || [];
+  }
+
   private userId: string | null = null;
   private budgetId: string | null = null;
   private unsubscribeSSE?: () => void;
+
+  // Track pending correlationIds to ignore self-generated SSE events
+  private pendingCorrelationIds = new Set<string>();
 
   private constructor() {
     this.setupSSEListeners();
@@ -90,6 +98,13 @@ export class ApiService {
   }
 
   /**
+   * Generate a unique correlation ID for tracking requests
+   */
+  private generateCorrelationId(): string {
+    return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+  }
+
+  /**
    * Make an authenticated API request
    */
   public async request<T>(
@@ -100,11 +115,21 @@ export class ApiService {
     const token = await this.getAuthToken();
     const url = buildApiUrl(path);
 
+    // Generate correlationId and track it to ignore self-generated SSE events
+    const correlationId = this.generateCorrelationId();
+    this.pendingCorrelationIds.add(correlationId);
+
+    // Auto-cleanup after 10 seconds (SSE events should arrive within this time)
+    setTimeout(() => {
+      this.pendingCorrelationIds.delete(correlationId);
+    }, 10000);
+
     const response = await fetch(url, {
       method,
       headers: {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
+        'X-Correlation-ID': correlationId,
       },
       body: body ? JSON.stringify(body) : undefined,
     });
@@ -164,10 +189,18 @@ export class ApiService {
     dataSyncSSE.subscribe('account', this.handleAccountUpdate.bind(this));
     dataSyncSSE.subscribe('category', this.handleCategoryUpdate.bind(this));
     dataSyncSSE.subscribe('item', this.handleItemUpdate.bind(this));
+    dataSyncSSE.subscribe('item-event', this.handleItemEventUpdate.bind(this));
     dataSyncSSE.subscribe('history', this.handleHistoryUpdate.bind(this));
+    dataSyncSSE.subscribe('composite', this.handleCompositeUpdate.bind(this));
   }
 
   private handleBudgetUpdate(event: any): void {
+    // Ignore events from our own requests to prevent visual glitches
+    if (event.correlationId && this.pendingCorrelationIds.has(event.correlationId)) {
+      console.log('!!! [SSE] Ignoring self-generated budget event:', event.correlationId);
+      return;
+    }
+
     const budgets = this.budgetsSubject.value;
     if (!budgets) return;
 
@@ -199,6 +232,12 @@ export class ApiService {
   }
 
   private handleAccountUpdate(event: any): void {
+    // Ignore events from our own requests to prevent visual glitches
+    if (event.correlationId && this.pendingCorrelationIds.has(event.correlationId)) {
+      console.log('!!! [SSE] Ignoring self-generated account event:', event.correlationId);
+      return;
+    }
+
     const accounts = this.accountsSubject.value;
     if (!accounts) return;
 
@@ -230,6 +269,12 @@ export class ApiService {
   }
 
   private handleCategoryUpdate(event: any): void {
+    // Ignore events from our own requests to prevent visual glitches
+    if (event.correlationId && this.pendingCorrelationIds.has(event.correlationId)) {
+      console.log('!!! [SSE] Ignoring self-generated category event:', event.correlationId);
+      return;
+    }
+
     const categories = this.categoriesSubject.value;
     if (!categories) return;
 
@@ -261,6 +306,12 @@ export class ApiService {
   }
 
   private handleItemUpdate(event: any): void {
+    // Ignore events from our own requests to prevent visual glitches
+    if (event.correlationId && this.pendingCorrelationIds.has(event.correlationId)) {
+      console.log('!!! [SSE] Ignoring self-generated item event:', event.correlationId);
+      return;
+    }
+
     const items = this.itemsSubject.value;
     if (!items) return;
 
@@ -289,8 +340,136 @@ export class ApiService {
     }
   }
 
+  private handleItemEventUpdate(event: any): void {
+    console.log('!!! [SSE] handleItemEventUpdate received:', event.operation, JSON.stringify(event.data));
+
+    // Ignore events from our own requests to prevent visual glitches
+    if (event.correlationId && this.pendingCorrelationIds.has(event.correlationId)) {
+      console.log('!!! [SSE] Ignoring self-generated item-event:', event.correlationId);
+      return;
+    }
+
+    const changes = this.changesSubject.value;
+    if (!changes) {
+      console.log('!!! [SSE] No changes loaded yet, skipping');
+      return;
+    }
+
+    switch (event.operation) {
+      case 'created':
+        // Add if not already present
+        if (!changes.find((c) => c.itemId === event.data.itemId && c.pos === event.data.pos)) {
+          console.log('!!! [SSE] Adding new change to array');
+          this.changesSubject.next([...changes, event.data]);
+        } else {
+          console.log('!!! [SSE] Change already exists, skipping');
+        }
+        break;
+
+      case 'updated': {
+        // Update if exists, add if doesn't (upsert behavior)
+        const existingIndex = changes.findIndex(
+          (c) => c.itemId === event.data.itemId && c.pos === event.data.pos
+        );
+        if (existingIndex >= 0) {
+          console.log('!!! [SSE] Updating existing change in array');
+          this.changesSubject.next(
+            changes.map((c) =>
+              c.itemId === event.data.itemId && c.pos === event.data.pos ? event.data : c
+            ),
+          );
+        } else {
+          console.log('!!! [SSE] Change not found, adding to array (upsert)');
+          this.changesSubject.next([...changes, event.data]);
+        }
+        break;
+      }
+
+      case 'deleted':
+        // Remove by itemId + position
+        console.log('!!! [SSE] Removing change from array');
+        this.changesSubject.next(
+          changes.filter((c) => !(c.itemId === event.itemId && c.pos === event.data.pos))
+        );
+        break;
+    }
+    console.log('!!! [SSE] changesSubject.next() called, new length:', this.changesSubject.value?.length);
+  }
+
   private handleHistoryUpdate(event: any): void {
     // TODO: Implement history updates when needed
+  }
+
+  private handleCompositeUpdate(event: any): void {
+    console.log('!!! [SSE] handleCompositeUpdate received:', event.operation, event);
+
+    // Ignore events from our own requests to prevent visual glitches
+    if (event.correlationId && this.pendingCorrelationIds.has(event.correlationId)) {
+      console.log('!!! [SSE] Ignoring self-generated composite event:', event.correlationId);
+      return;
+    }
+
+    // Composite events affect multiple entity types
+    // affectedEntities: { budgets?: string[], items?: string[], ... }
+    if (!event.affectedEntities) return;
+
+    const { budgets: budgetIds, accounts: accountIds, categories: categoryIds, items: itemIds } = event.affectedEntities;
+
+    // Handle budget deletions
+    if (budgetIds && budgetIds.length > 0 && event.operation === 'deleted') {
+      const budgets = this.budgetsSubject.value;
+      if (budgets) {
+        const updatedBudgets = budgets.filter(b => !budgetIds.includes(b.id));
+        this.budgetsSubject.next(updatedBudgets);
+
+        // Clear selected budget if it was deleted
+        if (this.selectedBudgetSubject.value && budgetIds.includes(this.selectedBudgetSubject.value.id)) {
+          this.selectedBudgetSubject.next(null);
+        }
+      }
+    }
+
+    // Handle account deletions
+    if (accountIds && accountIds.length > 0 && event.operation === 'deleted') {
+      const accounts = this.accountsSubject.value;
+      if (accounts) {
+        const updatedAccounts = accounts.filter(a => !accountIds.includes(a.id));
+        this.accountsSubject.next(updatedAccounts);
+
+        // Clear selected account if it was deleted
+        if (this.selectedAccountSubject.value && accountIds.includes(this.selectedAccountSubject.value.id)) {
+          this.selectedAccountSubject.next(null);
+        }
+      }
+    }
+
+    // Handle category deletions
+    if (categoryIds && categoryIds.length > 0 && event.operation === 'deleted') {
+      const categories = this.categoriesSubject.value;
+      if (categories) {
+        const updatedCategories = categories.filter(c => !categoryIds.includes(c.id));
+        this.categoriesSubject.next(updatedCategories);
+
+        // Clear selected category if it was deleted
+        if (this.selectedCategorySubject.value && categoryIds.includes(this.selectedCategorySubject.value.id)) {
+          this.selectedCategorySubject.next(null);
+        }
+      }
+    }
+
+    // Handle item deletions
+    if (itemIds && itemIds.length > 0 && event.operation === 'deleted') {
+      const items = this.itemsSubject.value;
+      if (items) {
+        const updatedItems = items.filter(i => !itemIds.includes(i.id));
+        this.itemsSubject.next(updatedItems);
+
+        // Clear selected item if it was deleted
+        if (this.selectedItemSubject.value && itemIds.includes(this.selectedItemSubject.value.id)) {
+          this.selectedItemSubject.next(null);
+        }
+      }
+    }
   }
 
   // ============= USER MANAGEMENT =============

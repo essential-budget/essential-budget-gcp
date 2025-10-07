@@ -73,6 +73,9 @@ export class BackupRepository extends BaseRepository<unknown> {
       accounts,
       categories,
       items,
+      schedules,
+      monthlyDates,
+      weekdays,
       history,
       itemEventChanges,
       receipts,
@@ -84,27 +87,53 @@ export class BackupRepository extends BaseRepository<unknown> {
 
       // Budgets
       this
-        .sqlClient`SELECT * FROM budgets WHERE user_id = ${userId} AND deleted_at IS NULL`,
+        .sqlClient`SELECT * FROM budgets WHERE user_id = ${userId}`,
 
       // Accounts (for all user budgets)
       this.sqlClient`
         SELECT a.* FROM accounts a
         INNER JOIN budgets b ON a.budget_id = b.id
-        WHERE b.user_id = ${userId} AND b.deleted_at IS NULL
+        WHERE b.user_id = ${userId}
       `,
 
       // Categories
       this.sqlClient`
         SELECT c.* FROM categories c
         INNER JOIN budgets b ON c.budget_id = b.id
-        WHERE b.user_id = ${userId} AND c.deleted_at IS NULL
+        WHERE b.user_id = ${userId}
       `,
 
       // Items
       this.sqlClient`
         SELECT i.* FROM items i
         INNER JOIN budgets b ON i.budget_id = b.id
-        WHERE b.user_id = ${userId} AND i.deleted_at IS NULL
+        WHERE b.user_id = ${userId}
+      `,
+
+      // Schedules
+      this.sqlClient`
+        SELECT s.* FROM schedules s
+        INNER JOIN items i ON s.item_id = i.id
+        INNER JOIN budgets b ON i.budget_id = b.id
+        WHERE b.user_id = ${userId}
+      `,
+
+      // Schedule monthly dates
+      this.sqlClient`
+        SELECT smd.* FROM schedule_monthly_dates smd
+        INNER JOIN schedules s ON smd.schedule_id = s.id
+        INNER JOIN items i ON s.item_id = i.id
+        INNER JOIN budgets b ON i.budget_id = b.id
+        WHERE b.user_id = ${userId}
+      `,
+
+      // Schedule weekdays
+      this.sqlClient`
+        SELECT sw.* FROM schedule_weekdays sw
+        INNER JOIN schedules s ON sw.schedule_id = s.id
+        INNER JOIN items i ON s.item_id = i.id
+        INNER JOIN budgets b ON i.budget_id = b.id
+        WHERE b.user_id = ${userId}
       `,
 
       // History
@@ -139,6 +168,9 @@ export class BackupRepository extends BaseRepository<unknown> {
       accounts,
       categories,
       items,
+      schedules,
+      scheduleMonthlyDates: monthlyDates,
+      scheduleWeekdays: weekdays,
       history,
       itemEventChanges,
       receipts,
@@ -156,7 +188,7 @@ export class BackupRepository extends BaseRepository<unknown> {
     // Verify budget ownership
     const [budget] = await this.sqlClient<BudgetRow[]>`
       SELECT * FROM budgets
-      WHERE id = ${budgetId} AND user_id = ${userId} AND deleted_at IS NULL
+      WHERE id = ${budgetId} AND user_id = ${userId}
     `;
 
     if (!budget) {
@@ -164,7 +196,7 @@ export class BackupRepository extends BaseRepository<unknown> {
     }
 
     // Fetch all related data in parallel
-    const [accounts, categories, items] = await Promise.all([
+    const [accounts, categories, items, schedules, monthlyDates, weekdays] = await Promise.all([
       this.sqlClient<AccountRow[]>`
         SELECT * FROM accounts
         WHERE budget_id = ${budgetId}
@@ -180,7 +212,76 @@ export class BackupRepository extends BaseRepository<unknown> {
         WHERE budget_id = ${budgetId}
         ORDER BY sort_order, name
       `,
+      // Get all schedules for items in this budget
+      this.sqlClient<any[]>`
+        SELECT s.* FROM schedules s
+        INNER JOIN items i ON s.item_id = i.id
+        WHERE i.budget_id = ${budgetId}
+        ORDER BY s.item_id
+      `,
+      // Get monthly dates for schedules
+      this.sqlClient<any[]>`
+        SELECT smd.* FROM schedule_monthly_dates smd
+        INNER JOIN schedules s ON smd.schedule_id = s.id
+        INNER JOIN items i ON s.item_id = i.id
+        WHERE i.budget_id = ${budgetId}
+        ORDER BY smd.schedule_id, smd.day_of_month
+      `,
+      // Get weekdays for schedules
+      this.sqlClient<any[]>`
+        SELECT sw.* FROM schedule_weekdays sw
+        INNER JOIN schedules s ON sw.schedule_id = s.id
+        INNER JOIN items i ON s.item_id = i.id
+        WHERE i.budget_id = ${budgetId}
+        ORDER BY sw.schedule_id, sw.day_of_week
+      `,
     ]);
+
+    // Build lookup maps for schedule-related data
+    const monthlyDatesMap = new Map<string, number[]>();
+    for (const md of monthlyDates) {
+      if (!monthlyDatesMap.has(md.schedule_id)) {
+        monthlyDatesMap.set(md.schedule_id, []);
+      }
+      monthlyDatesMap.get(md.schedule_id)!.push(md.day_of_month);
+    }
+
+    const weekdaysMap = new Map<string, number[]>();
+    for (const wd of weekdays) {
+      if (!weekdaysMap.has(wd.schedule_id)) {
+        weekdaysMap.set(wd.schedule_id, []);
+      }
+      weekdaysMap.get(wd.schedule_id)!.push(wd.day_of_week);
+    }
+
+    const schedulesMap = new Map<string, any[]>();
+    for (const schedule of schedules) {
+      if (!schedulesMap.has(schedule.item_id)) {
+        schedulesMap.set(schedule.item_id, []);
+      }
+
+      // Transform schedule to backup format with date normalization
+      const backupSchedule: any = {
+        amt: schedule.amount,
+      };
+
+      if (schedule.is_repeating !== undefined) backupSchedule.rep = schedule.is_repeating;
+      if (schedule.is_weekly !== undefined) backupSchedule.weekly = schedule.is_weekly;
+      if (schedule.interval_every !== undefined) backupSchedule.evy = schedule.interval_every;
+      if (schedule.one_time_date) backupSchedule.on = this.normalizeDateToNoonUTC(schedule.one_time_date)?.toISOString();
+
+      const dts = monthlyDatesMap.get(schedule.id);
+      if (dts && dts.length > 0) backupSchedule.dts = dts;
+
+      if (schedule.start_date) backupSchedule.beg = this.normalizeDateToNoonUTC(schedule.start_date)?.toISOString();
+      if (schedule.has_end !== undefined) backupSchedule.hasEnd = schedule.has_end;
+      if (schedule.end_date) backupSchedule.end = this.normalizeDateToNoonUTC(schedule.end_date)?.toISOString();
+
+      const dys = weekdaysMap.get(schedule.id);
+      if (dys && dys.length > 0) backupSchedule.dys = dys;
+
+      schedulesMap.get(schedule.item_id)!.push(backupSchedule);
+    }
 
     // Transform to shared Backup format
     // Note: sort property is omitted - items are exported in sort_order but field is not included
@@ -199,19 +300,33 @@ export class BackupRepository extends BaseRepository<unknown> {
         bg: a.background_color || '',
         icn: a.icon_name || '',
       })),
-      categories: categories.map((c) => ({
-        typ: c.type as 'I' | 'E',
-        nm: c.name,
-        icn: c.icon_name || '',
-        clr: c.foreground_color || '',
-        bg: c.background_color || '',
-        des: c.description ?? undefined,
-        par: c.parent_id ?? undefined,
-      })),
+      categories: categories.map((c) => {
+        // Convert parent ID to parent name for backup compatibility
+        let parentName: string | undefined = undefined;
+        if (c.parent_id) {
+          const parentCategory = categories.find((cat) => cat.id === c.parent_id);
+          if (parentCategory) {
+            parentName = parentCategory.name;
+          }
+        }
+
+        return {
+          typ: c.type as 'I' | 'E',
+          nm: c.name,
+          icn: c.icon_name || '',
+          clr: c.foreground_color || '',
+          bg: c.background_color || '',
+          des: c.description ?? undefined,
+          par: parentName,
+        };
+      }),
       items: items.map((i) => {
         // Look up account and category names from the arrays
         const account = accounts.find((a) => a.id === i.account_id);
         const category = categories.find((c) => c.id === i.category_id);
+
+        // Get schedules for this item
+        const itemSchedules = schedulesMap.get(i.id) || [];
 
         return {
           nm: i.name,
@@ -221,7 +336,7 @@ export class BackupRepository extends BaseRepository<unknown> {
           cat: category?.name || '', // Export category name
           auto: i.auto_pay,
           trk: i.track_actuals ?? undefined,
-          sch: [], // TODO: Load schedule data from schedules table
+          sch: itemSchedules, // Include actual schedule data
         };
       }),
     };
@@ -255,12 +370,18 @@ export class BackupRepository extends BaseRepository<unknown> {
       const txOptions = {
         transactionClient: tx,
         correlationId: this.correlationId,
+        firebaseUid: this.firebaseUid,  // Pass Firebase UID for SSE routing
       };
 
+      // Budget repository sends events (for budgets grid to show new budget)
       const budgetRepo = createBudgetRepository(txOptions);
-      const accountRepo = createAccountRepository(txOptions);
-      const categoryRepo = createCategoryRepository(txOptions);
-      const itemRepo = createItemRepository(txOptions);
+
+      // Suppress events for accounts, categories, and items during bulk restore
+      // Frontend will fetch these when user selects the budget
+      const suppressedOptions = { ...txOptions, suppressEvents: true };
+      const accountRepo = createAccountRepository(suppressedOptions);
+      const categoryRepo = createCategoryRepository(suppressedOptions);
+      const itemRepo = createItemRepository(suppressedOptions);
 
       // Create the budget (override AI sort with 100)
       const budget = await budgetRepo.create(userId, {

@@ -88,14 +88,14 @@ changesApp.post('/budgets/:budgetId/changes', async (c) => {
     const userRepository = createUserRepository(options);
     const itemEventChangeRepository = createItemEventChangeRepository(options);
 
-    // Get or create PostgreSQL user
-    const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
+    // Get or create PostgreSQL user (for potential future DB operations)
+    await userRepository.findOrCreate(user.uid, user.email || '');
 
     // Extract transactions from validated data (txs property in schema)
     const { txs, ...changeData } = validated;
 
-    // Create/update the change
-    const change = await itemEventChangeRepository.upsert(pgUser.id, {
+    // Create/update the change (pass Firebase UID for SSE event routing)
+    const change = await itemEventChangeRepository.upsert(user.uid, {
       budgetId,
       ...changeData,
     } as Parameters<typeof itemEventChangeRepository.upsert>[1]);
@@ -108,7 +108,7 @@ changesApp.post('/budgets/:budgetId/changes', async (c) => {
         date: tx.date instanceof Date ? tx.date.toISOString() : tx.date,
         description: tx.description || '',
       }));
-      await itemEventChangeRepository.updateTransactions(pgUser.id, change.id, change.itemId, txsWithStringDates);
+      await itemEventChangeRepository.updateTransactions(user.uid, change.id, change.itemId, txsWithStringDates);
     }
 
     return c.json(change, 201);
@@ -141,13 +141,14 @@ changesApp.put('/budgets/:budgetId/changes/:id', async (c) => {
       return c.json({ error: 'Change not found' }, 404);
     }
 
-    // Get or create PostgreSQL user
-    const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
+    // Get or create PostgreSQL user (for potential future DB operations)
+    await userRepository.findOrCreate(user.uid, user.email || '');
 
     // Extract transactions from validated data (txs property in schema)
     const { txs, ...changeData } = validated;
 
-    const change = await itemEventChangeRepository.upsert(pgUser.id, {
+    // Pass Firebase UID for SSE event routing
+    const change = await itemEventChangeRepository.upsert(user.uid, {
       id: changeId,
       budgetId,
       itemId: existingChange.itemId,
@@ -163,7 +164,7 @@ changesApp.put('/budgets/:budgetId/changes/:id', async (c) => {
         date: tx.date instanceof Date ? tx.date.toISOString() : tx.date,
         description: tx.description || '',
       }));
-      await itemEventChangeRepository.updateTransactions(pgUser.id, changeId, existingChange.itemId, txsWithStringDates);
+      await itemEventChangeRepository.updateTransactions(user.uid, changeId, existingChange.itemId, txsWithStringDates);
     }
 
     return c.json(change);
@@ -209,10 +210,11 @@ changesApp.post('/budgets/:budgetId/changes/:id/mark-history', async (c) => {
     const userRepository = createUserRepository(options);
     const itemEventChangeRepository = createItemEventChangeRepository(options);
 
-    // Get or create PostgreSQL user
-    const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
+    // Get or create PostgreSQL user (for potential future DB operations)
+    await userRepository.findOrCreate(user.uid, user.email || '');
 
-    await itemEventChangeRepository.markAsInHistory(pgUser.id, changeId);
+    // Pass Firebase UID for SSE event routing
+    await itemEventChangeRepository.markAsInHistory(user.uid, changeId);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error marking change as in history:', error);
@@ -231,10 +233,11 @@ changesApp.post('/budgets/:budgetId/changes/:id/restore', async (c) => {
     const userRepository = createUserRepository(options);
     const itemEventChangeRepository = createItemEventChangeRepository(options);
 
-    // Get or create PostgreSQL user
-    const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
+    // Get or create PostgreSQL user (for potential future DB operations)
+    await userRepository.findOrCreate(user.uid, user.email || '');
 
-    await itemEventChangeRepository.restoreFromHistory(pgUser.id, changeId);
+    // Pass Firebase UID for SSE event routing
+    await itemEventChangeRepository.restoreFromHistory(user.uid, changeId);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error restoring change:', error);
@@ -253,10 +256,11 @@ changesApp.delete('/budgets/:budgetId/changes/:id', async (c) => {
     const userRepository = createUserRepository(options);
     const itemEventChangeRepository = createItemEventChangeRepository(options);
 
-    // Get or create PostgreSQL user
-    const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
+    // Get or create PostgreSQL user (for potential future DB operations)
+    await userRepository.findOrCreate(user.uid, user.email || '');
 
-    await itemEventChangeRepository.delete(pgUser.id, changeId);
+    // Pass Firebase UID for SSE event routing
+    await itemEventChangeRepository.delete(user.uid, changeId);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error deleting change:', error);
@@ -280,10 +284,11 @@ changesApp.delete('/budgets/:budgetId/items/:itemId/changes/:position', async (c
     const userRepository = createUserRepository(options);
     const itemEventChangeRepository = createItemEventChangeRepository(options);
 
-    // Get or create PostgreSQL user
-    const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
+    // Get or create PostgreSQL user (for potential future DB operations)
+    await userRepository.findOrCreate(user.uid, user.email || '');
 
-    await itemEventChangeRepository.deleteByPosition(pgUser.id, itemId, position);
+    // Pass Firebase UID for SSE event routing
+    await itemEventChangeRepository.deleteByPosition(user.uid, itemId, position);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error deleting change by position:', error);

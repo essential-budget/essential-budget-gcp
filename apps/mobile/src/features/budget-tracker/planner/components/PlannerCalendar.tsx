@@ -87,8 +87,8 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
     const draggedHarnessRef = useRef<HTMLElement | null>(null);
     const cleanupDragRef = useRef<(() => void) | null>(null);
     const dropTargetDateRef = useRef<Date | null>(null);
-    const dropInsertIndexRef = useRef<number>(0);
     const dropInsertAfterEventIdRef = useRef<string | null>(null); // Event ID to insert after (null = insert at start)
+    const dropHandledRef = useRef<boolean>(false); // Prevent duplicate onReorder calls
 
     // Local state for events - allows optimistic updates without waiting for props
     const [localEvents, setLocalEvents] = React.useState<GridItemEvent[]>(events);
@@ -413,6 +413,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
 
       const originalEvent = info.event.extendedProps.originalEvent as ItemEvent;
       draggedEventRef.current = originalEvent;
+      dropHandledRef.current = false; // Reset for new drag operation
 
       // Get the dragged event's height for creating proper gap
       const draggedElement = info.el as HTMLElement;
@@ -739,230 +740,153 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       cleanupDragRef.current = cleanup;
     }, []);
 
-    // Handle event drop - reorder the event
-    const handleEventDrop = useCallback(
-      async (info: EventDropArg) => {
-        console.log('🟠 [DROP] FullCalendar eventDrop fired');
-        console.log('!!! DROP:', JSON.stringify({
-          event: info.event.title,
-          fcDate: info.event.start?.toISOString(),
-          trackedDate: dropTargetDateRef.current?.toISOString(),
-          insertAfter: dropInsertAfterEventIdRef.current,
-        }));
+    // Shared reorder logic - used by both eventDrop and eventDragStop
+    const performReorder = useCallback(async (
+      originalEvent: ItemEvent,
+      targetDate: Date,
+      insertAfterEventId: string | null,
+    ) => {
+      // CRITICAL: Clean up gap margins BEFORE optimistic update
+      if (cleanupDragRef.current) {
+        cleanupDragRef.current();
+        cleanupDragRef.current = null;
+      }
 
-        // DON'T call info.revert() - it causes flicker
-        // DON'T try to hide elements - FullCalendar manages its own DOM
-        // Instead: Our optimistic update will override FullCalendar's state immediately
-        // FullCalendar will re-render based on our events prop with the correct sort order
+      // CRITICAL: For same-date drags, restore the collapsed harness dimensions
+      if (draggedHarnessRef.current && draggedHarnessRef.current.parentElement) {
+        const harness = draggedHarnessRef.current;
+        harness.style.setProperty('transition', 'none', 'important');
 
-        if (!onReorder) {
-          console.error('!!! [PlannerCalendar] No onReorder handler provided');
-          return;
+        if (harness.dataset.originalHeight) {
+          harness.style.setProperty('height', harness.dataset.originalHeight, 'important');
+          delete harness.dataset.originalHeight;
         }
-
-        // Get the event from the drop info
-        const originalEvent = info.event.extendedProps
-          .originalEvent as ItemEvent;
-
-        if (!originalEvent) {
-          console.error('No original event found in drop info');
-          return;
+        if (harness.dataset.originalMarginTop) {
+          harness.style.setProperty('margin-top', harness.dataset.originalMarginTop, 'important');
+          delete harness.dataset.originalMarginTop;
         }
-
-        // Use the date we tracked during mousemove - this is where we showed the visual animation
-        // This is more accurate than FullCalendar's drop date, especially when dropping below
-        // the last event where the margin-bottom creates visual space but mouse might be in next cell
-        let normalizedDate = dropTargetDateRef.current;
-        let insertAfterEventId = dropInsertAfterEventIdRef.current;
-
-        // Get FullCalendar's drop date for comparison
-        const fcDate = info.event.start ? DateUtils.toDateAtNoonUTC(info.event.start) : null;
-
-        // Only use FullCalendar's date if we didn't track a date during mousemove
-        // The mousemove tracking is more accurate because it shows where we displayed the gap animation
-        if (!normalizedDate) {
-          // Fall back to FullCalendar's drop date
-          if (!info.event.start) {
-            console.error('!!! No target date available from FullCalendar or mousemove tracking');
-            return;
-          }
-          normalizedDate = DateUtils.toDateAtNoonUTC(info.event.start);
-          console.log('!!! FALLBACK TO FC DATE:', normalizedDate.toISOString());
-        } else if (fcDate && normalizedDate.getTime() !== fcDate.getTime()) {
-          // Log when dates differ but trust our mousemove tracking
-          console.log('!!! DATES DIFFER (trusting mousemove):', JSON.stringify({
-            tracked: normalizedDate.toISOString(),
-            fc: fcDate.toISOString(),
-          }));
+        if (harness.dataset.originalMarginBottom) {
+          harness.style.setProperty('margin-bottom', harness.dataset.originalMarginBottom, 'important');
+          delete harness.dataset.originalMarginBottom;
         }
+        harness.style.removeProperty('overflow');
+        harness.style.removeProperty('opacity');
 
-        // Always validate insertAfterEventId is on the target date
-        // (mousemove might have tracked wrong date or event from different date)
-        const eventsOnTargetDate = calendarEvents
-          .filter(e => {
-            const eventDate = DateUtils.toDateAtNoonUTC(e.start);
-            return eventDate.getTime() === normalizedDate!.getTime() && e.id !== originalEvent.id;
-          })
-          .sort((a, b) => a.order - b.order);
+        requestAnimationFrame(() => {
+          harness.style.removeProperty('transition');
+        });
+      }
 
-        console.log('!!! VALIDATE INSERT POSITION:', JSON.stringify({
-          originalInsertAfter: insertAfterEventId,
-          eventsOnTargetCount: eventsOnTargetDate.length,
-          eventsOnTarget: eventsOnTargetDate.map(e => e.id.split('-').slice(0,2).join('-')),
-        }));
-
-        // Validate insertAfterEventId is on the target date
-        // null is valid (means insert at start)
-        if (insertAfterEventId !== null) {
-          const isValidInsertAfter = eventsOnTargetDate.some(e => e.id === insertAfterEventId);
-
-          if (!isValidInsertAfter) {
-            // insertAfterEventId is not valid for target date, insert at end by default
-            if (eventsOnTargetDate.length > 0) {
-              insertAfterEventId = eventsOnTargetDate[eventsOnTargetDate.length - 1].id;
-              console.log('!!! CORRECTED TO END:', insertAfterEventId.split('-').slice(0,2).join('-'));
-            } else {
-              insertAfterEventId = null; // Target date has no events, will insert at start
-              console.log('!!! NO EVENTS ON TARGET, INSERT AT START');
-            }
-          } else {
-            console.log('!!! INSERT AFTER IS VALID');
-          }
-        } else {
-          console.log('!!! INSERT AT START (null is valid)');
-        }
-
-        // CRITICAL: Clean up gap margins BEFORE optimistic update
-        // This ensures FullCalendar renders the event in the correct position (not below the gap)
-        console.log('🔵 [DROP] BEFORE cleanup - checking gap state');
-        const gapsBeforeCleanup = document.querySelectorAll('.fc-daygrid-event-harness.fc-event-shift-down');
-        console.log('🔵 [DROP] Gaps before cleanup:', gapsBeforeCleanup.length);
-
-        if (cleanupDragRef.current) {
-          cleanupDragRef.current();
-          cleanupDragRef.current = null;
-        }
-
-        const gapsAfterCleanup = document.querySelectorAll('.fc-daygrid-event-harness.fc-event-shift-down');
-        console.log('🔵 [DROP] Gaps after cleanup:', gapsAfterCleanup.length);
-        console.log('🔵 [DROP] Calling setLocalEvents with flushSync (forces IMMEDIATE React re-render)');
-
-        // CRITICAL: Use flushSync to force React to update SYNCHRONOUSLY
-        // This ensures FullCalendar re-renders with correct data BEFORE it can show stale state
-        flushSync(() => {
-          setLocalEvents(prevEvents => {
-          console.log('🟢 [DROP] Inside setLocalEvents callback');
+      // Apply optimistic update with flushSync for immediate synchronous render
+      flushSync(() => {
+        setLocalEvents(prevEvents => {
           // Update the dragged event's date
           const newEvents = prevEvents.map(e => {
             if ('header' in e && e.header === true) return e;
             const itemEvent = e as ItemEvent;
-
             if (itemEvent.id === originalEvent.id) {
-              return {
-                ...itemEvent,
-                payOn: normalizedDate,
-              };
+              return { ...itemEvent, payOn: targetDate };
             }
             return itemEvent;
           });
 
-          // Get events on the target date (including dragged event)
+          // Get all events on target date
           const allEventsOnTargetDate = newEvents.filter(e => {
             if ('header' in e && e.header === true) return false;
             const itemEvent = e as ItemEvent;
             const eventDate = DateUtils.toDateAtNoonUTC(itemEvent.payOn);
-            return eventDate.getTime() === normalizedDate.getTime();
+            return eventDate.getTime() === targetDate.getTime();
           }) as ItemEvent[];
 
-          // Sort by current sort order
           allEventsOnTargetDate.sort((a, b) => a.sort - b.sort);
-
-          // Remove dragged event from list for calculation
           const eventsExcludingDragged = allEventsOnTargetDate.filter(e => e.id !== originalEvent.id);
 
-          // Calculate new sort value using same logic as backend
+          // Calculate new sort value
           let newSort: number;
-
           if (eventsExcludingDragged.length === 0) {
-            // No other events on this date - use 1.0 as default
             newSort = 1.0;
           } else if (insertAfterEventId === null) {
-            // Insert at start (before all events)
             newSort = eventsExcludingDragged[0].sort - 1.0;
           } else {
-            // Find the event to insert after
             const insertAfterIndex = eventsExcludingDragged.findIndex(e => e.id === insertAfterEventId);
-
             if (insertAfterIndex === -1) {
-              // Event not found - insert at end as fallback
-              const lastEvent = eventsExcludingDragged[eventsExcludingDragged.length - 1];
-              newSort = lastEvent.sort + 1.0;
+              newSort = eventsExcludingDragged[eventsExcludingDragged.length - 1].sort + 1.0;
             } else if (insertAfterIndex === eventsExcludingDragged.length - 1) {
-              // Inserting after the last event
-              const lastEvent = eventsExcludingDragged[insertAfterIndex];
-              newSort = lastEvent.sort + 1.0;
+              newSort = eventsExcludingDragged[insertAfterIndex].sort + 1.0;
             } else {
-              // Insert between two events - use midpoint
               const prevEvent = eventsExcludingDragged[insertAfterIndex];
               const nextEvent = eventsExcludingDragged[insertAfterIndex + 1];
-
-              if (!nextEvent) {
-                // Defensive check
-                newSort = prevEvent.sort + 1.0;
-              } else {
-                newSort = (prevEvent.sort + nextEvent.sort) / 2;
-              }
+              newSort = nextEvent ? (prevEvent.sort + nextEvent.sort) / 2 : prevEvent.sort + 1.0;
             }
           }
 
-          // Return updated events with new sort value for dragged event only
-          const finalEvents = newEvents.map(e => {
+          return newEvents.map(e => {
             if ('header' in e && e.header === true) return e;
             const itemEvent = e as ItemEvent;
-
             if (itemEvent.id === originalEvent.id) {
-              return {
-                ...itemEvent,
-                sort: newSort,
-              };
+              return { ...itemEvent, sort: newSort };
             }
             return itemEvent;
           });
-          console.log('🟢 [DROP] Returning updated events from setLocalEvents, newSort:', newSort);
-          return finalEvents;
-          });
         });
+      });
 
-        console.log('🔵 [DROP] flushSync completed - React has rendered synchronously');
-
-        // Clean up the force-hidden class after React renders
-        requestAnimationFrame(() => {
-          if (draggedHarnessRef.current) {
-            console.log('🟠 [DROP] Removing force-hidden class after React render');
-            draggedHarnessRef.current.classList.remove('force-hidden-harness');
-            draggedHarnessRef.current.style.removeProperty('visibility');
-            // Keep opacity: 0 for now - FullCalendar will handle it when it re-renders
-          }
-        });
-
-        try {
-          // Call the reorder handler with the target date and event ID to insert after
-          // The optimistic update above provides immediate visual feedback
-          // When the backend responds with updated events, the effect below will clear the optimistic state
-          await onReorder(originalEvent.id, normalizedDate, insertAfterEventId);
-
-          // Clear the dragged event reference and drop state
-          draggedEventRef.current = null;
-          dropTargetDateRef.current = null;
-          dropInsertIndexRef.current = 0;
-          dropInsertAfterEventIdRef.current = null;
-        } catch (error) {
-          console.error('Error during reorder:', error);
-          // On error, revert to original events from props
-          setLocalEvents(events);
+      try {
+        if (onReorder) {
+          await onReorder(originalEvent.id, targetDate, insertAfterEventId);
         }
+        draggedEventRef.current = null;
+        dropTargetDateRef.current = null;
+        dropInsertAfterEventIdRef.current = null;
+      } catch (error) {
+        console.error('Error during reorder:', error);
+        setLocalEvents(events);
+      }
+    }, [onReorder, events]);
+
+    // Handle event drop - reorder the event
+    const handleEventDrop = useCallback(
+      async (info: EventDropArg) => {
+        console.log('🟠 [DROP] FullCalendar eventDrop fired');
+
+        dropHandledRef.current = true;
+
+        if (!onReorder) return;
+
+        const originalEvent = info.event.extendedProps.originalEvent as ItemEvent;
+        if (!originalEvent) return;
+
+        const fcDate = info.event.start ? DateUtils.toDateAtNoonUTC(info.event.start) : null;
+        if (!fcDate) return;
+
+        let insertAfterEventId = dropInsertAfterEventIdRef.current;
+        const trackedDate = dropTargetDateRef.current;
+
+        // If dates differ, reset insertAfterEventId
+        if (trackedDate && trackedDate.getTime() !== fcDate.getTime()) {
+          insertAfterEventId = null;
+        }
+
+        // Validate insertAfterEventId is on the target date
+        const eventsOnTargetDate = calendarEvents
+          .filter(e => {
+            const eventDate = DateUtils.toDateAtNoonUTC(e.start);
+            return eventDate.getTime() === fcDate.getTime() && e.id !== originalEvent.id;
+          })
+          .sort((a, b) => a.order - b.order);
+
+        if (insertAfterEventId !== null) {
+          const isValid = eventsOnTargetDate.some(e => e.id === insertAfterEventId);
+          if (!isValid) {
+            insertAfterEventId = eventsOnTargetDate.length > 0
+              ? eventsOnTargetDate[eventsOnTargetDate.length - 1].id
+              : null;
+          }
+        }
+
+        await performReorder(originalEvent, fcDate, insertAfterEventId);
       },
-      [onReorder, calendarEvents, events],
+      [onReorder, calendarEvents, performReorder],
     );
 
     // Handle drag stop - cleanup and handle same-date reordering
@@ -974,15 +898,12 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         insertAfter: dropInsertAfterEventIdRef.current,
       }));
 
+      // Check if this was a same-date drag (eventDrop won't fire for these)
       const originalEvent = info.event.extendedProps.originalEvent as ItemEvent;
       const originalDate = DateUtils.toDateAtNoonUTC(originalEvent.payOn);
       const trackedDate = dropTargetDateRef.current;
 
-      // Check if we tracked a valid drop target during mousemove
-      if (trackedDate) {
-        const isSameDate = originalDate.getTime() === trackedDate.getTime();
-
-        if (isSameDate) {
+      if (trackedDate && originalDate.getTime() === trackedDate.getTime()) {
         // Same-date drag - eventDrop won't fire, so handle it here
         const insertAfterEventId = dropInsertAfterEventIdRef.current;
         console.log('!!! SAME-DATE DRAG:', JSON.stringify({
@@ -992,142 +913,9 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         }));
 
         if (onReorder) {
-          // CRITICAL: Clean up gap margins BEFORE optimistic update
-          // This ensures FullCalendar renders the event in the correct position (not below the gap)
-          if (cleanupDragRef.current) {
-            cleanupDragRef.current();
-            cleanupDragRef.current = null;
-          }
-
-          // CRITICAL: For same-date drags, restore the collapsed harness dimensions
-          // Otherwise FullCalendar can't properly render the event at its new position
-          if (draggedHarnessRef.current && draggedHarnessRef.current.parentElement) {
-            console.log('🔵 [DRAG STOP] Restoring dragged harness for same-date reorder');
-            const harness = draggedHarnessRef.current;
-
-            // Restore dimensions (but keep transition disabled for instant change)
-            harness.style.setProperty('transition', 'none', 'important');
-
-            if (harness.dataset.originalHeight) {
-              harness.style.setProperty('height', harness.dataset.originalHeight, 'important');
-              delete harness.dataset.originalHeight;
-            }
-            if (harness.dataset.originalMarginTop) {
-              harness.style.setProperty('margin-top', harness.dataset.originalMarginTop, 'important');
-              delete harness.dataset.originalMarginTop;
-            }
-            if (harness.dataset.originalMarginBottom) {
-              harness.style.setProperty('margin-bottom', harness.dataset.originalMarginBottom, 'important');
-              delete harness.dataset.originalMarginBottom;
-            }
-            harness.style.removeProperty('overflow');
-            harness.style.removeProperty('opacity');
-
-            // Re-enable transitions after a frame
-            requestAnimationFrame(() => {
-              harness.style.removeProperty('transition');
-            });
-          }
-
-          // Apply optimistic update with flushSync for immediate synchronous render
-          flushSync(() => {
-            setLocalEvents(prevEvents => {
-            // Get all events on the target date (including dragged event since same date)
-            const allEventsOnTargetDate = prevEvents.filter(e => {
-              if ('header' in e && e.header === true) return false;
-              const itemEvent = e as ItemEvent;
-              const eventDate = DateUtils.toDateAtNoonUTC(itemEvent.payOn);
-              return eventDate.getTime() === trackedDate.getTime();
-            }) as ItemEvent[];
-
-            // Sort by current sort order
-            allEventsOnTargetDate.sort((a, b) => a.sort - b.sort);
-
-            // Remove dragged event from list for calculation
-            const eventsExcludingDragged = allEventsOnTargetDate.filter(e => e.id !== originalEvent.id);
-
-            // Calculate new sort value using same logic as backend
-            let newSort: number;
-
-            if (eventsExcludingDragged.length === 0) {
-              // No other events on this date - use 1.0 as default
-              newSort = 1.0;
-            } else if (insertAfterEventId === null) {
-              // Insert at start (before all events)
-              newSort = eventsExcludingDragged[0].sort - 1.0;
-            } else {
-              // Find the event to insert after
-              const insertAfterIndex = eventsExcludingDragged.findIndex(e => e.id === insertAfterEventId);
-
-              if (insertAfterIndex === -1) {
-                // Event not found - insert at end as fallback
-                const lastEvent = eventsExcludingDragged[eventsExcludingDragged.length - 1];
-                newSort = lastEvent.sort + 1.0;
-              } else if (insertAfterIndex === eventsExcludingDragged.length - 1) {
-                // Inserting after the last event
-                const lastEvent = eventsExcludingDragged[insertAfterIndex];
-                newSort = lastEvent.sort + 1.0;
-              } else {
-                // Insert between two events - use midpoint
-                const prevEvent = eventsExcludingDragged[insertAfterIndex];
-                const nextEvent = eventsExcludingDragged[insertAfterIndex + 1];
-
-                if (!nextEvent) {
-                  // Defensive check
-                  newSort = prevEvent.sort + 1.0;
-                } else {
-                  newSort = (prevEvent.sort + nextEvent.sort) / 2;
-                }
-              }
-            }
-
-            // Return updated events with new sort value for dragged event only
-            return prevEvents.map(e => {
-              if ('header' in e && e.header === true) return e;
-              const itemEvent = e as ItemEvent;
-
-              if (itemEvent.id === originalEvent.id) {
-                return {
-                  ...itemEvent,
-                  sort: newSort,
-                };
-              }
-              return itemEvent;
-            });
-            });
-          });
-
-          try {
-            await onReorder(originalEvent.id, trackedDate, insertAfterEventId);
-          } catch (error) {
-            console.error('Error during same-date reorder:', error);
-            // On error, revert to original events from props
-            setLocalEvents(events);
-          }
-        }
-      } else {
-        // Different-date drag where eventDrop didn't fire
-        // This happens when dragging upward/downward between vertically aligned dates
-        // FullCalendar doesn't always register the drop, but we tracked it in mousemove
-        console.log('!!! CROSS-DATE DRAG (no eventDrop):', JSON.stringify({
-          event: originalEvent.displayName,
-          from: originalDate.toISOString(),
-          to: trackedDate.toISOString(),
-          insertAfter: dropInsertAfterEventIdRef.current,
-        }));
-
-        // Trigger handleEventDrop manually with a synthetic event
-        if (onReorder) {
-          await handleEventDrop({
-            event: info.event,
-            oldEvent: info.event,
-            delta: { years: 0, months: 0, days: 0, milliseconds: 0 },
-            revert: () => {}, // no-op since we handle revert ourselves
-            view: info.view,
-          } as any);
+          await performReorder(originalEvent, trackedDate, insertAfterEventId);
         }
       }
-    }
 
       draggedEventRef.current = null;
       draggedHarnessRef.current = null;
@@ -1137,7 +925,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         cleanupDragRef.current();
         cleanupDragRef.current = null;
       }
-    }, [onReorder, events, handleEventDrop]);
+    }, [onReorder, performReorder]);
 
     // Handle more link click - attempt to make popover events draggable
     const handleMoreLinkClick = useCallback((info: any) => {

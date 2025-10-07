@@ -120,7 +120,7 @@ app.route('/api', historyApp); // Routes are /api/budgets/:budgetId/history
 app.route('/api', changesApp); // Routes are /api/budgets/:budgetId/changes
 
 // Mount SSE for real-time updates
-app.route('/api', sseApp); // Routes are /api/sse/events
+app.route('/api/sse', sseApp); // Routes are /api/sse/events
 
 // Mount internal routes (for Pub/Sub, health checks, etc.)
 app.route('/internal', internalApp); // Routes are /internal/*

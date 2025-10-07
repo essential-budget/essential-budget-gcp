@@ -45,6 +45,11 @@ export interface ItemChangeService extends Repository<ItemEventChange> {
   getItemEventChanges(): Promise<ItemEventChange[]>;
 
   /**
+   * Gets current changes synchronously (no Promise overhead)
+   */
+  getCurrentChanges(): ItemEventChange[];
+
+  /**
    * Gets changes for a specific item
    * @param itemId Item ID
    */

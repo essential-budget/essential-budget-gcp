@@ -7,7 +7,6 @@
 
 import { SSEStreamingApi } from 'hono/streaming';
 import type { DataChangeEvent, DataChangeEventWithMetadata } from '../types/events';
-import { BudgetRepository } from '../repositories/budget.repository';
 
 /**
  * Connection information
@@ -120,6 +119,7 @@ export class SSEConnectionManager {
    */
   public async handleDataChangeEvent(eventWithMetadata: DataChangeEventWithMetadata): Promise<void> {
     const event = eventWithMetadata.event;
+    console.log('!!! [BACKEND SSE] handleDataChangeEvent called:', event.eventType, event.operation);
 
     // Determine affected users based on event type
     const affectedUsers = new Set<string>();
@@ -129,66 +129,48 @@ export class SSEConnectionManager {
     const isBudgetRelated = budgetRelatedEvents.includes(event.eventType);
 
     if (isBudgetRelated) {
-      // For budget-related events, find all users with access to the budget
-      let budgetId: string | undefined;
-
-      // Extract budgetId based on event type
-      if (event.eventType === 'account' || event.eventType === 'category' ||
-          event.eventType === 'item' || event.eventType === 'item-event' ||
-          event.eventType === 'history') {
-        budgetId = (event as {budgetId?: string}).budgetId;
-      } else if (event.eventType === 'bulk' || event.eventType === 'composite') {
-        budgetId = (event as {budgetId?: string}).budgetId;
+      // For budget-related events, use the userId from the event (Firebase UID)
+      // This is the user who triggered the action and should receive the update
+      if (event.userId && event.userId !== '') {
+        affectedUsers.add(event.userId);
       }
 
-      if (budgetId) {
-        try {
-          const budgetRepo = new BudgetRepository();
-
-          // Get the budget to find the owner
-          const budget = await budgetRepo.findById(budgetId);
-          if (budget && budget.usr) {
-            affectedUsers.add(budget.usr);
+      // Also add any explicitly shared users
+      if (event.sharedUserIds) {
+        event.sharedUserIds.forEach(id => {
+          if (id && id !== '') {
+            affectedUsers.add(id);
           }
-
-          // Get all users who have the budget shared with them
-          const sharedUserIds = await budgetRepo.getSharedUserIds(budgetId);
-          sharedUserIds.forEach(id => affectedUsers.add(id));
-        } catch (error) {
-          console.error(`Failed to get users for budget ${budgetId}:`, error);
-        }
+        });
       }
     } else if (event.eventType === 'budget') {
-      // For budget events, send to owner and shared users
-      const budgetEvent = event as {data?: {usr?: string}; entityId?: string};
-      if (budgetEvent.data?.usr) {
-        affectedUsers.add(budgetEvent.data.usr);
+      // For budget events, use userId from event (Firebase UID)
+      if (event.userId && event.userId !== '') {
+        affectedUsers.add(event.userId);
       }
 
-      // Also try to get shared users
-      if (budgetEvent.entityId) {
-        try {
-          const budgetRepo = new BudgetRepository();
-          const sharedUserIds = await budgetRepo.getSharedUserIds(budgetEvent.entityId);
-          sharedUserIds.forEach(id => affectedUsers.add(id));
-        } catch (error) {
-          console.error(`Failed to get shared users for budget ${budgetEvent.entityId}:`, error);
-        }
+      // Add any explicitly shared users
+      if (event.sharedUserIds) {
+        event.sharedUserIds.forEach(id => {
+          if (id && id !== '') {
+            affectedUsers.add(id);
+          }
+        });
       }
     } else {
       // For user/subscription events, only send to the specific user
       if (event.userId && event.userId !== '') {
         affectedUsers.add(event.userId);
       }
-    }
 
-    // Add any explicitly shared users (for backward compatibility)
-    if (event.sharedUserIds) {
-      event.sharedUserIds.forEach(id => {
-        if (id && id !== '') {
-          affectedUsers.add(id);
-        }
-      });
+      // Add any explicitly shared users
+      if (event.sharedUserIds) {
+        event.sharedUserIds.forEach(id => {
+          if (id && id !== '') {
+            affectedUsers.add(id);
+          }
+        });
+      }
     }
 
     // Only broadcast if there are affected users
@@ -224,17 +206,22 @@ export class SSEConnectionManager {
   private async broadcastToUser(userId: string, event: DataChangeEvent): Promise<void> {
     const userConnections = this.connections.get(userId);
     if (!userConnections || userConnections.size === 0) {
+      console.log(`!!! [BACKEND SSE] No connections found for user ${userId}`);
       return;
     }
+
+    console.log(`!!! [BACKEND SSE] Broadcasting to ${userConnections.size} connections for user ${userId}`);
 
     const deadConnections = new Set<SSEConnection>();
 
     for (const connection of userConnections) {
       try {
+        console.log(`!!! [BACKEND SSE] Sending event to connection ${connection.connectionId}`);
         await this.sendToConnection(connection, event);
         connection.lastActivity = new Date();
-      } catch {
+      } catch (error) {
         // Failed to send to connection - mark as dead
+        console.error(`!!! [BACKEND SSE] Failed to send to connection ${connection.connectionId}:`, error);
         deadConnections.add(connection);
       }
     }

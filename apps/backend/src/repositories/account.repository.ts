@@ -84,55 +84,57 @@ export class AccountRepository extends BaseRepository<Account> {
    * Create a new account
    */
   async create(userId: string, account: Omit<Account, 'id'>): Promise<Account> {
-    const [created] = await this.sqlClient<Array<{
-      id: string;
-      budget_id: string;
-      name: string;
-      description: string | null;
-      balance: string;
-      foreground_color: string | null;
-      background_color: string | null;
-      icon_name: string | null;
-      sort_order: number;
-    }>>`
-      INSERT INTO accounts (
-        budget_id,
-        name,
-        description,
-        balance,
-        foreground_color,
-        background_color,
-        icon_name,
-        sort_order
-      ) VALUES (
-        ${account.bgt},
-        ${account.nm},
-        ${account.des || null},
-        ${account.bal},
-        ${account.clr || null},
-        ${account.bg || null},
-        ${account.icn || null},
-        ${account.sort}
-      )
-      RETURNING *
-    `;
+    return this.executeInTransaction(async () => {
+      const [created] = await this.sqlClient<Array<{
+        id: string;
+        budget_id: string;
+        name: string;
+        description: string | null;
+        balance: string;
+        foreground_color: string | null;
+        background_color: string | null;
+        icon_name: string | null;
+        sort_order: number;
+      }>>`
+        INSERT INTO accounts (
+          budget_id,
+          name,
+          description,
+          balance,
+          foreground_color,
+          background_color,
+          icon_name,
+          sort_order
+        ) VALUES (
+          ${account.bgt},
+          ${account.nm},
+          ${account.des || null},
+          ${account.bal},
+          ${account.clr || null},
+          ${account.bg || null},
+          ${account.icn || null},
+          ${account.sort}
+        )
+        RETURNING *
+      `;
 
-    const result = {
-      id: created.id,
-      bgt: created.budget_id,
-      nm: created.name,
-      ...(created.description && { des: created.description }),
-      bal: Number(created.balance),
-      ...(created.foreground_color && { clr: created.foreground_color }),
-      ...(created.background_color && { bg: created.background_color }),
-      ...(created.icon_name && { icn: created.icon_name }),
-      sort: Number(created.sort_order),
-    };
+      const result = {
+        id: created.id,
+        bgt: created.budget_id,
+        nm: created.name,
+        ...(created.description && { des: created.description }),
+        bal: Number(created.balance),
+        ...(created.foreground_color && { clr: created.foreground_color }),
+        ...(created.background_color && { bg: created.background_color }),
+        ...(created.icon_name && { icn: created.icon_name }),
+        sort: Number(created.sort_order),
+      };
 
-    // Publish event
-    await this.publishEvent(createAccountEvent('create', userId, account.bgt, created.id, result, this.correlationId));
+      // Publish event (will be queued in transaction)
+      await this.publishEvent(createAccountEvent('create', userId, account.bgt, created.id, result, this.correlationId));
 
-    return result;
+      return result;
+    });
   }
 
   /**
@@ -153,82 +155,88 @@ export class AccountRepository extends BaseRepository<Account> {
       return this.findById(accountId);
     }
 
-    const [updated] = await this.sqlClient<Array<{
-      id: string;
-      budget_id: string;
-      name: string;
-      description: string | null;
-      balance: string;
-      foreground_color: string | null;
-      background_color: string | null;
-      icon_name: string | null;
-      sort_order: number;
-    }>>`
-      UPDATE accounts
-      SET ${sql(updateFields)}, updated_at = NOW()
-      WHERE id = ${accountId}
-      RETURNING *
-    `;
+    return this.executeInTransaction(async () => {
+      const [updated] = await this.sqlClient<Array<{
+        id: string;
+        budget_id: string;
+        name: string;
+        description: string | null;
+        balance: string;
+        foreground_color: string | null;
+        background_color: string | null;
+        icon_name: string | null;
+        sort_order: number;
+      }>>`
+        UPDATE accounts
+        SET ${sql(updateFields)}, updated_at = NOW()
+        WHERE id = ${accountId}
+        RETURNING *
+      `;
 
-    if (!updated) return null;
+      if (!updated) return null;
 
-    const result = {
-      id: updated.id,
-      bgt: updated.budget_id,
-      nm: updated.name,
-      ...(updated.description && { des: updated.description }),
-      bal: Number(updated.balance),
-      ...(updated.foreground_color && { clr: updated.foreground_color }),
-      ...(updated.background_color && { bg: updated.background_color }),
-      ...(updated.icon_name && { icn: updated.icon_name }),
-      sort: Number(updated.sort_order),
-    };
+      const result = {
+        id: updated.id,
+        bgt: updated.budget_id,
+        nm: updated.name,
+        ...(updated.description && { des: updated.description }),
+        bal: Number(updated.balance),
+        ...(updated.foreground_color && { clr: updated.foreground_color }),
+        ...(updated.background_color && { bg: updated.background_color }),
+        ...(updated.icon_name && { icn: updated.icon_name }),
+        sort: Number(updated.sort_order),
+      };
 
-    // Emit event for SSE
-    this.emit('account:updated', result);
+      // Emit event for SSE
+      this.emit('account:updated', result);
 
-    // Publish event
-    await this.publishEvent(createAccountEvent('update', userId, updated.budget_id, accountId, result, this.correlationId));
+      // Publish event (will be queued in transaction)
+      await this.publishEvent(createAccountEvent('update', userId, updated.budget_id, accountId, result, this.correlationId));
 
-    return result;
+      return result;
+    });
   }
 
   /**
    * Update account balance
    */
   async updateBalance(userId: string, accountId: string, newBalance: number): Promise<void> {
-    await this.sqlClient`
-      UPDATE accounts
-      SET balance = ${newBalance}, updated_at = NOW()
-      WHERE id = ${accountId}
-    `;
+    await this.executeInTransaction(async () => {
+      await this.sqlClient`
+        UPDATE accounts
+        SET balance = ${newBalance}, updated_at = NOW()
+        WHERE id = ${accountId}
+      `;
 
-    const account = await this.findById(accountId);
-    if (account) {
-      this.emit('account:balance-updated', account);
+      const account = await this.findById(accountId);
+      if (account) {
+        this.emit('account:balance-updated', account);
 
-      // Publish event
-      await this.publishEvent(createAccountEvent('update', userId, account.bgt, accountId, account, this.correlationId));
-    }
+        // Publish event (will be queued in transaction)
+        await this.publishEvent(createAccountEvent('update', userId, account.bgt, accountId, account, this.correlationId));
+      }
+    });
   }
 
   /**
    * Update account sort order
    */
   async updateSortOrder(userId: string, accountId: string, newSort: number): Promise<void> {
-    await this.sqlClient`
-      UPDATE accounts
-      SET sort_order = ${newSort}, updated_at = NOW()
-      WHERE id = ${accountId}
-    `;
+    await this.executeInTransaction(async () => {
+      await this.sqlClient`
+        UPDATE accounts
+        SET sort_order = ${newSort}, updated_at = NOW()
+        WHERE id = ${accountId}
+      `;
 
-    const account = await this.findById(accountId);
-    if (account) {
-      this.emit('account:sort-updated', account);
+      const account = await this.findById(accountId);
+      if (account) {
+        this.emit('account:sort-updated', account);
 
-      // Publish event
-      await this.publishEvent(createAccountEvent('update', userId, account.bgt, accountId, account, this.correlationId));
-    }
+        // Publish event (will be queued in transaction)
+        await this.publishEvent(createAccountEvent('update', userId, account.bgt, accountId, account, this.correlationId));
+      }
+    });
   }
 
   /**
@@ -239,15 +247,17 @@ export class AccountRepository extends BaseRepository<Account> {
     const account = await this.findById(accountId);
     if (!account) return;
 
-    await this.sqlClient`
-      DELETE FROM accounts
-      WHERE id = ${accountId}
-    `;
+    await this.executeInTransaction(async () => {
+      await this.sqlClient`
+        DELETE FROM accounts
+        WHERE id = ${accountId}
+      `;
 
-    this.emit('account:deleted', { accountId });
+      this.emit('account:deleted', { accountId });
 
-    // Publish event
-    await this.publishEvent(createAccountEvent('delete', userId, account.bgt, accountId, {} as Account, this.correlationId));
+      // Publish event (will be queued in transaction)
+      await this.publishEvent(createAccountEvent('delete', userId, account.bgt, accountId, {} as Account, this.correlationId));
+    });
   }
 
   /**

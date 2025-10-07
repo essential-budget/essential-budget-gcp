@@ -38,13 +38,13 @@ export class ApiItemChangeService implements ItemChangeService {
   }
 
   async getItemEventChanges(): Promise<ItemEventChange[]> {
-    // Get from ApiService observable
-    return new Promise((resolve) => {
-      const sub = this.apiService.changes$.subscribe((changes) => {
-        resolve(changes || []);
-        sub.unsubscribe();
-      });
-    });
+    // Return current changes synchronously (no Promise/subscription overhead)
+    return Promise.resolve(this.apiService.currentChanges);
+  }
+
+  getCurrentChanges(): ItemEventChange[] {
+    // Direct synchronous access to current changes
+    return this.apiService.currentChanges;
   }
 
   async getByItemId(itemId: string): Promise<ItemEventChange[]> {
@@ -81,13 +81,8 @@ export class ApiItemChangeService implements ItemChangeService {
   }
 
   getChangeCount(itemId: string): number {
-    // Synchronously get count from current observable value
-    let count = 0;
-    const sub = this.apiService.changes$.subscribe((changes) => {
-      count = (changes || []).filter((c) => c.itemId === itemId).length;
-    });
-    sub.unsubscribe();
-    return count;
+    // Synchronously get count from current changes (no subscription needed)
+    return this.apiService.currentChanges.filter((c) => c.itemId === itemId).length;
   }
 
   async reorderItemEvent(

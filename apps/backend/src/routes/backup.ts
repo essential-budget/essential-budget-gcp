@@ -92,6 +92,7 @@ app.post('/import', async (c) => {
     const pgUser = await ensurePostgresUser(firebaseUid, user.email, c);
     const userId = pgUser.id;
 
+    // Repository options automatically include Firebase UID from auth token
     const repositoryOptions = getRepositoryOptions(c);
     const backupRepo = createBackupRepository(repositoryOptions);
 

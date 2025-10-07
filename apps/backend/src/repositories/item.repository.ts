@@ -79,101 +79,103 @@ export class ItemRepository extends BaseRepository<Item> {
    * Create a new item with schedules
    */
   async create(userId: string, budgetId: string, data: FrontendItemData) {
-    // Extract schedules from data
-    const { sch, ...itemData } = data;
+    return this.executeInTransaction(async () => {
+      // Extract schedules from data
+      const { sch, ...itemData } = data;
 
-    // Create the item using this.sqlClient to respect transactions
-    const [item] = await this.sqlClient`
-      INSERT INTO items (
-        budget_id, account_id, category_id, name, description,
-        bank_description, track_actuals, auto_pay, sort_order
-      ) VALUES (
-        ${budgetId}, ${itemData.act || ''}, ${itemData.cat || ''},
-        ${itemData.nm}, ${itemData.des || null},
-        ${itemData.bnk || null}, ${itemData.trk || false},
-        ${itemData.auto || false}, ${itemData.sort || 100}
-      )
-      RETURNING *
-    `;
+      // Create the item using this.sqlClient to respect transactions
+      const [item] = await this.sqlClient`
+        INSERT INTO items (
+          budget_id, account_id, category_id, name, description,
+          bank_description, track_actuals, auto_pay, sort_order
+        ) VALUES (
+          ${budgetId}, ${itemData.act || ''}, ${itemData.cat || ''},
+          ${itemData.nm}, ${itemData.des || null},
+          ${itemData.bnk || null}, ${itemData.trk || false},
+          ${itemData.auto || false}, ${itemData.sort || 100}
+        )
+        RETURNING *
+      `;
 
-    // Create schedules if provided and collect them
-    const createdSchedules: DbSchedule[] = [];
-    if (sch && Array.isArray(sch)) {
-      for (const schedule of sch) {
-        // Create schedule using this.sqlClient to respect transactions
-        const [createdSchedule] = await this.sqlClient`
-          INSERT INTO schedules (
-            item_id, amount, is_repeating, is_weekly, interval_every,
-            one_time_date, start_date, has_end, end_date
-          ) VALUES (
-            ${item.id}, ${schedule.amt}, ${schedule.rep || false},
-            ${Boolean(('wkly' in schedule && schedule.wkly) || schedule.weekly)}, ${schedule.evy || null},
-            ${schedule.on || null}, ${schedule.beg || null},
-            ${schedule.hasEnd || false}, ${schedule.end || null}
-          )
-          RETURNING *
-        `;
-
-        // Insert monthly dates if provided
-        const monthlyDates = schedule.dts || [];
-        const monthlyDatesResult: number[] = [];
-        for (const dayOfMonth of monthlyDates) {
-          await this.sqlClient`
-            INSERT INTO schedule_monthly_dates (schedule_id, day_of_month)
-            VALUES (${createdSchedule.id}, ${dayOfMonth})
+      // Create schedules if provided and collect them
+      const createdSchedules: DbSchedule[] = [];
+      if (sch && Array.isArray(sch)) {
+        for (const schedule of sch) {
+          // Create schedule using this.sqlClient to respect transactions
+          const [createdSchedule] = await this.sqlClient`
+            INSERT INTO schedules (
+              item_id, amount, is_repeating, is_weekly, interval_every,
+              one_time_date, start_date, has_end, end_date
+            ) VALUES (
+              ${item.id}, ${schedule.amt}, ${schedule.rep || false},
+              ${Boolean(('wkly' in schedule && schedule.wkly) || schedule.weekly)}, ${schedule.evy || null},
+              ${schedule.on || null}, ${schedule.beg || null},
+              ${schedule.hasEnd || false}, ${schedule.end || null}
+            )
+            RETURNING *
           `;
-          monthlyDatesResult.push(dayOfMonth);
-        }
 
-        // Insert week days if provided
-        const weekDays = schedule.dys || [];
-        const weekDaysResult: number[] = [];
-        for (const dayOfWeek of weekDays) {
-          await this.sqlClient`
-            INSERT INTO schedule_weekdays (schedule_id, day_of_week)
-            VALUES (${createdSchedule.id}, ${dayOfWeek})
-          `;
-          weekDaysResult.push(dayOfWeek);
-        }
+          // Insert monthly dates if provided
+          const monthlyDates = schedule.dts || [];
+          const monthlyDatesResult: number[] = [];
+          for (const dayOfMonth of monthlyDates) {
+            await this.sqlClient`
+              INSERT INTO schedule_monthly_dates (schedule_id, day_of_month)
+              VALUES (${createdSchedule.id}, ${dayOfMonth})
+            `;
+            monthlyDatesResult.push(dayOfMonth);
+          }
 
-        // Build schedule object with monthly_dates and week_days
-        createdSchedules.push({
-          ...createdSchedule,
-          monthly_dates: monthlyDatesResult,
-          week_days: weekDaysResult,
-        } as DbSchedule);
+          // Insert week days if provided
+          const weekDays = schedule.dys || [];
+          const weekDaysResult: number[] = [];
+          for (const dayOfWeek of weekDays) {
+            await this.sqlClient`
+              INSERT INTO schedule_weekdays (schedule_id, day_of_week)
+              VALUES (${createdSchedule.id}, ${dayOfWeek})
+            `;
+            weekDaysResult.push(dayOfWeek);
+          }
+
+          // Build schedule object with monthly_dates and week_days
+          createdSchedules.push({
+            ...createdSchedule,
+            monthly_dates: monthlyDatesResult,
+            week_days: weekDaysResult,
+          } as DbSchedule);
+        }
       }
-    }
 
-    // Build item with relations object directly from created data (transaction-safe)
-    const itemWithRelations: DbItemWithRelations = {
-      id: item.id,
-      budget_id: item.budget_id,
-      account_id: item.account_id,
-      category_id: item.category_id,
-      name: item.name,
-      description: item.description,
-      bank_description: item.bank_description,
-      track_actuals: item.track_actuals,
-      auto_pay: item.auto_pay,
-      sort_order: item.sort_order,
-      created_at: item.created_at,
-      updated_at: item.updated_at,
-      schedules: createdSchedules,
-      deleted_positions: [],
-      resolved_positions: [],
-      transaction_hashes: [],
-      category: null,
-      account: null,
-    };
+      // Build item with relations object directly from created data (transaction-safe)
+      const itemWithRelations: DbItemWithRelations = {
+        id: item.id,
+        budget_id: item.budget_id,
+        account_id: item.account_id,
+        category_id: item.category_id,
+        name: item.name,
+        description: item.description,
+        bank_description: item.bank_description,
+        track_actuals: item.track_actuals,
+        auto_pay: item.auto_pay,
+        sort_order: item.sort_order,
+        created_at: item.created_at,
+        updated_at: item.updated_at,
+        schedules: createdSchedules,
+        deleted_positions: [],
+        resolved_positions: [],
+        transaction_hashes: [],
+        category: null,
+        account: null,
+      };
 
-    // Transform to frontend format
-    const frontendItem = this.transformToFrontend(itemWithRelations);
+      // Transform to frontend format
+      const frontendItem = this.transformToFrontend(itemWithRelations);
 
-    // Publish event
-    await this.publishEvent(createItemEvent('create', userId, budgetId, item.id, frontendItem as Item, this.correlationId));
+      // Publish event (will be queued in transaction)
+      await this.publishEvent(createItemEvent('create', userId, budgetId, item.id, frontendItem as Item, this.correlationId));
 
-    return frontendItem;
+      return frontendItem;
+    });
   }
 
   /**
@@ -190,19 +192,31 @@ export class ItemRepository extends BaseRepository<Item> {
     if (data.auto !== undefined) updateData.auto_pay = data.auto;
     if (data.sort !== undefined) updateData.sort_order = data.sort;
 
-    const updated = await itemQueries.update(itemId, updateData);
-    if (!updated) return null;
+    if (Object.keys(updateData).length === 0) {
+      return this.findById(itemId);
+    }
 
-    const itemWithRelations = await getItemWithRelations(itemId);
-    const frontendItem = this.transformToFrontend(itemWithRelations);
+    return this.executeInTransaction(async () => {
+      const { sql } = await import('../db/config');
 
-    // Get budget ID from the updated item (it's in the spread item data)
-    const budgetId = updated.budget_id;
+      const [updated] = await this.sqlClient`
+        UPDATE items
+        SET ${sql(updateData)}, updated_at = NOW()
+        WHERE id = ${itemId}
+        RETURNING *
+      `;
 
-    // Publish event
-    await this.publishEvent(createItemEvent('update', userId, budgetId, itemId, frontendItem as Item, this.correlationId));
+      if (!updated) return null;
 
-    return frontendItem;
+      // Fetch item with all relations using this.sqlClient within transaction
+      const itemWithRelations = await getItemWithRelations(itemId);
+      const frontendItem = this.transformToFrontend(itemWithRelations);
+
+      // Publish event (will be queued in transaction)
+      await this.publishEvent(createItemEvent('update', userId, updated.budget_id, itemId, frontendItem as Item, this.correlationId));
+
+      return frontendItem;
+    });
   }
 
   /**
@@ -343,13 +357,22 @@ export class ItemRepository extends BaseRepository<Item> {
    */
   async delete(userId: string, itemId: string) {
     // Get item to know budget ID before deletion
-    const item = await itemQueries.findById(itemId);
+    const [item] = await this.sqlClient`
+      SELECT budget_id FROM items WHERE id = ${itemId}
+    `;
     if (!item) return;
 
-    await itemQueries.delete(itemId);
+    await this.executeInTransaction(async () => {
+      // Delete the item (CASCADE will handle schedules, monthly_dates, weekdays, etc.)
+      await this.sqlClient`
+        DELETE FROM items WHERE id = ${itemId}
+      `;
 
-    // Publish event
-    await this.publishEvent(createItemEvent('delete', userId, item.budget_id, itemId, {} as Item, this.correlationId));
+      this.emit('item:deleted', { itemId });
+
+      // Publish event (will be queued in transaction)
+      await this.publishEvent(createItemEvent('delete', userId, item.budget_id, itemId, {} as Item, this.correlationId));
+    });
   }
 
   /**
@@ -364,11 +387,11 @@ export class ItemRepository extends BaseRepository<Item> {
       rep: schedule.is_repeating,
       weekly: schedule.is_weekly,
       evy: schedule.interval_every,
-      on: schedule.one_time_date,
+      on: schedule.one_time_date ? this.normalizeDateToNoonUTC(schedule.one_time_date) : undefined,
       dts: schedule.monthly_dates || [],
-      beg: schedule.start_date,
+      beg: schedule.start_date ? this.normalizeDateToNoonUTC(schedule.start_date) : undefined,
       hasEnd: schedule.has_end,
-      end: schedule.end_date,
+      end: schedule.end_date ? this.normalizeDateToNoonUTC(schedule.end_date) : undefined,
       dys: schedule.week_days || [],
     }));
 
@@ -376,7 +399,7 @@ export class ItemRepository extends BaseRepository<Item> {
     // Frontend expects: { h: hash, t: timestamp }
     const txHsh = item.transaction_hashes.map(hash => ({
       h: hash.hash,
-      t: hash.processed_date, // Use 't' for timestamp, not 'd'
+      t: this.normalizeDateToNoonUTC(hash.processed_date), // Use 't' for timestamp, not 'd'
     }));
 
     // Transform category and account to frontend format

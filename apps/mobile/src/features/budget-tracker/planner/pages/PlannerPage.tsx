@@ -339,6 +339,7 @@ const PlannerPage: React.FC = () => {
       // Watch for recalculated events
       budgetTrackerService.itemEvents$.subscribe({
         next: (events) => {
+          console.log('!!! [REACTIVE] PlannerPage: itemEvents$ update, count:', events?.length);
           setItemEvents(events);
           // Update filtered events when all events change
           if (searchQuery.trim()) {

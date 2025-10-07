@@ -66,7 +66,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       transactionsByChangeId.get(tx.item_event_change_id).push({
         id: tx.id,
         amount: Number(tx.amount),
-        date: tx.date,
+        date: this.normalizeDateToNoonUTC(tx.date),
         description: tx.description,
       });
     }
@@ -85,8 +85,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         ...(change.sort != null && { sort: Number(change.sort) }),
         ...(change.amt !== null && { amt: Number(change.amt) }),
         ...(change.sts && { sts: change.sts }),
-        ...(change.payOn && { payOn: change.payOn }),
-        ...(change.pdOn && { pdOn: change.pdOn }),
+        ...(change.payOn && { payOn: this.normalizeDateToNoonUTC(change.payOn) }),
+        ...(change.pdOn && { pdOn: this.normalizeDateToNoonUTC(change.pdOn) }),
       };
 
       const txs = transactionsByChangeId.get(change.id);
@@ -138,8 +138,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       ...(change.sort !== null && { sort: Number(change.sort) }),
       ...(change.amt !== null && { amt: Number(change.amt) }),
       ...(change.sts && { sts: change.sts }),
-      ...(change.payOn && { payOn: change.payOn }),
-      ...(change.pdOn && { pdOn: change.pdOn }),
+      ...(change.payOn && { payOn: this.normalizeDateToNoonUTC(change.payOn) }),
+      ...(change.pdOn && { pdOn: this.normalizeDateToNoonUTC(change.pdOn) }),
     }));
   }
 
@@ -197,15 +197,15 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       ...(change.sort !== null && { sort: Number(change.sort) }),
       ...(change.amt !== null && { amt: Number(change.amt) }),
       ...(change.sts && { sts: change.sts }),
-      ...(change.payOn && { payOn: change.payOn }),
-      ...(change.pdOn && { pdOn: change.pdOn }),
+      ...(change.payOn && { payOn: this.normalizeDateToNoonUTC(change.payOn) }),
+      ...(change.pdOn && { pdOn: this.normalizeDateToNoonUTC(change.pdOn) }),
     };
 
     if (transactions.length > 0) {
       result.txs = transactions.map((tx) => ({
         id: tx.id,
         amount: Number(tx.amount),
-        date: tx.date,
+        date: this.normalizeDateToNoonUTC(tx.date),
         ...(tx.description && { description: tx.description }),
       }));
     }
@@ -214,154 +214,91 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   }
 
   /**
-   * Create or update a change
+   * Create or update a change atomically using ON CONFLICT
    */
   async upsert(
     userId: string,
     change: Omit<ItemEventChange, 'id'> & { id?: string },
   ): Promise<ItemEventChange> {
-    // Check if change exists
-    const existing = change.id
-      ? await this.findById(change.id)
-      : await this.findByPosition(change.itemId, change.pos);
+    // Use atomic INSERT...ON CONFLICT to prevent race conditions
+    const [result] = await this.sqlClient`
+      INSERT INTO item_event_changes (
+        budget_id,
+        item_id,
+        position,
+        name,
+        description,
+        category_id,
+        account_id,
+        sort_order,
+        amount,
+        status,
+        pay_on_date,
+        paid_date,
+        is_in_history
+      ) VALUES (
+        ${change.budgetId},
+        ${change.itemId},
+        ${change.pos},
+        ${change.nm || null},
+        ${change.des || null},
+        ${change.cat || null},
+        ${change.act || null},
+        ${change.sort ?? null},
+        ${change.amt || null},
+        ${change.sts || null},
+        ${change.payOn || null},
+        ${change.pdOn || null},
+        false
+      )
+      ON CONFLICT (item_id, position) DO UPDATE SET
+        name = COALESCE(EXCLUDED.name, item_event_changes.name),
+        description = COALESCE(EXCLUDED.description, item_event_changes.description),
+        category_id = COALESCE(EXCLUDED.category_id, item_event_changes.category_id),
+        account_id = COALESCE(EXCLUDED.account_id, item_event_changes.account_id),
+        sort_order = COALESCE(EXCLUDED.sort_order, item_event_changes.sort_order),
+        amount = COALESCE(EXCLUDED.amount, item_event_changes.amount),
+        status = COALESCE(EXCLUDED.status, item_event_changes.status),
+        pay_on_date = COALESCE(EXCLUDED.pay_on_date, item_event_changes.pay_on_date),
+        paid_date = COALESCE(EXCLUDED.paid_date, item_event_changes.paid_date),
+        updated_at = NOW()
+      RETURNING *
+    `;
 
-    if (existing) {
-      // Update existing
-      const updates: Record<string, unknown> = {};
-      if (change.nm !== undefined) updates.name = change.nm;
-      if (change.des !== undefined) updates.description = change.des;
-      if (change.cat !== undefined) updates.category_id = change.cat;
-      if (change.act !== undefined) updates.account_id = change.act;
-      if (change.sort !== undefined) updates.sort_order = change.sort;
-      if (change.amt !== undefined) updates.amount = change.amt;
-      if (change.sts !== undefined) updates.status = change.sts;
-      if (change.payOn !== undefined) updates.pay_on_date = change.payOn;
-      if (change.pdOn !== undefined) updates.paid_date = change.pdOn;
+    const transformed: ItemEventChange = {
+      id: result.id,
+      budgetId: result.budget_id,
+      itemId: result.item_id,
+      pos: result.position,
+      ...(result.name && { nm: result.name }),
+      ...(result.description && { des: result.description }),
+      ...(result.category_id && { cat: result.category_id }),
+      ...(result.account_id && { act: result.account_id }),
+      ...(result.sort_order != null && { sort: Number(result.sort_order) }),
+      ...(result.amount !== null && { amt: Number(result.amount) }),
+      ...(result.status && { sts: result.status }),
+      ...(result.pay_on_date && { payOn: this.normalizeDateToNoonUTC(result.pay_on_date) }),
+      ...(result.paid_date && { pdOn: this.normalizeDateToNoonUTC(result.paid_date) }),
+    };
 
-      console.log('[ItemEventChangeRepository] Updating change:', {
-        id: existing.id,
-        itemId: change.itemId,
-        pos: change.pos,
-        updates,
-        changeSort: change.sort,
-        existingSort: existing.sort
-      });
+    this.emit('change:updated', transformed);
 
-      const [updated] = await this.sqlClient`
-        UPDATE item_event_changes
-        SET ${sql(updates)}, updated_at = NOW()
-        WHERE id = ${existing.id}
-        RETURNING *
-      `;
+    // Publish event
+    console.log('!!! [BACKEND] Publishing item-event change:', { itemId: change.itemId, pos: change.pos, budgetId: change.budgetId });
+    await this.publishEvent(
+      createItemEventChangeEvent(
+        'updated',
+        transformed.id,
+        change.budgetId,
+        change.itemId,
+        transformed,
+        userId,
+        undefined, // sharedUserIds
+        this.correlationId,
+      ),
+    );
 
-      console.log('[ItemEventChangeRepository] Update result:', {
-        id: updated.id,
-        sort_order: updated.sort_order,
-        pay_on_date: updated.pay_on_date
-      });
-
-      const result: ItemEventChange = {
-        id: updated.id,
-        budgetId: updated.budget_id,
-        itemId: updated.item_id,
-        pos: updated.position,
-        ...(updated.name && { nm: updated.name }),
-        ...(updated.description && { des: updated.description }),
-        ...(updated.category_id && { cat: updated.category_id }),
-        ...(updated.account_id && { act: updated.account_id }),
-        ...(updated.sort_order != null && { sort: Number(updated.sort_order) }),
-        ...(updated.amount !== null && { amt: Number(updated.amount) }),
-        ...(updated.status && { sts: updated.status }),
-        ...(updated.pay_on_date && { payOn: updated.pay_on_date }),
-        ...(updated.paid_date && { pdOn: updated.paid_date }),
-      };
-
-      this.emit('change:updated', result);
-
-      // Publish event
-      await this.publishEvent(
-        createItemEventChangeEvent(
-          'updated',
-          result.id,
-          change.budgetId,
-          change.itemId,
-          result,
-          userId,
-          undefined, // sharedUserIds
-          this.correlationId,
-        ),
-      );
-
-      return result;
-    } else {
-      // Create new
-      const [created] = await this.sqlClient`
-        INSERT INTO item_event_changes (
-          budget_id,
-          item_id,
-          position,
-          name,
-          description,
-          category_id,
-          account_id,
-          sort_order,
-          amount,
-          status,
-          pay_on_date,
-          paid_date,
-          is_in_history
-        ) VALUES (
-          ${change.budgetId},
-          ${change.itemId},
-          ${change.pos},
-          ${change.nm || null},
-          ${change.des || null},
-          ${change.cat || null},
-          ${change.act || null},
-          ${change.sort ?? null},
-          ${change.amt || null},
-          ${change.sts || null},
-          ${change.payOn || null},
-          ${change.pdOn || null},
-          false
-        )
-        RETURNING *
-      `;
-
-      const result: ItemEventChange = {
-        id: created.id,
-        budgetId: created.budget_id,
-        itemId: created.item_id,
-        pos: created.position,
-        ...(created.name && { nm: created.name }),
-        ...(created.description && { des: created.description }),
-        ...(created.category_id && { cat: created.category_id }),
-        ...(created.account_id && { act: created.account_id }),
-        ...(created.sort_order != null && { sort: Number(created.sort_order) }),
-        ...(created.amount !== null && { amt: Number(created.amount) }),
-        ...(created.status && { sts: created.status }),
-        ...(created.pay_on_date && { payOn: created.pay_on_date }),
-        ...(created.paid_date && { pdOn: created.paid_date }),
-      };
-
-      this.emit('change:created', result);
-
-      // Publish event
-      await this.publishEvent(
-        createItemEventChangeEvent(
-          'created',
-          result.id,
-          result.budgetId,
-          result.itemId,
-          result,
-          userId,
-          undefined, // sharedUserIds
-          this.correlationId,
-        ),
-      );
-
-      return result;
-    }
+    return transformed;
   }
 
   /**
@@ -401,8 +338,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       ...(change.sort_order !== null && { sort: Number(change.sort_order) }),
       ...(change.amount !== null && { amt: Number(change.amount) }),
       ...(change.status && { sts: change.status }),
-      ...(change.pay_on_date && { payOn: change.pay_on_date }),
-      ...(change.paid_date && { pdOn: change.paid_date }),
+      ...(change.pay_on_date && { payOn: this.normalizeDateToNoonUTC(change.pay_on_date) }),
+      ...(change.paid_date && { pdOn: this.normalizeDateToNoonUTC(change.paid_date) }),
     };
   }
 

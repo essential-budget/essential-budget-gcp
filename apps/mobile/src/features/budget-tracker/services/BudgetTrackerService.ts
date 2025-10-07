@@ -195,9 +195,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       this.itemChangeRepository.changes$.subscribe({
         next: async (changes) => {
+          console.log('!!! [REACTIVE] BudgetTrackerService: changes$ update, count:', changes?.length);
           await this.recalculateItemEvents(
             this.headerTypeSubject.value ?? PlannerHeaderType.None,
           );
+          console.log('!!! [REACTIVE] BudgetTrackerService: recalculate completed');
         },
         error: (error) => {
           console.error('Error with changes subscription:', error);
@@ -1354,10 +1356,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       itemEvent.item.res.push(itemEvent.pos);
       await this.itemRepository.saveItem(itemEvent.item,  false);
 
-      // Get the latest change data to include transactions
-      const latestChange = await this.itemChangeRepository.getByPosition(
-        itemEvent.item.id,
-        itemEvent.pos,
+      // Get the latest change data from in-memory (synchronous, no overhead)
+      const latestChange = this.itemChangeRepository.getCurrentChanges().find(
+        (c) => c.itemId === itemEvent.item.id && c.pos === itemEvent.pos
       );
 
       // Update the event with latest change data if it exists
@@ -1480,10 +1481,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
           await this.itemRepository.saveItem(itemEvent.item,  false);
 
-          // Get the latest change data to include transactions
-          const latestChange = await this.itemChangeRepository.getByPosition(
-            itemEvent.item.id,
-            itemEvent.pos,
+          // Get the latest change data from in-memory (synchronous, no overhead)
+          const latestChange = this.itemChangeRepository.getCurrentChanges().find(
+            (c) => c.itemId === itemEvent.item.id && c.pos === itemEvent.pos
           );
 
           // Update the event with latest change data if it exists
@@ -2102,10 +2102,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         eventChange.pdOn = new Date();
       }
 
-      // Merge new changes with existing change, then save
-      const existingChange = await this.itemChangeRepository.getByPosition(
-        event.item.id,
-        event.pos,
+      // Get existing change from in-memory (synchronous, no overhead)
+      const existingChange = this.itemChangeRepository.getCurrentChanges().find(
+        (c) => c.itemId === event.item.id && c.pos === event.pos
       );
       // console.log(`>>>>> existingChange`)
       // console.log(JSON.stringify(existingChange))
@@ -2146,17 +2145,15 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // console.log('Starting batch update with changes:', JSON.stringify(changes, null, 2))
 
-      // Step 1: Look up all existing changes first to avoid duplicate creation
-      const existingChangesPromises = changes.map((change) =>
-        this.itemChangeRepository.getByPosition(change.itemId, change.pos),
-      );
-
-      // Wait for all lookups to complete
-      const existingChangesResults = await Promise.all(existingChangesPromises);
+      // Step 1: Get existing changes from in-memory (synchronous, no overhead)
+      const allChanges = this.itemChangeRepository.getCurrentChanges();
 
       // Step 2: Prepare all changes with the correct IDs
-      const preparedChanges = changes.map((change, index) => {
-        const existingChange = existingChangesResults[index];
+      const preparedChanges = changes.map((change) => {
+        // Find existing change in memory by itemId and position
+        const existingChange = allChanges.find(
+          (c) => c.itemId === change.itemId && c.pos === change.pos
+        );
 
         if (existingChange) {
           // Use existing ID if found
@@ -2812,6 +2809,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
               forecastYears,
             });
 
+            console.log('!!! [REACTIVE] BudgetTrackerService: emitting new events, count:', events?.length);
             this.itemEventsSubject.next(events);
 
             // Update selected item event if one is currently selected
