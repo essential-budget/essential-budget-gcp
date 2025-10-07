@@ -171,8 +171,15 @@ export class ItemRepository extends BaseRepository<Item> {
       // Transform to frontend format
       const frontendItem = this.transformToFrontend(itemWithRelations);
 
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(budgetId);
+
       // Publish event (will be queued in transaction)
-      await this.publishEvent(createItemEvent('create', userId, budgetId, item.id, frontendItem as Item, this.correlationId));
+      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+      if (!this.firebaseUid) {
+        throw new Error(`[ITEM CREATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+      }
+      await this.publishEvent(createItemEvent('create', this.firebaseUid, budgetId, item.id, frontendItem as Item, this.correlationId, sharedUsers));
 
       return frontendItem;
     });
@@ -212,8 +219,15 @@ export class ItemRepository extends BaseRepository<Item> {
       const itemWithRelations = await getItemWithRelations(itemId);
       const frontendItem = this.transformToFrontend(itemWithRelations);
 
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(updated.budget_id);
+
       // Publish event (will be queued in transaction)
-      await this.publishEvent(createItemEvent('update', userId, updated.budget_id, itemId, frontendItem as Item, this.correlationId));
+      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+      if (!this.firebaseUid) {
+        throw new Error(`[ITEM UPDATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+      }
+      await this.publishEvent(createItemEvent('update', this.firebaseUid, updated.budget_id, itemId, frontendItem as Item, this.correlationId, sharedUsers));
 
       return frontendItem;
     });
@@ -370,8 +384,15 @@ export class ItemRepository extends BaseRepository<Item> {
 
       this.emit('item:deleted', { itemId });
 
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(item.budget_id);
+
       // Publish event (will be queued in transaction)
-      await this.publishEvent(createItemEvent('delete', userId, item.budget_id, itemId, {} as Item, this.correlationId));
+      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+      if (!this.firebaseUid) {
+        throw new Error(`[ITEM DELETE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+      }
+      await this.publishEvent(createItemEvent('delete', this.firebaseUid, item.budget_id, itemId, {} as Item, this.correlationId, sharedUsers));
     });
   }
 
@@ -444,6 +465,22 @@ export class ItemRepository extends BaseRepository<Item> {
       txHsh: txHsh.length > 0 ? txHsh : undefined,
       sch: schedules,
     } as Item;
+  }
+
+  /**
+   * Get list of user IDs that have access to a budget (for event distribution)
+   */
+  private async getSharedUserIds(budgetId: string): Promise<string[]> {
+    const shares = await this.sqlClient<Array<{ shared_with_user_id: string }>>`
+      SELECT DISTINCT shared_with_user_id
+      FROM budget_shares
+      WHERE budget_id = ${budgetId}::uuid
+        AND shared_with_user_id IS NOT NULL
+        AND accepted_at IS NOT NULL
+        AND (expires_at IS NULL OR expires_at > NOW())
+    `;
+
+    return shares.map(s => s.shared_with_user_id);
   }
 }
 

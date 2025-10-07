@@ -381,6 +381,7 @@ export function createAccountEvent(
   accountId: string,
   data: Account,
   correlationId?: string,
+  sharedUserIds?: string[],
 ): DataChangeEvent {
   const operation: BaseChangeEvent['operation'] =
     action === 'create'
@@ -390,7 +391,7 @@ export function createAccountEvent(
         : 'deleted';
 
   return {
-    ...createBaseEvent('account', operation, userId, undefined, correlationId),
+    ...createBaseEvent('account', operation, userId, sharedUserIds, correlationId),
     eventType: 'account',
     entityId: accountId,
     entityType: 'account',
@@ -409,6 +410,7 @@ export function createCategoryEvent(
   categoryId: string,
   data: Category,
   correlationId?: string,
+  sharedUserIds?: string[],
 ): DataChangeEvent {
   const operation: BaseChangeEvent['operation'] =
     action === 'create'
@@ -418,7 +420,7 @@ export function createCategoryEvent(
         : 'deleted';
 
   return {
-    ...createBaseEvent('category', operation, userId, undefined, correlationId),
+    ...createBaseEvent('category', operation, userId, sharedUserIds, correlationId),
     eventType: 'category',
     entityId: categoryId,
     entityType: 'category',
@@ -437,6 +439,7 @@ export function createItemEvent(
   itemId: string,
   data: ItemTopic,
   correlationId?: string,
+  sharedUserIds?: string[],
 ): ItemChangeEvent {
   const operation: BaseChangeEvent['operation'] =
     action === 'create'
@@ -451,7 +454,7 @@ export function createItemEvent(
     budgetId,
     data || ({} as ItemTopic),
     userId,
-    undefined, // sharedUserIds
+    sharedUserIds,
     correlationId,
   );
 }

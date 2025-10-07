@@ -408,12 +408,15 @@ function generateEventInfos(item: Item, endOfForecast: Date): ItemEventInfo[] {
   item.sch.forEach((schedule) => {
     if (!schedule.rep) {
       // Handle one-time occurrences
-      if (schedule.on && schedule.on <= endOfForecast) {
-        itemEventInfos.push({
-          item,
-          schedule,
-          dueOn: schedule.on,
-        });
+      if (schedule.on) {
+        const dueOn = DateUtils.toDateAtNoonUTC(schedule.on);
+        if (dueOn <= endOfForecast) {
+          itemEventInfos.push({
+            item,
+            schedule,
+            dueOn,
+          });
+        }
       }
       return;
     }
@@ -421,8 +424,12 @@ function generateEventInfos(item: Item, endOfForecast: Date): ItemEventInfo[] {
     // Handle repeating occurrences
     const increment = schedule.evy || 1;
     // Ensure dates are at noon UTC to avoid timezone issues
-    const begDate = schedule.beg || DateUtils.toDateAtNoonUTC(new Date());
-    const endDate = schedule.end ? schedule.end : endOfForecast;
+    const begDate = schedule.beg
+      ? DateUtils.toDateAtNoonUTC(schedule.beg)
+      : DateUtils.toDateAtNoonUTC(new Date());
+    const endDate = schedule.end
+      ? DateUtils.toDateAtNoonUTC(schedule.end)
+      : endOfForecast;
 
     if (!endDate) {
       return;

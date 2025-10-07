@@ -130,8 +130,15 @@ export class AccountRepository extends BaseRepository<Account> {
         sort: Number(created.sort_order),
       };
 
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(account.bgt);
+
       // Publish event (will be queued in transaction)
-      await this.publishEvent(createAccountEvent('create', userId, account.bgt, created.id, result, this.correlationId));
+      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+      if (!this.firebaseUid) {
+        throw new Error(`[ACCOUNT CREATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+      }
+      await this.publishEvent(createAccountEvent('create', this.firebaseUid, account.bgt, created.id, result, this.correlationId, sharedUsers));
 
       return result;
     });
@@ -190,8 +197,15 @@ export class AccountRepository extends BaseRepository<Account> {
       // Emit event for SSE
       this.emit('account:updated', result);
 
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(updated.budget_id);
+
       // Publish event (will be queued in transaction)
-      await this.publishEvent(createAccountEvent('update', userId, updated.budget_id, accountId, result, this.correlationId));
+      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+      if (!this.firebaseUid) {
+        throw new Error(`[ACCOUNT UPDATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+      }
+      await this.publishEvent(createAccountEvent('update', this.firebaseUid, updated.budget_id, accountId, result, this.correlationId, sharedUsers));
 
       return result;
     });
@@ -212,8 +226,15 @@ export class AccountRepository extends BaseRepository<Account> {
       if (account) {
         this.emit('account:balance-updated', account);
 
+        // Get shared users for SSE event distribution
+        const sharedUsers = await this.getSharedUserIds(account.bgt);
+
         // Publish event (will be queued in transaction)
-        await this.publishEvent(createAccountEvent('update', userId, account.bgt, accountId, account, this.correlationId));
+        // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+        if (!this.firebaseUid) {
+          throw new Error(`[ACCOUNT UPDATE BALANCE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+        }
+        await this.publishEvent(createAccountEvent('update', this.firebaseUid, account.bgt, accountId, account, this.correlationId, sharedUsers));
       }
     });
   }
@@ -233,8 +254,15 @@ export class AccountRepository extends BaseRepository<Account> {
       if (account) {
         this.emit('account:sort-updated', account);
 
+        // Get shared users for SSE event distribution
+        const sharedUsers = await this.getSharedUserIds(account.bgt);
+
         // Publish event (will be queued in transaction)
-        await this.publishEvent(createAccountEvent('update', userId, account.bgt, accountId, account, this.correlationId));
+        // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+        if (!this.firebaseUid) {
+          throw new Error(`[ACCOUNT UPDATE SORT] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+        }
+        await this.publishEvent(createAccountEvent('update', this.firebaseUid, account.bgt, accountId, account, this.correlationId, sharedUsers));
       }
     });
   }
@@ -255,8 +283,15 @@ export class AccountRepository extends BaseRepository<Account> {
 
       this.emit('account:deleted', { accountId });
 
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(account.bgt);
+
       // Publish event (will be queued in transaction)
-      await this.publishEvent(createAccountEvent('delete', userId, account.bgt, accountId, {} as Account, this.correlationId));
+      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+      if (!this.firebaseUid) {
+        throw new Error(`[ACCOUNT DELETE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+      }
+      await this.publishEvent(createAccountEvent('delete', this.firebaseUid, account.bgt, accountId, {} as Account, this.correlationId, sharedUsers));
     });
   }
 
@@ -292,6 +327,22 @@ export class AccountRepository extends BaseRepository<Account> {
         ));
       }
     }
+  }
+
+  /**
+   * Get list of user IDs that have access to a budget (for event distribution)
+   */
+  private async getSharedUserIds(budgetId: string): Promise<string[]> {
+    const shares = await this.sqlClient<Array<{ shared_with_user_id: string }>>`
+      SELECT DISTINCT shared_with_user_id
+      FROM budget_shares
+      WHERE budget_id = ${budgetId}::uuid
+        AND shared_with_user_id IS NOT NULL
+        AND accepted_at IS NOT NULL
+        AND (expires_at IS NULL OR expires_at > NOW())
+    `;
+
+    return shares.map(s => s.shared_with_user_id);
   }
 }
 

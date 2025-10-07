@@ -181,8 +181,15 @@ export class CategoryRepository extends BaseRepository<Category> {
 
       this.emit('category:created', categoryResult);
 
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(category.bgt);
+
       // Publish event (will be queued in transaction)
-      await this.publishEvent(createCategoryEvent('create', userId, category.bgt, created.id, categoryResult, this.correlationId));
+      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+      if (!this.firebaseUid) {
+        throw new Error(`[CATEGORY CREATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+      }
+      await this.publishEvent(createCategoryEvent('create', this.firebaseUid, category.bgt, created.id, categoryResult, this.correlationId, sharedUsers));
 
       return categoryResult;
     });
@@ -254,8 +261,15 @@ export class CategoryRepository extends BaseRepository<Category> {
 
       this.emit('category:updated', result);
 
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(updated.budget_id);
+
       // Publish event (will be queued in transaction)
-      await this.publishEvent(createCategoryEvent('update', userId, updated.budget_id, categoryId, result, this.correlationId));
+      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+      if (!this.firebaseUid) {
+        throw new Error(`[CATEGORY UPDATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+      }
+      await this.publishEvent(createCategoryEvent('update', this.firebaseUid, updated.budget_id, categoryId, result, this.correlationId, sharedUsers));
 
       return result;
     });
@@ -276,8 +290,15 @@ export class CategoryRepository extends BaseRepository<Category> {
       if (category) {
         this.emit('category:sort-updated', category);
 
+        // Get shared users for SSE event distribution
+        const sharedUsers = await this.getSharedUserIds(category.bgt);
+
         // Publish event (will be queued in transaction)
-        await this.publishEvent(createCategoryEvent('update', userId, category.bgt, categoryId, category, this.correlationId));
+        // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+        if (!this.firebaseUid) {
+          throw new Error(`[CATEGORY UPDATE SORT] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+        }
+        await this.publishEvent(createCategoryEvent('update', this.firebaseUid, category.bgt, categoryId, category, this.correlationId, sharedUsers));
       }
     });
   }
@@ -305,8 +326,15 @@ export class CategoryRepository extends BaseRepository<Category> {
 
       this.emit('category:deleted', { categoryId });
 
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(category.bgt);
+
       // Publish event (will be queued in transaction)
-      await this.publishEvent(createCategoryEvent('delete', userId, category.bgt, categoryId, {} as Category, this.correlationId));
+      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+      if (!this.firebaseUid) {
+        throw new Error(`[CATEGORY DELETE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+      }
+      await this.publishEvent(createCategoryEvent('delete', this.firebaseUid, category.bgt, categoryId, {} as Category, this.correlationId, sharedUsers));
     });
   }
 
@@ -341,6 +369,22 @@ export class CategoryRepository extends BaseRepository<Category> {
       par: parentId,
       children: [],
     }));
+  }
+
+  /**
+   * Get list of user IDs that have access to a budget (for event distribution)
+   */
+  private async getSharedUserIds(budgetId: string): Promise<string[]> {
+    const shares = await this.sqlClient<Array<{ shared_with_user_id: string }>>`
+      SELECT DISTINCT shared_with_user_id
+      FROM budget_shares
+      WHERE budget_id = ${budgetId}::uuid
+        AND shared_with_user_id IS NOT NULL
+        AND accepted_at IS NOT NULL
+        AND (expires_at IS NULL OR expires_at > NOW())
+    `;
+
+    return shares.map(s => s.shared_with_user_id);
   }
 }
 
