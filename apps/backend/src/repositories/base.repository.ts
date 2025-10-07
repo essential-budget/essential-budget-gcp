@@ -74,7 +74,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
         await pubsubService.publishEvent(event);
         console.log('!!! [BACKEND] Event published to Pub/Sub successfully:', event.eventType);
       } catch (error) {
-        console.warn('!!! [BACKEND] Pub/Sub unavailable, using local SSE fallback for:', event.eventType);
+        console.warn('!!! [BACKEND] Pub/Sub unavailable, using local SSE fallback for:', event.eventType, error);
         // Fallback: Send directly to local SSE manager
         const { sseManager } = await import('../services/sse-manager');
         const { v4: uuidv4 } = await import('uuid');
@@ -107,7 +107,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
         await pubsubService.publishEvent(event);
         console.log('!!! [BACKEND] Queued event published to Pub/Sub successfully:', event.eventType);
       } catch (error) {
-        console.warn('!!! [BACKEND] Pub/Sub unavailable, using local SSE fallback for:', event.eventType);
+        console.warn('!!! [BACKEND] Pub/Sub unavailable, using local SSE fallback for:', event.eventType, error);
         // Fallback: Send directly to local SSE manager
         const { v4: uuidv4 } = await import('uuid');
         await sseManager.handleDataChangeEvent({
@@ -325,7 +325,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
           await pubsubService.publishEvent(event);
           console.log('!!! [BACKEND] Queued event published to Pub/Sub successfully:', event.eventType);
         } catch (error) {
-          console.warn('!!! [BACKEND] Pub/Sub unavailable, using local SSE fallback for:', event.eventType);
+          console.warn('!!! [BACKEND] Pub/Sub unavailable, using local SSE fallback for:', event.eventType, error);
           // Fallback: Send directly to local SSE manager
           await sseManager.handleDataChangeEvent({
             event,

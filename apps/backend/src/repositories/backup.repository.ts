@@ -4,8 +4,11 @@ import type {
   CategoryRow,
   ItemRow,
   BudgetRow,
+  ScheduleRow,
+  ScheduleMonthlyDateRow,
+  ScheduleWeekdayRow,
 } from '../types/database.types';
-import type { ValidatedBackupData as Backup } from '@my-eb-app/shared/schemas';
+import type { ValidatedBackupData as Backup, ValidatedBackupSchedule } from '@my-eb-app/shared/schemas';
 import { validateBackupData } from '@my-eb-app/shared/schemas';
 import {
   createBudgetRepository,
@@ -213,14 +216,14 @@ export class BackupRepository extends BaseRepository<unknown> {
         ORDER BY sort_order, name
       `,
       // Get all schedules for items in this budget
-      this.sqlClient<any[]>`
+      this.sqlClient<ScheduleRow[]>`
         SELECT s.* FROM schedules s
         INNER JOIN items i ON s.item_id = i.id
         WHERE i.budget_id = ${budgetId}
         ORDER BY s.item_id
       `,
       // Get monthly dates for schedules
-      this.sqlClient<any[]>`
+      this.sqlClient<ScheduleMonthlyDateRow[]>`
         SELECT smd.* FROM schedule_monthly_dates smd
         INNER JOIN schedules s ON smd.schedule_id = s.id
         INNER JOIN items i ON s.item_id = i.id
@@ -228,7 +231,7 @@ export class BackupRepository extends BaseRepository<unknown> {
         ORDER BY smd.schedule_id, smd.day_of_month
       `,
       // Get weekdays for schedules
-      this.sqlClient<any[]>`
+      this.sqlClient<ScheduleWeekdayRow[]>`
         SELECT sw.* FROM schedule_weekdays sw
         INNER JOIN schedules s ON sw.schedule_id = s.id
         INNER JOIN items i ON s.item_id = i.id
@@ -254,31 +257,25 @@ export class BackupRepository extends BaseRepository<unknown> {
       weekdaysMap.get(wd.schedule_id)!.push(wd.day_of_week);
     }
 
-    const schedulesMap = new Map<string, any[]>();
+    const schedulesMap = new Map<string, ValidatedBackupSchedule[]>();
     for (const schedule of schedules) {
       if (!schedulesMap.has(schedule.item_id)) {
         schedulesMap.set(schedule.item_id, []);
       }
 
       // Transform schedule to backup format with date normalization
-      const backupSchedule: any = {
+      const backupSchedule: ValidatedBackupSchedule = {
         amt: schedule.amount,
+        ...(schedule.is_repeating !== undefined && { rep: schedule.is_repeating }),
+        ...(schedule.is_weekly !== undefined && { weekly: schedule.is_weekly }),
+        ...(schedule.interval_every !== undefined && schedule.interval_every !== null && { evy: schedule.interval_every }),
+        ...(schedule.one_time_date && { on: this.normalizeDateToNoonUTC(schedule.one_time_date)?.toISOString() }),
+        ...(monthlyDatesMap.get(schedule.id)?.length && { dts: monthlyDatesMap.get(schedule.id) }),
+        ...(schedule.start_date && { beg: this.normalizeDateToNoonUTC(schedule.start_date)?.toISOString() }),
+        ...(schedule.has_end !== undefined && { hasEnd: schedule.has_end }),
+        ...(schedule.end_date && { end: this.normalizeDateToNoonUTC(schedule.end_date)?.toISOString() }),
+        ...(weekdaysMap.get(schedule.id)?.length && { dys: weekdaysMap.get(schedule.id) }),
       };
-
-      if (schedule.is_repeating !== undefined) backupSchedule.rep = schedule.is_repeating;
-      if (schedule.is_weekly !== undefined) backupSchedule.weekly = schedule.is_weekly;
-      if (schedule.interval_every !== undefined) backupSchedule.evy = schedule.interval_every;
-      if (schedule.one_time_date) backupSchedule.on = this.normalizeDateToNoonUTC(schedule.one_time_date)?.toISOString();
-
-      const dts = monthlyDatesMap.get(schedule.id);
-      if (dts && dts.length > 0) backupSchedule.dts = dts;
-
-      if (schedule.start_date) backupSchedule.beg = this.normalizeDateToNoonUTC(schedule.start_date)?.toISOString();
-      if (schedule.has_end !== undefined) backupSchedule.hasEnd = schedule.has_end;
-      if (schedule.end_date) backupSchedule.end = this.normalizeDateToNoonUTC(schedule.end_date)?.toISOString();
-
-      const dys = weekdaysMap.get(schedule.id);
-      if (dys && dys.length > 0) backupSchedule.dys = dys;
 
       schedulesMap.get(schedule.item_id)!.push(backupSchedule);
     }
