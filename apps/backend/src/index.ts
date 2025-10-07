@@ -138,6 +138,13 @@ app.route('/api/ocr', ocrRoutes);
 
 // 404 handler (Hono convention)
 app.notFound((c) => {
+  // Set CORS headers on 404 responses
+  const origin = c.req.header('origin');
+  if (origin && allowedOrigins.includes(origin)) {
+    c.header('Access-Control-Allow-Origin', origin);
+    c.header('Access-Control-Allow-Credentials', 'true');
+  }
+
   return c.json(
     {
       error: 'Not Found',
@@ -149,6 +156,21 @@ app.notFound((c) => {
 
 // Global error handler (Hono convention: handle HTTPException)
 app.onError((err, c) => {
+  // Set CORS headers on error responses
+  const origin = c.req.header('origin');
+  if (origin && allowedOrigins.includes(origin)) {
+    c.header('Access-Control-Allow-Origin', origin);
+    c.header('Access-Control-Allow-Credentials', 'true');
+    c.header(
+      'Access-Control-Allow-Methods',
+      'GET, POST, PUT, DELETE, OPTIONS, PATCH',
+    );
+    c.header(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Authorization, X-Correlation-ID, X-Request-ID, X-Trace-ID',
+    );
+  }
+
   // Handle HTTPException specifically
   if (err instanceof HTTPException) {
     return err.getResponse();
