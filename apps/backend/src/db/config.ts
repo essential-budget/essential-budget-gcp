@@ -52,6 +52,7 @@ const setupCloudSQLConnection = (): postgres.Options<Record<string, never>> => {
   console.log('  - Socket path:', fullSocketPath);
   console.log('  - Database:', database);
   console.log('  - Username:', username);
+  console.log('  - Password configured:', password ? 'yes' : 'no');
 
   return {
     path: fullSocketPath,  // Full socket path including .s.PGSQL.5432
