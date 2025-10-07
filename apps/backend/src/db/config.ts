@@ -25,16 +25,30 @@ const getConnectionConfig = (): string | postgres.Options<any> => {
     return connectionString;
   }
 
-  // For Cloud SQL unix socket with IAM auth, parse and use object config
+  // For Cloud SQL unix socket with IAM auth, manually parse the connection string
   // Expected format: postgresql://USER@/DATABASE?host=/cloudsql/CONNECTION
-  // Parse the connection string manually to avoid @ parsing issues
-  const url = new URL(connectionString);
-  const username = decodeURIComponent(url.username);
-  const database = url.pathname.slice(1); // Remove leading /
-  const host = url.searchParams.get('host');
+  // We can't use new URL() because the format (USER@/DATABASE) is non-standard
+
+  // Extract username (everything after :// and before @/)
+  const usernameMatch = connectionString.match(/^postgresql:\/\/([^@]+)@\//);
+  if (!usernameMatch) {
+    throw new Error('Invalid DATABASE_URL format. Expected: postgresql://USER@/DATABASE?host=...');
+  }
+  const username = decodeURIComponent(usernameMatch[1]);
+
+  // Extract database name (everything after @/ and before ?)
+  const databaseMatch = connectionString.match(/@\/([^?]+)/);
+  if (!databaseMatch) {
+    throw new Error('Invalid DATABASE_URL format. Expected: postgresql://USER@/DATABASE?host=...');
+  }
+  const database = databaseMatch[1];
+
+  // Extract host from query string
+  const hostMatch = connectionString.match(/[?&]host=([^&]+)/);
+  const host = hostMatch ? decodeURIComponent(hostMatch[1]) : undefined;
 
   return {
-    host: host || undefined,
+    host,
     database,
     username,
     // No password for IAM authentication
