@@ -10,6 +10,7 @@ on:
       - 'Dockerfile'
       - '.gcloudignore'
       - '.github/workflows/deploy-backend.yml'
+      - 'backend.env.yaml'
   workflow_dispatch: # Allow manual trigger
 
 env:
