@@ -8,8 +8,12 @@ const connectionString = process.env.DATABASE_URL ||
 const isLocalhost = connectionString.includes('localhost') || connectionString.includes('127.0.0.1');
 
 // Optimized postgres v3.4.7 configuration for performance
+// DB_POOL_SIZE environment variable allows configuring pool size without code changes
+// Recommended: 10 for beta (Cloud SQL 628 MB RAM), scale up as needed
+const poolSize = parseInt(process.env.DB_POOL_SIZE || '10', 10);
+
 export const sql = postgres(connectionString, {
-  max: 25, // Connection pool size for Cloud Run
+  max: poolSize, // Connection pool size (configurable via DB_POOL_SIZE env var)
   idle_timeout: 20,
   connect_timeout: 10,
   max_lifetime: 60 * 30, // Close connections after 30 minutes (prevents stale connections)

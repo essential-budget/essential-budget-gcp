@@ -246,7 +246,7 @@ SYSTEM_VARS="NODE_ENV PORT HOST PATH HOME USER SHELL TERM LANG TZ TMPDIR"
 FRAMEWORK_VARS="NODE_COMPILE_CACHE NODE_UNIQUE_ID __NEXT_BUILD_ID NEXT_SERVER_ACTIONS_ENCRYPTION_KEY"
 CLOUD_RUN_VARS="K_SERVICE K_REVISION K_CONFIGURATION CLOUD_RUN_JOB CLOUD_RUN_EXECUTION CLOUD_RUN_TASK_INDEX CLOUD_RUN_TASK_ATTEMPT CLOUD_RUN_TASK_COUNT"
 FIREBASE_EMULATOR_VARS="FIREBASE_DATABASE_EMULATOR_HOST FIREBASE_DATA_CONNECT_EMULATOR_HOST FIREBASE_AUTH_EMULATOR_HOST FIREBASE_STORAGE_EMULATOR_HOST"
-PUBLIC_CONFIG_VARS="NEXT_PUBLIC_FIREBASE_PROJECT_ID CLOUD_RUN_REGION ENABLE_CLOUD_VISION AI_LOG_LEVEL DEV_BYPASS_SUBSCRIPTION"
+PUBLIC_CONFIG_VARS="NEXT_PUBLIC_FIREBASE_PROJECT_ID CLOUD_RUN_REGION ENABLE_CLOUD_VISION AI_LOG_LEVEL DEV_BYPASS_SUBSCRIPTION DB_POOL_SIZE DATABASE_URL"
 MODEL_CONFIG_VARS="GEMINI_MODEL_HIGH GEMINI_MODEL_LOW GEMINI_MODEL_MEDIUM GEMINI_MODEL_MINIMAL"
 FIREBASE_NON_SECRET_VARS="__FIREBASE_DEFAULTS__ FIREBASE_CLIENT_EMAIL FIREBASE_STORAGE_BUCKET GOOGLE_APPLICATION_CREDENTIALS"
 BOOK_VARS="BOOK_LANG"
@@ -258,12 +258,24 @@ SKIP_IN_PRODUCTION_VARS=""
 SKIP_IN_PRODUCTION_VARS="$SKIP_IN_PRODUCTION_VARS FIREBASE_PRIVATE_KEY"
 # FIREBASE_SERVICE_ACCOUNT_KEY - Only needed for local development, Cloud Run uses ADC
 SKIP_IN_PRODUCTION_VARS="$SKIP_IN_PRODUCTION_VARS FIREBASE_SERVICE_ACCOUNT_KEY"
+# FIREBASE_API_KEY - Client-side Firebase SDK only, not used in backend
+SKIP_IN_PRODUCTION_VARS="$SKIP_IN_PRODUCTION_VARS FIREBASE_API_KEY"
 # GOOGLE_CLOUD_CREDENTIALS - Cloud Run automatically provides these via ADC
 SKIP_IN_PRODUCTION_VARS="$SKIP_IN_PRODUCTION_VARS GOOGLE_CLOUD_CREDENTIALS"
 # GOOGLE_CLOUD_KEYFILE - Cloud Run automatically provides credentials via ADC
 SKIP_IN_PRODUCTION_VARS="$SKIP_IN_PRODUCTION_VARS GOOGLE_CLOUD_KEYFILE"
 # STRIPE_PORTAL_CONFIG_ID - Optional, Stripe uses default portal configuration if not set
 SKIP_IN_PRODUCTION_VARS="$SKIP_IN_PRODUCTION_VARS STRIPE_PORTAL_CONFIG_ID"
+# DB_PASSWORD - Not needed, using DATABASE_URL with IAM authentication (passwordless)
+SKIP_IN_PRODUCTION_VARS="$SKIP_IN_PRODUCTION_VARS DB_PASSWORD"
+# DB_USER, DB_HOST, DB_NAME - Not needed, using DATABASE_URL with IAM authentication
+SKIP_IN_PRODUCTION_VARS="$SKIP_IN_PRODUCTION_VARS DB_USER DB_HOST DB_NAME"
+# DOTENV_KEY - Not used, backend uses backend.env.yaml for configuration
+SKIP_IN_PRODUCTION_VARS="$SKIP_IN_PRODUCTION_VARS DOTENV_KEY"
+# TEST_AUTH_TOKEN - Only for test endpoints, commented out in code
+SKIP_IN_PRODUCTION_VARS="$SKIP_IN_PRODUCTION_VARS TEST_AUTH_TOKEN"
+# PUBSUB_PUSH_TOKEN - Optional, falls back to IAM verification in Cloud Run
+SKIP_IN_PRODUCTION_VARS="$SKIP_IN_PRODUCTION_VARS PUBSUB_PUSH_TOKEN"
 
 # Combine all non-secret patterns
 ALL_NON_SECRETS="$SYSTEM_VARS $FRAMEWORK_VARS $CLOUD_RUN_VARS $FIREBASE_EMULATOR_VARS $PUBLIC_CONFIG_VARS $MODEL_CONFIG_VARS $FIREBASE_NON_SECRET_VARS $BOOK_VARS $SKIP_IN_PRODUCTION_VARS"
@@ -326,9 +338,14 @@ echo ""
 echo -e "${BLUE}Variables referenced in code but not needed in production:${NC}"
 echo "  ${YELLOW}FIREBASE_PRIVATE_KEY${NC} - Uses Application Default Credentials in Cloud Run"
 echo "  ${YELLOW}FIREBASE_SERVICE_ACCOUNT_KEY${NC} - Only for local development, Cloud Run uses ADC"
+echo "  ${YELLOW}FIREBASE_API_KEY${NC} - Client-side SDK only, not used in backend"
 echo "  ${YELLOW}GOOGLE_CLOUD_CREDENTIALS${NC} - Automatically provided by Cloud Run"
 echo "  ${YELLOW}GOOGLE_CLOUD_KEYFILE${NC} - Automatically provided by Cloud Run"
 echo "  ${YELLOW}STRIPE_PORTAL_CONFIG_ID${NC} - Optional, Stripe uses default if not set"
+echo "  ${YELLOW}DB_PASSWORD, DB_USER, DB_HOST, DB_NAME${NC} - Not needed, using DATABASE_URL with IAM auth"
+echo "  ${YELLOW}DOTENV_KEY${NC} - Not used, backend uses backend.env.yaml"
+echo "  ${YELLOW}TEST_AUTH_TOKEN${NC} - Only for test endpoints, commented out"
+echo "  ${YELLOW}PUBSUB_PUSH_TOKEN${NC} - Optional, falls back to IAM verification"
 echo ""
 
 # Get all secrets that exist in Secret Manager
@@ -480,11 +497,45 @@ MAX_INSTANCES=$(gcloud run services describe ${SERVICE_NAME} \
     --region=${REGION} \
     --format="value(spec.template.metadata.annotations.'autoscaling.knative.dev/maxScale')" 2>/dev/null)
 
+MIN_INSTANCES=$(gcloud run services describe ${SERVICE_NAME} \
+    --region=${REGION} \
+    --format="value(spec.template.metadata.annotations.'autoscaling.knative.dev/minScale')" 2>/dev/null)
+
+CONCURRENCY=$(gcloud run services describe ${SERVICE_NAME} \
+    --region=${REGION} \
+    --format="value(spec.template.spec.containerConcurrency)" 2>/dev/null)
+
+# Get DB_POOL_SIZE from environment variables
+DB_POOL_SIZE=$(echo "$ENV_VARS_JSON" | jq -r '.[] | select(.name == "DB_POOL_SIZE") | .value // "not set"')
+
 echo -e "${GREEN}Service URL:${NC} ${SERVICE_URL}"
 echo -e "${GREEN}Service Account:${NC} ${SERVICE_ACCOUNT}"
-echo -e "${GREEN}Memory:${NC} ${MEMORY}"
-echo -e "${GREEN}CPU:${NC} ${CPU}"
-echo -e "${GREEN}Max Instances:${NC} ${MAX_INSTANCES:-default}"
+echo ""
+echo -e "${BLUE}Resource Limits:${NC}"
+echo -e "  Memory: ${MEMORY}"
+echo -e "  CPU: ${CPU}"
+echo ""
+echo -e "${BLUE}Scaling Configuration:${NC}"
+echo -e "  Min Instances: ${MIN_INSTANCES:-0}"
+echo -e "  Max Instances: ${MAX_INSTANCES:-default}"
+echo -e "  Concurrency: ${CONCURRENCY:-default (80)}"
+echo ""
+echo -e "${BLUE}Database Configuration:${NC}"
+echo -e "  DB Pool Size: ${DB_POOL_SIZE}"
+if [ "$DB_POOL_SIZE" != "not set" ] && [ "$MAX_INSTANCES" != "" ]; then
+    MAX_CONNECTIONS=$((DB_POOL_SIZE * MAX_INSTANCES))
+    echo -e "  ${YELLOW}Max Total Connections:${NC} ${MAX_CONNECTIONS} (${MAX_INSTANCES} instances × ${DB_POOL_SIZE} pool size)"
+
+    # Provide recommendations based on Cloud SQL limits
+    if [ $MAX_CONNECTIONS -gt 50 ]; then
+        echo -e "  ${RED}⚠ Warning:${NC} Max connections (${MAX_CONNECTIONS}) may exceed Cloud SQL limits for 628 MB instance (~50 connections)"
+        echo -e "  ${YELLOW}Recommendation:${NC} Reduce max_instances or DB_POOL_SIZE"
+    elif [ $MAX_CONNECTIONS -gt 30 ]; then
+        echo -e "  ${YELLOW}⚠ Caution:${NC} Max connections (${MAX_CONNECTIONS}) approaching Cloud SQL limits"
+    else
+        echo -e "  ${GREEN}✓${NC} Max connections (${MAX_CONNECTIONS}) within safe limits"
+    fi
+fi
 
 echo ""
 
