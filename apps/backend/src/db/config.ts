@@ -44,7 +44,7 @@ async function getIAMToken(): Promise<string> {
     expiry: now + 55 * 60 * 1000, // Refresh after 55 minutes
   };
 
-  console.log('[Cloud SQL IAM] OAuth token refreshed');
+  console.log('[Cloud SQL IAM] OAuth token refreshed successfully');
   return tokenResponse.token;
 }
 
