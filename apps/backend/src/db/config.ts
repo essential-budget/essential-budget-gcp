@@ -84,7 +84,7 @@ const setupCloudSQLConnection = async (): Promise<postgres.Options<Record<string
   console.log('  - Token length:', token.length);
 
   return {
-    host: socketPath,
+    path: socketPath,  // Use 'path' for unix sockets, not 'host'
     database,
     user: username,
     password: token,
@@ -92,9 +92,19 @@ const setupCloudSQLConnection = async (): Promise<postgres.Options<Record<string
 };
 
 // Initialize connection - use top-level await (ES modules)
-const connectionConfig = isLocalhost
-  ? connectionString!
-  : await setupCloudSQLConnection();
+let connectionConfig: string | postgres.Options<Record<string, never>>;
+if (isLocalhost) {
+  connectionConfig = connectionString!;
+} else {
+  try {
+    console.log('[Cloud SQL IAM] Initializing connection...');
+    connectionConfig = await setupCloudSQLConnection();
+    console.log('[Cloud SQL IAM] Connection config initialized successfully');
+  } catch (error) {
+    console.error('[Cloud SQL IAM] FATAL: Failed to initialize connection:', error);
+    throw error;
+  }
+}
 
 // TypeScript has trouble with the union type here, but both string and Options are valid
 // This is safe because postgres() has overloads for both string and Options
