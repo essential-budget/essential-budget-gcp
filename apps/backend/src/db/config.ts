@@ -44,8 +44,9 @@ const setupCloudSQLConnection = async (): Promise<postgres.Options<Record<string
   const socketPath = decodeURIComponent(hostMatch[1]);
 
   // Initialize Google Auth for getting OAuth tokens
+  // For Cloud SQL IAM authentication, use cloud-platform scope
   auth = new GoogleAuth({
-    scopes: ['https://www.googleapis.com/auth/sqlservice.admin'],
+    scopes: ['https://www.googleapis.com/auth/cloud-platform'],
   });
 
   // For Cloud SQL IAM auth, we use a password function that fetches OAuth tokens
