@@ -24,9 +24,11 @@ async function getIAMToken(): Promise<string> {
     return cachedToken.token;
   }
 
-  // Fetch new token
+  // Fetch new token with Cloud SQL IAM authentication scope
+  // This specific scope is required for IAM database authentication
+  // See: https://cloud.google.com/sql/docs/postgres/iam-authentication
   const auth = new GoogleAuth({
-    scopes: ['https://www.googleapis.com/auth/cloud-platform'],
+    scopes: ['https://www.googleapis.com/auth/sqlservice.login'],
   });
 
   const client = await auth.getClient();
