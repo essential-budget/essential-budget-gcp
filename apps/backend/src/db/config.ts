@@ -122,9 +122,11 @@ export const sql = postgres(connectionConfig as any, {
   max_lifetime: 60 * 30, // Close connections after 30 minutes (prevents stale connections)
   // SSL configuration:
   // - Local development (localhost): no SSL needed
-  // - Cloud SQL with IAM authentication: SSL REQUIRED (mandatory for IAM auth)
-  // Even over unix sockets, IAM authentication requires SSL/TLS
-  ssl: isLocalhost ? false : 'require',
+  // - Cloud SQL unix socket: SSL DISABLED (Cloud SQL Auth Proxy already encrypts)
+  // Important: For IAM auth over unix sockets, use sslmode=disable
+  // The proxy handles TLS 1.3 encryption, adding SSL causes connection issues
+  // See: https://cloud.google.com/sql/docs/postgres/known-issues
+  ssl: false,
 
   // Performance optimizations
   prepare: true, // Use prepared statements
