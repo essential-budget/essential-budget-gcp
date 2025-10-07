@@ -1,5 +1,4 @@
 import postgres from 'postgres'; // v3.4.7
-import { GoogleAuth } from 'google-auth-library';
 
 // Database connection configuration
 const connectionString = process.env.DATABASE_URL;
@@ -12,46 +11,15 @@ const isLocalhost = connectionString?.includes('localhost') || connectionString?
 // Recommended: 10 for beta (Cloud SQL 628 MB RAM), scale up as needed
 const poolSize = parseInt(process.env.DB_POOL_SIZE || '10', 10);
 
-// OAuth token cache for IAM authentication
-let cachedToken: { token: string; expiry: number } | null = null;
-
-// Get OAuth token for Cloud SQL IAM authentication
-async function getIAMToken(): Promise<string> {
-  const now = Date.now();
-
-  // Return cached token if it's still valid (with 5 minute buffer)
-  if (cachedToken && cachedToken.expiry > now + 5 * 60 * 1000) {
-    return cachedToken.token;
-  }
-
-  // Fetch new token with Cloud SQL IAM authentication scope
-  // This specific scope is required for IAM database authentication
-  // See: https://cloud.google.com/sql/docs/postgres/iam-authentication
-  const auth = new GoogleAuth({
-    scopes: ['https://www.googleapis.com/auth/sqlservice.login'],
-  });
-
-  const client = await auth.getClient();
-  const tokenResponse = await client.getAccessToken();
-
-  if (!tokenResponse.token) {
-    throw new Error('Failed to get OAuth access token for Cloud SQL IAM authentication');
-  }
-
-  // Cache token (tokens typically expire after 1 hour)
-  cachedToken = {
-    token: tokenResponse.token,
-    expiry: now + 55 * 60 * 1000, // Refresh after 55 minutes
-  };
-
-  console.log('[Cloud SQL IAM] OAuth token refreshed successfully');
-  return tokenResponse.token;
-}
-
-// Parse DATABASE_URL and setup Cloud SQL connection with IAM authentication
-const setupCloudSQLConnection = async (): Promise<postgres.Options<Record<string, never>>> => {
+// Parse DATABASE_URL and setup Cloud SQL connection
+const setupCloudSQLConnection = (): postgres.Options<Record<string, never>> => {
   if (!connectionString) {
     throw new Error('DATABASE_URL environment variable is required');
+  }
+
+  const password = process.env.DATABASE_PASSWORD;
+  if (!password) {
+    throw new Error('DATABASE_PASSWORD environment variable is required for Cloud SQL connection');
   }
 
   // Extract database name (everything after @/ and before ?)
@@ -76,30 +44,26 @@ const setupCloudSQLConnection = async (): Promise<postgres.Options<Record<string
   }
   const socketPath = decodeURIComponent(hostMatch[1]);
 
-  // Get OAuth token for IAM authentication
-  const token = await getIAMToken();
-
   // PostgreSQL requires the .s.PGSQL.5432 suffix for unix socket files
   // Cloud SQL mounts the socket at /cloudsql/INSTANCE_CONNECTION_NAME/.s.PGSQL.5432
   const fullSocketPath = `${socketPath}/.s.PGSQL.5432`;
 
-  console.log('[Cloud SQL IAM] Connecting via unix socket with IAM authentication');
+  console.log('[Cloud SQL] Connecting via unix socket');
   console.log('  - Socket path:', fullSocketPath);
   console.log('  - Database:', database);
   console.log('  - Username:', username);
-  console.log('  - Token length:', token.length);
 
   return {
     path: fullSocketPath,  // Full socket path including .s.PGSQL.5432
     database,
     user: username,
-    password: token,
-    // Include all connection options here
+    password,
+    // Connection pool and timeout options
     max: poolSize,
     idle_timeout: 20,
     connect_timeout: 10,
     max_lifetime: 60 * 30,
-    ssl: false,  // Disabled for unix socket (proxy handles encryption)
+    ssl: false,  // Disabled for unix socket (encrypted by Cloud SQL)
     prepare: true,
     transform: {
       undefined: null,
@@ -129,18 +93,12 @@ if (isLocalhost) {
     onnotice: () => {},
   }];
 } else {
-  try {
-    console.log('[Cloud SQL IAM] Initializing connection...');
-    connectionConfig = [await setupCloudSQLConnection()];
-    console.log('[Cloud SQL IAM] Connection config initialized successfully');
-  } catch (error) {
-    console.error('[Cloud SQL IAM] FATAL: Failed to initialize connection:', error);
-    throw error;
-  }
+  console.log('[Cloud SQL] Initializing connection...');
+  connectionConfig = [setupCloudSQLConnection()];
+  console.log('[Cloud SQL] Connection config initialized successfully');
 }
 
 // Create postgres instance
-// @ts-ignore - Dynamic configuration based on environment
 export const sql = postgres(...connectionConfig);
 
 // Helper for transactions

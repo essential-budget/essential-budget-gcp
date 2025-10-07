@@ -23,6 +23,7 @@ VALID_SECRETS=(
     "STRIPE_SECRET_KEY"
     "STRIPE_WEBHOOK_SECRET"
     "GEMINI_API_KEY"
+    "DATABASE_PASSWORD"
 )
 
 # Function to check if secret name is valid
@@ -86,6 +87,12 @@ case "$SECRET_NAME" in
         echo -e "${CYAN}📝 Gemini API Key${NC}"
         echo "  Get your API key from Google AI Studio:"
         echo "  https://makersuite.google.com/app/apikey"
+        ;;
+    "DATABASE_PASSWORD")
+        echo -e "${CYAN}📝 PostgreSQL Database Password${NC}"
+        echo "  This is the password for the Cloud SQL PostgreSQL user 'backend-app'"
+        echo "  You will set this when you create the database user with:"
+        echo "  gcloud sql users create backend-app --instance=your-app-prod --password=YOUR_PASSWORD"
         ;;
 esac
 echo ""

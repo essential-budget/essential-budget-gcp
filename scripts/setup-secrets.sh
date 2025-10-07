@@ -27,6 +27,7 @@ SECRETS=(
     "STRIPE_SECRET_KEY"
     "STRIPE_WEBHOOK_SECRET"
     "GEMINI_API_KEY"
+    "DATABASE_PASSWORD"
 )
 
 # Check if any secrets are already configured
@@ -70,6 +71,11 @@ echo ""
 echo -e "${YELLOW}2. Gemini API Key:${NC}"
 echo "   • Go to: https://makersuite.google.com/app/apikey"
 echo "   • Create a new API key or use an existing one"
+echo ""
+
+echo -e "${YELLOW}3. Database Password:${NC}"
+echo "   • This is the password for the Cloud SQL PostgreSQL user 'backend-app'"
+echo "   • You will set this password when creating the database user"
 echo ""
 
 echo -e "${CYAN}═══════════════════════════════════════════${NC}"
@@ -182,7 +188,14 @@ store_secret \
 # Gemini API Key
 store_secret \
     "GEMINI_API_KEY" \
-    "3/3: Gemini API Key" \
+    "3/4: Gemini API Key" \
+    "" \
+    "$SKIP_EXISTING"
+
+# Database Password
+store_secret \
+    "DATABASE_PASSWORD" \
+    "4/4: PostgreSQL Database Password (for Cloud SQL user 'backend-app')" \
     "" \
     "$SKIP_EXISTING"
 
