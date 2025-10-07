@@ -11,8 +11,7 @@ export { DataSharingConsent } from './components/DataSharingConsent';
 export { GroceryListOptimizer } from './components/GroceryListOptimizer';
 
 // Services
-export { anonymizationService } from './services/AnonymizationService';
-export { priceAggregationService } from './services/PriceAggregationService';
+// AnonymizationService and PriceAggregationService removed - future roadmap features
 export { optimizationService } from './services/OptimizationService';
 
 // Types

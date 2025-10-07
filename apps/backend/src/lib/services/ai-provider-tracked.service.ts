@@ -1,0 +1,284 @@
+/**
+ * AI Provider Service with Usage Tracking
+ *
+ * Wraps the base AI provider to add automatic usage tracking,
+ * cost calculation, and monthly limit enforcement.
+ */
+
+import { aiProvider as baseAIProvider } from '../ai-providers';
+import { aiUsageRepository } from '../../repositories/ai-usage.repository';
+import { calculateTokenCost, getMonthlyTokenLimit } from '../config/gemini-pricing.config';
+import { HTTPException } from 'hono/http-exception';
+import type { AIMessage, AIResponse, ReasoningLevel, StreamChunk } from '../ai-providers';
+
+export class TrackedAIProvider {
+  /**
+   * Get provider configuration for reasoning level
+   */
+  private getProviderForReasoningLevel(level: ReasoningLevel) {
+    // Map reasoning level to model - currently all use gemini-2.5-pro
+    const model = process.env[`GEMINI_MODEL_${level.toUpperCase()}`] || 'gemini-2.5-pro';
+    return { provider: 'gemini' as const, model };
+  }
+
+  /**
+   * Check if user has exceeded monthly token limit
+   */
+  private async checkTokenLimit(userId: string): Promise<void> {
+    const limit = getMonthlyTokenLimit();
+    const usage = await aiUsageRepository.getUserMonthlyUsage(userId);
+
+    if (usage.totalTokens >= limit) {
+      const remainingDays = this.getDaysUntilMonthEnd();
+      throw new HTTPException(429, {
+        message: `Monthly AI token limit exceeded (${limit.toLocaleString()} tokens). Resets in ${remainingDays} days.`,
+        cause: {
+          limit,
+          used: usage.totalTokens,
+          remaining: 0,
+          resetDate: this.getMonthEndDate().toISOString(),
+        }
+      });
+    }
+
+    // Warn if close to limit (90% used)
+    const percentUsed = (usage.totalTokens / limit) * 100;
+    if (percentUsed >= 90) {
+      console.warn(`[AI Usage] User ${userId} has used ${percentUsed.toFixed(1)}% of monthly token limit`);
+    }
+  }
+
+  /**
+   * Get completion with automatic usage tracking
+   */
+  async getCompletion(
+    userId: string,
+    endpoint: string,
+    messages: AIMessage[],
+    level: ReasoningLevel = 'medium',
+    temperature?: number,
+    correlationId?: string
+  ): Promise<AIResponse> {
+    // Check token limit before making request
+    await this.checkTokenLimit(userId);
+
+    const startTime = Date.now();
+    const requestId = this.generateRequestId(); // Internal request ID for this AI call
+
+    try {
+      // Get completion from base provider
+      const response = await baseAIProvider.getCompletion(messages, level, temperature);
+      const responseTime = Date.now() - startTime;
+
+      // Calculate costs
+      const costs = calculateTokenCost(
+        response.model,
+        response.tokens.prompt,
+        response.tokens.completion
+      );
+
+      // Record usage
+      await aiUsageRepository.recordUsage({
+        userId,
+        endpoint,
+        model: response.model,
+        reasoningLevel: level,
+        promptTokens: response.tokens.prompt,
+        completionTokens: response.tokens.completion,
+        totalTokens: response.tokens.total,
+        responseTimeMs: responseTime,
+        promptCostCents: costs.promptCostCents,
+        completionCostCents: costs.completionCostCents,
+        totalCostCents: costs.totalCostCents,
+        requestId, // Internal request ID
+        correlationId, // Correlation ID from HTTP header
+        metadata: {
+          temperature: response.temperature,
+        },
+      });
+
+      // Check if this request pushed user over limit
+      const postUsage = await aiUsageRepository.getUserMonthlyUsage(userId);
+      const limit = getMonthlyTokenLimit();
+      if (postUsage.totalTokens >= limit) {
+        console.warn(`[AI Usage] User ${userId} exceeded monthly limit with this request`);
+      }
+
+      return response;
+    } catch (error) {
+      const responseTime = Date.now() - startTime;
+
+      // Record failed request
+      await aiUsageRepository.recordUsage({
+        userId,
+        endpoint,
+        model: 'unknown',
+        reasoningLevel: level,
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+        responseTimeMs: responseTime,
+        promptCostCents: 0,
+        completionCostCents: 0,
+        totalCostCents: 0,
+        requestId, // Internal request ID
+        correlationId, // Correlation ID from HTTP header
+        error: error instanceof Error ? error.message : 'Unknown error',
+      });
+
+      throw error;
+    }
+  }
+
+  /**
+   * Stream completion with automatic usage tracking
+   */
+  async *streamCompletion(
+    userId: string,
+    endpoint: string,
+    messages: AIMessage[],
+    level: ReasoningLevel = 'medium',
+    temperature?: number,
+    correlationId?: string
+  ): AsyncGenerator<StreamChunk> {
+    // Check token limit before making request
+    await this.checkTokenLimit(userId);
+
+    const startTime = Date.now();
+    const requestId = this.generateRequestId(); // Internal request ID for this AI call
+    let totalTokens = { prompt: 0, completion: 0, total: 0 };
+    let model = '';
+
+    try {
+      // Stream from base provider
+      for await (const chunk of baseAIProvider.streamCompletion(messages, level, temperature)) {
+        // Track tokens from final chunk
+        if (chunk.tokens) {
+          totalTokens = chunk.tokens;
+        }
+
+        // Model will be set from the reasoning level since StreamChunk doesn't include it
+        if (!model) {
+          const { model: selectedModel } = this.getProviderForReasoningLevel(level);
+          model = selectedModel;
+        }
+
+        yield chunk;
+
+        // Record usage when stream is done
+        if (chunk.done && totalTokens.total > 0) {
+          const responseTime = Date.now() - startTime;
+          const costs = calculateTokenCost(model || 'gemini-1.5-flash', totalTokens.prompt, totalTokens.completion);
+
+          await aiUsageRepository.recordUsage({
+            userId,
+            endpoint,
+            model: model || 'gemini-1.5-flash',
+            reasoningLevel: level,
+            promptTokens: totalTokens.prompt,
+            completionTokens: totalTokens.completion,
+            totalTokens: totalTokens.total,
+            responseTimeMs: responseTime,
+            promptCostCents: costs.promptCostCents,
+            completionCostCents: costs.completionCostCents,
+            totalCostCents: costs.totalCostCents,
+            requestId, // Internal request ID
+            correlationId, // Correlation ID from HTTP header
+            metadata: {
+              temperature,
+              streamed: true,
+            },
+          });
+        }
+      }
+    } catch (error) {
+      const responseTime = Date.now() - startTime;
+
+      // Record failed request
+      await aiUsageRepository.recordUsage({
+        userId,
+        endpoint,
+        model: model || 'unknown',
+        reasoningLevel: level,
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+        responseTimeMs: responseTime,
+        promptCostCents: 0,
+        completionCostCents: 0,
+        totalCostCents: 0,
+        requestId, // Internal request ID
+        correlationId, // Correlation ID from HTTP header
+        error: error instanceof Error ? error.message : 'Unknown error',
+        metadata: {
+          streamed: true,
+        },
+      });
+
+      throw error;
+    }
+  }
+
+  /**
+   * Get user's current month usage
+   */
+  async getUserUsage(userId: string): Promise<{
+    used: number;
+    usedPrompt: number;
+    usedCompletion: number;
+    limit: number;
+    remaining: number;
+    percentUsed: number;
+    costUSD: number;
+    costPromptUSD: number;
+    costCompletionUSD: number;
+    resetDate: string;
+    requests: number;
+  }> {
+    const limit = getMonthlyTokenLimit();
+    const usage = await aiUsageRepository.getUserMonthlyUsage(userId);
+    const remaining = Math.max(0, limit - usage.totalTokens);
+    const percentUsed = (usage.totalTokens / limit) * 100;
+
+    return {
+      used: usage.totalTokens,
+      usedPrompt: usage.promptTokens,
+      usedCompletion: usage.completionTokens,
+      limit,
+      remaining,
+      percentUsed,
+      costUSD: usage.totalCostCents / 100,
+      costPromptUSD: usage.promptCostCents / 100,
+      costCompletionUSD: usage.completionCostCents / 100,
+      resetDate: this.getMonthEndDate().toISOString(),
+      requests: usage.totalRequests,
+    };
+  }
+
+  /**
+   * Generate unique request ID for tracking
+   */
+  private generateRequestId(): string {
+    return `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+  }
+
+  /**
+   * Get days until month end
+   */
+  private getDaysUntilMonthEnd(): number {
+    const now = new Date();
+    const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    const msUntilEnd = endOfMonth.getTime() - now.getTime();
+    return Math.ceil(msUntilEnd / (1000 * 60 * 60 * 24));
+  }
+
+  /**
+   * Get month end date
+   */
+  private getMonthEndDate(): Date {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+  }
+}
+
+export const trackedAIProvider = new TrackedAIProvider();

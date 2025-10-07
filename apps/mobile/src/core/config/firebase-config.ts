@@ -1,11 +1,5 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import {
-  getFirestore,
-  // initializeFirestore,
-  // persistentLocalCache,
-  // persistentMultipleTabManager,
-} from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 
 // Firebase configuration from environment variables
@@ -30,27 +24,12 @@ provider.setCustomParameters({
   prompt: 'select_account',
 });
 
-// Initialize Firestore with optional database ID from environment
-// If databaseId is not specified, it defaults to '(default)'
-const databaseId = import.meta.env.VITE_FIREBASE_DATABASE_ID;
-const db = databaseId
-  ? getFirestore(app, databaseId)
-  : getFirestore(app);
-
 // Initialize Storage
 const storage = getStorage(app);
 
-// Alternative with persistent cache (uncomment if you want offline support):
-// const db = initializeFirestore(app, {
-//   localCache: persistentLocalCache({
-//     tabManager: persistentMultipleTabManager(),
-//   }),
-// });
-
 // Connect to emulators in development (uncomment if using emulators)
 // if (import.meta.env.DEV) {
-//   connectFirestoreEmulator(db, 'localhost', 8080);
 //   connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true });
 // }
 
-export { auth, provider, db, storage };
+export { auth, provider, storage };

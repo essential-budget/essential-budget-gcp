@@ -22,7 +22,7 @@ import {
 } from '@/core/features/user-account/contexts/AuthContext';
 import { AppProvider, useApp } from '@/core/features/app/contexts/AppContext';
 // Initialize subscription service early to check status on app load
-import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
+import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import PrivateRoute from '@/core/route-guards/PrivateRoute';
 import TabsContainer from '@/features/budget-tracker/budgets-mgmt/components/TabsContainer';
 import LoginPage from '@/core/features/user-account/pages/LoginPage';
@@ -55,9 +55,7 @@ import UserSettingsPage from '../user-settings/pages/UserSettingsPage';
 import AboutPage from '../about/pages/AboutPage';
 import AccountPage from '../user-account/pages/AccountPage';
 import { useAppLifecycle } from '@/hooks/useAppLifecycle';
-import '@/features/budget-tracker/onboarding/styles/CopyPromptOnboarding.scss';
-import AIChatPage from '@/features/ai-chat/pages/AIChatPage';
-import SubscriptionPage from '@/core/features/subscription/pages/SubscriptionPage';
+import AIChatPage from '@/features/ai/chat/pages/AIChatPage';
 import { ReceiptScannerPage } from '@/features/receipt-scanner/pages/ReceiptScannerPage';
 import { PriceInsightsPage } from '@/features/price-intelligence';
 
@@ -214,7 +212,7 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     if (!user) return;
 
-    // Get user document from Firestore to access loc field
+    // Get user document to access loc field
     const subscription = budgetTrackerService.user$.subscribe({
       next: (userData) => {
         // Use user's locale preference or default to en-US
@@ -299,11 +297,6 @@ const AppContent: React.FC = () => {
             exact
             path={ROUTES.PRICE_INSIGHTS}
             component={PriceInsightsPage}
-          />
-          <PrivateRoute
-            exact
-            path={ROUTES.USER_SUBSCRIPTION}
-            component={SubscriptionPage}
           />
           <Route path="*">
             <Redirect to="/" />

@@ -1,9 +1,25 @@
 import React, { useState, useEffect } from 'react';
-import { IonContent, IonText, IonSelect, IonSelectOption, IonItem, IonLabel, IonIcon, IonList, IonNote } from '@ionic/react';
-import { warning, pricetagsOutline, swapHorizontal, alertCircle, listOutline } from 'ionicons/icons';
+import {
+  IonContent,
+  IonText,
+  IonSelect,
+  IonSelectOption,
+  IonItem,
+  IonLabel,
+  IonIcon,
+  IonList,
+  IonNote,
+} from '@ionic/react';
+import {
+  warning,
+  pricetagsOutline,
+  swapHorizontal,
+  alertCircle,
+  listOutline,
+} from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import type { Category } from '@/features/budget-tracker/types';
+import type { Category } from '@my-eb-app/shared/types/budget-tracker';
 
 interface CategoryDeleteConfirmDialogProps {
   isOpen: boolean;
@@ -19,12 +35,9 @@ interface DeleteAnalysisResult {
   isAnalyzing: boolean;
 }
 
-const CategoryDeleteConfirmDialog: React.FC<CategoryDeleteConfirmDialogProps> = ({
-  isOpen,
-  onClose,
-  onConfirm,
-  category,
-}) => {
+const CategoryDeleteConfirmDialog: React.FC<
+  CategoryDeleteConfirmDialogProps
+> = ({ isOpen, onClose, onConfirm, category }) => {
   const { budgetTrackerService } = useApp();
   const [analysis, setAnalysis] = useState<DeleteAnalysisResult>({
     affectedItemsCount: 0,
@@ -32,63 +45,78 @@ const CategoryDeleteConfirmDialog: React.FC<CategoryDeleteConfirmDialogProps> = 
     canDeleteWithoutReplacement: true,
     isAnalyzing: true,
   });
-  const [availableCategories, setAvailableCategories] = useState<Category[]>([]);
-  const [selectedReplacementId, setSelectedReplacementId] = useState<string>('');
+  const [availableCategories, setAvailableCategories] = useState<Category[]>(
+    [],
+  );
+  const [selectedReplacementId, setSelectedReplacementId] =
+    useState<string>('');
 
   // Analyze impact when dialog opens
   useEffect(() => {
     if (isOpen && category) {
       console.log('CategoryDeleteConfirmDialog: Analyzing category', category);
-      
+
       const analyzeImpact = async () => {
         try {
-          setAnalysis(prev => ({ ...prev, isAnalyzing: true }));
-          
+          setAnalysis((prev) => ({ ...prev, isAnalyzing: true }));
+
           // Get all items using this category and count subcategories
-          const itemsSubscription = budgetTrackerService.items$.subscribe(items => {
-            if (!items) return;
-            
-            const affectedItems = items.filter(item => item.cat === category.id);
-            const affectedItemsCount = affectedItems.length;
-            
-            setAnalysis(prev => ({
-              ...prev,
-              affectedItemsCount,
-            }));
-          });
+          const itemsSubscription = budgetTrackerService.items$.subscribe(
+            (items) => {
+              if (!items) return;
+
+              const affectedItems = items.filter(
+                (item) => item.cat === category.id,
+              );
+              const affectedItemsCount = affectedItems.length;
+
+              setAnalysis((prev) => ({
+                ...prev,
+                affectedItemsCount,
+              }));
+            },
+          );
 
           // Get subcategories and available replacement categories
-          const categoriesSubscription = budgetTrackerService.categories$.subscribe(categories => {
-            if (!categories) return;
-            
-            // Count subcategories (categories that have this category as parent)
-            const subcategories = categories.filter(cat => cat.par === category.id);
-            const subcategoriesCount = subcategories.length;
-            
-            // Get replacement options (same type, excluding the one being deleted and its children)
-            const replacementOptions = categories.filter(cat => 
-              cat.id !== category.id && // Not the category being deleted
-              cat.par !== category.id && // Not a child of the category being deleted
-              cat.typ === category.typ // Same type (Income/Expense)
-            );
-            setAvailableCategories(replacementOptions);
-            
-            setAnalysis(prev => {
-              const canDeleteWithoutReplacement = prev.affectedItemsCount === 0 && subcategoriesCount === 0;
-              
-              // Auto-select first available category if needed
-              if (!canDeleteWithoutReplacement && replacementOptions.length > 0) {
-                setSelectedReplacementId(replacementOptions[0].id);
-              }
-              
-              return {
-                ...prev,
-                subcategoriesCount,
-                canDeleteWithoutReplacement,
-                isAnalyzing: false,
-              };
+          const categoriesSubscription =
+            budgetTrackerService.categories$.subscribe((categories) => {
+              if (!categories) return;
+
+              // Count subcategories (categories that have this category as parent)
+              const subcategories = categories.filter(
+                (cat) => cat.par === category.id,
+              );
+              const subcategoriesCount = subcategories.length;
+
+              // Get replacement options (same type, excluding the one being deleted and its children)
+              const replacementOptions = categories.filter(
+                (cat) =>
+                  cat.id !== category.id && // Not the category being deleted
+                  cat.par !== category.id && // Not a child of the category being deleted
+                  cat.typ === category.typ, // Same type (Income/Expense)
+              );
+              setAvailableCategories(replacementOptions);
+
+              setAnalysis((prev) => {
+                const canDeleteWithoutReplacement =
+                  prev.affectedItemsCount === 0 && subcategoriesCount === 0;
+
+                // Auto-select first available category if needed
+                if (
+                  !canDeleteWithoutReplacement &&
+                  replacementOptions.length > 0
+                ) {
+                  setSelectedReplacementId(replacementOptions[0].id);
+                }
+
+                return {
+                  ...prev,
+                  subcategoriesCount,
+                  canDeleteWithoutReplacement,
+                  isAnalyzing: false,
+                };
+              });
             });
-          });
 
           return () => {
             itemsSubscription.unsubscribe();
@@ -113,11 +141,14 @@ const CategoryDeleteConfirmDialog: React.FC<CategoryDeleteConfirmDialogProps> = 
     if (!analysis.canDeleteWithoutReplacement && !selectedReplacementId) {
       return; // Should not happen due to UI validation
     }
-    
-    onConfirm(analysis.canDeleteWithoutReplacement ? undefined : selectedReplacementId);
+
+    onConfirm(
+      analysis.canDeleteWithoutReplacement ? undefined : selectedReplacementId,
+    );
   };
 
-  const canProceed = analysis.canDeleteWithoutReplacement || !!selectedReplacementId;
+  const canProceed =
+    analysis.canDeleteWithoutReplacement || !!selectedReplacementId;
   const hasBlockingSubcategories = analysis.subcategoriesCount > 0;
 
   if (analysis.isAnalyzing) {
@@ -139,7 +170,8 @@ const CategoryDeleteConfirmDialog: React.FC<CategoryDeleteConfirmDialogProps> = 
             </IonText>
             <IonText>
               <p>
-                Please wait while we analyze the impact of deleting this category.
+                Please wait while we analyze the impact of deleting this
+                category.
               </p>
             </IonText>
           </div>
@@ -162,19 +194,21 @@ const CategoryDeleteConfirmDialog: React.FC<CategoryDeleteConfirmDialogProps> = 
       <IonContent>
         <div className="ion-padding">
           {/* Warning Header with Icon */}
-          <div style={{ 
-            display: 'flex', 
-            alignItems: 'center', 
-            gap: '12px',
-            marginBottom: '20px',
-            padding: '16px',
-            backgroundColor: 'rgba(235, 68, 90, 0.1)',
-            borderRadius: '8px',
-            border: '1px solid rgba(235, 68, 90, 0.2)'
-          }}>
-            <IonIcon 
-              icon={warning} 
-              color="danger" 
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '12px',
+              marginBottom: '20px',
+              padding: '16px',
+              backgroundColor: 'rgba(235, 68, 90, 0.1)',
+              borderRadius: '8px',
+              border: '1px solid rgba(235, 68, 90, 0.2)',
+            }}
+          >
+            <IonIcon
+              icon={warning}
+              color="danger"
               style={{ fontSize: '32px' }}
             />
             <div style={{ flex: 1 }}>
@@ -191,19 +225,21 @@ const CategoryDeleteConfirmDialog: React.FC<CategoryDeleteConfirmDialogProps> = 
 
           {/* Subcategories blocking message */}
           {hasBlockingSubcategories && (
-            <div style={{ 
-              padding: '12px',
-              backgroundColor: 'rgba(235, 68, 90, 0.1)',
-              borderRadius: '8px',
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: '8px',
-              border: '1px solid rgba(235, 68, 90, 0.2)',
-              marginBottom: '20px'
-            }}>
-              <IonIcon 
-                icon={alertCircle} 
-                color="danger" 
+            <div
+              style={{
+                padding: '12px',
+                backgroundColor: 'rgba(235, 68, 90, 0.1)',
+                borderRadius: '8px',
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '8px',
+                border: '1px solid rgba(235, 68, 90, 0.2)',
+                marginBottom: '20px',
+              }}
+            >
+              <IonIcon
+                icon={alertCircle}
+                color="danger"
                 style={{ fontSize: '20px', marginTop: '2px' }}
               />
               <div>
@@ -213,8 +249,10 @@ const CategoryDeleteConfirmDialog: React.FC<CategoryDeleteConfirmDialogProps> = 
                 <br />
                 <IonText color="medium">
                   <small>
-                    This category has {analysis.subcategoriesCount} subcategor{analysis.subcategoriesCount !== 1 ? 'ies' : 'y'}. 
-                    Please delete or move the subcategor{analysis.subcategoriesCount !== 1 ? 'ies' : 'y'} first.
+                    This category has {analysis.subcategoriesCount} subcategor
+                    {analysis.subcategoriesCount !== 1 ? 'ies' : 'y'}. Please
+                    delete or move the subcategor
+                    {analysis.subcategoriesCount !== 1 ? 'ies' : 'y'} first.
                   </small>
                 </IonText>
               </div>
@@ -228,25 +266,47 @@ const CategoryDeleteConfirmDialog: React.FC<CategoryDeleteConfirmDialogProps> = 
               {analysis.affectedItemsCount > 0 && (
                 <div style={{ marginBottom: '20px' }}>
                   <IonText color="dark">
-                    <h5 style={{ marginBottom: '12px' }}>The following will be affected:</h5>
+                    <h5 style={{ marginBottom: '12px' }}>
+                      The following will be affected:
+                    </h5>
                   </IonText>
-                  
+
                   <IonList lines="none" style={{ background: 'transparent' }}>
-                    <IonItem style={{ '--background': 'transparent', '--padding-start': '0' }}>
+                    <IonItem
+                      style={{
+                        '--background': 'transparent',
+                        '--padding-start': '0',
+                      }}
+                    >
                       <IonIcon icon={listOutline} color="medium" slot="start" />
                       <IonLabel>
                         <strong>Items</strong>
                         <br />
-                        <IonNote>{analysis.affectedItemsCount} item{analysis.affectedItemsCount !== 1 ? 's' : ''} currently using this category</IonNote>
+                        <IonNote>
+                          {analysis.affectedItemsCount} item
+                          {analysis.affectedItemsCount !== 1 ? 's' : ''}{' '}
+                          currently using this category
+                        </IonNote>
                       </IonLabel>
                     </IonItem>
-                    
-                    <IonItem style={{ '--background': 'transparent', '--padding-start': '0' }}>
-                      <IonIcon icon={pricetagsOutline} color="medium" slot="start" />
+
+                    <IonItem
+                      style={{
+                        '--background': 'transparent',
+                        '--padding-start': '0',
+                      }}
+                    >
+                      <IonIcon
+                        icon={pricetagsOutline}
+                        color="medium"
+                        slot="start"
+                      />
                       <IonLabel>
                         <strong>Planner</strong>
                         <br />
-                        <IonNote>Your planner calculations will be updated</IonNote>
+                        <IonNote>
+                          Your planner calculations will be updated
+                        </IonNote>
                       </IonLabel>
                     </IonItem>
                   </IonList>
@@ -255,34 +315,55 @@ const CategoryDeleteConfirmDialog: React.FC<CategoryDeleteConfirmDialogProps> = 
 
               {/* Replacement Selection */}
               {!analysis.canDeleteWithoutReplacement && (
-                <div style={{ 
-                  marginBottom: '20px',
-                  padding: '16px',
-                  backgroundColor: 'rgba(255, 193, 7, 0.1)',
-                  borderRadius: '8px',
-                  border: '1px solid rgba(255, 193, 7, 0.2)'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-                    <IonIcon icon={swapHorizontal} color="warning" style={{ fontSize: '20px' }} />
+                <div
+                  style={{
+                    marginBottom: '20px',
+                    padding: '16px',
+                    backgroundColor: 'rgba(255, 193, 7, 0.1)',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(255, 193, 7, 0.2)',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      marginBottom: '12px',
+                    }}
+                  >
+                    <IonIcon
+                      icon={swapHorizontal}
+                      color="warning"
+                      style={{ fontSize: '20px' }}
+                    />
                     <IonText color="dark">
                       <strong>Choose a replacement category</strong>
                     </IonText>
                   </div>
                   <IonText color="medium">
                     <p style={{ margin: '0 0 12px 0', fontSize: '14px' }}>
-                      Since {analysis.affectedItemsCount} item{analysis.affectedItemsCount !== 1 ? 's' : ''} {analysis.affectedItemsCount === 1 ? 'uses' : 'use'} this category, 
-                      please choose where to move {analysis.affectedItemsCount === 1 ? 'it' : 'them'}.
+                      Since {analysis.affectedItemsCount} item
+                      {analysis.affectedItemsCount !== 1 ? 's' : ''}{' '}
+                      {analysis.affectedItemsCount === 1 ? 'uses' : 'use'} this
+                      category, please choose where to move{' '}
+                      {analysis.affectedItemsCount === 1 ? 'it' : 'them'}.
                     </p>
                   </IonText>
-                  
-                  <IonItem lines="full" style={{ '--background': 'transparent' }}>
+
+                  <IonItem
+                    lines="full"
+                    style={{ '--background': 'transparent' }}
+                  >
                     <IonLabel>Replacement Category</IonLabel>
                     <IonSelect
                       value={selectedReplacementId}
-                      onIonChange={(e) => setSelectedReplacementId(e.detail.value)}
+                      onIonChange={(e) =>
+                        setSelectedReplacementId(e.detail.value)
+                      }
                       placeholder="Select replacement category"
                     >
-                      {availableCategories.map(cat => (
+                      {availableCategories.map((cat) => (
                         <IonSelectOption key={cat.id} value={cat.id}>
                           {cat.nm}
                         </IonSelectOption>
@@ -292,25 +373,29 @@ const CategoryDeleteConfirmDialog: React.FC<CategoryDeleteConfirmDialogProps> = 
 
                   {!selectedReplacementId && (
                     <IonText color="danger">
-                      <p style={{ margin: '8px 0 0 0' }}><small>Please select a category to continue.</small></p>
+                      <p style={{ margin: '8px 0 0 0' }}>
+                        <small>Please select a category to continue.</small>
+                      </p>
                     </IonText>
                   )}
                 </div>
               )}
 
               {/* Final warning */}
-              <div style={{ 
-                padding: '12px',
-                backgroundColor: 'rgba(255, 193, 7, 0.1)',
-                borderRadius: '8px',
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: '8px',
-                border: '1px solid rgba(255, 193, 7, 0.2)'
-              }}>
-                <IonIcon 
-                  icon={alertCircle} 
-                  color="warning" 
+              <div
+                style={{
+                  padding: '12px',
+                  backgroundColor: 'rgba(255, 193, 7, 0.1)',
+                  borderRadius: '8px',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '8px',
+                  border: '1px solid rgba(255, 193, 7, 0.2)',
+                }}
+              >
+                <IonIcon
+                  icon={alertCircle}
+                  color="warning"
                   style={{ fontSize: '20px', marginTop: '2px' }}
                 />
                 <div>
@@ -320,7 +405,7 @@ const CategoryDeleteConfirmDialog: React.FC<CategoryDeleteConfirmDialogProps> = 
                   <br />
                   <IonText color="medium">
                     <small>
-                      {!analysis.canDeleteWithoutReplacement 
+                      {!analysis.canDeleteWithoutReplacement
                         ? `${analysis.affectedItemsCount === 1 ? 'The' : 'All'} ${analysis.affectedItemsCount} item${analysis.affectedItemsCount !== 1 ? 's' : ''} will be moved to the selected category.`
                         : 'Once deleted, this category cannot be recovered.'}
                     </small>

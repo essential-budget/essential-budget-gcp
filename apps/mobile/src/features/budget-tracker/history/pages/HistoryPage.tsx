@@ -22,7 +22,9 @@ import AppHeader from '@/core/components/AppHeader/AppHeader';
 import HistoryItemsGrid, {
   getHistoryColumns,
 } from '@/features/budget-tracker/history/components/HistoryGrid';
-import HistoryToolbar, { HistoryToolbarRef } from '@/features/budget-tracker/history/components/HistoryToolbar';
+import HistoryToolbar, {
+  HistoryToolbarRef,
+} from '@/features/budget-tracker/history/components/HistoryToolbar';
 import HistoryViewModal from '@/features/budget-tracker/history/components/HistoryViewModal';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import EmptyListMessage from '@/core/components/EmptyListMessage/EmptyListMessage';
@@ -30,7 +32,13 @@ import { useHistoryDataSource } from '@/features/budget-tracker/history/hooks/us
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Preferences } from '@capacitor/preferences';
-import { HistoryItem, ItemEventStatus, Item, Account, Category } from '@/features/budget-tracker/types';
+import {
+  HistoryItem,
+  ItemEventStatus,
+  Item,
+  Account,
+  Category,
+} from '@my-eb-app/shared/types/budget-tracker';
 
 // Header type options for history
 enum HistoryHeaderType {
@@ -50,9 +58,9 @@ const HistoryPage: React.FC = () => {
   const [selectedHeaderType, setSelectedHeaderType] =
     useState<HistoryHeaderType>(HistoryHeaderType.None);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
-  const [selectedStatuses, setSelectedStatuses] = useState<Set<ItemEventStatus>>(
-    new Set([ItemEventStatus.Resolved, ItemEventStatus.Deleted])
-  );
+  const [selectedStatuses, setSelectedStatuses] = useState<
+    Set<ItemEventStatus>
+  >(new Set([ItemEventStatus.Resolved, ItemEventStatus.Deleted]));
   const [isLoadingStatusChange, setIsLoadingStatusChange] = useState(false);
   const [hasGridData, setHasGridData] = useState(false);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
@@ -96,7 +104,7 @@ const HistoryPage: React.FC = () => {
     const loadPreferences = async () => {
       // Get base columns for preference loading
       const baseColumns = getHistoryColumns(currency);
-      
+
       if (baseColumns?.length === 0) {
         return;
       }
@@ -208,7 +216,6 @@ const HistoryPage: React.FC = () => {
     setSelectedHistoryItem(historyItem);
   }, []);
 
-
   const allColumns: DataGridColumn[] = useMemo(
     () => getHistoryColumns(currency, undefined),
     [currency],
@@ -218,45 +225,48 @@ const HistoryPage: React.FC = () => {
     return allColumns.filter((col) => visibleColumns.has(col.key));
   }, [allColumns, visibleColumns]);
 
-  const handleStatusToggle = useCallback(async (status: ItemEventStatus) => {
-    const newStatuses = new Set(selectedStatuses);
-    
-    if (newStatuses.has(status)) {
-      // Don't allow unchecking if it's the only status selected
-      if (newStatuses.size <= 1) {
-        // If trying to uncheck the last status, don't change anything
-        return;
+  const handleStatusToggle = useCallback(
+    async (status: ItemEventStatus) => {
+      const newStatuses = new Set(selectedStatuses);
+
+      if (newStatuses.has(status)) {
+        // Don't allow unchecking if it's the only status selected
+        if (newStatuses.size <= 1) {
+          // If trying to uncheck the last status, don't change anything
+          return;
+        }
+        newStatuses.delete(status);
+      } else {
+        newStatuses.add(status);
       }
-      newStatuses.delete(status);
-    } else {
-      newStatuses.add(status);
-    }
-    
-    setIsLoadingStatusChange(true);
-    setHasGridData(false); // Reset grid data state
-    setIsEmpty(false); // Reset empty state
-    setSelectedStatuses(newStatuses);
 
-    // Clear any existing timeout
-    if (loadingTimeoutRef.current) {
-      clearTimeout(loadingTimeoutRef.current);
-    }
+      setIsLoadingStatusChange(true);
+      setHasGridData(false); // Reset grid data state
+      setIsEmpty(false); // Reset empty state
+      setSelectedStatuses(newStatuses);
 
-    // Safety timeout to clear loading state if callback doesn't fire
-    loadingTimeoutRef.current = setTimeout(() => {
-      setIsLoadingStatusChange(false);
-    }, 2000); // 2 second safety timeout
+      // Clear any existing timeout
+      if (loadingTimeoutRef.current) {
+        clearTimeout(loadingTimeoutRef.current);
+      }
 
-    // Save preference
-    try {
-      await Preferences.set({
-        key: 'history-status-filters',
-        value: JSON.stringify(Array.from(newStatuses)),
-      });
-    } catch (error) {
-      console.error('Error saving history status preference:', error);
-    }
-  }, [selectedStatuses]);
+      // Safety timeout to clear loading state if callback doesn't fire
+      loadingTimeoutRef.current = setTimeout(() => {
+        setIsLoadingStatusChange(false);
+      }, 2000); // 2 second safety timeout
+
+      // Save preference
+      try {
+        await Preferences.set({
+          key: 'history-status-filters',
+          value: JSON.stringify(Array.from(newStatuses)),
+        });
+      } catch (error) {
+        console.error('Error saving history status preference:', error);
+      }
+    },
+    [selectedStatuses],
+  );
 
   // Validate undo eligibility when history item is selected
   useEffect(() => {
@@ -267,7 +277,8 @@ const HistoryPage: React.FC = () => {
       }
 
       try {
-        const validation = await budgetTrackerService.canUndoHistoryItem(selectedHistoryItem);
+        const validation =
+          await budgetTrackerService.canUndoHistoryItem(selectedHistoryItem);
         setCanUndo(validation.canUndo);
       } catch (error) {
         setCanUndo(false);
@@ -324,8 +335,11 @@ const HistoryPage: React.FC = () => {
 
   useEffect(() => {
     if (gridApiRef.current && !gridApiRef.current.isDestroyed()) {
-      const statusesChanged = prevStatusesRef.current.size !== selectedStatuses.size ||
-        Array.from(prevStatusesRef.current).some(status => !selectedStatuses.has(status));
+      const statusesChanged =
+        prevStatusesRef.current.size !== selectedStatuses.size ||
+        Array.from(prevStatusesRef.current).some(
+          (status) => !selectedStatuses.has(status),
+        );
 
       const shouldUpdate =
         shouldUpdateDatasourceRef.current || // Search triggered update
@@ -439,8 +453,13 @@ const HistoryPage: React.FC = () => {
               }
               description={
                 searchQuery.trim()
-                  ? `No ${selectedStatuses.size === 2 ? 'history events' : 
-                       selectedStatuses.has(ItemEventStatus.Resolved) ? 'resolved events' : 'deleted events'} match your search query.`
+                  ? `No ${
+                      selectedStatuses.size === 2
+                        ? 'history events'
+                        : selectedStatuses.has(ItemEventStatus.Resolved)
+                          ? 'resolved events'
+                          : 'deleted events'
+                    } match your search query.`
                   : selectedStatuses.size === 2
                     ? 'Resolve or delete scheduled events from the Planner to see them here.'
                     : selectedStatuses.has(ItemEventStatus.Resolved)
@@ -564,7 +583,11 @@ const HistoryPage: React.FC = () => {
         isOpen={isViewModalOpen}
         onClose={() => setIsViewModalOpen(false)}
         historyItem={selectedHistoryItem || undefined}
-        parentItem={selectedHistoryItem ? currentItems.find(item => item.id === selectedHistoryItem.itmId) : undefined}
+        parentItem={
+          selectedHistoryItem
+            ? currentItems.find((item) => item.id === selectedHistoryItem.itmId)
+            : undefined
+        }
         accounts={currentAccounts}
         categories={currentCategories}
         onUndoSuccess={handleUndoSuccess}

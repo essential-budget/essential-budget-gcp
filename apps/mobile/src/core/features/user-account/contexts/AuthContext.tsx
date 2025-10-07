@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import { auth } from '@/core/config/firebase-config';
+import { dataSyncSSE } from '@/services/DataSyncSSEService';
 
 interface AuthContextType {
   user: User | null;
@@ -19,14 +20,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setUser(user);
       setLoading(false);
+
+      // Connect to SSE when user logs in
+      if (user && !dataSyncSSE.isConnected()) {
+        console.log('!!! [SSE] User logged in, establishing SSE connection');
+        await dataSyncSSE.connect();
+      } else if (!user && dataSyncSSE.isConnected()) {
+        console.log('!!! [SSE] User logged out, disconnecting SSE');
+        dataSyncSSE.disconnect();
+      }
     });
 
     return () => {
       unsubscribe();
       setLoading(true);
+      // Disconnect SSE when unmounting
+      dataSyncSSE.disconnect();
     };
   }, []);
 

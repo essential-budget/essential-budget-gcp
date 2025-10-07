@@ -13,8 +13,7 @@ import {
 import { settings, mail } from 'ionicons/icons';
 import { useTheme } from '@/core/features/app/App';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
-import { FirestoreUserRepository } from '@/core/features/user-account/repositories/FirestoreUserRepository';
-import { db } from '@/core/config/firebase-config';
+import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import CheckboxSelectorWithDescription from '@/core/components/CheckboxSelector/CheckboxSelectorWithDescription';
 import './UserSettingsPage.scss';
@@ -31,7 +30,7 @@ export const UserSettingsPage: React.FC = () => {
   const [showErrorToast, setShowErrorToast] = React.useState(false);
 
   const userRepository = React.useMemo(
-    () => new FirestoreUserRepository(db),
+    () => new ApiUserRepository(),
     [],
   );
 
@@ -41,12 +40,12 @@ export const UserSettingsPage: React.FC = () => {
       if (user) {
         try {
           await userRepository.setUser(user);
-          const userData = await userRepository.getById(user.uid);
-          if (userData?.emlPref) {
+          const settings = await userRepository.loadSettings(user.uid);
+          if (settings?.emlPref) {
             setEmailPreferences({
-              optOut: userData.emlPref.optOut || false,
-              svcUpdates: userData.emlPref.svcUpdates || false,
-              features: userData.emlPref.features || false,
+              optOut: settings.emlPref.optOut || false,
+              svcUpdates: settings.emlPref.svcUpdates || false,
+              features: settings.emlPref.features || false,
             });
           }
         } catch (error) {
@@ -79,7 +78,7 @@ export const UserSettingsPage: React.FC = () => {
 
       if (user) {
         await userRepository.setUser(user);
-        await userRepository.updateProfile({
+        await userRepository.updateSettings({
           emlPref: newPreferences,
         });
       }

@@ -4,17 +4,44 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./types/budget-tracker": {
+      "types": "./dist/types/budget-tracker.d.ts",
+      "default": "./dist/types/budget-tracker.js"
+    },
+    "./schemas": {
+      "types": "./dist/schemas/index.d.ts",
+      "default": "./dist/schemas/index.js"
+    },
+    "./schemas/budget-tracker": {
+      "types": "./dist/schemas/budget-tracker/index.d.ts",
+      "default": "./dist/schemas/budget-tracker/index.js"
+    },
+    "./schemas/backup/backup.schema": {
+      "types": "./dist/schemas/backup/backup.schema.d.ts",
+      "default": "./dist/schemas/backup/backup.schema.js"
+    }
+  },
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "zod": "^3.24.1",
-    "firebase": "^11.1.0"
+    "date-fns": "^4.1.0",
+    "firebase": "^11.1.0",
+    "zod": "^4.1.11"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",
-    "typescript": "^5.7.3"
+    "@vitest/coverage-v8": "^2.1.8",
+    "typescript": "^5.7.3",
+    "vitest": "^2.1.8"
   }
 }

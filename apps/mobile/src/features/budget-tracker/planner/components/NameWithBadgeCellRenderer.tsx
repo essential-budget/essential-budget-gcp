@@ -2,7 +2,7 @@ import React from 'react';
 import { ICellRendererParams } from 'ag-grid-community';
 import { IonBadge } from '@ionic/react';
 import ProgressBar from '@/core/components/ProgressBar';
-import type { ItemEvent } from '@/features/budget-tracker/types';
+import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
 
 const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
   const displayName = params.value || '';
@@ -16,15 +16,14 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
   const isTracked = itemEvent?.item?.trk === true;
 
   // Check if tracked item has transactions
-  const hasTransactions = isTracked &&
-                          itemEvent?.change?.txs &&
-                          itemEvent.change.txs.length > 0;
+  const hasTransactions =
+    isTracked && itemEvent?.change?.txs && itemEvent.change.txs.length > 0;
 
   // Calculate spending progress
   let spendingProgress = 0;
   let txTotal = 0;
   if (hasTransactions && itemEvent.change?.txs) {
-    txTotal = itemEvent.change.txs.reduce((sum, tx) => sum + tx.amount, 0);
+    txTotal = itemEvent.change.txs.reduce((sum: number, tx: { amount: number }) => sum + tx.amount, 0);
     // Allow progress to exceed 100% to show overspending
     spendingProgress = (txTotal / itemEvent.amt) * 100;
   }
@@ -36,7 +35,7 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
         className="planner-badge"
         style={{
           fontSize: '0.75em',
-          padding: '2px 6px'
+          padding: '2px 6px',
         }}
       >
         {match[2]}
@@ -51,7 +50,14 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
     return (
       <div style={{ width: '100%' }}>
         {nameElement}
-        <div style={{ marginTop: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div
+          style={{
+            marginTop: '4px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+          }}
+        >
           <ProgressBar
             value={spendingProgress}
             height={4}
@@ -59,10 +65,15 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
             style={{ flex: 1 }}
             allowOverflow={true}
           />
-          <span style={{
-            fontSize: '0.75em',
-            color: spendingProgress > 100 ? 'var(--ion-color-danger)' : 'var(--ion-color-medium)'
-          }}>
+          <span
+            style={{
+              fontSize: '0.75em',
+              color:
+                spendingProgress > 100
+                  ? 'var(--ion-color-danger)'
+                  : 'var(--ion-color-medium)',
+            }}
+          >
             {Math.round(spendingProgress)}%
           </span>
         </div>

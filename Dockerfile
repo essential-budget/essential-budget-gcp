@@ -1,25 +1,26 @@
-# Single stage build with all dependencies
-FROM node:22-alpine
+# Production Dockerfile using Bun for maximum performance
+FROM oven/bun:1.2.22-alpine
 
 WORKDIR /app
 
-# Copy all files first
+# Copy package files first for better caching
+COPY package.json bun.lockb ./
+COPY apps/backend/package.json apps/backend/
+COPY packages/shared/package.json packages/shared/
+
+# Install dependencies using Bun (much faster than npm)
+RUN bun install --frozen-lockfile
+
+# Copy source code
 COPY . .
 
-# Install dependencies at root level
-RUN npm ci
-
-# Build shared package first
+# Build shared package
 WORKDIR /app/packages/shared
-RUN npm run build
+RUN bun run build
 
-# Copy shared to backend's node_modules
+# Build backend (creates optimized bundle)
 WORKDIR /app/apps/backend
-RUN mkdir -p node_modules/@my-eb-app && \
-    cp -r ../../packages/shared node_modules/@my-eb-app/
-
-# Build backend (skip prebuild since we handled it manually)
-RUN npx next build
+RUN bun run build
 
 # Set production environment
 ENV NODE_ENV=production
@@ -28,5 +29,5 @@ ENV HOSTNAME="0.0.0.0"
 
 EXPOSE 8080
 
-# Start the application
-CMD ["npm", "start"]
+# Use Bun runtime for production
+CMD ["bun", "run", "dist/index.js"]

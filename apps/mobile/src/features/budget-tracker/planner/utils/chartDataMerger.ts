@@ -5,8 +5,7 @@ import {
   Category,
   Item,
   Account,
-} from '@/features/budget-tracker/types';
-import { Timestamp } from 'firebase/firestore';
+} from '@my-eb-app/shared/types/budget-tracker';
 
 /**
  * Merges resolved items from history into calculated item events for charts.
@@ -219,7 +218,9 @@ export function mergeResolvedItemsIntoEvents(
       // Account doesn't exist or wasn't specified, create placeholder
       account = {
         id: historyItem.actId ?? '',
-        nm: historyItem.actNm || (historyItem.actId ? 'Deleted Account' : 'Unknown Account'),
+        nm:
+          historyItem.actNm ||
+          (historyItem.actId ? 'Deleted Account' : 'Unknown Account'),
         bal: 0,
         bgt: '',
         des: '',
@@ -251,8 +252,8 @@ export function mergeResolvedItemsIntoEvents(
 
   // Sort by due date
   allEvents.sort((a, b) => {
-    const dateA = a.dueOn.toDate();
-    const dateB = b.dueOn.toDate();
+    const dateA = a.dueOn;
+    const dateB = b.dueOn;
     return dateA.getTime() - dateB.getTime();
   });
 

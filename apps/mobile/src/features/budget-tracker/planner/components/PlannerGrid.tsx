@@ -4,11 +4,17 @@ import {
   GridItemEvent,
   ItemEvent,
   ItemEventHeader,
-} from '@/features/budget-tracker/types';
+} from '@my-eb-app/shared/types/budget-tracker';
 import { OrderedEntityWithId } from '@/core/types';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { IonIcon, IonPopover, IonContent, IonList, IonItem } from '@ionic/react';
+import {
+  IonIcon,
+  IonPopover,
+  IonContent,
+  IonList,
+  IonItem,
+} from '@ionic/react';
 import { arrowUp, arrowDown, chevronDown } from 'ionicons/icons';
 
 // Type guard to check if an item is a header
@@ -160,7 +166,12 @@ export const getColumns = (
 };
 
 // Shared popover state for all headers
-let setPopoverData: React.Dispatch<React.SetStateAction<{ headerData: ItemEventHeader | null; event: Event | null }>> | null = null;
+let setPopoverData: React.Dispatch<
+  React.SetStateAction<{
+    headerData: ItemEventHeader | null;
+    event: Event | null;
+  }>
+> | null = null;
 
 const GroupHeader: React.FC<{ data: Record<string, any> }> = ({ data }) => {
   const { currency, isMobile } = useApp();
@@ -189,9 +200,12 @@ const GroupHeader: React.FC<{ data: Record<string, any> }> = ({ data }) => {
           <IonIcon
             icon={headerData.diff >= 0 ? arrowUp : arrowDown}
             style={{
-              color: headerData.diff >= 0 ? 'var(--ion-color-success)' : 'var(--ion-color-danger)',
+              color:
+                headerData.diff >= 0
+                  ? 'var(--ion-color-success)'
+                  : 'var(--ion-color-danger)',
               marginRight: '8px',
-              fontSize: '16px'
+              fontSize: '16px',
             }}
           />
           <span>Net Flow</span>
@@ -200,7 +214,7 @@ const GroupHeader: React.FC<{ data: Record<string, any> }> = ({ data }) => {
             style={{
               marginLeft: '8px',
               fontSize: '16px',
-              opacity: 0.7
+              opacity: 0.7,
             }}
           />
         </div>
@@ -257,9 +271,12 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
   disableDragging = false,
 }) => {
   const { currency } = useApp();
-  const [popoverData, setPopoverDataState] = useState<{ headerData: ItemEventHeader | null; event: Event | null }>({
+  const [popoverData, setPopoverDataState] = useState<{
+    headerData: ItemEventHeader | null;
+    event: Event | null;
+  }>({
     headerData: null,
-    event: null
+    event: null,
   });
 
   // Set the global setter so GroupHeader instances can use it
@@ -317,7 +334,9 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
       <IonPopover
         isOpen={!!popoverData.headerData}
         event={popoverData.event || undefined}
-        onDidDismiss={() => setPopoverDataState({ headerData: null, event: null })}
+        onDidDismiss={() =>
+          setPopoverDataState({ headerData: null, event: null })
+        }
         dismissOnSelect={true}
         showBackdrop={true}
         side="bottom"
@@ -327,7 +346,7 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
           '--min-width': '260px',
           '--max-width': '320px',
           '--offset-x': '0px',
-          '--offset-y': '8px'
+          '--offset-y': '8px',
         }}
       >
         <IonContent>
@@ -335,40 +354,106 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
             {popoverData.headerData && (
               <>
                 <IonItem lines="none" style={{ minHeight: '30px' }}>
-                  <div className="popover-stat" style={{ display: 'flex', width: '100%', padding: '2px 16px' }}>
-                    <span style={{ minWidth: '90px', textAlign: 'left' }}>Income:</span>
-                    <span style={{ flex: 1, textAlign: 'right', paddingLeft: '16px' }}>
-                      {NumberUtils.formatCurrency(popoverData.headerData.inc, currency)}
+                  <div
+                    className="popover-stat"
+                    style={{
+                      display: 'flex',
+                      width: '100%',
+                      padding: '2px 16px',
+                    }}
+                  >
+                    <span style={{ minWidth: '90px', textAlign: 'left' }}>
+                      Income:
+                    </span>
+                    <span
+                      style={{
+                        flex: 1,
+                        textAlign: 'right',
+                        paddingLeft: '16px',
+                      }}
+                    >
+                      {NumberUtils.formatCurrency(
+                        popoverData.headerData.inc,
+                        currency,
+                      )}
                     </span>
                   </div>
                 </IonItem>
-                <IonItem lines="none" style={{ minHeight: '30px', marginTop: '-8px' }}>
-                  <div className="popover-stat" style={{ display: 'flex', width: '100%', padding: '2px 16px' }}>
-                    <span style={{ minWidth: '90px', textAlign: 'left' }}>Expenses:</span>
-                    <span style={{ flex: 1, textAlign: 'right', paddingLeft: '16px' }}>
-                      {NumberUtils.formatCurrency(popoverData.headerData.exp, currency)}
+                <IonItem
+                  lines="none"
+                  style={{ minHeight: '30px', marginTop: '-8px' }}
+                >
+                  <div
+                    className="popover-stat"
+                    style={{
+                      display: 'flex',
+                      width: '100%',
+                      padding: '2px 16px',
+                    }}
+                  >
+                    <span style={{ minWidth: '90px', textAlign: 'left' }}>
+                      Expenses:
+                    </span>
+                    <span
+                      style={{
+                        flex: 1,
+                        textAlign: 'right',
+                        paddingLeft: '16px',
+                      }}
+                    >
+                      {NumberUtils.formatCurrency(
+                        popoverData.headerData.exp,
+                        currency,
+                      )}
                     </span>
                   </div>
                 </IonItem>
-                <IonItem lines="none" style={{ padding: '0px 16px', marginTop: '-8px', marginBottom: '-8px' }}>
-                  <div style={{
-                    width: '100%',
-                    height: '1px',
-                    backgroundColor: 'white'
-                  }}></div>
+                <IonItem
+                  lines="none"
+                  style={{
+                    padding: '0px 16px',
+                    marginTop: '-8px',
+                    marginBottom: '-8px',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: '100%',
+                      height: '1px',
+                      backgroundColor: 'white',
+                    }}
+                  ></div>
                 </IonItem>
                 <IonItem lines="none" style={{ minHeight: '30px' }}>
-                  <div className="popover-stat" style={{ display: 'flex', width: '100%', padding: '2px 16px 4px' }}>
-                    <span style={{ minWidth: '90px', textAlign: 'left' }}>Net Flow:</span>
-                    <span style={{
-                      flex: 1,
-                      textAlign: 'right',
-                      paddingLeft: '16px',
-                      color: popoverData.headerData.diff < 0 ? 'var(--ion-color-danger)' :
-                             popoverData.headerData.diff > 0 ? 'var(--ion-color-success)' : undefined,
-                      fontWeight: 600
-                    }}>
-                      {NumberUtils.formatCurrency(popoverData.headerData.diff, currency)}
+                  <div
+                    className="popover-stat"
+                    style={{
+                      display: 'flex',
+                      width: '100%',
+                      padding: '2px 16px 4px',
+                    }}
+                  >
+                    <span style={{ minWidth: '90px', textAlign: 'left' }}>
+                      Net Flow:
+                    </span>
+                    <span
+                      style={{
+                        flex: 1,
+                        textAlign: 'right',
+                        paddingLeft: '16px',
+                        color:
+                          popoverData.headerData.diff < 0
+                            ? 'var(--ion-color-danger)'
+                            : popoverData.headerData.diff > 0
+                              ? 'var(--ion-color-success)'
+                              : undefined,
+                        fontWeight: 600,
+                      }}
+                    >
+                      {NumberUtils.formatCurrency(
+                        popoverData.headerData.diff,
+                        currency,
+                      )}
                     </span>
                   </div>
                 </IonItem>

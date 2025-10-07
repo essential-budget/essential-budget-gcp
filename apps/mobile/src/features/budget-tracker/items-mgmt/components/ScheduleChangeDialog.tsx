@@ -3,7 +3,10 @@ import { IonContent, IonText } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import CheckboxSelector from '@/core/components/CheckboxSelector';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import type { Item, ItemEventChange } from '@/features/budget-tracker/types';
+import type {
+  Item,
+  ItemEventChange,
+} from '@my-eb-app/shared/types/budget-tracker';
 
 interface ScheduleChangeDialogProps {
   isOpen: boolean;
@@ -60,7 +63,7 @@ const ScheduleChangeDialog: React.FC<ScheduleChangeDialogProps> = ({
       // Subscribe to item changes observable to get detailed attribute analysis
       const subscription = budgetTrackerService.itemChanges$.subscribe(
         (allChanges) => {
-          const eventChanges = allChanges.filter(
+          const eventChanges = (allChanges || []).filter(
             (change) => change.itemId === item.id,
           );
           const changedAttributes: { [key: string]: number } = {};

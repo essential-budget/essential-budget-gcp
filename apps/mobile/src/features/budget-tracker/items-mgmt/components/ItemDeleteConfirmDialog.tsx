@@ -1,9 +1,26 @@
 import React, { useState, useEffect } from 'react';
-import { IonContent, IonText, IonIcon, IonItem, IonLabel, IonList, IonNote } from '@ionic/react';
-import { warning, calendarOutline, timeOutline, alertCircle, swapHorizontalOutline } from 'ionicons/icons';
+import {
+  IonContent,
+  IonText,
+  IonIcon,
+  IonItem,
+  IonLabel,
+  IonList,
+  IonNote,
+} from '@ionic/react';
+import {
+  warning,
+  calendarOutline,
+  timeOutline,
+  alertCircle,
+  swapHorizontalOutline,
+} from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import type { Item, ItemEventChange } from '@/features/budget-tracker/types';
+import type {
+  Item,
+  ItemEventChange,
+} from '@my-eb-app/shared/types/budget-tracker';
 
 interface ItemDeleteConfirmDialogProps {
   isOpen: boolean;
@@ -46,13 +63,15 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
       const scheduleCount = item.sch?.length || 0;
 
       // Check for event changes
-      const eventChangesCount = budgetTrackerService.getChangesCountForItem(item.id);
+      const eventChangesCount = budgetTrackerService.getChangesCountForItem(
+        item.id,
+      );
       const hasEventChanges = eventChangesCount > 0;
 
       // Subscribe to item changes observable to get detailed attribute analysis
       const subscription = budgetTrackerService.itemChanges$.subscribe(
         (allChanges) => {
-          const eventChanges = allChanges.filter(
+          const eventChanges = (allChanges || []).filter(
             (change) => change.itemId === item.id,
           );
           const changedAttributes: { [key: string]: number } = {};
@@ -92,7 +111,10 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
             changedAttributes,
           };
 
-          console.log('ItemDeleteConfirmDialog: Analysis result', analysisResult);
+          console.log(
+            'ItemDeleteConfirmDialog: Analysis result',
+            analysisResult,
+          );
           setAnalysis(analysisResult);
         },
       );
@@ -162,19 +184,21 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
       <IonContent>
         <div className="ion-padding">
           {/* Warning Header with Icon */}
-          <div style={{ 
-            display: 'flex', 
-            alignItems: 'center', 
-            gap: '12px',
-            marginBottom: '20px',
-            padding: '16px',
-            backgroundColor: 'rgba(235, 68, 90, 0.1)',
-            borderRadius: '8px',
-            border: '1px solid rgba(235, 68, 90, 0.2)'
-          }}>
-            <IonIcon 
-              icon={warning} 
-              color="danger" 
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '12px',
+              marginBottom: '20px',
+              padding: '16px',
+              backgroundColor: 'rgba(235, 68, 90, 0.1)',
+              borderRadius: '8px',
+              border: '1px solid rgba(235, 68, 90, 0.2)',
+            }}
+          >
+            <IonIcon
+              icon={warning}
+              color="danger"
               style={{ fontSize: '32px' }}
             />
             <div style={{ flex: 1 }}>
@@ -192,22 +216,42 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
           {/* What will be deleted */}
           <div style={{ marginBottom: '20px' }}>
             <IonText color="dark">
-              <h5 style={{ marginBottom: '12px' }}>The following data will be permanently deleted:</h5>
+              <h5 style={{ marginBottom: '12px' }}>
+                The following data will be permanently deleted:
+              </h5>
             </IonText>
-            
+
             <IonList lines="none" style={{ background: 'transparent' }}>
-              <IonItem style={{ '--background': 'transparent', '--padding-start': '0' }}>
+              <IonItem
+                style={{
+                  '--background': 'transparent',
+                  '--padding-start': '0',
+                }}
+              >
                 <IonIcon icon={calendarOutline} color="medium" slot="start" />
                 <IonLabel>
                   <strong>Planner Events</strong>
                   <br />
-                  <IonNote>{analysis.scheduleCount} schedule{analysis.scheduleCount !== 1 ? 's' : ''} and all future events</IonNote>
+                  <IonNote>
+                    {analysis.scheduleCount} schedule
+                    {analysis.scheduleCount !== 1 ? 's' : ''} and all future
+                    events
+                  </IonNote>
                 </IonLabel>
               </IonItem>
-              
+
               {analysis.hasEventChanges && (
-                <IonItem style={{ '--background': 'transparent', '--padding-start': '0' }}>
-                  <IonIcon icon={swapHorizontalOutline} color="medium" slot="start" />
+                <IonItem
+                  style={{
+                    '--background': 'transparent',
+                    '--padding-start': '0',
+                  }}
+                >
+                  <IonIcon
+                    icon={swapHorizontalOutline}
+                    color="medium"
+                    slot="start"
+                  />
                   <IonLabel>
                     <strong>Event Changes</strong>
                     <br />
@@ -222,16 +266,26 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
           {analysis.hasPaymentHistory && (
             <div style={{ marginBottom: '20px' }}>
               <IonText color="dark">
-                <h5 style={{ marginBottom: '12px' }}>The following data will be preserved:</h5>
+                <h5 style={{ marginBottom: '12px' }}>
+                  The following data will be preserved:
+                </h5>
               </IonText>
-              
+
               <IonList lines="none" style={{ background: 'transparent' }}>
-                <IonItem style={{ '--background': 'transparent', '--padding-start': '0' }}>
+                <IonItem
+                  style={{
+                    '--background': 'transparent',
+                    '--padding-start': '0',
+                  }}
+                >
                   <IonIcon icon={timeOutline} color="success" slot="start" />
                   <IonLabel>
                     <strong>Payment History</strong>
                     <br />
-                    <IonNote>{analysis.resolvedCount} resolved, {analysis.deletedCount} deleted events</IonNote>
+                    <IonNote>
+                      {analysis.resolvedCount} resolved, {analysis.deletedCount}{' '}
+                      deleted events
+                    </IonNote>
                   </IonLabel>
                 </IonItem>
               </IonList>
@@ -239,18 +293,20 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
           )}
 
           {/* Final Warning */}
-          <div style={{ 
-            padding: '12px',
-            backgroundColor: 'rgba(255, 193, 7, 0.1)',
-            borderRadius: '8px',
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: '8px',
-            border: '1px solid rgba(255, 193, 7, 0.2)'
-          }}>
-            <IonIcon 
-              icon={alertCircle} 
-              color="warning" 
+          <div
+            style={{
+              padding: '12px',
+              backgroundColor: 'rgba(255, 193, 7, 0.1)',
+              borderRadius: '8px',
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '8px',
+              border: '1px solid rgba(255, 193, 7, 0.2)',
+            }}
+          >
+            <IonIcon
+              icon={alertCircle}
+              color="warning"
               style={{ fontSize: '20px', marginTop: '2px' }}
             />
             <div>
@@ -259,7 +315,9 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
               </IonText>
               <br />
               <IonText color="medium">
-                <small>Once deleted, this item and its schedules cannot be recovered.</small>
+                <small>
+                  Once deleted, this item and its schedules cannot be recovered.
+                </small>
               </IonText>
             </div>
           </div>

@@ -1,6 +1,7 @@
 import { Browser } from '@capacitor/browser';
-import { Firestore, doc, getDoc, setDoc, Timestamp } from 'firebase/firestore';
 import { PlatformService } from '@/core/features/platform/services/PlatformService';
+import { buildApiUrl } from '@/config/api';
+import { auth } from '@/core/config/firebase-config';
 import { Product } from '@/core/features/user-account/services/SubscriptionService/CordovaPurchaseTypes';
 import {
   SubscriptionPlatform,
@@ -17,7 +18,6 @@ import {
 
 export class SubscriptionService {
   private static instance: SubscriptionService | null = null;
-  private firestore: Firestore | null = null;
   private userId: string | null = null;
   private delegate: SubscriptionManagerDelegate | undefined;
   private isInitialized = false;
@@ -32,12 +32,10 @@ export class SubscriptionService {
   }
 
   static async initialize(
-    firestore: Firestore,
     userId: string,
     delegate?: SubscriptionManagerDelegate,
   ): Promise<void> {
     const service = SubscriptionService.getInstance();
-    service.firestore = firestore;
     service.userId = userId;
     service.delegate = delegate;
 
@@ -245,7 +243,7 @@ export class SubscriptionService {
 
         // Simulate the purchase completion flow
         service
-          .savePurchaseToFirestore(mockPurchaseInfo)
+          .savePurchase(mockPurchaseInfo)
           .then(() => {
             service.delegate?.onPurchaseCompleted?.(mockPurchaseInfo);
           })
@@ -287,11 +285,7 @@ export class SubscriptionService {
       // Check if store is initialized
       if (!service.isInitialized) {
         console.warn('Store not initialized, attempting to initialize');
-        await SubscriptionService.initialize(
-          service.firestore!,
-          service.userId!,
-          service.delegate,
-        );
+        await SubscriptionService.initialize(service.userId!, service.delegate);
 
         if (!service.isInitialized) {
           const error = service.createError(
@@ -341,7 +335,7 @@ export class SubscriptionService {
 
       if (purchaseInfos.length > 0) {
         for (const purchaseInfo of purchaseInfos) {
-          await service.savePurchaseToFirestore(purchaseInfo);
+          await service.savePurchase(purchaseInfo);
         }
         service.delegate?.onRestoreCompleted?.(purchaseInfos);
       } else {
@@ -361,32 +355,59 @@ export class SubscriptionService {
       return {
         status: SubscriptionStatus.Active,
         platform: SubscriptionPlatform.Web,
-        lastVerified: Timestamp.now(),
+        lastVerified: new Date(),
       };
     }
 
-    if (!service.firestore || !service.userId) {
+    if (!service.userId) {
       return {
         status: SubscriptionStatus.None,
         platform: SubscriptionPlatform.GooglePlay,
-        lastVerified: Timestamp.now(),
+        lastVerified: new Date(),
       };
     }
 
     try {
-      const userDoc = await getDoc(
-        doc(service.firestore, 'users', service.userId),
-      );
-      const userData = userDoc.data();
+      // Fetch subscription status from backend API
+      const user = auth.currentUser;
+      if (!user) {
+        return {
+          status: SubscriptionStatus.None,
+          platform: SubscriptionPlatform.Web,
+          lastVerified: new Date(),
+        };
+      }
 
-      if (userData?.subscription) {
-        const subscriptionInfo = userData.subscription as SubscriptionInfo;
+      const token = await user.getIdToken();
+      const url = buildApiUrl('/api/subscription/status');
 
-        if (
-          subscriptionInfo.expiryDate &&
-          subscriptionInfo.expiryDate.toDate() < new Date()
-        ) {
-          subscriptionInfo.status = SubscriptionStatus.Expired;
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+
+        const subscriptionInfo: SubscriptionInfo = {
+          status:
+            data.subscriptionStatus === 'active'
+              ? SubscriptionStatus.Active
+              : SubscriptionStatus.None,
+          platform: SubscriptionPlatform.Web, // Platform will be set correctly by backend
+          productId: data.subscriptionId,
+          lastVerified: new Date(),
+        };
+
+        if (data.subscriptionPeriodEnd) {
+          subscriptionInfo.expiryDate = new Date(data.subscriptionPeriodEnd);
+
+          if (subscriptionInfo.expiryDate < new Date()) {
+            subscriptionInfo.status = SubscriptionStatus.Expired;
+          }
         }
 
         return subscriptionInfo;
@@ -395,14 +416,14 @@ export class SubscriptionService {
       return {
         status: SubscriptionStatus.None,
         platform: SubscriptionPlatform.GooglePlay,
-        lastVerified: Timestamp.now(),
+        lastVerified: new Date(),
       };
     } catch (error) {
       console.error('Failed to get subscription status:', error);
       return {
         status: SubscriptionStatus.None,
         platform: SubscriptionPlatform.GooglePlay,
-        lastVerified: Timestamp.now(),
+        lastVerified: new Date(),
       };
     }
   }
@@ -470,7 +491,6 @@ Thank you,`);
 
   static dispose(): void {
     const service = SubscriptionService.getInstance();
-    service.firestore = null;
     service.userId = null;
     service.delegate = undefined;
     service.isInitialized = false;
@@ -485,7 +505,7 @@ Thank you,`);
     receipt: any,
   ): Promise<void> {
     const purchaseInfo = this.mapCordovaProductToPurchaseInfo(product);
-    await this.savePurchaseToFirestore(purchaseInfo);
+    await this.savePurchase(purchaseInfo);
     this.delegate?.onPurchaseCompleted?.(purchaseInfo);
   }
 
@@ -515,11 +535,9 @@ Thank you,`);
     };
   }
 
-  private async savePurchaseToFirestore(
-    purchaseInfo: PurchaseInfo,
-  ): Promise<void> {
-    if (!this.firestore || !this.userId) {
-      throw new Error('Firestore or userId not initialized');
+  private async savePurchase(purchaseInfo: PurchaseInfo): Promise<void> {
+    if (!this.userId) {
+      throw new Error('userId not initialized');
     }
 
     if (purchaseInfo.purchaseState !== 1) {
@@ -531,31 +549,48 @@ Thank you,`);
       platform: SubscriptionPlatform.GooglePlay,
       productId: purchaseInfo.productId,
       purchaseToken: purchaseInfo.purchaseToken,
-      startDate: Timestamp.fromMillis(purchaseInfo.purchaseTime),
+      startDate: new Date(purchaseInfo.purchaseTime),
       expiryDate: this.calculateExpiryDate(purchaseInfo.purchaseTime),
       autoRenewing: purchaseInfo.autoRenewing,
-      lastVerified: Timestamp.now(),
+      lastVerified: new Date(),
       orderId: purchaseInfo.orderId,
     };
 
     try {
-      await setDoc(
-        doc(this.firestore, 'users', this.userId),
-        { subscription: subscriptionInfo },
-        { merge: true },
-      );
+      // Send purchase info to backend API for verification and storage
+      const user = auth.currentUser;
+      if (!user) {
+        throw new Error('User not authenticated');
+      }
+
+      const token = await user.getIdToken();
+      const url = buildApiUrl('/api/subscription/verify-purchase');
+
+      await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          platform: 'google-play',
+          purchaseToken: purchaseInfo.purchaseToken,
+          productId: purchaseInfo.productId,
+          orderId: purchaseInfo.orderId,
+        }),
+      });
 
       this.delegate?.onSubscriptionStatusChanged?.(subscriptionInfo);
     } catch (error) {
-      console.error('Failed to save subscription to Firestore:', error);
+      console.error('Failed to save subscription to backend:', error);
       throw error;
     }
   }
 
-  private calculateExpiryDate(purchaseTime: number): Timestamp {
+  private calculateExpiryDate(purchaseTime: number): Date {
     const expiryDate = new Date(purchaseTime);
     expiryDate.setMonth(expiryDate.getMonth() + 1);
-    return Timestamp.fromDate(expiryDate);
+    return expiryDate;
   }
 
   private mapPurchaseError(error: any): SubscriptionError {

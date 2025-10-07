@@ -10,8 +10,11 @@
     "lint": "turbo run lint",
     "type-check": "turbo run type-check",
     "test": "turbo run test",
-    "verify": "npm run lint && npm run type-check && npm run build && npm run test",
+    "test:integration": "cd apps/backend && bun test:integration",
+    "verify": "./scripts/verify.sh",
     "dev": "./scripts/dev.sh",
+    "store-secret": "./scripts/store-secret.sh",
+    "setup-secrets": "./scripts/setup-secrets.sh",
     "deploy:frontend": "./scripts/deploy-frontend.sh",
     "cloud-run:rollback": "./scripts/rollback.sh",
     "cloud-run:logs": "gcloud run logs tail backend --region us-central1",
@@ -28,10 +31,8 @@
     "concurrently": "^9.2.1",
     "turbo": "^2.5.6"
   },
-  "packageManager": "npm@10.2.4",
+  "packageManager": "bun@1.2.22",
   "dependencies": {
-    "@types/papaparse": "^5.3.16",
-    "firebase": "^12.3.0",
-    "papaparse": "^5.5.3"
+    "firebase": "^12.3.0"
   }
 }

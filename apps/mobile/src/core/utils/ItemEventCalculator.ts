@@ -71,8 +71,7 @@ import {
   DAYS_IN_WEEK,
   ItemEventStatus,
   formatItemEventStatus,
-} from '@/features/budget-tracker/types';
-import { Timestamp } from 'firebase/firestore';
+} from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils, TimeUnit } from './DateUtils';
 
 // Type Definitions
@@ -81,7 +80,7 @@ type GridItemEvent = ItemEvent | ItemEventHeader;
 interface ItemEventInfo {
   item: Item;
   schedule: Schedule;
-  dueOn: Timestamp;
+  dueOn: Date;
 }
 
 interface CalculateItemEventsParams {
@@ -165,16 +164,16 @@ export const calculateItemEvents = ({
   });
 
   // console.log('>>> before sort')
-  // console.log(JSON.stringify(itemEvents.map(e => (`event - nm: ${e.nm}, payOn: ${e.payOn.toDate().toISOString()} pos: ${e.pos}, sort: ${e.sort} | change - sort: ${e.change?.sort ?? 'undefined'}`)), null, 2))
+  // console.log(JSON.stringify(itemEvents.map(e => (`event - nm: ${e.nm}, payOn: ${e.payOn.toISOString()} pos: ${e.pos}, sort: ${e.sort} | change - sort: ${e.change?.sort ?? 'undefined'}`)), null, 2))
 
   // Sort all events
   itemEvents = sortItemEvents(itemEvents);
 
   // console.log('>>> after sort')
-  // console.log(JSON.stringify(itemEvents.map(e => (`event - nm: ${e.nm}, payOn: ${e.payOn.toDate().toISOString()} pos: ${e.pos}, sort: ${e.sort} | change - sort: ${e.change?.sort ?? 'undefined'}`)), null, 2))
+  // console.log(JSON.stringify(itemEvents.map(e => (`event - nm: ${e.nm}, payOn: ${e.payOn.toISOString()} pos: ${e.pos}, sort: ${e.sort} | change - sort: ${e.change?.sort ?? 'undefined'}`)), null, 2))
 
   // Calculate running totals and add headers if needed
-  const totals = accounts.map((act) => ({ nm: act.nm, bal: act.bal })); // Already in cents from Firestore
+  const totals = accounts.map((act) => ({ nm: act.nm, bal: act.bal })); // Already in cents
   const itemEventsWithHeaders: GridItemEvent[] = [];
   let currentHeader: ItemEventHeader | undefined;
 
@@ -182,9 +181,9 @@ export const calculateItemEvents = ({
   let incomeDates: Set<string> | undefined;
   if (settings?.plnHd === PlannerHeaderType.PayPeriod) {
     incomeDates = new Set<string>();
-    itemEvents.forEach(event => {
+    itemEvents.forEach((event) => {
       if (event.item.category.typ === INCOME_CATEGORY) {
-        const dateKey = event.payOn.toDate().toDateString();
+        const dateKey = event.payOn.toDateString();
         incomeDates!.add(dateKey);
       }
     });
@@ -200,7 +199,10 @@ export const calculateItemEvents = ({
 
     // For tracking items with transactions, use the higher of budgeted or actual
     if (event.item.trk && event.change?.txs && event.change.txs.length > 0) {
-      const transactionTotal = event.change.txs.reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
+      const transactionTotal = event.change.txs.reduce(
+        (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
+        0,
+      );
       const budgetedAmount = Math.abs(amount);
       amount = Math.sign(amount) * Math.max(budgetedAmount, transactionTotal);
     }
@@ -265,7 +267,7 @@ export const calculateItemEvents = ({
 function createEvent(
   item: Item,
   schedule: Schedule,
-  dueDate: Timestamp,
+  dueDate: Date,
   position: number,
   change?: ItemEventChange,
   accounts?: Account[],
@@ -296,7 +298,7 @@ function createEvent(
     adj: 0,
     totals: [],
     dueOn: dueDate,
-    payOn: Timestamp.fromMillis(DateUtils.getStartOfDaySeconds(dueDate) * 1000),
+    payOn: dueDate,
     item: resolvedItem,
     schedule,
     change,
@@ -317,11 +319,11 @@ function createEvent(
     //   eventId: event.id,
     //   before: {
     //     sort: event.sort,
-    //     payOn: event.payOn.toDate()
+    //     payOn: event.payOn
     //   },
     //   change: {
     //     sort: change.sort,
-    //     payOn: change.payOn?.toDate()
+    //     payOn: change.payOn
     //   }
     // }, null, 2));
 
@@ -336,21 +338,25 @@ function createEvent(
 
     // For tracking items with transactions, use the higher of budgeted amount or transaction total
     if (event.item.trk && change.txs && change.txs.length > 0) {
-      const transactionTotal = change.txs.reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
-      const budgetedAmount = change.amt !== undefined ? Math.abs(change.amt) : Math.abs(event.amt);
+      const transactionTotal = change.txs.reduce(
+        (sum, tx) => sum + Math.abs(tx.amount),
+        0,
+      );
+      const budgetedAmount =
+        change.amt !== undefined ? Math.abs(change.amt) : Math.abs(event.amt);
       // Use the higher amount for display and calculations
-      event.amt = Math.sign(event.amt) * Math.max(budgetedAmount, transactionTotal);
+      event.amt =
+        Math.sign(event.amt) * Math.max(budgetedAmount, transactionTotal);
     }
     if (change.sort !== undefined) {
-      // console.log(`>>> changing sort from event.sort ${event.sort} to change.sort ${change.sort}`);
-      event.sort = change.sort;
+      event.sort = change.sort ?? 0;
       // console.log(JSON.stringify(
       //   {
       //     index: event.index,
       //     id: event.id,
       //     nm: event.nm,
       //     payOn: event.payOn.seconds,
-      //     payOnFormatted: DateUtils.formatDate(event.payOn.toDate()),
+      //     payOnFormatted: DateUtils.formatDate(event.payOn),
       //     sort: event.sort,
       //   }
       //   , null, 2))
@@ -402,12 +408,15 @@ function generateEventInfos(item: Item, endOfForecast: Date): ItemEventInfo[] {
   item.sch.forEach((schedule) => {
     if (!schedule.rep) {
       // Handle one-time occurrences
-      if (schedule.on && schedule.on.toDate() <= endOfForecast) {
-        itemEventInfos.push({
-          item,
-          schedule,
-          dueOn: schedule.on,
-        });
+      if (schedule.on) {
+        const dueOn = DateUtils.toDateAtNoonUTC(schedule.on);
+        if (dueOn <= endOfForecast) {
+          itemEventInfos.push({
+            item,
+            schedule,
+            dueOn,
+          });
+        }
       }
       return;
     }
@@ -415,8 +424,12 @@ function generateEventInfos(item: Item, endOfForecast: Date): ItemEventInfo[] {
     // Handle repeating occurrences
     const increment = schedule.evy || 1;
     // Ensure dates are at noon UTC to avoid timezone issues
-    const begDate = schedule.beg?.toDate() || DateUtils.toDateAtNoonUTC(new Date());
-    const endDate = schedule.end ? schedule.end.toDate() : endOfForecast;
+    const begDate = schedule.beg
+      ? DateUtils.toDateAtNoonUTC(schedule.beg)
+      : DateUtils.toDateAtNoonUTC(new Date());
+    const endDate = schedule.end
+      ? DateUtils.toDateAtNoonUTC(schedule.end)
+      : endOfForecast;
 
     if (!endDate) {
       return;
@@ -493,7 +506,7 @@ function generateWeeklyEvents(
         itemEventInfos.push({
           item,
           schedule,
-          dueOn: Timestamp.fromDate(normalizedDueOn),
+          dueOn: normalizedDueOn,
         });
       }
     });
@@ -537,7 +550,11 @@ function generateMonthlyEvents(
 
   while (iterDate <= endDate) {
     monthDates.forEach((day) => {
-      if (isFirstMonth && day < begDate.getDate() && !DateUtils.isLastDayIndicator(day)) {
+      if (
+        isFirstMonth &&
+        day < begDate.getDate() &&
+        !DateUtils.isLastDayIndicator(day)
+      ) {
         return;
       }
 
@@ -548,7 +565,7 @@ function generateMonthlyEvents(
         itemEventInfos.push({
           item,
           schedule,
-          dueOn: Timestamp.fromDate(dueOn),
+          dueOn: dueOn,
         });
       }
     });
@@ -579,7 +596,7 @@ function generateMonthlyEvents(
  *
  * This sort is designed to handle both changed and unchanged events consistently,
  * where unchanged events are those generated in memory from schedules without
- * corresponding changes in Firestore.
+ * corresponding changes.
  *
  * @example
  * Events will be ordered like:
@@ -600,7 +617,7 @@ function generateMonthlyEvents(
 function sortItemEvents(events: ItemEvent[]): ItemEvent[] {
   return events.sort((a, b) => {
     // First compare by date only
-    const dateComparison = DateUtils.compareTimestampDates(a.payOn, b.payOn);
+    const dateComparison = DateUtils.compare(a.payOn, b.payOn);
     if (dateComparison !== 0) {
       return dateComparison;
     }
@@ -645,7 +662,7 @@ function getHeaderInfo(
   headerType: number,
   incomeDates?: Set<string>,
 ): HeaderInfo | null {
-  const date = event.payOn.toDate();
+  const date = event.payOn;
   const nm = DateUtils.getGroupHeaderTitle(date, headerType);
 
   switch (headerType) {
@@ -666,8 +683,10 @@ function getHeaderInfo(
       // 1. The current event is income, OR
       // 2. The current event date matches an income date (expense on same day as income)
       const dateKey = date.toDateString();
-      if (event.item.category.typ === INCOME_CATEGORY || 
-          (incomeDates && incomeDates.has(dateKey))) {
+      if (
+        event.item.category.typ === INCOME_CATEGORY ||
+        (incomeDates && incomeDates.has(dateKey))
+      ) {
         return {
           id: `pay-${date.getTime()}`,
           nm,
@@ -689,10 +708,10 @@ function getHeaderInfo(
  */
 function calculatePeriodForTrackingEvent(
   schedule: Schedule,
-  dueDate: Timestamp,
+  dueDate: Date,
 ): { start: string; end: string } | null {
   // Normalize the date to noon UTC to avoid timezone issues
-  const eventDate = DateUtils.toDateAtNoonUTC(dueDate.toDate());
+  const eventDate = DateUtils.toDateAtNoonUTC(dueDate);
   const eventDateISO = DateUtils.toISO(eventDate).split('T')[0];
 
   // For non-repeating schedules, the period is just the single day
@@ -709,7 +728,11 @@ function calculatePeriodForTrackingEvent(
   if (schedule.weekly) {
     const daysInPeriod = evy * 7;
     // Period ends the day before the next occurrence
-    const periodEndDate = DateUtils.addTime(eventDate, daysInPeriod - 1, TimeUnit.Day);
+    const periodEndDate = DateUtils.addTime(
+      eventDate,
+      daysInPeriod - 1,
+      TimeUnit.Day,
+    );
     return {
       start: eventDateISO,
       end: DateUtils.toISO(periodEndDate).split('T')[0],
@@ -731,7 +754,8 @@ function calculatePeriodForTrackingEvent(
         nextOccurrence = DateUtils.getLastDayOfMonth(nextOccurrence);
       } else {
         // Set to the specific day, adjusting for months with fewer days
-        const lastDayOfNextMonth = DateUtils.getLastDayOfMonthNumber(nextOccurrence);
+        const lastDayOfNextMonth =
+          DateUtils.getLastDayOfMonthNumber(nextOccurrence);
         nextOccurrence.setDate(Math.min(dayOfMonth, lastDayOfNextMonth));
       }
 
@@ -755,7 +779,11 @@ function calculatePeriodForTrackingEvent(
         // Every N months - period extends N months minus 1 day
         const nextOccurrence = new Date(eventDate);
         nextOccurrence.setMonth(nextOccurrence.getMonth() + evy);
-        const periodEndDate = DateUtils.addTime(nextOccurrence, -1, TimeUnit.Day);
+        const periodEndDate = DateUtils.addTime(
+          nextOccurrence,
+          -1,
+          TimeUnit.Day,
+        );
         return {
           start: eventDateISO,
           end: DateUtils.toISO(periodEndDate).split('T')[0],
@@ -805,9 +833,12 @@ export const ItemEventCalculatorUtils = {
   /**
    * Gets the next occurrence date for a schedule
    */
-  getNextOccurrence(schedule: Schedule, after: Date = DateUtils.toDateAtNoonUTC(new Date())): Date | null {
+  getNextOccurrence(
+    schedule: Schedule,
+    after: Date = DateUtils.toDateAtNoonUTC(new Date()),
+  ): Date | null {
     if (!schedule.rep) {
-      const onDate = schedule.on?.toDate();
+      const onDate = schedule.on;
       return onDate && onDate > after ? onDate : null;
     }
 

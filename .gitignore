@@ -7,6 +7,10 @@ packages/*/node_modules
 /.pnp
 .pnp.js
 
+# Bun
+.bun/
+bun.lockb
+
 # testing
 /coverage
 
@@ -21,6 +25,7 @@ packages/*/node_modules
 !/.vscode/extensions.json
 .idea
 
+
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -31,7 +36,6 @@ yarn-error.log*
 # Firebase
 .firebase/
 firebase-debug.log
-firestore-debug.log
 service-account.json
 
 # Android Keystore files - NEVER commit these
@@ -56,3 +60,9 @@ packages/*/lib
 /server.js
 /app
 /public
+
+# Test artifacts
+apps/backend/.pids/
+apps/backend/logs/*.log
+apps/backend/test-run.log
+apps/backend/nginx-test.conf

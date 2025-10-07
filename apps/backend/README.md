@@ -1,152 +1,886 @@
-# Essential Budget App - Backend
-
-Next.js backend API for the Essential Budget mobile application.
+# EB App Backend
 
 ## Overview
 
-This backend provides:
-- REST API endpoints for the mobile app
-- AI integration (Gemini/OpenAI)
-- Stripe subscription management
-- Firebase authentication and Firestore integration
-- Automatic deployment to Google Cloud Run
+This backend service uses PostgreSQL (Cloud SQL) for all data storage, accessed via a Hono API. The backend maintains 100% API compatibility with the original data structures.
+
+### Architecture Philosophy
+
+We use a **pragmatic, simplified architecture** that prioritizes security, maintainability, and developer productivity over enterprise patterns. Our approach provides enterprise-grade security without unnecessary complexity.
+
+**Key Principles:**
+
+- **Simpler is Better** - Less code = fewer bugs = more secure
+- **Security First** - All queries parameterized, all access verified
+- **Direct & Traceable** - Easy to follow data flow
+- **Production Ready** - Battle-tested patterns that work
+
+### Quick Architecture Overview
+
+```
+Routes → Repositories → Database
+```
+
+- **Routes**: HTTP handling, auth, validation (no separate controllers)
+- **Repositories**: Data access, transformations (no separate service layer)
+- **Database**: PostgreSQL with stored procedures for complex logic
+
+This simplified pattern is **equally secure** as complex enterprise architectures while being easier to understand, test, and maintain.
+
+### Documentation
+
+- 📐 [ARCHITECTURE.md](./docs/ARCHITECTURE.md) - Detailed architecture explanation and patterns
+- 🔒 [SECURITY.md](./docs/SECURITY.md) - Security implementation and best practices
+- 🛠️ [DEVELOPMENT.md](./docs/DEVELOPMENT.md) - Developer guide for adding features
+- 🧪 [TESTING.md](./docs/TESTING.md) - Testing strategy and examples
+
+### Key Architecture Decisions
+
+1. **PostgreSQL Only**: ALL data storage uses our Cloud SQL PostgreSQL instance
+2. **Firebase Auth Only**: Firebase Admin SDK is used ONLY for JWT token verification
+3. **Data Format Compatibility**: Returns data structures with abbreviated field names
+4. **Simplified Architecture**: Routes + Repositories only (no unnecessary layers)
+
+**Critical Requirements**:
+
+- Backend returns data in compatible format (abbreviated field names like `nm`, `cur`, `sort`)
+- Backend uses PostgreSQL for all data storage
+- Firebase Admin SDK is used ONLY for authentication, not data access
+- Security through correct implementation, not architectural complexity
+
+## Quickstart
+
+Copy .env.local and .env.production files from KeePass database "eb-app-james.kdbx", items "\_backend .env.local" and "\_frontend .env.local and .env.production".
+
+### PostgreSQL Setup (macOS)
+
+1. **Install PostgreSQL 17**
+
+   Download PostgreSQL 17 from:
+   https://github.com/PostgresApp/PostgresApp/releases/download/v2.8.5/Postgres-2.8.5-17.dmg
+   (That link is from this download page: https://postgresapp.com/downloads.html)
+   - Double click the dmg file
+   - Drag the icon into the Applications folder
+   - Open the app and click "Initialize"
+   - The PostgreSQL server will now auto-start when you log in
+
+2. **Install pgAdmin (Optional - GUI for database management)**
+
+   Download the pgAdmin UI from:
+   https://www.pgadmin.org/download/pgadmin-4-macos/
+   - Double click the dmg file
+   - Drag the icon into the Applications folder
+   - Connect to server "localhost" (no password needed for local development)
+
+3. **Install bun**
+
+   ```bash
+   # Install Bun runtime
+   curl -fsSL https://bun.sh/install | bash
+   echo 'export PATH="$HOME/.bun/bin:$PATH"' >> ~/.zshrc
+   source ~/.zshrc
+   ```
+
+   Open new terminal.
+
+   ```bash
+   bun install
+   ```
+
+4. **Create Local Database**
+
+   ```bash
+   # Set up local PostgreSQL database
+   bun db:setup:local
+   ```
+
+5. **Run the App**
+
+   ```bash
+   # Start development server
+   bun dev
+   ```
+
+### PostgreSQL Integration Tests
+
+```bash
+# Run integration tests (creates test database)
+bun test:integration
+```
+
+## Architecture
+
+### Overview
+
+The backend uses a **simplified, pragmatic architecture** that provides enterprise-grade security without unnecessary complexity:
+
+```
+Frontend → Load Balancer → Cloud Run (Hono API) → PostgreSQL
+                              ↓
+                         Google Pub/Sub
+                              ↓
+                    SSE Event Distribution
+```
+
+### Key Components
+
+- **Cloud Run**: Auto-scaling container instances running Hono API
+- **Cloud Armor**: DDoS protection at the load balancer
+- **PostgreSQL**: Fully normalized database (no JSON/JSONB columns)
+- **Pub/Sub**: Distributes real-time updates across instances for SSE
+- **Repository Pattern**: Clean data access layer with transformations
+
+### Real-Time Updates
+
+SSE (Server-Sent Events) provide real-time updates to connected clients. Since Cloud Run can spawn multiple instances, we use Google Cloud Pub/Sub to ensure all clients receive updates regardless of which instance they're connected to.
+
+**For complete architecture details, see [📐 ARCHITECTURE.md](./docs/ARCHITECTURE.md)**
+
+## Technology Stack
+
+- **Runtime**: Bun (faster than Node.js)
+- **API Framework**: Hono (lightweight, fast, built for edge)
+- **Database**: PostgreSQL (Google Cloud SQL)
+- **Database Client**: postgres.js (lightweight, fast, type-safe)
+- **Real-time**: Server-Sent Events (SSE)
+- **Authentication**: Firebase Auth via firebase-admin (JWT verification ONLY)
+- **Deployment**: Google Cloud Run
+- **DDoS Protection**: Google Cloud Armor + Load Balancer
+
+### Important Architecture Notes
+
+- **PostgreSQL Only**: All data is stored in our own Cloud SQL PostgreSQL instance
+- **Firebase Admin SDK**: Used ONLY for JWT token verification, not for data access
+- **No Firebase Client SDK**: Backend has no `firebase` package, only `firebase-admin` for auth
+
+## Project Structure
+
+```
+apps/backend/
+├── src/
+│   ├── repositories/          # Data access layer
+│   │   ├── budget.repository.ts    # Budget data access
+│   │   ├── item.repository.ts      # Item data access
+│   │   ├── user.repository.ts      # User data access
+│   │   └── subscription.repository.ts
+│   │
+│   ├── routes/                # API endpoints
+│   │   ├── budgets.ts         # Budget endpoints
+│   │   ├── items.ts           # Item endpoints
+│   │   └── auth.ts            # Authentication
+│   │
+│   ├── services/              # Business logic
+│   │   ├── auth.service.ts    # Auth verification
+│   │   └── sse.service.ts     # Real-time updates
+│   │
+│   ├── utils/                 # Utilities
+│   │   └── field-mappers.ts   # Frontend ↔ Backend field mapping
+│   │
+│   ├── db/                    # Database configuration
+│   │   ├── config.ts          # Connection setup
+│   │   └── migrations/        # SQL migrations
+│   │
+│   └── index.ts              # Application entry point
+│
+├── scripts/                   # Utility scripts
+│
+└── package.json
+```
+
+## Repository Pattern Details
+
+### Core Principles
+
+1. **Each repository owns its data access**: No shared query helpers or utilities
+2. **Repositories return frontend format**: All transformation happens here
+3. **SQL queries are inline**: No separate SQL files or query builders
+4. **Type safety throughout**: TypeScript generics for query results
+
+### Repository Responsibilities
+
+Each repository handles:
+
+- Direct SQL queries to normalized tables
+- Data transformation (database ↔ frontend format)
+- Relationship assembly (joining normalized data)
+- Observable streams for real-time updates
+- Caching and optimization
+
+### Example: Budget Repository
+
+```typescript
+export class BudgetRepository {
+  private budgets$ = new BehaviorSubject<Budget[]>(null);
+
+  async findByUserId(userId: string): Promise<Budget[]> {
+    // 1. Query normalized PostgreSQL table
+    const budgets = await sql<DatabaseBudget[]>`
+      SELECT * FROM budgets
+      WHERE user_id = ${userId}
+      AND is_deleted = false
+      ORDER BY sort_order
+    `;
+
+    // 2. Transform to frontend format (abbreviated field names)
+    const frontendBudgets = budgets.map((b) => ({
+      id: b.id,
+      usr: b.user_id, // user_id → usr
+      nm: b.name, // name → nm
+      cur: b.currency, // currency → cur
+      sort: b.sort_order, // sort_order → sort
+      ...(b.is_deleted && { x: true }), // Conditional fields
+      ...(b.is_ai_generated && { ai: true }),
+    }));
+
+    // 3. Update observable stream
+    this.budgets$.next(frontendBudgets);
+
+    return frontendBudgets;
+  }
+}
+```
+
+## Data Transformation
+
+### Field Mapping Strategy
+
+The `field-mappers.ts` utility defines the bidirectional mapping between database and frontend formats:
+
+```typescript
+// Budget field mappings
+export const budgetFieldMap = {
+  toBackend: {
+    usr: 'user_id',
+    nm: 'name',
+    cur: 'currency',
+    sort: 'sort_order',
+    x: 'is_deleted',
+    ai: 'is_ai_generated',
+    int: 'is_integrated_ai',
+  },
+  toFrontend: {
+    user_id: 'usr',
+    name: 'nm',
+    currency: 'cur',
+    sort_order: 'sort',
+    is_deleted: 'x',
+    is_ai_generated: 'ai',
+    is_integrated_ai: 'int',
+  },
+};
+```
+
+### Why Abbreviated Names?
+
+Abbreviated field names provide:
+
+- Reduced bandwidth usage
+- Minimized storage costs
+- Compatibility with existing client code
+
+## Database Schema
+
+### Design Principles
+
+1. **Full normalization**: No JSON/JSONB columns
+2. **Clear naming**: Descriptive snake_case column names
+3. **Referential integrity**: Proper foreign keys and constraints
+4. **Soft deletes**: `is_deleted` and `deleted_at` columns
+5. **Audit fields**: `created_at` and `updated_at` timestamps
+
+### Example: Budgets Table
+
+```sql
+CREATE TABLE budgets (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id VARCHAR(128) NOT NULL REFERENCES users(firebase_uid),
+  name VARCHAR(255) NOT NULL,
+  currency CHAR(3) NOT NULL DEFAULT 'USD',
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  is_deleted BOOLEAN DEFAULT FALSE,
+  deleted_at TIMESTAMPTZ,
+  is_ai_generated BOOLEAN DEFAULT FALSE,
+  is_integrated_ai BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Indexes for performance
+CREATE INDEX idx_budgets_user_id ON budgets(user_id);
+CREATE INDEX idx_budgets_sort ON budgets(user_id, sort_order);
+```
+
+## API Design
+
+### RESTful Endpoints
+
+All endpoints return data with abbreviated field names:
+
+```typescript
+// GET /api/budgets
+// Returns: Budget[] with abbreviated field names
+[
+  {
+    id: '123',
+    usr: 'user456',
+    nm: 'Monthly Budget',
+    cur: 'USD',
+    sort: 1,
+  },
+];
+```
+
+### Server-Sent Events (SSE)
+
+Real-time updates use SSE instead of WebSockets:
+
+```typescript
+// GET /api/sse/budgets
+// Streams updates with abbreviated field names
+data: {"type":"budget:updated","data":{"id":"123","nm":"Updated Budget"}}
+```
+
+## Data Storage
+
+This backend uses PostgreSQL exclusively for all data storage. All data is stored in our own Cloud SQL PostgreSQL instance with proper normalization and indexing.
+
+## Performance Optimizations
+
+### Database Level
+
+- Proper indexes on all foreign keys and query fields
+- Prepared statements for all queries
+- Connection pooling (25 connections for Cloud Run)
+- Query result caching where appropriate
+
+### Repository Level
+
+- Observable streams prevent unnecessary queries
+- Batch operations for bulk updates
+- Lazy loading of relationships
+- Efficient pagination
+
+### API Level
+
+- Response compression
+- HTTP/2 support
+- Edge caching for read-heavy endpoints
+- SSE for real-time updates (more efficient than polling)
+
+## Security
+
+### Authentication
+
+- Firebase Auth JWT tokens verified via `firebase-admin`
+- Token verification on every request
+- User context injection into repositories
+- **Important**: Only authentication uses Firebase, NOT data storage
+
+### Authorization
+
+- Row-level security via user_id checks
+- Budget sharing permissions system
+- Prepared statements prevent SQL injection
+
+### DDoS Protection
+
+- Google Cloud Armor rules
+- Rate limiting per user
+- Request validation
 
 ## Development
 
 ### Prerequisites
 
-1. Copy `.env.example` to `.env.local`
-2. Fill in required environment variables (see below)
+#### Bun Runtime (macOS)
+
+Bun is a fast JavaScript runtime and package manager that replaces Node.js and npm.
+
+```bash
+# Install Bun
+curl -fsSL https://bun.sh/install | bash
+
+# Add Bun to your PATH in ~/.zshrc (default macOS shell)
+echo 'export PATH="$HOME/.bun/bin:$PATH"' >> ~/.zshrc
+
+# Add Bun completions for autocomplete (optional but recommended)
+echo '[ -s "$HOME/.bun/_bun" ] && source "$HOME/.bun/_bun"' >> ~/.zshrc
+
+# If you also use bash, add to ~/.bashrc
+echo 'export PATH="$HOME/.bun/bin:$PATH"' >> ~/.bashrc
+
+# Reload your shell configuration
+source ~/.zshrc  # or source ~/.bashrc
+
+# Verify installation
+bun --version
+```
+
+Note: The installer may have already added these lines. Check your shell configuration files to avoid duplicates.
+
+### Environment Setup
+
+```bash
+# Install dependencies
+bun install
+
+# Set up local PostgreSQL database
+bun db:setup:local
+
+# Set up environment variables
+cp .env.example .env.local
+# Edit .env.local with your configuration
+
+# Start development server
+bun dev
+```
+
+### Testing
+
+The backend uses a **separated testing strategy** for fast development cycles:
+
+- **Unit Tests** (`bun test`): Fast tests that run without database connection
+- **Integration Tests** (`bun test:integration`): Comprehensive tests against real PostgreSQL
+
+```bash
+# Quick testing during development
+bun test              # Unit tests only (fast)
+bun lint              # Check code style
+bun type-check        # TypeScript type checking
+
+# Full integration testing (creates test database)
+bun test:integration  # Complete test suite with database setup/teardown
+```
+
+The integration test script:
+
+- Creates a fresh test database (`my_eb_app_test`)
+- Runs all migrations
+- Starts a test server on port 3456
+- Executes all tests
+- Preserves the test database for debugging
+- Cleans up on next run
+
+See [TESTING.md](./docs/TESTING.md) for complete testing documentation.
 
 ### Environment Variables
 
-See `.env.example` for all required variables:
-- **Stripe**: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`
-- **AI**: `GEMINI_API_KEY`
-- **Firebase**: `FIREBASE_SERVICE_ACCOUNT_KEY` (see .env.example for instructions)
-- **CORS**: `ALLOWED_ORIGINS` (defaults work for localhost)
+```env
+# Database (Our Cloud SQL PostgreSQL)
+DATABASE_URL=postgresql://user:pass@host/dbname
+DB_HOST=your-cloud-sql-host
+DB_USER=your-db-user
+DB_PASSWORD=your-db-password
+DB_NAME=your-db-name
 
-### Run Locally
+# Firebase (for authentication ONLY - not data storage)
+FIREBASE_PROJECT_ID=your-project
+FIREBASE_SERVICE_ACCOUNT_KEY={"type":"service_account",...}  # Optional for local dev
 
-From the monorepo root:
-```bash
-npm run dev  # Runs both frontend and backend
+# Server
+PORT=8080
+NODE_ENV=development
 ```
 
-Or run just the backend:
+### Testing
+
 ```bash
-npm run dev:backend  # Runs on http://localhost:3000
+# Run unit tests
+bun test
+
+# Run integration tests
+bun test:integration
+
+# Type checking
+bun type-check
+
+# Linting
+bun lint
 ```
-
-## API Endpoints
-
-- `GET /health` - Health check
-- `POST /api/ai/process-transactions` - Process transactions with AI
-- `POST /api/subscription/checkout` - Create Stripe checkout session
-- `POST /api/subscription/portal` - Access Stripe customer portal
-- `POST /api/subscription/webhook` - Stripe webhook handler
 
 ## Deployment
 
-### Automatic Deployment (Recommended)
-
-Push or merge to the `main` branch - GitHub Actions handles everything.
-
-### Environment Variables in Production
-
-Production environment variables must be set directly on the Cloud Run service:
-
-**Option 1: Using the Script (Recommended)**
-
-The `backend.env.yaml` file is a template for non-sensitive environment variables. Edit it with your values:
-
-```yaml
-# backend.env.yaml - Template for Cloud Run environment variables
-# IMPORTANT: Only put non-sensitive configuration here, NO SECRETS!
-NODE_ENV: production
-FRONTEND_URL: https://my.eb.app
-FIREBASE_PROJECT_ID: your-project-id
-FIREBASE_DATABASE_ID: your-database-id
-ALLOWED_ORIGINS: https://my.eb.app,https://your-domain.web.app,http://localhost:4000
-```
-
-Then apply to Cloud Run:
-```bash
-./scripts/update-backend-env-vars.sh
-```
-
-Why use YAML? It handles special characters (like commas in ALLOWED_ORIGINS) that would break command-line parsing.
-
-**Option 2: Using gcloud CLI**
-```bash
-# For simple values without special characters:
-gcloud run services update backend \
-  --region=us-central1 \
-  --update-env-vars KEY1=value1,KEY2=value2
-
-# For values with commas or special characters, use env-vars-file:
-gcloud run services update backend \
-  --region=us-central1 \
-  --env-vars-file=backend.env.yaml
-```
-
-**Option 3: Using Google Cloud Console**
-1. Go to [Cloud Run Console](https://console.cloud.google.com/run)
-2. Click on the `backend` service
-3. Click "Edit & Deploy New Revision"
-4. Go to "Variables & Secrets" tab
-5. Add/update environment variables
-6. Click "Deploy"
-
-**Secrets** are managed via Google Secret Manager and configured separately:
-```bash
-gcloud run services update backend \
-  --region=us-central1 \
-  --update-secrets KEY=secret-name:latest
-```
-
-**Note**: The GitHub Actions workflow (`.github/workflows/deploy-backend.yml`) does NOT set environment variables during deployment. All env vars must be configured directly on the Cloud Run service as shown above.
-
-## Architecture
-
-- **Framework**: Next.js 15 with App Router
-- **Authentication**: Firebase Admin SDK
-- **Database**: Firestore
-- **Deployment**: Docker container on Google Cloud Run
-- **CI/CD**: GitHub Actions
-
-## Security
-
-- All API routes require Firebase authentication (except `/health` and webhooks)
-- Premium features require active subscription
-- CORS configured for specific origins only
-- Secrets stored in Google Secret Manager
-
-## Testing
+### Google Cloud Run
 
 ```bash
-# Type checking
-npm run type-check
+# Build container
+docker build -t gcr.io/PROJECT_ID/eb-backend .
 
-# Build test
-npm run build:backend
+# Push to registry
+docker push gcr.io/PROJECT_ID/eb-backend
 
-# Local development server
-npm run dev:backend
+# Deploy to Cloud Run
+gcloud run deploy eb-backend \
+  --image gcr.io/PROJECT_ID/eb-backend \
+  --platform managed \
+  --region us-central1
 ```
+
+### Cloud SQL Production Setup
+
+#### Prerequisites
+
+- Google Cloud project with billing enabled
+- gcloud CLI installed and authenticated
+- Appropriate IAM permissions (Cloud SQL Admin)
+
+#### Option 1: Automated Setup (Recommended)
+
+Use the provided script for automated Cloud SQL setup:
+
+```bash
+# Run the automated setup script
+bun db:setup:cloud
+
+# Or run directly
+./scripts/setup-cloud-sql.sh
+```
+
+The script will:
+
+1. Create a Cloud SQL PostgreSQL 17 instance
+2. Configure connection settings
+3. Run all database migrations
+4. Set up Cloud Run connection
+5. Configure environment variables
+
+#### Option 2: Manual Setup via Console
+
+1. **Navigate to Cloud SQL**
+
+   ```
+   https://console.cloud.google.com/sql/instances?project=your-firebase-app
+   ```
+
+2. **Create Instance**
+   - Click "CREATE INSTANCE"
+   - Choose PostgreSQL
+   - Select PostgreSQL 17
+   - Instance ID: `my-eb-app-db`
+   - Password: Set a strong root password
+   - Region: us-central1
+   - Zone: Single zone (us-central1-a)
+
+3. **Configure Instance**
+   - Machine type: Lightweight (1 vCPU, 3.75 GB)
+   - Storage: 10GB SSD
+   - Connections: Private IP (VPC)
+   - Backups: Daily at 3:00 AM
+
+4. **Create Database**
+
+   ```sql
+   CREATE DATABASE my_eb_app_production;
+   ```
+
+5. **Run Migrations**
+
+   ```bash
+   # Connect to instance
+   gcloud sql connect my-eb-app-db --user=postgres
+
+   # Run migrations
+   for file in migrations/*.sql; do
+     psql -U postgres -d my_eb_app_production -f "$file"
+   done
+   ```
+
+6. **Configure Cloud Run Connection**
+
+   ```bash
+   # Add Cloud SQL connection to Cloud Run service
+   gcloud run services update eb-backend \
+     --add-cloudsql-instances=your-firebase-app:us-central1:my-eb-app-db \
+     --region=us-central1
+   ```
+
+7. **Set Environment Variables**
+   ```bash
+   # Set production database URL
+   gcloud run services update eb-backend \
+     --set-env-vars="DATABASE_URL=postgresql://postgres:PASSWORD@/my_eb_app_production?host=/cloudsql/your-firebase-app:us-central1:my-eb-app-db" \
+     --region=us-central1
+   ```
+
+#### Maintenance Commands
+
+```bash
+# Connect to production database
+gcloud sql connect my-eb-app-db --user=postgres --database=my_eb_app_production
+
+# Backup database
+gcloud sql backups create --instance=my-eb-app-db
+
+# View recent backups
+gcloud sql backups list --instance=my-eb-app-db
+
+# Monitor instance
+gcloud sql operations list --instance=my-eb-app-db
+```
+
+#### Security Best Practices
+
+1. **Never expose public IP** - Use Private IP or Cloud SQL Proxy
+2. **Use SSL connections** - Enforce SSL for all connections
+3. **Rotate passwords regularly** - Use Secret Manager for credentials
+4. **Enable automated backups** - Configure point-in-time recovery
+5. **Monitor slow queries** - Enable Query Insights
+
+### Production Configuration
+
+- Minimum instances: 1 (avoid cold starts)
+- Maximum instances: 100 (auto-scale)
+- Memory: 512MB
+- CPU: 1
+- Concurrency: 1000
+- Request timeout: 60s
 
 ## Monitoring
 
-```bash
-# View production logs
-npm run cloud-run:logs
+### Metrics
 
-# Check service status
-gcloud run services describe backend --region us-central1
-```
+- Request latency (p50, p95, p99)
+- Database query time
+- Error rates
+- Active SSE connections
+- Memory usage
 
-## Related Documentation
+### Logging
 
-- [Main README](../../README.md) - Project overview
-- [GitHub Actions Setup](.github/workflows/README.md) - CI/CD configuration
-- [Cloud Run Deployment](../../docs/CLOUD_RUN_DEPLOYMENT.md) - Deployment details
+- Structured JSON logging
+- Request/response logging
+- Error stack traces
+- Query execution times
+
+### Alerts
+
+- High error rate (> 1%)
+- Slow queries (> 1s)
+- Memory usage (> 80%)
+- Failed authentication attempts
+
+## Future Enhancements
+
+### Planned Features
+
+1. **Budget sharing**: Share budgets with other users
+2. **Offline support**: IndexedDB + sync
+3. **GraphQL API**: Alternative to REST
+4. **Data export**: CSV/Excel export
+5. **Audit logging**: Complete change history
+
+### Performance Improvements
+
+1. **Query optimization**: Analyze and optimize slow queries
+2. **Caching layer**: Redis for frequently accessed data
+3. **CDN**: Static asset delivery
+4. **Database sharding**: Horizontal scaling
+
+## Troubleshooting
+
+### Common Issues
+
+#### Frontend not receiving updates
+
+- Check SSE connection is established
+- Verify user authentication
+- Check Cloud Run logs for errors
+
+#### Data format mismatches
+
+- Verify field mappings in repositories
+- Check transformation logic
+- Compare with expected API format
+
+#### Performance issues
+
+- Check database indexes
+- Analyze slow query log
+- Verify connection pool settings
+- Check Cloud Run scaling settings
+
+## Contributing
+
+### Code Style
+
+- TypeScript strict mode
+- ESLint configuration
+- Prettier formatting
+- Conventional commits
+
+### Pull Request Process
+
+1. Create feature branch
+2. Write tests
+3. Update documentation
+4. Run `bun verify`
+5. Submit PR with description
+
+## License
+
+Proprietary - All rights reserved
+
+---
+
+## Appendix: Field Name Reference
+
+This comprehensive reference shows the mapping between frontend (API) field names and backend (PostgreSQL) column names. Frontend uses abbreviated names to reduce bandwidth/storage costs, while the database uses descriptive names for clarity.
+
+### User Fields
+
+| Frontend (API) | Backend (PostgreSQL) | Description                                   |
+| -------------------- | -------------------- | --------------------------------------------- |
+| id                   | id                   | User ID                                       |
+| eml                  | email                | Email address                                 |
+| nm                   | display_name         | Display name                                  |
+| prv                  | provider             | Auth provider (google, apple, etc.)           |
+| loc                  | locale               | User locale (en-US, etc.)                     |
+| in                   | last_login           | Last login timestamp                          |
+| up                   | created_at           | Sign up timestamp                             |
+| x                    | is_deleted           | Soft delete flag                              |
+| ddt                  | deleted_at           | Deletion timestamp                            |
+| emlPref              | email_preferences    | Email preferences object                      |
+| aiPreferences        | ai_preferences       | AI preferences object                         |
+| subscription         | -                    | Subscription object (see Subscription Fields) |
+
+### Budget Fields
+
+| Frontend (API) | Backend (PostgreSQL) | Description                    |
+| -------------------- | -------------------- | ------------------------------ |
+| id                   | id                   | Budget ID                      |
+| usr                  | user_id              | Owner user ID                  |
+| nm                   | name                 | Budget name                    |
+| cur                  | currency             | Currency code (USD, EUR, etc.) |
+| sort                 | sort_order           | Display order                  |
+| x                    | is_deleted           | Soft delete flag               |
+| ddt                  | deleted_at           | Deletion timestamp             |
+| ai                   | is_ai_generated      | AI-generated flag              |
+| int                  | is_integrated_ai     | Integrated AI flag             |
+
+### Account Fields
+
+| Frontend (API) | Backend (PostgreSQL) | Description                            |
+| -------------------- | -------------------- | -------------------------------------- |
+| id                   | id                   | Account ID                             |
+| usr                  | user_id              | Owner user ID                          |
+| bgt                  | budget_id            | Parent budget ID                       |
+| nm                   | name                 | Account name                           |
+| tp                   | type                 | Account type (checking, savings, etc.) |
+| des                  | description          | Account description                    |
+| bal                  | balance              | Current balance                        |
+| clr                  | foreground_color     | Icon foreground color (hex)            |
+| bg                   | background_color     | Icon background color (hex)            |
+| icn                  | icon_name            | Icon name                              |
+| x                    | is_deleted           | Soft delete flag                       |
+| ddt                  | deleted_at           | Deletion timestamp                     |
+
+### Category Fields
+
+| Frontend (API) | Backend (PostgreSQL) | Description                                     |
+| -------------------- | -------------------- | ----------------------------------------------- |
+| id                   | id                   | Category ID                                     |
+| usr                  | user_id              | Owner user ID                                   |
+| bgt                  | budget_id            | Parent budget ID                                |
+| nm                   | name                 | Category name                                   |
+| typ                  | type                 | Category type ('I' for income, 'E' for expense) |
+| des                  | description          | Category description                            |
+| clr                  | color                | Icon foreground color                           |
+| bg                   | background_color     | Icon background color                           |
+| icn                  | icon                 | Icon name                                       |
+| x                    | is_deleted           | Soft delete flag                                |
+
+### Item Fields
+
+| Frontend (API) | Backend (PostgreSQL) | Description                          |
+| -------------------- | -------------------- | ------------------------------------ |
+| id                   | id                   | Item ID                              |
+| usr                  | user_id              | Owner user ID                        |
+| bgt                  | budget_id            | Parent budget ID                     |
+| act                  | account_id           | Associated account ID                |
+| cat                  | category_id          | Category ID                          |
+| nm                   | name                 | Item name                            |
+| des                  | description          | Item description                     |
+| am                   | amount               | Amount                               |
+| tp                   | type                 | Item type                            |
+| dt                   | date                 | Date                                 |
+| auto                 | auto_pay             | Auto-pay flag                        |
+| sort                 | sort_order           | Display order                        |
+| bnk                  | bank_description     | Bank transaction description         |
+| trk                  | track_actuals        | Track actuals flag                   |
+| nts                  | notes                | Notes                                |
+| st                   | status               | Status                               |
+| sch                  | schedules            | Schedule array (see Schedule Fields) |
+| del                  | deleted_positions    | Deleted positions array              |
+| res                  | resolved_positions   | Resolved positions array             |
+| txHsh                | transaction_hashes   | Transaction hashes array             |
+| tg                   | tags                 | Tags array                           |
+| att                  | attachments          | Attachments array                    |
+
+### Schedule Fields (sub-object of Item)
+
+| Frontend (API) | Backend (PostgreSQL) | Description                                          |
+| -------------------- | -------------------- | ---------------------------------------------------- |
+| amt                  | amount               | Schedule amount                                      |
+| rep                  | is_repeating         | Repeating flag                                       |
+| weekly               | is_weekly            | Weekly flag (false = monthly)                        |
+| evy                  | interval_every       | Repeat interval                                      |
+| on                   | one_time_date        | One-time occurrence date                             |
+| dts                  | monthly_dates        | Monthly dates array (e.g., [1, 15] for 1st and 15th) |
+| beg                  | start_date           | Start date                                           |
+| hasEnd               | has_end              | Has end date flag                                    |
+| end                  | end_date             | End date                                             |
+| dys                  | week_days            | Week days array (0-6, Sunday-Saturday)               |
+
+### Subscription Fields
+
+| Frontend (API) | Backend (PostgreSQL)   | Description                                     |
+| -------------------- | ---------------------- | ----------------------------------------------- |
+| id                   | id                     | Subscription ID                                 |
+| userId               | user_id                | User ID                                         |
+| stripeCustomerId     | stripe_customer_id     | Stripe customer ID                              |
+| stripeSubscriptionId | stripe_subscription_id | Stripe subscription ID                          |
+| status               | status                 | Subscription status (free, premium, etc.)       |
+| tier                 | tier                   | Subscription tier                               |
+| source               | source                 | Payment source (stripe, google_play, app_store) |
+| currentPeriodStart   | current_period_start   | Current billing period start                    |
+| currentPeriodEnd     | current_period_end     | Current billing period end                      |
+| cancelAt             | cancel_at              | Scheduled cancellation date                     |
+| canceledAt           | canceled_at            | Actual cancellation date                        |
+| trialStart           | trial_start            | Trial start date                                |
+| trialEnd             | trial_end              | Trial end date                                  |
+
+### Transaction Hash Fields (sub-object of Item)
+
+| Frontend (API) | Backend (PostgreSQL) | Description                |
+| -------------------- | -------------------- | -------------------------- |
+| h                    | hash                 | SHA256 hash of transaction |
+| d                    | processed_date       | Date processed             |
+| s                    | source               | Import source              |
+
+### Item Position Fields (sub-object of Item)
+
+| Frontend (API) | Backend (PostgreSQL) | Description                        |
+| -------------------- | -------------------- | ---------------------------------- |
+| del                  | deleted_positions    | Array of deleted position numbers  |
+| res                  | resolved_positions   | Array of resolved position numbers |
+
+### Common Fields Across Multiple Objects
+
+| Frontend (API) | Backend (PostgreSQL) | Description              |
+| -------------------- | -------------------- | ------------------------ |
+| id                   | id                   | Unique identifier (UUID) |
+| x                    | is_deleted           | Soft delete flag         |
+| ddt                  | deleted_at           | Deletion timestamp       |
+| sort                 | sort_order           | Display order            |
+| nm                   | name                 | Object name              |
+| des                  | description          | Object description       |
+
+### Special Considerations
+
+1. **Timestamps**: Frontend uses ISO 8601 strings, backend stores as TIMESTAMPTZ
+2. **Arrays**: Frontend uses arrays directly, backend uses normalized tables with foreign keys
+3. **Nested Objects**: Frontend nests objects, backend uses related tables
+4. **Optional Fields**: Frontend omits null/undefined fields, backend returns null
+5. **Field Presence**: Frontend only includes fields with values (sparse), backend includes all fields
+
+This mapping ensures compatibility with the frontend while maintaining a properly normalized PostgreSQL database.

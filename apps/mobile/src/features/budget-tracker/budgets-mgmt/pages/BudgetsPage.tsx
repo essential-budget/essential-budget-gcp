@@ -21,7 +21,7 @@ import {
 import { alertCircle, checkmarkCircle } from 'ionicons/icons';
 import BudgetsGrid from '@/features/budget-tracker/budgets-mgmt/components/BudgetsGrid';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { Budget } from '@/features/budget-tracker/types';
+import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import BudgetsToolbar from '@/features/budget-tracker/budgets-mgmt/components/BudgetsToolbar';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import { useHistory, useLocation } from 'react-router';
@@ -34,9 +34,10 @@ import BudgetMethodSelector, {
   BudgetCreationMethod,
 } from '../components/BudgetMethodSelector';
 import { BudgetEditModal } from '../components/BudgetEditModal';
-import { AIBudgetCreationView } from '../components/AIBudgetCreationView';
-import { SubscriptionView } from '@/core/features/subscription/components/SubscriptionView';
-import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
+import AITransactionAnalysisDialog from '@/features/ai/transaction-analysis/components/AITransactionAnalysisDialog';
+import { AILoadingModal } from '@/features/ai/transaction-analysis/components/AILoadingModal';
+import { AIErrorModal } from '@/features/ai/transaction-analysis/components/AIErrorModal';
+import { useAIBudgetCreation } from '../hooks/useAIBudgetCreation';
 import '../components/BudgetMethodSelector.scss';
 import './BudgetsPage.scss';
 
@@ -62,40 +63,17 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
     undefined,
   );
   const [isCreateModalOpen, setIsCreateModalOpen] = React.useState(false);
+  const [isAIDialogOpen, setIsAIDialogOpen] = React.useState(false);
 
-  // Check if user is premium
-  const isPremium = subscriptionService.isPremium();
-
-  // Get view from URL params, default to 'grid'
-  const params = new URLSearchParams(location.search);
-  const viewParam = params.get('view') as
-    | 'grid'
-    | 'ai'
-    | 'subscription'
-    | 'integrated-ai'
-    | null;
-  const currentView = viewParam || 'grid';
-
-  const setCurrentView = (
-    view: 'grid' | 'ai' | 'subscription' | 'integrated-ai',
-  ) => {
-    const newParams = new URLSearchParams(location.search);
-    if (view === 'grid') {
-      newParams.delete('view');
-    } else {
-      newParams.set('view', view);
-    }
-    const search = newParams.toString();
-    history.replace(`${location.pathname}${search ? `?${search}` : ''}`);
-  };
-
-  // Check if non-premium user is trying to access integrated-ai view
-  React.useEffect(() => {
-    if (currentView === 'integrated-ai' && !isPremium) {
-      // Redirect to subscription page if non-premium user tries to access integrated AI
-      setCurrentView('subscription');
-    }
-  }, [currentView, isPremium]);
+  // AI budget creation hook - persists when dialog closes
+  const {
+    aiLoading,
+    aiLoadingStage,
+    aiLoadingMessage,
+    aiError,
+    setAiError,
+    createBudget,
+  } = useAIBudgetCreation();
 
   // when budgets is no longer null, the data is loaded
   console.log('>>> budgets in BudgetsPage', budgets);
@@ -114,28 +92,14 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
   // Handle method selection
   const handleMethodSelection = (method: BudgetCreationMethod) => {
     switch (method) {
-      case 'easy':
+      case 'manual':
         // Always open the create modal here, regardless of budget count
         // This avoids the toolbar having to manage its own modal
         setIsCreateModalOpen(true);
-        // If not in grid view, return to it
-        if (currentView !== 'grid') {
-          history.replace(ROUTES.BUDGET_TRACKER_BUDGETS);
-        }
         break;
-      case 'easier':
-        setCurrentView('ai');
-        break;
-      case 'easiest':
-        // Check if user is premium before allowing access to integrated AI
-        if (!isPremium) {
-          setCurrentView('subscription');
-        } else {
-          setCurrentView('integrated-ai');
-        }
-        break;
-      case 'premium-upgrade':
-        setCurrentView('subscription');
+      case 'ai':
+        // Open AI dialog
+        setIsAIDialogOpen(true);
         break;
     }
   };
@@ -150,6 +114,7 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
       console.error('Error reordering budgets:', error);
     }
   };
+
 
   const handleSelected = useCallback(
     (budget: Budget | null) => {
@@ -207,14 +172,6 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
     }
   };
 
-  const handleAICancel = () => {
-    setCurrentView('grid');
-  };
-
-  const handleSubscriptionClose = () => {
-    setCurrentView('grid');
-  };
-
   if (!budgets) {
     return (
       <IonPage>
@@ -229,29 +186,20 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
   return (
     <IonPage>
       <AppHeader
-        onSearch={currentView === 'grid' ? handleSearch : undefined}
-        searchQuery={currentView === 'grid' ? searchQuery : undefined}
-        filteredCount={currentView === 'grid' ? filteredCount : undefined}
+        onSearch={handleSearch}
+        searchQuery={searchQuery}
+        filteredCount={filteredCount}
       />
       <IonContent scrollY={true}>
         <div className="page-layout">
-          {currentView === 'grid' && (
-            <BudgetsToolbar
-              selectedBudget={selectedBudget ?? undefined}
-              autoOpenModal={shouldOpenModal}
-              onModalOpened={() => setShouldOpenModal(false)}
-              onMethodSelected={handleMethodSelection}
-            />
-          )}
+          <BudgetsToolbar
+            selectedBudget={selectedBudget ?? undefined}
+            autoOpenModal={shouldOpenModal}
+            onModalOpened={() => setShouldOpenModal(false)}
+            onMethodSelected={handleMethodSelection}
+          />
 
-          {currentView === 'ai' || currentView === 'integrated-ai' ? (
-            <AIBudgetCreationView
-              onCancel={handleAICancel}
-              aiType={currentView === 'ai' ? 'CopyPrompt' : 'Integrated'}
-            />
-          ) : currentView === 'subscription' ? (
-            <SubscriptionView onClose={handleSubscriptionClose} />
-          ) : budgetsToDisplay.length === 0 ? (
+          {budgetsToDisplay.length === 0 ? (
             searchQuery.trim() ? (
               <EmptyListMessage
                 listName="Results"
@@ -302,6 +250,34 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
             budget={undefined}
           />
         )}
+
+        <AITransactionAnalysisDialog
+          isOpen={isAIDialogOpen}
+          onClose={() => setIsAIDialogOpen(false)}
+          mode="budget"
+          onCreateBudget={createBudget}
+        />
+
+        {/* AI Loading Modal - managed by parent to persist after dialog closes */}
+        <AILoadingModal
+          isOpen={aiLoading}
+          isProcessingAI={aiLoading}
+          loadingStage={aiLoadingStage}
+          mode="budget"
+          loadingMessage={aiLoadingMessage}
+        />
+
+        {/* AI Error Modal - managed by parent to persist after dialog closes */}
+        <AIErrorModal
+          error={aiError}
+          onDismiss={() => setAiError(null)}
+          onRetry={() => {
+            setAiError(null);
+            setIsAIDialogOpen(true);
+          }}
+          isPremium={true}
+          mode="budget"
+        />
       </IonContent>
 
       {/* Budget Creation Success Modal */}
@@ -328,7 +304,9 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
           {/* Success Message */}
           <IonCard>
             <IonCardHeader>
-              <IonCardTitle style={{ textAlign: 'center' }}>Your Budget is Ready!</IonCardTitle>
+              <IonCardTitle style={{ textAlign: 'center' }}>
+                Your Budget is Ready!
+              </IonCardTitle>
             </IonCardHeader>
             <IonCardContent>
               <p>
@@ -337,21 +315,33 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
               </p>
               <IonList>
                 <IonItem lines="none">
-                  <IonIcon icon={checkmarkCircle} slot="start" style={{ color: 'var(--ion-color-success)' }} />
+                  <IonIcon
+                    icon={checkmarkCircle}
+                    slot="start"
+                    style={{ color: 'var(--ion-color-success)' }}
+                  />
                   <IonLabel>
                     <strong>{budgetCreationSuccess?.categoryCount}</strong>{' '}
                     Categories
                   </IonLabel>
                 </IonItem>
                 <IonItem lines="none">
-                  <IonIcon icon={checkmarkCircle} slot="start" style={{ color: 'var(--ion-color-success)' }} />
+                  <IonIcon
+                    icon={checkmarkCircle}
+                    slot="start"
+                    style={{ color: 'var(--ion-color-success)' }}
+                  />
                   <IonLabel>
                     <strong>{budgetCreationSuccess?.itemCount}</strong> Budget
                     Items
                   </IonLabel>
                 </IonItem>
                 <IonItem lines="none">
-                  <IonIcon icon={checkmarkCircle} slot="start" style={{ color: 'var(--ion-color-success)' }} />
+                  <IonIcon
+                    icon={checkmarkCircle}
+                    slot="start"
+                    style={{ color: 'var(--ion-color-success)' }}
+                  />
                   <IonLabel>
                     <strong>{budgetCreationSuccess?.accountCount}</strong>{' '}
                     Accounts
@@ -389,7 +379,8 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
               </p>
               <ol style={{ paddingLeft: '1.5rem', margin: 0 }}>
                 <li style={{ marginBottom: '0.8rem' }}>
-                  <strong>Update account balances</strong> to reflect current amounts
+                  <strong>Update account balances</strong> to reflect current
+                  amounts
                 </li>
                 <li style={{ marginBottom: '0.8rem' }}>
                   <strong>Review all categories</strong> and rename as needed
@@ -398,7 +389,8 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
                   <strong>Verify budget amounts</strong> match your expectations
                 </li>
                 <li style={{ marginBottom: '0.8rem' }}>
-                  <strong>Remove any items</strong> that don't apply to your situation
+                  <strong>Remove any items</strong> that don't apply to your
+                  situation
                 </li>
               </ol>
             </IonCardContent>

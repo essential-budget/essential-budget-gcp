@@ -1,5 +1,5 @@
-import { db as firestore } from '@/core/config/firebase-config';
-import { doc, setDoc, getDoc, updateDoc } from 'firebase/firestore';
+import { auth } from '@/core/config/firebase-config';
+import { buildApiUrl } from '@/config/api';
 
 interface RateLimitRecord {
   userId: string;
@@ -39,45 +39,38 @@ class RateLimiterService {
    */
   async canAttempt(userId: string, action: string, customLimit?: number): Promise<boolean> {
     const limit = customLimit || this.getLimitForAction(action);
-    const today = new Date().toDateString();
-    const key = `${userId}:${action}:${today}`;
-    const now = Date.now();
 
-    // Try to get from Firestore first (for persistence across sessions)
     try {
-      const docRef = doc(firestore, this.COLLECTION, key);
-      const docSnap = await getDoc(docRef);
-      
-      let attempts: number[] = [];
-      
-      if (docSnap.exists()) {
-        const data = docSnap.data() as RateLimitRecord;
-        attempts = data.attempts || [];
-      }
-      
-      // Remove attempts older than 24 hours
-      const validAttempts = attempts.filter((time) => now - time < 86400000);
-      
-      if (validAttempts.length >= limit) {
+      const user = auth.currentUser;
+      if (!user) {
+        console.warn('[RateLimiter] User not authenticated');
         return false;
       }
-      
-      // Add new attempt
-      validAttempts.push(now);
-      
-      // Update Firestore
-      await setDoc(docRef, {
-        userId,
-        action,
-        attempts: validAttempts,
-        date: today,
-        updatedAt: now
+
+      const token = await user.getIdToken();
+      const url = buildApiUrl('/api/legal/rate-limit');
+
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          operation: action,
+          maxRequests: limit,
+          windowMs: 86400000, // 24 hours
+        }),
       });
-      
-      // Also update local cache
-      this.attempts.set(key, validAttempts);
-      
-      return true;
+
+      if (!response.ok) {
+        console.error('[RateLimiter] Failed to check rate limit');
+        // Fall back to local check
+        return this.canAttemptLocal(userId, action, limit);
+      }
+
+      const data = await response.json();
+      return data.allowed || false;
     } catch (error) {
       console.error('Error checking rate limit:', error);
       // Fall back to local check
@@ -86,7 +79,7 @@ class RateLimiterService {
   }
 
   /**
-   * Local fallback for rate limiting (in case Firestore is unavailable)
+   * Local fallback for rate limiting (in case backend is unavailable)
    */
   private canAttemptLocal(userId: string, action: string, limit: number): boolean {
     const today = new Date().toDateString();
@@ -116,23 +109,13 @@ class RateLimiterService {
     const now = Date.now();
 
     try {
-      const docRef = doc(firestore, this.COLLECTION, key);
-      const docSnap = await getDoc(docRef);
-      
-      if (docSnap.exists()) {
-        const data = docSnap.data() as RateLimitRecord;
-        const attempts = data.attempts || [];
-        const validAttempts = attempts.filter((time) => now - time < 86400000);
-        return Math.max(0, limit - validAttempts.length);
-      }
-      
-      return limit;
-    } catch (error) {
-      console.error('Error getting remaining attempts:', error);
-      // Fall back to local
+      // Backend API doesn't provide remaining attempts, use local fallback
       const attempts = this.attempts.get(key) || [];
       const validAttempts = attempts.filter((time) => now - time < 86400000);
       return Math.max(0, limit - validAttempts.length);
+    } catch (error) {
+      console.error('Error getting remaining attempts:', error);
+      return limit;
     }
   }
 
@@ -142,21 +125,10 @@ class RateLimiterService {
   async resetLimit(userId: string, action: string): Promise<void> {
     const today = new Date().toDateString();
     const key = `${userId}:${action}:${today}`;
-    
-    try {
-      const docRef = doc(firestore, this.COLLECTION, key);
-      await setDoc(docRef, {
-        userId,
-        action,
-        attempts: [],
-        date: today,
-        updatedAt: Date.now()
-      });
-      
-      this.attempts.delete(key);
-    } catch (error) {
-      console.error('Error resetting rate limit:', error);
-    }
+
+    // Clear local cache (backend handles persistence)
+    this.attempts.delete(key);
+    console.log(`[RateLimiter] Reset limit for ${action}`);
   }
 
   /**

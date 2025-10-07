@@ -19,7 +19,7 @@ import {
   ValidationResult,
 } from '@/services/BackupRestoreService';
 import { setToastHandler } from '@/utils/fileSaver';
-import type { Budget } from '@/features/budget-tracker/types';
+import type { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { format } from 'date-fns';
 import { DateUtils } from '@/core/utils/DateUtils';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -43,7 +43,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
   initialFile,
   suggestedBudgetName,
 }) => {
-  const { budgetTrackerService, firestore } = useApp();
+  const { budgetTrackerService } = useApp();
   const [present] = useIonToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -56,21 +56,9 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [budgets, setBudgets] = useState<Budget[]>([]);
 
-  const [userId, setUserId] = useState<string | null>(null);
-
-  React.useEffect(() => {
-    const subscription = budgetTrackerService.user$.subscribe((user) => {
-      setUserId(user?.id || null);
-    });
-    return () => subscription.unsubscribe();
-  }, [budgetTrackerService]);
-
   const backupService = React.useMemo(() => {
-    if (userId) {
-      return new BackupRestoreService(firestore, userId);
-    }
-    return null;
-  }, [firestore, userId]);
+    return new BackupRestoreService();
+  }, []);
 
   React.useEffect(() => {
     setToastHandler((message: string, color?: string) => {
@@ -92,7 +80,9 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
         setStep('file');
         setFileInfo(null);
         setNewBudgetName('');
-        setScheduleStartDate(DateUtils.toDateAtNoonUTC(new Date()).toISOString());
+        setScheduleStartDate(
+          DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
+        );
         setIsDragging(false);
         if (fileInputRef.current) {
           fileInputRef.current.value = '';
@@ -163,7 +153,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
   const loadBudgets = async () => {
     try {
       const budgetsData = await budgetTrackerService.getBudgets();
-      setBudgets(budgetsData.filter((b) => b.x !== true));
+      setBudgets(budgetsData);
     } catch (error) {
       console.error('Error loading budgets:', error);
     }
@@ -174,10 +164,14 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
 
     setIsLoading(true);
     try {
-      const result = await backupService.restoreBackup(fileInfo.file, {
+      // Parse file and restore from data
+      const data = await backupService.parseBackupFile(fileInfo.file);
+      const result = await backupService.restoreFromBackupData(data, {
         targetType: 'new',
         newBudgetName: newBudgetName,
-        scheduleStartDate: DateUtils.toDateAtNoonUTC(new Date(scheduleStartDate)),
+        scheduleStartDate: DateUtils.toDateAtNoonUTC(
+          new Date(scheduleStartDate),
+        ),
       });
 
       if (result.success) {
@@ -230,7 +224,6 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
       }
     }, 300);
   };
-
 
   const [isDragging, setIsDragging] = useState(false);
 
@@ -385,11 +378,15 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
             const file = e.target.files?.[0];
             if (file) {
               // Validate file type before processing
-              if (file.type === 'application/json' || file.name.endsWith('.json')) {
+              if (
+                file.type === 'application/json' ||
+                file.name.endsWith('.json')
+              ) {
                 await processFile(file);
               } else {
                 present({
-                  message: 'Please select a JSON backup file. For CSV files, use the AI budget creation feature instead.',
+                  message:
+                    'Please select a JSON backup file. For CSV files, use the AI budget creation feature instead.',
                   duration: 3000,
                   color: 'warning',
                   position: 'bottom',
@@ -410,15 +407,6 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
           <IonItemDivider>
             <IonLabel>File Information</IonLabel>
           </IonItemDivider>
-          <IonItem>
-            <IonLabel>Version</IonLabel>
-            <IonLabel
-              slot="end"
-              style={{ textAlign: 'right', fontSize: '16px' }}
-            >
-              {fileInfo.validation.version}
-            </IonLabel>
-          </IonItem>
           <IonItem>
             <IonLabel>Items</IonLabel>
             <IonLabel
@@ -472,7 +460,9 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
             <DatePicker
               value={scheduleStartDate}
               onChange={(value) =>
-                setScheduleStartDate(value || DateUtils.toDateAtNoonUTC(new Date()).toISOString())
+                setScheduleStartDate(
+                  value || DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
+                )
               }
               placeholder="Select date"
               clearable={false}
@@ -549,7 +539,6 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
       </>
     );
   };
-
 
   const handleContinue = () => {
     switch (step) {

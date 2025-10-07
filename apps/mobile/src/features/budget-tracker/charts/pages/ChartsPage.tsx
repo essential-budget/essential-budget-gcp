@@ -8,7 +8,7 @@ import {
   Account,
   Category,
   Budget,
-} from '@/features/budget-tracker/types';
+} from '@my-eb-app/shared/types/budget-tracker';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import CashFlowChart from '@/features/budget-tracker/planner/components/charts/CashFlowChart';
 import CategoryBreakdownChart from '@/features/budget-tracker/planner/components/charts/CategoryBreakdownChart';

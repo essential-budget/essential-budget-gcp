@@ -38,7 +38,7 @@ import {
   Item,
   Account,
   Category,
-} from '@/features/budget-tracker/types';
+} from '@my-eb-app/shared/types/budget-tracker';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import { OrderedEntityWithId } from '@/core/types';
@@ -46,9 +46,11 @@ import EmptyListMessage from '@/core/components/EmptyListMessage';
 import { SearchUtils } from '@/core/utils/SearchUtils';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
-import TransactionImporter from '../components/TransactionImporter';
+import AITransactionAnalysisDialog from '@/features/ai/transaction-analysis/components/AITransactionAnalysisDialog';
+import { AILoadingModal, type LoadingStage } from '@/features/ai/transaction-analysis/components/AILoadingModal';
 import { useTransactionResolver } from '../hooks/useTransactionResolver';
 import { DateUtils } from '@/core/utils/DateUtils';
+import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 
 // Type guard to check if an item is a header
 const isItemEventHeader = (event: GridItemEvent): event is ItemEventHeader => {
@@ -93,7 +95,7 @@ export function findNearestItemEvent(
 }
 
 const PlannerPage: React.FC = () => {
-  const { currency, canAccessPremiumFeatures } = useApp();
+  const { currency, canAccessPremiumFeatures, settings, refreshSettings } = useApp();
 
   const headerOptions = [
     { type: PlannerHeaderType.None, label: 'No Headers' },
@@ -115,12 +117,18 @@ const PlannerPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filteredEvents, setFilteredEvents] = useState<GridItemEvent[]>([]);
   const [filteredCount, setFilteredCount] = useState(0);
-  const [viewMode, setViewMode] = useState<'grid' | 'calendar' | 'ai-import'>('grid');
-  const [aiImportType, setAiImportType] = useState<'easy' | 'easier' | 'easiest'>('easier');
-  const [selectedBudgetId, setSelectedBudgetId] = useState<string | undefined>();
+  const [viewMode, setViewMode] = useState<'grid' | 'calendar'>('grid');
+  const [selectedBudgetId, setSelectedBudgetId] = useState<
+    string | undefined
+  >();
   const [currentCalendarView, setCurrentCalendarView] =
     useState<string>('dayGridMonth');
   const [calendarTitle, setCalendarTitle] = useState<string>('');
+  const [maxEventsPerDay, setMaxEventsPerDay] = useState<number | null>(5);
+  const [isAIDialogOpen, setIsAIDialogOpen] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiLoadingStage, setAiLoadingStage] = useState<LoadingStage>('analyzing');
+  const [aiLoadingMessage, setAiLoadingMessage] = useState('');
 
   // Use ref to track current viewMode for subscriptions
   const viewModeRef = useRef(viewMode);
@@ -151,9 +159,7 @@ const PlannerPage: React.FC = () => {
   const [categories, setCategories] = useState<Category[]>([]);
   const [items, setItems] = useState<Item[]>([]);
 
-  // State for Transaction Import (Premium feature)
-  // Removed unused TransactionMatcher state - using AITransactionAnalysis flow instead
-  const [previousViewMode, setPreviousViewMode] = useState<'grid' | 'calendar'>('grid');
+  // Transaction resolver for AI import
   const { resolveItems } = useTransactionResolver();
 
   // Create a search function
@@ -242,6 +248,13 @@ const PlannerPage: React.FC = () => {
     }, 300);
   }, [itemEvents, searchEvents, selectedHeaderType]);
 
+  // Load maxEventsPerDay from settings
+  useEffect(() => {
+    if (settings?.maxEvtDay !== undefined) {
+      setMaxEventsPerDay(settings.maxEvtDay);
+    }
+  }, [settings]);
+
   // Handle window resize for large screen detection
   useEffect(() => {
     const handleResize = () => {
@@ -326,7 +339,7 @@ const PlannerPage: React.FC = () => {
       // Watch for recalculated events
       budgetTrackerService.itemEvents$.subscribe({
         next: (events) => {
-
+          console.log('!!! [REACTIVE] PlannerPage: itemEvents$ update, count:', events?.length);
           setItemEvents(events);
           // Update filtered events when all events change
           if (searchQuery.trim()) {
@@ -457,18 +470,9 @@ const PlannerPage: React.FC = () => {
     toolbarRef.current?.handleEdit();
   };
 
-  const handleViewModeChange = async (mode: 'grid' | 'calendar' | 'ai-import') => {
-    // Store the previous view when switching to AI import
-    if (mode === 'ai-import') {
-      setPreviousViewMode(viewMode === 'ai-import' ? previousViewMode : viewMode as 'grid' | 'calendar');
-    }
-
+  const handleViewModeChange = async (mode: 'grid' | 'calendar') => {
     setViewMode(mode);
-
-    // Only store grid/calendar preference
-    if (mode !== 'ai-import') {
-      await StorageUtils.set('plannerViewMode', mode);
-    }
+    await StorageUtils.set('plannerViewMode', mode);
 
     // If switching to grid view and there's a selected item, the DataGrid
     // will automatically scroll to it via its useEffect
@@ -482,7 +486,7 @@ const PlannerPage: React.FC = () => {
       if (payOn && typeof payOn === 'object') {
         if ('toDate' in payOn && typeof (payOn as any).toDate === 'function') {
           // Firebase Timestamp object
-          eventDate = (payOn as any).toDate();
+          eventDate = payOn as any;
         } else if ('seconds' in payOn) {
           // Plain object with seconds/nanoseconds (serialized Timestamp)
           // Convert timestamp to date at noon UTC
@@ -507,31 +511,52 @@ const PlannerPage: React.FC = () => {
   // Transaction Import Handlers (Premium feature)
   const handleImportTransactions = (method: 'easy' | 'easier' | 'easiest') => {
     if (canAccessPremiumFeatures) {
-      setAiImportType(method);
-      handleViewModeChange('ai-import');
+      setIsAIDialogOpen(true);
     }
   };
 
-  // Removed unused handleTransactionsAnalyzed - AITransactionAnalysis handles its own modal
+  const handleAILoadingChange = (isLoading: boolean, stage?: LoadingStage, message?: string) => {
+    setAiLoading(isLoading);
+    if (stage) setAiLoadingStage(stage);
+    if (message) setAiLoadingMessage(message);
+  };
 
   const handleConfirmMatches = async (resolutions: any[], txns?: any[]) => {
     // Pass ItemEvent data directly without transformation
-    const filteredItemEvents = itemEvents
-      .filter((event): event is ItemEvent => !isItemEventHeader(event));
+    const filteredItemEvents = itemEvents.filter(
+      (event): event is ItemEvent => !isItemEventHeader(event),
+    );
 
     await resolveItems(resolutions, filteredItemEvents, txns || []);
 
-    // Important: Do NOT change viewMode here - keep AI import view open
+    // Keep dialog open so user can import more transactions if needed
+    // User can close it manually when done
+  };
+
+  const handleMaxEventsPerDayChange = async (value: number | null) => {
+    setMaxEventsPerDay(value);
+    try {
+      const userRepository = new ApiUserRepository();
+      if (budgetTrackerService.getCurrentUserId()) {
+        await userRepository.updateSettings({ maxEvtDay: value });
+        // Refresh settings to keep AppContext in sync
+        await refreshSettings();
+      }
+    } catch (error) {
+      console.error('Failed to save maxEventsPerDay setting:', error);
+    }
   };
 
   // Memoize filtered planner events to prevent unnecessary re-renders
   // MUST be before any early returns to follow React hooks rules
 
-  const filteredPlannerEvents = useMemo(() =>
-    itemEvents.filter((event): event is ItemEvent => !isItemEventHeader(event)),
-    [itemEvents]
+  const filteredPlannerEvents = useMemo(
+    () =>
+      itemEvents.filter(
+        (event): event is ItemEvent => !isItemEventHeader(event),
+      ),
+    [itemEvents],
   );
-
 
   if (isLoading) {
     return <DelayedSpinner delay={500} />;
@@ -566,43 +591,33 @@ const PlannerPage: React.FC = () => {
             )
           ) : (
             <>
-              {viewMode !== 'ai-import' && (
-                <PlannerToolbar
-                  ref={toolbarRef}
-                  selectedItemEvent={selectedItemEvent ?? undefined}
-                  onEditItem={handleEditItem}
-                  itemEvents={eventsToDisplay}
-                  accounts={accounts}
-                  activeColumns={activeColumns}
-                  viewMode={viewMode as 'grid' | 'calendar'}
-                  onViewModeChange={handleViewModeChange}
-                  onCalendarPrev={() => calendarRef.current?.prev()}
-                  onCalendarNext={() => calendarRef.current?.next()}
-                  onCalendarToday={() => calendarRef.current?.today()}
-                  onCalendarViewChange={(view) => {
-                    calendarRef.current?.changeView(view);
-                    setCurrentCalendarView(view);
-                  }}
-                  currentCalendarView={currentCalendarView}
-                  calendarTitle={calendarTitle}
-                  onImportTransactions={canAccessPremiumFeatures ? handleImportTransactions : undefined}
-                />
-              )}
-              <div className={viewMode === 'ai-import' ? 'ai-import-container' : 'grid-container'}>
-                {/* Always render TransactionImporter but control visibility with isOpen */}
-                <TransactionImporter
-                  isOpen={viewMode === 'ai-import'}
-                  onClose={() => {
-                    handleViewModeChange(previousViewMode);
-                  }}
-                  aiType={aiImportType}
-                  existingBudgetId={selectedBudgetId}
-                  budgetItems={items}
-                  accounts={accounts}
-                  plannerEvents={filteredPlannerEvents}
-                  // onTransactionsAnalyzed not needed - AITransactionAnalysis handles its own modal
-                  onConfirm={handleConfirmMatches}
-                />
+              <PlannerToolbar
+                ref={toolbarRef}
+                selectedItemEvent={selectedItemEvent ?? undefined}
+                onEditItem={handleEditItem}
+                itemEvents={eventsToDisplay}
+                accounts={accounts}
+                activeColumns={activeColumns}
+                viewMode={viewMode}
+                onViewModeChange={handleViewModeChange}
+                onCalendarPrev={() => calendarRef.current?.prev()}
+                onCalendarNext={() => calendarRef.current?.next()}
+                onCalendarToday={() => calendarRef.current?.today()}
+                onCalendarViewChange={(view) => {
+                  calendarRef.current?.changeView(view);
+                  setCurrentCalendarView(view);
+                }}
+                currentCalendarView={currentCalendarView}
+                calendarTitle={calendarTitle}
+                maxEventsPerDay={maxEventsPerDay}
+                onMaxEventsPerDayChange={handleMaxEventsPerDayChange}
+                onImportTransactions={
+                  canAccessPremiumFeatures
+                    ? handleImportTransactions
+                    : undefined
+                }
+              />
+              <div className="grid-container">
                 {viewMode === 'grid' ? (
                   <>
                     <PlannerGrid
@@ -648,13 +663,16 @@ const PlannerPage: React.FC = () => {
                       size="auto"
                       onWillPresent={() => {
                         // Update column order when popover opens
-                        const columnOrder = columnStateService.getColumnOrder('planner');
+                        const columnOrder =
+                          columnStateService.getColumnOrder('planner');
                         if (columnOrder.length === 0) {
                           setMenuColumns(allColumns);
                           return;
                         }
 
-                        const columnMap = new Map(allColumns.map((col) => [col.key, col]));
+                        const columnMap = new Map(
+                          allColumns.map((col) => [col.key, col]),
+                        );
                         const orderedColumns: DataGridColumn[] = [];
 
                         columnOrder.forEach((colId) => {
@@ -667,7 +685,9 @@ const PlannerPage: React.FC = () => {
                         // Add any new columns not in saved state
                         allColumns.forEach((col) => {
                           if (
-                            !orderedColumns.some((orderedCol) => orderedCol.key === col.key)
+                            !orderedColumns.some(
+                              (orderedCol) => orderedCol.key === col.key,
+                            )
                           ) {
                             orderedColumns.push(col);
                           }
@@ -678,21 +698,22 @@ const PlannerPage: React.FC = () => {
                     >
                       <IonContent>
                         <IonList>
-                          {(menuColumns.length > 0 ? menuColumns : allColumns).map(
-                            (column) => (
-                              <IonItem
-                                key={column.key}
-                                button
-                                detail={false}
-                                onClick={() => toggleColumn(column.key)}
-                              >
-                                <IonLabel>{column.headerName || ''}</IonLabel>
-                                {visibleColumns.has(column.key) && (
-                                  <IonIcon slot="end" icon={checkmark} />
-                                )}
-                              </IonItem>
-                            ),
-                          )}
+                          {(menuColumns.length > 0
+                            ? menuColumns
+                            : allColumns
+                          ).map((column) => (
+                            <IonItem
+                              key={column.key}
+                              button
+                              detail={false}
+                              onClick={() => toggleColumn(column.key)}
+                            >
+                              <IonLabel>{column.headerName || ''}</IonLabel>
+                              {visibleColumns.has(column.key) && (
+                                <IonIcon slot="end" icon={checkmark} />
+                              )}
+                            </IonItem>
+                          ))}
                         </IonList>
                       </IonContent>
                     </IonPopover>
@@ -704,13 +725,144 @@ const PlannerPage: React.FC = () => {
                     selectedItemEvent={selectedItemEvent ?? undefined}
                     onSelect={handleSelected}
                     onDoubleClick={handleRowDoubleClick}
-                    onReorder={(eventId, targetDate) => {
-                      // For calendar drops, we need to directly update the date
-                      // This is different from grid drops which calculate date from position
-                      budgetTrackerService.moveItemEventToDate(
-                        eventId,
-                        targetDate,
-                      );
+                    maxEventsPerDay={maxEventsPerDay}
+                    onReorder={async (eventId, targetDate, insertAfterEventId) => {
+                      console.log('Calendar drop: eventId:', eventId, 'targetDate:', targetDate.toLocaleDateString(), 'insertAfterEventId:', insertAfterEventId);
+
+                      // Find the dragged event
+                      const draggedEvent = eventsToDisplay.find(
+                        (e) => !isItemEventHeader(e) && (e as ItemEvent).id === eventId
+                      ) as ItemEvent | undefined;
+
+                      if (!draggedEvent) {
+                        console.error('Could not find dragged event:', eventId);
+                        return;
+                      }
+
+                      // Check if dragging within same date
+                      const draggedEventDate = DateUtils.toDateAtNoonUTC(draggedEvent.payOn);
+                      const isDraggingWithinSameDate = draggedEventDate.getTime() === targetDate.getTime();
+
+                      // Find all events on the target date (INCLUDING dragged if same date), sorted by sort order
+                      const allEventsOnTargetDate = eventsToDisplay
+                        .filter((event) => {
+                          if (isItemEventHeader(event)) return false;
+                          const itemEvent = event as ItemEvent;
+                          const eventDate = DateUtils.toDateAtNoonUTC(itemEvent.payOn);
+                          return eventDate.getTime() === targetDate.getTime();
+                        })
+                        .map((e) => e as ItemEvent)
+                        .sort((a, b) => a.sort - b.sort);
+
+                      console.log(`All events on target date (${allEventsOnTargetDate.length} total):`);
+                      allEventsOnTargetDate.forEach((e, idx) => {
+                        const isDragged = e.id === eventId;
+                        console.log(`  [${idx}] ${e.displayName} - sort: ${e.sort}${isDragged ? ' <- DRAGGED' : ''}`);
+                      });
+
+                      // Remove dragged event from list for calculation
+                      const eventsExcludingDragged = allEventsOnTargetDate.filter(e => e.id !== eventId);
+
+                      // Calculate sort value based on insertAfterEventId
+                      let newSort: number;
+                      let sortCalcDetails: any;
+
+                      if (eventsExcludingDragged.length === 0) {
+                        // No other events on this date - use 1.0 as default
+                        newSort = 1.0;
+                        sortCalcDetails = { case: 'only event on date' };
+                      } else if (insertAfterEventId === null) {
+                        // Insert at start (before all events)
+                        newSort = eventsExcludingDragged[0].sort - 1.0;
+                        sortCalcDetails = { case: 'before first', firstSort: eventsExcludingDragged[0].sort };
+                      } else {
+                        // Find the event to insert after in the full sorted list
+                        const insertAfterIndex = eventsExcludingDragged.findIndex(e => e.id === insertAfterEventId);
+
+                        console.log('!!! INDEX CHECK:', JSON.stringify({
+                          insertAfterIndex,
+                          arrayLength: eventsExcludingDragged.length,
+                          lastIndex: eventsExcludingDragged.length - 1,
+                          isLastIndex: insertAfterIndex === eventsExcludingDragged.length - 1,
+                          insertAfterEventId,
+                        }));
+
+                        if (insertAfterIndex === -1) {
+                          // Event not found - insert at end as fallback
+                          const lastEvent = eventsExcludingDragged[eventsExcludingDragged.length - 1];
+                          newSort = lastEvent.sort + 1.0;
+                          sortCalcDetails = { case: 'after last (fallback)', lastSort: lastEvent.sort };
+                        } else if (insertAfterIndex === eventsExcludingDragged.length - 1) {
+                          // Inserting after the last event
+                          const lastEvent = eventsExcludingDragged[insertAfterIndex];
+                          newSort = lastEvent.sort + 1.0;
+                          sortCalcDetails = { case: 'after last', lastSort: lastEvent.sort, afterEventName: lastEvent.displayName };
+                        } else {
+                          // Insert between two events - use midpoint
+                          const prevEvent = eventsExcludingDragged[insertAfterIndex];
+                          const nextEvent = eventsExcludingDragged[insertAfterIndex + 1];
+
+                          // Defensive check: if nextEvent is undefined, treat as "after last"
+                          if (!nextEvent) {
+                            newSort = prevEvent.sort + 1.0;
+                            sortCalcDetails = {
+                              case: 'after last (defensive)',
+                              lastSort: prevEvent.sort,
+                              afterEventName: prevEvent.displayName
+                            };
+                          } else {
+                            newSort = (prevEvent.sort + nextEvent.sort) / 2;
+                            sortCalcDetails = {
+                              case: 'between',
+                              prevSort: prevEvent.sort,
+                              nextSort: nextEvent.sort,
+                              prevName: prevEvent.displayName,
+                              nextName: nextEvent.displayName
+                            };
+                          }
+                        }
+                      }
+
+                      // Check if sort value would actually change
+                      if (isDraggingWithinSameDate && Math.abs(newSort - draggedEvent.sort) < 0.0001) {
+                        console.log('Sort value unchanged - skipping update:', {
+                          eventName: draggedEvent.displayName,
+                          currentSort: draggedEvent.sort,
+                          calculatedSort: newSort,
+                          difference: Math.abs(newSort - draggedEvent.sort),
+                          change: draggedEvent.change,
+                        });
+                        return;
+                      }
+
+                      console.log('Sort calculation:', {
+                        targetDate: targetDate.toLocaleDateString(),
+                        insertAfterEventId,
+                        totalEventsOnDate: allEventsOnTargetDate.length,
+                        newSort,
+                        ...sortCalcDetails
+                      });
+
+                      // Directly update the payOn date and sort value
+                      // This is different from grid drag-drop which uses reorderItemEvent
+                      // Calendar knows the exact date and sort, so we set them directly
+                      console.log('Calling saveItemEventChange with:', {
+                        eventId: draggedEvent.id,
+                        itemId: draggedEvent.item.id,
+                        position: draggedEvent.pos,
+                        displayName: draggedEvent.displayName,
+                        oldPayOn: draggedEvent.payOn,
+                        oldSort: draggedEvent.sort,
+                        newPayOn: targetDate.toISOString(),
+                        newSort
+                      });
+
+                      await budgetTrackerService.saveItemEventChange(draggedEvent, {
+                        payOn: targetDate,
+                        sort: newSort
+                      });
+
+                      console.log('saveItemEventChange completed');
                     }}
                     currency={currency}
                     onTitleChange={setCalendarTitle}
@@ -732,7 +884,25 @@ const PlannerPage: React.FC = () => {
         items={items}
       />
 
-      {/* Transaction matching modal is handled by AITransactionAnalysis component */}
+      <AITransactionAnalysisDialog
+        isOpen={isAIDialogOpen}
+        onClose={() => setIsAIDialogOpen(false)}
+        mode="planner"
+        existingBudgetId={selectedBudgetId}
+        budgetAccounts={accounts}
+        plannerItems={filteredPlannerEvents}
+        onConfirm={handleConfirmMatches}
+        onLoadingChange={handleAILoadingChange}
+      />
+
+      {/* AI Loading Modal - managed by parent to persist after dialog closes */}
+      <AILoadingModal
+        isOpen={aiLoading}
+        isProcessingAI={aiLoading}
+        loadingStage={aiLoadingStage}
+        mode="planner"
+        loadingMessage={aiLoadingMessage}
+      />
     </IonPage>
   );
 };

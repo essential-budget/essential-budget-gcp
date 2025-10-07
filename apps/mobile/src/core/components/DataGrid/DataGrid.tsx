@@ -17,7 +17,6 @@ import {
 import { Icon } from '@/core/components/Icon';
 import { DateUtils } from '@/core/utils/DateUtils';
 import { columnStateService } from '@/core/services/ColumnStateService';
-import { Timestamp } from 'firebase/firestore';
 import 'ag-grid-community/styles/ag-grid.min.css';
 // import 'ag-grid-community/styles/ag-theme-alpine.min.css';
 import './DataGrid.scss';
@@ -162,8 +161,8 @@ const IconCellRenderer: React.FC<ICellRendererParams> = (props) => {
 // Field value formatter
 const fieldFormatter = (params: ValueFormatterParams) => {
   if (!params.value) return '';
-  if (params.value instanceof Timestamp) {
-    return DateUtils.formatTimestamp(params.value);
+  if (params.value instanceof Date) {
+    return DateUtils.formatDate(params.value);
   }
   return params.value;
 };

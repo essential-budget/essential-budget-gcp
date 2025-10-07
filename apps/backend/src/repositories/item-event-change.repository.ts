@@ -1,0 +1,608 @@
+import { sql } from '../db/config';
+import { BaseRepository, RepositoryOptions } from './base.repository';
+import { ItemEventChange } from '@my-eb-app/shared/types/budget-tracker';
+import { createItemEventChangeEvent } from '../types/events';
+
+/**
+ * ItemEventChangeRepository - Backend repository for item event change operations
+ * Returns data in exact frontend format for compatibility
+ */
+export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
+  constructor(options?: RepositoryOptions) {
+    super(options);
+  }
+  /**
+   * Get all changes for a budget
+   */
+  async findByBudgetId(
+    budgetId: string,
+    includeInHistory = false,
+  ): Promise<ItemEventChange[]> {
+    const changes = await this.sqlClient`
+      SELECT
+        c.id,
+        c.budget_id as "budgetId",
+        c.item_id as "itemId",
+        c.position as pos,
+        c.name as nm,
+        c.description as des,
+        c.category_id as cat,
+        c.account_id as act,
+        c.sort_order as sort,
+        c.amount as amt,
+        c.status as sts,
+        c.pay_on_date as "payOn",
+        c.paid_date as "pdOn",
+        c.is_in_history
+      FROM item_event_changes c
+      WHERE c.budget_id = ${budgetId}
+        ${includeInHistory ? sql`` : sql`AND c.is_in_history = false`}
+      ORDER BY c.item_id, c.position
+    `;
+
+    // Get transactions for all changes
+    const changeIds = changes.map((c) => c.id);
+    const transactions =
+      changeIds.length > 0
+        ? await this.sqlClient`
+      SELECT
+        t.id,
+        t.item_event_change_id,
+        t.amount,
+        t.date,
+        t.description
+      FROM transactions t
+      WHERE t.item_event_change_id = ANY(${changeIds})
+      ORDER BY t.date DESC
+    `
+        : [];
+
+    // Group transactions by change
+    const transactionsByChangeId = new Map();
+    for (const tx of transactions) {
+      if (!transactionsByChangeId.has(tx.item_event_change_id)) {
+        transactionsByChangeId.set(tx.item_event_change_id, []);
+      }
+      transactionsByChangeId.get(tx.item_event_change_id).push({
+        id: tx.id,
+        amount: Number(tx.amount),
+        date: this.normalizeDateToNoonUTC(tx.date),
+        description: tx.description,
+      });
+    }
+
+    // Transform to frontend format
+    const result = changes.map((change) => {
+      const transformed: ItemEventChange = {
+        id: change.id,
+        budgetId: change.budgetId,
+        itemId: change.itemId,
+        pos: change.pos,
+        ...(change.nm && { nm: change.nm }),
+        ...(change.des && { des: change.des }),
+        ...(change.cat && { cat: change.cat }),
+        ...(change.act && { act: change.act }),
+        ...(change.sort != null && { sort: Number(change.sort) }),
+        ...(change.amt !== null && { amt: Number(change.amt) }),
+        ...(change.sts && { sts: change.sts }),
+        ...(change.payOn && { payOn: this.normalizeDateToNoonUTC(change.payOn) }),
+        ...(change.pdOn && { pdOn: this.normalizeDateToNoonUTC(change.pdOn) }),
+      };
+
+      const txs = transactionsByChangeId.get(change.id);
+      if (txs && txs.length > 0) {
+        transformed.txs = txs;
+      }
+
+      return transformed;
+    });
+
+    this.emit('changes:loaded', { budgetId, changes: result });
+    return result;
+  }
+
+  /**
+   * Get changes for a specific item
+   */
+  async findByItemId(itemId: string): Promise<ItemEventChange[]> {
+    const changes = await this.sqlClient`
+      SELECT
+        c.id,
+        c.budget_id as "budgetId",
+        c.item_id as "itemId",
+        c.position as pos,
+        c.name as nm,
+        c.description as des,
+        c.category_id as cat,
+        c.account_id as act,
+        c.sort_order as sort,
+        c.amount as amt,
+        c.status as sts,
+        c.pay_on_date as "payOn",
+        c.paid_date as "pdOn"
+      FROM item_event_changes c
+      WHERE c.item_id = ${itemId}
+        AND c.is_in_history = false
+      ORDER BY c.position
+    `;
+
+    return changes.map((change) => ({
+      id: change.id,
+      budgetId: change.budgetId,
+      itemId: change.itemId,
+      pos: change.pos,
+      ...(change.nm && { nm: change.nm }),
+      ...(change.des && { des: change.des }),
+      ...(change.cat && { cat: change.cat }),
+      ...(change.act && { act: change.act }),
+      ...(change.sort !== null && { sort: Number(change.sort) }),
+      ...(change.amt !== null && { amt: Number(change.amt) }),
+      ...(change.sts && { sts: change.sts }),
+      ...(change.payOn && { payOn: this.normalizeDateToNoonUTC(change.payOn) }),
+      ...(change.pdOn && { pdOn: this.normalizeDateToNoonUTC(change.pdOn) }),
+    }));
+  }
+
+  /**
+   * Get a change for a specific item position
+   */
+  async findByPosition(
+    itemId: string,
+    position: number,
+  ): Promise<ItemEventChange | null> {
+    const [change] = await this.sqlClient`
+      SELECT
+        c.id,
+        c.budget_id as "budgetId",
+        c.item_id as "itemId",
+        c.position as pos,
+        c.name as nm,
+        c.description as des,
+        c.category_id as cat,
+        c.account_id as act,
+        c.sort_order as sort,
+        c.amount as amt,
+        c.status as sts,
+        c.pay_on_date as "payOn",
+        c.paid_date as "pdOn"
+      FROM item_event_changes c
+      WHERE c.item_id = ${itemId}
+        AND c.position = ${position}
+        AND c.is_in_history = false
+    `;
+
+    if (!change) return null;
+
+    // Get transactions if any
+    const transactions = await this.sqlClient`
+      SELECT
+        t.id,
+        t.amount,
+        t.date,
+        t.description
+      FROM transactions t
+      WHERE t.item_event_change_id = ${change.id}
+      ORDER BY t.date DESC
+    `;
+
+    const result: ItemEventChange = {
+      id: change.id,
+      budgetId: change.budgetId,
+      itemId: change.itemId,
+      pos: change.pos,
+      ...(change.nm && { nm: change.nm }),
+      ...(change.des && { des: change.des }),
+      ...(change.cat && { cat: change.cat }),
+      ...(change.act && { act: change.act }),
+      ...(change.sort !== null && { sort: Number(change.sort) }),
+      ...(change.amt !== null && { amt: Number(change.amt) }),
+      ...(change.sts && { sts: change.sts }),
+      ...(change.payOn && { payOn: this.normalizeDateToNoonUTC(change.payOn) }),
+      ...(change.pdOn && { pdOn: this.normalizeDateToNoonUTC(change.pdOn) }),
+    };
+
+    if (transactions.length > 0) {
+      result.txs = transactions.map((tx) => ({
+        id: tx.id,
+        amount: Number(tx.amount),
+        date: this.normalizeDateToNoonUTC(tx.date),
+        ...(tx.description && { description: tx.description }),
+      }));
+    }
+
+    return result;
+  }
+
+  /**
+   * Create or update a change atomically using ON CONFLICT
+   */
+  async upsert(
+    userId: string,
+    change: Omit<ItemEventChange, 'id'> & { id?: string },
+  ): Promise<ItemEventChange> {
+    // Use atomic INSERT...ON CONFLICT to prevent race conditions
+    const [result] = await this.sqlClient`
+      INSERT INTO item_event_changes (
+        budget_id,
+        item_id,
+        position,
+        name,
+        description,
+        category_id,
+        account_id,
+        sort_order,
+        amount,
+        status,
+        pay_on_date,
+        paid_date,
+        is_in_history
+      ) VALUES (
+        ${change.budgetId},
+        ${change.itemId},
+        ${change.pos},
+        ${change.nm || null},
+        ${change.des || null},
+        ${change.cat || null},
+        ${change.act || null},
+        ${change.sort ?? null},
+        ${change.amt || null},
+        ${change.sts || null},
+        ${change.payOn || null},
+        ${change.pdOn || null},
+        false
+      )
+      ON CONFLICT (item_id, position) DO UPDATE SET
+        name = COALESCE(EXCLUDED.name, item_event_changes.name),
+        description = COALESCE(EXCLUDED.description, item_event_changes.description),
+        category_id = COALESCE(EXCLUDED.category_id, item_event_changes.category_id),
+        account_id = COALESCE(EXCLUDED.account_id, item_event_changes.account_id),
+        sort_order = COALESCE(EXCLUDED.sort_order, item_event_changes.sort_order),
+        amount = COALESCE(EXCLUDED.amount, item_event_changes.amount),
+        status = COALESCE(EXCLUDED.status, item_event_changes.status),
+        pay_on_date = COALESCE(EXCLUDED.pay_on_date, item_event_changes.pay_on_date),
+        paid_date = COALESCE(EXCLUDED.paid_date, item_event_changes.paid_date),
+        updated_at = NOW()
+      RETURNING *
+    `;
+
+    const transformed: ItemEventChange = {
+      id: result.id,
+      budgetId: result.budget_id,
+      itemId: result.item_id,
+      pos: result.position,
+      ...(result.name && { nm: result.name }),
+      ...(result.description && { des: result.description }),
+      ...(result.category_id && { cat: result.category_id }),
+      ...(result.account_id && { act: result.account_id }),
+      ...(result.sort_order != null && { sort: Number(result.sort_order) }),
+      ...(result.amount !== null && { amt: Number(result.amount) }),
+      ...(result.status && { sts: result.status }),
+      ...(result.pay_on_date && { payOn: this.normalizeDateToNoonUTC(result.pay_on_date) }),
+      ...(result.paid_date && { pdOn: this.normalizeDateToNoonUTC(result.paid_date) }),
+    };
+
+    this.emit('change:updated', transformed);
+
+    // Publish event
+    console.log('!!! [BACKEND] Publishing item-event change:', { itemId: change.itemId, pos: change.pos, budgetId: change.budgetId });
+    await this.publishEvent(
+      createItemEventChangeEvent(
+        'updated',
+        transformed.id,
+        change.budgetId,
+        change.itemId,
+        transformed,
+        userId,
+        undefined, // sharedUserIds
+        this.correlationId,
+      ),
+    );
+
+    return transformed;
+  }
+
+  /**
+   * Find change by ID
+   */
+  async findById(changeId: string): Promise<ItemEventChange | null> {
+    const [change] = await this.sqlClient`
+      SELECT
+        c.id,
+        c.budget_id,
+        c.item_id,
+        c.position,
+        c.name,
+        c.description,
+        c.category_id,
+        c.account_id,
+        c.sort_order,
+        c.amount,
+        c.status,
+        c.pay_on_date,
+        c.paid_date
+      FROM item_event_changes c
+      WHERE c.id = ${changeId}
+    `;
+
+    if (!change) return null;
+
+    return {
+      id: change.id,
+      budgetId: change.budget_id,
+      itemId: change.item_id,
+      pos: change.position,
+      ...(change.name && { nm: change.name }),
+      ...(change.description && { des: change.description }),
+      ...(change.category_id && { cat: change.category_id }),
+      ...(change.account_id && { act: change.account_id }),
+      ...(change.sort_order !== null && { sort: Number(change.sort_order) }),
+      ...(change.amount !== null && { amt: Number(change.amount) }),
+      ...(change.status && { sts: change.status }),
+      ...(change.pay_on_date && { payOn: this.normalizeDateToNoonUTC(change.pay_on_date) }),
+      ...(change.paid_date && { pdOn: this.normalizeDateToNoonUTC(change.paid_date) }),
+    };
+  }
+
+  /**
+   * Delete a change
+   */
+  async delete(userId: string, changeId: string): Promise<void> {
+    // Get change details before deletion
+    const change = await this.findById(changeId);
+    if (!change) return;
+
+    await this.sqlClient`
+      DELETE FROM item_event_changes
+      WHERE id = ${changeId}
+    `;
+
+    this.emit('change:deleted', { changeId });
+
+    // Publish event
+    await this.publishEvent(
+      createItemEventChangeEvent(
+        'deleted',
+        changeId,
+        change.budgetId,
+        change.itemId,
+        {} as ItemEventChange, // Empty data for deletion
+        userId,
+        undefined, // sharedUserIds
+        this.correlationId,
+      ),
+    );
+  }
+
+  /**
+   * Delete changes for an item position
+   */
+  async deleteByPosition(
+    userId: string,
+    itemId: string,
+    position: number,
+  ): Promise<void> {
+    // Get change details before deletion
+    const change = await this.findByPosition(itemId, position);
+    if (!change) return;
+
+    await this.sqlClient`
+      DELETE FROM item_event_changes
+      WHERE item_id = ${itemId} AND position = ${position}
+    `;
+
+    this.emit('change:deleted', { itemId, position });
+
+    // Publish event
+    await this.publishEvent(
+      createItemEventChangeEvent(
+        'deleted',
+        change.id,
+        change.budgetId,
+        itemId,
+        {} as ItemEventChange, // Empty data for deletion
+        userId,
+        undefined, // sharedUserIds
+        this.correlationId,
+      ),
+    );
+  }
+
+  /**
+   * Add a transaction to a change
+   */
+  async addTransaction(
+    changeId: string,
+    transaction: {
+      amount: number;
+      date: Date;
+      description?: string;
+    },
+  ): Promise<void> {
+    await this.sqlClient`
+      INSERT INTO transactions (
+        item_event_change_id,
+        amount,
+        date,
+        description
+      ) VALUES (
+        ${changeId},
+        ${transaction.amount},
+        ${transaction.date},
+        ${transaction.description || null}
+      )
+    `;
+
+    this.emit('transaction:added', { changeId, transaction });
+  }
+
+  /**
+   * Update transactions for a change and update item hash registry
+   * Uses normalized database structure - transactions in separate table
+   */
+  async updateTransactions(
+    userId: string,
+    changeId: string,
+    itemId: string,
+    transactions: Array<{
+      date: string;
+      description: string;
+      amount: number;
+      hash?: string;
+    }>,
+  ): Promise<void> {
+    await this.executeInTransaction(async (tx) => {
+      // First, clear existing transactions for this change
+      await tx`
+        DELETE FROM transactions
+        WHERE item_event_change_id = ${changeId}
+      `;
+
+      // Insert new transactions into the normalized transactions table
+      if (transactions.length > 0) {
+        const transactionRows = transactions.map((t) => ({
+          item_event_change_id: changeId,
+          amount: t.amount,
+          date: t.date,
+          description: t.description || null,
+        }));
+
+        await tx`
+          INSERT INTO transactions (item_event_change_id, amount, date, description)
+          SELECT * FROM ${tx(transactionRows)}
+        `;
+      }
+
+      // Update item hash registry if hashes are provided
+      const hashesToAdd = transactions
+        .filter((t) => t.hash)
+        .map((t) => ({
+          item_id: itemId,
+          hash: t.hash!,
+          created_at: new Date(),
+        }));
+
+      if (hashesToAdd.length > 0) {
+        // Check which hashes already exist
+        const existingHashes = await tx`
+          SELECT hash
+          FROM transaction_hashes
+          WHERE item_id = ${itemId}
+            AND hash = ANY(${hashesToAdd.map((h) => h.hash)})
+        `;
+
+        const existingHashSet = new Set(existingHashes.map((h) => h.hash));
+
+        // Only insert new hashes that don't already exist
+        const newHashes = hashesToAdd.filter(
+          (h) => !existingHashSet.has(h.hash),
+        );
+
+        if (newHashes.length > 0) {
+          await tx`
+            INSERT INTO transaction_hashes (item_id, hash)
+            SELECT * FROM ${tx(newHashes.map((h) => ({ item_id: h.item_id, hash: h.hash })))}
+          `;
+        }
+
+        // No need to update items table - transaction_hashes table is the source of truth
+        // The item repository handles assembling txHsh from the transaction_hashes table
+      }
+    });
+
+    this.emit('transactions:updated', {
+      changeId,
+      itemId,
+      count: transactions.length,
+    });
+
+    // Get change details for event
+    const change = await this.findById(changeId);
+    if (change) {
+      // Publish event
+      await this.publishEvent(
+        createItemEventChangeEvent(
+          'updated',
+          changeId,
+          change.budgetId,
+          itemId,
+          change,
+          userId,
+          undefined, // sharedUserIds
+          this.correlationId,
+        ),
+      );
+    }
+  }
+
+  /**
+   * Mark change as in history (when resolved/deleted)
+   */
+  async markAsInHistory(userId: string, changeId: string): Promise<void> {
+    // Get change details before updating
+    const change = await this.findById(changeId);
+    if (!change) return;
+
+    await this.sqlClient`
+      UPDATE item_event_changes
+      SET is_in_history = true
+      WHERE id = ${changeId}
+    `;
+
+    this.emit('change:in-history', { changeId });
+
+    // Publish event to pub/sub
+    await this.publishEvent(
+      createItemEventChangeEvent(
+        'updated',
+        changeId,
+        change.budgetId,
+        change.itemId,
+        change,
+        userId,
+        undefined, // sharedUserIds
+        this.correlationId,
+      ),
+    );
+  }
+
+  /**
+   * Restore change from history (undo)
+   */
+  async restoreFromHistory(userId: string, changeId: string): Promise<void> {
+    // Get change details before updating
+    const change = await this.findById(changeId);
+    if (!change) return;
+
+    await this.sqlClient`
+      UPDATE item_event_changes
+      SET is_in_history = false
+      WHERE id = ${changeId}
+    `;
+
+    this.emit('change:restored', { changeId });
+
+    // Publish event to pub/sub
+    await this.publishEvent(
+      createItemEventChangeEvent(
+        'updated',
+        changeId,
+        change.budgetId,
+        change.itemId,
+        change,
+        userId,
+        undefined, // sharedUserIds
+        this.correlationId,
+      ),
+    );
+  }
+}
+
+// Export singleton instance
+export const itemEventChangeRepository = new ItemEventChangeRepository();
+
+// Factory function to create repository with options
+export function createItemEventChangeRepository(
+  options?: RepositoryOptions,
+): ItemEventChangeRepository {
+  return new ItemEventChangeRepository(options);
+}

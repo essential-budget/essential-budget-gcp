@@ -7,10 +7,10 @@ import {
   useIonAlert,
   useIonToast,
 } from '@ionic/react';
-import { sparkles } from 'ionicons/icons';
+import { add } from 'ionicons/icons';
 import { Pencil, Trash } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { Account } from '@/features/budget-tracker/types';
+import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import AccountForm from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import AccountDeleteConfirmDialog from '@/features/budget-tracker/accounts-mgmt/components/AccountDeleteConfirmDialog';
 
@@ -25,130 +25,127 @@ export interface AccountsToolbarRef {
 
 const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
   ({ selectedAccount = undefined }, ref) => {
-  const { budgetTrackerService } = useApp();
-  const [presentAlert] = useIonAlert();
-  const [presentToast] = useIonToast();
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isEditing, setIsEditing] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+    const { budgetTrackerService } = useApp();
+    const [presentAlert] = useIonAlert();
+    const [presentToast] = useIonToast();
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [isEditing, setIsEditing] = useState(false);
+    const [isSaving, setIsSaving] = useState(false);
+    const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
-  const handleAdd = () => {
-    setIsEditing(false);
-    setIsModalOpen(true);
-  };
+    const handleAdd = () => {
+      setIsEditing(false);
+      setIsModalOpen(true);
+    };
 
-  const handleEdit = async () => {
-    if (!selectedAccount) {
-      await presentAlert({
-        message: 'Please select an account to edit',
-        buttons: ['OK'],
-      });
-      return;
-    }
+    const handleEdit = async () => {
+      if (!selectedAccount) {
+        await presentAlert({
+          message: 'Please select an account to edit',
+          buttons: ['OK'],
+        });
+        return;
+      }
 
-    setIsEditing(true);
-    setIsModalOpen(true);
-  };
+      setIsEditing(true);
+      setIsModalOpen(true);
+    };
 
-  useImperativeHandle(ref, () => ({
-    handleEdit,
-  }));
+    useImperativeHandle(ref, () => ({
+      handleEdit,
+    }));
 
-  const handleDelete = async () => {
-    if (!selectedAccount) {
-      await presentAlert({
-        message: 'Please select an account to delete',
-        buttons: ['OK'],
-      });
-      return;
-    }
+    const handleDelete = async () => {
+      if (!selectedAccount) {
+        await presentAlert({
+          message: 'Please select an account to delete',
+          buttons: ['OK'],
+        });
+        return;
+      }
 
-    setIsDeleteDialogOpen(true);
-  };
+      setIsDeleteDialogOpen(true);
+    };
 
-  const handleDeleteConfirm = async (replacementAccountId?: string) => {
-    if (!selectedAccount) return;
+    const handleDeleteConfirm = async (replacementAccountId?: string) => {
+      if (!selectedAccount) return;
 
-    try {
-      await budgetTrackerService.deleteAccount(selectedAccount.id, replacementAccountId);
-      setIsDeleteDialogOpen(false);
-    } catch (error) {
-      console.error('Error deleting account:', error);
-      await presentToast({
-        message: `Error deleting account: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        color: 'danger',
-        duration: 3000,
-      });
-    }
-  };
+      try {
+        await budgetTrackerService.deleteAccount(
+          selectedAccount.id,
+          replacementAccountId,
+        );
+        setIsDeleteDialogOpen(false);
+      } catch (error) {
+        console.error('Error deleting account:', error);
+        await presentToast({
+          message: `Error deleting account: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          color: 'danger',
+          duration: 3000,
+        });
+      }
+    };
 
-  const handleSave = async (account: Account) => {
-    try {
-      setIsSaving(true);
+    const handleSave = async (account: Account) => {
+      try {
+        setIsSaving(true);
 
-      await budgetTrackerService.saveAccount(account, true);
+        await budgetTrackerService.saveAccount(account, true);
 
-      // await presentToast({
-      //   message: `Account ${isEditing ? 'updated' : 'created'} successfully`,
-      //   color: 'success',
-      //   duration: 2000,
-      // });
+        // await presentToast({
+        //   message: `Account ${isEditing ? 'updated' : 'created'} successfully`,
+        //   color: 'success',
+        //   duration: 2000,
+        // });
 
-      setIsModalOpen(false);
-    } catch (error) {
-      console.error('Error saving account:', error);
-      await presentToast({
-        message: `Error ${isEditing ? 'updating' : 'creating'} account: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        color: 'danger',
-        duration: 3000,
-      });
-    } finally {
-      setIsSaving(false);
-    }
-  };
+        setIsModalOpen(false);
+      } catch (error) {
+        console.error('Error saving account:', error);
+        await presentToast({
+          message: `Error ${isEditing ? 'updating' : 'creating'} account: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          color: 'danger',
+          duration: 3000,
+        });
+      } finally {
+        setIsSaving(false);
+      }
+    };
 
-  return (
-    <>
-      <IonToolbar data-testid="accounts-toolbar" style={{ width: '100%' }}>
-        <IonButtons slot="end">
-          <IonButton onClick={handleAdd}>
-            <IonIcon data-testid="add-account" slot="icon-only" icon={sparkles} />
-          </IonButton>
-          <IonButton onClick={handleEdit}>
-            <Pencil
-              data-testid="edit-account"
-              size={20}
-            />
-          </IonButton>
-          <IonButton onClick={handleDelete}>
-            <Trash
-              data-testid="delete-account"
-              size={20}
-            />
-          </IonButton>
-        </IonButtons>
-      </IonToolbar>
+    return (
+      <>
+        <IonToolbar data-testid="accounts-toolbar" style={{ width: '100%' }}>
+          <IonButtons slot="end">
+            <IonButton onClick={handleAdd}>
+              <IonIcon data-testid="add-account" slot="icon-only" icon={add} />
+            </IonButton>
+            <IonButton onClick={handleEdit}>
+              <Pencil data-testid="edit-account" size={20} />
+            </IonButton>
+            <IonButton onClick={handleDelete}>
+              <Trash data-testid="delete-account" size={20} />
+            </IonButton>
+          </IonButtons>
+        </IonToolbar>
 
-      <AccountForm
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onSave={handleSave}
-        isEditing={isEditing}
-        account={isEditing ? selectedAccount : undefined}
-        isSaving={isSaving}
-      />
-
-      {selectedAccount && (
-        <AccountDeleteConfirmDialog
-          isOpen={isDeleteDialogOpen}
-          onClose={() => setIsDeleteDialogOpen(false)}
-          onConfirm={handleDeleteConfirm}
-          account={selectedAccount}
+        <AccountForm
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          onSave={handleSave}
+          isEditing={isEditing}
+          account={isEditing ? selectedAccount : undefined}
+          isSaving={isSaving}
         />
-      )}
-    </>
-  );
+
+        {selectedAccount && (
+          <AccountDeleteConfirmDialog
+            isOpen={isDeleteDialogOpen}
+            onClose={() => setIsDeleteDialogOpen(false)}
+            onConfirm={handleDeleteConfirm}
+            account={selectedAccount}
+          />
+        )}
+      </>
+    );
   },
 );
 

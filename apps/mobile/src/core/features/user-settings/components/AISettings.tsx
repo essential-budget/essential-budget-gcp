@@ -13,31 +13,37 @@ import {
   IonToggle,
 } from '@ionic/react';
 import { lockClosedOutline, sparklesOutline } from 'ionicons/icons';
-import { User } from '@/features/budget-tracker/types';
-import { doc, updateDoc } from 'firebase/firestore';
-import { db } from '@/core/config/firebase-config';
+import { User, Settings } from '@my-eb-app/shared/types/budget-tracker';
+import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
+import { stripeService } from '@/core/features/subscription/services/StripeService';
+import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import './AISettings.scss';
 
 interface AISettingsProps {
   user: User | null;
+  settings: Settings | null;
   onUpdate?: () => void;
 }
 
-const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
+const AISettings: React.FC<AISettingsProps> = ({ user, settings, onUpdate }) => {
   const [aiEnabled, setAiEnabled] = useState<boolean>(true); // Default to enabled
-  const [reasoningLevel, setReasoningLevel] = useState<'minimal' | 'low' | 'medium' | 'high'>('low');
+  const [reasoningLevel, setReasoningLevel] = useState<
+    'minimal' | 'low' | 'medium' | 'high'
+  >('low');
   const [showUpgradeAlert, setShowUpgradeAlert] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const userRepository = new ApiUserRepository();
 
-  const isPremium = user?.subscription?.status === 'premium';
+  const subscriptionStatus = subscriptionService.getCurrentStatus();
+  const isPremium = subscriptionStatus?.tier === 'premium';
 
   useEffect(() => {
-    if (user?.aiPreferences) {
+    if (settings) {
       // Default to enabled if not explicitly set
-      setAiEnabled(user.aiPreferences.aiEnabled !== false);
-      setReasoningLevel(user.aiPreferences.reasoningLevel || 'low');
+      setAiEnabled(settings.aiEnabled !== false);
+      setReasoningLevel(settings.aiReasoningLevel || 'low');
     }
-  }, [user]);
+  }, [settings]);
 
   const handleAiToggle = async (checked: boolean) => {
     if (!isPremium) {
@@ -49,7 +55,9 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
     await savePreferences({ aiEnabled: checked, reasoningLevel });
   };
 
-  const handleReasoningLevelChange = async (value: 'minimal' | 'low' | 'medium' | 'high') => {
+  const handleReasoningLevelChange = async (
+    value: 'minimal' | 'low' | 'medium' | 'high',
+  ) => {
     if (!isPremium) {
       setShowUpgradeAlert(true);
       return;
@@ -59,17 +67,18 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
     await savePreferences({ aiEnabled, reasoningLevel: value });
   };
 
-  const savePreferences = async (preferences: { aiEnabled: boolean; reasoningLevel: 'minimal' | 'low' | 'medium' | 'high' }) => {
-    if (!user) return;
+  const savePreferences = async (preferences: {
+    aiEnabled: boolean;
+    reasoningLevel: 'minimal' | 'low' | 'medium' | 'high';
+  }) => {
+    if (!user || !settings) return;
 
     setIsSaving(true);
     try {
-      const userRef = doc(db, 'users', user.id);
-      await updateDoc(userRef, {
-        aiPreferences: {
-          ...preferences,
-          provider: 'gemini' // Always use Gemini, hardcoded
-        },
+      await userRepository.updateSettings({
+        id: user.id,
+        aiEnabled: preferences.aiEnabled,
+        aiReasoningLevel: preferences.reasoningLevel,
       });
 
       if (onUpdate) {
@@ -97,7 +106,6 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
     }
   };
 
-
   return (
     <>
       <IonList className="ai-settings">
@@ -121,7 +129,9 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
               disabled={!isPremium || isSaving}
               onIonChange={(e) => handleAiToggle(e.detail.checked)}
             />
-            {!isPremium && <IonIcon icon={lockClosedOutline} slot="end" color="medium" />}
+            {!isPremium && (
+              <IonIcon icon={lockClosedOutline} slot="end" color="medium" />
+            )}
           </IonItem>
         </div>
 
@@ -143,7 +153,11 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
                   <h3>Minimal</h3>
                   <IonNote>{getReasoningLevelDescription('minimal')}</IonNote>
                 </IonLabel>
-                <IonRadio slot="end" value="minimal" disabled={!isPremium || !aiEnabled || isSaving} />
+                <IonRadio
+                  slot="end"
+                  value="minimal"
+                  disabled={!isPremium || !aiEnabled || isSaving}
+                />
               </IonItem>
 
               <IonItem disabled={!isPremium || !aiEnabled || isSaving}>
@@ -151,7 +165,11 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
                   <h3>Low</h3>
                   <IonNote>{getReasoningLevelDescription('low')}</IonNote>
                 </IonLabel>
-                <IonRadio slot="end" value="low" disabled={!isPremium || !aiEnabled || isSaving} />
+                <IonRadio
+                  slot="end"
+                  value="low"
+                  disabled={!isPremium || !aiEnabled || isSaving}
+                />
               </IonItem>
 
               <IonItem disabled={!isPremium || !aiEnabled || isSaving}>
@@ -159,7 +177,11 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
                   <h3>Medium</h3>
                   <IonNote>{getReasoningLevelDescription('medium')}</IonNote>
                 </IonLabel>
-                <IonRadio slot="end" value="medium" disabled={!isPremium || !aiEnabled || isSaving} />
+                <IonRadio
+                  slot="end"
+                  value="medium"
+                  disabled={!isPremium || !aiEnabled || isSaving}
+                />
               </IonItem>
 
               <IonItem disabled={!isPremium || !aiEnabled || isSaving}>
@@ -167,7 +189,11 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
                   <h3>High</h3>
                   <IonNote>{getReasoningLevelDescription('high')}</IonNote>
                 </IonLabel>
-                <IonRadio slot="end" value="high" disabled={!isPremium || !aiEnabled || isSaving} />
+                <IonRadio
+                  slot="end"
+                  value="high"
+                  disabled={!isPremium || !aiEnabled || isSaving}
+                />
               </IonItem>
             </IonRadioGroup>
           </div>
@@ -178,7 +204,10 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
             <IonItem lines="none">
               <IonLabel className="ion-text-wrap">
                 <h3>Unlock AI Budget Creation</h3>
-                <p>Create budgets instantly with advanced AI analysis of your spending patterns.</p>
+                <p>
+                  Create budgets instantly with advanced AI analysis of your
+                  spending patterns.
+                </p>
               </IonLabel>
             </IonItem>
             <IonButton
@@ -203,10 +232,12 @@ const AISettings: React.FC<AISettingsProps> = ({ user, onUpdate }) => {
             role: 'cancel',
           },
           {
-            text: 'Upgrade',
-            handler: () => {
-              // Navigate to subscription page
-              window.location.href = '/account/subscription';
+            text: 'Upgrade - $9.99/month',
+            handler: async () => {
+              const priceId = import.meta.env.VITE_STRIPE_PRICE_ID;
+              if (priceId) {
+                await stripeService.redirectToCheckout(priceId);
+              }
             },
           },
         ]}

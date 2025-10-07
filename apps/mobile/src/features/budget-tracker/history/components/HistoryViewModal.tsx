@@ -17,7 +17,7 @@ import {
   Item,
   Account,
   Category,
-} from '@/features/budget-tracker/types';
+} from '@my-eb-app/shared/types/budget-tracker';
 import { Icon } from '@/core/components/Icon';
 import FieldLabel from '@/core/components/FieldLabel';
 import { useTheme } from '@/core/features/app/App';
@@ -132,7 +132,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
   const formatDate = (timestamp: any) => {
     if (!timestamp) return 'N/A';
     try {
-      const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+      const date = timestamp.toDate ? timestamp : new Date(timestamp);
       return format(date, 'MMM dd, yyyy');
     } catch (error) {
       return 'Invalid Date';
@@ -200,7 +200,15 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                 <IonItem lines="full">
                   <div style={{ width: '100%' }}>
                     <FieldLabel label="Account" required={false} />
-                    <div style={{ display: 'flex', alignItems: 'center', marginTop: '8px', marginBottom: '12px', gap: '12px' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        marginTop: '8px',
+                        marginBottom: '12px',
+                        gap: '12px',
+                      }}
+                    >
                       <div className="icon-container">
                         <Icon
                           icon={
@@ -237,7 +245,15 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                 <IonItem lines="full">
                   <div style={{ width: '100%' }}>
                     <FieldLabel label="Category" required={false} />
-                    <div style={{ display: 'flex', alignItems: 'center', marginTop: '8px', marginBottom: '12px', gap: '12px' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        marginTop: '8px',
+                        marginBottom: '12px',
+                        gap: '12px',
+                      }}
+                    >
                       <div className="icon-container">
                         <Icon
                           icon={
@@ -278,23 +294,44 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                       {NumberUtils.formatCurrency(historyItem.amt, currency)}
                     </IonText>
                     {/* Show original budgeted amount if different from actual */}
-                    {historyItem.bgtAmt && historyItem.bgtAmt !== historyItem.amt && (
-                      <div style={{ marginTop: '4px' }}>
-                        <IonText color="medium" style={{ fontSize: '0.9em' }}>
-                          Budgeted: {NumberUtils.formatCurrency(historyItem.bgtAmt, currency)}
-                          {historyItem.bgtAmt < historyItem.amt && (
-                            <span style={{ color: 'var(--ion-color-warning)' }}>
-                              {' '}(+{NumberUtils.formatCurrency(historyItem.amt - historyItem.bgtAmt, currency)})
-                            </span>
-                          )}
-                          {historyItem.bgtAmt > historyItem.amt && (
-                            <span style={{ color: 'var(--ion-color-success)' }}>
-                              {' '}(-{NumberUtils.formatCurrency(historyItem.bgtAmt - historyItem.amt, currency)})
-                            </span>
-                          )}
-                        </IonText>
-                      </div>
-                    )}
+                    {historyItem.bgtAmt &&
+                      historyItem.bgtAmt !== historyItem.amt && (
+                        <div style={{ marginTop: '4px' }}>
+                          <IonText color="medium" style={{ fontSize: '0.9em' }}>
+                            Budgeted:{' '}
+                            {NumberUtils.formatCurrency(
+                              historyItem.bgtAmt,
+                              currency,
+                            )}
+                            {historyItem.bgtAmt < historyItem.amt && (
+                              <span
+                                style={{ color: 'var(--ion-color-warning)' }}
+                              >
+                                {' '}
+                                (+
+                                {NumberUtils.formatCurrency(
+                                  historyItem.amt - historyItem.bgtAmt,
+                                  currency,
+                                )}
+                                )
+                              </span>
+                            )}
+                            {historyItem.bgtAmt > historyItem.amt && (
+                              <span
+                                style={{ color: 'var(--ion-color-success)' }}
+                              >
+                                {' '}
+                                (-
+                                {NumberUtils.formatCurrency(
+                                  historyItem.bgtAmt - historyItem.amt,
+                                  currency,
+                                )}
+                                )
+                              </span>
+                            )}
+                          </IonText>
+                        </div>
+                      )}
                   </div>
                 </div>
               </IonItem>
@@ -323,7 +360,9 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
               <IonItem>
                 <div style={{ width: '100%' }}>
                   <FieldLabel
-                    label={historyItem.sts === 'D' ? 'Deleted Date' : 'Resolved Date'}
+                    label={
+                      historyItem.sts === 'D' ? 'Deleted Date' : 'Resolved Date'
+                    }
                     required={false}
                   />
                   <IonText>{formatDate(historyItem.dt)}</IonText>
@@ -345,34 +384,63 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                             style={{
                               marginBottom: !isLastTx ? '8px' : '0',
                               paddingBottom: !isLastTx ? '8px' : '0',
-                              borderBottom: !isLastTx ? '1px solid var(--ion-color-light-shade)' : 'none'
+                              borderBottom: !isLastTx
+                                ? '1px solid var(--ion-color-light-shade)'
+                                : 'none',
                             }}
                           >
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                              <IonText>{tx.description || 'Transaction'}</IonText>
+                            <div
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                              }}
+                            >
+                              <IonText>
+                                {tx.description || 'Transaction'}
+                              </IonText>
                               <IonText style={{ fontWeight: 600 }}>
-                                {NumberUtils.formatCurrency(tx.amount, currency)}
+                                {NumberUtils.formatCurrency(
+                                  tx.amount,
+                                  currency,
+                                )}
                               </IonText>
                             </div>
                             {tx.date && (
-                              <IonText color="medium" style={{ fontSize: '0.85em' }}>
+                              <IonText
+                                color="medium"
+                                style={{ fontSize: '0.85em' }}
+                              >
                                 {formatDate(tx.date)}
                               </IonText>
                             )}
                           </div>
                         );
                       })}
-                      <div style={{
-                        marginTop: '12px',
-                        paddingTop: '8px',
-                        borderTop: '2px solid var(--ion-color-light-shade)'
-                      }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <IonText style={{ fontWeight: 600 }}>Total Tracked:</IonText>
+                      <div
+                        style={{
+                          marginTop: '12px',
+                          paddingTop: '8px',
+                          borderTop: '2px solid var(--ion-color-light-shade)',
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                          }}
+                        >
+                          <IonText style={{ fontWeight: 600 }}>
+                            Total Tracked:
+                          </IonText>
                           <IonText style={{ fontWeight: 600 }}>
                             {NumberUtils.formatCurrency(
-                              historyItem.chg?.txs?.reduce((sum: number, tx: any) => sum + tx.amount, 0) || 0,
-                              currency
+                              historyItem.chg?.txs?.reduce(
+                                (sum: number, tx: any) => sum + tx.amount,
+                                0,
+                              ) || 0,
+                              currency,
                             )}
                           </IonText>
                         </div>
@@ -494,14 +562,25 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
               <IonItem lines="full">
                 <div style={{ width: '100%' }}>
                   <FieldLabel label="Account" required={false} />
-                  <div style={{ display: 'flex', alignItems: 'center', marginTop: '8px', marginBottom: '12px', gap: '12px' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      marginTop: '8px',
+                      marginBottom: '12px',
+                      gap: '12px',
+                    }}
+                  >
                     <div className="icon-container">
                       <Icon
                         icon={parentItem.account?.icn ?? 'Landmark'}
                         color={
-                          parentItem.account?.clr ?? (isDark ? 'white' : 'black')
+                          parentItem.account?.clr ??
+                          (isDark ? 'white' : 'black')
                         }
-                        backgroundColor={parentItem.account?.bg ?? 'transparent'}
+                        backgroundColor={
+                          parentItem.account?.bg ?? 'transparent'
+                        }
                         border={!!parentItem.account?.icn}
                       />
                     </div>
@@ -514,14 +593,25 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
               <IonItem lines="full">
                 <div style={{ width: '100%' }}>
                   <FieldLabel label="Category" required={false} />
-                  <div style={{ display: 'flex', alignItems: 'center', marginTop: '8px', marginBottom: '12px', gap: '12px' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      marginTop: '8px',
+                      marginBottom: '12px',
+                      gap: '12px',
+                    }}
+                  >
                     <div className="icon-container">
                       <Icon
                         icon={parentItem.category?.icn ?? 'FolderKanban'}
                         color={
-                          parentItem.category?.clr ?? (isDark ? 'white' : 'black')
+                          parentItem.category?.clr ??
+                          (isDark ? 'white' : 'black')
                         }
-                        backgroundColor={parentItem.category?.bg ?? 'transparent'}
+                        backgroundColor={
+                          parentItem.category?.bg ?? 'transparent'
+                        }
                         border={!!parentItem.category?.icn}
                       />
                     </div>
@@ -543,7 +633,13 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                     <IonItem key={index} className="schedule-item" lines="none">
                       <div style={{ width: '100%' }}>
                         <IonText>
-                          <p style={{ textAlign: 'left', margin: '8px 0', paddingLeft: '0' }}>
+                          <p
+                            style={{
+                              textAlign: 'left',
+                              margin: '8px 0',
+                              paddingLeft: '0',
+                            }}
+                          >
                             {formatScheduleSummary(schedule, currency, index)}
                           </p>
                         </IonText>

@@ -11,17 +11,16 @@ import { Preferences } from '@capacitor/preferences';
 import { isPlatform } from '@ionic/react';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
-import { FirestoreBudgetRepository } from '@/features/budget-tracker/budgets-mgmt/repositories/FirestoreBudgetRepository';
-import { FirestoreAccountRepository } from '@/features/budget-tracker/accounts-mgmt/repositories/FirestoreAccountRepository';
-import { FirestoreCategoryRepository } from '@/features/budget-tracker/categories-mgmt/repositories/FirestoreCategoryRepository';
-import { FirestoreItemRepository } from '@/features/budget-tracker/items-mgmt/repositories/FirestoreItemRepository';
-import { FirestoreItemChangeRepository } from '@/features/budget-tracker/items-mgmt/repositories/FirestoreItemChangeRepository';
-import { FirestoreHistoryRepository } from '@/features/budget-tracker/history/repositories/FirestoreHistoryRepository';
-import { FirestoreErrorRepository } from '@/core/features/error-logging/repositories/FirestoreErrorRepository';
-import { db } from '@/core/config/firebase-config';
-import { doc, getDoc, collection, Firestore } from 'firebase/firestore';
+import { ApiBudgetService } from '@/features/budget-tracker/budgets-mgmt/repositories/ApiBudgetService';
+import { ApiAccountService } from '@/features/budget-tracker/accounts-mgmt/repositories/ApiAccountService';
+import { ApiCategoryService } from '@/features/budget-tracker/categories-mgmt/repositories/ApiCategoryService';
+import { ApiItemService } from '@/features/budget-tracker/items-mgmt/repositories/ApiItemService';
+import { ApiItemChangeService } from '@/features/budget-tracker/items-mgmt/repositories/ApiItemChangeService';
+import { ApiHistoryService } from '@/features/budget-tracker/history/repositories/ApiHistoryService';
+import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
+import { ApiErrorRepository } from '@/core/features/error-logging/repositories/ApiErrorRepository';
 import { useIonToast } from '@ionic/react';
-import { Budget } from '@/features/budget-tracker/types';
+import { Budget, Settings } from '@my-eb-app/shared/types/budget-tracker';
 import {
   SubscriptionInfo,
   SubscriptionStatus,
@@ -29,7 +28,6 @@ import {
   SubscriptionManagerDelegate,
 } from '@/core/features/user-account/services/SubscriptionService/types';
 import { SubscriptionService } from '@/core/features/user-account/services/SubscriptionService/SubscriptionService';
-import { FirestoreUserRepository } from '../../user-account/repositories/FirestoreUserRepository';
 
 const PREFERENCES_KEYS = {
   THEME: 'budgetAppTheme',
@@ -61,7 +59,6 @@ interface BudgetCreationSuccess {
 
 interface AppContextType {
   budgetTrackerService: BudgetTrackerService;
-  firestore: Firestore;
   preferences: PreferencesState;
   preferencesActions: PreferencesActions;
   isMobile: boolean;
@@ -75,11 +72,15 @@ interface AppContextType {
   canAccessPremiumFeatures: boolean;
   budgetCreationSuccess: BudgetCreationSuccess | null;
   setBudgetCreationSuccess: (success: BudgetCreationSuccess | null) => void;
+  settings: Settings | null;
+  refreshSettings: () => Promise<void>;
 }
 
 const checkForMobile = () => {
   // Check if it's a real mobile device OR if the browser width is mobile-sized
-  return isPlatform('mobile') || isPlatform('mobileweb') || window.innerWidth <= 768;
+  return (
+    isPlatform('mobile') || isPlatform('mobileweb') || window.innerWidth <= 768
+  );
 };
 
 const checkForIPhone = () => {
@@ -113,22 +114,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     useState<SubscriptionInfo | null>(null);
   const [budgetCreationSuccess, setBudgetCreationSuccess] =
     useState<BudgetCreationSuccess | null>(null);
+  const [settings, setSettings] = useState<Settings | null>(null);
   const [presentToast] = useIonToast();
   const { user } = useAuth();
 
-  // Repository instances
-  const userRepository = new FirestoreUserRepository(db);
-  const budgetRepository = new FirestoreBudgetRepository(db);
-  const accountRepository = new FirestoreAccountRepository(db);
-  const categoryRepository = new FirestoreCategoryRepository(db);
-  const itemRepository = new FirestoreItemRepository(
-    db,
-    accountRepository,
-    categoryRepository,
-  );
-  const itemChangeRepository = new FirestoreItemChangeRepository(db);
-  const historyRepository = new FirestoreHistoryRepository(db);
-  const errorRepository = new FirestoreErrorRepository(db);
+  // Service instances - using API services
+  const userRepository = new ApiUserRepository();
+  const budgetRepository = new ApiBudgetService();
+  const accountRepository = new ApiAccountService();
+  const categoryRepository = new ApiCategoryService();
+  const itemRepository = new ApiItemService();
+  const itemChangeRepository = new ApiItemChangeService();
+  const historyRepository = new ApiHistoryService();
+  const errorRepository = new ApiErrorRepository();
 
   const budgetTrackerService = BudgetTrackerService.getInstance({
     userRepository,
@@ -139,7 +137,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     itemChangeRepository,
     historyRepository,
     errorRepository,
-    firestore: db,
   });
 
   // Computed subscription values
@@ -156,12 +153,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     },
   };
 
+  // Function to load user settings
+  const refreshSettings = useCallback(async () => {
+    if (!user) {
+      setSettings(null);
+      return;
+    }
+
+    try {
+      // Don't call setUser here - that triggers a login endpoint
+      // Just load the settings directly
+      const loadedSettings = await userRepository.loadSettings(user.uid);
+      setSettings(loadedSettings);
+    } catch (error) {
+      console.error('Failed to load settings:', error);
+      setSettings(null);
+    }
+  }, [user, userRepository]);
+
   // Function to reset all user-specific state
   const resetUserState = useCallback(() => {
     console.log('Resetting all user state to loading states');
     setBudgets(null);
     setSelectedBudget(undefined);
     setSubscriptionInfo(null);
+    setSettings(null);
     // Add any other user-specific state resets here as needed
   }, []);
 
@@ -203,20 +219,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     const setUser = async () => {
       if (user) {
         try {
-          // Check if user is deleted before proceeding
-          const userDoc = await getDoc(doc(collection(db, 'users'), user.uid));
-          if (userDoc.exists() && userDoc.data()?.x === true) {
-            // User account is deleted, logout immediately
-            await AuthService.logout();
-            presentToast({
-              message: 'Your account is being permanently deleted. To create a new account, you may need to wait up to 24 hours.',
-              duration: 5000,
-              color: 'warning',
-            });
-            return;
-          }
-
-          // Only proceed with user setup if user is not deleted and is a new user
+          // Check if user is a new user
           if (user.uid !== budgetTrackerService.getCurrentUserId()) {
             // IMMEDIATELY reset all state to loading states when user changes
             resetUserState();
@@ -225,10 +228,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
             await budgetTrackerService.setUser(user);
             console.log('User set successfully');
 
+            // Load user settings
+            await refreshSettings();
+
             // Initialize subscription service
             try {
               await SubscriptionService.initialize(
-                db,
                 user.uid,
                 subscriptionDelegate,
               );
@@ -236,7 +241,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
                 await SubscriptionService.getSubscriptionStatus();
               setSubscriptionInfo(subscriptionStatus);
             } catch (error) {
-              console.error('Failed to initialize subscription service:', error);
+              console.error(
+                'Failed to initialize subscription service:',
+                error,
+              );
             }
           }
         } catch (error) {
@@ -290,16 +298,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     const initPreferences = async () => {
       try {
-        const [themeValue, menuOpenValue, singleTapEditValue] = await Promise.all([
-          Preferences.get({ key: PREFERENCES_KEYS.THEME }),
-          Preferences.get({ key: PREFERENCES_KEYS.MENU_OPEN }),
-          Preferences.get({ key: PREFERENCES_KEYS.SINGLE_TAP_EDIT }),
-        ]);
+        const [themeValue, menuOpenValue, singleTapEditValue] =
+          await Promise.all([
+            Preferences.get({ key: PREFERENCES_KEYS.THEME }),
+            Preferences.get({ key: PREFERENCES_KEYS.MENU_OPEN }),
+            Preferences.get({ key: PREFERENCES_KEYS.SINGLE_TAP_EDIT }),
+          ]);
 
         setPreferences({
           isDark: themeValue.value ? JSON.parse(themeValue.value) : false,
           isMenuOpen: false, // Always start with menu closed
-          singleTapEdit: singleTapEditValue.value ? JSON.parse(singleTapEditValue.value) : false,
+          singleTapEdit: singleTapEditValue.value
+            ? JSON.parse(singleTapEditValue.value)
+            : false,
           isLoaded: true,
         });
       } catch (error) {
@@ -388,7 +399,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const value = {
     budgetTrackerService,
-    firestore: db,
     preferences,
     preferencesActions,
     isMobile,
@@ -402,6 +412,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     canAccessPremiumFeatures,
     budgetCreationSuccess,
     setBudgetCreationSuccess,
+    settings,
+    refreshSettings,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

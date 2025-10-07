@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
-import { Item } from '@/features/budget-tracker/types';
+import { Item } from '@my-eb-app/shared/types/budget-tracker';
 import { EntityWithId } from '@/core/types';
 
 interface ItemsGridProps {

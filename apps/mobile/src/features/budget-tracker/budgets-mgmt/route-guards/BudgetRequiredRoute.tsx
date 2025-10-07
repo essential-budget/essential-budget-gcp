@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Redirect, RouteComponentProps } from 'react-router-dom';
 import { ROUTES } from '@/core/features/app/Routes';
-import { Budget } from '@/features/budget-tracker/types';
+import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import PrivateRoute, {
   PrivateRouteProps,
 } from '../../../../core/route-guards/PrivateRoute';

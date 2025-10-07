@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { Category } from '@/features/budget-tracker/types';
+import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import CategoriesToolbar, {
   CategoriesToolbarRef,
 } from '@/features/budget-tracker/categories-mgmt/components/CategoriesToolbar';
@@ -28,9 +28,7 @@ const CategoriesPage: React.FC = () => {
     const subscriptions = [
       budgetTrackerService.categories$.subscribe({
         next: (newCategories) => {
-          console.log('Subscription update received');
           setCategories(newCategories);
-          // Categories are now always from the server
         },
         error: (error) => {
           console.error('Error loading categories:', error);
@@ -134,33 +132,61 @@ const CategoriesPage: React.FC = () => {
 
       const orderedIds = getOrderedIds(items, parentId);
 
-      // Build updates for all categories at this level
-      const updates: Category[] = [];
+      // Find the dragged category
+      const draggedCategory = categories?.find((c) => c.id === activeId);
+      if (!draggedCategory) {
+        return;
+      }
 
-      for (let i = 0; i < orderedIds.length; i++) {
-        const id = orderedIds[i];
-        const newSort = i + 1;
+      // Find position of dragged category in the new order
+      const newPosition = orderedIds.indexOf(activeId);
+      if (newPosition === -1) {
+        return;
+      }
 
-        // Find the category in our flat list
-        const category = categories?.find((c) => c.id === id);
-        if (!category) continue;
+      // Get categories at this level sorted by their current sort order
+      const categoriesAtLevel = categories
+        ?.filter((c) => (c.par || '') === (parentId || ''))
+        .sort((a, b) => (a.sort ?? 100) - (b.sort ?? 100)) || [];
 
-        // Check if this category needs updating
-        const needsParentUpdate =
-          id === activeId && category.par !== (parentId || '');
-        const needsSortUpdate = category.sort !== newSort;
+      // Calculate new sort value based on neighbors at new position
+      let newSort: number;
 
-        if (needsParentUpdate || needsSortUpdate) {
-          updates.push({
-            ...category,
-            par: id === activeId ? parentId || '' : category.par,
-            sort: newSort,
-          });
+      if (newPosition === 0) {
+        // Moving to first position
+        const nextCategory = categoriesAtLevel.find((c) => orderedIds[1] === c.id);
+        newSort = nextCategory ? (nextCategory.sort ?? 100) / 2 : 100;
+      } else if (newPosition >= orderedIds.length - 1) {
+        // Moving to last position
+        const prevCategory = categoriesAtLevel.find((c) => orderedIds[newPosition - 1] === c.id);
+        newSort = prevCategory ? (prevCategory.sort ?? 100) + 1 : 100;
+      } else {
+        // Moving between two items
+        const prevCategory = categoriesAtLevel.find((c) => orderedIds[newPosition - 1] === c.id);
+        const nextCategory = categoriesAtLevel.find((c) => orderedIds[newPosition + 1] === c.id);
+        if (prevCategory && nextCategory) {
+          newSort = ((prevCategory.sort ?? 100) + (nextCategory.sort ?? 100)) / 2;
+        } else if (prevCategory) {
+          newSort = (prevCategory.sort ?? 100) + 1;
+        } else if (nextCategory) {
+          newSort = (nextCategory.sort ?? 100) / 2;
+        } else {
+          newSort = 100;
         }
       }
 
-      if (updates.length > 0) {
-        await budgetTrackerService.updateCategories(updates);
+      // Check if this category needs updating
+      const needsParentUpdate = draggedCategory.par !== (parentId || '');
+      const needsSortUpdate = draggedCategory.sort !== newSort;
+
+      if (needsParentUpdate || needsSortUpdate) {
+        const updatedCategory = {
+          ...draggedCategory,
+          par: parentId || '',
+          sort: newSort,
+        };
+
+        await budgetTrackerService.updateCategories([updatedCategory]);
       }
     } catch (error) {
       console.error('Error updating categories:', error);

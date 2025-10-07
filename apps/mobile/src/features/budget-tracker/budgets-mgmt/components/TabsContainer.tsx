@@ -8,8 +8,18 @@ import {
   IonTabButton,
   IonTabs,
 } from '@ionic/react';
-import { wallet, list, fileTray, calendar, ellipsisHorizontal } from 'ionicons/icons';
-import { Account, Category, Item } from '@/features/budget-tracker/types';
+import {
+  wallet,
+  list,
+  fileTray,
+  calendar,
+  ellipsisHorizontal,
+} from 'ionicons/icons';
+import {
+  Account,
+  Category,
+  Item,
+} from '@my-eb-app/shared/types/budget-tracker';
 import { ROUTES } from '@/core/features/app/Routes';
 import BudgetRequiredRoute from '@/features/budget-tracker/budgets-mgmt/route-guards/BudgetRequiredRoute';
 import AccountsPage from '@/features/budget-tracker/accounts-mgmt/pages/AccountsPage';
@@ -126,8 +136,6 @@ const TabsContainer: React.FC = () => {
       }),
 
       // History items subscription - only check if there are items for the tab
-      // The subscription for the grid needs to be in useFirestoreSearch where
-      // it can track when isSearching reliably.
       budgetTrackerService.historyItems$.subscribe({
         next: (newHistoryItems) => {
           setHasHistoryItems(
@@ -154,7 +162,6 @@ const TabsContainer: React.FC = () => {
   const isItemsTabEnabled = hasAccounts && hasCategories;
   const isPlannerTabEnabled = hasAccounts && hasCategories && hasItems;
   const isMoreTabEnabled = true; // More tab is always enabled
-
 
   return (
     <DataContext.Provider value={contextValue}>

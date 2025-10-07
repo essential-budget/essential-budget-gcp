@@ -23,7 +23,7 @@ import {
   aggregatePeriodData,
   getPeriodDisplayName,
 } from './periodUtils';
-import { ItemEvent, Category } from '@/features/budget-tracker/types';
+import { ItemEvent, Category } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@/core/utils/DateUtils';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
@@ -61,9 +61,9 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
 
     // Define the desired order
     const orderMap: { [key: string]: number } = {
-      'Income': 1,
-      'Expenses': 2,
-      'Net Flow': 3
+      Income: 1,
+      Expenses: 2,
+      'Net Flow': 3,
     };
 
     // Sort payload according to our desired order
@@ -74,43 +74,51 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
     });
 
     return (
-      <ul style={{
-        display: 'flex',
-        justifyContent: 'center',
-        listStyle: 'none',
-        padding: 0,
-        margin: 0,
-        fontSize: '14px',
-        flexWrap: 'wrap',
-        gap: '16px'
-      }}>
+      <ul
+        style={{
+          display: 'flex',
+          justifyContent: 'center',
+          listStyle: 'none',
+          padding: 0,
+          margin: 0,
+          fontSize: '14px',
+          flexWrap: 'wrap',
+          gap: '16px',
+        }}
+      >
         {sortedPayload.map((entry: any, index: number) => (
           <li
             key={`item-${index}`}
             style={{
               display: 'flex',
-              alignItems: 'center'
+              alignItems: 'center',
             }}
           >
             {entry.type === 'line' ? (
-              <span style={{
-                display: 'inline-block',
-                width: '14px',
-                height: '2px',
-                backgroundColor: entry.color,
-                marginRight: '6px'
-              }}></span>
+              <span
+                style={{
+                  display: 'inline-block',
+                  width: '14px',
+                  height: '2px',
+                  backgroundColor: entry.color,
+                  marginRight: '6px',
+                }}
+              ></span>
             ) : (
-              <span style={{
-                display: 'inline-block',
-                width: '10px',
-                height: '10px',
-                backgroundColor: entry.color,
-                marginRight: '6px',
-                borderRadius: '2px'
-              }}></span>
+              <span
+                style={{
+                  display: 'inline-block',
+                  width: '10px',
+                  height: '10px',
+                  backgroundColor: entry.color,
+                  marginRight: '6px',
+                  borderRadius: '2px',
+                }}
+              ></span>
             )}
-            <span style={{ color: 'var(--ion-text-color)' }}>{entry.value}</span>
+            <span style={{ color: 'var(--ion-text-color)' }}>
+              {entry.value}
+            </span>
           </li>
         ))}
       </ul>
@@ -129,7 +137,6 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
     categories,
     budgetTrackerService,
   );
-
 
   // Calculate date range for display
   const dateRangeText = useMemo(() => {
@@ -545,7 +552,7 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
                   tick={{ fontSize: 12 }}
                   stroke="var(--ion-text-color)"
                 />
-                <Tooltip 
+                <Tooltip
                   content={<CustomTooltip />}
                   cursor={{ fill: 'transparent' }}
                 />
@@ -559,7 +566,9 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
                   name="Income"
                   fill="#10b981"
                   radius={[4, 4, 0, 0]}
-                  fillOpacity={hoveredBar === null || hoveredBar === 'income' ? 1 : 0.5}
+                  fillOpacity={
+                    hoveredBar === null || hoveredBar === 'income' ? 1 : 0.5
+                  }
                   onMouseEnter={() => setHoveredBar('income')}
                   onMouseLeave={() => setHoveredBar(null)}
                 />
@@ -568,7 +577,9 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
                   name="Expenses"
                   fill="#ef4444"
                   radius={[4, 4, 0, 0]}
-                  fillOpacity={hoveredBar === null || hoveredBar === 'expense' ? 1 : 0.5}
+                  fillOpacity={
+                    hoveredBar === null || hoveredBar === 'expense' ? 1 : 0.5
+                  }
                   onMouseEnter={() => setHoveredBar('expense')}
                   onMouseLeave={() => setHoveredBar(null)}
                 />

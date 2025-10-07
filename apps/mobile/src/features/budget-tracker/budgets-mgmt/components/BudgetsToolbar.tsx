@@ -6,22 +6,20 @@ import {
   IonIcon,
   useIonAlert,
   useIonToast,
-  IonPopover,
-  IonList,
-  IonItem,
-  IonLabel,
 } from '@ionic/react';
 import {
   cloudUploadOutline,
   cloudDownloadOutline,
-  sparkles,
+  sparklesOutline,
   add,
+  peopleOutline,
 } from 'ionicons/icons';
-import { Bot, FileDown, Pencil, Trash } from 'lucide-react';
+import { Pencil, Trash } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { Budget } from '@/features/budget-tracker/types';
+import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { BudgetEditModal } from '@/features/budget-tracker/budgets-mgmt/components/BudgetEditModal';
 import BudgetDeleteConfirmDialog from '@/features/budget-tracker/budgets-mgmt/components/BudgetDeleteConfirmDialog';
+import { BudgetSharingModal } from '@/features/budget-tracker/budgets-mgmt/components/BudgetSharingModal';
 import {
   BackupModal,
   RestoreModal,
@@ -52,7 +50,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [showBackupModal, setShowBackupModal] = useState(false);
   const [showRestoreModal, setShowRestoreModal] = useState(false);
-  const [showCreateMenu, setShowCreateMenu] = useState<any>(null);
+  const [showSharingModal, setShowSharingModal] = useState(false);
   const modalTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Auto-open modal for first-time users
@@ -76,8 +74,6 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   }, []);
 
   const handleAdd = () => {
-    // Close menu and open modal for creating a new budget (manual entry)
-    setShowCreateMenu(null);
     setBudgetToEdit(undefined);
 
     // Clear any pending timeout
@@ -88,7 +84,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
 
     // If there's a method handler, let the parent handle modal opening
     if (onMethodSelected) {
-      onMethodSelected('easy');
+      onMethodSelected('manual');
       // Don't open our own modal - the parent will handle it
     } else {
       // If no method handler, open modal directly
@@ -96,17 +92,10 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
     }
   };
 
-  const handleEasierCreate = () => {
-    setShowCreateMenu(null);
+  const handleAICreate = () => {
     if (onMethodSelected) {
-      onMethodSelected('easier');
-    }
-  };
-
-  const handleEasiestCreate = () => {
-    setShowCreateMenu(null);
-    if (onMethodSelected) {
-      onMethodSelected('easiest');
+      // Just pass 'ai' - the AITransactionAnalysis component will handle the mode switching
+      onMethodSelected('ai');
     }
   };
 
@@ -121,6 +110,18 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
 
     setBudgetToEdit(selectedBudget);
     setIsModalOpen(true);
+  };
+
+  const handleShare = async () => {
+    if (!selectedBudget) {
+      await presentAlert({
+        message: 'Please select a budget to share',
+        buttons: ['OK'],
+      });
+      return;
+    }
+
+    setShowSharingModal(true);
   };
 
   const handleDelete = async () => {
@@ -213,65 +214,35 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
           </IonButton>
         </IonButtons>
         <IonButtons slot="end">
-          <IonButton
-            id="create-menu-trigger"
-            onClick={(e) => setShowCreateMenu(e.nativeEvent)}
-            title="Create a Budget with AI"
-          >
-            <IonIcon slot="icon-only" icon={sparkles} data-testid="ai-budget" />
+          <IonButton onClick={handleAICreate} title="Create a Budget with AI">
+            <IonIcon
+              slot="icon-only"
+              icon={sparklesOutline}
+              data-testid="ai-budget"
+            />
           </IonButton>
           <IonButton onClick={handleAdd} title="Create Budget Manually">
             <IonIcon slot="icon-only" icon={add} data-testid="add-budget" />
           </IonButton>
-          <IonButton onClick={handleEdit}>
+          <IonButton onClick={handleEdit} title="Edit Budget">
             <Pencil data-testid="edit-budget" size={20} />
           </IonButton>
-          <IonButton onClick={handleDelete}>
+          <IonButton
+            onClick={handleShare}
+            disabled={!selectedBudget}
+            title="Share Budget"
+          >
+            <IonIcon
+              slot="icon-only"
+              icon={peopleOutline}
+              data-testid="share-budget"
+            />
+          </IonButton>
+          <IonButton onClick={handleDelete} title="Delete Budget">
             <Trash data-testid="delete-budget" size={20} />
           </IonButton>
         </IonButtons>
       </IonToolbar>
-
-      <IonPopover
-        isOpen={!!showCreateMenu}
-        event={showCreateMenu}
-        onDidDismiss={() => setShowCreateMenu(null)}
-        showBackdrop={true}
-        dismissOnSelect={true}
-        keepContentsMounted={true}
-        side="bottom"
-        alignment="center"
-      >
-        <IonList style={{ minWidth: '280px' }}>
-          <IonItem lines="full">
-            <IonLabel>
-              <h2 style={{ fontWeight: 600, color: 'var(--ion-color-medium)' }}>
-                Create a Budget with AI
-              </h2>
-            </IonLabel>
-          </IonItem>
-          <IonItem button onClick={handleEasierCreate} lines="none">
-            <Bot
-              size={20}
-              style={{ marginRight: '12px', color: 'var(--ion-color-primary)' }}
-            />
-            <IonLabel>
-              <h3>Your Own AI</h3>
-              <p>Generate AI prompt for budget creation</p>
-            </IonLabel>
-          </IonItem>
-          <IonItem button onClick={handleEasiestCreate} lines="none">
-            <Bot
-              size={20}
-              style={{ marginRight: '12px', color: 'var(--ion-color-success)' }}
-            />
-            <IonLabel>
-              <h3>Integrated AI</h3>
-              <p>Premium: Integrated AI budget creation</p>
-            </IonLabel>
-          </IonItem>
-        </IonList>
-      </IonPopover>
 
       <BudgetEditModal
         isOpen={isModalOpen}
@@ -279,7 +250,6 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
         onSave={handleSave}
         budget={budgetToEdit}
       />
-
 
       {selectedBudget && (
         <BudgetDeleteConfirmDialog
@@ -299,6 +269,12 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
       <RestoreModal
         isOpen={showRestoreModal}
         onDismiss={() => setShowRestoreModal(false)}
+      />
+
+      <BudgetSharingModal
+        isOpen={showSharingModal}
+        budget={selectedBudget || null}
+        onClose={() => setShowSharingModal(false)}
       />
     </>
   );

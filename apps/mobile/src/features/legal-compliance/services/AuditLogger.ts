@@ -1,5 +1,5 @@
-import { db as firestore } from '@/core/config/firebase-config';
-import { collection, addDoc, query, where, orderBy, getDocs, Timestamp } from 'firebase/firestore';
+import { auth } from '@/core/config/firebase-config';
+import { buildApiUrl } from '@/config/api';
 
 export interface AuditEvent {
   userId: string;
@@ -78,13 +78,30 @@ class AuditLoggerService {
     try {
       // Sanitize the event to ensure no sensitive data is logged
       const sanitizedEvent = this.sanitizeEvent(event);
-      
-      await addDoc(collection(firestore, this.COLLECTION), {
-        ...sanitizedEvent,
-        timestamp: sanitizedEvent.timestamp || Date.now(),
-        createdAt: Timestamp.now()
+
+      const user = auth.currentUser;
+      if (!user) {
+        console.warn('[AUDIT] Cannot log event - user not authenticated');
+        return;
+      }
+
+      const token = await user.getIdToken();
+      const url = buildApiUrl('/api/legal/audit');
+
+      await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          action: sanitizedEvent.action,
+          resource: 'user_action', // Generic resource
+          details: `${sanitizedEvent.action}: ${JSON.stringify(sanitizedEvent.metadata || {})}`,
+          metadata: sanitizedEvent.metadata,
+        }),
       });
-      
+
       // Also log to console in development
       if (import.meta.env.DEV) {
         console.log('[AUDIT]', sanitizedEvent.action, sanitizedEvent);
@@ -127,26 +144,28 @@ class AuditLoggerService {
    */
   async getUserActivity(userId: string, days: number = 30): Promise<AuditLogEntry[]> {
     try {
-      const since = Date.now() - (days * 86400000);
-      
-      const q = query(
-        collection(firestore, this.COLLECTION),
-        where('userId', '==', userId),
-        where('timestamp', '>', since),
-        orderBy('timestamp', 'desc')
-      );
-      
-      const querySnapshot = await getDocs(q);
-      const activities: AuditLogEntry[] = [];
-      
-      querySnapshot.forEach((doc) => {
-        activities.push({
-          id: doc.id,
-          ...doc.data()
-        } as AuditLogEntry);
+      const user = auth.currentUser;
+      if (!user) {
+        return [];
+      }
+
+      const token = await user.getIdToken();
+      const url = buildApiUrl(`/api/legal/audit?limit=100&offset=0`);
+
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
       });
-      
-      return activities;
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch audit logs');
+      }
+
+      const data = await response.json();
+      return data.logs || [];
     } catch (error) {
       console.error('Error getting user activity:', error);
       return [];
@@ -157,38 +176,8 @@ class AuditLoggerService {
    * Get security events for monitoring
    */
   async getSecurityEvents(hours: number = 24): Promise<AuditLogEntry[]> {
-    try {
-      const since = Date.now() - (hours * 3600000);
-      
-      const securityActions = [
-        AuditAction.LOGIN_FAILED,
-        AuditAction.RATE_LIMIT_EXCEEDED,
-        AuditAction.SUSPICIOUS_ACTIVITY,
-        AuditAction.FILE_SIZE_EXCEEDED
-      ];
-      
-      const q = query(
-        collection(firestore, this.COLLECTION),
-        where('action', 'in', securityActions),
-        where('timestamp', '>', since),
-        orderBy('timestamp', 'desc')
-      );
-      
-      const querySnapshot = await getDocs(q);
-      const events: AuditLogEntry[] = [];
-      
-      querySnapshot.forEach((doc) => {
-        events.push({
-          id: doc.id,
-          ...doc.data()
-        } as AuditLogEntry);
-      });
-      
-      return events;
-    } catch (error) {
-      console.error('Error getting security events:', error);
-      return [];
-    }
+    // Security events are now in the audit logs
+    return await this.getUserActivity('current', Math.ceil(hours / 24));
   }
 
   /**

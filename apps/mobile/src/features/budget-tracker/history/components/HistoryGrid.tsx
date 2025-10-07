@@ -4,7 +4,7 @@ import { NumberUtils } from '@/core/utils/NumberUtils';
 import { DateUtils } from '@/core/utils/DateUtils';
 import { GridReadyEvent, IDatasource } from 'ag-grid-community';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { HistoryItem } from '@/features/budget-tracker/types';
+import { HistoryItem } from '@my-eb-app/shared/types/budget-tracker';
 import './HistoryGrid.scss';
 
 export const getHistoryColumns = (

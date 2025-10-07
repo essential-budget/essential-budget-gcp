@@ -26,7 +26,7 @@ The Budget Tracker history system manages the lifecycle of budget items from pla
 ### Key Principles
 
 - **Immutable History**: Once created, history records are never modified, only new records are created
-- **Atomic Operations**: All database operations use Firestore batches to ensure consistency
+- **Atomic Operations**: All database operations use PostgreSQL transactions to ensure consistency
 - **Operation Locking**: Prevents duplicate operations through state tracking
 - **Audit Trail**: Every action is recorded with timestamps and full context
 
@@ -36,15 +36,16 @@ The Budget Tracker history system manages the lifecycle of budget items from pla
 graph TD
     A[Planner UI] --> B[BudgetTrackerService]
     B --> C[Repository Layer]
-    C --> D[Firestore Database]
-    
-    B --> E[Account Balance Updates]
-    B --> F[History Record Creation]
-    B --> G[Item State Updates]
-    
-    H[History UI] --> B
-    B --> I[Undo Validation]
-    I --> J[Reverse Operations]
+    C --> D[API Backend]
+    D --> E[PostgreSQL Database]
+
+    B --> F[Account Balance Updates]
+    B --> G[History Record Creation]
+    B --> H[Item State Updates]
+
+    I[History UI] --> B
+    B --> J[Undo Validation]
+    J --> K[Reverse Operations]
 ```
 
 ### Components
@@ -52,8 +53,8 @@ graph TD
 - **PlannerToolbar**: UI controls for resolve/delete actions
 - **HistoryToolbar**: UI controls for undo actions
 - **BudgetTrackerService**: Business logic and coordination
-- **Repository Layer**: Data access abstraction
-- **Firestore**: Persistent storage
+- **Repository Layer**: Data access abstraction (API calls)
+- **API Backend**: Hono API with PostgreSQL
 
 ## Resolve Operation
 
@@ -81,9 +82,9 @@ async resolveItemEvent(): Promise<void> {
 }
 ```
 
-#### 3. Database Operations (Atomic Batch)
+#### 3. Database Operations (Atomic Transaction)
 
-The resolve operation performs these steps in a single Firestore batch:
+The resolve operation performs these steps in a single PostgreSQL transaction via the API:
 
 1. **Account Balance Update**
    ```typescript
@@ -189,7 +190,7 @@ async deleteItemEvent(event: ItemEvent): Promise<void> {
 }
 ```
 
-#### 3. Database Operations (Atomic Batch)
+#### 3. Database Operations (Atomic Transaction)
 
 1. **Item State Update**
    ```typescript
@@ -254,7 +255,7 @@ async canUndoHistoryItem(historyItem: HistoryItem): Promise<{
 #### 3. Service Layer Processing
 **File**: `BudgetTrackerService.ts` (undoHistoryItem method)
 
-#### 4. Database Operations (Atomic Batch)
+#### 4. Database Operations (Atomic Transaction)
 
 For **Resolved Item Undo**:
 1. **Reverse Account Balance**
@@ -374,9 +375,10 @@ async resolveItemEvent(): Promise<void> {
 - Position validity is checked
 
 ### Database Constraints
-- Firestore batch operations ensure atomicity
+- PostgreSQL transactions ensure atomicity
+- API backend handles all database operations
 - Repository pattern abstracts data access
-- Type safety enforced through TypeScript interfaces
+- Type safety enforced through TypeScript interfaces and Zod schemas
 
 ## User Interface
 
@@ -449,10 +451,10 @@ try {
 ## Performance Considerations
 
 ### Database Optimization
-- **Batch Operations**: Multiple updates in single transaction
-- **Infinite Scroll**: History loads incrementally
-- **Index Usage**: Queries optimized for Firestore indexes
-- **Connection Pooling**: Repository pattern manages connections
+- **Transaction Operations**: Multiple updates in single PostgreSQL transaction
+- **Infinite Scroll**: History loads incrementally via API pagination
+- **Index Usage**: Queries optimized for PostgreSQL indexes
+- **Connection Pooling**: Backend API manages database connections
 
 ### UI Optimization
 - **React Memoization**: Prevents unnecessary re-renders

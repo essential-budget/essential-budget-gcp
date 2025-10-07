@@ -11,14 +11,14 @@ import {
   Schedule,
   GridItemEvent,
   PlannerHeaderType,
-} from '@/features/budget-tracker/types';
+} from '@my-eb-app/shared/types/budget-tracker';
 import { User as FirebaseUser } from 'firebase/auth';
 import { ColDef } from 'ag-grid-community';
-import { 
+import {
   HistoryOptions,
-  HistoryRepository 
-} from '@/features/budget-tracker/history/repositories/HistoryRepository';
-import { DocumentData, DocumentSnapshot } from 'firebase/firestore';
+  HistoryService,
+} from '@/features/budget-tracker/history/repositories/HistoryService';
+import { PaginationCursor } from '../history/repositories/HistoryService';
 
 export interface IBudgetTrackerService {
   // Observable streams (including missing ones from data.service)
@@ -34,7 +34,7 @@ export interface IBudgetTrackerService {
   readonly selectedItem$: Observable<Item | null>;
   readonly itemEvents$: Observable<GridItemEvent[]>;
   readonly selectedItemEvent$: Observable<ItemEvent | null>;
-  readonly itemChanges$: Observable<ItemEventChange[]>;
+  readonly itemChanges$: Observable<ItemEventChange[] | null>;
   readonly historyItems$: Observable<HistoryItem[] | null>;
   readonly selectedHistoryItem$: Observable<HistoryItem | null>;
   readonly headerType$: Observable<PlannerHeaderType>;
@@ -46,6 +46,7 @@ export interface IBudgetTrackerService {
   // Budget Operations
   selectBudget(budgetId: string): Promise<void>;
   saveBudget(budget: Budget, select?: boolean): Promise<void>;
+  loadBudgets(): Promise<void>;
   deleteBudget(budgetId: string): Promise<void>;
   reorderBudgets(budgetId: string, newPosition: number): Promise<void>;
 
@@ -108,7 +109,6 @@ export interface IBudgetTrackerService {
   saveItemEventChange(
     event: ItemEvent,
     eventChange: Partial<ItemEventChange>,
-    batch?: any, // WriteBatch from Firebase
   ): Promise<void>;
   batchUpdateItemEventChanges(changes: Array<ItemEventChange>): Promise<void>;
   batchResolveAllItems(
@@ -122,11 +122,15 @@ export interface IBudgetTrackerService {
       itemId: string;
       position: number;
       transactionHash?: string;
-    }>
+    }>,
   ): Promise<{ successCount: number; errorCount: number; errors: string[] }>;
   batchResolveItems(
-    resolutions: Array<{ itemId: string; position: number; transactionHash?: string }>,
-    updateBalance: boolean
+    resolutions: Array<{
+      itemId: string;
+      position: number;
+      transactionHash?: string;
+    }>,
+    updateBalance: boolean,
   ): Promise<{ successCount: number; errorCount: number; errors: string[] }>;
 
   deleteChangeForItemEvent(itemId: string, position: number): Promise<void>;
@@ -136,7 +140,7 @@ export interface IBudgetTrackerService {
   selectHistoryItem(historyItemId: string | null): void;
   searchHistory(searchText: string, options?: HistoryOptions): Promise<void>;
   loadMoreHistory(options?: HistoryOptions): Promise<void>;
-  getHistoryLastDocument(): DocumentSnapshot<DocumentData> | null;
+  getHistoryLastDocument(): PaginationCursor | null;
   clearHistorySearch(limit?: number): Promise<void>;
   // createHistoryItem(event: ItemEvent, deleted?: boolean): Promise<void>;
 
@@ -160,8 +164,8 @@ export interface IBudgetTrackerService {
 
   clearUser(): void;
 
-  // Repository Access
-  getHistoryRepository(): HistoryRepository;
+  // Service Access
+  getHistoryRepository(): HistoryService;
 
   // Service Lifecycle
   dispose(): void;
