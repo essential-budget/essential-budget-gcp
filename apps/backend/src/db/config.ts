@@ -12,10 +12,41 @@ const isLocalhost = connectionString?.includes('localhost') || connectionString?
 // Recommended: 10 for beta (Cloud SQL 628 MB RAM), scale up as needed
 const poolSize = parseInt(process.env.DB_POOL_SIZE || '10', 10);
 
-// Google Auth for Cloud SQL IAM authentication
-let auth: GoogleAuth | null = null;
+// OAuth token cache for IAM authentication
+let cachedToken: { token: string; expiry: number } | null = null;
 
-// Parse DATABASE_URL and setup Cloud SQL IAM authentication
+// Get OAuth token for Cloud SQL IAM authentication
+async function getIAMToken(): Promise<string> {
+  const now = Date.now();
+
+  // Return cached token if it's still valid (with 5 minute buffer)
+  if (cachedToken && cachedToken.expiry > now + 5 * 60 * 1000) {
+    return cachedToken.token;
+  }
+
+  // Fetch new token
+  const auth = new GoogleAuth({
+    scopes: ['https://www.googleapis.com/auth/cloud-platform'],
+  });
+
+  const client = await auth.getClient();
+  const tokenResponse = await client.getAccessToken();
+
+  if (!tokenResponse.token) {
+    throw new Error('Failed to get OAuth access token for Cloud SQL IAM authentication');
+  }
+
+  // Cache token (tokens typically expire after 1 hour)
+  cachedToken = {
+    token: tokenResponse.token,
+    expiry: now + 55 * 60 * 1000, // Refresh after 55 minutes
+  };
+
+  console.log('[Cloud SQL IAM] OAuth token refreshed');
+  return tokenResponse.token;
+}
+
+// Parse DATABASE_URL and setup Cloud SQL connection with IAM authentication
 const setupCloudSQLConnection = async (): Promise<postgres.Options<Record<string, never>>> => {
   if (!connectionString) {
     throw new Error('DATABASE_URL environment variable is required');
@@ -36,52 +67,27 @@ const setupCloudSQLConnection = async (): Promise<postgres.Options<Record<string
   const username = decodeURIComponent(usernameMatch[1]);
 
   // Extract unix socket path from host parameter
-  // Format: /cloudsql/PROJECT:REGION:INSTANCE
+  // Format: host=/cloudsql/PROJECT:REGION:INSTANCE
   const hostMatch = connectionString.match(/[?&]host=(\/cloudsql\/[^&]+)/);
   if (!hostMatch) {
     throw new Error('Invalid DATABASE_URL format. Expected host=/cloudsql/PROJECT:REGION:INSTANCE');
   }
   const socketPath = decodeURIComponent(hostMatch[1]);
 
-  // Initialize Google Auth for getting OAuth tokens
-  // For Cloud SQL IAM authentication, use cloud-platform scope
-  auth = new GoogleAuth({
-    scopes: ['https://www.googleapis.com/auth/cloud-platform'],
-  });
+  // Get OAuth token for IAM authentication
+  const token = await getIAMToken();
 
-  // For Cloud SQL IAM auth, we use a password function that fetches OAuth tokens
-  // This is called automatically by the postgres library when connecting
-  const getPassword = async (): Promise<string> => {
-    if (!auth) {
-      throw new Error('Google Auth not initialized');
-    }
-
-    // Get an OAuth access token for IAM authentication
-    const client = await auth.getClient();
-    const accessTokenResponse = await client.getAccessToken();
-
-    if (!accessTokenResponse.token) {
-      throw new Error('Failed to get access token for Cloud SQL IAM authentication');
-    }
-
-    // Debug logging
-    console.log('[Cloud SQL IAM] Successfully fetched OAuth token, length:', accessTokenResponse.token.length);
-    console.log('[Cloud SQL IAM] Token prefix:', accessTokenResponse.token.substring(0, 20) + '...');
-
-    return accessTokenResponse.token;
-  };
-
-  // Debug logging
-  console.log('[Cloud SQL IAM] Connection config:');
-  console.log('  - Host:', socketPath);
+  console.log('[Cloud SQL IAM] Connecting via unix socket with IAM authentication');
+  console.log('  - Socket path:', socketPath);
   console.log('  - Database:', database);
   console.log('  - Username:', username);
+  console.log('  - Token length:', token.length);
 
   return {
     host: socketPath,
     database,
-    username,
-    password: getPassword, // postgres library supports async password functions
+    user: username,
+    password: token,
   };
 };
 

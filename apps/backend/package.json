@@ -27,7 +27,6 @@
     "db:setup:cloud": "./scripts/setup-cloud-sql.sh"
   },
   "dependencies": {
-    "@google-cloud/cloud-sql-connector": "^1.8.3",
     "@google-cloud/pubsub": "^5.2.0",
     "@google-cloud/tasks": "^6.2.0",
     "@google-cloud/vision": "^5.3.3",
@@ -38,6 +37,7 @@
     "app-store-scraper": "^0.18.0",
     "dotenv": "^17.2.2",
     "firebase-admin": "^13.5.0",
+    "google-auth-library": "^9.15.0",
     "google-play-scraper": "^10.0.1",
     "hono": "^4.9.8",
     "postgres": "^3.4.7",
