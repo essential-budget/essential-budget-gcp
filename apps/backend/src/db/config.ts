@@ -77,14 +77,18 @@ const setupCloudSQLConnection = async (): Promise<postgres.Options<Record<string
   // Get OAuth token for IAM authentication
   const token = await getIAMToken();
 
+  // PostgreSQL requires the .s.PGSQL.5432 suffix for unix socket files
+  // Cloud SQL mounts the socket at /cloudsql/INSTANCE_CONNECTION_NAME/.s.PGSQL.5432
+  const fullSocketPath = `${socketPath}/.s.PGSQL.5432`;
+
   console.log('[Cloud SQL IAM] Connecting via unix socket with IAM authentication');
-  console.log('  - Socket path:', socketPath);
+  console.log('  - Socket path:', fullSocketPath);
   console.log('  - Database:', database);
   console.log('  - Username:', username);
   console.log('  - Token length:', token.length);
 
   return {
-    path: socketPath,  // Use 'path' for unix sockets, not 'host'
+    path: fullSocketPath,  // Full socket path including .s.PGSQL.5432
     database,
     user: username,
     password: token,
