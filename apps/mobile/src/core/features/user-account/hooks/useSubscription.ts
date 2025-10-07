@@ -10,7 +10,6 @@ import {
   SubscriptionManagerDelegate,
   ProductDetails,
 } from '@/core/features/user-account/services/SubscriptionService/types';
-import { db } from '@/core/config/firebase-config';
 import { SubscriptionService } from '@/core/features/user-account/services/SubscriptionService/SubscriptionService';
 import { useApp } from '../../app/contexts/AppContext';
 
@@ -109,7 +108,7 @@ export const useSubscription = (): UseSubscriptionResult => {
       setIsLoading(true);
       setError(null);
 
-      await SubscriptionService.initialize(db, user.uid, delegate);
+      await SubscriptionService.initialize(user.uid, delegate);
 
       const [status, productList] = await Promise.all([
         SubscriptionService.getSubscriptionStatus(),

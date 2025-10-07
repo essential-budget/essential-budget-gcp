@@ -15,7 +15,6 @@ import {
 } from '@ionic/react';
 import { add } from 'ionicons/icons';
 import { Trash } from 'lucide-react';
-import { Timestamp } from 'firebase/firestore';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
   ItemEvent,
@@ -176,7 +175,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
           payOn: itemEvent.payOn.toISOString(), // Use effective payOn (already has changes applied)
           act: itemEvent.item.account.id, // Use effective account (already has changes applied)
           cat: itemEvent.item.category.id, // Use effective category (already has changes applied)
-          sts: itemEvent.sts, // Use effective status (already has changes applied)
+          sts: itemEvent.sts as any, // Use effective status (already has changes applied)
           des: itemEvent.des || '', // Use effective description (already has changes applied)
         });
 

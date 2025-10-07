@@ -23,7 +23,7 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
   let spendingProgress = 0;
   let txTotal = 0;
   if (hasTransactions && itemEvent.change?.txs) {
-    txTotal = itemEvent.change.txs.reduce((sum, tx) => sum + tx.amount, 0);
+    txTotal = itemEvent.change.txs.reduce((sum: number, tx: { amount: number }) => sum + tx.amount, 0);
     // Allow progress to exceed 100% to show overspending
     spendingProgress = (txTotal / itemEvent.amt) * 100;
   }

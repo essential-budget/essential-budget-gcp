@@ -23,10 +23,6 @@ VALID_SECRETS=(
     "STRIPE_SECRET_KEY"
     "STRIPE_WEBHOOK_SECRET"
     "GEMINI_API_KEY"
-    "ADMIN_SCHEDULER_DEV_TOKEN"
-    "ADMIN_YOUTUBE_API_KEY"
-    "ADMIN_REDDIT_CLIENT_SECRET"
-    "ADMIN_GOOGLE_CUSTOM_SEARCH_API_KEY"
 )
 
 # Function to check if secret name is valid
@@ -90,30 +86,6 @@ case "$SECRET_NAME" in
         echo -e "${CYAN}📝 Gemini API Key${NC}"
         echo "  Get your API key from Google AI Studio:"
         echo "  https://makersuite.google.com/app/apikey"
-        ;;
-    "ADMIN_SCHEDULER_DEV_TOKEN")
-        echo -e "${CYAN}📝 Scheduler Dev Token${NC}"
-        echo "  Generate a secure random token:"
-        echo "  openssl rand -base64 32"
-        echo "  This token authenticates Cloud Scheduler requests in development."
-        ;;
-    "ADMIN_YOUTUBE_API_KEY")
-        echo -e "${CYAN}📝 YouTube Data API v3 Key${NC}"
-        echo "  Enable API: https://console.cloud.google.com/apis/library/youtube.googleapis.com"
-        echo "  Get from: https://console.cloud.google.com/apis/credentials"
-        echo "  Restrict key to YouTube Data API v3 only"
-        ;;
-    "ADMIN_REDDIT_CLIENT_SECRET")
-        echo -e "${CYAN}📝 Reddit Client Secret${NC}"
-        echo "  Create app at: https://www.reddit.com/prefs/apps"
-        echo "  App type: script"
-        echo "  Copy the client secret (under 'secret')"
-        ;;
-    "ADMIN_GOOGLE_CUSTOM_SEARCH_API_KEY")
-        echo -e "${CYAN}📝 Google Custom Search API Key${NC}"
-        echo "  Enable API: https://console.cloud.google.com/apis/library/customsearch.googleapis.com"
-        echo "  Get from: https://console.cloud.google.com/apis/credentials"
-        echo "  Restrict key to Custom Search API only"
         ;;
 esac
 echo ""

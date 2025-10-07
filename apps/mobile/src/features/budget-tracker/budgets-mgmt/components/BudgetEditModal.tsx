@@ -82,8 +82,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
       const duplicate = budgets.some(
         (b) =>
           b.nm.toLowerCase() === formData.name.trim().toLowerCase() &&
-          b.id !== budget?.id &&
-          b.x !== true, // Only check non-deleted budgets
+          b.id !== budget?.id,
       );
       setIsDuplicateName(duplicate);
     } else {
@@ -111,7 +110,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
         id: budget?.id || '',
         nm: formData.name.trim(),
         cur: formData.cur,
-        sort: budget?.sort || 0,
+        sort: budget?.sort ?? Math.max(...budgets.map(b => b.sort), 99) + 1,
       };
 
       await onSave(budgetData);

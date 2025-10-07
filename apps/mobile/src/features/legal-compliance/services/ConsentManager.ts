@@ -1,5 +1,5 @@
-import { db as firestore, auth } from '@/core/config/firebase-config';
-import { doc, setDoc, getDoc, updateDoc } from 'firebase/firestore';
+import { auth } from '@/core/config/firebase-config';
+import { buildApiUrl } from '@/config/api';
 
 export interface ConsentRecord {
   userId: string;
@@ -16,6 +16,8 @@ export interface ConsentRecord {
   bankUploadConsentAt?: number;
   aiFeatureConsent?: boolean;
   aiFeatureConsentAt?: number;
+  analyticsConsent?: boolean;
+  dataSharingConsent?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -35,22 +37,26 @@ class ConsentManagerService {
     isOver18: boolean
   ): Promise<void> {
     try {
-      const consentRecord: ConsentRecord = {
-        userId,
-        termsAccepted,
-        termsVersion: this.TERMS_VERSION,
-        termsAcceptedAt: Date.now(),
-        privacyAccepted,
-        privacyVersion: this.PRIVACY_VERSION,
-        privacyAcceptedAt: Date.now(),
-        isOver18,
-        ageVerifiedAt: Date.now(),
-        ipAddress: await this.getHashedIP(),
-        createdAt: Date.now(),
-        updatedAt: Date.now()
-      };
+      const user = auth.currentUser;
+      if (!user) {
+        throw new Error('User not authenticated');
+      }
 
-      await setDoc(doc(firestore, this.COLLECTION, userId), consentRecord);
+      const token = await user.getIdToken();
+      const url = buildApiUrl('/api/legal/consent');
+
+      await fetch(url, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          analyticsConsent: termsAccepted,
+          marketingConsent: privacyAccepted,
+          dataSharingConsent: isOver18,
+        }),
+      });
     } catch (error) {
       console.error('Error recording consent:', error);
       throw error;
@@ -62,10 +68,23 @@ class ConsentManagerService {
    */
   async recordBankUploadConsent(userId: string): Promise<void> {
     try {
-      await updateDoc(doc(firestore, this.COLLECTION, userId), {
-        bankUploadConsent: true,
-        bankUploadConsentAt: Date.now(),
-        updatedAt: Date.now()
+      const user = auth.currentUser;
+      if (!user) {
+        throw new Error('User not authenticated');
+      }
+
+      const token = await user.getIdToken();
+      const url = buildApiUrl('/api/legal/consent');
+
+      await fetch(url, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          dataSharingConsent: true, // Use data sharing for bank upload
+        }),
       });
     } catch (error) {
       console.error('Error recording bank upload consent:', error);
@@ -78,10 +97,23 @@ class ConsentManagerService {
    */
   async recordAIFeatureConsent(userId: string): Promise<void> {
     try {
-      await updateDoc(doc(firestore, this.COLLECTION, userId), {
-        aiFeatureConsent: true,
-        aiFeatureConsentAt: Date.now(),
-        updatedAt: Date.now()
+      const user = auth.currentUser;
+      if (!user) {
+        throw new Error('User not authenticated');
+      }
+
+      const token = await user.getIdToken();
+      const url = buildApiUrl('/api/legal/consent');
+
+      await fetch(url, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          analyticsConsent: true, // Use analytics for AI features
+        }),
       });
     } catch (error) {
       console.error('Error recording AI feature consent:', error);
@@ -94,15 +126,8 @@ class ConsentManagerService {
    */
   async hasBankUploadConsent(userId: string): Promise<boolean> {
     try {
-      const docRef = doc(firestore, this.COLLECTION, userId);
-      const docSnap = await getDoc(docRef);
-      
-      if (docSnap.exists()) {
-        const data = docSnap.data() as ConsentRecord;
-        return data.bankUploadConsent === true;
-      }
-      
-      return false;
+      const record = await this.getConsentRecord(userId);
+      return record?.dataSharingConsent || false;
     } catch (error) {
       console.error('Error checking bank upload consent:', error);
       return false;
@@ -114,15 +139,8 @@ class ConsentManagerService {
    */
   async hasAIFeatureConsent(userId: string): Promise<boolean> {
     try {
-      const docRef = doc(firestore, this.COLLECTION, userId);
-      const docSnap = await getDoc(docRef);
-      
-      if (docSnap.exists()) {
-        const data = docSnap.data() as ConsentRecord;
-        return data.aiFeatureConsent === true;
-      }
-      
-      return false;
+      const record = await this.getConsentRecord(userId);
+      return record?.analyticsConsent || false;
     } catch (error) {
       console.error('Error checking AI feature consent:', error);
       return false;
@@ -134,14 +152,46 @@ class ConsentManagerService {
    */
   async getConsentRecord(userId: string): Promise<ConsentRecord | null> {
     try {
-      const docRef = doc(firestore, this.COLLECTION, userId);
-      const docSnap = await getDoc(docRef);
-      
-      if (docSnap.exists()) {
-        return docSnap.data() as ConsentRecord;
+      const user = auth.currentUser;
+      if (!user) {
+        return null;
       }
-      
-      return null;
+
+      const token = await user.getIdToken();
+      const url = buildApiUrl('/api/legal/consent');
+
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        return null;
+      }
+
+      const data = await response.json();
+
+      // Map API response to ConsentRecord format
+      return {
+        userId: data.userId,
+        termsAccepted: data.analyticsConsent || false,
+        termsVersion: this.TERMS_VERSION,
+        termsAcceptedAt: data.createdAt ? new Date(data.createdAt).getTime() : Date.now(),
+        privacyAccepted: data.marketingConsent || false,
+        privacyVersion: this.PRIVACY_VERSION,
+        privacyAcceptedAt: data.createdAt ? new Date(data.createdAt).getTime() : Date.now(),
+        isOver18: data.dataSharingConsent || false,
+        ageVerifiedAt: data.createdAt ? new Date(data.createdAt).getTime() : Date.now(),
+        bankUploadConsent: data.dataSharingConsent,
+        bankUploadConsentAt: data.updatedAt ? new Date(data.updatedAt).getTime() : undefined,
+        aiFeatureConsent: data.analyticsConsent,
+        aiFeatureConsentAt: data.updatedAt ? new Date(data.updatedAt).getTime() : undefined,
+        createdAt: data.createdAt ? new Date(data.createdAt).getTime() : Date.now(),
+        updatedAt: data.updatedAt ? new Date(data.updatedAt).getTime() : Date.now(),
+      };
     } catch (error) {
       console.error('Error getting consent record:', error);
       return null;

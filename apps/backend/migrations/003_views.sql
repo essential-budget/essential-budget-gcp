@@ -5,6 +5,8 @@
 -- All read operations should use these views to ensure consistent field names.
 
 -- View for users with all related data and field mappings
+-- Note: subscription is accessed via a separate endpoint
+-- Note: emlPref is now in v_settings
 CREATE OR REPLACE VIEW v_users AS
 SELECT
   u.id AS id,
@@ -14,45 +16,9 @@ SELECT
   u.provider AS prv,
   u.locale AS loc,
   u.last_login AS "in",
-  u.created_at AS up,
-  u.is_deleted AS x,
-  u.deleted_at AS ddt,
+  u.created_at AS up
 
-  -- Email preferences as nested object
-  json_build_object(
-    'optOut', ep.opt_out_all,
-    'svcUpdates', ep.opt_out_service_updates,
-    'features', ep.opt_out_features
-  ) AS "emlPref",
-
-  -- AI preferences as nested object
-  CASE
-    WHEN ap.ai_enabled IS NOT NULL THEN
-      json_build_object(
-        'aiEnabled', ap.ai_enabled,
-        'provider', ap.provider,
-        'reasoningLevel', ap.reasoning_level
-      )
-    ELSE NULL
-  END AS "aiPreferences",
-
-  -- Subscription info
-  CASE
-    WHEN s.id IS NOT NULL THEN
-      json_build_object(
-        'status', s.status,
-        'source', s.source,
-        'expiresAt', s.expires_at,
-        'stripeCustomerId', s.stripe_customer_id,
-        'stripeSubscriptionId', s.stripe_subscription_id
-      )
-    ELSE NULL
-  END AS subscription
-
-FROM users u
-LEFT JOIN email_preferences ep ON u.id = ep.user_id
-LEFT JOIN ai_preferences ap ON u.id = ap.user_id
-LEFT JOIN subscriptions s ON u.id = s.user_id;
+FROM users u;
 
 -- View for settings with field mappings
 CREATE OR REPLACE VIEW v_settings AS
@@ -60,8 +26,21 @@ SELECT
   us.user_id AS user_id,
   us.user_id AS id,
   us.last_selected_budget_id AS bgt,
-  us.planner_header_type AS "plnHd"
-FROM user_settings us;
+  us.planner_header_type AS "plnHd",
+  us.max_events_per_day AS "maxEvtDay",
+  us.ai_enabled AS "aiEnabled",
+  us.ai_reasoning_level AS "aiReasoningLevel",
+  us.use_integrated_ai AS "useIntegratedAI",
+
+  -- Email preferences as nested object
+  json_build_object(
+    'optOut', ep.opt_out_all,
+    'svcUpdates', ep.opt_out_service_updates,
+    'features', ep.opt_out_features
+  ) AS "emlPref"
+
+FROM user_settings us
+LEFT JOIN email_preferences ep ON us.user_id = ep.user_id;
 
 -- View for budgets with field mappings
 CREATE OR REPLACE VIEW v_budgets AS
@@ -71,8 +50,6 @@ SELECT
   b.name AS nm,
   b.currency AS cur,
   b.sort_order AS sort,
-  b.is_deleted AS x,
-  b.deleted_at AS ddt,
   b.is_ai_generated AS ai,
   b.is_integrated_ai AS "int"
 FROM budgets b;
@@ -263,55 +240,6 @@ FROM budget_shares bs
 JOIN budgets b ON bs.budget_id = b.id
 JOIN users u ON bs.shared_by_user_id = u.id;
 
--- Composite view for budget with all related data (for efficient fetching)
-CREATE OR REPLACE VIEW v_budget_complete AS
-SELECT
-  b.id,
-  b.usr,
-  b.nm,
-  b.cur,
-  b.sort,
-  b.x,
-  b.ddt,
-  b.ai,
-  b."int",
-
-  -- Accounts array
-  (SELECT json_agg(
-    json_build_object(
-      'id', a.id,
-      'bgt', a.bgt,
-      'nm', a.nm,
-      'des', a.des,
-      'bal', a.bal,
-      'clr', a.clr,
-      'bg', a.bg,
-      'icn', a.icn,
-      'sort', a.sort
-    ) ORDER BY a.sort
-  ) FROM v_accounts a WHERE a.bgt = b.id) AS accounts,
-
-  -- Categories array
-  (SELECT json_agg(
-    json_build_object(
-      'id', c.id,
-      'bgt', c.bgt,
-      'typ', c.typ,
-      'nm', c.nm,
-      'des', c.des,
-      'icn', c.icn,
-      'clr', c.clr,
-      'bg', c.bg,
-      'sort', c.sort,
-      'par', c.par
-    ) ORDER BY c.sort
-  ) FROM v_categories c WHERE c.bgt = b.id) AS categories,
-
-  -- Items count
-  (SELECT COUNT(*) FROM items WHERE budget_id = b.id) AS items_count
-
-FROM v_budgets b;
-
 -- View for dashboard data aggregation
 CREATE OR REPLACE VIEW v_dashboard_summary AS
 SELECT
@@ -348,8 +276,7 @@ SELECT
    WHERE budget_id = b.id
   ) AS total_balance
 
-FROM v_budgets b
-WHERE b.x IS NOT TRUE; -- Only active budgets
+FROM v_budgets b;
 
 -- View for user's accessible budgets (owned or shared)
 CREATE OR REPLACE VIEW v_user_accessible_budgets AS
@@ -359,8 +286,6 @@ SELECT
   b.nm,
   b.cur,
   b.sort,
-  b.x,
-  b.ddt,
   b.ai,
   b."int",
   u.id AS viewer_user_id,
@@ -377,8 +302,6 @@ SELECT
   b.nm,
   b.cur,
   b.sort,
-  b.x,
-  b.ddt,
   b.ai,
   b."int",
   bs.shared_with_user_id AS viewer_user_id,

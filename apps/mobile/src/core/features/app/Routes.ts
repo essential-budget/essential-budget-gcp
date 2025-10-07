@@ -26,5 +26,4 @@ export const ROUTES = {
   USER: '/user',
   USER_ACCOUNT: '/user/account',
   USER_SETTINGS: '/user/settings',
-  USER_SUBSCRIPTION: '/account/subscription',
 };

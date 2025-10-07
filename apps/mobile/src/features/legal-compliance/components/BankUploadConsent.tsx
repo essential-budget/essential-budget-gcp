@@ -52,7 +52,7 @@ export const BankUploadConsent: React.FC<BankUploadConsentProps> = ({
 
     setLoading(true);
     try {
-      // Record consent in Firestore
+      // Record consent
       await ConsentManager.recordBankUploadConsent(auth.currentUser.uid);
       
       // Also store in localStorage for quick checks

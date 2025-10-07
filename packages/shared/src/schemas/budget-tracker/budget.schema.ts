@@ -1,17 +1,30 @@
 import { z } from 'zod';
+import {
+  nameSchema,
+  sortOrderSchema,
+  currencyCodeSchema,
+} from '../validation-helpers';
+
+/**
+ * Budget Schema - Matches Budget interface from budget-tracker.ts
+ */
 
 // Base budget schema (for backups - no ID)
 export const BudgetBaseSchema = z.object({
-  nm: z.string().min(1, 'Budget name is required'),
-  cur: z.string().regex(/^[A-Z]{3}$/, 'Currency must be 3 uppercase letters').optional().default('USD'),
-  userId: z.string().optional(),
-  sharedWith: z.array(z.object({
-    userId: z.string(),
-    permission: z.enum(['view', 'edit', 'admin']),
-    addedAt: z.date().or(z.string().transform(val => new Date(val))),
-  })).optional(),
-  createdAt: z.date().or(z.string().transform(val => new Date(val))).optional(),
-  updatedAt: z.date().or(z.string().transform(val => new Date(val))).optional(),
+  // The user id
+  usr: z.string(),
+  // Name
+  nm: nameSchema,
+  // Currency code (3 uppercase letters)
+  cur: currencyCodeSchema.default('USD'),
+  // Sort order
+  sort: sortOrderSchema,
+  // Date it was soft deleted
+  ddt: z.string().optional(),
+  // AI-generated budget indicator (exists for both copy prompt and integrated AI)
+  ai: z.boolean().optional(),
+  // Integrated AI indicator (only exists for integrated AI, not copy prompt)
+  int: z.boolean().optional(),
 });
 
 // Runtime budget schema (includes ID)
@@ -22,19 +35,18 @@ export const BudgetSchema = BudgetBaseSchema.extend({
 // Budget creation schema (for API)
 export const CreateBudgetSchema = z.object({
   nm: z.string().min(1, 'Budget name is required'),
-  curr: z.string().regex(/^[A-Z]{3}$/, 'Currency must be 3 uppercase letters').optional().default('USD'),
+  cur: currencyCodeSchema.optional().default('USD'),
+  sort: z.number().optional(),
 });
 
 // Budget update schema (for API)
 export const UpdateBudgetSchema = z.object({
   nm: z.string().min(1).optional(),
-  curr: z.string().regex(/^[A-Z]{3}$/, 'Currency must be 3 uppercase letters').optional(),
-});
-
-// Budget share schema (for API)
-export const ShareBudgetSchema = z.object({
-  userId: z.string(),
-  permission: z.enum(['view', 'edit', 'admin']),
+  cur: currencyCodeSchema.optional(),
+  sort: z.number().optional(),
+  ddt: z.string().optional(),
+  ai: z.boolean().optional(),
+  int: z.boolean().optional(),
 });
 
 // Type exports
@@ -42,4 +54,3 @@ export type BudgetBase = z.infer<typeof BudgetBaseSchema>;
 export type Budget = z.infer<typeof BudgetSchema>;
 export type CreateBudget = z.infer<typeof CreateBudgetSchema>;
 export type UpdateBudget = z.infer<typeof UpdateBudgetSchema>;
-export type ShareBudget = z.infer<typeof ShareBudgetSchema>;

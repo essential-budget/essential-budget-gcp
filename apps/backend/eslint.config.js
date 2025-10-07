@@ -28,6 +28,7 @@ export default [
         setTimeout: 'readonly',
         Response: 'readonly',
         File: 'readonly',
+        URL: 'readonly',
       },
     },
     plugins: {

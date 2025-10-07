@@ -1,10 +1,4 @@
 {
-  "firestore": {
-    "database": "my-eb-app-db",
-    "location": "nam7",
-    "rules": "firestore.rules",
-    "indexes": "firestore.indexes.json"
-  },
   "functions": [
     {
       "source": "functions",
@@ -31,11 +25,6 @@
   "emulators": {
     "functions": {
       "port": 5001
-    },
-    "firestore": {
-      "port": 8080,
-      "rules": "firestore.rules",
-      "usage_logging": true
     },
     "auth": {
       "port": 9099,

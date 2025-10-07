@@ -1,7 +1,6 @@
 /**
  * ApiAccountService - API-based implementation of AccountService
  *
- * Replaces FirestoreAccountRepository with API calls to the backend.
  * Uses the unified ApiService for all HTTP operations and SSE subscriptions.
  */
 
@@ -56,7 +55,11 @@ export class ApiAccountService implements AccountService {
 
   // ============= CRUD OPERATIONS =============
 
-  async saveAccount(account: Account, select?: boolean, batch?: any): Promise<void> {
+  async saveAccount(
+    account: Account,
+    select?: boolean,
+    batch?: any,
+  ): Promise<void> {
     if (!account.id) {
       // Create new account
       account.sort = account.sort || 1;
@@ -75,11 +78,50 @@ export class ApiAccountService implements AccountService {
     }
   }
 
-  async changeAccountSort(accountId: string, newSort: number): Promise<void> {
+  async changeAccountSort(
+    accountId: string,
+    newPosition: number,
+  ): Promise<void> {
+    // Get accounts in current sort order
+    const allAccounts = await firstValueFrom(this.accounts$);
+    if (!allAccounts) return;
+
+    const sortedAccounts = [...allAccounts].sort((a, b) => a.sort - b.sort);
+    const draggedAccount = sortedAccounts.find((a) => a.id === accountId);
+
+    if (!draggedAccount) return;
+
+    const oldPosition = sortedAccounts.findIndex((a) => a.id === accountId);
+    if (oldPosition === newPosition) return;
+
+    // Remove account from current position to get the correct neighbors
+    sortedAccounts.splice(oldPosition, 1);
+
+    // Calculate new sort value based on neighbors at new position
+    let newSort: number;
+
+    if (newPosition === 0) {
+      // Moving to first position
+      newSort = sortedAccounts[0].sort / 2;
+    } else if (newPosition >= sortedAccounts.length) {
+      // Moving to last position
+      newSort = sortedAccounts[sortedAccounts.length - 1].sort + 1;
+    } else {
+      // Moving between two items
+      const prevAccount = sortedAccounts[newPosition - 1];
+      const nextAccount = sortedAccounts[newPosition];
+      newSort = (prevAccount.sort + nextAccount.sort) / 2;
+    }
+
+    // Update only the dragged account
     await this.apiService.updateAccount(accountId, { sort: newSort });
   }
 
-  async updateBalance(accountId: string, newBalance: number, batch?: any): Promise<void> {
+  async updateBalance(
+    accountId: string,
+    newBalance: number,
+    batch?: any,
+  ): Promise<void> {
     await this.apiService.updateAccount(accountId, { bal: newBalance });
   }
 
@@ -106,7 +148,10 @@ export class ApiAccountService implements AccountService {
     await this.apiService.createAccount(item);
   }
 
-  async update(item: Partial<Account> & { id: string }, batch?: any): Promise<void> {
+  async update(
+    item: Partial<Account> & { id: string },
+    batch?: any,
+  ): Promise<void> {
     await this.apiService.updateAccount(item.id, item);
   }
 

@@ -64,10 +64,6 @@ REQUIRED_SECRETS=(
     "STRIPE_SECRET_KEY"
     "STRIPE_WEBHOOK_SECRET"
     "GEMINI_API_KEY"
-    "ADMIN_SCHEDULER_DEV_TOKEN"
-    "ADMIN_YOUTUBE_API_KEY"
-    "ADMIN_REDDIT_CLIENT_SECRET"
-    "ADMIN_GOOGLE_CUSTOM_SEARCH_API_KEY"
 )
 
 # Track statistics
@@ -128,7 +124,7 @@ else
     echo -e "${GREEN}✅ All required secrets are configured!${NC}"
     echo ""
     echo -e "${CYAN}You can now run:${NC}"
-    echo "  npm run dev:admin  - Start admin development environment"
+    echo "  npm run dev  - Start development environment"
     echo ""
 fi
 

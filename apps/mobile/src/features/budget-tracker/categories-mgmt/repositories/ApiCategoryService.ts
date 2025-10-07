@@ -1,7 +1,6 @@
 /**
  * ApiCategoryService - API-based implementation of CategoryService
  *
- * Replaces FirestoreCategoryRepository with API calls to the backend.
  * Uses the unified ApiService for all HTTP operations and SSE subscriptions.
  */
 
@@ -85,7 +84,45 @@ export class ApiCategoryService implements CategoryService {
   }
 
   async reorder(categoryId: string, newPosition: number): Promise<void> {
-    await this.apiService.updateCategory(categoryId, { sort: newPosition });
+    // Get categories in current sort order
+    const allCategories = await firstValueFrom(this.categories$);
+    if (!allCategories) return;
+
+    // Convert sort to numbers (defensive - backend should return numbers but handle cached string data)
+    const sortedCategories = [...allCategories]
+      .map(cat => ({
+        ...cat,
+        sort: typeof cat.sort === 'string' ? Number(cat.sort) : (cat.sort ?? 100),
+      }))
+      .sort((a, b) => a.sort - b.sort);
+    const draggedCategory = sortedCategories.find((c) => c.id === categoryId);
+
+    if (!draggedCategory) return;
+
+    const oldPosition = sortedCategories.findIndex((c) => c.id === categoryId);
+    if (oldPosition === newPosition) return;
+
+    // Remove category from current position to get the correct neighbors
+    sortedCategories.splice(oldPosition, 1);
+
+    // Calculate new sort value based on neighbors at new position
+    let newSort: number;
+
+    if (newPosition === 0) {
+      // Moving to first position
+      newSort = (sortedCategories[0]?.sort ?? 100) / 2;
+    } else if (newPosition >= sortedCategories.length) {
+      // Moving to last position
+      newSort = (sortedCategories[sortedCategories.length - 1]?.sort ?? 100) + 1;
+    } else {
+      // Moving between two items
+      const prevCategory = sortedCategories[newPosition - 1];
+      const nextCategory = sortedCategories[newPosition];
+      newSort = ((prevCategory?.sort ?? 100) + (nextCategory?.sort ?? 100)) / 2;
+    }
+
+    // Update only the dragged category
+    await this.apiService.updateCategory(categoryId, { sort: newSort });
   }
 
   async getChildren(parentId: string): Promise<Category[]> {
@@ -113,7 +150,10 @@ export class ApiCategoryService implements CategoryService {
     // Update categories one by one (backend could optimize with bulk endpoint)
     for (const category of categories) {
       if (category.id) {
-        await this.apiService.updateCategory(category.id, category);
+        // Extract only the update fields (exclude id, bgt, and other read-only fields)
+        const { id, bgt, ...updates } = category;
+
+        await this.apiService.updateCategory(id, updates);
       }
     }
   }

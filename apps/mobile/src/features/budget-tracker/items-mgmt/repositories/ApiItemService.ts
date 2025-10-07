@@ -1,7 +1,6 @@
 /**
  * ApiItemService - API-based implementation of ItemService
  *
- * Replaces FirestoreItemRepository with API calls to the backend.
  * Uses the unified ApiService for all HTTP operations and SSE subscriptions.
  */
 
@@ -87,7 +86,45 @@ export class ApiItemService implements ItemService {
   }
 
   async reorder(itemId: string, newPosition: number): Promise<void> {
-    await this.apiService.updateItem(itemId, { sort: newPosition });
+    // Get items in current sort order
+    const allItems = await firstValueFrom(this.items$);
+    if (!allItems) return;
+
+    // Convert sort to numbers (defensive - backend should return numbers but handle cached string data)
+    const sortedItems = [...allItems]
+      .map(item => ({
+        ...item,
+        sort: typeof item.sort === 'string' ? Number(item.sort) : item.sort,
+      }))
+      .sort((a, b) => a.sort - b.sort);
+    const draggedItem = sortedItems.find((i) => i.id === itemId);
+
+    if (!draggedItem) return;
+
+    const oldPosition = sortedItems.findIndex((i) => i.id === itemId);
+    if (oldPosition === newPosition) return;
+
+    // Remove item from current position to get the correct neighbors
+    sortedItems.splice(oldPosition, 1);
+
+    // Calculate new sort value based on neighbors at new position
+    let newSort: number;
+
+    if (newPosition === 0) {
+      // Moving to first position
+      newSort = sortedItems[0].sort / 2;
+    } else if (newPosition >= sortedItems.length) {
+      // Moving to last position
+      newSort = sortedItems[sortedItems.length - 1].sort + 1;
+    } else {
+      // Moving between two items
+      const prevItem = sortedItems[newPosition - 1];
+      const nextItem = sortedItems[newPosition];
+      newSort = (prevItem.sort + nextItem.sort) / 2;
+    }
+
+    // Update only the dragged item
+    await this.apiService.updateItem(itemId, { sort: newSort });
   }
 
   async updateAccountReferences(

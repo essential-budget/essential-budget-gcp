@@ -9,7 +9,7 @@
  *
  * Key Features:
  * - Observable streams for budgets and selection
- * - Soft deletion with retention period
+ * - Hard deletion with cascading deletes
  * - User-specific budget lists
  * - Budget selection tracking
  * - Sort order management
@@ -22,6 +22,10 @@
 import { Repository } from '@/core/repositories/Repository';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { Observable } from 'rxjs';
+import type {
+  BudgetShareResponse,
+  PermissionLevel,
+} from '@my-eb-app/shared/schemas';
 
 export interface BudgetService extends Repository<Budget> {
   /**
@@ -67,9 +71,16 @@ export interface BudgetService extends Repository<Budget> {
   selectBudget(budgetId: string): Promise<void>;
 
   /**
-   * Soft deletes a budget
+   * Hard deletes a budget immediately with cascading deletes
    * @param budgetId Budget ID to delete
-   * @param retentionDays Number of days to retain before hard delete
+   */
+  hardDelete(budgetId: string): Promise<void>;
+
+  /**
+   * Deletes a budget (legacy method name, now performs hard delete)
+   * @param budgetId Budget ID to delete
+   * @param retentionDays Ignored (retained for backward compatibility)
+   * @deprecated Use hardDelete instead
    */
   softDelete(budgetId: string, retentionDays?: number): Promise<void>;
 
@@ -89,4 +100,41 @@ export interface BudgetService extends Repository<Budget> {
    * Releases resources
    */
   dispose(): void;
+
+  /**
+   * Share a budget with another user
+   * @param budgetId Budget ID to share
+   * @param email Email of user to share with
+   * @param permission Permission level (view, edit, admin)
+   */
+  shareBudget(
+    budgetId: string,
+    email: string,
+    permission?: PermissionLevel
+  ): Promise<BudgetShareResponse>;
+
+  /**
+   * Get all shares for a budget
+   * @param budgetId Budget ID
+   */
+  getBudgetShares(budgetId: string): Promise<BudgetShareResponse[]>;
+
+  /**
+   * Update share permission for a user
+   * @param budgetId Budget ID
+   * @param userFirebaseUid Firebase UID of the shared user
+   * @param permission New permission level
+   */
+  updateSharePermission(
+    budgetId: string,
+    userFirebaseUid: string,
+    permission: PermissionLevel
+  ): Promise<BudgetShareResponse>;
+
+  /**
+   * Revoke budget share for a user
+   * @param budgetId Budget ID
+   * @param userFirebaseUid Firebase UID of the shared user
+   */
+  revokeShare(budgetId: string, userFirebaseUid: string): Promise<void>;
 }

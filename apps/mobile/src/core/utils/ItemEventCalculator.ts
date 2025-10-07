@@ -72,7 +72,6 @@ import {
   ItemEventStatus,
   formatItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { Timestamp } from 'firebase/firestore';
 import { DateUtils, TimeUnit } from './DateUtils';
 
 // Type Definitions
@@ -174,7 +173,7 @@ export const calculateItemEvents = ({
   // console.log(JSON.stringify(itemEvents.map(e => (`event - nm: ${e.nm}, payOn: ${e.payOn.toISOString()} pos: ${e.pos}, sort: ${e.sort} | change - sort: ${e.change?.sort ?? 'undefined'}`)), null, 2))
 
   // Calculate running totals and add headers if needed
-  const totals = accounts.map((act) => ({ nm: act.nm, bal: act.bal })); // Already in cents from Firestore
+  const totals = accounts.map((act) => ({ nm: act.nm, bal: act.bal })); // Already in cents
   const itemEventsWithHeaders: GridItemEvent[] = [];
   let currentHeader: ItemEventHeader | undefined;
 
@@ -201,7 +200,7 @@ export const calculateItemEvents = ({
     // For tracking items with transactions, use the higher of budgeted or actual
     if (event.item.trk && event.change?.txs && event.change.txs.length > 0) {
       const transactionTotal = event.change.txs.reduce(
-        (sum, tx) => sum + Math.abs(tx.amount),
+        (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
         0,
       );
       const budgetedAmount = Math.abs(amount);
@@ -350,8 +349,7 @@ function createEvent(
         Math.sign(event.amt) * Math.max(budgetedAmount, transactionTotal);
     }
     if (change.sort !== undefined) {
-      // console.log(`>>> changing sort from event.sort ${event.sort} to change.sort ${change.sort}`);
-      event.sort = change.sort;
+      event.sort = change.sort ?? 0;
       // console.log(JSON.stringify(
       //   {
       //     index: event.index,
@@ -410,12 +408,15 @@ function generateEventInfos(item: Item, endOfForecast: Date): ItemEventInfo[] {
   item.sch.forEach((schedule) => {
     if (!schedule.rep) {
       // Handle one-time occurrences
-      if (schedule.on && schedule.on <= endOfForecast) {
-        itemEventInfos.push({
-          item,
-          schedule,
-          dueOn: schedule.on,
-        });
+      if (schedule.on) {
+        const dueOn = DateUtils.toDateAtNoonUTC(schedule.on);
+        if (dueOn <= endOfForecast) {
+          itemEventInfos.push({
+            item,
+            schedule,
+            dueOn,
+          });
+        }
       }
       return;
     }
@@ -423,8 +424,12 @@ function generateEventInfos(item: Item, endOfForecast: Date): ItemEventInfo[] {
     // Handle repeating occurrences
     const increment = schedule.evy || 1;
     // Ensure dates are at noon UTC to avoid timezone issues
-    const begDate = schedule.beg || DateUtils.toDateAtNoonUTC(new Date());
-    const endDate = schedule.end ? schedule.end : endOfForecast;
+    const begDate = schedule.beg
+      ? DateUtils.toDateAtNoonUTC(schedule.beg)
+      : DateUtils.toDateAtNoonUTC(new Date());
+    const endDate = schedule.end
+      ? DateUtils.toDateAtNoonUTC(schedule.end)
+      : endOfForecast;
 
     if (!endDate) {
       return;
@@ -591,7 +596,7 @@ function generateMonthlyEvents(
  *
  * This sort is designed to handle both changed and unchanged events consistently,
  * where unchanged events are those generated in memory from schedules without
- * corresponding changes in Firestore.
+ * corresponding changes.
  *
  * @example
  * Events will be ordered like:

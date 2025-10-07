@@ -10,7 +10,7 @@ The core infrastructure is organized into several key areas:
 - **Configuration** - Firebase and other service configurations
 - **Features** - Core application features like authentication and routing
 - **Hooks** - Custom React hooks for common functionality
-- **Repositories** - Data access layer with Firestore integration
+- **Repositories** - Data access layer with API integration
 - **Route Guards** - Authentication and authorization protection
 - **Types** - Core TypeScript interfaces and types
 - **Utils** - Utility functions and helpers
@@ -48,7 +48,6 @@ src/core/
 │   ├── useSearch.ts       # Search functionality
 │   └── useWindowSize.ts   # Window size tracking
 ├── repositories/          # Data access layer
-│   ├── FirestoreRepository.ts  # Base Firestore repository
 │   └── Repository.ts      # Repository interface
 ├── route-guards/          # Route protection
 │   └── PrivateRoute.tsx   # Authentication guard
@@ -96,18 +95,18 @@ interface Repository<T extends { id: string }> {
   generateId(): string;
   getAll(): Promise<T[]>;
   getById(id: string): Promise<T | null>;
-  create(item: T, batch?: WriteBatch): Promise<void>;
-  update(item: Partial<T> & { id: string }, batch?: WriteBatch): Promise<void>;
-  delete(id: string, batch?: WriteBatch): Promise<void>;
+  create(item: T): Promise<void>;
+  update(item: Partial<T> & { id: string }): Promise<void>;
+  delete(id: string): Promise<void>;
   dispose(): void;
 }
 ```
 
-**FirestoreRepository** provides a base implementation with:
+**API Repositories** provide implementation with:
 - Automatic ID generation
 - Serialization/deserialization
-- Batch operation support
-- Type safety with TypeScript generics
+- RESTful API communication
+- Type safety with TypeScript generics and Zod validation
 
 ### Custom Hooks
 
@@ -132,10 +131,10 @@ Comprehensive utility functions covering:
 ### Firebase Configuration
 
 Located in `config/firebase-config.ts`, provides:
-- Firebase app initialization
-- Firestore database connection
-- Authentication setup
+- Firebase app initialization (for authentication only)
+- Firebase Auth setup
 - Environment-specific configuration
+- **Note**: Data storage uses PostgreSQL via API backend
 
 ## Type System
 
@@ -184,7 +183,7 @@ interface OrderedEntityWithId {
 
 - Building new applications that need proven UI components
 - Requiring consistent user experience across apps
-- Needing Firebase integration with TypeScript
+- Needing authentication with TypeScript
 - Wanting mobile-first responsive design
 
 ### Extension Points
@@ -199,7 +198,8 @@ interface OrderedEntityWithId {
 - **React 19+** - Modern React features
 - **TypeScript** - Full type safety
 - **Ionic Framework 8** - Mobile UI components
-- **Firebase** - Backend services
+- **Firebase Auth** - Authentication only
+- **PostgreSQL Backend** - Data storage via API
 - **SASS** - Styling preprocessor
 
 ## Testing

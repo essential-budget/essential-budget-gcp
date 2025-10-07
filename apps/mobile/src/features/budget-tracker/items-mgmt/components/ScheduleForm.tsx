@@ -12,8 +12,7 @@ import {
   IonText,
   IonNote,
 } from '@ionic/react';
-import { Schedule } from '@my-eb-app/shared/types/budget-tracker';
-import { Timestamp } from 'firebase/firestore';
+import type { ScheduleBase } from '@my-eb-app/shared/schemas';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { DateUtils } from '@/core/utils/DateUtils';
 import CurrencyInput from '@/core/components/CurrencyInput';
@@ -24,8 +23,8 @@ import DatePicker from '@/core/components/DatePicker';
 import './ScheduleForm.scss';
 
 interface ScheduleFormProps {
-  schedule?: Schedule;
-  onChange: (schedule: Schedule) => void;
+  schedule?: ScheduleBase;
+  onChange: (schedule: ScheduleBase) => void;
   onValidationChange: (errors: ValidationErrors) => void;
   validateOnMount?: boolean;
 }
@@ -496,7 +495,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
       amt = 0;
     }
 
-    const newSchedule: Schedule = {
+    const newSchedule: ScheduleBase = {
       amt,
       rep: formState.frequencyType === 'every',
     };

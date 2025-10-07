@@ -70,7 +70,7 @@ export class UserRepository extends BaseRepository<User> {
       p_ai_preferences: null
     };
 
-    const result = await this.callProcedure<CreateUserResult[], CreateUserParams>('sp_create_user', params, true);
+    const result = await this.callProcedure<CreateUserResult[], CreateUserParams>('fn_create_user', params, true);
     const userId = result[0].p_user_id;
     const user = await this.findById(userId);
 
@@ -104,8 +104,8 @@ export class UserRepository extends BaseRepository<User> {
       p_user_id: userId,
       p_display_name: updates.nm || null,
       p_locale: updates.loc || null,
-      p_email_preferences: updates.emlPref ? JSON.stringify(updates.emlPref) : null,
-      p_ai_preferences: updates.aiPreferences ? JSON.stringify(updates.aiPreferences) : null,
+      p_email_preferences: null, // Email preferences moved to settings
+      p_ai_preferences: null, // AI preferences moved to settings
       p_settings: null
     };
 
@@ -116,6 +116,29 @@ export class UserRepository extends BaseRepository<User> {
     if (user) {
       // Emit event for SSE
       this.emit('user:updated', user);
+    }
+
+    return user;
+  }
+
+  /**
+   * Update user login timestamp (called on each login)
+   * Only updates: last_login, display_name (if changed), provider
+   */
+  async updateLogin(userId: string, displayName?: string, provider?: string): Promise<User | null> {
+    const params = {
+      p_user_id: userId,
+      p_display_name: displayName || null,
+      p_provider: provider || null
+    };
+
+    await this.callProcedure<void, typeof params>('sp_update_user_login', params);
+
+    const user = await this.findById(userId);
+
+    if (user) {
+      // Emit event for SSE
+      this.emit('user:login', user);
     }
 
     return user;
@@ -165,7 +188,7 @@ export class UserRepository extends BaseRepository<User> {
   }
 
   /**
-   * Delete user (soft delete)
+   * Delete user (hard delete with cascading)
    */
   async delete(userId: string): Promise<void> {
     await this.callProcedure<void, { p_user_id: string }>('sp_delete_user', { p_user_id: userId });

@@ -15,7 +15,6 @@ import {
   IonButton,
 } from '@ionic/react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { db } from '@/core/config/firebase-config';
 import { BackupRestoreService } from '@/services/BackupRestoreService';
 import { setToastHandler } from '@/utils/fileSaver';
 import type { Item, Category } from '@my-eb-app/shared/types/budget-tracker';
@@ -56,11 +55,8 @@ export const BackupModal: React.FC<BackupModalProps> = ({
   }, [budgetTrackerService]);
 
   const backupService = React.useMemo(() => {
-    if (userId) {
-      return new BackupRestoreService(db, userId);
-    }
-    return null;
-  }, [userId]);
+    return new BackupRestoreService();
+  }, []);
 
   useEffect(() => {
     setToastHandler((message: string, color?: string) => {

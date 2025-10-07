@@ -22,12 +22,15 @@ CREATE OR REPLACE PROCEDURE sp_create_user(
 )
 LANGUAGE plpgsql
 AS $$
+DECLARE
+  v_ai_enabled BOOLEAN;
+  v_reasoning_level TEXT;
 BEGIN
-  -- Insert user
+  -- Insert user (WITHOUT last_login - that's only set on login, not signup)
   INSERT INTO users (
-    firebase_uid, email, display_name, provider, locale, photo_url, last_login
+    firebase_uid, email, display_name, provider, locale, photo_url
   ) VALUES (
-    p_firebase_uid, p_email, p_display_name, p_provider, p_locale, p_photo_url, NOW()
+    p_firebase_uid, p_email, p_display_name, p_provider, p_locale, p_photo_url
   ) RETURNING id INTO p_user_id;
 
   -- Insert email preferences if provided
@@ -40,23 +43,24 @@ BEGIN
       COALESCE((p_email_preferences->>'svcUpdates')::BOOLEAN, false),
       COALESCE((p_email_preferences->>'features')::BOOLEAN, false)
     );
+  ELSE
+    -- Create default email preferences if not provided
+    INSERT INTO email_preferences (user_id, opt_out_all, opt_out_service_updates, opt_out_features)
+    VALUES (p_user_id, false, false, false);
   END IF;
 
-  -- Insert AI preferences if provided
+  -- Extract ai settings from ai_preferences if provided
   IF p_ai_preferences IS NOT NULL THEN
-    INSERT INTO ai_preferences (
-      user_id, ai_enabled, provider, reasoning_level
-    ) VALUES (
-      p_user_id,
-      COALESCE((p_ai_preferences->>'aiEnabled')::BOOLEAN, false),
-      p_ai_preferences->>'provider',
-      p_ai_preferences->>'reasoningLevel'
-    );
+    v_ai_enabled := COALESCE((p_ai_preferences->>'aiEnabled')::BOOLEAN, true);
+    v_reasoning_level := COALESCE(p_ai_preferences->>'reasoningLevel', 'low');
+  ELSE
+    v_ai_enabled := true;
+    v_reasoning_level := 'low';
   END IF;
 
-  -- Create default user settings
-  INSERT INTO user_settings (user_id, planner_header_type)
-  VALUES (p_user_id, 0);
+  -- Create default user settings with ai preferences
+  INSERT INTO user_settings (user_id, planner_header_type, ai_enabled, ai_reasoning_level, use_integrated_ai)
+  VALUES (p_user_id, 0, v_ai_enabled, v_reasoning_level, true);
 END;
 $$;
 
@@ -67,10 +71,14 @@ CREATE OR REPLACE PROCEDURE sp_update_user(
   p_locale TEXT DEFAULT NULL,
   p_email_preferences JSONB DEFAULT NULL,
   p_ai_preferences JSONB DEFAULT NULL,
-  p_settings JSONB DEFAULT NULL
+  p_settings TEXT DEFAULT NULL  -- TEXT because repository passes JSON.stringify() result
 )
 LANGUAGE plpgsql
 AS $$
+DECLARE
+  v_ai_enabled BOOLEAN;
+  v_reasoning_level TEXT;
+  v_settings JSONB;
 BEGIN
   -- Update user fields if provided
   IF p_display_name IS NOT NULL OR p_locale IS NOT NULL THEN
@@ -99,74 +107,85 @@ BEGIN
       updated_at = NOW();
   END IF;
 
-  -- Update AI preferences
+  -- Extract ai settings from ai_preferences if provided (for backwards compatibility)
   IF p_ai_preferences IS NOT NULL THEN
-    INSERT INTO ai_preferences (
-      user_id, ai_enabled, provider, reasoning_level
-    ) VALUES (
-      p_user_id,
-      COALESCE((p_ai_preferences->>'aiEnabled')::BOOLEAN, false),
-      p_ai_preferences->>'provider',
-      p_ai_preferences->>'reasoningLevel'
-    )
+    v_ai_enabled := COALESCE((p_ai_preferences->>'aiEnabled')::BOOLEAN, true);
+    v_reasoning_level := COALESCE(p_ai_preferences->>'reasoningLevel', 'low');
+
+    -- Update or insert user_settings with ai preferences
+    INSERT INTO user_settings (user_id, ai_enabled, ai_reasoning_level)
+    VALUES (p_user_id, v_ai_enabled, v_reasoning_level)
     ON CONFLICT (user_id) DO UPDATE SET
       ai_enabled = EXCLUDED.ai_enabled,
-      provider = EXCLUDED.provider,
-      reasoning_level = EXCLUDED.reasoning_level,
+      ai_reasoning_level = EXCLUDED.ai_reasoning_level,
       updated_at = NOW();
   END IF;
 
-  -- Update settings
+  -- Update settings (partial updates supported)
   IF p_settings IS NOT NULL THEN
+    -- Cast TEXT to JSONB
+    v_settings := p_settings::JSONB;
+
     INSERT INTO user_settings (
-      user_id, last_selected_budget_id, planner_header_type
+      user_id, last_selected_budget_id, planner_header_type, max_events_per_day, ai_enabled, ai_reasoning_level, use_integrated_ai
     ) VALUES (
       p_user_id,
-      (p_settings->>'bgt')::UUID,
-      COALESCE((p_settings->>'plnHd')::INTEGER, 0)
+      (v_settings->>'bgt')::UUID,
+      (v_settings->>'plnHd')::INTEGER,
+      (v_settings->>'maxEvtDay')::INTEGER,
+      (v_settings->>'aiEnabled')::BOOLEAN,
+      v_settings->>'aiReasoningLevel',
+      (v_settings->>'useIntegratedAI')::BOOLEAN
     )
     ON CONFLICT (user_id) DO UPDATE SET
-      last_selected_budget_id = EXCLUDED.last_selected_budget_id,
-      planner_header_type = EXCLUDED.planner_header_type,
+      last_selected_budget_id = COALESCE(EXCLUDED.last_selected_budget_id, user_settings.last_selected_budget_id),
+      planner_header_type = COALESCE(EXCLUDED.planner_header_type, user_settings.planner_header_type),
+      max_events_per_day = COALESCE(EXCLUDED.max_events_per_day, user_settings.max_events_per_day),
+      ai_enabled = COALESCE(EXCLUDED.ai_enabled, user_settings.ai_enabled),
+      ai_reasoning_level = COALESCE(EXCLUDED.ai_reasoning_level, user_settings.ai_reasoning_level),
+      use_integrated_ai = COALESCE(EXCLUDED.use_integrated_ai, user_settings.use_integrated_ai),
       updated_at = NOW();
   END IF;
+END;
+$$;
+
+-- Update user login timestamp and provider (called on each login)
+-- Only updates: last_login, display_name (if changed), provider
+CREATE OR REPLACE PROCEDURE sp_update_user_login(
+  p_user_id UUID,
+  p_display_name TEXT DEFAULT NULL,
+  p_provider TEXT DEFAULT NULL
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  UPDATE users
+  SET
+    last_login = NOW(),
+    display_name = COALESCE(p_display_name, display_name),
+    provider = COALESCE(p_provider, provider),
+    updated_at = NOW()
+  WHERE id = p_user_id;
+END;
+$$;
+
+-- Delete user (hard delete with cascading)
+CREATE OR REPLACE PROCEDURE sp_delete_user(
+  p_user_id UUID
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  -- Hard delete (cascades to all related data via ON DELETE CASCADE)
+  DELETE FROM users
+  WHERE id = p_user_id;
 END;
 $$;
 
 -- ============================================================================
 -- BUDGET PROCEDURES
 -- ============================================================================
-
--- Create budget
-CREATE OR REPLACE PROCEDURE sp_create_budget(
-  p_user_id UUID,
-  p_name TEXT,
-  OUT p_budget_id UUID,
-  p_currency TEXT DEFAULT 'USD',
-  p_is_ai_generated BOOLEAN DEFAULT false,
-  p_is_integrated_ai BOOLEAN DEFAULT false
-)
-LANGUAGE plpgsql
-AS $$
-DECLARE
-  v_sort_order INTEGER;
-BEGIN
-  -- Get next sort order
-  v_sort_order := fn_get_next_sort_order('budgets', 'user_id', p_user_id);
-
-  -- Insert budget
-  INSERT INTO budgets (
-    user_id, name, currency, sort_order, is_ai_generated, is_integrated_ai
-  ) VALUES (
-    p_user_id, p_name, p_currency, v_sort_order, p_is_ai_generated, p_is_integrated_ai
-  ) RETURNING id INTO p_budget_id;
-
-  -- Update user's last selected budget
-  UPDATE user_settings
-  SET last_selected_budget_id = p_budget_id, updated_at = NOW()
-  WHERE user_id = p_user_id;
-END;
-$$;
+-- Note: sp_create_budget removed - logic moved to TypeScript (budget.repository.ts)
 
 -- Update budget
 CREATE OR REPLACE PROCEDURE sp_update_budget(
@@ -193,7 +212,7 @@ BEGIN
 END;
 $$;
 
--- Delete budget (soft delete)
+-- Delete budget (hard delete with cascading)
 CREATE OR REPLACE PROCEDURE sp_delete_budget(
   p_user_id UUID,
   p_budget_id UUID
@@ -206,12 +225,8 @@ BEGIN
     RAISE EXCEPTION 'User does not have permission to delete this budget';
   END IF;
 
-  -- Soft delete
-  UPDATE budgets
-  SET
-    is_deleted = true,
-    deleted_at = NOW(),
-    updated_at = NOW()
+  -- Hard delete (cascades to all related data via ON DELETE CASCADE)
+  DELETE FROM budgets
   WHERE id = p_budget_id;
 END;
 $$;
@@ -241,175 +256,17 @@ $$;
 -- ============================================================================
 -- ACCOUNT PROCEDURES
 -- ============================================================================
-
--- Create account
-CREATE OR REPLACE PROCEDURE sp_create_account(
-  p_user_id UUID,
-  p_budget_id UUID,
-  p_name TEXT,
-  OUT p_account_id UUID,
-  p_description TEXT DEFAULT NULL,
-  p_balance INTEGER DEFAULT 0, -- Amount in minor units (cents)
-  p_foreground_color TEXT DEFAULT NULL,
-  p_background_color TEXT DEFAULT NULL,
-  p_icon_name TEXT DEFAULT NULL
-)
-LANGUAGE plpgsql
-AS $$
-DECLARE
-  v_sort_order INTEGER;
-BEGIN
-  -- Verify user can edit the budget
-  IF NOT fn_user_can_access_budget(p_user_id, p_budget_id, 'edit') THEN
-    RAISE EXCEPTION 'User does not have permission to edit this budget';
-  END IF;
-
-  -- Get next sort order
-  v_sort_order := fn_get_next_sort_order('accounts', 'budget_id', p_budget_id);
-
-  -- Insert account
-  INSERT INTO accounts (
-    budget_id, name, description, balance, foreground_color,
-    background_color, icon_name, sort_order
-  ) VALUES (
-    p_budget_id, p_name, p_description, p_balance, p_foreground_color,
-    p_background_color, p_icon_name, v_sort_order
-  ) RETURNING id INTO p_account_id;
-END;
-$$;
+-- Note: sp_create_account removed - logic moved to TypeScript (account.repository.ts)
 
 -- ============================================================================
 -- CATEGORY PROCEDURES
 -- ============================================================================
-
--- Create category
-CREATE OR REPLACE PROCEDURE sp_create_category(
-  p_user_id UUID,
-  p_budget_id UUID,
-  p_type CHAR(1),
-  p_name TEXT,
-  OUT p_category_id UUID,
-  p_description TEXT DEFAULT NULL,
-  p_parent_id UUID DEFAULT NULL,
-  p_icon_name TEXT DEFAULT NULL,
-  p_foreground_color TEXT DEFAULT NULL,
-  p_background_color TEXT DEFAULT NULL
-)
-LANGUAGE plpgsql
-AS $$
-DECLARE
-  v_sort_order INTEGER;
-BEGIN
-  -- Verify user can edit the budget
-  IF NOT fn_user_can_access_budget(p_user_id, p_budget_id, 'edit') THEN
-    RAISE EXCEPTION 'User does not have permission to edit this budget';
-  END IF;
-
-  -- Get next sort order
-  v_sort_order := fn_get_next_sort_order('categories', 'budget_id', p_budget_id);
-
-  -- Insert category
-  INSERT INTO categories (
-    budget_id, parent_id, type, name, description,
-    icon_name, foreground_color, background_color, sort_order
-  ) VALUES (
-    p_budget_id, p_parent_id, p_type, p_name, p_description,
-    p_icon_name, p_foreground_color, p_background_color, v_sort_order
-  ) RETURNING id INTO p_category_id;
-END;
-$$;
+-- Note: sp_create_category removed - logic moved to TypeScript (category.repository.ts)
 
 -- ============================================================================
 -- ITEM PROCEDURES
 -- ============================================================================
-
--- Create item with schedules
-CREATE OR REPLACE PROCEDURE sp_create_item_with_schedules(
-  p_user_id UUID,
-  p_budget_id UUID,
-  p_name TEXT,
-  p_account_id UUID,
-  p_category_id UUID,
-  OUT p_item_id UUID,
-  p_description TEXT DEFAULT NULL,
-  p_bank_description TEXT DEFAULT NULL,
-  p_track_actuals BOOLEAN DEFAULT false,
-  p_auto_pay BOOLEAN DEFAULT false,
-  p_schedules JSONB DEFAULT '[]'::JSONB
-)
-LANGUAGE plpgsql
-AS $$
-DECLARE
-  v_sort_order INTEGER;
-  v_schedule JSONB;
-  v_schedule_id UUID;
-  v_day INTEGER;
-BEGIN
-  -- Verify user can edit the budget
-  IF NOT fn_user_can_access_budget(p_user_id, p_budget_id, 'edit') THEN
-    RAISE EXCEPTION 'User does not have permission to edit this budget';
-  END IF;
-
-  -- Verify account belongs to budget
-  IF NOT fn_validate_account_budget(p_account_id, p_budget_id) THEN
-    RAISE EXCEPTION 'Account does not belong to this budget';
-  END IF;
-
-  -- Verify category belongs to budget
-  IF NOT fn_validate_category_budget(p_category_id, p_budget_id) THEN
-    RAISE EXCEPTION 'Category does not belong to this budget';
-  END IF;
-
-  -- Get next sort order
-  v_sort_order := fn_get_next_sort_order('items', 'budget_id', p_budget_id);
-
-  -- Insert item
-  INSERT INTO items (
-    budget_id, account_id, category_id, name, description,
-    bank_description, track_actuals, auto_pay, sort_order
-  ) VALUES (
-    p_budget_id, p_account_id, p_category_id, p_name, p_description,
-    p_bank_description, p_track_actuals, p_auto_pay, v_sort_order
-  ) RETURNING id INTO p_item_id;
-
-  -- Insert schedules
-  FOR v_schedule IN SELECT * FROM jsonb_array_elements(p_schedules)
-  LOOP
-    INSERT INTO schedules (
-      item_id, amount, is_repeating, is_weekly, interval_every,
-      one_time_date, start_date, has_end, end_date
-    ) VALUES (
-      p_item_id,
-      (v_schedule->>'amt')::INTEGER,
-      COALESCE((v_schedule->>'rep')::BOOLEAN, false),
-      COALESCE((v_schedule->>'weekly')::BOOLEAN, false),
-      (v_schedule->>'evy')::INTEGER,
-      (v_schedule->>'on')::DATE,
-      (v_schedule->>'beg')::DATE,
-      COALESCE((v_schedule->>'hasEnd')::BOOLEAN, false),
-      (v_schedule->>'end')::DATE
-    ) RETURNING id INTO v_schedule_id;
-
-    -- Insert monthly dates if present
-    IF v_schedule->'dts' IS NOT NULL THEN
-      FOR v_day IN SELECT * FROM jsonb_array_elements_text(v_schedule->'dts')
-      LOOP
-        INSERT INTO schedule_monthly_dates (schedule_id, day_of_month)
-        VALUES (v_schedule_id, v_day::INTEGER);
-      END LOOP;
-    END IF;
-
-    -- Insert weekdays if present
-    IF v_schedule->'dys' IS NOT NULL THEN
-      FOR v_day IN SELECT * FROM jsonb_array_elements_text(v_schedule->'dys')
-      LOOP
-        INSERT INTO schedule_weekdays (schedule_id, day_of_week)
-        VALUES (v_schedule_id, v_day::INTEGER);
-      END LOOP;
-    END IF;
-  END LOOP;
-END;
-$$;
+-- Note: sp_create_item_with_schedules removed - logic moved to TypeScript (item.repository.ts)
 
 -- Update item
 CREATE OR REPLACE PROCEDURE sp_update_item(

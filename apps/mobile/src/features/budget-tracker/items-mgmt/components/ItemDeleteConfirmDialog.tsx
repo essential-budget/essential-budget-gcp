@@ -71,7 +71,7 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
       // Subscribe to item changes observable to get detailed attribute analysis
       const subscription = budgetTrackerService.itemChanges$.subscribe(
         (allChanges) => {
-          const eventChanges = allChanges.filter(
+          const eventChanges = (allChanges || []).filter(
             (change) => change.itemId === item.id,
           );
           const changedAttributes: { [key: string]: number } = {};

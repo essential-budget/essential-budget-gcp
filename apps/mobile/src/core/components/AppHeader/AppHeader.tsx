@@ -8,8 +8,8 @@ import {
   IonBadge,
   IonPopover,
 } from '@ionic/react';
-import { swapHorizontal, arrowForward, search, menu } from 'ionicons/icons';
-import { ReactNode, useEffect, useState } from 'react';
+import { layersOutline, arrowForward, search, menu } from 'ionicons/icons';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { ThemeToggle } from '@/core/components/ThemeToggle';
@@ -40,6 +40,8 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   const [selectedBudget, setSelectedBudget] = useState<Budget | undefined>();
   const [showPopover, setShowPopover] = useState<any>(null);
   const isInBudgetsRoute = location.pathname === ROUTES.BUDGET_TRACKER_BUDGETS;
+  // eslint-disable-next-line no-undef
+  const searchbarRef = useRef<HTMLIonSearchbarElement>(null);
 
   // console.log('>>> filteredCount', filteredCount);
 
@@ -57,6 +59,15 @@ const AppHeader: React.FC<AppHeaderProps> = ({
     };
   }, []);
 
+  // Focus search input when shown
+  useEffect(() => {
+    if (showSearch && searchbarRef.current) {
+      setTimeout(() => {
+        searchbarRef.current?.setFocus();
+      }, 100);
+    }
+  }, [showSearch]);
+
   // Close popover on window resize
   useEffect(() => {
     const handleResize = () => {
@@ -71,12 +82,8 @@ const AppHeader: React.FC<AppHeaderProps> = ({
     };
   }, [showPopover]);
 
-  const swapBudget = () => {
-    if (isInBudgetsRoute) {
-      history.push(ROUTES.BUDGET_TRACKER_ACCOUNTS);
-    } else {
-      history.push(ROUTES.BUDGET_TRACKER_BUDGETS);
-    }
+  const goToBudgets = () => {
+    history.push(ROUTES.BUDGET_TRACKER_BUDGETS);
   };
 
   const handleMenuToggle = (e: React.MouseEvent) => {
@@ -118,17 +125,14 @@ const AppHeader: React.FC<AppHeaderProps> = ({
           </div>
 
           <div className="right-buttons">
-            {selectedBudget && !isInBudgetsRoute && (
-              <IonButton
-                onClick={swapBudget}
-                aria-label={isInBudgetsRoute ? 'Open Budget' : 'Swap Budget'}
-              >
-                <IonIcon
-                  slot="icon-only"
-                  icon={isInBudgetsRoute ? arrowForward : swapHorizontal}
-                />
-              </IonButton>
-            )}
+            <IonButton onClick={goToBudgets} aria-label={'All Budgets'}>
+              <IonIcon
+                slot="icon-only"
+                icon={layersOutline}
+                title="All Budgets"
+              />
+            </IonButton>
+
             {onSearch && (
               <div>
                 {filteredCount > 0 && (
@@ -171,6 +175,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
       {showSearch && (
         <IonToolbar>
           <IonSearchbar
+            ref={searchbarRef}
             placeholder="Search"
             aria-label="Search bar"
             value={searchQuery}

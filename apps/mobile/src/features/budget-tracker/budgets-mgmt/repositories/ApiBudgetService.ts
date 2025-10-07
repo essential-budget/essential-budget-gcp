@@ -1,13 +1,11 @@
 /**
  * ApiBudgetService - API-based implementation of BudgetService
  *
- * Replaces FirestoreBudgetRepository with API calls to the backend.
  * Uses the unified ApiService for all HTTP operations and SSE subscriptions.
  *
  * Key Features:
  * - Implements BudgetService interface exactly
  * - Delegates to ApiService singleton for HTTP calls
- * - Maintains same observables as Firestore implementation
  * - No type conversion needed (API uses frontend types)
  */
 
@@ -15,6 +13,12 @@ import { BudgetService } from './BudgetService';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { ApiService } from '@/services/api/ApiService';
 import { Observable, firstValueFrom } from 'rxjs';
+import type {
+  BudgetShareResponse,
+  ShareBudgetRequest,
+  UpdateSharePermissionRequest,
+  PermissionLevel,
+} from '@my-eb-app/shared/schemas';
 
 export class ApiBudgetService implements BudgetService {
   private apiService: ApiService;
@@ -68,7 +72,48 @@ export class ApiBudgetService implements BudgetService {
   }
 
   async changeBudgetSort(budgetId: string, newPosition: number): Promise<void> {
-    await this.apiService.updateBudget(budgetId, { sort: newPosition });
+    // Get budgets in current sort order
+    const allBudgets = await firstValueFrom(this.budgets$);
+    if (!allBudgets) return;
+
+    // Filter budgets with valid sort values and sort them
+    // Budgets without sort values are treated as having sort = 0
+    const sortedBudgets = [...allBudgets]
+      .map((b) => ({ ...b, sort: b.sort ?? 0 }))
+      .sort((a, b) => a.sort - b.sort);
+
+    const draggedBudget = sortedBudgets.find((b) => b.id === budgetId);
+
+    if (!draggedBudget) return;
+
+    const oldPosition = sortedBudgets.findIndex((b) => b.id === budgetId);
+    if (oldPosition === newPosition) return;
+
+    // Remove budget from current position to get the correct neighbors
+    sortedBudgets.splice(oldPosition, 1);
+
+    // Calculate new sort value based on neighbors at new position
+    let newSort: number;
+
+    if (newPosition === 0) {
+      // Moving to first position
+      const firstSort = sortedBudgets[0]?.sort ?? 1;
+      newSort = firstSort / 2;
+    } else if (newPosition >= sortedBudgets.length) {
+      // Moving to last position
+      const lastSort = sortedBudgets[sortedBudgets.length - 1]?.sort ?? 0;
+      newSort = lastSort + 1;
+    } else {
+      // Moving between two items
+      const prevBudget = sortedBudgets[newPosition - 1];
+      const nextBudget = sortedBudgets[newPosition];
+      const prevSort = prevBudget?.sort ?? 0;
+      const nextSort = nextBudget?.sort ?? 1;
+      newSort = (prevSort + nextSort) / 2;
+    }
+
+    // Update only the dragged budget
+    await this.apiService.updateBudget(budgetId, { sort: newSort });
   }
 
   async selectBudget(budgetId: string): Promise<void> {
@@ -77,8 +122,13 @@ export class ApiBudgetService implements BudgetService {
     this.apiService.selectBudget(budget);
   }
 
-  async softDelete(budgetId: string, retentionDays?: number): Promise<void> {
+  async hardDelete(budgetId: string): Promise<void> {
     await this.apiService.deleteBudget(budgetId);
+  }
+
+  // Legacy method name for backward compatibility
+  async softDelete(budgetId: string, retentionDays?: number): Promise<void> {
+    await this.hardDelete(budgetId);
   }
 
   getSelectedBudget(): Budget | null {
@@ -122,6 +172,71 @@ export class ApiBudgetService implements BudgetService {
 
   async delete(id: string, batch?: any): Promise<void> {
     await this.apiService.deleteBudget(id);
+  }
+
+  // ============= BUDGET SHARING =============
+
+  /**
+   * Share a budget with another user
+   * @param budgetId Budget ID to share
+   * @param email Email of user to share with
+   * @param permission Permission level (view, edit, admin)
+   */
+  async shareBudget(
+    budgetId: string,
+    email: string,
+    permission: PermissionLevel = 'view'
+  ): Promise<BudgetShareResponse> {
+    const request: ShareBudgetRequest = { email, permission };
+    const response = await this.apiService.request<{ success: boolean; share: BudgetShareResponse }>(
+      'POST',
+      `/budgets/${budgetId}/share`,
+      request
+    );
+    return response.share;
+  }
+
+  /**
+   * Get all shares for a budget
+   * @param budgetId Budget ID
+   */
+  async getBudgetShares(budgetId: string): Promise<BudgetShareResponse[]> {
+    return this.apiService.request<BudgetShareResponse[]>(
+      'GET',
+      `/budgets/${budgetId}/shares`
+    );
+  }
+
+  /**
+   * Update share permission for a user
+   * @param budgetId Budget ID
+   * @param userFirebaseUid Firebase UID of the shared user
+   * @param permission New permission level
+   */
+  async updateSharePermission(
+    budgetId: string,
+    userFirebaseUid: string,
+    permission: PermissionLevel
+  ): Promise<BudgetShareResponse> {
+    const request: UpdateSharePermissionRequest = { permission };
+    const response = await this.apiService.request<{ success: boolean; share: BudgetShareResponse }>(
+      'PATCH',
+      `/budgets/${budgetId}/share/${userFirebaseUid}`,
+      request
+    );
+    return response.share;
+  }
+
+  /**
+   * Revoke budget share for a user
+   * @param budgetId Budget ID
+   * @param userFirebaseUid Firebase UID of the shared user
+   */
+  async revokeShare(budgetId: string, userFirebaseUid: string): Promise<void> {
+    await this.apiService.request<{ success: boolean; message: string }>(
+      'DELETE',
+      `/budgets/${budgetId}/share/${userFirebaseUid}`
+    );
   }
 
   // ============= CLEANUP =============

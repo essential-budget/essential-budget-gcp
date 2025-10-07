@@ -1,31 +1,55 @@
 import { z } from 'zod';
+import {
+  nameSchema,
+  descriptionSchema,
+  colorOptionalSchema,
+  iconNameOptionalSchema,
+  sortOrderSchema,
+} from '../validation-helpers';
+
+/**
+ * Category Schema - Matches Category interface from budget-tracker.ts
+ */
 
 // Base category schema (for backups - no ID, no bgt)
 export const CategoryBaseSchema = z.object({
-  typ: z.enum(['I', 'E']), // Income or Expense
-  nm: z.string().min(1, 'Category name is required'),
-  des: z.string().optional(),
-  par: z.string().optional(), // parent category ID
-  on: z.boolean().default(true),
-  icn: z.string().optional(), // icon
-  sort: z.number().default(0),
-  clr: z.string().optional(), // hex color
-  bg: z.string().optional(), // background color
+  // "I" (income) or "E" (expense)
+  typ: z.enum(['I', 'E']),
+  // The display name of the category
+  nm: nameSchema,
+  // Optional description for the category
+  des: descriptionSchema,
+  // The name of the icon from the BudgetingIcons enum
+  icn: iconNameOptionalSchema,
+  // The color for the icon foreground (hex or HTML color name)
+  clr: colorOptionalSchema,
+  // The color for the icon background (hex or HTML color name)
+  bg: colorOptionalSchema,
+  // The sort order of the category
+  // If it has a parent, the sort applies only within the parent
+  sort: sortOrderSchema,
+  // The category id of the parent category or undefined if it's a top level category
+  par: z.string().optional(),
 });
 
 // Type exports (defined before schema to avoid circular reference)
 export type CategoryBase = z.infer<typeof CategoryBaseSchema>;
 export interface Category extends CategoryBase {
+  // The category id
   id: string;
+  // The budget id
   bgt: string;
+  // If par is undefined, search other categories that reference this
+  // category with the par property, then add them to this array.
+  // This array is for runtime use only, it is not persisted to the database.
   children?: Category[];
 }
 
 // Runtime category schema (includes ID and bgt)
 export const CategorySchema: z.ZodType<Category> = CategoryBaseSchema.extend({
   id: z.string(),
-  bgt: z.string(), // budget ID
-  children: z.lazy((): z.ZodType<Category[]> => z.array(CategorySchema)).optional(), // recursive for hierarchy
+  bgt: z.string(),
+  children: z.lazy((): z.ZodType<Category[]> => z.array(CategorySchema)).optional(),
 }) as any;
 
 // Category creation schema (for API)

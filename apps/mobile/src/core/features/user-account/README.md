@@ -37,7 +37,7 @@ src/core/features/user-account/
 │   ├── AccountPage.scss
 │   └── LoginPage.tsx            # Login page with auth providers
 ├── repositories/
-│   ├── FirestoreUserRepository.ts  # User data repository
+│   ├── ApiUserRepository.ts     # PostgreSQL-backed user repository (via API)
 │   └── UserRepository.ts        # User repository interface
 └── services/
     ├── AuthService.ts           # Authentication service
@@ -217,15 +217,15 @@ const AppleSignInButton: React.FC<AppleSignInButtonProps> = ({
 ### User Model
 ```typescript
 export interface User {
-  id: string;        // Firestore document id
+  id: string;        // PostgreSQL UUID
   eml?: string;      // Email address
   nm?: string;       // Display name
   prv?: string;      // Firebase auth provider
   loc?: string;      // User's selected locale (en-US by default)
-  in?: Timestamp;    // Last login date/time
-  up?: Timestamp;    // Sign up date/time
+  in?: Date;         // Last login date/time
+  up?: Date;         // Sign up date/time
   x?: boolean;       // Indicates soft delete
-  ddt?: Timestamp;   // Deletion date (for soft deletes)
+  ddt?: Date;        // Deletion date (for soft deletes)
 }
 ```
 
@@ -250,30 +250,35 @@ export interface UserRepository extends Repository<User> {
 }
 ```
 
-### Firestore User Repository
+### API User Repository
+PostgreSQL-backed user repository that communicates with the backend API:
+
 ```typescript
-export class FirestoreUserRepository 
-  extends FirestoreRepository<User> 
-  implements UserRepository {
-  
-  protected getCollectionPath(): string {
-    return 'users';
+export class ApiUserRepository implements UserRepository {
+
+  async setUser(fbUser: FirebaseUser): Promise<void> {
+    // Call backend login endpoint to create/update user
+    const user = await this.request<User>('POST', '/api/users/login');
   }
 
-  async createUser(user: User): Promise<void> {
-    await this.create(user);
+  async updateProfile(profile: Partial<User>): Promise<void> {
+    // Update user profile
+    await this.request<User>('PUT', '/api/users/profile', profile);
   }
 
-  async updateUser(user: User): Promise<void> {
-    await this.update(user);
+  async updateSettings(settings: Partial<Settings>): Promise<void> {
+    // Update user settings (AI preferences, etc.)
+    await this.request<Settings>('PATCH', '/api/users/settings', settings);
   }
 
-  async getUserById(id: string): Promise<User | null> {
-    return await this.getById(id);
+  async loadSettings(userId: string): Promise<Settings | null> {
+    // Load user settings from backend
+    return await this.request<Settings>('GET', '/api/users/settings');
   }
 
-  async deleteUser(id: string): Promise<void> {
-    await this.delete(id);
+  async hardDelete(): Promise<void> {
+    // Permanently delete user account
+    await this.request('DELETE', '/api/users/cascade');
   }
 }
 ```
@@ -290,7 +295,6 @@ Multi-platform subscription management with:
 ```typescript
 export class SubscriptionService {
   static async initialize(
-    firestore: Firestore,
     userId: string,
     delegate: SubscriptionManagerDelegate
   ): Promise<void> {

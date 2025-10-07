@@ -13,8 +13,9 @@ import {
   SuggestedItem,
   PurchasePattern
 } from '../types';
-import { priceAggregationService } from './PriceAggregationService';
-import { anonymizationService } from './AnonymizationService';
+// Price intelligence services removed - future roadmap features
+// import { priceAggregationService } from './PriceAggregationService';
+// import { anonymizationService } from './AnonymizationService';
 
 export class OptimizationService {
   
@@ -23,8 +24,9 @@ export class OptimizationService {
     location: { state: string; city?: string }
   ): Promise<GroceryList> {
     const startTime = Date.now();
-    
-    const patterns = await priceAggregationService.analyzePurchasePatterns(userId);
+
+    // TODO: Implement when price intelligence is ready
+    const patterns: PurchasePattern[] = [];
     
     const seasonalFactors = this.getSeasonalFactors(patterns, new Date());
     
@@ -114,20 +116,10 @@ export class OptimizationService {
     location: { state: string; city?: string }
   ): Promise<GroceryItem[]> {
     return Promise.all(items.map(async item => {
-      const userHistory = await priceAggregationService.getUserPriceHistory(
-        userId,
-        item.productNormalized
-      );
-      
-      const communityPrices = await priceAggregationService.getCommunityPrices(
-        item.productNormalized,
-        location
-      );
-      
-      const alternatives = await priceAggregationService.findAlternatives(
-        item.productNormalized,
-        location
-      );
+      // TODO: Implement when price intelligence is ready
+      const userHistory: any = null;
+      const communityPrices: any = null;
+      const alternatives: any[] = [];
       
       return {
         ...item,
@@ -411,7 +403,8 @@ export class OptimizationService {
     
     const frequencyFactor = 1 / Math.max(pattern.averageFrequencyDays, 1);
     
-    const essentialFactor = anonymizationService.getEssentialScore(pattern.productNormalized);
+    // TODO: Implement when price intelligence is ready
+    const essentialFactor = 0.5;
     
     return (overdueFactor * 0.5) + 
            (frequencyFactor * 0.3) + 

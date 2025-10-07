@@ -83,7 +83,7 @@
             // Column resize handles
             .ag-header-cell-resize {
               width: 30px;
-              cursor: ew-resize;
+              cursor: ew-resize !important;
               height: 100%;
               top: 0;
               right: -14px;

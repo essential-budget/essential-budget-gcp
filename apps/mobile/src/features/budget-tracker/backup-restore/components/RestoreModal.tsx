@@ -14,7 +14,6 @@ import {
 } from '@ionic/react';
 import { documentOutline, cloudUploadOutline } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-import { db } from '@/core/config/firebase-config';
 import {
   BackupRestoreService,
   ValidationResult,
@@ -57,21 +56,9 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [budgets, setBudgets] = useState<Budget[]>([]);
 
-  const [userId, setUserId] = useState<string | null>(null);
-
-  React.useEffect(() => {
-    const subscription = budgetTrackerService.user$.subscribe((user) => {
-      setUserId(user?.id || null);
-    });
-    return () => subscription.unsubscribe();
-  }, [budgetTrackerService]);
-
   const backupService = React.useMemo(() => {
-    if (userId) {
-      return new BackupRestoreService(db, userId);
-    }
-    return null;
-  }, [userId]);
+    return new BackupRestoreService();
+  }, []);
 
   React.useEffect(() => {
     setToastHandler((message: string, color?: string) => {
@@ -166,7 +153,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
   const loadBudgets = async () => {
     try {
       const budgetsData = await budgetTrackerService.getBudgets();
-      setBudgets(budgetsData.filter((b) => b.x !== true));
+      setBudgets(budgetsData);
     } catch (error) {
       console.error('Error loading budgets:', error);
     }
@@ -177,7 +164,9 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
 
     setIsLoading(true);
     try {
-      const result = await backupService.restoreBackup(fileInfo.file, {
+      // Parse file and restore from data
+      const data = await backupService.parseBackupFile(fileInfo.file);
+      const result = await backupService.restoreFromBackupData(data, {
         targetType: 'new',
         newBudgetName: newBudgetName,
         scheduleStartDate: DateUtils.toDateAtNoonUTC(
@@ -418,15 +407,6 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
           <IonItemDivider>
             <IonLabel>File Information</IonLabel>
           </IonItemDivider>
-          <IonItem>
-            <IonLabel>Version</IonLabel>
-            <IonLabel
-              slot="end"
-              style={{ textAlign: 'right', fontSize: '16px' }}
-            >
-              {fileInfo.validation.version}
-            </IonLabel>
-          </IonItem>
           <IonItem>
             <IonLabel>Items</IonLabel>
             <IonLabel

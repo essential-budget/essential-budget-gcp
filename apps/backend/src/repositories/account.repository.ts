@@ -2,6 +2,7 @@ import { sql } from '../db/config';
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import { createAccountEvent, createBulkEvent } from '../types/events';
+import type { AccountRow } from '../types/database.types';
 
 /**
  * AccountRepository - Backend repository for account operations
@@ -16,17 +17,7 @@ export class AccountRepository extends BaseRepository<Account> {
    * Returns data in exact frontend format
    */
   async findByBudgetId(budgetId: string): Promise<Account[]> {
-    const result = await sql<Array<{
-      id: string;
-      budget_id: string;
-      name: string;
-      description: string | null;
-      balance: string;
-      foreground_color: string | null;
-      background_color: string | null;
-      icon_name: string | null;
-      sort_order: number;
-    }>>`
+    const result = await this.sqlClient<AccountRow[]>`
       SELECT
         id,
         budget_id,
@@ -47,11 +38,11 @@ export class AccountRepository extends BaseRepository<Account> {
       bgt: account.budget_id,
       nm: account.name,
       ...(account.description && { des: account.description }),
-      bal: Number(account.balance),
+      bal: account.balance,
       ...(account.foreground_color && { clr: account.foreground_color }),
       ...(account.background_color && { bg: account.background_color }),
       ...(account.icon_name && { icn: account.icon_name }),
-      sort: account.sort_order,
+      sort: Number(account.sort_order),
     }));
   }
 
@@ -59,17 +50,7 @@ export class AccountRepository extends BaseRepository<Account> {
    * Find a single account by ID
    */
   async findById(accountId: string): Promise<Account | null> {
-    const [account] = await sql<Array<{
-      id: string;
-      budget_id: string;
-      name: string;
-      description: string | null;
-      balance: string;
-      foreground_color: string | null;
-      background_color: string | null;
-      icon_name: string | null;
-      sort_order: number;
-    }>>`
+    const [account] = await this.sqlClient<AccountRow[]>`
       SELECT
         id,
         budget_id,
@@ -91,11 +72,11 @@ export class AccountRepository extends BaseRepository<Account> {
       bgt: account.budget_id,
       nm: account.name,
       ...(account.description && { des: account.description }),
-      bal: Number(account.balance),
+      bal: account.balance,
       ...(account.foreground_color && { clr: account.foreground_color }),
       ...(account.background_color && { bg: account.background_color }),
       ...(account.icon_name && { icn: account.icon_name }),
-      sort: account.sort_order,
+      sort: Number(account.sort_order),
     };
   }
 
@@ -103,55 +84,64 @@ export class AccountRepository extends BaseRepository<Account> {
    * Create a new account
    */
   async create(userId: string, account: Omit<Account, 'id'>): Promise<Account> {
-    const [created] = await sql<Array<{
-      id: string;
-      budget_id: string;
-      name: string;
-      description: string | null;
-      balance: string;
-      foreground_color: string | null;
-      background_color: string | null;
-      icon_name: string | null;
-      sort_order: number;
-    }>>`
-      INSERT INTO accounts (
-        budget_id,
-        name,
-        description,
-        balance,
-        foreground_color,
-        background_color,
-        icon_name,
-        sort_order
-      ) VALUES (
-        ${account.bgt},
-        ${account.nm},
-        ${account.des || null},
-        ${account.bal},
-        ${account.clr || null},
-        ${account.bg || null},
-        ${account.icn || null},
-        ${account.sort}
-      )
-      RETURNING *
-    `;
+    return this.executeInTransaction(async () => {
+      const [created] = await this.sqlClient<Array<{
+        id: string;
+        budget_id: string;
+        name: string;
+        description: string | null;
+        balance: string;
+        foreground_color: string | null;
+        background_color: string | null;
+        icon_name: string | null;
+        sort_order: number;
+      }>>`
+        INSERT INTO accounts (
+          budget_id,
+          name,
+          description,
+          balance,
+          foreground_color,
+          background_color,
+          icon_name,
+          sort_order
+        ) VALUES (
+          ${account.bgt},
+          ${account.nm},
+          ${account.des || null},
+          ${account.bal},
+          ${account.clr || null},
+          ${account.bg || null},
+          ${account.icn || null},
+          ${account.sort}
+        )
+        RETURNING *
+      `;
 
-    const result = {
-      id: created.id,
-      bgt: created.budget_id,
-      nm: created.name,
-      ...(created.description && { des: created.description }),
-      bal: Number(created.balance),
-      ...(created.foreground_color && { clr: created.foreground_color }),
-      ...(created.background_color && { bg: created.background_color }),
-      ...(created.icon_name && { icn: created.icon_name }),
-      sort: created.sort_order,
-    };
+      const result = {
+        id: created.id,
+        bgt: created.budget_id,
+        nm: created.name,
+        ...(created.description && { des: created.description }),
+        bal: Number(created.balance),
+        ...(created.foreground_color && { clr: created.foreground_color }),
+        ...(created.background_color && { bg: created.background_color }),
+        ...(created.icon_name && { icn: created.icon_name }),
+        sort: Number(created.sort_order),
+      };
 
-    // Publish event
-    await this.publishEvent(createAccountEvent('create', userId, account.bgt, created.id, result, this.correlationId));
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(account.bgt);
 
-    return result;
+      // Publish event (will be queued in transaction)
+      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+      if (!this.firebaseUid) {
+        throw new Error(`[ACCOUNT CREATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+      }
+      await this.publishEvent(createAccountEvent('create', this.firebaseUid, account.bgt, created.id, result, this.correlationId, sharedUsers));
+
+      return result;
+    });
   }
 
   /**
@@ -172,82 +162,109 @@ export class AccountRepository extends BaseRepository<Account> {
       return this.findById(accountId);
     }
 
-    const [updated] = await sql<Array<{
-      id: string;
-      budget_id: string;
-      name: string;
-      description: string | null;
-      balance: string;
-      foreground_color: string | null;
-      background_color: string | null;
-      icon_name: string | null;
-      sort_order: number;
-    }>>`
-      UPDATE accounts
-      SET ${sql(updateFields)}, updated_at = NOW()
-      WHERE id = ${accountId}
-      RETURNING *
-    `;
+    return this.executeInTransaction(async () => {
+      const [updated] = await this.sqlClient<Array<{
+        id: string;
+        budget_id: string;
+        name: string;
+        description: string | null;
+        balance: string;
+        foreground_color: string | null;
+        background_color: string | null;
+        icon_name: string | null;
+        sort_order: number;
+      }>>`
+        UPDATE accounts
+        SET ${sql(updateFields)}, updated_at = NOW()
+        WHERE id = ${accountId}
+        RETURNING *
+      `;
 
-    if (!updated) return null;
+      if (!updated) return null;
 
-    const result = {
-      id: updated.id,
-      bgt: updated.budget_id,
-      nm: updated.name,
-      ...(updated.description && { des: updated.description }),
-      bal: Number(updated.balance),
-      ...(updated.foreground_color && { clr: updated.foreground_color }),
-      ...(updated.background_color && { bg: updated.background_color }),
-      ...(updated.icon_name && { icn: updated.icon_name }),
-      sort: updated.sort_order,
-    };
+      const result = {
+        id: updated.id,
+        bgt: updated.budget_id,
+        nm: updated.name,
+        ...(updated.description && { des: updated.description }),
+        bal: Number(updated.balance),
+        ...(updated.foreground_color && { clr: updated.foreground_color }),
+        ...(updated.background_color && { bg: updated.background_color }),
+        ...(updated.icon_name && { icn: updated.icon_name }),
+        sort: Number(updated.sort_order),
+      };
 
-    // Emit event for SSE
-    this.emit('account:updated', result);
+      // Emit event for SSE
+      this.emit('account:updated', result);
 
-    // Publish event
-    await this.publishEvent(createAccountEvent('update', userId, updated.budget_id, accountId, result, this.correlationId));
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(updated.budget_id);
 
-    return result;
+      // Publish event (will be queued in transaction)
+      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+      if (!this.firebaseUid) {
+        throw new Error(`[ACCOUNT UPDATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+      }
+      await this.publishEvent(createAccountEvent('update', this.firebaseUid, updated.budget_id, accountId, result, this.correlationId, sharedUsers));
+
+      return result;
+    });
   }
 
   /**
    * Update account balance
    */
   async updateBalance(userId: string, accountId: string, newBalance: number): Promise<void> {
-    await sql`
-      UPDATE accounts
-      SET balance = ${newBalance}, updated_at = NOW()
-      WHERE id = ${accountId}
-    `;
+    await this.executeInTransaction(async () => {
+      await this.sqlClient`
+        UPDATE accounts
+        SET balance = ${newBalance}, updated_at = NOW()
+        WHERE id = ${accountId}
+      `;
 
-    const account = await this.findById(accountId);
-    if (account) {
-      this.emit('account:balance-updated', account);
+      const account = await this.findById(accountId);
+      if (account) {
+        this.emit('account:balance-updated', account);
 
-      // Publish event
-      await this.publishEvent(createAccountEvent('update', userId, account.bgt, accountId, account, this.correlationId));
-    }
+        // Get shared users for SSE event distribution
+        const sharedUsers = await this.getSharedUserIds(account.bgt);
+
+        // Publish event (will be queued in transaction)
+        // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+        if (!this.firebaseUid) {
+          throw new Error(`[ACCOUNT UPDATE BALANCE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+        }
+        await this.publishEvent(createAccountEvent('update', this.firebaseUid, account.bgt, accountId, account, this.correlationId, sharedUsers));
+      }
+    });
   }
 
   /**
    * Update account sort order
    */
   async updateSortOrder(userId: string, accountId: string, newSort: number): Promise<void> {
-    await sql`
-      UPDATE accounts
-      SET sort_order = ${newSort}, updated_at = NOW()
-      WHERE id = ${accountId}
-    `;
+    await this.executeInTransaction(async () => {
+      await this.sqlClient`
+        UPDATE accounts
+        SET sort_order = ${newSort}, updated_at = NOW()
+        WHERE id = ${accountId}
+      `;
 
-    const account = await this.findById(accountId);
-    if (account) {
-      this.emit('account:sort-updated', account);
+      const account = await this.findById(accountId);
+      if (account) {
+        this.emit('account:sort-updated', account);
 
-      // Publish event
-      await this.publishEvent(createAccountEvent('update', userId, account.bgt, accountId, account, this.correlationId));
-    }
+        // Get shared users for SSE event distribution
+        const sharedUsers = await this.getSharedUserIds(account.bgt);
+
+        // Publish event (will be queued in transaction)
+        // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+        if (!this.firebaseUid) {
+          throw new Error(`[ACCOUNT UPDATE SORT] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+        }
+        await this.publishEvent(createAccountEvent('update', this.firebaseUid, account.bgt, accountId, account, this.correlationId, sharedUsers));
+      }
+    });
   }
 
   /**
@@ -258,24 +275,33 @@ export class AccountRepository extends BaseRepository<Account> {
     const account = await this.findById(accountId);
     if (!account) return;
 
-    await sql`
-      DELETE FROM accounts
-      WHERE id = ${accountId}
-    `;
+    await this.executeInTransaction(async () => {
+      await this.sqlClient`
+        DELETE FROM accounts
+        WHERE id = ${accountId}
+      `;
 
-    this.emit('account:deleted', { accountId });
+      this.emit('account:deleted', { accountId });
 
-    // Publish event
-    await this.publishEvent(createAccountEvent('delete', userId, account.bgt, accountId, {} as Account, this.correlationId));
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(account.bgt);
+
+      // Publish event (will be queued in transaction)
+      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+      if (!this.firebaseUid) {
+        throw new Error(`[ACCOUNT DELETE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+      }
+      await this.publishEvent(createAccountEvent('delete', this.firebaseUid, account.bgt, accountId, {} as Account, this.correlationId, sharedUsers));
+    });
   }
 
   /**
    * Batch update multiple accounts (for sort order changes)
    */
   async batchUpdateSortOrders(updates: Array<{ id: string; sort: number }>): Promise<void> {
-    await sql.begin(async sql => {
+    await this.executeInTransaction(async (tx) => {
       for (const update of updates) {
-        await sql`
+        await tx`
           UPDATE accounts
           SET sort_order = ${update.sort}, updated_at = NOW()
           WHERE id = ${update.id}
@@ -301,6 +327,22 @@ export class AccountRepository extends BaseRepository<Account> {
         ));
       }
     }
+  }
+
+  /**
+   * Get list of user IDs that have access to a budget (for event distribution)
+   */
+  private async getSharedUserIds(budgetId: string): Promise<string[]> {
+    const shares = await this.sqlClient<Array<{ shared_with_user_id: string }>>`
+      SELECT DISTINCT shared_with_user_id
+      FROM budget_shares
+      WHERE budget_id = ${budgetId}::uuid
+        AND shared_with_user_id IS NOT NULL
+        AND accepted_at IS NOT NULL
+        AND (expires_at IS NULL OR expires_at > NOW())
+    `;
+
+    return shares.map(s => s.shared_with_user_id);
   }
 }
 

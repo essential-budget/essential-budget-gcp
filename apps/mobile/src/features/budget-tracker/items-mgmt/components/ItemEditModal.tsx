@@ -25,8 +25,8 @@ import {
   Item,
   Account,
   Category,
-  Schedule,
 } from '@my-eb-app/shared/types/budget-tracker';
+import type { ScheduleBase } from '@my-eb-app/shared/schemas';
 import { formatScheduleSummary } from '@/features/budget-tracker/utils/ScheduleUtils';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import ScheduleForm from '@/features/budget-tracker/items-mgmt/components/ScheduleForm';
@@ -47,7 +47,7 @@ interface FormData {
   sort: number;
   bnk?: string; // Premium feature - bank statement name
   trk?: boolean; // Track actual spending against budget
-  sch: Schedule[];
+  sch: ScheduleBase[];
   res?: number[];
   del?: number[];
   needsClearChanges?: boolean;
@@ -246,7 +246,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   };
 
   const handleAddSchedule = () => {
-    const newSchedule: Schedule = {
+    const newSchedule: ScheduleBase = {
       amt: 0,
       rep: true,
       weekly: false,
@@ -268,7 +268,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     }, 50);
   };
 
-  const handleScheduleChange = (index: number, schedule: Schedule) => {
+  const handleScheduleChange = (index: number, schedule: ScheduleBase) => {
     const oldSchedule = formData.sch[index];
 
     // Always apply the schedule change immediately
@@ -295,8 +295,8 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
    * Detect if a schedule change is significant enough to require clearing position arrays
    */
   const hasSignificantScheduleChange = (
-    oldSchedule: Schedule,
-    newSchedule: Schedule,
+    oldSchedule: ScheduleBase,
+    newSchedule: ScheduleBase,
   ): boolean => {
     // Check if schedule type changed (weekly <-> monthly <-> one-time)
     if (oldSchedule.rep !== newSchedule.rep) return true;
@@ -424,7 +424,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     const bankNameChanged =
       normalizeString(formData.bnk).trim() !== normalizeString(item.bnk).trim();
 
-    // For schedules, we need to handle Firestore Timestamps specially
     // Convert both to comparable strings, handling Timestamp objects and property ordering
     const serializeSchedule = (sch: any[]) => {
       if (!sch || !Array.isArray(sch)) return '[]';
@@ -549,10 +548,10 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       act: formData.act,
       cat: formData.cat,
       auto: formData.auto,
-      sort: isEditing ? item!.sort : 0,
+      sort: isEditing ? item!.sort : Math.max(...items.map(i => i.sort), 99) + 1,
       bnk: formData.bnk?.trim() || undefined, // Premium feature - bank statement name
       trk: formData.trk || false,
-      sch: formData.sch,
+      sch: formData.sch as any, // Type cast: schedules without IDs will get IDs from the database
       account,
       category,
     };
@@ -929,7 +928,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                   />
                 )}
                 <IonLabel>
-                  {formatScheduleSummary(schedule, currency, index)}
+                  {formatScheduleSummary(schedule as any, currency, index)}
                 </IonLabel>
                 <IonButtons slot="end">
                   <IonButton

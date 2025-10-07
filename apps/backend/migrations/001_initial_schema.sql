@@ -20,8 +20,6 @@ CREATE TABLE users (
   locale TEXT DEFAULT 'en-US',
   photo_url TEXT,
   last_login TIMESTAMPTZ,
-  is_deleted BOOLEAN DEFAULT false,
-  deleted_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -29,7 +27,6 @@ CREATE TABLE users (
 CREATE INDEX idx_users_firebase_uid ON users(firebase_uid);
 CREATE INDEX idx_users_email ON users(email);
 CREATE INDEX idx_users_created_desc ON users(created_at DESC);
-CREATE INDEX idx_users_deleted ON users(is_deleted) WHERE is_deleted = true;
 
 -- Email preferences (normalized from User.emlPref)
 CREATE TABLE email_preferences (
@@ -41,24 +38,20 @@ CREATE TABLE email_preferences (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- AI preferences (normalized from User.aiPreferences)
-CREATE TABLE ai_preferences (
-  user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  ai_enabled BOOLEAN DEFAULT false,
-  provider TEXT CHECK (provider IN ('openai', 'gemini')),
-  reasoning_level TEXT CHECK (reasoning_level IN ('minimal', 'low', 'medium', 'high')),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
 -- User settings (normalized from Settings interface)
 CREATE TABLE user_settings (
   user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   last_selected_budget_id UUID,
   planner_header_type INTEGER DEFAULT 0 CHECK (planner_header_type BETWEEN 0 AND 5),
+  max_events_per_day INTEGER DEFAULT 5 CHECK (max_events_per_day > 0 OR max_events_per_day IS NULL),
+  ai_enabled BOOLEAN DEFAULT true,
+  ai_reasoning_level TEXT DEFAULT 'low' CHECK (ai_reasoning_level IN ('minimal', 'low', 'medium', 'high')),
+  use_integrated_ai BOOLEAN DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+COMMENT ON COLUMN user_settings.max_events_per_day IS 'Maximum number of events to display per day in calendar month view (NULL = show all)';
 
 -- Subscriptions table
 CREATE TABLE subscriptions (
@@ -92,9 +85,7 @@ CREATE TABLE budgets (
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   currency TEXT NOT NULL DEFAULT 'USD',
-  sort_order INTEGER NOT NULL DEFAULT 0,
-  is_deleted BOOLEAN DEFAULT false,
-  deleted_at TIMESTAMPTZ,
+  sort_order NUMERIC(15, 8) NOT NULL DEFAULT 100,
   is_ai_generated BOOLEAN DEFAULT false,
   is_integrated_ai BOOLEAN DEFAULT false,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -102,7 +93,6 @@ CREATE TABLE budgets (
 );
 
 CREATE INDEX idx_budgets_user_sort ON budgets(user_id, sort_order);
-CREATE INDEX idx_budgets_user_active ON budgets(user_id, is_deleted) WHERE is_deleted = false;
 CREATE INDEX idx_budgets_created_desc ON budgets(created_at DESC);
 
 -- Accounts table
@@ -115,7 +105,7 @@ CREATE TABLE accounts (
   foreground_color TEXT,
   background_color TEXT,
   icon_name TEXT,
-  sort_order INTEGER NOT NULL DEFAULT 0,
+  sort_order NUMERIC(15, 8) NOT NULL DEFAULT 100,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -134,7 +124,7 @@ CREATE TABLE categories (
   icon_name TEXT,
   foreground_color TEXT,
   background_color TEXT,
-  sort_order INTEGER NOT NULL DEFAULT 0,
+  sort_order NUMERIC(15, 8) NOT NULL DEFAULT 100,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -154,7 +144,7 @@ CREATE TABLE items (
   bank_description TEXT, -- How it appears on bank statements (premium)
   track_actuals BOOLEAN DEFAULT false, -- Track actual spending vs budget
   auto_pay BOOLEAN DEFAULT false,
-  sort_order INTEGER NOT NULL DEFAULT 0,
+  sort_order NUMERIC(15, 8) NOT NULL DEFAULT 100,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -228,7 +218,7 @@ CREATE TABLE item_event_changes (
   description TEXT,
   category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
   account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
-  sort_order INTEGER,
+  sort_order NUMERIC(15, 8) NOT NULL DEFAULT 100,
   amount INTEGER, -- Amount in minor units (cents)
   status CHAR(1) CHECK (status IN ('S', 'P', 'R', 'D')), -- Scheduled/Paid/Resolved/Deleted
   pay_on_date DATE,
@@ -357,7 +347,8 @@ CREATE TABLE ai_usage (
   total_cost_cents INTEGER NOT NULL,
 
   -- Additional context
-  request_id TEXT, -- For correlation with logs
+  request_id TEXT, -- Internal request ID generated for this AI call
+  correlation_id TEXT, -- Correlation ID from X-Correlation-ID HTTP header for distributed tracing
   error TEXT, -- If the request failed
   metadata JSONB, -- Additional data like temperature, etc.
 
@@ -391,7 +382,7 @@ GROUP BY user_id, date_trunc('month', created_at);
 CREATE UNIQUE INDEX idx_ai_usage_monthly_user_month ON ai_usage_monthly(user_id, month);
 
 -- Function to refresh the materialized view (call this periodically or after inserts)
-CREATE OR REPLACE FUNCTION refresh_ai_usage_monthly()
+CREATE OR REPLACE FUNCTION fn_refresh_ai_usage_monthly()
 RETURNS void AS $$
 BEGIN
   REFRESH MATERIALIZED VIEW CONCURRENTLY ai_usage_monthly;
@@ -399,7 +390,7 @@ END;
 $$ LANGUAGE plpgsql;
 
 -- Function to get current month's usage for a user
-CREATE OR REPLACE FUNCTION get_user_monthly_ai_usage(p_user_id UUID)
+CREATE OR REPLACE FUNCTION fn_get_user_monthly_ai_usage(p_user_id UUID)
 RETURNS TABLE (
   total_tokens BIGINT,
   prompt_tokens BIGINT,
@@ -470,6 +461,9 @@ CREATE TABLE history (
   -- Transaction hash if this resolution was from transaction matching
   transaction_hash TEXT,  -- Used for audit trail and undo operations
 
+  -- Reference to the item_event_change that was resolved/deleted, if any
+  change_id UUID REFERENCES item_event_changes(id) ON DELETE SET NULL,
+
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -480,6 +474,7 @@ CREATE INDEX idx_history_status ON history(status);
 CREATE INDEX idx_history_date_desc ON history(date DESC);
 CREATE INDEX idx_history_due_date ON history(due_date);
 CREATE INDEX idx_history_budget_status_date ON history(budget_id, status, date DESC);
+CREATE INDEX idx_history_change_id ON history(change_id);
 
 -- Full text search table for history
 CREATE TABLE history_search_terms (
@@ -496,7 +491,7 @@ CREATE INDEX idx_history_search_history_id ON history_search_terms(history_id);
 -- ============================================================================
 
 -- Update trigger for updated_at columns
-CREATE OR REPLACE FUNCTION update_updated_at()
+CREATE OR REPLACE FUNCTION fn_trigger_update_updated_at()
 RETURNS TRIGGER AS $$
 BEGIN
   NEW.updated_at = NOW();
@@ -506,32 +501,30 @@ $$ LANGUAGE plpgsql;
 
 -- Apply update triggers
 CREATE TRIGGER update_users_updated_at BEFORE UPDATE ON users
-  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
 CREATE TRIGGER update_email_preferences_updated_at BEFORE UPDATE ON email_preferences
-  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
-CREATE TRIGGER update_ai_preferences_updated_at BEFORE UPDATE ON ai_preferences
-  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
 CREATE TRIGGER update_user_settings_updated_at BEFORE UPDATE ON user_settings
-  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
 CREATE TRIGGER update_subscriptions_updated_at BEFORE UPDATE ON subscriptions
-  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
 CREATE TRIGGER update_budgets_updated_at BEFORE UPDATE ON budgets
-  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
 CREATE TRIGGER update_accounts_updated_at BEFORE UPDATE ON accounts
-  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
 CREATE TRIGGER update_categories_updated_at BEFORE UPDATE ON categories
-  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
 CREATE TRIGGER update_items_updated_at BEFORE UPDATE ON items
-  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
 CREATE TRIGGER update_schedules_updated_at BEFORE UPDATE ON schedules
-  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
 CREATE TRIGGER update_item_event_changes_updated_at BEFORE UPDATE ON item_event_changes
-  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
 CREATE TRIGGER update_ai_sessions_updated_at BEFORE UPDATE ON ai_sessions
-  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
 
 -- Function to generate search terms for history full text search
-CREATE OR REPLACE FUNCTION generate_search_terms(
+CREATE OR REPLACE FUNCTION fn_generate_search_terms(
   p_name TEXT,
   p_description TEXT,
   p_category_name TEXT,
@@ -570,7 +563,7 @@ END;
 $$ LANGUAGE plpgsql;
 
 -- Trigger to populate history search terms
-CREATE OR REPLACE FUNCTION populate_history_search_terms()
+CREATE OR REPLACE FUNCTION fn_populate_history_search_terms()
 RETURNS TRIGGER AS $$
 DECLARE
   terms TEXT[];
@@ -598,10 +591,10 @@ $$ LANGUAGE plpgsql;
 
 CREATE TRIGGER populate_history_search_terms_trigger
 AFTER INSERT ON history
-FOR EACH ROW EXECUTE FUNCTION populate_history_search_terms();
+FOR EACH ROW EXECUTE FUNCTION fn_populate_history_search_terms();
 
 -- Function to expire old AI sessions (can be called periodically)
-CREATE OR REPLACE FUNCTION expire_old_ai_sessions(cutoff_timestamp TIMESTAMPTZ)
+CREATE OR REPLACE FUNCTION fn_expire_old_ai_sessions(cutoff_timestamp TIMESTAMPTZ)
 RETURNS INTEGER AS $$
 DECLARE
   expired_count INTEGER;
@@ -615,65 +608,6 @@ BEGIN
   RETURN expired_count;
 END;
 $$ LANGUAGE plpgsql;
-
--- ============================================================================
--- VIEWS FOR EFFICIENT DATA RETRIEVAL
--- ============================================================================
-
--- View to get complete user data with all preferences
-CREATE OR REPLACE VIEW users_complete AS
-SELECT
-  u.*,
-  ep.opt_out_all as email_opt_out_all,
-  ep.opt_out_service_updates as email_opt_out_service,
-  ep.opt_out_features as email_opt_out_features,
-  ap.ai_enabled,
-  ap.provider as ai_provider,
-  ap.reasoning_level as ai_reasoning_level,
-  s.status as subscription_status,
-  s.tier as subscription_tier,
-  s.source as subscription_source,
-  s.expires_at as subscription_expires_at,
-  s.stripe_customer_id,
-  s.stripe_subscription_id,
-  us.last_selected_budget_id,
-  us.planner_header_type
-FROM users u
-LEFT JOIN email_preferences ep ON u.id = ep.user_id
-LEFT JOIN ai_preferences ap ON u.id = ap.user_id
-LEFT JOIN subscriptions s ON u.id = s.user_id
-LEFT JOIN user_settings us ON u.id = us.user_id;
-
--- View to get items with all schedules
-CREATE OR REPLACE VIEW items_with_schedules AS
-SELECT
-  i.*,
-  json_agg(
-    json_build_object(
-      'id', s.id,
-      'amount', s.amount,
-      'is_repeating', s.is_repeating,
-      'is_weekly', s.is_weekly,
-      'interval_every', s.interval_every,
-      'one_time_date', s.one_time_date,
-      'start_date', s.start_date,
-      'has_end', s.has_end,
-      'end_date', s.end_date,
-      'monthly_dates', (
-        SELECT array_agg(day_of_month ORDER BY day_of_month)
-        FROM schedule_monthly_dates
-        WHERE schedule_id = s.id
-      ),
-      'weekdays', (
-        SELECT array_agg(day_of_week ORDER BY day_of_week)
-        FROM schedule_weekdays
-        WHERE schedule_id = s.id
-      )
-    )
-  ) as schedules
-FROM items i
-LEFT JOIN schedules s ON i.id = s.item_id
-GROUP BY i.id;
 
 -- ============================================================================
 -- RECEIPT TRACKING TABLES
@@ -784,10 +718,10 @@ CREATE TABLE IF NOT EXISTS store_locations (
 
 -- Triggers for receipt tables
 CREATE TRIGGER update_receipts_updated_at BEFORE UPDATE ON receipts
-  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
 
 CREATE TRIGGER update_store_locations_updated_at BEFORE UPDATE ON store_locations
-  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
 
 -- ============================================================================
 -- GROCERY LIST TABLES
@@ -958,13 +892,13 @@ CREATE UNIQUE INDEX idx_unique_pending_suggestions
 
 -- Update triggers for grocery tables
 CREATE TRIGGER update_grocery_lists_updated_at BEFORE UPDATE ON grocery_lists
-  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
 
 CREATE TRIGGER update_grocery_items_updated_at BEFORE UPDATE ON grocery_items
-  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
 
 CREATE TRIGGER update_purchase_patterns_updated_at BEFORE UPDATE ON purchase_patterns
-  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
 
 -- ============================================================================
 -- COMMUNITY DATA TABLES
@@ -1134,3 +1068,128 @@ CREATE INDEX IF NOT EXISTS idx_trending_products_week
 
 CREATE INDEX IF NOT EXISTS idx_trending_products_location
   ON trending_products(state, city, trend_week DESC);
+
+-- ============================================================================
+-- AUDIT LOGGING TABLE
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+
+  -- Action details
+  action VARCHAR(100) NOT NULL,  -- e.g. 'budget_import', 'budget_export', 'data_export'
+  resource VARCHAR(50),          -- e.g. 'budget', 'user_data', 'account'
+  resource_id UUID,               -- ID of the resource being acted upon
+  details TEXT,                   -- Human-readable description of what happened
+
+  -- Request context
+  ip_address VARCHAR(45),        -- IPv4 or IPv6 address
+  user_agent TEXT,                -- Browser/client user agent
+  correlation_id VARCHAR(50),     -- For tracing related operations
+
+  -- Result
+  success BOOLEAN DEFAULT true,
+  error_message TEXT,             -- If the action failed
+
+  -- Metadata
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  metadata JSONB                  -- Additional structured data
+);
+
+-- Indexes for audit logs
+CREATE INDEX idx_audit_logs_user_id ON audit_logs(user_id);
+CREATE INDEX idx_audit_logs_created_at ON audit_logs(created_at DESC);
+CREATE INDEX idx_audit_logs_action ON audit_logs(action);
+CREATE INDEX idx_audit_logs_resource ON audit_logs(resource, resource_id);
+CREATE INDEX idx_audit_logs_correlation_id ON audit_logs(correlation_id);
+
+-- ============================================================================
+-- LEGAL COMPLIANCE TABLES
+-- ============================================================================
+
+-- User consent tracking
+CREATE TABLE IF NOT EXISTS user_consent (
+  user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  analytics_consent BOOLEAN DEFAULT false,
+  marketing_consent BOOLEAN DEFAULT false,
+  data_sharing_consent BOOLEAN DEFAULT false,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_consent_user_id ON user_consent(user_id);
+
+-- Rate limiting tracking
+CREATE TABLE IF NOT EXISTS rate_limit_log (
+  id SERIAL PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  operation VARCHAR(100) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_rate_limit_user_operation ON rate_limit_log(user_id, operation);
+CREATE INDEX IF NOT EXISTS idx_rate_limit_created_at ON rate_limit_log(created_at DESC);
+
+-- Feature flags for gradual rollouts and A/B testing
+CREATE TABLE IF NOT EXISTS feature_flags (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  feature_name VARCHAR(100) NOT NULL,
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE, -- NULL for global features
+  enabled BOOLEAN DEFAULT false,
+  metadata JSONB,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(feature_name, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_feature_flags_user_id ON feature_flags(user_id);
+CREATE INDEX IF NOT EXISTS idx_feature_flags_feature_name ON feature_flags(feature_name);
+
+-- Triggers for updated_at
+CREATE TRIGGER update_user_consent_updated_at
+  BEFORE UPDATE ON user_consent
+  FOR EACH ROW
+  EXECUTE FUNCTION fn_trigger_update_updated_at();
+
+CREATE TRIGGER update_feature_flags_updated_at
+  BEFORE UPDATE ON feature_flags
+  FOR EACH ROW
+  EXECUTE FUNCTION fn_trigger_update_updated_at();
+
+-- ============================================================================
+-- CONSTRAINTS
+-- ============================================================================
+
+-- Budget sharing constraint (prevent duplicate shares)
+ALTER TABLE budget_shares
+ADD CONSTRAINT unique_budget_share
+UNIQUE (budget_id, shared_with_email);
+
+-- ============================================================================
+-- PERFORMANCE INDEXES
+-- ============================================================================
+
+-- Enable pg_stat_statements for query analysis (if not already enabled)
+CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
+
+-- User Email Lookup (Case-Insensitive)
+-- Critical path: User authentication happens on every request
+CREATE INDEX IF NOT EXISTS idx_users_email_lower
+ON users(LOWER(email));
+
+-- Budget Sharing Composite Index
+-- Complex queries need both user and budget filtering
+CREATE INDEX IF NOT EXISTS idx_shares_user_budget
+ON budget_shares(shared_with_user_id, budget_id)
+WHERE shared_with_user_id IS NOT NULL;
+
+-- Performance baseline table for monitoring
+CREATE TABLE IF NOT EXISTS index_performance_baseline (
+  measured_at TIMESTAMP DEFAULT NOW(),
+  query_fingerprint TEXT,
+  calls BIGINT,
+  mean_exec_time FLOAT,
+  total_exec_time FLOAT,
+  PRIMARY KEY (measured_at, query_fingerprint)
+);

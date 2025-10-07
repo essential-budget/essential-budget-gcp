@@ -80,7 +80,35 @@ export class ApiUserRepository implements UserRepository {
     }
   }
 
-  async softDelete(): Promise<void> {
+  async updateSettings(settings: Partial<import('@my-eb-app/shared/types/budget-tracker').Settings>): Promise<void> {
+    try {
+      await this.request<import('@my-eb-app/shared/types/budget-tracker').Settings>(
+        'PATCH',
+        '/api/users/settings',
+        settings,
+      );
+      // Settings are managed separately in AppContext via refreshSettings()
+      // Don't update user subject here
+    } catch (error) {
+      console.error('Failed to update settings:', error);
+      throw error;
+    }
+  }
+
+  async loadSettings(userId: string): Promise<import('@my-eb-app/shared/types/budget-tracker').Settings | null> {
+    try {
+      const settings = await this.request<import('@my-eb-app/shared/types/budget-tracker').Settings>(
+        'GET',
+        `/api/users/settings`,
+      );
+      return settings;
+    } catch (error) {
+      console.error('Failed to load settings:', error);
+      return null;
+    }
+  }
+
+  async hardDelete(): Promise<void> {
     try {
       await this.request('DELETE', '/api/users/cascade');
       this.userSubject.next(null);
@@ -132,7 +160,7 @@ export class ApiUserRepository implements UserRepository {
   }
 
   async delete(id: string): Promise<void> {
-    await this.softDelete();
+    await this.hardDelete();
   }
 
   dispose(): void {

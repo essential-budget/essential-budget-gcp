@@ -165,7 +165,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
         clr: formData.clr,
         bg: formData.bg,
         icn: formData.icn,
-        sort: isEditing ? category!.sort : 0,
+        sort: isEditing ? (category!.sort ?? 100) : Math.max(...categories.map(c => c.sort ?? 100), 99) + 1,
         par: formData.par || undefined,
       };
 

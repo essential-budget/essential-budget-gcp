@@ -19,17 +19,17 @@ import {
 } from '@ionic/react';
 import {
   checkmark,
-  sparkles,
+  sparklesOutline,
   reorderFourSharp,
   calendarOutline,
   chevronBack,
   chevronForward,
   ellipsisVertical,
+  eyeOutline,
 } from 'ionicons/icons';
 import {
   FileSpreadsheet,
   FileText,
-  Bot,
   FileDown,
   Pencil,
   Trash,
@@ -64,6 +64,8 @@ interface PlannerToolbarProps {
   onCalendarViewChange?: (view: string) => void;
   currentCalendarView?: string;
   calendarTitle?: string;
+  maxEventsPerDay?: number | null;
+  onMaxEventsPerDayChange?: (value: number | null) => void;
   onImportTransactions?: (method: 'easy' | 'easier' | 'easiest') => void;
 }
 
@@ -87,6 +89,8 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       onCalendarViewChange,
       currentCalendarView = 'dayGridMonth',
       calendarTitle,
+      maxEventsPerDay = 5,
+      onMaxEventsPerDayChange,
       onImportTransactions,
     },
     ref,
@@ -98,7 +102,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const [budget, setBudget] = useState<any>(null);
     const [present] = useIonToast();
     const exportService = ExportService.getInstance();
-    const [showImportMenu, setShowImportMenu] = useState<any>(null);
     const [showActionsMenu, setShowActionsMenu] = useState<any>(null);
 
     // Set up toast handler
@@ -250,8 +253,14 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 <IonSelectOption value="dayGridMonth">Month</IonSelectOption>
                 <IonSelectOption value="dayGridWeek">Week</IonSelectOption>
                 <IonSelectOption value="dayGridDay">Day</IonSelectOption>
-                <IonSelectOption value="listMonth">List</IonSelectOption>
               </IonSelect>
+
+              {/* Max Events Per Day Button - Only visible in month view */}
+              {currentCalendarView === 'dayGridMonth' && (
+                <IonButton id="max-events-selector">
+                  <IonIcon slot="icon-only" icon={eyeOutline} />
+                </IonButton>
+              )}
 
               {/* Left chevron button */}
               <IonButton onClick={onCalendarPrev}>
@@ -318,11 +327,10 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           {/* Import Transactions with AI (Premium feature) */}
           {onImportTransactions && (
             <IonButton
-              id="import-menu-trigger"
-              onClick={(e) => setShowImportMenu(e.nativeEvent)}
+              onClick={() => onImportTransactions('easiest')}
               title="Import & Match Transactions with AI"
             >
-              <IonIcon slot="icon-only" icon={sparkles} />
+              <IonIcon slot="icon-only" icon={sparklesOutline} />
             </IonButton>
           )}
 
@@ -405,75 +413,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           onEditItem={onEditItem}
         />
 
-        {/* Import Menu Popover */}
-        {onImportTransactions && (
-          <IonPopover
-            isOpen={!!showImportMenu}
-            event={showImportMenu}
-            onDidDismiss={() => setShowImportMenu(null)}
-            showBackdrop={true}
-            dismissOnSelect={true}
-            keepContentsMounted={true}
-            side="bottom"
-            alignment="center"
-          >
-            <IonList style={{ minWidth: '280px' }}>
-              <IonItem lines="full">
-                <IonLabel>
-                  <h2
-                    style={{
-                      fontWeight: 600,
-                      color: 'var(--ion-color-medium)',
-                    }}
-                  >
-                    Import & Match Transactions
-                  </h2>
-                </IonLabel>
-              </IonItem>
-              <IonItem
-                button
-                onClick={() => {
-                  setShowImportMenu(null);
-                  onImportTransactions('easier');
-                }}
-                lines="none"
-              >
-                <Bot
-                  size={24}
-                  style={{
-                    marginRight: '12px',
-                    color: 'var(--ion-color-primary)',
-                  }}
-                />
-                <IonLabel>
-                  <h3>Your Own AI</h3>
-                  <p>Generate AI matching prompt</p>
-                </IonLabel>
-              </IonItem>
-              <IonItem
-                button
-                onClick={() => {
-                  setShowImportMenu(null);
-                  onImportTransactions('easiest');
-                }}
-                lines="none"
-              >
-                <Bot
-                  size={24}
-                  style={{
-                    marginRight: '12px',
-                    color: 'var(--ion-color-success)',
-                  }}
-                />
-                <IonLabel>
-                  <h3>Integrated AI</h3>
-                  <p>Premium: Automatic AI matching</p>
-                </IonLabel>
-              </IonItem>
-            </IonList>
-          </IonPopover>
-        )}
-
         {/* Download popover - only render when in grid view */}
         {viewMode === 'grid' && (
           <IonPopover trigger="download-select">
@@ -487,6 +426,63 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 <IonLabel>Export to CSV</IonLabel>
               </IonItem>
             </IonList>
+          </IonPopover>
+        )}
+
+        {/* Max Events Per Day Popover - only render when in calendar month view */}
+        {viewMode === 'calendar' && currentCalendarView === 'dayGridMonth' && (
+          <IonPopover trigger="max-events-selector" dismissOnSelect={true}>
+            <div style={{ padding: '8px 0' }}>
+              <div
+                style={{
+                  padding: '8px 16px',
+                  fontSize: '14px',
+                  fontWeight: '600',
+                  color: 'var(--ion-color-medium)',
+                  borderBottom: '1px solid var(--ion-color-light)',
+                }}
+              >
+                Max Events/Day
+              </div>
+              <IonList lines="none">
+                <IonItem button onClick={() => onMaxEventsPerDayChange?.(3)}>
+                  <IonLabel>3 events</IonLabel>
+                  {maxEventsPerDay === 3 && (
+                    <IonIcon slot="end" icon={checkmark} />
+                  )}
+                </IonItem>
+                <IonItem button onClick={() => onMaxEventsPerDayChange?.(5)}>
+                  <IonLabel>5 events</IonLabel>
+                  {maxEventsPerDay === 5 && (
+                    <IonIcon slot="end" icon={checkmark} />
+                  )}
+                </IonItem>
+                <IonItem button onClick={() => onMaxEventsPerDayChange?.(10)}>
+                  <IonLabel>10 events</IonLabel>
+                  {maxEventsPerDay === 10 && (
+                    <IonIcon slot="end" icon={checkmark} />
+                  )}
+                </IonItem>
+                <IonItem button onClick={() => onMaxEventsPerDayChange?.(20)}>
+                  <IonLabel>20 events</IonLabel>
+                  {maxEventsPerDay === 20 && (
+                    <IonIcon slot="end" icon={checkmark} />
+                  )}
+                </IonItem>
+                <IonItem button onClick={() => onMaxEventsPerDayChange?.(30)}>
+                  <IonLabel>30 events</IonLabel>
+                  {maxEventsPerDay === 30 && (
+                    <IonIcon slot="end" icon={checkmark} />
+                  )}
+                </IonItem>
+                <IonItem button onClick={() => onMaxEventsPerDayChange?.(null)}>
+                  <IonLabel>All</IonLabel>
+                  {maxEventsPerDay === null && (
+                    <IonIcon slot="end" icon={checkmark} />
+                  )}
+                </IonItem>
+              </IonList>
+            </div>
           </IonPopover>
         )}
 

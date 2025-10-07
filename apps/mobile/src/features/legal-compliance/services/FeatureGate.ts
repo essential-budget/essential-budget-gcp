@@ -1,7 +1,6 @@
-import { db as firestore } from '@/core/config/firebase-config';
-import { doc, getDoc } from 'firebase/firestore';
 import { rateLimiter } from './RateLimiter';
 import { auditLogger, AuditAction } from './AuditLogger';
+import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 
 export enum PremiumFeature {
   BANK_UPLOAD = 'bank_upload',
@@ -175,22 +174,21 @@ class FeatureGateService {
     }
 
     try {
-      const userDoc = await getDoc(doc(firestore, 'users', userId));
-      
-      if (!userDoc.exists()) {
+      const status = subscriptionService.getCurrentStatus();
+
+      if (!status) {
         return {
           isPremium: false,
           subscriptionStatus: null
         };
       }
 
-      const userData = userDoc.data();
       const subscription: UserSubscription = {
-        isPremium: userData.isPremium === true,
-        subscriptionStatus: userData.subscriptionStatus || null,
-        trialEndsAt: userData.trialEndsAt,
-        subscriptionEndsAt: userData.subscriptionEndsAt,
-        features: userData.features || []
+        isPremium: status.tier === 'premium',
+        subscriptionStatus: status.status as 'active' | 'cancelled' | 'expired' | 'trial' | null,
+        trialEndsAt: undefined, // Not provided by new API
+        subscriptionEndsAt: status.currentPeriodEnd?.getTime(),
+        features: [] // Premium users get all features
       };
 
       // Update cache

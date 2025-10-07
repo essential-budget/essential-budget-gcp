@@ -10,6 +10,9 @@ export interface RepositoryOptions {
   eventEmitter?: EventEmitter;
   correlationId?: string;
   transactionClient?: postgres.TransactionSql;
+  eventQueue?: DataChangeEvent[];
+  suppressEvents?: boolean;
+  firebaseUid?: string;  // Firebase UID for SSE event routing
 }
 
 export abstract class BaseRepository<T> extends EventEmitter {
@@ -17,6 +20,9 @@ export abstract class BaseRepository<T> extends EventEmitter {
   protected correlationId?: string;
   protected transactionClient?: postgres.TransactionSql;
   protected sqlClient: postgres.Sql | postgres.TransactionSql;
+  private eventQueue?: DataChangeEvent[];
+  private suppressEvents: boolean;
+  protected firebaseUid?: string;  // Firebase UID for SSE event routing
 
   constructor(options?: RepositoryOptions) {
     super();
@@ -27,6 +33,9 @@ export abstract class BaseRepository<T> extends EventEmitter {
     }
     this.correlationId = options?.correlationId;
     this.transactionClient = options?.transactionClient;
+    this.eventQueue = options?.eventQueue;
+    this.suppressEvents = options?.suppressEvents ?? false;
+    this.firebaseUid = options?.firebaseUid;
     // Use transaction client if provided, otherwise use the default sql client
     this.sqlClient = options?.transactionClient || sql;
   }
@@ -34,21 +43,85 @@ export abstract class BaseRepository<T> extends EventEmitter {
   /**
    * Publish a data change event to Pub/Sub
    * This method should be called instead of emit() for events that need to be broadcast
+   * If in a transaction, events are queued and published after commit
+   * If suppressEvents is true, events are not published (useful for bulk operations)
    */
   protected async publishEvent(event: DataChangeEvent): Promise<void> {
+    // Skip event publishing if suppressed
+    if (this.suppressEvents) {
+      console.log('!!! [BACKEND] Event publishing suppressed:', event.eventType, event.operation);
+      return;
+    }
+
     // Add correlation ID if available
     if (this.correlationId) {
       event.correlationId = this.correlationId;
     }
 
-    // Emit locally immediately for backward compatibility
-    this.emit(event.eventType, event);
+    console.log('!!! [BACKEND] publishEvent called:', event.eventType, event.operation);
 
-    // Publish to Pub/Sub asynchronously (fire-and-forget)
+    // If we're in a transaction, queue the event for later
+    if (this.eventQueue) {
+      console.log('!!! [BACKEND] Event queued for post-transaction publish:', event.eventType);
+      this.eventQueue.push(event);
+      return;
+    }
+
+    // Otherwise publish to Pub/Sub (with local SSE fallback)
     // Don't await - this runs in background and won't block the response
-    pubsubService.publishEvent(event).catch((error) => {
-      console.error('Failed to publish event to Pub/Sub:', error);
+    (async () => {
+      try {
+        await pubsubService.publishEvent(event);
+        console.log('!!! [BACKEND] Event published to Pub/Sub successfully:', event.eventType);
+      } catch (error) {
+        console.warn('!!! [BACKEND] Pub/Sub unavailable, using local SSE fallback for:', event.eventType, error);
+        // Fallback: Send directly to local SSE manager
+        const { sseManager } = await import('../services/sse-manager');
+        const { v4: uuidv4 } = await import('uuid');
+        await sseManager.handleDataChangeEvent({
+          event,
+          metadata: {
+            eventId: uuidv4(),
+            source: 'api',
+            version: '1.0.0',
+          },
+        });
+      }
+    })();
+  }
+
+  /**
+   * Flush queued events after transaction commits
+   */
+  private async flushQueuedEvents(eventQueue: DataChangeEvent[]): Promise<void> {
+    if (eventQueue.length === 0) return;
+
+    console.log(`!!! [BACKEND] Flushing ${eventQueue.length} queued events after transaction commit`);
+
+    // Try to publish to Pub/Sub (for distribution across instances)
+    // If Pub/Sub fails, fallback to local SSE manager
+    const { sseManager } = await import('../services/sse-manager');
+
+    const publishPromises = eventQueue.map(async (event) => {
+      try {
+        await pubsubService.publishEvent(event);
+        console.log('!!! [BACKEND] Queued event published to Pub/Sub successfully:', event.eventType);
+      } catch (error) {
+        console.warn('!!! [BACKEND] Pub/Sub unavailable, using local SSE fallback for:', event.eventType, error);
+        // Fallback: Send directly to local SSE manager
+        const { v4: uuidv4 } = await import('uuid');
+        await sseManager.handleDataChangeEvent({
+          event,
+          metadata: {
+            eventId: uuidv4(),
+            source: 'api',
+            version: '1.0.0',
+          },
+        });
+      }
     });
+
+    await Promise.allSettled(publishPromises);
   }
 
   /**
@@ -168,28 +241,38 @@ export abstract class BaseRepository<T> extends EventEmitter {
       return callback(this.transactionClient);
     }
 
+    // Create event queue for this transaction
+    const eventQueue: DataChangeEvent[] = [];
+
     // Otherwise, start a new transaction
-    return transaction(async (txClient) => {
-      // Create a new instance of this repository with the transaction client
-      this.createTransactionalInstance(txClient);
+    const result = await transaction(async (txClient) => {
+      // Create a new instance of this repository with the transaction client and event queue
+      this.createTransactionalInstance(txClient, eventQueue);
       // Execute the callback with the transaction client
       return callback(txClient);
     });
+
+    // Transaction committed successfully - now publish all queued events
+    await this.flushQueuedEvents(eventQueue);
+
+    return result;
   }
 
   /**
    * Create a new instance of this repository with a transaction client
    * This allows all repository methods to use the same transaction
    */
-  protected createTransactionalInstance(txClient: postgres.TransactionSql): this {
+  protected createTransactionalInstance(txClient: postgres.TransactionSql, eventQueue?: DataChangeEvent[]): this {
     // Get the constructor of the current class
     const RepositoryClass = this.constructor as new (options: RepositoryOptions) => this;
 
-    // Create a new instance with the transaction client
+    // Create a new instance with the transaction client and event queue
     return new RepositoryClass({
       eventEmitter: this.externalEventEmitter,
       correlationId: this.correlationId,
-      transactionClient: txClient
+      transactionClient: txClient,
+      eventQueue,
+      firebaseUid: this.firebaseUid,
     });
   }
 
@@ -216,15 +299,49 @@ export abstract class BaseRepository<T> extends EventEmitter {
    */
   public static async withTransaction<R>(
     callback: (txClient: postgres.TransactionSql, options: RepositoryOptions) => Promise<R>,
-    options?: Omit<RepositoryOptions, 'transactionClient'>
+    options?: Omit<RepositoryOptions, 'transactionClient' | 'eventQueue'>
   ): Promise<R> {
-    return transaction(async (txClient) => {
+    // Create event queue for this transaction
+    const eventQueue: DataChangeEvent[] = [];
+
+    const result = await transaction(async (txClient) => {
       const txOptions: RepositoryOptions = {
         ...options,
-        transactionClient: txClient
+        transactionClient: txClient,
+        eventQueue
       };
       return callback(txClient, txOptions);
     });
+
+    // Transaction committed successfully - now publish all queued events
+    if (eventQueue.length > 0) {
+      console.log(`!!! [BACKEND] Flushing ${eventQueue.length} queued events after transaction commit`);
+
+      const { sseManager } = await import('../services/sse-manager');
+      const { v4: uuidv4 } = await import('uuid');
+
+      const publishPromises = eventQueue.map(async (event) => {
+        try {
+          await pubsubService.publishEvent(event);
+          console.log('!!! [BACKEND] Queued event published to Pub/Sub successfully:', event.eventType);
+        } catch (error) {
+          console.warn('!!! [BACKEND] Pub/Sub unavailable, using local SSE fallback for:', event.eventType, error);
+          // Fallback: Send directly to local SSE manager
+          await sseManager.handleDataChangeEvent({
+            event,
+            metadata: {
+              eventId: uuidv4(),
+              source: 'api',
+              version: '1.0.0',
+            },
+          });
+        }
+      });
+
+      await Promise.allSettled(publishPromises);
+    }
+
+    return result;
   }
 
   /**
@@ -269,19 +386,6 @@ export abstract class BaseRepository<T> extends EventEmitter {
     return internalResult;
   }
 
-  /**
-   * Get next sort order for a collection
-   */
-  protected async getNextSortOrder(
-    tableName: string,
-    filterColumn: string,
-    filterValue: string
-  ): Promise<number> {
-    return this.callFunction<number>(
-      'fn_get_next_sort_order',
-      [tableName, filterColumn, filterValue]
-    );
-  }
 
   /**
    * Generate entity hash for change detection
@@ -291,6 +395,27 @@ export abstract class BaseRepository<T> extends EventEmitter {
       'fn_generate_entity_hash',
       [JSON.stringify(data)]
     );
+  }
+
+  /**
+   * Normalize date to noon UTC for frontend compatibility
+   * Frontend expects all dates at noon UTC for timezone-safe operations
+   * PostgreSQL returns DATE fields at midnight UTC by default
+   */
+  protected normalizeDateToNoonUTC(date: Date | string | null | undefined): Date | null | undefined {
+    if (!date) return date as null | undefined;
+
+    const d = typeof date === 'string' ? new Date(date) : date;
+    const normalized = new Date(Date.UTC(
+      d.getUTCFullYear(),
+      d.getUTCMonth(),
+      d.getUTCDate(),
+      12, // Set to noon UTC
+      0,
+      0,
+      0
+    ));
+    return normalized;
   }
 
   /**

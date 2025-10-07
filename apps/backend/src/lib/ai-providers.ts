@@ -8,6 +8,16 @@ import { getGeminiModel } from './config/ai.config';
 export type AIProvider = 'gemini';
 export type ReasoningLevel = 'minimal' | 'low' | 'medium' | 'high';
 
+interface GeminiErrorDetail {
+  '@type': string;
+  retryDelay?: string;
+}
+
+interface GeminiError extends Error {
+  status?: number;
+  errorDetails?: GeminiErrorDetail[];
+}
+
 export interface AIMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
@@ -86,50 +96,89 @@ class AIProviderService {
   ): AsyncGenerator<StreamChunk> {
     if (!this.gemini) throw new Error('Gemini is not configured');
 
-    // Use temperature based on context or default
-    const generationConfig = {
-      temperature: temperature ?? this.getDefaultTemperature(model),
-      maxOutputTokens: 65536, // Increased for large budget JSON responses
-      // Additional settings to prevent markdown
-      responseMimeType: 'application/json', // 'text/plain',
-    };
+    const maxRetries = 3;
+    let lastError: Error | null = null;
 
-    const geminiModel = this.gemini.getGenerativeModel({
-      model,
-      generationConfig,
-    });
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+      try {
+        console.log(`[AI Provider] Starting Gemini stream with model: ${model} (attempt ${attempt + 1}/${maxRetries})`);
 
-    const history = messages.slice(0, -1).map((msg) => ({
-      role: msg.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: msg.content }],
-    }));
+        // Use temperature based on context or default
+        const generationConfig = {
+          temperature: temperature ?? this.getDefaultTemperature(model),
+          maxOutputTokens: 65536, // Increased for large budget JSON responses
+          // Additional settings to prevent markdown
+          responseMimeType: 'application/json', // 'text/plain',
+        };
 
-    const chat = geminiModel.startChat({ history });
-    const lastMessage = messages[messages.length - 1];
+        const geminiModel = this.gemini.getGenerativeModel({
+          model,
+          generationConfig,
+        });
 
-    const result = await chat.sendMessageStream(lastMessage.content);
+        const history = messages.slice(0, -1).map((msg) => ({
+          role: msg.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: msg.content }],
+        }));
 
-    for await (const chunk of result.stream) {
-      const text = chunk.text();
-      yield {
-        content: text,
-        done: false,
-      };
+        const chat = geminiModel.startChat({ history });
+        const lastMessage = messages[messages.length - 1];
+
+        const result = await chat.sendMessageStream(lastMessage.content);
+
+        for await (const chunk of result.stream) {
+          const text = chunk.text();
+          yield {
+            content: text,
+            done: false,
+          };
+        }
+
+        const response = await result.response;
+        const usage = response.usageMetadata;
+
+        yield {
+          content: '',
+          done: true,
+          tokens: {
+            prompt: usage?.promptTokenCount || 0,
+            completion: usage?.candidatesTokenCount || 0,
+            total:
+              (usage?.promptTokenCount || 0) + (usage?.candidatesTokenCount || 0),
+          },
+        };
+
+        // Success - return from generator
+        return;
+      } catch (error) {
+        lastError = error as Error;
+        const geminiError = error as GeminiError;
+
+        // Check if it's a 429 rate limit error
+        if (geminiError.status === 429) {
+          const retryInfo = geminiError.errorDetails?.find(
+            (d) => d['@type'] === 'type.googleapis.com/google.rpc.RetryInfo'
+          );
+          const retryDelay = retryInfo?.retryDelay;
+
+          const waitMs = retryDelay
+            ? parseInt(retryDelay.replace('s', '')) * 1000
+            : Math.pow(2, attempt) * 1000; // Exponential backoff: 1s, 2s, 4s
+
+          console.log(`[AI Provider] Rate limited during stream (attempt ${attempt + 1}/${maxRetries}), retrying in ${waitMs}ms`);
+
+          if (attempt < maxRetries - 1) {
+            await new Promise(resolve => setTimeout(resolve, waitMs));
+            continue;
+          }
+        }
+
+        // Non-429 error or final attempt - throw
+        throw error;
+      }
     }
 
-    const response = await result.response;
-    const usage = response.usageMetadata;
-
-    yield {
-      content: '',
-      done: true,
-      tokens: {
-        prompt: usage?.promptTokenCount || 0,
-        completion: usage?.candidatesTokenCount || 0,
-        total:
-          (usage?.promptTokenCount || 0) + (usage?.candidatesTokenCount || 0),
-      },
-    };
+    throw lastError || new Error('Failed after retries');
   }
 
   async getCompletion(
@@ -154,55 +203,89 @@ class AIProviderService {
   ): Promise<AIResponse> {
     if (!this.gemini) throw new Error('Gemini is not configured');
 
-    console.log(`[AI Provider] Starting Gemini completion with model: ${model}`);
+    const maxRetries = 3;
+    let lastError: Error | null = null;
 
-    // Use temperature based on context or default
-    const effectiveTemperature =
-      temperature ?? this.getDefaultTemperature(model);
-    const generationConfig = {
-      temperature: effectiveTemperature,
-      maxOutputTokens: 65536, // Increased for large budget JSON responses
-      // Additional settings to prevent markdown
-      responseMimeType: 'application/json', // 'text/plain',
-    };
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+      try {
+        console.log(`[AI Provider] Starting Gemini completion with model: ${model} (attempt ${attempt + 1}/${maxRetries})`);
 
-    console.log('[AI Provider] Generation config:', generationConfig);
+        // Use temperature based on context or default
+        const effectiveTemperature =
+          temperature ?? this.getDefaultTemperature(model);
+        const generationConfig = {
+          temperature: effectiveTemperature,
+          maxOutputTokens: 65536, // Increased for large budget JSON responses
+          // Additional settings to prevent markdown
+          responseMimeType: 'application/json', // 'text/plain',
+        };
 
-    const geminiModel = this.gemini.getGenerativeModel({
-      model,
-      generationConfig,
-    });
+        console.log('[AI Provider] Generation config:', generationConfig);
 
-    const history = messages.slice(0, -1).map((msg) => ({
-      role: msg.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: msg.content }],
-    }));
+        const geminiModel = this.gemini.getGenerativeModel({
+          model,
+          generationConfig,
+        });
 
-    const chat = geminiModel.startChat({ history });
-    const lastMessage = messages[messages.length - 1];
+        const history = messages.slice(0, -1).map((msg) => ({
+          role: msg.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: msg.content }],
+        }));
 
-    console.log('[AI Provider] Sending message to Gemini, content length:', lastMessage.content.length);
-    const startTime = Date.now();
+        const chat = geminiModel.startChat({ history });
+        const lastMessage = messages[messages.length - 1];
 
-    const result = await chat.sendMessage(lastMessage.content);
+        console.log('[AI Provider] Sending message to Gemini, content length:', lastMessage.content.length);
+        const startTime = Date.now();
 
-    console.log(`[AI Provider] Gemini responded in ${Date.now() - startTime}ms`);
+        const result = await chat.sendMessage(lastMessage.content);
 
-    const response = result.response;
-    const usage = response.usageMetadata;
+        console.log(`[AI Provider] Gemini responded in ${Date.now() - startTime}ms`);
 
-    return {
-      content: response.text(),
-      tokens: {
-        prompt: usage?.promptTokenCount || 0,
-        completion: usage?.candidatesTokenCount || 0,
-        total:
-          (usage?.promptTokenCount || 0) + (usage?.candidatesTokenCount || 0),
-      },
-      provider: 'gemini',
-      model,
-      temperature: effectiveTemperature,
-    };
+        const response = result.response;
+        const usage = response.usageMetadata;
+
+        return {
+          content: response.text(),
+          tokens: {
+            prompt: usage?.promptTokenCount || 0,
+            completion: usage?.candidatesTokenCount || 0,
+            total:
+              (usage?.promptTokenCount || 0) + (usage?.candidatesTokenCount || 0),
+          },
+          provider: 'gemini',
+          model,
+          temperature: effectiveTemperature,
+        };
+      } catch (error) {
+        lastError = error as Error;
+        const geminiError = error as GeminiError;
+
+        // Check if it's a 429 rate limit error
+        if (geminiError.status === 429) {
+          const retryInfo = geminiError.errorDetails?.find(
+            (d) => d['@type'] === 'type.googleapis.com/google.rpc.RetryInfo'
+          );
+          const retryDelay = retryInfo?.retryDelay;
+
+          const waitMs = retryDelay
+            ? parseInt(retryDelay.replace('s', '')) * 1000
+            : Math.pow(2, attempt) * 1000; // Exponential backoff: 1s, 2s, 4s
+
+          console.log(`[AI Provider] Rate limited (attempt ${attempt + 1}/${maxRetries}), retrying in ${waitMs}ms`);
+
+          if (attempt < maxRetries - 1) {
+            await new Promise(resolve => setTimeout(resolve, waitMs));
+            continue;
+          }
+        }
+
+        // Non-429 error or final attempt - throw
+        throw error;
+      }
+    }
+
+    throw lastError || new Error('Failed after retries');
   }
 
   async generateResponse(

@@ -6,7 +6,6 @@ import {
   Item,
   Account,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { Timestamp } from 'firebase/firestore';
 
 /**
  * Merges resolved items from history into calculated item events for charts.

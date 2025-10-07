@@ -1,13 +1,3 @@
-export const FIRESTORE_COLLECTIONS = {
-  USERS: 'users',
-  RECEIPTS: 'receipts',
-  AI_SESSIONS: 'ai_sessions',
-  CONSENTS: 'consents',
-  PREFERENCES: 'preferences',
-  BUDGETS: 'budgets',
-  TRANSACTIONS: 'transactions',
-} as const;
-
 export const RECEIPT_STATUS = {
   PENDING: 'pending',
   PROCESSING: 'processing',
@@ -59,4 +49,13 @@ export const ERROR_CODES = {
 } as const;
 
 // Export premium features
-export * from './premium-features';
+export {
+  PREMIUM_FEATURES,
+  FEATURE_IDS,
+  type FeatureId,
+  type PremiumFeature,
+  getPremiumFeatureById,
+} from './premium-features';
+
+// Export budgeting icons
+export * from './BudgetingIcons';

@@ -118,9 +118,11 @@ categoriesApp.post('/budgets/:budgetId/categories', async (c) => {
 
     const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
+    // At this point, sort is guaranteed to be defined (either from request or calculated above)
     const category = await categoryRepository.create(pgUser.id, {
       bgt: budgetId,
       ...validated,
+      sort: validated.sort, // Type assertion: sort is now required
     });
 
     return c.json(category, 201);

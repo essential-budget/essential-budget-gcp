@@ -1,26 +1,32 @@
 import { z } from 'zod';
 
+/**
+ * User Schema - Matches User interface from budget-tracker.ts
+ */
+
 // Base user schema (for backups - no ID)
 export const UserBaseSchema = z.object({
-  eml: z.string().email().optional(),
-  nm: z.string().optional(),
-  phn: z.string().optional(),
-  pic: z.string().url().optional(),
-  subId: z.string().optional(),
-  subSts: z.enum(['incomplete', 'incomplete_expired', 'trialing', 'active', 'past_due', 'canceled', 'unpaid']).optional(),
-  subEnd: z.date().or(z.string().transform(val => new Date(val))).optional(),
-  pmtFail: z.boolean().optional(),
-  trlEnd: z.date().or(z.string().transform(val => new Date(val))).optional(),
-  geo: z.object({
-    lat: z.number(),
-    lon: z.number(),
-  }).optional(),
-  demoMode: z.boolean().optional(),
+  eml: z.string().email().optional(), // email address
+  nm: z.string().optional(), // display name
+  prv: z.string().optional(), // firebase auth provider
+  loc: z.string().optional(), // user's selected locale (en-US by default)
+  in: z
+    .date()
+    .or(z.string().transform((val) => new Date(val)))
+    .optional(), // last login date/time
+  up: z
+    .date()
+    .or(z.string().transform((val) => new Date(val)))
+    .optional(), // sign up date/time
+  ddt: z
+    .date()
+    .or(z.string().transform((val) => new Date(val)))
+    .optional(), // Deletion date (for soft deletes)
 });
 
 // Runtime user schema (includes ID)
 export const UserSchema = UserBaseSchema.extend({
-  id: z.string(),
+  id: z.string(), // document id
 });
 
 // User creation schema (for API)

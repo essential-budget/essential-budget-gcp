@@ -12,24 +12,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
--- Function to get next sort order for a collection
-CREATE OR REPLACE FUNCTION fn_get_next_sort_order(
-  p_table_name TEXT,
-  p_filter_column TEXT,
-  p_filter_value UUID
-) RETURNS INTEGER AS $$
-DECLARE
-  v_max_sort INTEGER;
-BEGIN
-  EXECUTE format(
-    'SELECT COALESCE(MAX(sort_order), -1) + 1 FROM %I WHERE %I = $1',
-    p_table_name, p_filter_column
-  ) INTO v_max_sort USING p_filter_value;
-
-  RETURN v_max_sort;
-END;
-$$ LANGUAGE plpgsql;
-
 -- Function to check if a day number represents last day of month (32)
 CREATE OR REPLACE FUNCTION fn_is_last_day_indicator(day_number INTEGER)
 RETURNS BOOLEAN AS $$
@@ -289,7 +271,7 @@ $$ LANGUAGE plpgsql;
 -- ============================================================================
 
 -- Main receipt search function with ranking
-CREATE OR REPLACE FUNCTION search_receipts(
+CREATE OR REPLACE FUNCTION fn_search_receipts(
   p_user_id UUID,
   p_search_text TEXT,
   p_limit INTEGER DEFAULT 50,
@@ -334,7 +316,7 @@ END;
 $$;
 
 -- Search receipt items across all receipts
-CREATE OR REPLACE FUNCTION search_receipt_items(
+CREATE OR REPLACE FUNCTION fn_search_receipt_items(
   p_user_id UUID,
   p_product_search TEXT,
   p_limit INTEGER DEFAULT 50
@@ -377,7 +359,7 @@ END;
 $$;
 
 -- Analyze purchase patterns for predictive suggestions
-CREATE OR REPLACE FUNCTION analyze_purchase_patterns(
+CREATE OR REPLACE FUNCTION fn_analyze_purchase_patterns(
   p_user_id UUID,
   p_min_purchases INTEGER DEFAULT 3,
   p_lookback_months INTEGER DEFAULT 6
@@ -481,7 +463,7 @@ END;
 $$;
 
 -- Get best prices for a product across stores
-CREATE OR REPLACE FUNCTION get_best_prices(
+CREATE OR REPLACE FUNCTION fn_get_best_prices(
   p_product_normalized VARCHAR(255),
   p_state VARCHAR(2),
   p_city VARCHAR(100) DEFAULT NULL,
@@ -537,7 +519,7 @@ END;
 $$;
 
 -- Find alternative products with better prices
-CREATE OR REPLACE FUNCTION find_alternative_products(
+CREATE OR REPLACE FUNCTION fn_find_alternative_products(
   p_product_normalized VARCHAR(255),
   p_state VARCHAR(2),
   p_city VARCHAR(100) DEFAULT NULL,
@@ -602,7 +584,7 @@ END;
 $$;
 
 -- Generate smart grocery list suggestions
-CREATE OR REPLACE FUNCTION generate_smart_suggestions(
+CREATE OR REPLACE FUNCTION fn_generate_smart_suggestions(
   p_user_id UUID,
   p_probability_threshold DECIMAL DEFAULT 0.5
 )
@@ -662,3 +644,68 @@ BEGIN
     p.purchase_probability DESC;
 END;
 $$;
+
+-- ============================================================================
+-- LEGAL COMPLIANCE FUNCTIONS
+-- ============================================================================
+
+-- Clean up old rate limit logs (older than 7 days)
+CREATE OR REPLACE FUNCTION fn_cleanup_old_rate_limits()
+RETURNS void AS $$
+BEGIN
+  DELETE FROM rate_limit_log
+  WHERE created_at < CURRENT_TIMESTAMP - INTERVAL '7 days';
+END;
+$$ LANGUAGE plpgsql;
+
+-- ============================================================================
+-- USER MANAGEMENT FUNCTIONS
+-- ============================================================================
+
+-- Create a new user with settings and preferences
+CREATE OR REPLACE FUNCTION fn_create_user(
+  p_firebase_uid TEXT,
+  p_email TEXT,
+  p_display_name TEXT,
+  p_provider TEXT,
+  p_locale TEXT,
+  p_photo_url TEXT,
+  p_email_preferences TEXT,
+  p_ai_preferences TEXT
+)
+RETURNS TABLE(p_user_id UUID) AS $$
+DECLARE
+  v_user_id UUID;
+  v_email_prefs JSONB;
+BEGIN
+  -- Generate new user ID
+  v_user_id := uuid_generate_v4();
+
+  -- Insert user
+  INSERT INTO users (
+    id, firebase_uid, email, display_name, provider, locale, photo_url
+  ) VALUES (
+    v_user_id, p_firebase_uid, p_email, p_display_name, p_provider, p_locale, p_photo_url
+  );
+
+  -- Create user settings (with defaults)
+  INSERT INTO user_settings (user_id)
+  VALUES (v_user_id);
+
+  -- Create email preferences if provided
+  IF p_email_preferences IS NOT NULL THEN
+    v_email_prefs := p_email_preferences::JSONB;
+    INSERT INTO email_preferences (
+      user_id, opt_out_all, opt_out_service_updates, opt_out_features
+    ) VALUES (
+      v_user_id,
+      COALESCE((v_email_prefs->>'optOut')::BOOLEAN, false),
+      COALESCE((v_email_prefs->>'svcUpdates')::BOOLEAN, false),
+      COALESCE((v_email_prefs->>'features')::BOOLEAN, false)
+    );
+  END IF;
+
+  -- Return the user ID
+  RETURN QUERY SELECT v_user_id;
+END;
+$$ LANGUAGE plpgsql;

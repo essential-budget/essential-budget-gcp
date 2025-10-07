@@ -25,17 +25,7 @@ interface EnvConfig {
     url: string;
   };
   cloudRun: {
-    serviceUrl?: string;
     region?: string;
-  };
-  admin: {
-    emails?: string;
-  };
-  marketIntelligence: {
-    redditClientId?: string;
-    redditClientSecret?: string;
-    redditRefreshToken?: string;
-    youtubeApiKey?: string;
   };
 }
 
@@ -98,21 +88,7 @@ export const config: EnvConfig = {
 
   // Cloud Run specific configuration
   cloudRun: {
-    serviceUrl: getOptionalEnv('ADMIN_CLOUD_RUN_SERVICE_URL'),
     region: getOptionalEnv('CLOUD_RUN_REGION') || 'us-central1',
-  },
-
-  // Admin configuration
-  admin: {
-    emails: getOptionalEnv('ADMIN_EMAILS'),
-  },
-
-  // Market Intelligence APIs
-  marketIntelligence: {
-    redditClientId: getOptionalEnv('ADMIN_REDDIT_CLIENT_ID'),
-    redditClientSecret: getOptionalEnv('ADMIN_REDDIT_CLIENT_SECRET'),
-    redditRefreshToken: getOptionalEnv('ADMIN_REDDIT_REFRESH_TOKEN'),
-    youtubeApiKey: getOptionalEnv('ADMIN_YOUTUBE_API_KEY'),
   },
 };
 
@@ -178,11 +154,5 @@ export const env = {
   STRIPE_WEBHOOK_SECRET: config.stripe.webhookSecret,
   GEMINI_API_KEY: config.ai.geminiApiKey,
   FRONTEND_URL: config.frontend.url,
-  ADMIN_CLOUD_RUN_SERVICE_URL: config.cloudRun.serviceUrl,
   CLOUD_RUN_REGION: config.cloudRun.region,
-  ADMIN_EMAILS: config.admin.emails?.split(',').filter(Boolean) || [],
-  ADMIN_REDDIT_CLIENT_ID: config.marketIntelligence.redditClientId,
-  ADMIN_REDDIT_CLIENT_SECRET: config.marketIntelligence.redditClientSecret,
-  ADMIN_REDDIT_REFRESH_TOKEN: config.marketIntelligence.redditRefreshToken,
-  ADMIN_YOUTUBE_API_KEY: config.marketIntelligence.youtubeApiKey,
 };

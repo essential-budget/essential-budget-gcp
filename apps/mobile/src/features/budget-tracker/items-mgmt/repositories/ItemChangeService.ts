@@ -31,8 +31,9 @@ import { Observable } from 'rxjs';
 export interface ItemChangeService extends Repository<ItemEventChange> {
   /**
    * Stream of all changes for the current budget
+   * Will be null until changes are loaded from the backend
    */
-  changes$: Observable<ItemEventChange[]>;
+  changes$: Observable<ItemEventChange[] | null>;
 
   setBudgetId(userId: string, budgetId: string | null): Promise<void>;
 
@@ -42,6 +43,11 @@ export interface ItemChangeService extends Repository<ItemEventChange> {
    * Gets changes for a specific budget
    */
   getItemEventChanges(): Promise<ItemEventChange[]>;
+
+  /**
+   * Gets current changes synchronously (no Promise overhead)
+   */
+  getCurrentChanges(): ItemEventChange[];
 
   /**
    * Gets changes for a specific item

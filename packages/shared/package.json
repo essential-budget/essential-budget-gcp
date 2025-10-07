@@ -20,6 +20,10 @@
     "./schemas/budget-tracker": {
       "types": "./dist/schemas/budget-tracker/index.d.ts",
       "default": "./dist/schemas/budget-tracker/index.js"
+    },
+    "./schemas/backup/backup.schema": {
+      "types": "./dist/schemas/backup/backup.schema.d.ts",
+      "default": "./dist/schemas/backup/backup.schema.js"
     }
   },
   "scripts": {
@@ -30,6 +34,7 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
+    "date-fns": "^4.1.0",
     "firebase": "^11.1.0",
     "zod": "^4.1.11"
   },

@@ -1,39 +1,55 @@
 import { z } from 'zod';
+import type { ItemEventChange } from './change.schema';
+
+/**
+ * HistoryItem Schema - Matches HistoryItem interface from budget-tracker.ts
+ */
 
 // Item event status enum
 export const ItemEventStatusSchema = z.enum(['S', 'P', 'R', 'D']); // Scheduled, Paid, Resolved, Deleted
 
 // Base history schema (for backups - no ID)
-export const HistoryBaseSchema = z.object({
-  budgetId: z.string(),
-  itemId: z.string(),
-  pos: z.number(),
-  dueOn: z.date().or(z.string().transform(val => new Date(val))).optional(),
-  amt: z.number().optional(),
-  on: z.date().or(z.string().transform(val => new Date(val))), // occurred on
+export const HistoryItemBaseSchema = z.object({
   sts: ItemEventStatusSchema,
-  nm: z.string().optional(),
+  dt: z.date().or(z.string().transform(val => new Date(val))),
+  // item
+  bgtId: z.string().optional(),
+  itmId: z.string(),
+  pos: z.number(),
+  due: z.date().or(z.string().transform(val => new Date(val))),
+  // item's or change's data
+  nm: z.string(),
   des: z.string().optional(),
-  act: z.string().optional(),
-  cat: z.string().optional(),
-  schAmt: z.number().optional(), // schedule amount
-  chgId: z.string().optional(), // change ID if modified
-  chgNm: z.string().optional(), // change name
-  chgDes: z.string().optional(), // change description
-  chgAmt: z.number().optional(), // change amount
-  chgAct: z.string().optional(), // change account
-  chgCat: z.string().optional(), // change category
-  chgPdOn: z.date().or(z.string().transform(val => new Date(val))).optional(), // change paid on
-  srch: z.string().optional(), // search terms
-  tx: z.array(z.object({
-    amount: z.number(),
-    date: z.date().or(z.string().transform(val => new Date(val))),
-    description: z.string().optional(),
-  })).optional(), // transactions
+  amt: z.number(), // Actual amount (from transactions for tracked items, or user-modified/original for non-tracked)
+  pd: z.date().or(z.string().transform(val => new Date(val))).optional(),
+  // Original budgeted amount (from schedule, stored for all items)
+  bgtAmt: z.number().optional(),
+  // account
+  actId: z.string().optional(),
+  actNm: z.string().optional(),
+  // category
+  catId: z.string(),
+  catTyp: z.string(),
+  catNm: z.string(),
+  // an array of search terms
+  fullTextIndex: z.array(z.string()).optional(),
+  // Entity hashes for undo validation (optional for backward compatibility)
+  itmHash: z.string().optional(), // Hash of item at resolution time
+  actHash: z.string().optional(), // Hash of account at resolution time
+  catHash: z.string().optional(), // Hash of category at resolution time
+  // Stored change record for undo restoration (optional)
+  chg: z.any().optional(), // Change record if one existed at resolution time (ItemEventChange type)
+  // Transaction hash if this resolution was from transaction matching
+  // Used for audit trail and undo operations
+  txHsh: z.string().optional(),
+  // these will be copied from the Category in the schedule
+  clr: z.string().optional(),
+  bg: z.string().optional(),
+  icn: z.string().optional(),
 });
 
 // Runtime history schema (includes ID)
-export const HistorySchema = HistoryBaseSchema.extend({
+export const HistoryItemSchema = HistoryItemBaseSchema.extend({
   id: z.string(),
 });
 
@@ -43,8 +59,8 @@ export const HistoryQuerySchema = z.object({
   searchText: z.string().optional(),
   startDate: z.date().or(z.string().transform(val => new Date(val))).optional(),
   endDate: z.date().or(z.string().transform(val => new Date(val))).optional(),
-  limit: z.number().int().positive().max(100).optional(),
-  offset: z.number().int().min(0).optional(),
+  limit: z.coerce.number().int().positive().max(100).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
   lastDoc: z.string().optional(),
 });
 
@@ -80,7 +96,7 @@ export const CreateHistoryEntrySchema = z.object({
 
 // Type exports
 export type ItemEventStatus = z.infer<typeof ItemEventStatusSchema>;
-export type HistoryBase = z.infer<typeof HistoryBaseSchema>;
-export type History = z.infer<typeof HistorySchema>;
+export type HistoryItemBase = z.infer<typeof HistoryItemBaseSchema>;
+export type HistoryItem = z.infer<typeof HistoryItemSchema>;
 export type HistoryQuery = z.infer<typeof HistoryQuerySchema>;
 export type CreateHistoryEntry = z.infer<typeof CreateHistoryEntrySchema>;

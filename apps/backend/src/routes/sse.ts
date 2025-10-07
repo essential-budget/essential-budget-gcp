@@ -9,7 +9,8 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 
 const sseApp = new Hono<{ Variables: { user: DecodedIdToken; correlationId?: string } }>();
 
-// Apply auth middleware to all routes
+// Apply standard auth middleware (uses Authorization header)
+// Using @microsoft/fetch-event-source allows us to send custom headers
 sseApp.use('*', authMiddleware);
 
 /**

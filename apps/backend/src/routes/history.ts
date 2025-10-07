@@ -23,7 +23,19 @@ historyApp.get('/budgets/:budgetId/history', async (c) => {
   try {
     // Parse query parameters
     const query = c.req.query();
-    const validated = HistoryQuerySchema.parse(query);
+
+    // Handle multiple status params (Hono's query() only returns last value)
+    // We need to manually get all status values if there are multiple
+    const url = new URL(c.req.url);
+    const statusParams = url.searchParams.getAll('status');
+
+    // Build query object with proper array handling
+    const queryObject = {
+      ...query,
+      status: statusParams.length > 1 ? statusParams : (statusParams.length === 1 ? statusParams[0] : undefined),
+    };
+
+    const validated = HistoryQuerySchema.parse(queryObject);
 
     const options = getRepositoryOptions(c);
     const historyRepository = createHistoryRepository(options);
@@ -44,7 +56,12 @@ historyApp.get('/budgets/:budgetId/history', async (c) => {
       return c.json({ error: 'Invalid query parameters', details: error.issues }, 400);
     }
     console.error('Error fetching history:', error);
-    return c.json({ error: 'Failed to fetch history' }, 500);
+    console.error('Error details:', error instanceof Error ? error.message : String(error));
+    console.error('Stack:', error instanceof Error ? error.stack : 'No stack trace');
+    return c.json({
+      error: 'Failed to fetch history',
+      details: error instanceof Error ? error.message : String(error)
+    }, 500);
   }
 });
 

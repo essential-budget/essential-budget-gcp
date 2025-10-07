@@ -1,7 +1,7 @@
-import { sql } from '../db/config';
 import { BaseRepository } from './base.repository';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { createBudgetChangeEvent, createCompositeChangeEvent } from '../types/events';
+import type { BudgetRow } from '../types/database.types';
 
 /**
  * BudgetRepository - Stateless backend repository for budget operations
@@ -16,30 +16,17 @@ export class BudgetRepository extends BaseRepository<Budget> {
    */
   async findByUserId(userId: string): Promise<Budget[]> {
     // Query normalized tables and assemble into frontend format
-    const budgets = await sql<Array<{
-      id: string;
-      user_id: string;
-      name: string;
-      currency: string;
-      sort_order: number;
-      is_deleted: boolean | null;
-      deleted_at: Date | null;
-      is_ai_generated: boolean | null;
-      is_integrated_ai: boolean | null;
-    }>>`
+    const budgets = await this.sqlClient<BudgetRow[]>`
       SELECT
         b.id,
         b.user_id,
         b.name,
         b.currency,
         b.sort_order,
-        b.is_deleted,
-        b.deleted_at,
         b.is_ai_generated,
         b.is_integrated_ai
       FROM budgets b
       WHERE b.user_id = ${userId}
-        AND (b.is_deleted = false OR b.is_deleted IS NULL)
 
       UNION
 
@@ -49,15 +36,12 @@ export class BudgetRepository extends BaseRepository<Budget> {
         b.name,
         b.currency,
         b.sort_order,
-        b.is_deleted,
-        b.deleted_at,
         b.is_ai_generated,
         b.is_integrated_ai
       FROM budgets b
       INNER JOIN budget_shares bs ON b.id = bs.budget_id
       WHERE bs.shared_with_user_id = ${userId}
         AND bs.accepted_at IS NOT NULL
-        AND (b.is_deleted = false OR b.is_deleted IS NULL)
 
       ORDER BY sort_order, name
     `;
@@ -69,8 +53,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
       nm: b.name,
       cur: b.currency,
       sort: b.sort_order,
-      ...(b.is_deleted && { x: true }),
-      ...(b.deleted_at && { ddt: b.deleted_at.toISOString() }),
       ...(b.is_ai_generated && { ai: true }),
       ...(b.is_integrated_ai && { int: true })
     }));
@@ -87,13 +69,13 @@ export class BudgetRepository extends BaseRepository<Budget> {
    */
   async userHasAccess(userId: string, budgetId: string): Promise<boolean> {
     // First check for pending invitations and accept them
-    const [user] = await sql`
+    const [user] = await this.sqlClient`
       SELECT email FROM users WHERE id = ${userId}::uuid
     `;
 
     if (user?.email) {
       // Auto-accept any pending invitations for this user
-      await sql`
+      await this.sqlClient`
         UPDATE budget_shares
         SET
           shared_with_user_id = ${userId}::uuid,
@@ -105,13 +87,12 @@ export class BudgetRepository extends BaseRepository<Budget> {
     }
 
     // Now check access
-    const [result] = await sql`
+    const [result] = await this.sqlClient`
       SELECT EXISTS(
         -- User owns the budget
         SELECT 1 FROM budgets
         WHERE id = ${budgetId}::uuid
         AND user_id = ${userId}::uuid
-        AND (is_deleted = false OR is_deleted IS NULL)
 
         UNION
 
@@ -122,7 +103,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
         AND bs.shared_with_user_id = ${userId}::uuid
         AND bs.accepted_at IS NOT NULL
         AND (bs.expires_at IS NULL OR bs.expires_at > NOW())
-        AND (b.is_deleted = false OR b.is_deleted IS NULL)
       ) as has_access
     `;
     return result?.has_access || false;
@@ -132,14 +112,12 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Find a single budget by ID
    */
   async findById(budgetId: string): Promise<Budget | null> {
-    const [budget] = await sql<Array<{
+    const [budget] = await this.sqlClient<Array<{
       id: string;
       user_id: string;
       name: string;
       currency: string;
       sort_order: number;
-      is_deleted: boolean | null;
-      deleted_at: Date | null;
       is_ai_generated: boolean | null;
       is_integrated_ai: boolean | null;
     }>>`
@@ -157,8 +135,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
       nm: budget.name,
       cur: budget.currency,
       sort: budget.sort_order,
-      ...(budget.is_deleted && { x: true }),
-      ...(budget.deleted_at && { ddt: budget.deleted_at.toISOString() }),
       ...(budget.is_ai_generated && { ai: true }),
       ...(budget.is_integrated_ai && { int: true })
     };
@@ -172,120 +148,231 @@ export class BudgetRepository extends BaseRepository<Budget> {
   /**
    * Create a new budget
    */
-  async create(userId: string, data: { nm: string; cur?: string; so?: number }): Promise<Budget> {
-    // Call stored procedure using BaseRepository's helper method
-    const params = {
-      p_user_id: userId,
-      p_name: data.nm,
-      p_currency: data.cur || 'USD',
-      p_is_ai_generated: false,
-      p_is_integrated_ai: false
-    };
+  async create(userId: string, data: { nm: string; cur?: string; so: number }): Promise<Budget> {
+    console.log('🔵 [BUDGET CREATE] Starting budget creation - userId:', userId, 'name:', data.nm, 'correlationId:', this.correlationId);
 
-    const result = await this.callProcedure<{ p_budget_id: string }[], typeof params>(
-      'sp_create_budget',
-      params,
-      true // sp_create_budget is a FUNCTION
-    );
+    return this.executeInTransaction(async () => {
+      console.log('🔵 [BUDGET CREATE] Inside transaction - transactionClient:', !!this.transactionClient, 'sqlClient:', this.sqlClient.constructor.name);
 
-    const budgetId = result[0].p_budget_id;
-    const budget = await this.findById(budgetId);
+      // Insert budget directly (sort calculated by caller)
+      const [created] = await this.sqlClient<Array<{
+        id: string;
+        user_id: string;
+        name: string;
+        currency: string;
+        sort_order: number;
+        is_ai_generated: boolean;
+        is_integrated_ai: boolean;
+      }>>`
+        INSERT INTO budgets (
+          user_id,
+          name,
+          currency,
+          sort_order,
+          is_ai_generated,
+          is_integrated_ai
+        ) VALUES (
+          ${userId},
+          ${data.nm},
+          ${data.cur || 'USD'},
+          ${data.so},
+          false,
+          false
+        )
+        RETURNING *
+      `;
 
-    if (!budget) {
-      throw new Error('Failed to create budget');
-    }
+      console.log('🔵 [BUDGET CREATE] Budget inserted - id:', created.id, 'name:', created.name);
 
-    // Publish event to Pub/Sub for SSE distribution
-    await this.publishEvent(
-      createBudgetChangeEvent(
-        'created',
-        userId,
-        budget.id,
-        budget,
-        undefined, // No shared users yet for new budgets
-        this.correlationId
-      )
-    );
+      // Update user's last selected budget
+      await this.sqlClient`
+        UPDATE user_settings
+        SET last_selected_budget_id = ${created.id}, updated_at = NOW()
+        WHERE user_id = ${userId}
+      `;
 
-    return budget;
+      const budget = {
+        id: created.id,
+        usr: created.user_id,
+        nm: created.name,
+        cur: created.currency,
+        sort: created.sort_order,
+        ...(created.is_ai_generated && { ai: true }),
+        ...(created.is_integrated_ai && { int: true })
+      };
+
+      console.log('🔵 [BUDGET CREATE] About to publishEvent - eventType: budget:created');
+
+      // Publish event to Pub/Sub for SSE distribution (will be queued in transaction)
+      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+      if (!this.firebaseUid) {
+        throw new Error(`[BUDGET CREATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+      }
+      await this.publishEvent(
+        createBudgetChangeEvent(
+          'created',
+          this.firebaseUid,
+          budget.id,
+          budget,
+          undefined, // No shared users yet for new budgets
+          this.correlationId
+        )
+      );
+
+      console.log('🔵 [BUDGET CREATE] publishEvent completed, returning budget');
+
+      return budget;
+    });
   }
 
   /**
    * Update a budget
    */
-  async update(userId: string, budgetId: string, updates: Partial<{ nm: string; cur: string }>): Promise<Budget | null> {
-    // Use stored procedure for safe updates
-    await sql`
-      CALL sp_update_budget(
-        ${userId}::uuid,
-        ${budgetId}::uuid,
-        ${updates.nm || null}::text,
-        ${updates.cur || null}::text
-      )
-    `;
+  async update(userId: string, budgetId: string, updates: Partial<{ nm: string; cur: string; sort: number; ddt?: string; ai?: boolean; int?: boolean }>): Promise<Budget | null> {
+    return this.executeInTransaction(async () => {
+      // Use stored procedure for safe updates
+      await this.sqlClient`
+        CALL sp_update_budget(
+          ${userId}::uuid,
+          ${budgetId}::uuid,
+          ${updates.nm || null}::text,
+          ${updates.cur || null}::text
+        )
+      `;
 
-    const budget = await this.findById(budgetId);
+      // Update sort order if provided (stored procedure doesn't handle this)
+      if (updates.sort !== undefined) {
+        await this.sqlClient`
+          UPDATE budgets
+          SET sort_order = ${updates.sort}, updated_at = NOW()
+          WHERE id = ${budgetId}::uuid AND user_id = ${userId}::uuid
+        `;
+      }
 
-    if (budget) {
-      // Get shared users for this budget
-      const sharedUsers = await this.getSharedUserIds(budgetId);
+      // Update AI flags if provided
+      if (updates.ai !== undefined) {
+        await this.sqlClient`
+          UPDATE budgets
+          SET is_ai_generated = ${updates.ai}, updated_at = NOW()
+          WHERE id = ${budgetId}::uuid AND user_id = ${userId}::uuid
+        `;
+      }
 
-      // Publish event to Pub/Sub for SSE distribution
+      if (updates.int !== undefined) {
+        await this.sqlClient`
+          UPDATE budgets
+          SET is_integrated_ai = ${updates.int}, updated_at = NOW()
+          WHERE id = ${budgetId}::uuid AND user_id = ${userId}::uuid
+        `;
+      }
+
+      const budget = await this.findById(budgetId);
+
+      if (budget) {
+        // Get shared users for this budget
+        const sharedUsers = await this.getSharedUserIds(budgetId);
+
+        // Publish event to Pub/Sub for SSE distribution (will be queued in transaction)
+        // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+        if (!this.firebaseUid) {
+          throw new Error(`[BUDGET UPDATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+        }
+        await this.publishEvent(
+          createBudgetChangeEvent(
+            'updated',
+            this.firebaseUid,
+            budget.id,
+            budget,
+            sharedUsers,
+            this.correlationId
+          )
+        );
+      }
+
+      return budget;
+    });
+  }
+
+  /**
+   * Hard delete a budget (with cascading)
+   */
+  async delete(userId: string, budgetId: string): Promise<void> {
+    // Get shared users BEFORE deletion (otherwise they'll be gone!)
+    const sharedUsers = await this.getSharedUserIds(budgetId);
+
+    await this.executeInTransaction(async () => {
+      await this.sqlClient`
+        CALL sp_delete_budget(
+          ${userId}::uuid,
+          ${budgetId}::uuid
+        )
+      `;
+
+      // Publish composite event for cascade deletion (will be queued in transaction)
+      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+      if (!this.firebaseUid) {
+        throw new Error(`[BUDGET DELETE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+      }
       await this.publishEvent(
-        createBudgetChangeEvent(
-          'updated',
-          userId,
-          budget.id,
-          budget,
+        createCompositeChangeEvent(
+          'deleted',
+          {
+            budgets: [budgetId],
+            // The stored procedure handles cascading deletes
+          },
+          {
+            action: 'budget-cascade-delete',
+            primaryEntityId: budgetId,
+            description: 'Budget and all related data deleted',
+          },
+          this.firebaseUid,
+          budgetId,
           sharedUsers,
           this.correlationId
         )
       );
-    }
-
-    return budget;
+    });
   }
 
   /**
-   * Soft delete a budget
+   * Update budget sort order
    */
-  async delete(userId: string, budgetId: string): Promise<void> {
-    await sql`
-      CALL sp_delete_budget(
-        ${userId}::uuid,
-        ${budgetId}::uuid
-      )
+  async updateSortOrder(userId: string, budgetId: string, newSort: number): Promise<void> {
+    // Direct SQL update for sort order (doesn't need stored procedure)
+    await this.sqlClient`
+      UPDATE budgets
+      SET sort_order = ${newSort}, updated_at = NOW()
+      WHERE id = ${budgetId}::uuid AND user_id = ${userId}::uuid
     `;
 
-    // Get shared users before deletion
-    const sharedUsers = await this.getSharedUserIds(budgetId);
+    // Emit event for SSE distribution
+    const budget = await this.findById(budgetId);
+    if (budget) {
+      this.emit('budget:sort-updated', budget);
+    }
+  }
 
-    // Publish composite event for cascade deletion
-    await this.publishEvent(
-      createCompositeChangeEvent(
-        'deleted',
-        {
-          budgets: [budgetId],
-          // The stored procedure handles cascading deletes
-        },
-        {
-          action: 'budget-cascade-delete',
-          primaryEntityId: budgetId,
-          description: 'Budget and all related data deleted',
-        },
-        userId,
-        budgetId,
-        sharedUsers,
-        this.correlationId
-      )
-    );
+  /**
+   * Batch update multiple budgets (for sort order changes)
+   */
+  async batchUpdateSortOrders(updates: Array<{ id: string; sort: number }>, userId: string): Promise<void> {
+    // Update each budget's sort order
+    for (const update of updates) {
+      await this.sqlClient`
+        UPDATE budgets
+        SET sort_order = ${update.sort}, updated_at = NOW()
+        WHERE id = ${update.id}::uuid AND user_id = ${userId}::uuid
+      `;
+    }
+
+    this.emit('budgets:sort-updated', updates);
   }
 
   /**
    * Reorder budgets
    */
   async reorderBudgets(userId: string, budgetIds: string[]): Promise<void> {
-    await sql`
+    await this.sqlClient`
       CALL sp_reorder_budgets(
         ${userId}::uuid,
         ${budgetIds}::uuid[]
@@ -300,7 +387,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Get list of user IDs that have access to a budget (for event distribution)
    */
   async getSharedUserIds(budgetId: string): Promise<string[]> {
-    const shares = await sql<Array<{ shared_with_user_id: string }>>`
+    const shares = await this.sqlClient<Array<{ shared_with_user_id: string }>>`
       SELECT DISTINCT shared_with_user_id
       FROM budget_shares
       WHERE budget_id = ${budgetId}::uuid
@@ -318,23 +405,22 @@ export class BudgetRepository extends BaseRepository<Budget> {
    */
   async canAccess(userId: string, budgetId: string, permission: 'view' | 'edit' | 'admin' = 'view'): Promise<boolean> {
     // First check if user owns the budget
-    const [owner] = await sql`
+    const [owner] = await this.sqlClient`
       SELECT 1 FROM budgets
       WHERE id = ${budgetId}::uuid
       AND user_id = ${userId}::uuid
-      AND (is_deleted = false OR is_deleted IS NULL)
     `;
 
     if (owner) return true; // Owners have all permissions
 
     // Check for and accept pending invitations
-    const [user] = await sql`
+    const [user] = await this.sqlClient`
       SELECT email FROM users WHERE id = ${userId}::uuid
     `;
 
     if (user?.email) {
       // Auto-accept any pending invitations for this user
-      await sql`
+      await this.sqlClient`
         UPDATE budget_shares
         SET
           shared_with_user_id = ${userId}::uuid,
@@ -346,7 +432,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
     }
 
     // Check shared permissions
-    const [share] = await sql`
+    const [share] = await this.sqlClient`
       SELECT permission FROM budget_shares
       WHERE budget_id = ${budgetId}::uuid
       AND shared_with_user_id = ${userId}::uuid
@@ -369,7 +455,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    */
   async shareBudget(budgetId: string, sharedByUserId: string, email: string, permission: 'view' | 'edit' | 'admin' = 'view') {
     // Check if user exists by email
-    const [sharedWithUser] = await sql`
+    const [sharedWithUser] = await this.sqlClient`
       SELECT id FROM users WHERE LOWER(email) = LOWER(${email})
     `;
 
@@ -401,7 +487,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       accepted_at: sharedWithUserId ? new Date() : null // Auto-accept if user exists
     };
 
-    const [share] = await sql`
+    const [share] = await this.sqlClient`
       INSERT INTO budget_shares (
         budget_id, shared_by_user_id, shared_with_email,
         shared_with_user_id, permission, accepted_at
@@ -434,7 +520,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Accept a budget share invitation
    */
   async acceptShare(budgetId: string, userId: string, email: string) {
-    const [updated] = await sql`
+    const [updated] = await this.sqlClient`
       UPDATE budget_shares
       SET
         shared_with_user_id = ${userId}::uuid,
@@ -456,7 +542,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Update share permission
    */
   async updateSharePermission(budgetId: string, sharedWithUserId: string, permission: 'view' | 'edit' | 'admin') {
-    const [updated] = await sql`
+    const [updated] = await this.sqlClient`
       UPDATE budget_shares
       SET permission = ${permission}
       WHERE budget_id = ${budgetId}::uuid
@@ -475,7 +561,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Revoke budget share
    */
   async revokeShare(budgetId: string, sharedWithUserId: string) {
-    const [deleted] = await sql`
+    const [deleted] = await this.sqlClient`
       DELETE FROM budget_shares
       WHERE budget_id = ${budgetId}::uuid
       AND shared_with_user_id = ${sharedWithUserId}::uuid
@@ -493,7 +579,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Get all shares for a budget
    */
   async getBudgetShares(budgetId: string) {
-    return await sql`
+    return await this.sqlClient`
       SELECT
         bs.*,
         u.email as user_email,

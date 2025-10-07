@@ -144,19 +144,15 @@ const handleMouseDown = (e: React.MouseEvent) => {
 The app feature integrates all repository services:
 
 ```typescript
-// Repository instances
-const userRepository = new FirestoreUserRepository(db);
-const budgetRepository = new FirestoreBudgetRepository(db);
-const accountRepository = new FirestoreAccountRepository(db);
-const categoryRepository = new FirestoreCategoryRepository(db);
-const itemRepository = new FirestoreItemRepository(
-  db,
-  accountRepository,
-  categoryRepository,
-);
-const itemChangeRepository = new FirestoreItemChangeRepository(db);
-const historyRepository = new FirestoreHistoryRepository(db);
-const errorRepository = new FirestoreErrorRepository(db);
+// Repository instances - using PostgreSQL via API backend
+const userRepository = new ApiUserRepository();
+const budgetRepository = new ApiBudgetService();
+const accountRepository = new ApiAccountService();
+const categoryRepository = new ApiCategoryService();
+const itemRepository = new ApiItemService();
+const itemChangeRepository = new ApiItemChangeService();
+const historyRepository = new ApiHistoryService();
+const errorRepository = new ApiErrorRepository();
 
 // Service singleton
 const budgetTrackerService = BudgetTrackerService.getInstance({
@@ -168,7 +164,6 @@ const budgetTrackerService = BudgetTrackerService.getInstance({
   itemChangeRepository,
   historyRepository,
   errorRepository,
-  firestore: db,
 });
 ```
 
@@ -237,7 +232,8 @@ useEffect(() => {
 - **Ionic Framework** - UI components and platform detection
 - **React Router** - Navigation and routing
 - **Capacitor** - Native platform integration
-- **Firebase** - Authentication and data persistence
+- **Firebase Auth** - User authentication (JWT tokens only)
+- **PostgreSQL Backend** - Data storage via Hono API
 
 ### Internal Dependencies
 

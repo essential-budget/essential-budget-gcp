@@ -19,10 +19,8 @@ import { ApiItemChangeService } from '@/features/budget-tracker/items-mgmt/repos
 import { ApiHistoryService } from '@/features/budget-tracker/history/repositories/ApiHistoryService';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { ApiErrorRepository } from '@/core/features/error-logging/repositories/ApiErrorRepository';
-import { db } from '@/core/config/firebase-config';
-import { doc, getDoc, collection } from 'firebase/firestore';
 import { useIonToast } from '@ionic/react';
-import { Budget } from '@my-eb-app/shared/types/budget-tracker';
+import { Budget, Settings } from '@my-eb-app/shared/types/budget-tracker';
 import {
   SubscriptionInfo,
   SubscriptionStatus,
@@ -30,14 +28,12 @@ import {
   SubscriptionManagerDelegate,
 } from '@/core/features/user-account/services/SubscriptionService/types';
 import { SubscriptionService } from '@/core/features/user-account/services/SubscriptionService/SubscriptionService';
-import { FirestoreUserRepository } from '../../user-account/repositories/FirestoreUserRepository';
 
 const PREFERENCES_KEYS = {
   THEME: 'budgetAppTheme',
   MENU_OPEN: 'budgetAppMenuOpen',
   SINGLE_TAP_EDIT: 'budgetAppSingleTapEdit',
 } as const;
-
 
 interface PreferencesState {
   isDark: boolean;
@@ -76,6 +72,8 @@ interface AppContextType {
   canAccessPremiumFeatures: boolean;
   budgetCreationSuccess: BudgetCreationSuccess | null;
   setBudgetCreationSuccess: (success: BudgetCreationSuccess | null) => void;
+  settings: Settings | null;
+  refreshSettings: () => Promise<void>;
 }
 
 const checkForMobile = () => {
@@ -116,6 +114,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     useState<SubscriptionInfo | null>(null);
   const [budgetCreationSuccess, setBudgetCreationSuccess] =
     useState<BudgetCreationSuccess | null>(null);
+  const [settings, setSettings] = useState<Settings | null>(null);
   const [presentToast] = useIonToast();
   const { user } = useAuth();
 
@@ -154,12 +153,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     },
   };
 
+  // Function to load user settings
+  const refreshSettings = useCallback(async () => {
+    if (!user) {
+      setSettings(null);
+      return;
+    }
+
+    try {
+      // Don't call setUser here - that triggers a login endpoint
+      // Just load the settings directly
+      const loadedSettings = await userRepository.loadSettings(user.uid);
+      setSettings(loadedSettings);
+    } catch (error) {
+      console.error('Failed to load settings:', error);
+      setSettings(null);
+    }
+  }, [user, userRepository]);
+
   // Function to reset all user-specific state
   const resetUserState = useCallback(() => {
     console.log('Resetting all user state to loading states');
     setBudgets(null);
     setSelectedBudget(undefined);
     setSubscriptionInfo(null);
+    setSettings(null);
     // Add any other user-specific state resets here as needed
   }, []);
 
@@ -201,21 +219,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     const setUser = async () => {
       if (user) {
         try {
-          // Check if user is deleted before proceeding
-          const userDoc = await getDoc(doc(collection(db, 'users'), user.uid));
-          if (userDoc.exists() && userDoc.data()?.x === true) {
-            // User account is deleted, logout immediately
-            await AuthService.logout();
-            presentToast({
-              message:
-                'Your account is being permanently deleted. To create a new account, you may need to wait up to 24 hours.',
-              duration: 5000,
-              color: 'warning',
-            });
-            return;
-          }
-
-          // Only proceed with user setup if user is not deleted and is a new user
+          // Check if user is a new user
           if (user.uid !== budgetTrackerService.getCurrentUserId()) {
             // IMMEDIATELY reset all state to loading states when user changes
             resetUserState();
@@ -224,10 +228,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
             await budgetTrackerService.setUser(user);
             console.log('User set successfully');
 
+            // Load user settings
+            await refreshSettings();
+
             // Initialize subscription service
             try {
               await SubscriptionService.initialize(
-                db,
                 user.uid,
                 subscriptionDelegate,
               );
@@ -406,6 +412,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     canAccessPremiumFeatures,
     budgetCreationSuccess,
     setBudgetCreationSuccess,
+    settings,
+    refreshSettings,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

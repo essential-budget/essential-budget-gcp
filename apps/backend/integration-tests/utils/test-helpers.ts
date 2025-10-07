@@ -266,9 +266,9 @@ export const testData = {
     const timestamp = Date.now();
     return {
       nm: `Account ${timestamp}`,
-      tp: 'checking',
       des: `Test account ${timestamp}`,
       bal: Math.floor(Math.random() * 100000) / 100,
+      sort: 0,
     };
   },
 

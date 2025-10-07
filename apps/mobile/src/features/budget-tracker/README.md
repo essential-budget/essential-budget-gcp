@@ -341,10 +341,10 @@ class BudgetTrackerService {
 
 ### Data Synchronization
 
-- **Real-time Updates** - Firestore real-time listeners
+- **Real-time Updates** - Server-Sent Events (SSE) from API backend
 - **Optimistic Updates** - Immediate UI updates
 - **Conflict Resolution** - Server-side conflict handling
-- **Offline Support** - Local data caching
+- **Offline Support** - Local data caching with eventual consistency
 
 ## Business Rules
 
@@ -387,9 +387,9 @@ class BudgetTrackerService {
 
 ### Core Infrastructure
 
-- **Firebase Integration** - Real-time data synchronization
-- **Repository Pattern** - Data access abstraction
-- **Observable Pattern** - Reactive data streams
+- **API Integration** - RESTful API with PostgreSQL backend
+- **Repository Pattern** - Data access abstraction via API calls
+- **Observable Pattern** - Reactive data streams (RxJS)
 - **Context Management** - Global state coordination
 
 ### External Services
@@ -434,7 +434,7 @@ class BudgetTrackerService {
 ### Data Security
 
 - **User Isolation** - Users can only access their data
-- **Field-Level Security** - Firestore security rules
+- **Field-Level Security** - PostgreSQL row-level security
 - **Encryption** - Data encrypted in transit and at rest
 - **Audit Logging** - Track all data modifications
 
@@ -565,9 +565,10 @@ The Budget Tracker includes sophisticated scheduling algorithms that handle:
 
 ### Real-Time Synchronization
 
-- **Firestore Integration**: Real-time listeners for instant updates across devices
-- **Conflict Resolution**: Intelligent handling of concurrent modifications
-- **Offline Resilience**: Full functionality without internet connectivity
+- **Server-Sent Events (SSE)**: Real-time updates pushed from backend
+- **PostgreSQL Backend**: Reliable data persistence with transactions
+- **Conflict Resolution**: Server-side handling of concurrent modifications
+- **Offline Resilience**: Read-only access to cached data without connectivity
 - **Optimistic Updates**: Immediate UI feedback with eventual consistency
 
 This comprehensive budget tracker feature provides a solid foundation for personal financial management while embodying the privacy-first, judgment-free philosophy that differentiates Essential Budget from other financial applications.

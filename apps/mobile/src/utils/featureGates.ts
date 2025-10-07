@@ -1,6 +1,6 @@
 import { User } from '@my-eb-app/shared/types/budget-tracker';
-import { subscriptionService } from '@/features/subscription/services/SubscriptionService';
-import { PREMIUM_FEATURES } from '@my-eb-app/shared';
+import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
+import { PREMIUM_FEATURES, FEATURE_IDS, type FeatureId } from '@my-eb-app/shared';
 
 export interface Feature {
   id: string;
@@ -24,15 +24,15 @@ const buildFeaturesFromShared = (): Record<string, Feature> => {
   });
 
   // Add non-premium features that aren't in the shared library
-  features.PLANNER = {
-    id: 'planner',
+  features[FEATURE_IDS.PLANNER] = {
+    id: FEATURE_IDS.PLANNER,
     name: 'Budget Planner',
     description: 'Plan your budget and track upcoming expenses',
     isPremium: false,
   };
 
-  features.DASHBOARD = {
-    id: 'dashboard',
+  features[FEATURE_IDS.DASHBOARD] = {
+    id: FEATURE_IDS.DASHBOARD,
     name: 'Dashboard',
     description: 'Overview of your budget status',
     isPremium: false,
@@ -43,39 +43,37 @@ const buildFeaturesFromShared = (): Record<string, Feature> => {
 
 // Create the FEATURES object with proper TypeScript typing
 export const FEATURES = buildFeaturesFromShared() as {
-  readonly AI_CHAT: Feature;
-  readonly HISTORY: Feature;
-  readonly CHARTS: Feature;
-  readonly EXPORT: Feature;
-  readonly RECEIPT_SCANNING: Feature;
-  readonly PRICE_INTELLIGENCE: Feature;
-  readonly UNLIMITED_BUDGETS: Feature;
-  readonly PLANNER: Feature;
-  readonly DASHBOARD: Feature;
+  readonly [FEATURE_IDS.AI_AUTOMATION]: Feature;
+  readonly [FEATURE_IDS.TRANSACTION_HISTORY]: Feature;
+  readonly [FEATURE_IDS.CHARTS]: Feature;
+  readonly [FEATURE_IDS.RECEIPT_SCANNING]: Feature;
+  readonly [FEATURE_IDS.PRICE_INTELLIGENCE]: Feature;
+  readonly [FEATURE_IDS.PLANNER]: Feature;
+  readonly [FEATURE_IDS.DASHBOARD]: Feature;
 };
 
-export type FeatureId = keyof typeof FEATURES;
+export type { FeatureId };
 
 export class FeatureGates {
-  private user: User | null = null;
-
-  constructor(user?: User | null) {
-    this.user = user || null;
+  constructor(_user?: User | null) {
+    // User parameter kept for backwards compatibility but not used
+    // Subscription status is now checked via subscription service
   }
 
-  setUser(user: User | null): void {
-    this.user = user;
+  setUser(_user: User | null): void {
+    // User parameter kept for backwards compatibility but not used
+    // Subscription status is now checked via subscription service
   }
 
   isPremium(): boolean {
-    // Check subscription service first for real-time status
+    // Check subscription service for real-time status
     const subscriptionStatus = subscriptionService.getCurrentStatus();
     if (subscriptionStatus) {
       return subscriptionStatus.tier === 'premium';
     }
 
-    // Fallback to user object
-    return this.user?.subscription?.status === 'premium';
+    // No subscription found
+    return false;
   }
 
   hasAccess(featureId: FeatureId): boolean {

@@ -44,8 +44,6 @@ import {
   trashOutline
 } from 'ionicons/icons';
 import { PrivacySettings } from '../types';
-import { db } from '@/core/config/firebase-config';
-import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 
 interface DataSharingConsentProps {
@@ -83,38 +81,25 @@ export const DataSharingConsent: React.FC<DataSharingConsentProps> = ({
   }, []);
 
   const loadPrivacySettings = async () => {
-    try {
-      const userId = budgetTrackerService.getCurrentUserId();
-      if (!userId) return;
-
-      const settingsDoc = await getDoc(doc(db, 'privacy_settings', userId));
-      if (settingsDoc.exists()) {
-        setSettings(settingsDoc.data() as PrivacySettings);
-      }
-    } catch (error) {
-      console.error('Error loading privacy settings:', error);
-    }
+    // TODO: Implement with backend API when price intelligence feature is ready
+    console.log('Privacy settings - future feature, using defaults');
   };
 
   const saveSettings = async () => {
     try {
-      const userId = budgetTrackerService.getCurrentUserId();
-      if (!userId) return;
-
+      // TODO: Implement with backend API when price intelligence feature is ready
       const updatedSettings = {
         ...settings,
         lastModified: new Date(),
-        consentDate: settings.shareAnonymousData && !settings.consentDate 
-          ? new Date() 
+        consentDate: settings.shareAnonymousData && !settings.consentDate
+          ? new Date()
           : settings.consentDate
       };
 
-      await setDoc(doc(db, 'privacy_settings', userId), updatedSettings);
-      
       if (onConsentUpdate) {
         onConsentUpdate(updatedSettings);
       }
-      
+
       onDismiss();
     } catch (error) {
       console.error('Error saving privacy settings:', error);

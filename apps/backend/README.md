@@ -2,7 +2,7 @@
 
 ## Overview
 
-This backend service is a **direct replacement for Firebase/Firestore**, providing the exact same data structures to the frontend while using PostgreSQL. The backend maintains 100% API compatibility with the existing Firestore-based frontend.
+This backend service uses PostgreSQL (Cloud SQL) for all data storage, accessed via a Hono API. The backend maintains 100% API compatibility with the original data structures.
 
 ### Architecture Philosophy
 
@@ -36,16 +36,15 @@ This simplified pattern is **equally secure** as complex enterprise architecture
 
 ### Key Architecture Decisions
 
-1. **Direct Firestore Replacement**: Returns EXACT same data structures that Firestore returned
-2. **PostgreSQL Only**: ALL data storage uses our Cloud SQL PostgreSQL instance
-3. **No Firestore Dependencies**: The running application has ZERO Firestore dependencies
-4. **Firebase Auth Only**: Firebase Admin SDK is used ONLY for JWT token verification
-5. **Simplified Architecture**: Routes + Repositories only (no unnecessary layers)
+1. **PostgreSQL Only**: ALL data storage uses our Cloud SQL PostgreSQL instance
+2. **Firebase Auth Only**: Firebase Admin SDK is used ONLY for JWT token verification
+3. **Data Format Compatibility**: Returns data structures with abbreviated field names
+4. **Simplified Architecture**: Routes + Repositories only (no unnecessary layers)
 
 **Critical Requirements**:
 
-- Backend returns data in Firestore format for compatibility
-- Backend NEVER accesses Firestore for data (PostgreSQL only)
+- Backend returns data in compatible format (abbreviated field names like `nm`, `cur`, `sort`)
+- Backend uses PostgreSQL for all data storage
 - Firebase Admin SDK is used ONLY for authentication, not data access
 - Security through correct implementation, not architectural complexity
 
@@ -141,7 +140,7 @@ SSE (Server-Sent Events) provide real-time updates to connected clients. Since C
 
 - **Runtime**: Bun (faster than Node.js)
 - **API Framework**: Hono (lightweight, fast, built for edge)
-- **Database**: PostgreSQL (Google Cloud SQL) - NO Firestore
+- **Database**: PostgreSQL (Google Cloud SQL)
 - **Database Client**: postgres.js (lightweight, fast, type-safe)
 - **Real-time**: Server-Sent Events (SSE)
 - **Authentication**: Firebase Auth via firebase-admin (JWT verification ONLY)
@@ -150,7 +149,6 @@ SSE (Server-Sent Events) provide real-time updates to connected clients. Since C
 
 ### Important Architecture Notes
 
-- **NO Firestore**: This backend does NOT use Firestore for data storage
 - **PostgreSQL Only**: All data is stored in our own Cloud SQL PostgreSQL instance
 - **Firebase Admin SDK**: Used ONLY for JWT token verification, not for data access
 - **No Firebase Client SDK**: Backend has no `firebase` package, only `firebase-admin` for auth
@@ -185,7 +183,6 @@ apps/backend/
 │   └── index.ts              # Application entry point
 │
 ├── scripts/                   # Utility scripts
-│   └── migrate-firestore-to-pg.ts  # Migration script
 │
 └── package.json
 ```
@@ -224,7 +221,7 @@ export class BudgetRepository {
       ORDER BY sort_order
     `;
 
-    // 2. Transform to frontend format (Firestore structure)
+    // 2. Transform to frontend format (abbreviated field names)
     const frontendBudgets = budgets.map((b) => ({
       id: b.id,
       usr: b.user_id, // user_id → usr
@@ -275,13 +272,11 @@ export const budgetFieldMap = {
 
 ### Why Abbreviated Names?
 
-Firestore uses abbreviated field names to:
+Abbreviated field names provide:
 
-- Reduce document size (billing is based on document size)
-- Reduce bandwidth usage
-- Minimize storage costs
-
-We maintain this convention for compatibility.
+- Reduced bandwidth usage
+- Minimized storage costs
+- Compatibility with existing client code
 
 ## Database Schema
 
@@ -319,11 +314,11 @@ CREATE INDEX idx_budgets_sort ON budgets(user_id, sort_order);
 
 ### RESTful Endpoints
 
-All endpoints return data in Firestore format:
+All endpoints return data with abbreviated field names:
 
 ```typescript
 // GET /api/budgets
-// Returns: Budget[] with Firestore field names
+// Returns: Budget[] with abbreviated field names
 [
   {
     id: '123',
@@ -341,31 +336,13 @@ Real-time updates use SSE instead of WebSockets:
 
 ```typescript
 // GET /api/sse/budgets
-// Streams updates in Firestore format
+// Streams updates with abbreviated field names
 data: {"type":"budget:updated","data":{"id":"123","nm":"Updated Budget"}}
 ```
 
-## Migration from Firestore
+## Data Storage
 
-### One-Time Data Migration
-
-The `migrate-firestore-to-pg.ts` script is for **one-time migration only**:
-
-- Reads from Firestore collections
-- Transforms to normalized structure
-- Inserts into PostgreSQL tables
-- Preserves all relationships
-- Maintains data integrity
-
-**Note**: This is the ONLY place where Firestore is accessed. The running application has no Firestore dependencies.
-
-### No Dual-Write Strategy
-
-This backend does NOT implement dual-write or gradual migration:
-
-- **Clean cutover**: When deployed, this backend uses PostgreSQL exclusively
-- **No Firestore fallback**: The application has no ability to read from or write to Firestore
-- **Migration is one-way**: Use the migration script to move data, then switch frontends to use this API
+This backend uses PostgreSQL exclusively for all data storage. All data is stored in our own Cloud SQL PostgreSQL instance with proper normalization and indexing.
 
 ## Performance Optimizations
 
@@ -713,7 +690,7 @@ gcloud sql operations list --instance=my-eb-app-db
 
 - Verify field mappings in repositories
 - Check transformation logic
-- Compare with Firestore format
+- Compare with expected API format
 
 #### Performance issues
 
@@ -747,11 +724,11 @@ Proprietary - All rights reserved
 
 ## Appendix: Field Name Reference
 
-This comprehensive reference shows the mapping between frontend (Firestore) field names and backend (PostgreSQL) column names. Frontend uses abbreviated names to reduce bandwidth/storage costs, while the database uses descriptive names for clarity.
+This comprehensive reference shows the mapping between frontend (API) field names and backend (PostgreSQL) column names. Frontend uses abbreviated names to reduce bandwidth/storage costs, while the database uses descriptive names for clarity.
 
 ### User Fields
 
-| Frontend (Firestore) | Backend (PostgreSQL) | Description                                   |
+| Frontend (API) | Backend (PostgreSQL) | Description                                   |
 | -------------------- | -------------------- | --------------------------------------------- |
 | id                   | id                   | User ID                                       |
 | eml                  | email                | Email address                                 |
@@ -768,7 +745,7 @@ This comprehensive reference shows the mapping between frontend (Firestore) fiel
 
 ### Budget Fields
 
-| Frontend (Firestore) | Backend (PostgreSQL) | Description                    |
+| Frontend (API) | Backend (PostgreSQL) | Description                    |
 | -------------------- | -------------------- | ------------------------------ |
 | id                   | id                   | Budget ID                      |
 | usr                  | user_id              | Owner user ID                  |
@@ -782,7 +759,7 @@ This comprehensive reference shows the mapping between frontend (Firestore) fiel
 
 ### Account Fields
 
-| Frontend (Firestore) | Backend (PostgreSQL) | Description                            |
+| Frontend (API) | Backend (PostgreSQL) | Description                            |
 | -------------------- | -------------------- | -------------------------------------- |
 | id                   | id                   | Account ID                             |
 | usr                  | user_id              | Owner user ID                          |
@@ -799,7 +776,7 @@ This comprehensive reference shows the mapping between frontend (Firestore) fiel
 
 ### Category Fields
 
-| Frontend (Firestore) | Backend (PostgreSQL) | Description                                     |
+| Frontend (API) | Backend (PostgreSQL) | Description                                     |
 | -------------------- | -------------------- | ----------------------------------------------- |
 | id                   | id                   | Category ID                                     |
 | usr                  | user_id              | Owner user ID                                   |
@@ -814,7 +791,7 @@ This comprehensive reference shows the mapping between frontend (Firestore) fiel
 
 ### Item Fields
 
-| Frontend (Firestore) | Backend (PostgreSQL) | Description                          |
+| Frontend (API) | Backend (PostgreSQL) | Description                          |
 | -------------------- | -------------------- | ------------------------------------ |
 | id                   | id                   | Item ID                              |
 | usr                  | user_id              | Owner user ID                        |
@@ -841,7 +818,7 @@ This comprehensive reference shows the mapping between frontend (Firestore) fiel
 
 ### Schedule Fields (sub-object of Item)
 
-| Frontend (Firestore) | Backend (PostgreSQL) | Description                                          |
+| Frontend (API) | Backend (PostgreSQL) | Description                                          |
 | -------------------- | -------------------- | ---------------------------------------------------- |
 | amt                  | amount               | Schedule amount                                      |
 | rep                  | is_repeating         | Repeating flag                                       |
@@ -856,7 +833,7 @@ This comprehensive reference shows the mapping between frontend (Firestore) fiel
 
 ### Subscription Fields
 
-| Frontend (Firestore) | Backend (PostgreSQL)   | Description                                     |
+| Frontend (API) | Backend (PostgreSQL)   | Description                                     |
 | -------------------- | ---------------------- | ----------------------------------------------- |
 | id                   | id                     | Subscription ID                                 |
 | userId               | user_id                | User ID                                         |
@@ -874,7 +851,7 @@ This comprehensive reference shows the mapping between frontend (Firestore) fiel
 
 ### Transaction Hash Fields (sub-object of Item)
 
-| Frontend (Firestore) | Backend (PostgreSQL) | Description                |
+| Frontend (API) | Backend (PostgreSQL) | Description                |
 | -------------------- | -------------------- | -------------------------- |
 | h                    | hash                 | SHA256 hash of transaction |
 | d                    | processed_date       | Date processed             |
@@ -882,14 +859,14 @@ This comprehensive reference shows the mapping between frontend (Firestore) fiel
 
 ### Item Position Fields (sub-object of Item)
 
-| Frontend (Firestore) | Backend (PostgreSQL) | Description                        |
+| Frontend (API) | Backend (PostgreSQL) | Description                        |
 | -------------------- | -------------------- | ---------------------------------- |
 | del                  | deleted_positions    | Array of deleted position numbers  |
 | res                  | resolved_positions   | Array of resolved position numbers |
 
 ### Common Fields Across Multiple Objects
 
-| Frontend (Firestore) | Backend (PostgreSQL) | Description              |
+| Frontend (API) | Backend (PostgreSQL) | Description              |
 | -------------------- | -------------------- | ------------------------ |
 | id                   | id                   | Unique identifier (UUID) |
 | x                    | is_deleted           | Soft delete flag         |
@@ -900,10 +877,10 @@ This comprehensive reference shows the mapping between frontend (Firestore) fiel
 
 ### Special Considerations
 
-1. **Timestamps**: Frontend uses Firestore `Timestamp` objects, backend uses ISO 8601 strings
+1. **Timestamps**: Frontend uses ISO 8601 strings, backend stores as TIMESTAMPTZ
 2. **Arrays**: Frontend uses arrays directly, backend uses normalized tables with foreign keys
 3. **Nested Objects**: Frontend nests objects, backend uses related tables
 4. **Optional Fields**: Frontend omits null/undefined fields, backend returns null
 5. **Field Presence**: Frontend only includes fields with values (sparse), backend includes all fields
 
-This mapping ensures 100% compatibility with the existing Firestore-based frontend while maintaining a properly normalized PostgreSQL database.
+This mapping ensures compatibility with the frontend while maintaining a properly normalized PostgreSQL database.

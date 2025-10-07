@@ -171,7 +171,7 @@ export function logBudgetCreation(params: {
       console.log(`>>> Total API Cost: $${params.totalCost.toFixed(6)}`);
     }
   } else {
-    logSection('CREATING BUDGET IN FIRESTORE');
+    logSection('CREATING BUDGET');
     console.log('>>> Budget Name:', params.name);
     console.log('>>> Accounts:', params.accounts);
     console.log('>>> Categories:', params.categories);

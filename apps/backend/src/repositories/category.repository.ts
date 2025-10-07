@@ -2,6 +2,7 @@ import { sql } from '../db/config';
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import { createCategoryEvent } from '../types/events';
+import type { CategoryRow } from '../types/database.types';
 
 /**
  * CategoryRepository - Backend repository for category operations
@@ -16,18 +17,7 @@ export class CategoryRepository extends BaseRepository<Category> {
    * Returns data in exact frontend format with children populated
    */
   async findByBudgetId(budgetId: string): Promise<Category[]> {
-    const result = await sql<Array<{
-      id: string;
-      budget_id: string;
-      parent_id: string | null;
-      type: 'I' | 'E';
-      name: string;
-      description: string | null;
-      icon_name: string | null;
-      foreground_color: string | null;
-      background_color: string | null;
-      sort_order: number;
-    }>>`
+    const result = await this.sqlClient<CategoryRow[]>`
       SELECT
         id,
         budget_id,
@@ -54,7 +44,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       ...(cat.icon_name && { icn: cat.icon_name }),
       ...(cat.foreground_color && { clr: cat.foreground_color }),
       ...(cat.background_color && { bg: cat.background_color }),
-      sort: cat.sort_order,
+      sort: Number(cat.sort_order),
       ...(cat.parent_id && { par: cat.parent_id }),
       children: [] as Category[],
     }));
@@ -78,18 +68,7 @@ export class CategoryRepository extends BaseRepository<Category> {
    * Find a single category by ID
    */
   async findById(categoryId: string): Promise<Category | null> {
-    const [category] = await sql<Array<{
-      id: string;
-      budget_id: string;
-      parent_id: string | null;
-      type: 'I' | 'E';
-      name: string;
-      description: string | null;
-      icon_name: string | null;
-      foreground_color: string | null;
-      background_color: string | null;
-      sort_order: number;
-    }>>`
+    const [category] = await this.sqlClient<CategoryRow[]>`
       SELECT
         id,
         budget_id,
@@ -108,18 +87,7 @@ export class CategoryRepository extends BaseRepository<Category> {
     if (!category) return null;
 
     // Get children
-    const children = await sql<Array<{
-      id: string;
-      budget_id: string;
-      parent_id: string | null;
-      type: 'I' | 'E';
-      name: string;
-      description: string | null;
-      icon_name: string | null;
-      foreground_color: string | null;
-      background_color: string | null;
-      sort_order: number;
-    }>>`
+    const children = await this.sqlClient<CategoryRow[]>`
       SELECT * FROM categories
       WHERE parent_id = ${categoryId}
       ORDER BY sort_order, name
@@ -134,7 +102,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       ...(child.icon_name && { icn: child.icon_name }),
       ...(child.foreground_color && { clr: child.foreground_color }),
       ...(child.background_color && { bg: child.background_color }),
-      sort: child.sort_order,
+      sort: Number(child.sort_order),
       par: categoryId,
       children: [] as Category[],
     }));
@@ -148,7 +116,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       ...(category.icon_name && { icn: category.icon_name }),
       ...(category.foreground_color && { clr: category.foreground_color }),
       ...(category.background_color && { bg: category.background_color }),
-      sort: category.sort_order,
+      sort: Number(category.sort_order),
       ...(category.parent_id && { par: category.parent_id }),
       children: transformedChildren,
     };
@@ -158,64 +126,73 @@ export class CategoryRepository extends BaseRepository<Category> {
    * Create a new category
    */
   async create(userId: string, category: Omit<Category, 'id' | 'children'>): Promise<Category> {
-    const result = await sql`
-      INSERT INTO categories (
-        budget_id,
-        parent_id,
-        type,
-        name,
-        description,
-        icon_name,
-        foreground_color,
-        background_color,
-        sort_order
-      ) VALUES (
-        ${category.bgt},
-        ${category.par || null},
-        ${category.typ},
-        ${category.nm},
-        ${category.des || null},
-        ${category.icn || null},
-        ${category.clr || null},
-        ${category.bg || null},
-        ${category.sort ?? 0}
-      )
-      RETURNING *
-    `;
+    return this.executeInTransaction(async () => {
+      const result = await this.sqlClient`
+        INSERT INTO categories (
+          budget_id,
+          parent_id,
+          type,
+          name,
+          description,
+          icon_name,
+          foreground_color,
+          background_color,
+          sort_order
+        ) VALUES (
+          ${category.bgt},
+          ${category.par || null},
+          ${category.typ},
+          ${category.nm},
+          ${category.des || null},
+          ${category.icn || null},
+          ${category.clr || null},
+          ${category.bg || null},
+          ${category.sort ?? 0}
+        )
+        RETURNING *
+      `;
 
-    const created = result[0] as {
-      id: string;
-      budget_id: string;
-      parent_id: string | null;
-      type: 'I' | 'E';
-      name: string;
-      description: string | null;
-      icon_name: string | null;
-      foreground_color: string | null;
-      background_color: string | null;
-      sort_order: number;
-    };
+      const created = result[0] as {
+        id: string;
+        budget_id: string;
+        parent_id: string | null;
+        type: 'I' | 'E';
+        name: string;
+        description: string | null;
+        icon_name: string | null;
+        foreground_color: string | null;
+        background_color: string | null;
+        sort_order: number;
+      };
 
-    const categoryResult = {
-      id: created.id,
-      bgt: created.budget_id,
-      typ: created.type,
-      nm: created.name,
-      ...(created.description && { des: created.description }),
-      ...(created.icon_name && { icn: created.icon_name }),
-      ...(created.foreground_color && { clr: created.foreground_color }),
-      ...(created.background_color && { bg: created.background_color }),
-      sort: created.sort_order,
-      ...(created.parent_id && { par: created.parent_id }),
-      children: [],
-    };
+      const categoryResult = {
+        id: created.id,
+        bgt: created.budget_id,
+        typ: created.type,
+        nm: created.name,
+        ...(created.description && { des: created.description }),
+        ...(created.icon_name && { icn: created.icon_name }),
+        ...(created.foreground_color && { clr: created.foreground_color }),
+        ...(created.background_color && { bg: created.background_color }),
+        sort: Number(created.sort_order),
+        ...(created.parent_id && { par: created.parent_id }),
+        children: [],
+      };
 
-    this.emit('category:created', categoryResult);
+      this.emit('category:created', categoryResult);
 
-    // Publish event
-    await this.publishEvent(createCategoryEvent('create', userId, category.bgt, created.id, categoryResult, this.correlationId));
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(category.bgt);
 
-    return categoryResult;
+      // Publish event (will be queued in transaction)
+      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+      if (!this.firebaseUid) {
+        throw new Error(`[CATEGORY CREATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+      }
+      await this.publishEvent(createCategoryEvent('create', this.firebaseUid, category.bgt, created.id, categoryResult, this.correlationId, sharedUsers));
+
+      return categoryResult;
+    });
   }
 
   /**
@@ -231,103 +208,99 @@ export class CategoryRepository extends BaseRepository<Category> {
     if (updates.clr !== undefined) updateFields.foreground_color = updates.clr;
     if (updates.bg !== undefined) updateFields.background_color = updates.bg;
     if (updates.sort !== undefined) updateFields.sort_order = updates.sort;
-    if (updates.par !== undefined) updateFields.parent_id = updates.par;
+    if (updates.par !== undefined) updateFields.parent_id = updates.par || null;
 
     if (Object.keys(updateFields).length === 0) {
       return this.findById(categoryId);
     }
 
-    const [updated] = await sql<Array<{
-      id: string;
-      budget_id: string;
-      parent_id: string | null;
-      type: 'I' | 'E';
-      name: string;
-      description: string | null;
-      icon_name: string | null;
-      foreground_color: string | null;
-      background_color: string | null;
-      sort_order: number;
-    }>>`
-      UPDATE categories
-      SET ${sql(updateFields)}, updated_at = NOW()
-      WHERE id = ${categoryId}
-      RETURNING *
-    `;
+    return this.executeInTransaction(async () => {
+      const [updated] = await this.sqlClient<CategoryRow[]>`
+        UPDATE categories
+        SET ${sql(updateFields)}, updated_at = NOW()
+        WHERE id = ${categoryId}
+        RETURNING *
+      `;
 
-    if (!updated) return null;
+      if (!updated) return null;
 
-    // Get children for complete object
-    const children = await sql<Array<{
-      id: string;
-      budget_id: string;
-      parent_id: string | null;
-      type: 'I' | 'E';
-      name: string;
-      description: string | null;
-      icon_name: string | null;
-      foreground_color: string | null;
-      background_color: string | null;
-      sort_order: number;
-    }>>`
-      SELECT * FROM categories
-      WHERE parent_id = ${categoryId}
-      ORDER BY sort_order, name
-    `;
+      // Get children for complete object
+      const children = await this.sqlClient<CategoryRow[]>`
+        SELECT * FROM categories
+        WHERE parent_id = ${categoryId}
+        ORDER BY sort_order, name
+      `;
 
-    const transformedChildren = children.map(child => ({
-      id: child.id,
-      bgt: child.budget_id,
-      typ: child.type,
-      nm: child.name,
-      ...(child.description && { des: child.description }),
-      ...(child.icon_name && { icn: child.icon_name }),
-      ...(child.foreground_color && { clr: child.foreground_color }),
-      ...(child.background_color && { bg: child.background_color }),
-      sort: child.sort_order,
-      par: categoryId,
-      children: [] as Category[],
-    }));
+      const transformedChildren = children.map(child => ({
+        id: child.id,
+        bgt: child.budget_id,
+        typ: child.type,
+        nm: child.name,
+        ...(child.description && { des: child.description }),
+        ...(child.icon_name && { icn: child.icon_name }),
+        ...(child.foreground_color && { clr: child.foreground_color }),
+        ...(child.background_color && { bg: child.background_color }),
+        sort: Number(child.sort_order),
+        par: categoryId,
+        children: [] as Category[],
+      }));
 
-    const result = {
-      id: updated.id,
-      bgt: updated.budget_id,
-      typ: updated.type,
-      nm: updated.name,
-      ...(updated.description && { des: updated.description }),
-      ...(updated.icon_name && { icn: updated.icon_name }),
-      ...(updated.foreground_color && { clr: updated.foreground_color }),
-      ...(updated.background_color && { bg: updated.background_color }),
-      sort: updated.sort_order,
-      ...(updated.parent_id && { par: updated.parent_id }),
-      children: transformedChildren,
-    };
+      const result = {
+        id: updated.id,
+        bgt: updated.budget_id,
+        typ: updated.type,
+        nm: updated.name,
+        ...(updated.description && { des: updated.description }),
+        ...(updated.icon_name && { icn: updated.icon_name }),
+        ...(updated.foreground_color && { clr: updated.foreground_color }),
+        ...(updated.background_color && { bg: updated.background_color }),
+        sort: Number(updated.sort_order),
+        ...(updated.parent_id && { par: updated.parent_id }),
+        children: transformedChildren,
+      };
 
-    this.emit('category:updated', result);
+      this.emit('category:updated', result);
 
-    // Publish event
-    await this.publishEvent(createCategoryEvent('update', userId, updated.budget_id, categoryId, result, this.correlationId));
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(updated.budget_id);
 
-    return result;
+      // Publish event (will be queued in transaction)
+      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+      if (!this.firebaseUid) {
+        throw new Error(`[CATEGORY UPDATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+      }
+      await this.publishEvent(createCategoryEvent('update', this.firebaseUid, updated.budget_id, categoryId, result, this.correlationId, sharedUsers));
+
+      return result;
+    });
   }
 
   /**
    * Update category sort order
    */
   async updateSortOrder(userId: string, categoryId: string, newSort: number): Promise<void> {
-    await sql`
-      UPDATE categories
-      SET sort_order = ${newSort}, updated_at = NOW()
-      WHERE id = ${categoryId}
-    `;
+    await this.executeInTransaction(async () => {
+      await this.sqlClient`
+        UPDATE categories
+        SET sort_order = ${newSort}, updated_at = NOW()
+        WHERE id = ${categoryId}
+      `;
 
-    const category = await this.findById(categoryId);
-    if (category) {
-      this.emit('category:sort-updated', category);
+      const category = await this.findById(categoryId);
+      if (category) {
+        this.emit('category:sort-updated', category);
 
-      // Publish event
-      await this.publishEvent(createCategoryEvent('update', userId, category.bgt, categoryId, category, this.correlationId));
-    }
+        // Get shared users for SSE event distribution
+        const sharedUsers = await this.getSharedUserIds(category.bgt);
+
+        // Publish event (will be queued in transaction)
+        // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+        if (!this.firebaseUid) {
+          throw new Error(`[CATEGORY UPDATE SORT] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+        }
+        await this.publishEvent(createCategoryEvent('update', this.firebaseUid, category.bgt, categoryId, category, this.correlationId, sharedUsers));
+      }
+    });
   }
 
   /**
@@ -338,24 +311,31 @@ export class CategoryRepository extends BaseRepository<Category> {
     const category = await this.findById(categoryId);
     if (!category) return;
 
-    await sql.begin(async sql => {
+    await this.executeInTransaction(async () => {
       // Delete children first
-      await sql`
+      await this.sqlClient`
         DELETE FROM categories
         WHERE parent_id = ${categoryId}
       `;
 
       // Delete the category
-      await sql`
+      await this.sqlClient`
         DELETE FROM categories
         WHERE id = ${categoryId}
       `;
+
+      this.emit('category:deleted', { categoryId });
+
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(category.bgt);
+
+      // Publish event (will be queued in transaction)
+      // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
+      if (!this.firebaseUid) {
+        throw new Error(`[CATEGORY DELETE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+      }
+      await this.publishEvent(createCategoryEvent('delete', this.firebaseUid, category.bgt, categoryId, {} as Category, this.correlationId, sharedUsers));
     });
-
-    this.emit('category:deleted', { categoryId });
-
-    // Publish event
-    await this.publishEvent(createCategoryEvent('delete', userId, category.bgt, categoryId, {} as Category, this.correlationId));
   }
 
   /**
@@ -370,18 +350,7 @@ export class CategoryRepository extends BaseRepository<Category> {
    * Get children of a category
    */
   async findChildren(parentId: string): Promise<Category[]> {
-    const result = await sql<Array<{
-      id: string;
-      budget_id: string;
-      parent_id: string | null;
-      type: 'I' | 'E';
-      name: string;
-      description: string | null;
-      icon_name: string | null;
-      foreground_color: string | null;
-      background_color: string | null;
-      sort_order: number;
-    }>>`
+    const result = await this.sqlClient<CategoryRow[]>`
       SELECT * FROM categories
       WHERE parent_id = ${parentId}
       ORDER BY sort_order, name
@@ -396,10 +365,26 @@ export class CategoryRepository extends BaseRepository<Category> {
       ...(cat.icon_name && { icn: cat.icon_name }),
       ...(cat.foreground_color && { clr: cat.foreground_color }),
       ...(cat.background_color && { bg: cat.background_color }),
-      sort: cat.sort_order,
+      sort: Number(cat.sort_order),
       par: parentId,
       children: [],
     }));
+  }
+
+  /**
+   * Get list of user IDs that have access to a budget (for event distribution)
+   */
+  private async getSharedUserIds(budgetId: string): Promise<string[]> {
+    const shares = await this.sqlClient<Array<{ shared_with_user_id: string }>>`
+      SELECT DISTINCT shared_with_user_id
+      FROM budget_shares
+      WHERE budget_id = ${budgetId}::uuid
+        AND shared_with_user_id IS NOT NULL
+        AND accepted_at IS NOT NULL
+        AND (expires_at IS NULL OR expires_at > NOW())
+    `;
+
+    return shares.map(s => s.shared_with_user_id);
   }
 }
 

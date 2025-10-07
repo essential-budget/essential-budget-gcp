@@ -8,9 +8,9 @@ They are calculated in-memory from an item and schedule, and a change if it exis
 
 A change is created when a user edits and item event by editing it with the ItemEventEditModal, or dragging it to a different position in the planner grid, or marking it as paid in the planner.
 
-Here is an example of an object in the firestore change collection:
+Here is an example of a change object stored in PostgreSQL:
 
-`/users/mWUVZCiyH4OiOYxsd84TwDfxZP12/budgets/dsSwXVyPvt6QO4nwbbWW/changes/DCXAIG0snjBMJUimXN3p`
+Example from `changes` table in PostgreSQL database:
 
 ```
 id: "DCXAIG0snjBMJUimXN3p"
@@ -67,12 +67,12 @@ When saved, this event will show a checkmark in the Paid column of the Planner, 
 
 This status can be set with the checkmarkCircle PlannerToolbar button, or by selecting "Resolved" in the ItemEventEditModal and saving it.
 
-When an item event is resolved multiple firestore actions will take place as part of a single batch transaction:
+When an item event is resolved, multiple PostgreSQL database actions will take place as part of a single API transaction:
 
 1. The balance of the associated account will be updated by adding (income) or subtracting (expense) the amt of the item event.
-2. The item event will be copied to a history object in firestore.
+2. The item event will be copied to a history record in the PostgreSQL `history` table.
 3. The pos value of the item event will be added to the `res` array in the item. This tells the item event calculator to skip the item event when generating the data for the planner grid.
-4. The change object (if found with the same itemId and pos) will be deleted from firestore. It is no longer needed.
+4. The change record (if found with the same itemId and pos) will be deleted from the PostgreSQL `changes` table. It is no longer needed.
 
 User help text:
 
@@ -86,10 +86,10 @@ When saved, this event will be removed from the Planner so it is no longer inclu
 
 ### Deleting an item event
 
-When a user selects an item event in the planner grid, then clicks the delete toolbar button, multiple firestore actions will take place as part of a single batch transaction:
+When a user selects an item event in the planner grid, then clicks the delete toolbar button, multiple PostgreSQL database actions will take place as part of a single API transaction:
 
 1. The pos value of the item event will be added to the `del` array in the item. This tells the item event calculator to skip the item event when generating the data for the planner grid.
-2. The change object (if found with the same itemId and pos) will be deleted from firestore. It is no longer needed.
+2. The change record (if found with the same itemId and pos) will be deleted from the PostgreSQL `changes` table. It is no longer needed.
 
 Note that deleted item events are _NOT_ copied to history.
 
