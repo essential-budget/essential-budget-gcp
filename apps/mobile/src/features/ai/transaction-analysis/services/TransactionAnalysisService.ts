@@ -594,67 +594,10 @@ export class TransactionAnalysisService {
         }
       }
 
-      // Sort categories first by type (I before E), then by name
-      validatedData.categories.sort((a, b) => {
-        // First sort by type (I before E)
-        if (a.typ !== b.typ) {
-          return a.typ === 'I' ? -1 : 1;
-        }
-        // Then sort alphabetically by name
-        return a.nm.localeCompare(b.nm);
-      });
-
-      // Assign sequential sort values to categories
-      validatedData.categories.forEach((category, index) => {
-        (category as any).sort = index;
-      });
-
-      // Sort and fix item sort values
-      // First, create a map of category names to their types
-      const categoryTypeMap = new Map<string, string>();
-      validatedData.categories.forEach((cat) => {
-        categoryTypeMap.set(cat.nm, cat.typ);
-      });
-
-      // Sort items by:
-      // 1. Category type (Income 'I' before Expense 'E')
-      // 2. Category name (alphabetical)
-      // 3. Item name (alphabetical)
-      validatedData.items.sort((a, b) => {
-        const typeA = categoryTypeMap.get(a.cat) || 'E';
-        const typeB = categoryTypeMap.get(b.cat) || 'E';
-
-        // First sort by type (I before E)
-        if (typeA !== typeB) {
-          return typeA === 'I' ? -1 : 1;
-        }
-
-        // Then sort by category name
-        if (a.cat !== b.cat) {
-          return a.cat.localeCompare(b.cat);
-        }
-
-        // Finally sort by item name
-        return a.nm.localeCompare(b.nm);
-      });
-
-      // Assign sequential sort values
-      validatedData.items.forEach((item, index) => {
-        (item as any).sort = index;
-      });
-
-      console.log(
-        '[TransactionAnalysisService] Items sorted and sort values assigned:',
-        {
-          totalItems: validatedData.items.length,
-          incomeItems: validatedData.items.filter(
-            (item) => categoryTypeMap.get(item.cat) === 'I',
-          ).length,
-          expenseItems: validatedData.items.filter(
-            (item) => categoryTypeMap.get(item.cat) === 'E',
-          ).length,
-        },
-      );
+      // Note: Sort values are NOT added here. The backend import mechanism
+      // will handle assigning proper sort values when creating the budget.
+      // Adding sort values here causes validation failures because the schema
+      // doesn't expect these fields in the AI response.
 
       // Handle duplicate item names across accounts
       this.handleDuplicateItemNames(validatedData);
