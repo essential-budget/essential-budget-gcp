@@ -84,7 +84,7 @@ export class UserRepository extends BaseRepository<User> {
   }
 
   /**
-   * Find or create user
+   * Find or create user (handles race conditions with duplicate key retry)
    */
   async findOrCreate(firebaseUid: string, email: string, displayName?: string): Promise<User> {
     const existingUser = await this.findByFirebaseUid(firebaseUid);
@@ -93,7 +93,20 @@ export class UserRepository extends BaseRepository<User> {
       return existingUser;
     }
 
-    return this.create(firebaseUid, email, displayName);
+    try {
+      return await this.create(firebaseUid, email, displayName);
+    } catch (error: unknown) {
+      // Handle race condition: if user was created between find and create
+      // PostgreSQL error code 23505 = unique constraint violation
+      if (error && typeof error === 'object' && 'code' in error && error.code === '23505') {
+        console.log('Race condition detected in findOrCreate, retrying findByFirebaseUid');
+        const retryUser = await this.findByFirebaseUid(firebaseUid);
+        if (retryUser) {
+          return retryUser;
+        }
+      }
+      throw error;
+    }
   }
 
   /**
