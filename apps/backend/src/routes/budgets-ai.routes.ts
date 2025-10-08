@@ -494,12 +494,12 @@ budgetAIRoutes.post('/match-transactions', requirePremium, async (c) => {
       }
     }
 
-    // Validate the response structure
-    if (!matchResult.matches || !Array.isArray(matchResult.matches)) {
+    // Validate the response structure - matches should be an object with account names as keys
+    if (!matchResult.matches || typeof matchResult.matches !== 'object' || Array.isArray(matchResult.matches)) {
       return c.json(
         {
           error: 'Invalid match format',
-          details: 'Expected matches array in response',
+          details: 'Expected matches object with account names as keys in response',
         },
         422
       );
