@@ -60,8 +60,7 @@ export class ApiHistoryService implements HistoryService {
     });
 
     const items = await new Promise<HistoryItem[]>((resolve) => {
-      let sub: ReturnType<typeof this.history$.subscribe>;
-      sub = this.history$.subscribe((history) => {
+      const sub: ReturnType<typeof this.history$.subscribe> = this.history$.subscribe((history) => {
         resolve(history || []);
         sub.unsubscribe();
       });
@@ -103,8 +102,7 @@ export class ApiHistoryService implements HistoryService {
   ): Promise<HistoryItem[] | null> {
     await this.loadHistory({ ...options, searchText });
     return new Promise((resolve) => {
-      let sub: ReturnType<typeof this.history$.subscribe>;
-      sub = this.history$.subscribe((history) => {
+      const sub: ReturnType<typeof this.history$.subscribe> = this.history$.subscribe((history) => {
         resolve(history);
         sub.unsubscribe();
       });
@@ -122,8 +120,7 @@ export class ApiHistoryService implements HistoryService {
 
   async selectHistoryItem(historyItemId: string): Promise<void> {
     const items = await new Promise<HistoryItem[]>((resolve) => {
-      let sub: ReturnType<typeof this.history$.subscribe>;
-      sub = this.history$.subscribe((history) => {
+      const sub: ReturnType<typeof this.history$.subscribe> = this.history$.subscribe((history) => {
         resolve(history || []);
         sub.unsubscribe();
       });

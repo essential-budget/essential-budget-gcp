@@ -113,7 +113,7 @@ historyApp.post('/budgets/:budgetId/history', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
-  let body: any;
+  let body: unknown;
   try {
     body = await c.req.json();
     const validated = CreateHistoryEntrySchema.parse(body);

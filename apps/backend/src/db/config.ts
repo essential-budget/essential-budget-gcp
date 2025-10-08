@@ -78,7 +78,7 @@ const setupCloudSQLConnection = (): postgres.Options<Record<string, never>> => {
 console.log('[DB CONFIG] DATABASE_URL:', connectionString);
 console.log('[DB CONFIG] isLocalhost:', isLocalhost);
 
-let connectionConfig: any;
+let connectionConfig: [string, postgres.Options<Record<string, never>>] | [postgres.Options<Record<string, never>>];
 if (isLocalhost) {
   console.log('[DB CONFIG] Using localhost connection');
   // For localhost, use connection string + options
@@ -100,7 +100,7 @@ if (isLocalhost) {
 }
 
 // Create postgres instance
-export const sql = postgres(...connectionConfig);
+export const sql = postgres(...(connectionConfig as Parameters<typeof postgres>));
 
 // Helper for transactions
 export async function transaction<T>(
