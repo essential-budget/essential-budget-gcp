@@ -6,7 +6,10 @@
  */
 
 import { SSEStreamingApi } from 'hono/streaming';
-import type { DataChangeEvent, DataChangeEventWithMetadata } from '../types/events';
+import type {
+  DataChangeEvent,
+  DataChangeEventWithMetadata,
+} from '../types/events';
 
 /**
  * Connection information
@@ -31,7 +34,8 @@ export class SSEConnectionManager {
   private connectionById = new Map<string, SSEConnection>();
 
   // Heartbeat interval
-  private heartbeatInterval: ReturnType<typeof globalThis.setInterval> | null = null;
+  private heartbeatInterval: ReturnType<typeof globalThis.setInterval> | null =
+    null;
 
   // Connection timeout (5 minutes)
   private readonly CONNECTION_TIMEOUT = 5 * 60 * 1000;
@@ -83,7 +87,9 @@ export class SSEConnectionManager {
       connectionId,
     });
 
-    console.log(`SSE connection established for user ${userId} (${connectionId})`);
+    console.log(
+      `SSE connection established for user ${userId} (${connectionId})`,
+    );
     console.log(`Total connections: ${this.connectionById.size}`);
 
     return connectionId;
@@ -110,22 +116,34 @@ export class SSEConnectionManager {
     // Remove from connection ID map
     this.connectionById.delete(connectionId);
 
-    console.log(`SSE connection closed for user ${connection.userId} (${connectionId})`);
+    console.log(
+      `SSE connection closed for user ${connection.userId} (${connectionId})`,
+    );
     console.log(`Total connections: ${this.connectionById.size}`);
   }
 
   /**
    * Handle a data change event from Pub/Sub
    */
-  public async handleDataChangeEvent(eventWithMetadata: DataChangeEventWithMetadata): Promise<void> {
+  public async handleDataChangeEvent(
+    eventWithMetadata: DataChangeEventWithMetadata,
+  ): Promise<void> {
     const event = eventWithMetadata.event;
-    console.log('!!! [BACKEND SSE] handleDataChangeEvent called:', event.eventType, event.operation);
+    // console.log('!!! [BACKEND SSE] handleDataChangeEvent called:', event.eventType, event.operation);
 
     // Determine affected users based on event type
     const affectedUsers = new Set<string>();
 
     // Check if this is a budget-related event that should go to all users with access
-    const budgetRelatedEvents = ['account', 'category', 'item', 'item-event', 'history', 'bulk', 'composite'];
+    const budgetRelatedEvents = [
+      'account',
+      'category',
+      'item',
+      'item-event',
+      'history',
+      'bulk',
+      'composite',
+    ];
     const isBudgetRelated = budgetRelatedEvents.includes(event.eventType);
 
     if (isBudgetRelated) {
@@ -137,7 +155,7 @@ export class SSEConnectionManager {
 
       // Also add any explicitly shared users
       if (event.sharedUserIds) {
-        event.sharedUserIds.forEach(id => {
+        event.sharedUserIds.forEach((id) => {
           if (id && id !== '') {
             affectedUsers.add(id);
           }
@@ -151,7 +169,7 @@ export class SSEConnectionManager {
 
       // Add any explicitly shared users
       if (event.sharedUserIds) {
-        event.sharedUserIds.forEach(id => {
+        event.sharedUserIds.forEach((id) => {
           if (id && id !== '') {
             affectedUsers.add(id);
           }
@@ -165,7 +183,7 @@ export class SSEConnectionManager {
 
       // Add any explicitly shared users
       if (event.sharedUserIds) {
-        event.sharedUserIds.forEach(id => {
+        event.sharedUserIds.forEach((id) => {
           if (id && id !== '') {
             affectedUsers.add(id);
           }
@@ -187,7 +205,9 @@ export class SSEConnectionManager {
       await this.broadcastToUser(userId, sanitizedEvent);
     }
 
-    console.log(`Broadcasted ${event.eventType} event to ${affectedUsers.size} users`);
+    console.log(
+      `Broadcasted ${event.eventType} event to ${affectedUsers.size} users`,
+    );
   }
 
   /**
@@ -196,32 +216,44 @@ export class SSEConnectionManager {
    */
   private sanitizeEventForClient(event: DataChangeEvent): DataChangeEvent {
     // Create a copy without userId and sharedUserIds
-    const { userId: _userId, sharedUserIds: _sharedUserIds, ...sanitized } = event;
+    const {
+      userId: _userId,
+      sharedUserIds: _sharedUserIds,
+      ...sanitized
+    } = event;
     return sanitized as DataChangeEvent;
   }
 
   /**
    * Broadcast an event to all connections for a user
    */
-  private async broadcastToUser(userId: string, event: DataChangeEvent): Promise<void> {
+  private async broadcastToUser(
+    userId: string,
+    event: DataChangeEvent,
+  ): Promise<void> {
     const userConnections = this.connections.get(userId);
     if (!userConnections || userConnections.size === 0) {
-      console.log(`!!! [BACKEND SSE] No connections found for user ${userId}`);
+      // console.log(`!!! [BACKEND SSE] No connections found for user ${userId}`);
       return;
     }
 
-    console.log(`!!! [BACKEND SSE] Broadcasting to ${userConnections.size} connections for user ${userId}`);
+    // console.log(`!!! [BACKEND SSE] Broadcasting to ${userConnections.size} connections for user ${userId}`);
 
     const deadConnections = new Set<SSEConnection>();
 
     for (const connection of userConnections) {
       try {
-        console.log(`!!! [BACKEND SSE] Sending event to connection ${connection.connectionId}`);
+        // console.log(
+        //   `!!! [BACKEND SSE] Sending event to connection ${connection.connectionId}`,
+        // );
         await this.sendToConnection(connection, event);
         connection.lastActivity = new Date();
-      } catch (error) {
+      } catch {
         // Failed to send to connection - mark as dead
-        console.error(`!!! [BACKEND SSE] Failed to send to connection ${connection.connectionId}:`, error);
+        // console.error(
+        //   `!!! [BACKEND SSE] Failed to send to connection ${connection.connectionId}:`,
+        //   error,
+        // );
         deadConnections.add(connection);
       }
     }
@@ -235,7 +267,10 @@ export class SSEConnectionManager {
   /**
    * Send data to a specific connection
    */
-  private async sendToConnection(connection: SSEConnection, data: unknown): Promise<void> {
+  private async sendToConnection(
+    connection: SSEConnection,
+    data: unknown,
+  ): Promise<void> {
     const message = JSON.stringify(data);
     const eventData = data as { eventType?: string; eventId?: string };
 

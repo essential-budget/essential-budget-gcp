@@ -224,9 +224,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
             // IMMEDIATELY reset all state to loading states when user changes
             resetUserState();
 
-            console.log('Setting user in BudgetTrackerService:', user.uid);
+            // console.log('Setting user in BudgetTrackerService:', user.uid);
             await budgetTrackerService.setUser(user);
-            console.log('User set successfully');
+            // console.log('User set successfully');
 
             // Load user settings
             await refreshSettings();

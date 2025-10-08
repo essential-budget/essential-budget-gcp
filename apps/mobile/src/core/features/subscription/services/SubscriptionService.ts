@@ -82,7 +82,7 @@ export class SubscriptionService {
       import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
       window.location.hostname === 'localhost'
     ) {
-      console.log('[DEV] Subscription bypass enabled');
+      // console.log('[DEV] Subscription bypass enabled');
       return true;
     }
 
@@ -130,7 +130,7 @@ export class SubscriptionService {
       import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
       window.location.hostname === 'localhost'
     ) {
-      console.log('[DEV] Subscription bypass enabled - setting premium status');
+      // console.log('[DEV] Subscription bypass enabled - setting premium status');
       this.subscriptionStatus$.next({
         tier: 'premium',
         status: 'active',

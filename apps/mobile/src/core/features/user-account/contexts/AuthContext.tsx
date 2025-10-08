@@ -26,10 +26,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
       // Connect to SSE when user logs in
       if (user && !dataSyncSSE.isConnected()) {
-        console.log('!!! [SSE] User logged in, establishing SSE connection');
+        // console.log('!!! [SSE] User logged in, establishing SSE connection');
         await dataSyncSSE.connect();
       } else if (!user && dataSyncSSE.isConnected()) {
-        console.log('!!! [SSE] User logged out, disconnecting SSE');
+        // console.log('!!! [SSE] User logged out, disconnecting SSE');
         dataSyncSSE.disconnect();
       }
     });

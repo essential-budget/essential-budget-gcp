@@ -48,7 +48,7 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
   isPremium = false,
   mode = 'budget',
 }) => {
-  console.log('[AIErrorModal] Rendering with error:', error);
+  // console.log('[AIErrorModal] Rendering with error:', error);
   if (!error) return null;
 
   return (
@@ -89,9 +89,7 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
           />
 
           {/* Error Message */}
-          <h3
-            style={{ marginBottom: '1rem', color: 'var(--ion-text-color)' }}
-          >
+          <h3 style={{ marginBottom: '1rem', color: 'var(--ion-text-color)' }}>
             {error.title}
           </h3>
 
@@ -136,7 +134,9 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
                     />
                     <IonLabel className="ion-text-wrap">
                       <p>
-                        Try uploading {mode === 'planner' ? 'the last month' : '2-3 months'} of data for best results
+                        Try uploading{' '}
+                        {mode === 'planner' ? 'the last month' : '2-3 months'}{' '}
+                        of data for best results
                       </p>
                     </IonLabel>
                   </IonItem>
@@ -147,9 +147,7 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
                       color="success"
                     />
                     <IonLabel className="ion-text-wrap">
-                      <p>
-                        Remove any header rows that aren't part of the data
-                      </p>
+                      <p>Remove any header rows that aren't part of the data</p>
                     </IonLabel>
                   </IonItem>
                   <IonItem lines="none">
@@ -160,7 +158,8 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
                     />
                     <IonLabel className="ion-text-wrap">
                       <p>
-                        If the issue persists, try copying the prompt to your own AI
+                        If the issue persists, try copying the prompt to your
+                        own AI
                       </p>
                     </IonLabel>
                   </IonItem>
@@ -213,9 +212,7 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
                   marginTop: '0.5rem',
                 }}
               >
-                <code
-                  style={{ fontSize: '0.85rem', wordBreak: 'break-word' }}
-                >
+                <code style={{ fontSize: '0.85rem', wordBreak: 'break-word' }}>
                   {error.originalError}
                 </code>
               </div>
