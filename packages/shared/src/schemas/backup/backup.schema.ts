@@ -12,7 +12,6 @@ import {
   descriptionSchema,
   colorRequiredSchema,
   iconNameRequiredSchema,
-  sortOrderSchema,
   dateStringSchema,
 } from '../validation-helpers';
 
@@ -159,7 +158,7 @@ import {
  * Note: sort is omitted and ignored during restore (auto-generated as 100)
  */
 const backupBudgetSchema = BudgetBaseSchema.omit({ usr: true, sort: true }) // User ID and sort not included in backup files
-  .strict();
+  .strip(); // Strip extra keys instead of erroring - allows AI to include sort without validation errors
 
 /**
  * Account schema - extends base with backup-specific validations
@@ -173,7 +172,7 @@ const backupAccountSchema = AccountBaseSchema.omit({ sort: true })
       .int('Balance must be an integer (stored in minor units, e.g., cents)')
       .optional(), // Make optional and add validation messages
   })
-  .strict();
+  .strip(); // Strip extra keys instead of erroring - allows AI to include sort without validation errors
 
 /**
  * Category schema - extends base with backup-specific validations
@@ -185,7 +184,7 @@ const backupCategorySchema = CategoryBaseSchema.omit({ sort: true })
     clr: colorRequiredSchema, // REQUIRED color
     bg: colorRequiredSchema, // REQUIRED color
   })
-  .strict();
+  .strip(); // Strip extra keys instead of erroring - allows AI to include sort without validation errors
 
 /**
  * Schedule schema - extends base with backup-specific validations
@@ -207,7 +206,7 @@ const backupScheduleSchema = ScheduleBaseSchema.omit({
     beg: dateStringSchema.optional(),
     end: dateStringSchema.optional(),
   })
-  .strict()
+  .strip() // Strip extra keys instead of erroring - allows AI to include omitted fields without validation errors
   .refine((data) => {
     // Validation: If hasEnd is true, end date must be provided
     if (data.hasEnd && !data.end) {
@@ -294,7 +293,7 @@ const backupItemSchema = ItemBaseSchema.omit({
     cat: nameSchema, // Category name in backup format (will be replaced with ID on restore)
     sch: z.array(backupScheduleSchema), // Use backup schedule schema with date strings
   })
-  .strict();
+  .strip(); // Strip extra keys instead of erroring - allows AI to include omitted fields without validation errors
 
 /**
  * Main backup data schema
@@ -403,7 +402,7 @@ export const backupDataSchema = z
       }, 'Circular parent reference detected (check console for details)'),
     items: z.array(backupItemSchema),
   })
-  .strict()
+  .strip() // Strip extra keys instead of erroring - makes schema more robust when AI includes unexpected fields
   .refine((data) => {
     // Validate all items reference existing accounts and categories by name
     const accountNames = new Set(data.accounts.map((a) => a.nm));
