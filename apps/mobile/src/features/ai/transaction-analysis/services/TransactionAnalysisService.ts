@@ -1041,7 +1041,7 @@ The response must be valid JSON that can be directly parsed by JSON.parse().`;
 
       // Assign sequential sort values to categories
       validatedData.categories.forEach((category, index) => {
-        category.sort = index;
+        (category as any).sort = index;
       });
 
       // Sort and fix item sort values
@@ -1075,7 +1075,7 @@ The response must be valid JSON that can be directly parsed by JSON.parse().`;
 
       // Assign sequential sort values
       validatedData.items.forEach((item, index) => {
-        item.sort = index;
+        (item as any).sort = index;
       });
 
       console.log(

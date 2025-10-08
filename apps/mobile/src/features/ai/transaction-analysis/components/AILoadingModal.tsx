@@ -108,36 +108,7 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
                   opacity:
                     isProcessingAI || loadingStage === 'analyzing' ? 1 : 0.5,
                 }}
-              >
-                <IonIcon
-                  icon={
-                    isProcessingAI || loadingStage === 'analyzing'
-                      ? sparklesOutline
-                      : checkmarkCircle
-                  }
-                  style={{
-                    fontSize: '1.5rem',
-                    marginRight: '1rem',
-                    color:
-                      isProcessingAI || loadingStage === 'analyzing'
-                        ? 'var(--ion-color-warning)'
-                        : 'var(--ion-color-success)',
-                  }}
-                />
-                <div>
-                  <strong>Analyzing Transactions</strong>
-                  <div
-                    style={{
-                      fontSize: '0.9rem',
-                      color: 'var(--ion-color-medium)',
-                    }}
-                  >
-                    {isProcessingAI
-                      ? 'Processing with AI...'
-                      : 'Identifying patterns and categories'}
-                  </div>
-                </div>
-              </div>
+              ></div>
             </div>
           </div>
 

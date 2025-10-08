@@ -8,10 +8,10 @@ set -euo pipefail
 
 # Configuration
 PROJECT_ID="your-firebase-app"
-INSTANCE_ID="my-eb-app-postgres"
-DATABASE_NAME="my_eb_app"
+INSTANCE_ID="your-app-prod"
+DATABASE_NAME="my-eb-app"
 REGION="us-central1"
-DB_USER="my_eb_app_user"
+DB_USER="backend-app"
 
 # Password storage location (in user's home directory)
 PASSWORD_FILE="$HOME/.my-eb-app/db-passwords"
@@ -62,8 +62,27 @@ EOF
     log_success "Passwords saved securely to $PASSWORD_FILE"
 }
 
+# Load password from macOS keychain
+load_password_from_keychain() {
+    if command_exists security; then
+        log_info "Attempting to load password from keychain..."
+        DB_PASSWORD=$(security find-generic-password -w -a "$USER" -s "DATABASE_PASSWORD" 2>/dev/null || echo "")
+        if [ -n "$DB_PASSWORD" ]; then
+            log_success "Password loaded from keychain"
+            return 0
+        fi
+    fi
+    return 1
+}
+
 # Load saved passwords if they exist
 load_passwords() {
+    # Try keychain first
+    if load_password_from_keychain; then
+        return 0
+    fi
+
+    # Fall back to password file
     if [ -f "$PASSWORD_FILE" ]; then
         log_info "Loading saved passwords from $PASSWORD_FILE"
         # shellcheck source=/dev/null
@@ -191,7 +210,7 @@ create_instance() {
 
         gcloud sql instances create "$INSTANCE_ID" \
             --project="$PROJECT_ID" \
-            --database-version=POSTGRES_17 \
+            --database-version=POSTGRES_18 \
             --edition=ENTERPRISE \
             --tier=db-n1-standard-1 \
             --region="$REGION" \

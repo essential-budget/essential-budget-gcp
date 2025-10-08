@@ -80,8 +80,9 @@ changesApp.post('/budgets/:budgetId/changes', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
+  let body;
   try {
-    const body = await c.req.json();
+    body = await c.req.json();
     const validated = UpsertChangeSchema.parse(body);
 
     const options = getRepositoryOptions(c);
@@ -94,11 +95,18 @@ changesApp.post('/budgets/:budgetId/changes', async (c) => {
     // Extract transactions from validated data (txs property in schema)
     const { txs, ...changeData } = validated;
 
+    // Determine if we should suppress the upsert event (we'll publish after transactions)
+    const suppressEvent = txs && txs.length > 0;
+
     // Create/update the change (pass Firebase UID for SSE event routing)
-    const change = await itemEventChangeRepository.upsert(user.uid, {
-      budgetId,
-      ...changeData,
-    } as Parameters<typeof itemEventChangeRepository.upsert>[1]);
+    const change = await itemEventChangeRepository.upsert(
+      user.uid,
+      {
+        budgetId,
+        ...changeData,
+      } as Parameters<typeof itemEventChangeRepository.upsert>[1],
+      suppressEvent
+    );
 
     // If transactions are provided, store them and update hash registry
     if (txs && txs.length > 0) {
@@ -109,6 +117,9 @@ changesApp.post('/budgets/:budgetId/changes', async (c) => {
         description: tx.description || '',
       }));
       await itemEventChangeRepository.updateTransactions(user.uid, change.id, change.itemId, txsWithStringDates);
+
+      // Add transactions to the response
+      change.txs = txs;
     }
 
     return c.json(change, 201);
@@ -147,14 +158,21 @@ changesApp.put('/budgets/:budgetId/changes/:id', async (c) => {
     // Extract transactions from validated data (txs property in schema)
     const { txs, ...changeData } = validated;
 
+    // Determine if we should suppress the upsert event (we'll publish after transactions)
+    const suppressEvent = txs && txs.length > 0;
+
     // Pass Firebase UID for SSE event routing
-    const change = await itemEventChangeRepository.upsert(user.uid, {
-      id: changeId,
-      budgetId,
-      itemId: existingChange.itemId,
-      pos: existingChange.pos,
-      ...changeData,
-    } as Parameters<typeof itemEventChangeRepository.upsert>[1]);
+    const change = await itemEventChangeRepository.upsert(
+      user.uid,
+      {
+        id: changeId,
+        budgetId,
+        itemId: existingChange.itemId,
+        pos: existingChange.pos,
+        ...changeData,
+      } as Parameters<typeof itemEventChangeRepository.upsert>[1],
+      suppressEvent
+    );
 
     // If transactions are provided, update them and hash registry
     if (txs && txs.length > 0) {
@@ -165,6 +183,9 @@ changesApp.put('/budgets/:budgetId/changes/:id', async (c) => {
         description: tx.description || '',
       }));
       await itemEventChangeRepository.updateTransactions(user.uid, changeId, existingChange.itemId, txsWithStringDates);
+
+      // Add transactions to the response
+      change.txs = txs;
     }
 
     return c.json(change);

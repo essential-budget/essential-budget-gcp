@@ -218,7 +218,7 @@ CREATE TABLE item_event_changes (
   description TEXT,
   category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
   account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
-  sort_order NUMERIC(15, 8) NOT NULL DEFAULT 100,
+  sort_order NUMERIC(15, 8), -- Only set when user explicitly reorders items
   amount INTEGER, -- Amount in minor units (cents)
   status CHAR(1) CHECK (status IN ('S', 'P', 'R', 'D')), -- Scheduled/Paid/Resolved/Deleted
   pay_on_date DATE,
@@ -429,7 +429,7 @@ CREATE TABLE history (
   item_id UUID NOT NULL REFERENCES items(id) ON DELETE CASCADE,
   position INTEGER NOT NULL, -- The event instance position
   status CHAR(1) NOT NULL CHECK (status IN ('R', 'D')), -- Resolved or Deleted
-  date DATE NOT NULL, -- When this was resolved/deleted
+  date TIMESTAMPTZ NOT NULL, -- When this item was resolved/deleted (with timestamp)
   due_date DATE NOT NULL, -- Original scheduled due date
 
   -- Item/change data at time of resolution/deletion
@@ -569,20 +569,22 @@ DECLARE
   terms TEXT[];
   term TEXT;
 BEGIN
-  -- Generate search terms
-  terms := generate_search_terms(
+  -- Generate search terms using the correct function name with fn_ prefix
+  terms := fn_generate_search_terms(
     NEW.name,
     NEW.description,
     NEW.category_name,
     NEW.account_name
   );
 
-  -- Insert search terms
+  -- Delete existing terms for this history item
+  DELETE FROM history_search_terms WHERE history_id = NEW.id;
+
+  -- Insert new terms
   FOREACH term IN ARRAY terms
   LOOP
     INSERT INTO history_search_terms (history_id, search_term)
-    VALUES (NEW.id, term)
-    ON CONFLICT DO NOTHING;
+    VALUES (NEW.id, term);
   END LOOP;
 
   RETURN NEW;

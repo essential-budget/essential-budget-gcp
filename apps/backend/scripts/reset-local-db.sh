@@ -1,0 +1,132 @@
+#!/bin/bash
+
+# Reset Local PostgreSQL Database
+# This script DROPS and recreates the local database, then runs all migrations
+# WARNING: This will DELETE ALL DATA in the local database
+
+set -euo pipefail
+
+# Configuration
+DATABASE_NAME="my_eb_app_dev"
+DATABASE_USER="${USER}"  # Use current system user
+POSTGRES_APP_PATH="/Applications/Postgres.app"
+POSTGRES_BIN_PATH="$POSTGRES_APP_PATH/Contents/Versions/17/bin"
+
+# Color codes for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
+
+# Helper functions
+log_info() {
+    echo -e "${BLUE}[INFO]${NC} $1"
+}
+
+log_success() {
+    echo -e "${GREEN}[SUCCESS]${NC} $1"
+}
+
+log_warning() {
+    echo -e "${YELLOW}[WARNING]${NC} $1"
+}
+
+log_error() {
+    echo -e "${RED}[ERROR]${NC} $1"
+}
+
+# Check if PostgreSQL is running
+check_postgres_running() {
+    if ! "$POSTGRES_BIN_PATH/pg_isready" -q 2>/dev/null; then
+        log_error "PostgreSQL server is not running"
+        echo "Please start Postgres.app and try again"
+        exit 1
+    fi
+}
+
+# Drop database if exists
+drop_database() {
+    log_warning "Dropping database '$DATABASE_NAME' if it exists..."
+    "$POSTGRES_BIN_PATH/dropdb" --if-exists -U "$DATABASE_USER" "$DATABASE_NAME"
+    log_success "Database dropped"
+}
+
+# Create database
+create_database() {
+    log_info "Creating database '$DATABASE_NAME'..."
+    "$POSTGRES_BIN_PATH/createdb" -U "$DATABASE_USER" "$DATABASE_NAME"
+    log_success "Database created"
+}
+
+# Run migrations
+run_migrations() {
+    log_info "Running database migrations..."
+
+    # Get script directory
+    SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+    MIGRATIONS_DIR="$SCRIPT_DIR/../migrations"
+
+    if [ ! -d "$MIGRATIONS_DIR" ]; then
+        log_error "Migrations directory not found: $MIGRATIONS_DIR"
+        exit 1
+    fi
+
+    # Run each migration file in order
+    for migration in "$MIGRATIONS_DIR"/*.sql; do
+        if [ -f "$migration" ]; then
+            filename=$(basename "$migration")
+            log_info "Running migration: $filename"
+
+            if "$POSTGRES_BIN_PATH/psql" -U "$DATABASE_USER" -d "$DATABASE_NAME" \
+                -v ON_ERROR_STOP=1 -f "$migration" >/dev/null; then
+                log_success "Migration $filename completed"
+            else
+                log_error "Migration $filename failed"
+                echo "You can check the error by running:"
+                echo "psql -U $DATABASE_USER -d $DATABASE_NAME -f $migration"
+                exit 1
+            fi
+        fi
+    done
+
+    log_success "All migrations completed successfully"
+}
+
+# Main execution
+main() {
+    echo "=========================================="
+    echo "   Reset Local PostgreSQL Database"
+    echo "=========================================="
+    echo ""
+    log_warning "This will DELETE ALL DATA in '$DATABASE_NAME'"
+    echo ""
+
+    # Check if running
+    check_postgres_running
+
+    # Drop and recreate
+    drop_database
+    create_database
+
+    # Run migrations
+    run_migrations
+
+    echo ""
+    echo "=========================================="
+    log_success "Database reset completed!"
+    echo "=========================================="
+    echo ""
+    echo "Database Details:"
+    echo "  Host:     localhost"
+    echo "  Port:     5432"
+    echo "  Database: $DATABASE_NAME"
+    echo "  User:     $DATABASE_USER"
+    echo ""
+    echo "Connection String:"
+    echo "  postgresql://localhost:5432/$DATABASE_NAME"
+    echo ""
+}
+
+# Run main function
+main "$@"

@@ -1,4 +1,4 @@
-import { itemQueries, itemPositionQueries, getItemWithRelations, type DbItemWithRelations, type DbSchedule } from '../db/query-helpers';
+import { itemQueries, itemPositionQueries, getItemWithRelations, type DbItemWithRelations, type DbSchedule, type DbCategory, type DbAccount } from '../db/query-helpers';
 import { Item } from '@my-eb-app/shared/types/budget-tracker';
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import { createItemEvent, createBulkEvent } from '../types/events';
@@ -146,6 +146,12 @@ export class ItemRepository extends BaseRepository<Item> {
         }
       }
 
+      // Fetch category and account within the transaction
+      const [category, account] = await Promise.all([
+        item.category_id ? this.sqlClient<DbCategory[]>`SELECT * FROM categories WHERE id = ${item.category_id}`.then(rows => rows[0] || null) : Promise.resolve(null),
+        item.account_id ? this.sqlClient<DbAccount[]>`SELECT * FROM accounts WHERE id = ${item.account_id}`.then(rows => rows[0] || null) : Promise.resolve(null)
+      ]);
+
       // Build item with relations object directly from created data (transaction-safe)
       const itemWithRelations: DbItemWithRelations = {
         id: item.id,
@@ -164,8 +170,8 @@ export class ItemRepository extends BaseRepository<Item> {
         deleted_positions: [],
         resolved_positions: [],
         transaction_hashes: [],
-        category: null,
-        account: null,
+        category: category as DbCategory | null,
+        account: account as DbAccount | null,
       };
 
       // Transform to frontend format

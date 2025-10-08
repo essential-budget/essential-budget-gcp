@@ -113,8 +113,9 @@ historyApp.post('/budgets/:budgetId/history', async (c) => {
   const user = c.get('user');
   if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
+  let body: any;
   try {
-    const body = await c.req.json();
+    body = await c.req.json();
     const validated = CreateHistoryEntrySchema.parse(body);
 
     const options = getRepositoryOptions(c);
@@ -137,7 +138,12 @@ historyApp.post('/budgets/:budgetId/history', async (c) => {
       return c.json({ error: 'Invalid input', details: error.issues }, 400);
     }
     console.error('Error creating history entry:', error);
-    return c.json({ error: 'Failed to create history entry' }, 500);
+    console.error('Error stack:', error instanceof Error ? error.stack : 'No stack');
+    console.error('Request body:', body ? JSON.stringify(body, null, 2) : 'No body');
+    return c.json({
+      error: 'Failed to create history entry',
+      details: error instanceof Error ? error.message : String(error)
+    }, 500);
   }
 });
 

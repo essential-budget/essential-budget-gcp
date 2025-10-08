@@ -156,17 +156,14 @@ import {
 
 /**
  * Budget schema - extends base with backup-specific validations
- * Note: sort is optional and ignored during restore (auto-generated as 100)
+ * Note: sort is omitted and ignored during restore (auto-generated as 100)
  */
 const backupBudgetSchema = BudgetBaseSchema.omit({ usr: true, sort: true }) // User ID and sort not included in backup files
-  .extend({
-    sort: sortOrderSchema.optional(), // Make sort optional since it's ignored during restore
-  })
   .strict();
 
 /**
  * Account schema - extends base with backup-specific validations
- * Note: sort is optional and ignored during restore (auto-generated starting at 100)
+ * Note: sort is omitted and ignored during restore (auto-generated starting at 100)
  */
 const backupAccountSchema = AccountBaseSchema.omit({ sort: true })
   .extend({
@@ -175,20 +172,18 @@ const backupAccountSchema = AccountBaseSchema.omit({ sort: true })
       .number()
       .int('Balance must be an integer (stored in minor units, e.g., cents)')
       .optional(), // Make optional and add validation messages
-    sort: sortOrderSchema.optional(), // Make sort optional since it's ignored during restore
   })
   .strict();
 
 /**
  * Category schema - extends base with backup-specific validations
- * Note: sort is optional and ignored during restore (auto-generated starting at 100)
+ * Note: sort is omitted and ignored during restore (auto-generated starting at 100)
  */
 const backupCategorySchema = CategoryBaseSchema.omit({ sort: true })
   .extend({
     icn: iconNameRequiredSchema, // REQUIRED with validation
     clr: colorRequiredSchema, // REQUIRED color
     bg: colorRequiredSchema, // REQUIRED color
-    sort: sortOrderSchema.optional(), // Make sort optional since it's ignored during restore
   })
   .strict();
 
@@ -286,7 +281,7 @@ const backupScheduleSchema = ScheduleBaseSchema.omit({
 /**
  * Item schema for backup format
  * In backups, act/cat contain names (not IDs). During restore, names are replaced with IDs.
- * Note: sort is optional and ignored during restore (auto-generated starting at 100)
+ * Note: sort is omitted and ignored during restore (auto-generated starting at 100)
  */
 const backupItemSchema = ItemBaseSchema.omit({
   sch: true,
@@ -298,7 +293,6 @@ const backupItemSchema = ItemBaseSchema.omit({
     act: nameSchema, // Account name in backup format (will be replaced with ID on restore)
     cat: nameSchema, // Category name in backup format (will be replaced with ID on restore)
     sch: z.array(backupScheduleSchema), // Use backup schedule schema with date strings
-    sort: sortOrderSchema.optional(), // Make sort optional since it's ignored during restore
   })
   .strict();
 

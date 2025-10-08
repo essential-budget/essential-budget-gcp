@@ -76,7 +76,9 @@ accountsApp.post('/budgets/:budgetId/accounts', async (c) => {
     if (validated.sort === undefined) {
       const accountRepository = createAccountRepository(options);
       const existingAccounts = await accountRepository.findByBudgetId(budgetId);
-      validated.sort = existingAccounts.length + 1;
+      validated.sort = existingAccounts.length > 0
+        ? Math.max(...existingAccounts.filter(a => a != null).map(a => a.sort)) + 1
+        : 100;
     }
 
     const accountRepository = createAccountRepository(options);

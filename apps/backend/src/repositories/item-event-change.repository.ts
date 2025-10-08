@@ -219,86 +219,95 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   async upsert(
     userId: string,
     change: Omit<ItemEventChange, 'id'> & { id?: string },
+    suppressEvent = false,
   ): Promise<ItemEventChange> {
-    // Use atomic INSERT...ON CONFLICT to prevent race conditions
-    const [result] = await this.sqlClient`
-      INSERT INTO item_event_changes (
-        budget_id,
-        item_id,
-        position,
-        name,
-        description,
-        category_id,
-        account_id,
-        sort_order,
-        amount,
-        status,
-        pay_on_date,
-        paid_date,
-        is_in_history
-      ) VALUES (
-        ${change.budgetId},
-        ${change.itemId},
-        ${change.pos},
-        ${change.nm || null},
-        ${change.des || null},
-        ${change.cat || null},
-        ${change.act || null},
-        ${change.sort ?? null},
-        ${change.amt || null},
-        ${change.sts || null},
-        ${change.payOn || null},
-        ${change.pdOn || null},
-        false
-      )
-      ON CONFLICT (item_id, position) DO UPDATE SET
-        name = COALESCE(EXCLUDED.name, item_event_changes.name),
-        description = COALESCE(EXCLUDED.description, item_event_changes.description),
-        category_id = COALESCE(EXCLUDED.category_id, item_event_changes.category_id),
-        account_id = COALESCE(EXCLUDED.account_id, item_event_changes.account_id),
-        sort_order = COALESCE(EXCLUDED.sort_order, item_event_changes.sort_order),
-        amount = COALESCE(EXCLUDED.amount, item_event_changes.amount),
-        status = COALESCE(EXCLUDED.status, item_event_changes.status),
-        pay_on_date = COALESCE(EXCLUDED.pay_on_date, item_event_changes.pay_on_date),
-        paid_date = COALESCE(EXCLUDED.paid_date, item_event_changes.paid_date),
-        updated_at = NOW()
-      RETURNING *
-    `;
+    try {
+      // Use atomic INSERT...ON CONFLICT to prevent race conditions
+      // Note: sort_order is only set when explicitly reordering items, not for status changes
+      const [result] = await this.sqlClient`
+        INSERT INTO item_event_changes (
+          budget_id,
+          item_id,
+          position,
+          name,
+          description,
+          category_id,
+          account_id,
+          sort_order,
+          amount,
+          status,
+          pay_on_date,
+          paid_date,
+          is_in_history
+        ) VALUES (
+          ${change.budgetId},
+          ${change.itemId},
+          ${change.pos},
+          ${change.nm || null},
+          ${change.des || null},
+          ${change.cat || null},
+          ${change.act || null},
+          ${change.sort ?? null},
+          ${change.amt ?? null},
+          ${change.sts || null},
+          ${change.payOn || null},
+          ${change.pdOn || null},
+          false
+        )
+        ON CONFLICT (item_id, position) DO UPDATE SET
+          name = COALESCE(EXCLUDED.name, item_event_changes.name),
+          description = COALESCE(EXCLUDED.description, item_event_changes.description),
+          category_id = COALESCE(EXCLUDED.category_id, item_event_changes.category_id),
+          account_id = COALESCE(EXCLUDED.account_id, item_event_changes.account_id),
+          sort_order = COALESCE(EXCLUDED.sort_order, item_event_changes.sort_order),
+          amount = COALESCE(EXCLUDED.amount, item_event_changes.amount),
+          status = COALESCE(EXCLUDED.status, item_event_changes.status),
+          pay_on_date = COALESCE(EXCLUDED.pay_on_date, item_event_changes.pay_on_date),
+          paid_date = COALESCE(EXCLUDED.paid_date, item_event_changes.paid_date),
+          updated_at = NOW()
+        RETURNING *
+      `;
 
-    const transformed: ItemEventChange = {
-      id: result.id,
-      budgetId: result.budget_id,
-      itemId: result.item_id,
-      pos: result.position,
-      ...(result.name && { nm: result.name }),
-      ...(result.description && { des: result.description }),
-      ...(result.category_id && { cat: result.category_id }),
-      ...(result.account_id && { act: result.account_id }),
-      ...(result.sort_order != null && { sort: Number(result.sort_order) }),
-      ...(result.amount !== null && { amt: Number(result.amount) }),
-      ...(result.status && { sts: result.status }),
-      ...(result.pay_on_date && { payOn: this.normalizeDateToNoonUTC(result.pay_on_date) }),
-      ...(result.paid_date && { pdOn: this.normalizeDateToNoonUTC(result.paid_date) }),
-    };
+      const transformed: ItemEventChange = {
+        id: result.id,
+        budgetId: result.budget_id,
+        itemId: result.item_id,
+        pos: result.position,
+        ...(result.name && { nm: result.name }),
+        ...(result.description && { des: result.description }),
+        ...(result.category_id && { cat: result.category_id }),
+        ...(result.account_id && { act: result.account_id }),
+        ...(result.sort_order != null && { sort: Number(result.sort_order) }),
+        ...(result.amount !== null && { amt: Number(result.amount) }),
+        ...(result.status && { sts: result.status }),
+        ...(result.pay_on_date && { payOn: this.normalizeDateToNoonUTC(result.pay_on_date) }),
+        ...(result.paid_date && { pdOn: this.normalizeDateToNoonUTC(result.paid_date) }),
+      };
 
-    this.emit('change:updated', transformed);
+      this.emit('change:updated', transformed);
 
-    // Publish event
-    console.log('!!! [BACKEND] Publishing item-event change:', { itemId: change.itemId, pos: change.pos, budgetId: change.budgetId });
-    await this.publishEvent(
-      createItemEventChangeEvent(
-        'updated',
-        transformed.id,
-        change.budgetId,
-        change.itemId,
-        transformed,
-        userId,
-        undefined, // sharedUserIds
-        this.correlationId,
-      ),
-    );
+      // Publish event (unless suppressed - caller will publish after adding transactions)
+      if (!suppressEvent) {
+        await this.publishEvent(
+          createItemEventChangeEvent(
+            'updated',
+            transformed.id,
+            change.budgetId,
+            change.itemId,
+            transformed,
+            userId,
+            undefined, // sharedUserIds
+            this.correlationId,
+          ),
+        );
+      }
 
-    return transformed;
+      return transformed;
+    } catch (error) {
+      console.error('SQL Error in upsert:', error);
+      console.error('Change data:', change);
+      throw error;
+    }
   }
 
   /**
@@ -326,7 +335,19 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     if (!change) return null;
 
-    return {
+    // Get transactions if any
+    const transactions = await this.sqlClient`
+      SELECT
+        t.id,
+        t.amount,
+        t.date,
+        t.description
+      FROM transactions t
+      WHERE t.item_event_change_id = ${changeId}
+      ORDER BY t.date DESC
+    `;
+
+    const result: ItemEventChange = {
       id: change.id,
       budgetId: change.budget_id,
       itemId: change.item_id,
@@ -341,6 +362,17 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       ...(change.pay_on_date && { payOn: this.normalizeDateToNoonUTC(change.pay_on_date) }),
       ...(change.paid_date && { pdOn: this.normalizeDateToNoonUTC(change.paid_date) }),
     };
+
+    if (transactions.length > 0) {
+      result.txs = transactions.map((tx) => ({
+        id: tx.id,
+        amount: Number(tx.amount),
+        date: this.normalizeDateToNoonUTC(tx.date),
+        ...(tx.description && { description: tx.description }),
+      }));
+    }
+
+    return result;
   }
 
   /**
@@ -459,16 +491,15 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
       // Insert new transactions into the normalized transactions table
       if (transactions.length > 0) {
-        const transactionRows = transactions.map((t) => ({
-          item_event_change_id: changeId,
-          amount: t.amount,
-          date: t.date,
-          description: t.description || null,
-        }));
-
         await tx`
-          INSERT INTO transactions (item_event_change_id, amount, date, description)
-          SELECT * FROM ${tx(transactionRows)}
+          INSERT INTO transactions ${tx(
+            transactions.map((t) => ({
+              item_event_change_id: changeId,
+              amount: t.amount,
+              date: t.date,
+              description: t.description || null,
+            }))
+          )}
         `;
       }
 

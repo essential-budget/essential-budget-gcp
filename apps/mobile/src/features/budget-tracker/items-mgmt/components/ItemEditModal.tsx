@@ -408,9 +408,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       return true;
     }
 
-    // Normalize values for comparison to handle undefined vs empty string
-    const normalizeString = (val: string | undefined): string => val || '';
-    const normalizeBool = (val: boolean | undefined): boolean => val || false;
+    // Normalize values for comparison to handle undefined/null vs empty string
+    const normalizeString = (val: string | null | undefined): string => val || '';
+    const normalizeBool = (val: boolean | null | undefined): boolean => val || false;
 
     // Check each field for changes
     const nameChanged = formData.nm.trim() !== item.nm.trim();
@@ -548,7 +548,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       act: formData.act,
       cat: formData.cat,
       auto: formData.auto,
-      sort: isEditing ? item!.sort : Math.max(...items.map(i => i.sort), 99) + 1,
+      sort: isEditing ? item!.sort : (itemsToCheck.length > 0 ? Math.max(...itemsToCheck.map(i => i.sort)) + 1 : 100),
       bnk: formData.bnk?.trim() || undefined, // Premium feature - bank statement name
       trk: formData.trk || false,
       sch: formData.sch as any, // Type cast: schedules without IDs will get IDs from the database

@@ -16,13 +16,16 @@ export const getHistoryColumns = (
     field: 'sts',
     headerName: 'Action',
     width: 100,
-    valueFormatter: (params: { value: string }) => {
+    valueFormatter: (params: { value: string | null | undefined }) => {
       const status = params.value;
+      if (!status) return 'Unknown';
       if (status === 'R') return 'Resolved';
       if (status === 'D') return 'Deleted';
-      return status || '';
+      // Log unexpected status values for debugging
+      console.warn('Unexpected history status:', status);
+      return 'Unknown';
     },
-    cellClass: (params: { value: string }) => {
+    cellClass: (params: { value: string | null | undefined }) => {
       const status = params.value;
       if (status === 'R') return 'action-resolved';
       if (status === 'D') return 'action-deleted';

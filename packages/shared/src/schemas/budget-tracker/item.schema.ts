@@ -27,9 +27,9 @@ export const ItemBaseSchema = z.object({
   // The sort order of the item
   sort: sortOrderSchema,
   // Optional: How this item appears on bank statements (Premium feature)
-  bnk: z.string().optional(),
+  bnk: z.string().nullish(),
   // Optional: Track actual spending - allows AI to match transactions and track spending against budget
-  trk: z.boolean().optional(),
+  trk: z.boolean().nullish(),
   // The positions of every item event that has been deleted.
   // Item events are calculated at runtime from schedules
   // so there is no item event id representing a persisted object.

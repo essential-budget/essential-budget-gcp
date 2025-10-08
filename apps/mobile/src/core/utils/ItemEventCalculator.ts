@@ -277,11 +277,34 @@ function createEvent(
   const account = accounts?.find((a) => a.id === item.act);
   const category = categories?.find((c) => c.id === item.cat);
 
+  // Validate that account and category were found
+  if (!account) {
+    console.error(
+      `[ItemEventCalculator] Account not found for item "${item.nm}" (ID: ${item.id}). ` +
+        `Item references account ID "${item.act}" but it was not found in accounts array. ` +
+        `Available account IDs: ${accounts?.map((a) => a.id).join(', ') || 'none'}`,
+    );
+    throw new Error(
+      `Cannot create event for item "${item.nm}": Account with ID "${item.act}" not found`,
+    );
+  }
+
+  if (!category) {
+    console.error(
+      `[ItemEventCalculator] Category not found for item "${item.nm}" (ID: ${item.id}). ` +
+        `Item references category ID "${item.cat}" but it was not found in categories array. ` +
+        `Available category IDs: ${categories?.map((c) => c.id).join(', ') || 'none'}`,
+    );
+    throw new Error(
+      `Cannot create event for item "${item.nm}": Category with ID "${item.cat}" not found`,
+    );
+  }
+
   // Create a properly resolved item with full account and category objects
   const resolvedItem: Item = {
     ...item,
-    account: account as any, // Cast to any to satisfy type - the actual item will have the full object
-    category: category as any, // Cast to any to satisfy type - the actual item will have the full object
+    account,
+    category,
   };
 
   const event: ItemEvent = {
@@ -349,17 +372,7 @@ function createEvent(
         Math.sign(event.amt) * Math.max(budgetedAmount, transactionTotal);
     }
     if (change.sort !== undefined) {
-      event.sort = change.sort ?? 0;
-      // console.log(JSON.stringify(
-      //   {
-      //     index: event.index,
-      //     id: event.id,
-      //     nm: event.nm,
-      //     payOn: event.payOn.seconds,
-      //     payOnFormatted: DateUtils.formatDate(event.payOn),
-      //     sort: event.sort,
-      //   }
-      //   , null, 2))
+      event.sort = change.sort;
     }
     if (change.sts) event.sts = change.sts;
     if (change.payOn) {

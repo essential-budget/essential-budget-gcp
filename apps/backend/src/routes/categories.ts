@@ -113,7 +113,9 @@ categoriesApp.post('/budgets/:budgetId/categories', async (c) => {
       const siblings = validated.par
         ? existingCategories.filter(c => c.par === validated.par)
         : existingCategories.filter(c => !c.par);
-      validated.sort = siblings.length + 1;
+      validated.sort = siblings.length > 0
+        ? Math.max(...siblings.filter(s => s != null).map(s => s.sort)) + 1
+        : 100;
     }
 
     const pgUser = await ensurePostgresUser(user.uid, user.email, options);

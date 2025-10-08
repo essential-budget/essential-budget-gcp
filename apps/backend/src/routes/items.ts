@@ -192,7 +192,9 @@ itemsApp.post('/budgets/:budgetId/items', async (c) => {
     // Get current items to determine sort order if not provided
     if (validated.sort === undefined) {
       const existingItems = await itemRepository.findByBudgetId(budgetId);
-      validated.sort = existingItems.length + 1;
+      validated.sort = existingItems.length > 0
+        ? Math.max(...existingItems.filter(i => i != null).map(i => i.sort)) + 1
+        : 100;
     }
 
     // Ensure cat has a value (use empty string as default if not provided)

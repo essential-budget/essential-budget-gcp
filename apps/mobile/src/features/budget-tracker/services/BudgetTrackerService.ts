@@ -792,9 +792,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error('Budget ID not set. Select a budget first.');
       }
       // Implementation depends on your default categories logic
-      const batch = null as any // writeBatch removed - API handles atomicity;
       // Add your default categories here
-      await batch.commit();
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'addSuggestedCategories',
@@ -1194,7 +1192,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         return; // Already resolved
       }
 
-      const batch = null as any // writeBatch removed - API handles atomicity;
 
       // Save the change with transactions in the batch
       await this.saveItemEventChange(itemEvent, change);
@@ -1250,7 +1247,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       );
 
       // Commit all operations atomically
-      await batch.commit();
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'resolveTrackedItemWithTransactions',
@@ -1332,8 +1328,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         return;
       }
 
-      const batch = null as any // writeBatch removed - API handles atomicity;
-
       // Update account balance if requested
       // IMPORTANT: Never update balance for tracked items - the actual transactions already updated it
       if (updateBalance && !itemEvent.item.trk) {
@@ -1371,15 +1365,13 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         await this.createHistoryItemFromEvent(itemEvent),
       );
 
-      // Delete any existing change as part of the batch
+      // Delete any existing change
       if (itemEvent.change) {
         await this.itemChangeRepository.deleteChangeForPosition(
           itemEvent.item.id,
           itemEvent.pos,
         );
       }
-
-      await batch.commit();
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'resolveItemByIdAndPosition',
@@ -1414,7 +1406,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error('Budget ID not set. Select a budget first.');
       }
 
-      const batch = null as any // writeBatch removed - API handles atomicity;
       const errors: string[] = [];
       let successCount = 0;
       let errorCount = 0;
@@ -1512,7 +1503,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Commit all changes at once
       if (successCount > 0) {
-        await batch.commit();
 
         // Delete any existing changes after successful batch commit
         // This is done separately to match the existing pattern
@@ -1740,7 +1730,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       transactionHash?: string;
     }>,
   ): Promise<{ successCount: number; errorCount: number; errors: string[] }> {
-    const batch = null as any // writeBatch removed - API handles atomicity;
     const errors: string[] = [];
     let successCount = 0;
     const errorCount = 0;
@@ -2007,7 +1996,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
 
     // Commit all operations in a single batch
-    await batch.commit();
 
     
     // and trigger recalculation of item events
@@ -2118,6 +2106,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         itemId: existingChange?.itemId || event.item.id,
         pos: existingChange?.pos || event.pos,
         // Add only the fields from eventChange (fields not included will be removed)
+        // Note: sort is NOT included unless explicitly set in eventChange (for reordering)
         ...eventChange,
       };
       // console.log(`>>>>> updatedChange`)
@@ -2170,7 +2159,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       });
 
       // Step 3: Create a write batch with all operations
-      const batch = null as any // writeBatch removed - API handles atomicity;
 
       // Add all changes to the batch
       for (const change of preparedChanges) {
@@ -2180,7 +2168,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Step 4: Commit the batch
       // console.log('Committing batch with prepared changes:', JSON.stringify(preparedChanges, null, 2))
-      await batch.commit();
       // console.log('Batch committed successfully')
 
       // Step 5: Refresh the changes stream
@@ -2210,8 +2197,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Set operation in progress
       this.isOperationInProgress = true;
 
-      const batch = null as any // writeBatch removed - API handles atomicity;
-
       // Add to item's deleted array
       if (!event.item.del) {
         event.item.del = [];
@@ -2219,20 +2204,19 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       event.item.del.push(event.pos);
       await this.itemRepository.saveItem(event.item);
 
-      // Delete any existing change
+      // Create history record for deletion BEFORE deleting the change
+      // (history references the change_id via foreign key)
+      await this.historyRepository.createHistoryItem(
+        await this.createHistoryItemFromEvent(event, true),
+      );
+
+      // Delete any existing change AFTER creating history
       if (event.change) {
         await this.itemChangeRepository.deleteChangeForPosition(
           event.item.id,
           event.pos,
         );
       }
-
-      // Create history record for deletion
-      await this.historyRepository.createHistoryItem(
-        await this.createHistoryItemFromEvent(event, true),
-      );
-
-      await batch.commit();
 
       // Clear the selected item event to prevent duplicate operations
       this.selectedItemEventSubject.next(null);
@@ -2443,7 +2427,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error(`Cannot undo: ${validation.reason}`);
       }
 
-      const batch = null as any // writeBatch removed - API handles atomicity;
 
       // Get current entities (we know they exist from validation)
       const [currentItem, currentAccount] = await Promise.all([
@@ -2512,7 +2495,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // 4. Delete the history record
       await this.historyRepository.deleteHistoryItem(historyItem.id);
 
-      await batch.commit();
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'undoHistoryItem',
