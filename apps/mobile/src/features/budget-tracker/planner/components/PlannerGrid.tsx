@@ -238,7 +238,11 @@ const GroupHeader: React.FC<{ data: Record<string, any> }> = ({ data }) => {
           <span
             style={{
               color:
-                headerData.diff < 0 ? 'var(--ion-color-danger)' : undefined,
+                headerData.diff < 0
+                  ? 'var(--ion-color-danger)'
+                  : headerData.diff > 0
+                    ? 'var(--ion-color-success)'
+                    : undefined,
             }}
           >
             {NumberUtils.formatCurrency(headerData.diff, currency)}
