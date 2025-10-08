@@ -182,12 +182,13 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
           position: 'bottom',
         });
 
+        // Reload budgets to include the newly created one
+        await budgetTrackerService.loadBudgets();
+
         // Close modal and navigate to the new budget
         handleClose();
         if (result.budgetId) {
-          setTimeout(() => {
-            budgetTrackerService.selectBudget(result.budgetId);
-          }, 100);
+          budgetTrackerService.selectBudget(result.budgetId);
         }
       } else {
         present({

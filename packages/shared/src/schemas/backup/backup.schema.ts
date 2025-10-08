@@ -683,9 +683,9 @@ function findNextMonthlyOccurrence(
 export function sanitizeMonthlyScheduleDates(
   schedule: ValidatedBackupSchedule,
 ): ValidatedBackupSchedule {
-  // Only process monthly recurring schedules with multiple dates
+  // Only process monthly schedules with multiple dates
+  // Don't check rep flag - it's optional and may be undefined
   if (
-    !schedule.rep ||
     schedule.weekly ||
     !schedule.dts ||
     schedule.dts.length <= 1
@@ -796,8 +796,16 @@ export function correctScheduleStartDate(
   // First sanitize monthly dates to prevent duplicates
   const sanitizedSchedule = sanitizeMonthlyScheduleDates(schedule);
 
-  // Only correct recurring schedules with a start date
-  if (!sanitizedSchedule.rep || !sanitizedSchedule.beg) {
+  // Only correct if there's a start date
+  if (!sanitizedSchedule.beg) {
+    return sanitizedSchedule;
+  }
+
+  // Only correct if this is a recurring schedule (has weekly days or monthly dates)
+  const hasWeeklyPattern = sanitizedSchedule.weekly && sanitizedSchedule.dys && sanitizedSchedule.dys.length > 0;
+  const hasMonthlyPattern = !sanitizedSchedule.weekly && sanitizedSchedule.dts && sanitizedSchedule.dts.length > 0;
+
+  if (!hasWeeklyPattern && !hasMonthlyPattern) {
     return sanitizedSchedule;
   }
 

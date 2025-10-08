@@ -477,7 +477,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 </IonItem>
                 <IonItem button onClick={() => onMaxEventsPerDayChange?.(null)}>
                   <IonLabel>All</IonLabel>
-                  {maxEventsPerDay === null && (
+                  {(maxEventsPerDay === null || maxEventsPerDay === undefined) && (
                     <IonIcon slot="end" icon={checkmark} />
                   )}
                 </IonItem>

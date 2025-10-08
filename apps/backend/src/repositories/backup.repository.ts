@@ -9,7 +9,7 @@ import type {
   ScheduleWeekdayRow,
 } from '../types/database.types';
 import type { ValidatedBackupData as Backup, ValidatedBackupSchedule } from '@my-eb-app/shared/schemas';
-import { validateBackupData } from '@my-eb-app/shared/schemas';
+import { validateBackupData, correctScheduleStartDate, DateUtils } from '@my-eb-app/shared';
 import {
   createBudgetRepository,
   createAccountRepository,
@@ -518,25 +518,45 @@ export class BackupRepository extends BaseRepository<unknown> {
             const originalBeg = sch.beg ? new Date(sch.beg) : new Date();
             const originalEnd = sch.end ? new Date(sch.end) : undefined;
 
+            // Determine which date to use as the base:
+            // - If scheduleStartDate is provided (manual restore), use it for all items
+            // - If not provided (AI budget), use each schedule's existing beg date
+            const baseDate = scheduleStartDate ? startDate : originalBeg;
+            const baseDateString = DateUtils.toDateAtNoonUTC(baseDate)
+              .toISOString()
+              .split('T')[0];
+
+            const backupScheduleWithDate: ValidatedBackupSchedule = {
+              ...sch,
+              beg: baseDateString,
+            };
+
+            // Apply date correction to align with weekly/monthly schedules
+            // This ensures the start date falls on one of the recurring days/dates
+            const correctedSchedule = correctScheduleStartDate(backupScheduleWithDate);
+
+            // Calculate end date based on original duration
+            // IMPORTANT: Use DateUtils.toDateAtNoonUTC to avoid timezone issues
+            const correctedBeg = correctedSchedule.beg ? DateUtils.toDateAtNoonUTC(correctedSchedule.beg) : baseDate;
             const endDate =
               originalEnd && sch.hasEnd
                 ? new Date(
-                    startDate.getTime() +
+                    correctedBeg.getTime() +
                       (originalEnd.getTime() - originalBeg.getTime()),
                   )
                 : undefined;
 
             schedules.push({
-              amt: sch.amt,
-              rep: sch.rep,
-              weekly: sch.weekly,
-              evy: sch.evy,
-              on: sch.on ? new Date(sch.on) : undefined,
-              dts: sch.dts,
-              beg: startDate,
-              hasEnd: sch.hasEnd,
+              amt: correctedSchedule.amt,
+              rep: correctedSchedule.rep,
+              weekly: correctedSchedule.weekly,
+              evy: correctedSchedule.evy,
+              on: correctedSchedule.on ? new Date(correctedSchedule.on) : undefined,
+              dts: correctedSchedule.dts,
+              beg: correctedBeg,  // Use the corrected date
+              hasEnd: correctedSchedule.hasEnd,
               end: endDate,
-              dys: sch.dys,
+              dys: correctedSchedule.dys,
             });
           }
         }

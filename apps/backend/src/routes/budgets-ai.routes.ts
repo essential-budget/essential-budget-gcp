@@ -211,7 +211,7 @@ budgetAIRoutes.post('/create-with-ai', requirePremium, async (c) => {
     }
 
     // Validate AI response server-side using Zod schema
-    const { validateBackupData, correctBackupDataDates } = await import('@my-eb-app/shared');
+    const { validateBackupData } = await import('@my-eb-app/shared');
     const validationResult = validateBackupData(jsonResponse);
 
     if (!validationResult.success || !validationResult.data) {
@@ -226,14 +226,12 @@ budgetAIRoutes.post('/create-with-ai', requirePremium, async (c) => {
 
     console.log(`[AI Create Budget] [${correlationId}] Validation successful`);
 
-    // Apply date corrections to schedules
-    const correctedData = correctBackupDataDates(validationResult.data);
-
     // Add AI metadata to budget
+    // Note: Date alignment will be handled in importBudget based on scheduleStartDate
     const backupDataWithMetadata = {
-      ...correctedData,
+      ...validationResult.data,
       budget: {
-        ...correctedData.budget,
+        ...validationResult.data.budget,
         ai: true,
         int: true, // Integrated AI flag
       },
@@ -242,11 +240,13 @@ budgetAIRoutes.post('/create-with-ai', requirePremium, async (c) => {
     // Import budget directly to database
     const backupRepo = createBackupRepository(options);
 
+    // For AI budgets, don't override the AI-generated schedule dates
+    // Pass undefined so importBudget uses each schedule's existing beg date
     const importResult = await backupRepo.importBudget(
       pgUser.id,
       backupDataWithMetadata,
       budgetName,
-      new Date().toISOString()
+      undefined  // Let AI-selected dates be used and aligned
     );
 
     console.log(`[AI Create Budget] [${correlationId}] Budget imported successfully:`, importResult.budgetId);
