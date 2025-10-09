@@ -478,12 +478,12 @@ export class DataSyncSSEService {
    * Handle data change events
    */
   private handleDataChangeEvent(event: DataChangeEvent): void {
-    console.log(
-      '!!! [SSE] DataSyncSSEService: received event:',
-      event.eventType,
-      event.operation,
-      event,
-    );
+    // console.log(
+    //   '!!! [SSE] DataSyncSSEService: received event:',
+    //   event.eventType,
+    //   event.operation,
+    //   event,
+    // );
 
     // Notify general listeners for this event type
     this.notifyListeners(event.eventType, event);

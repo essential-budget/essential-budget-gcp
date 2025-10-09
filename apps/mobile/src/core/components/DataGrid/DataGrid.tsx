@@ -73,6 +73,7 @@ export interface DataGridProps {
   datasource?: IDatasource;
   onGridReady?: (params: any) => void;
   gridId?: string; // Unique identifier for this grid instance
+  scrollToSelection?: boolean; // Explicitly scroll to selected row (e.g., when switching from calendar view)
 }
 
 const IconCellRenderer: React.FC<ICellRendererParams> = (props) => {
@@ -183,6 +184,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
   infiniteScroll = false,
   onGridReady,
   gridId = 'default',
+  scrollToSelection = false,
 }) => {
   const { isDark } = useTheme();
   const [gridApi, setGridApi] = useState<GridApi | null>(null);
@@ -191,11 +193,6 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const draggedData = useRef<OrderedEntityWithId | null>(null);
   const lastValidRowIndex = useRef<number | null>(null);
   const clickListenerCleanup = useRef<(() => void) | null>(null);
-
-  // Track if this is the initial mount or view switch
-  const isInitialMount = useRef(true);
-  const prevSelectedId = useRef<string | null>(null);
-  const lastUserInteractionTime = useRef<number>(0);
 
   // sync selectedRow data with the grid's selected row
   useEffect(() => {
@@ -206,26 +203,15 @@ export const DataGrid: React.FC<DataGridProps> = ({
       const node = gridApi.getRowNode(selectedId);
       if (node) {
         node.setSelected(true);
-        // Only scroll to the selected row on initial mount or when the selection changed from null
-        // AND it wasn't from a recent user interaction (within 100ms)
-        const timeSinceInteraction =
-          Date.now() - lastUserInteractionTime.current;
-        const isRecentUserInteraction = timeSinceInteraction < 100;
-
-        if (
-          (isInitialMount.current || prevSelectedId.current === null) &&
-          !isRecentUserInteraction
-        ) {
+        // Only scroll to the selected row when explicitly requested (e.g., switching from calendar view)
+        if (scrollToSelection) {
           gridApi.ensureNodeVisible(node, 'middle');
         }
-        prevSelectedId.current = selectedId;
       }
     } else {
       gridApi.deselectAll();
-      prevSelectedId.current = null;
     }
-    isInitialMount.current = false;
-  }, [gridApi, selectedRow]);
+  }, [gridApi, selectedRow, scrollToSelection]);
 
   // Configure column definitions
   const columnDefs = useMemo<ColDef[]>(() => {
@@ -438,20 +424,14 @@ export const DataGrid: React.FC<DataGridProps> = ({
           },
       onRowClicked: (event: RowClickedEvent) => {
         if (onRowClick && !event.data.header) {
-          // Record the time of user interaction
-          lastUserInteractionTime.current = Date.now();
           onRowClick(event.data);
         }
       },
       onRowDoubleClicked: (event: RowDoubleClickedEvent) => {
         if (onRowDoubleClick && !event.data.header) {
-          // Record the time of user interaction
-          lastUserInteractionTime.current = Date.now();
           onRowDoubleClick(event.data);
         }
       },
-      allowDragFromHeaderCell: (params: { column: any }) =>
-        params.column.getColId() !== 'icon',
       suppressMovableColumns: false,
       // Column state persistence is handled by ColumnStateService in onGridReady
       // Register components

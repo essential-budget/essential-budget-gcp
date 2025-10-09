@@ -202,17 +202,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       return () => window.removeEventListener('resize', handleResize);
     }, []);
 
-    // Debug logging
-    useEffect(() => {
-      console.log('PlannerToolbar - Calendar title display conditions:', {
-        viewMode,
-        calendarTitle,
-        windowWidth:
-          typeof window !== 'undefined' ? window.innerWidth : 'undefined',
-        shouldShowTitle: viewMode === 'calendar' && !isMobile && calendarTitle,
-      });
-    }, [viewMode, isMobile, calendarTitle]);
-
     return (
       <IonToolbar>
         <IonButtons slot="start">

@@ -80,6 +80,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   private readonly selectedItemEventSubject =
     new BehaviorSubject<ItemEvent | null>(null);
 
+  // Guard to prevent concurrent reorder operations
+  private isReordering = false;
+
   // Track operation state to prevent duplicate operations
   private isOperationInProgress = false;
 
@@ -868,20 +871,10 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Check for duplicate item name across all items
       const existingItems = await this.getItems(this.budgetId);
-      console.log('Backend duplicate check:', {
-        itemName: item.nm,
-        itemId: item.id,
-        existingItemsCount: existingItems.length,
-        existingNames: existingItems.map((i) => ({ id: i.id, name: i.nm })),
-      });
       const duplicateItem = existingItems.find(
         (i) => i.nm.toLowerCase() === item.nm.toLowerCase() && i.id !== item.id, // Exclude the current item when updating
       );
       if (duplicateItem) {
-        console.log('Duplicate found:', {
-          duplicateId: duplicateItem.id,
-          duplicateName: duplicateItem.nm,
-        });
         throw new Error(`An item named "${item.nm}" already exists`);
       }
 
@@ -937,20 +930,10 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // Check for duplicate item name across all items
       const existingItems = await this.getItems(this.budgetId);
-      console.log('Backend duplicate check:', {
-        itemName: item.nm,
-        itemId: item.id,
-        existingItemsCount: existingItems.length,
-        existingNames: existingItems.map((i) => ({ id: i.id, name: i.nm })),
-      });
       const duplicateItem = existingItems.find(
         (i) => i.nm.toLowerCase() === item.nm.toLowerCase() && i.id !== item.id, // Exclude the current item when updating
       );
       if (duplicateItem) {
-        console.log('Duplicate found:', {
-          duplicateId: duplicateItem.id,
-          duplicateName: duplicateItem.nm,
-        });
         throw new Error(`An item named "${item.nm}" already exists`);
       }
 
@@ -992,7 +975,14 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    * @returns Promise that resolves when the reordering is complete
    */
   async reorderItemEvent(eventId: string, toIndex: number): Promise<void> {
+    // Prevent concurrent reorder operations
+    if (this.isReordering) {
+      return;
+    }
+
     try {
+      this.isReordering = true;
+
       // Get the current events to pass to the repository
       const currentEvents = this.getCurrentItemEvents();
       const currentHeaderType = this.headerTypeSubject.value;
@@ -1010,6 +1000,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     } catch (error) {
       console.error('Error reordering item event:', error);
       throw error;
+    } finally {
+      this.isReordering = false;
     }
   }
 
@@ -1211,13 +1203,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           itemEvent.item.txHsh = [];
         }
         itemEvent.item.txHsh.push(...newHashes);
-        console.log('[BudgetTrackerService] Adding hashes to item:', {
-          itemId: itemEvent.item.id,
-          itemName: itemEvent.item.nm,
-          hashCount: newHashes.length,
-          totalHashes: itemEvent.item.txHsh.length,
-          hashes: newHashes.map((h) => `${h.h.substring(0, 8)}...`),
-        });
       }
 
       await this.itemRepository.saveItem(itemEvent.item, false);
@@ -1462,12 +1447,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
             }
             const hashEntry = { h: transactionHash, d: new Date() };
             itemEvent.item.txHsh.push(hashEntry);
-            console.log('[BudgetTrackerService] Adding hash to regular item:', {
-              itemId: itemEvent.item.id,
-              itemName: itemEvent.item.nm,
-              hash: `${transactionHash.substring(0, 8)}...`,
-              totalHashes: itemEvent.item.txHsh.length,
-            });
           }
 
           await this.itemRepository.saveItem(itemEvent.item, false);
@@ -1569,10 +1548,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         trackingResolutions.length * TRACKING_OPS +
         regularResolutions.length * REGULAR_OPS;
 
-      console.log(
-        `[batchResolveAllItems] Estimated operations: ${totalEstimatedOps}`,
-      );
-
       // If under the limit, process everything in one batch
       if (totalEstimatedOps <= MAX_OPS_PER_BATCH) {
         return await this.processSingleBatch(
@@ -1582,9 +1557,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }
 
       // Otherwise, chunk the work
-      console.log(
-        `[batchResolveAllItems] Large batch detected, using automatic chunking`,
-      );
       return await this.processInChunks(
         trackingResolutions,
         regularResolutions,
@@ -1662,10 +1634,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           currentOps += regularOps;
         }
 
-        console.log(
-          `[batchResolveAllItems] Processing chunk ${chunkNumber}/${totalChunks}: ${trackingChunk.length} tracking, ${regularChunk.length} regular items`,
-        );
-
         // Process this chunk - will throw if batch fails
         const result = await this.processSingleBatch(
           trackingChunk,
@@ -1679,10 +1647,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
         chunkNumber++;
       }
-
-      console.log(
-        `[batchResolveAllItems] Successfully processed all ${totalChunks} chunks`,
-      );
     } catch (error) {
       // A chunk failed - report which chunks succeeded and which failed
       const errorMessage =
@@ -1780,9 +1744,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       });
 
       if (uniqueTransactions.length === 0) {
-        console.log(
-          `All transactions for item '${item.nm}' were duplicates, skipping`,
-        );
         continue;
       }
 
@@ -1872,21 +1833,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Update item's txHsh array
       if (newHashes.length > 0) {
         item.txHsh.push(...newHashes);
-        console.log('[BudgetTrackerService] Added hashes to tracking item:', {
-          itemId: item.id,
-          itemName: item.nm,
-          newHashesCount: newHashes.length,
-          hashes: newHashes.map((h) => `${h.h.substring(0, 8)}...`),
-          totalHashes: item.txHsh.length,
-        });
-      } else {
-        console.log(
-          '[BudgetTrackerService] No new hashes to add for tracking item:',
-          {
-            itemId: item.id,
-            itemName: item.nm,
-          },
-        );
       }
 
       // Update account balance for tracked items based on actual transactions

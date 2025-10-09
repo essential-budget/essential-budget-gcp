@@ -262,6 +262,7 @@ interface PlannerGridProps {
   className?: string;
   columns: DataGridColumn[];
   disableDragging: boolean;
+  scrollToSelection?: boolean;
 }
 
 const PlannerGrid: React.FC<PlannerGridProps> = ({
@@ -273,6 +274,7 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
   className,
   columns,
   disableDragging = false,
+  scrollToSelection = false,
 }) => {
   const { currency } = useApp();
   const [popoverData, setPopoverDataState] = useState<{
@@ -334,6 +336,7 @@ const PlannerGrid: React.FC<PlannerGridProps> = ({
         selectedRow={selectedItemEvent}
         disableDragging={disableDragging}
         gridId="planner"
+        scrollToSelection={scrollToSelection}
       />
       <IonPopover
         isOpen={!!popoverData.headerData}

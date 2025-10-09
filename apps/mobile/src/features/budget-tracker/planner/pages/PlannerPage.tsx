@@ -134,6 +134,7 @@ const PlannerPage: React.FC = () => {
   const [aiLoadingStage, setAiLoadingStage] =
     useState<LoadingStage>('analyzing');
   const [aiLoadingMessage, setAiLoadingMessage] = useState('');
+  const [shouldScrollToSelection, setShouldScrollToSelection] = useState(false);
 
   // Use ref to track current viewMode for subscriptions
   const viewModeRef = useRef(viewMode);
@@ -479,8 +480,10 @@ const PlannerPage: React.FC = () => {
     setViewMode(mode);
     await StorageUtils.set('plannerViewMode', mode);
 
-    // If switching to grid view and there's a selected item, the DataGrid
-    // will automatically scroll to it via its useEffect
+    // If switching to grid view and there's a selected item, signal the grid to scroll to it
+    if (mode === 'grid' && selectedItemEvent) {
+      setShouldScrollToSelection(true);
+    }
 
     // If switching to calendar view and there's a selected item, navigate to its date
     if (mode === 'calendar' && selectedItemEvent && calendarRef.current) {
@@ -555,6 +558,17 @@ const PlannerPage: React.FC = () => {
       console.error('Failed to save maxEventsPerDay setting:', error);
     }
   };
+
+  // Reset scroll flag after it's been used
+  useEffect(() => {
+    if (shouldScrollToSelection && viewMode === 'grid') {
+      // Reset after next render to prevent scrolling on subsequent selections
+      const timer = setTimeout(() => {
+        setShouldScrollToSelection(false);
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [shouldScrollToSelection, viewMode]);
 
   // Memoize filtered planner events to prevent unnecessary re-renders
   // MUST be before any early returns to follow React hooks rules
@@ -637,6 +651,7 @@ const PlannerPage: React.FC = () => {
                       onSelect={handleSelected}
                       onRowDoubleClick={handleRowDoubleClick}
                       disableDragging={filteredCount > 0}
+                      scrollToSelection={shouldScrollToSelection}
                     />
                     {/* Grid-specific popovers - render only when in grid mode */}
                     <IonPopover
