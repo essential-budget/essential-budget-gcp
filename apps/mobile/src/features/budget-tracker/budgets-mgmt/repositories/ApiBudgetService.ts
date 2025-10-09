@@ -39,15 +39,16 @@ export class ApiBudgetService implements BudgetService {
 
   // ============= INITIALIZATION =============
 
-  async setUserId(userId: string | null): Promise<void> {
-    this.apiService.setUserId(userId);
-    if (userId) {
-      await this.apiService.loadBudgets();
-    }
+  async initialize(): Promise<void> {
+    await this.apiService.loadBudgets();
   }
 
   async loadBudgets(): Promise<void> {
     await this.apiService.loadBudgets();
+  }
+
+  clearAllData(): void {
+    this.apiService.clearAllData();
   }
 
   // ============= CRUD OPERATIONS =============

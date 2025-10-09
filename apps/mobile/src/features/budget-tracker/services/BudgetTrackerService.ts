@@ -326,8 +326,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   public clearUser(): void {
     this.userId = null;
     this.budgetId = null;
-    // Note: We don't dispose repositories here because they'll be reset
-    // when the new user logs in via setUser()
+    // Clear all cached data from ApiService
+    this.budgetRepository.clearAllData();
   }
 
   public getCurrentBudgetId = (): string | null => {
@@ -342,7 +342,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Initialize all repositories
       this.errorRepository.setUserId(fbUser.uid);
       await this.userRepository.setUser(fbUser);
-      await this.budgetRepository.setUserId(fbUser.uid);
+      await this.budgetRepository.initialize();
       await this.accountRepository.setBudgetId(userId, null);
       await this.categoryRepository.setBudgetId(userId, null);
       await this.itemRepository.setBudgetId(userId, null);

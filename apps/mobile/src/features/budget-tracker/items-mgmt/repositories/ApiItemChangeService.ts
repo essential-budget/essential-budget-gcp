@@ -25,7 +25,8 @@ export class ApiItemChangeService implements ItemChangeService {
     return this.apiService.changes$;
   }
 
-  async setBudgetId(_userId: string, budgetId: string | null): Promise<void> {
+  async setBudgetId(userId: string, budgetId: string | null): Promise<void> {
+    // userId parameter is no longer needed - ApiService uses auth.currentUser
     if (budgetId) {
       await this.apiService.loadChanges();
     }

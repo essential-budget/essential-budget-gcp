@@ -71,7 +71,6 @@ export class ApiService {
     return this.changesSubject.value || [];
   }
 
-  private userId: string | null = null;
   private budgetId: string | null = null;
   private unsubscribeSSE?: () => void;
 
@@ -540,22 +539,23 @@ export class ApiService {
     }
   }
 
-  // ============= USER MANAGEMENT =============
+  // ============= DATA MANAGEMENT =============
 
-  setUserId(userId: string | null): void {
-    this.userId = userId;
-    if (!userId) {
-      // Clear all data when user logs out
-      this.budgetsSubject.next(null);
-      this.selectedBudgetSubject.next(null);
-      this.accountsSubject.next(null);
-      this.selectedAccountSubject.next(null);
-      this.categoriesSubject.next(null);
-      this.selectedCategorySubject.next(null);
-      this.itemsSubject.next(null);
-      this.selectedItemSubject.next(null);
-      this.historySubject.next(null);
-    }
+  /**
+   * Clear all cached data (called on logout)
+   */
+  clearAllData(): void {
+    this.budgetsSubject.next(null);
+    this.selectedBudgetSubject.next(null);
+    this.accountsSubject.next(null);
+    this.selectedAccountSubject.next(null);
+    this.categoriesSubject.next(null);
+    this.selectedCategorySubject.next(null);
+    this.itemsSubject.next(null);
+    this.selectedItemSubject.next(null);
+    this.changesSubject.next(null);
+    this.historySubject.next(null);
+    this.selectedHistoryItemSubject.next(null);
   }
 
   // ============= BUDGET OPERATIONS =============
