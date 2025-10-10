@@ -242,6 +242,16 @@
       &:active {
         cursor: grabbing;
       }
+    }
+
+    // Disabled event styling when drag-and-drop is disabled
+    .fc-event.fc-event-disabled {
+      opacity: 0.5;
+      cursor: default !important;
+
+      &:active {
+        cursor: default !important;
+      }
 
       .fc-event-content {
         overflow: hidden;
@@ -744,6 +754,15 @@
 
     &:active {
       cursor: grabbing !important;
+    }
+
+    // Disabled events in popover
+    &.fc-event-disabled {
+      cursor: default !important;
+
+      &:active {
+        cursor: default !important;
+      }
     }
   }
 

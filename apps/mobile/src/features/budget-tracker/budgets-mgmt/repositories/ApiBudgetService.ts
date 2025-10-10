@@ -39,15 +39,16 @@ export class ApiBudgetService implements BudgetService {
 
   // ============= INITIALIZATION =============
 
-  async setUserId(userId: string | null): Promise<void> {
-    this.apiService.setUserId(userId);
-    if (userId) {
-      await this.apiService.loadBudgets();
-    }
+  async initialize(): Promise<void> {
+    await this.apiService.loadBudgets();
   }
 
   async loadBudgets(): Promise<void> {
     await this.apiService.loadBudgets();
+  }
+
+  clearAllData(): void {
+    this.apiService.clearAllData();
   }
 
   // ============= CRUD OPERATIONS =============
@@ -61,8 +62,29 @@ export class ApiBudgetService implements BudgetService {
         this.apiService.selectBudget(created);
       }
     } else {
-      // Update existing budget
-      await this.apiService.updateBudget(budget.id, budget);
+      // Update existing budget - only send updateable fields with proper types
+      const updates: Partial<Budget> = {
+        nm: budget.nm,
+        cur: budget.cur,
+      };
+
+      // Only include sort if it's a valid number
+      if (typeof budget.sort === 'number') {
+        updates.sort = budget.sort;
+      } else if (typeof budget.sort === 'string') {
+        // Convert string to number if it's numeric
+        const sortNum = parseFloat(budget.sort);
+        if (!isNaN(sortNum)) {
+          updates.sort = sortNum;
+        }
+      }
+
+      // Include optional fields if present
+      if (budget.ddt !== undefined) updates.ddt = budget.ddt;
+      if (budget.ai !== undefined) updates.ai = budget.ai;
+      if (budget.int !== undefined) updates.int = budget.int;
+
+      await this.apiService.updateBudget(budget.id, updates);
       if (select) {
         const budgets = await firstValueFrom(this.budgets$);
         const updated = budgets?.find((b) => b.id === budget.id) || budget;
@@ -180,7 +202,7 @@ export class ApiBudgetService implements BudgetService {
    * Share a budget with another user
    * @param budgetId Budget ID to share
    * @param email Email of user to share with
-   * @param permission Permission level (view, edit, admin)
+   * @param permission Permission level (view, edit, owner)
    */
   async shareBudget(
     budgetId: string,
@@ -190,7 +212,7 @@ export class ApiBudgetService implements BudgetService {
     const request: ShareBudgetRequest = { email, permission };
     const response = await this.apiService.request<{ success: boolean; share: BudgetShareResponse }>(
       'POST',
-      `/budgets/${budgetId}/share`,
+      `/api/budgets/${budgetId}/share`,
       request
     );
     return response.share;
@@ -203,7 +225,7 @@ export class ApiBudgetService implements BudgetService {
   async getBudgetShares(budgetId: string): Promise<BudgetShareResponse[]> {
     return this.apiService.request<BudgetShareResponse[]>(
       'GET',
-      `/budgets/${budgetId}/shares`
+      `/api/budgets/${budgetId}/shares`
     );
   }
 
@@ -221,7 +243,7 @@ export class ApiBudgetService implements BudgetService {
     const request: UpdateSharePermissionRequest = { permission };
     const response = await this.apiService.request<{ success: boolean; share: BudgetShareResponse }>(
       'PATCH',
-      `/budgets/${budgetId}/share/${userFirebaseUid}`,
+      `/api/budgets/${budgetId}/share/${userFirebaseUid}`,
       request
     );
     return response.share;
@@ -235,8 +257,21 @@ export class ApiBudgetService implements BudgetService {
   async revokeShare(budgetId: string, userFirebaseUid: string): Promise<void> {
     await this.apiService.request<{ success: boolean; message: string }>(
       'DELETE',
-      `/budgets/${budgetId}/share/${userFirebaseUid}`
+      `/api/budgets/${budgetId}/share/${userFirebaseUid}`
     );
+  }
+
+  /**
+   * Get the current user's permission level for a budget
+   * @param budgetId Budget ID
+   * @returns Permission level ('view', 'edit', or 'owner')
+   */
+  async getBudgetPermission(budgetId: string): Promise<'view' | 'edit' | 'owner'> {
+    const response = await this.apiService.request<{ permission: 'view' | 'edit' | 'owner' }>(
+      'GET',
+      `/api/budgets/${budgetId}/permission`
+    );
+    return response.permission;
   }
 
   // ============= CLEANUP =============

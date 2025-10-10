@@ -33,7 +33,7 @@ export class ApiCategoryService implements CategoryService {
   // ============= INITIALIZATION =============
 
   async setBudgetId(userId: string, budgetId: string | null): Promise<void> {
-    this.apiService.setUserId(userId);
+    // userId parameter is no longer needed - ApiService uses auth.currentUser
     if (budgetId) {
       await this.loadCategories();
     }

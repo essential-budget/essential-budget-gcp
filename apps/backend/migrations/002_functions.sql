@@ -55,11 +55,15 @@ END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
 -- Function to check if user has access to budget (ownership or sharing)
+-- STABLE: Result won't change within transaction (enables RLS query optimization)
 CREATE OR REPLACE FUNCTION fn_user_can_access_budget(
   p_user_id UUID,
   p_budget_id UUID,
   p_required_permission TEXT DEFAULT 'view'
-) RETURNS BOOLEAN AS $$
+) RETURNS BOOLEAN
+LANGUAGE plpgsql
+STABLE
+AS $$
 DECLARE
   v_has_access BOOLEAN;
 BEGIN
@@ -87,16 +91,16 @@ BEGIN
       SELECT 1 FROM budget_shares
       WHERE budget_id = p_budget_id
         AND shared_with_user_id = p_user_id
-        AND permission IN ('edit', 'admin')
+        AND permission IN ('edit', 'owner')
         AND accepted_at IS NOT NULL
         AND (expires_at IS NULL OR expires_at > NOW())
     ) INTO v_has_access;
-  ELSIF p_required_permission = 'admin' THEN
+  ELSIF p_required_permission = 'owner' THEN
     SELECT EXISTS(
       SELECT 1 FROM budget_shares
       WHERE budget_id = p_budget_id
         AND shared_with_user_id = p_user_id
-        AND permission = 'admin'
+        AND permission = 'owner'
         AND accepted_at IS NOT NULL
         AND (expires_at IS NULL OR expires_at > NOW())
     ) INTO v_has_access;
@@ -104,7 +108,7 @@ BEGIN
 
   RETURN v_has_access;
 END;
-$$ LANGUAGE plpgsql;
+$$;
 
 -- Function to validate account belongs to budget
 CREATE OR REPLACE FUNCTION fn_validate_account_budget(

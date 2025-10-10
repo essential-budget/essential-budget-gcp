@@ -18,7 +18,10 @@
 
 import { auth } from '@/core/config/firebase-config';
 import { getApiBaseUrl } from '@/config/api';
-import { fetchEventSource, EventSourceMessage } from '@microsoft/fetch-event-source';
+import {
+  fetchEventSource,
+  EventSourceMessage,
+} from '@microsoft/fetch-event-source';
 
 /**
  * Event types that match backend DataChangeEvent discriminated union
@@ -173,39 +176,57 @@ export interface SystemEvent {
 /**
  * Type guards for event types
  */
-export function isBudgetChangeEvent(event: DataChangeEvent): event is BudgetChangeEvent {
+export function isBudgetChangeEvent(
+  event: DataChangeEvent,
+): event is BudgetChangeEvent {
   return event.eventType === 'budget';
 }
 
-export function isAccountChangeEvent(event: DataChangeEvent): event is AccountChangeEvent {
+export function isAccountChangeEvent(
+  event: DataChangeEvent,
+): event is AccountChangeEvent {
   return event.eventType === 'account';
 }
 
-export function isCategoryChangeEvent(event: DataChangeEvent): event is CategoryChangeEvent {
+export function isCategoryChangeEvent(
+  event: DataChangeEvent,
+): event is CategoryChangeEvent {
   return event.eventType === 'category';
 }
 
-export function isItemChangeEvent(event: DataChangeEvent): event is ItemChangeEvent {
+export function isItemChangeEvent(
+  event: DataChangeEvent,
+): event is ItemChangeEvent {
   return event.eventType === 'item';
 }
 
-export function isItemEventChangeEvent(event: DataChangeEvent): event is ItemEventChangeEvent {
+export function isItemEventChangeEvent(
+  event: DataChangeEvent,
+): event is ItemEventChangeEvent {
   return event.eventType === 'item-event';
 }
 
-export function isHistoryChangeEvent(event: DataChangeEvent): event is HistoryChangeEvent {
+export function isHistoryChangeEvent(
+  event: DataChangeEvent,
+): event is HistoryChangeEvent {
   return event.eventType === 'history';
 }
 
-export function isBulkChangeEvent(event: DataChangeEvent): event is BulkChangeEvent {
+export function isBulkChangeEvent(
+  event: DataChangeEvent,
+): event is BulkChangeEvent {
   return event.eventType === 'bulk';
 }
 
-export function isCompositeChangeEvent(event: DataChangeEvent): event is CompositeChangeEvent {
+export function isCompositeChangeEvent(
+  event: DataChangeEvent,
+): event is CompositeChangeEvent {
   return event.eventType === 'composite';
 }
 
-export function isSubscriptionChangeEvent(event: DataChangeEvent): event is SubscriptionChangeEvent {
+export function isSubscriptionChangeEvent(
+  event: DataChangeEvent,
+): event is SubscriptionChangeEvent {
   return event.eventType === 'subscription';
 }
 
@@ -231,7 +252,9 @@ export class DataSyncSSEService {
     // Listen for online/offline events
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => {
-        console.log('!!! [SSE] Browser back online, attempting to reconnect...');
+        console.log(
+          '!!! [SSE] Browser back online, attempting to reconnect...',
+        );
         this.reconnectAttempts = 0; // Reset attempts when back online
         this.reconnectDelay = 1000; // Reset delay
         if (!this.isConnected() && !this.isConnecting) {
@@ -250,10 +273,10 @@ export class DataSyncSSEService {
    * Connect to the SSE endpoint using fetch-event-source with Authorization header
    */
   async connect(): Promise<void> {
-    console.log('!!! [SSE] connect() called, isConnecting:', this.isConnecting, 'connected:', this.isConnectedFlag);
+    // console.log('!!! [SSE] connect() called, isConnecting:', this.isConnecting, 'connected:', this.isConnectedFlag);
 
     if (this.abortController || this.isConnecting) {
-      console.log('!!! [SSE] Already connected or connecting, skipping');
+      // console.log('!!! [SSE] Already connected or connecting, skipping');
       return;
     }
 
@@ -263,20 +286,20 @@ export class DataSyncSSEService {
 
       const user = auth.currentUser;
       if (!user) {
-        console.warn('!!! [SSE] No authenticated user, skipping SSE connection');
+        // console.warn('!!! [SSE] No authenticated user, skipping SSE connection');
         this.isConnecting = false;
         return;
       }
 
-      console.log('!!! [SSE] Getting Firebase ID token...');
+      // console.log('!!! [SSE] Getting Firebase ID token...');
       const token = await user.getIdToken();
-      console.log('!!! [SSE] Token obtained, length:', token.length);
+      // console.log('!!! [SSE] Token obtained, length:', token.length);
 
       // Create abort controller for this connection
       this.abortController = new AbortController();
 
       const url = `${this.baseUrl}/api/sse/events`;
-      console.log('!!! [SSE] Connecting to SSE endpoint with Authorization header:', url);
+      console.log('!!! [SSE] Connecting to SSE endpoint:', url);
 
       // Use fetchEventSource with Authorization header
       // Note: fetchEventSource returns a Promise that doesn't resolve until connection closes
@@ -284,25 +307,34 @@ export class DataSyncSSEService {
       fetchEventSource(url, {
         signal: this.abortController.signal,
         headers: {
-          'Authorization': `Bearer ${token}`,
+          Authorization: `Bearer ${token}`,
         },
 
         onopen: (response) => {
           if (response.ok) {
-            console.log('!!! [SSE] DataSyncSSEService: connection established successfully');
+            console.log(
+              '!!! [SSE] DataSyncSSEService: connection established successfully',
+            );
             // Set flags here since fetchEventSource won't resolve until connection closes
             this.isConnectedFlag = true;
             this.isConnecting = false;
             this.reconnectDelay = 1000;
             this.reconnectAttempts = 0;
             return Promise.resolve(); // Connection successful
-          } else if (response.status >= 400 && response.status < 500 && response.status !== 429) {
+          } else if (
+            response.status >= 400 &&
+            response.status < 500 &&
+            response.status !== 429
+          ) {
             // Client error (auth failure, etc.) - don't retry
             console.error('!!! [SSE] Client error, status:', response.status);
             throw new Error(`SSE connection failed: ${response.status}`);
           } else {
             // Server error or rate limit - will retry
-            console.error('!!! [SSE] Server error, will retry. Status:', response.status);
+            console.error(
+              '!!! [SSE] Server error, will retry. Status:',
+              response.status,
+            );
             throw new Error(`SSE server error: ${response.status}`);
           }
         },
@@ -323,7 +355,12 @@ export class DataSyncSSEService {
               this.handleMessage(data);
             }
           } catch (error) {
-            console.error('!!! [SSE] Failed to parse message:', error, 'data:', msg.data);
+            console.error(
+              '!!! [SSE] Failed to parse message:',
+              error,
+              'data:',
+              msg.data,
+            );
           }
         },
 
@@ -351,7 +388,6 @@ export class DataSyncSSEService {
 
       // fetchEventSource promise doesn't resolve until connection closes
       // Flags are set in onopen callback above
-
     } catch (error) {
       console.error('!!! [SSE] Failed to connect to SSE:', error);
       this.isConnectedFlag = false;
@@ -368,7 +404,10 @@ export class DataSyncSSEService {
     // Handle system events
     if (eventType === 'connected') {
       this.connectionId = data.connectionId;
-      console.log('!!! [SSE] DataSyncSSEService: connected with ID:', this.connectionId);
+      console.log(
+        '!!! [SSE] DataSyncSSEService: connected with ID:',
+        this.connectionId,
+      );
       this.notifyListeners('system.connected', data);
       return;
     }
@@ -387,7 +426,17 @@ export class DataSyncSSEService {
     }
 
     // Handle data change events
-    const dataEventTypes = ['subscription', 'budget', 'account', 'category', 'item', 'item-event', 'history', 'bulk', 'composite'];
+    const dataEventTypes = [
+      'subscription',
+      'budget',
+      'account',
+      'category',
+      'item',
+      'item-event',
+      'history',
+      'bulk',
+      'composite',
+    ];
     if (dataEventTypes.includes(eventType)) {
       this.handleDataChangeEvent(data);
     }
@@ -398,7 +447,11 @@ export class DataSyncSSEService {
    */
   private handleMessage(data: any): void {
     // Handle system events
-    if (data.type === 'connected' || data.type === 'heartbeat' || data.type === 'shutdown') {
+    if (
+      data.type === 'connected' ||
+      data.type === 'heartbeat' ||
+      data.type === 'shutdown'
+    ) {
       this.handleSystemEvent(data as SystemEvent);
       return;
     }
@@ -432,7 +485,12 @@ export class DataSyncSSEService {
    * Handle data change events
    */
   private handleDataChangeEvent(event: DataChangeEvent): void {
-    console.log('!!! [SSE] DataSyncSSEService: received event:', event.eventType, event.operation, event);
+    console.log(
+      '!!! [SSE] DataSyncSSEService: received event:',
+      event.eventType,
+      event.operation,
+      event,
+    );
 
     // Notify general listeners for this event type
     this.notifyListeners(event.eventType, event);
@@ -488,7 +546,7 @@ export class DataSyncSSEService {
    * Notify all listeners for a pattern
    */
   private notifyListeners(pattern: string, data: any): void {
-    this.listeners.get(pattern)?.forEach(handler => {
+    this.listeners.get(pattern)?.forEach((handler) => {
       try {
         handler(data);
       } catch (error) {
@@ -523,14 +581,20 @@ export class DataSyncSSEService {
     // Check max attempts
     this.reconnectAttempts++;
     if (this.reconnectAttempts > this.maxReconnectAttempts) {
-      console.error(`!!! [SSE] Max reconnection attempts (${this.maxReconnectAttempts}) exceeded. Stopping reconnection. Reload page or wait for online event.`);
+      console.error(
+        `!!! [SSE] Max reconnection attempts (${this.maxReconnectAttempts}) exceeded. Stopping reconnection. Reload page or wait for online event.`,
+      );
       return;
     }
 
-    console.log(`!!! [SSE] Scheduling reconnection attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts} in ${this.reconnectDelay}ms`);
+    console.log(
+      `!!! [SSE] Scheduling reconnection attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts} in ${this.reconnectDelay}ms`,
+    );
 
     this.reconnectTimer = setTimeout(() => {
-      console.log('!!! [SSE] Reconnect timer fired, attempting to reconnect...');
+      console.log(
+        '!!! [SSE] Reconnect timer fired, attempting to reconnect...',
+      );
       this.reconnectTimer = null;
       this.connect();
     }, this.reconnectDelay);
@@ -538,7 +602,7 @@ export class DataSyncSSEService {
     // Exponential backoff
     this.reconnectDelay = Math.min(
       this.reconnectDelay * 2,
-      this.maxReconnectDelay
+      this.maxReconnectDelay,
     );
   }
 

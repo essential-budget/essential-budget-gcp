@@ -1,282 +1,169 @@
 /**
- * Access Control Utilities
- * Implements row-level security and permission checks
+ * Access Control Utilities - Layer 1: Route Middleware
+ *
+ * Three-Layer Security Architecture:
+ * - Layer 1 (this file): Route middleware - requireBudgetAccess()
+ * - Layer 2: Repository guards - executeWithBudgetAccess()
+ * - Layer 3: Database RLS policies - fn_user_can_access_budget()
+ *
+ * All three layers use the SAME authorization logic via fn_user_can_access_budget().
  */
 
 import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import { sql } from '../db/config';
+import type { DecodedIdToken } from 'firebase-admin/auth';
+import { createBudgetRepository } from '../repositories';
+import { getRepositoryOptions } from './repository-helpers';
+import type { BudgetPermission } from '@my-eb-app/shared';
 
 /**
- * Permission levels for resources
+ * Get PostgreSQL user ID from context
+ * Should be called AFTER requireAuth middleware has run
+ *
+ * Performance: Reads from context instead of querying DB
  */
-export enum Permission {
-  READ = 'read',
-  WRITE = 'write',
-  DELETE = 'delete',
-  SHARE = 'share',
-  ADMIN = 'admin',
-}
-
-/**
- * Resource types in the system
- */
-export enum ResourceType {
-  BUDGET = 'budget',
-  ACCOUNT = 'account',
-  CATEGORY = 'category',
-  ITEM = 'item',
-  HISTORY = 'history',
-}
-
-/**
- * Check if a user has access to a specific budget
- */
-export async function checkBudgetAccess(
-  userId: string,
-  budgetId: string,
-  permission: Permission = Permission.READ
-): Promise<boolean> {
-  try {
-    // Check direct ownership
-    const owned = await sql`
-      SELECT 1 FROM budgets
-      WHERE id = ${budgetId}
-        AND user_id = ${userId}
-        AND deleted_at IS NULL
-      LIMIT 1
-    `;
-
-    if (owned.length > 0) {
-      return true;
-    }
-
-    // For non-owners, check shared access
-    if (permission === Permission.READ) {
-      const shared = await sql`
-        SELECT 1 FROM budget_shares
-        WHERE budget_id = ${budgetId}
-          AND shared_with_user_id = ${userId}
-          AND status = 'accepted'
-          AND (expires_at IS NULL OR expires_at > NOW())
-        LIMIT 1
-      `;
-
-      return shared.length > 0;
-    }
-
-    // Only owners can write/delete/share
-    return false;
-  } catch (error) {
-    console.error('Error checking budget access:', error);
-    return false;
+export function getVerifiedPgUserId(c: Context): string {
+  const pgUserId = c.get('pgUserId');
+  if (!pgUserId) {
+    throw new HTTPException(500, {
+      message:
+        'Internal error - PostgreSQL user ID not found in context. Ensure requireAuth middleware runs first.',
+      res: c.json({ error: 'Internal server error' }, 500),
+    });
   }
+  return pgUserId;
 }
 
 /**
- * Check if a user owns a specific resource
+ * Get and validate budget ID from request
+ * Checks multiple sources: path params, query params
  */
-export async function checkResourceOwnership(
-  userId: string,
-  resourceType: ResourceType,
-  resourceId: string
-): Promise<boolean> {
-  try {
-    let query;
+export function getVerifiedBudgetId(c: Context): string {
+  // Try path parameters first (most common)
+  const budgetId =
+    c.req.param('budgetId') || c.req.param('id') || c.req.query('budgetId');
 
-    switch (resourceType) {
-      case ResourceType.BUDGET:
-        query = sql`
-          SELECT 1 FROM budgets
-          WHERE id = ${resourceId} AND user_id = ${userId}
-          LIMIT 1
-        `;
-        break;
-
-      case ResourceType.ACCOUNT:
-        query = sql`
-          SELECT 1 FROM accounts a
-          JOIN budgets b ON a.budget_id = b.id
-          WHERE a.id = ${resourceId} AND b.user_id = ${userId}
-          LIMIT 1
-        `;
-        break;
-
-      case ResourceType.CATEGORY:
-        query = sql`
-          SELECT 1 FROM categories c
-          JOIN budgets b ON c.budget_id = b.id
-          WHERE c.id = ${resourceId} AND b.user_id = ${userId}
-          LIMIT 1
-        `;
-        break;
-
-      case ResourceType.ITEM:
-        query = sql`
-          SELECT 1 FROM items i
-          JOIN budgets b ON i.budget_id = b.id
-          WHERE i.id = ${resourceId} AND b.user_id = ${userId}
-          LIMIT 1
-        `;
-        break;
-
-      case ResourceType.HISTORY:
-        query = sql`
-          SELECT 1 FROM history h
-          JOIN items i ON h.item_id = i.id
-          JOIN budgets b ON i.budget_id = b.id
-          WHERE h.id = ${resourceId} AND b.user_id = ${userId}
-          LIMIT 1
-        `;
-        break;
-
-      default:
-        return false;
-    }
-
-    const result = await query;
-    return result.length > 0;
-  } catch (error) {
-    console.error('Error checking resource ownership:', error);
-    return false;
+  if (!budgetId) {
+    throw new HTTPException(400, {
+      message: 'Budget ID is required',
+      res: c.json({ error: 'Budget ID is required' }, 400),
+    });
   }
-}
 
-/**
- * Get all budgets a user has access to
- */
-export async function getUserBudgets(userId: string): Promise<string[]> {
-  try {
-    const budgets = await sql<{ id: string }[]>`
-      SELECT DISTINCT id FROM (
-        -- Owned budgets
-        SELECT id FROM budgets
-        WHERE user_id = ${userId}
-          AND deleted_at IS NULL
-
-        UNION
-
-        -- Shared budgets
-        SELECT budget_id as id FROM budget_shares
-        WHERE shared_with_user_id = ${userId}
-          AND status = 'accepted'
-          AND (expires_at IS NULL OR expires_at > NOW())
-      ) AS accessible_budgets
-    `;
-
-    return budgets.map(b => b.id);
-  } catch (error) {
-    console.error('Error getting user budgets:', error);
-    return [];
+  // Validate UUID format
+  const uuidRegex =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuidRegex.test(budgetId)) {
+    throw new HTTPException(400, {
+      message: 'Invalid budget ID format',
+      res: c.json({ error: 'Invalid budget ID format' }, 400),
+    });
   }
+
+  return budgetId;
 }
 
 /**
- * Middleware to enforce budget access
+ * Middleware: Require budget access with specific permission
+ *
+ * Layer 1 of defense-in-depth security.
+ * Delegates to fn_user_can_access_budget() for authorization logic.
+ *
+ * @param requiredPermission - 'view' | 'edit' | 'owner' (default: 'view')
+ *
+ * @example
+ * // View access (default)
+ * app.get('/budgets/:budgetId/items', requireBudgetAccess(), handler);
+ *
+ * // Edit access
+ * app.post('/budgets/:budgetId/items', requireBudgetAccess('edit'), handler);
+ *
+ * // Owner access (for sharing, deletion)
+ * app.delete('/budgets/:budgetId', requireBudgetAccess('owner'), handler);
  */
-export function requireBudgetAccess(permission: Permission = Permission.READ) {
+export function requireBudgetAccess(
+  requiredPermission: BudgetPermission = 'view',
+) {
   return async (c: Context, next: () => Promise<void>) => {
-    const user = c.get('user');
+    // 1. Verify user is authenticated (requireAuth middleware should run first)
+    const user = c.get('user') as DecodedIdToken | undefined;
     if (!user) {
-      throw new HTTPException(401, { message: 'Unauthorized' });
+      throw new HTTPException(401, {
+        message: 'Unauthorized - Authentication required',
+        res: c.json({ error: 'Unauthorized - Authentication required' }, 401),
+      });
     }
 
-    const budgetId = c.req.param('budgetId') ||
-                     c.req.param('id') ||
-                     c.req.query('budgetId');
+    // 2. Get and validate budget ID
+    const budgetId = getVerifiedBudgetId(c);
 
-    if (!budgetId) {
-      throw new HTTPException(400, { message: 'Budget ID is required' });
-    }
+    // 3. Get PostgreSQL user ID from context (set by requireAuth middleware)
+    const pgUserId = getVerifiedPgUserId(c);
 
-    const hasAccess = await checkBudgetAccess(user.uid || user.id, budgetId, permission);
+    // 4. Check access using budgetRepository.canAccess()
+    // This delegates to fn_user_can_access_budget() in the database
+    const options = getRepositoryOptions(c);
+    const budgetRepository = createBudgetRepository(options);
+    const hasAccess = await budgetRepository.canAccess(
+      pgUserId,
+      budgetId,
+      requiredPermission,
+    );
 
     if (!hasAccess) {
       throw new HTTPException(403, {
-        message: `Insufficient permissions for ${permission} access to this budget`
+        message: `Forbidden - Requires ${requiredPermission} permission`,
+        res: c.json(
+          {
+            error: `Forbidden - Requires ${requiredPermission} permission`,
+          },
+          403,
+        ),
       });
     }
 
-    // Store budget ID in context for later use
+    // 5. Store verified IDs and permission flags in context for route handlers
+    // This enables Layer 2 (repository guards) to skip re-querying if already verified
     c.set('budgetId', budgetId);
+    c.set('pgUserId', pgUserId);
+    c.set('budgetPermission', requiredPermission);
+    c.set('budgetAccessVerified', true);
 
     await next();
   };
 }
 
 /**
- * Middleware to enforce resource ownership
+ * Check if user has access to a budget
+ * Utility function for manual checks (prefer middleware when possible)
  */
-export function requireResourceOwnership(resourceType: ResourceType) {
-  return async (c: Context, next: () => Promise<void>) => {
-    const user = c.get('user');
-    if (!user) {
-      throw new HTTPException(401, { message: 'Unauthorized' });
-    }
-
-    const resourceId = c.req.param('id') ||
-                      c.req.param(`${resourceType}Id`);
-
-    if (!resourceId) {
-      throw new HTTPException(400, { message: `${resourceType} ID is required` });
-    }
-
-    const isOwner = await checkResourceOwnership(
-      user.uid || user.id,
-      resourceType,
-      resourceId
-    );
-
-    if (!isOwner) {
-      throw new HTTPException(403, {
-        message: `You don't have access to this ${resourceType}`
-      });
-    }
-
-    await next();
-  };
+export async function checkBudgetAccess(
+  pgUserId: string,
+  budgetId: string,
+  permission: BudgetPermission,
+  c: Context,
+): Promise<boolean> {
+  const options = getRepositoryOptions(c);
+  const budgetRepository = createBudgetRepository(options);
+  return budgetRepository.canAccess(pgUserId, budgetId, permission);
 }
 
 /**
- * Filter query results based on user access
+ * Get all budgets a user has access to (owned + shared)
  */
-export async function filterByUserAccess<T extends { budget_id?: string }>(
-  userId: string,
-  items: T[]
-): Promise<T[]> {
-  const accessibleBudgets = await getUserBudgets(userId);
-  return items.filter(item =>
-    item.budget_id && accessibleBudgets.includes(item.budget_id)
-  );
+export async function getUserAccessibleBudgets(
+  pgUserId: string,
+  c: Context,
+): Promise<string[]> {
+  const options = getRepositoryOptions(c);
+  const budgetRepository = createBudgetRepository(options);
+  const budgets = await budgetRepository.findByUserId(pgUserId);
+  return budgets.map((b) => b.id);
 }
 
 /**
- * Create row-level security policy for a table
- */
-export async function createRLSPolicy(
-  tableName: string,
-  policyName: string,
-  checkExpression: string
-): Promise<void> {
-  try {
-    // Enable RLS on the table
-    await sql.unsafe(`ALTER TABLE ${tableName} ENABLE ROW LEVEL SECURITY`);
-
-    // Create the policy
-    await sql.unsafe(`
-      CREATE POLICY ${policyName} ON ${tableName}
-      FOR ALL
-      USING (${checkExpression})
-      WITH CHECK (${checkExpression})
-    `);
-  } catch (error) {
-    console.error(`Error creating RLS policy for ${tableName}:`, error);
-    throw error;
-  }
-}
-
-/**
- * Sanitize user input to prevent XSS and injection attacks
+ * Sanitize user input to prevent XSS
+ * NOTE: This is defense-in-depth. React escapes automatically, but we sanitize here too.
  */
 export function sanitizeInput(input: string): string {
   // Remove any HTML tags
@@ -303,98 +190,26 @@ export function sanitizeInput(input: string): string {
 }
 
 /**
- * Validate that a user exists and is active
+ * Helper to extract Firebase UID from context
  */
-export async function validateUser(userId: string): Promise<boolean> {
-  try {
-    const user = await sql`
-      SELECT 1 FROM users
-      WHERE firebase_uid = ${userId}
-        AND deleted_at IS NULL
-      LIMIT 1
-    `;
-
-    return user.length > 0;
-  } catch (error) {
-    console.error('Error validating user:', error);
-    return false;
-  }
-}
-
-/**
- * Check if user has premium features
- */
-export async function checkPremiumAccess(userId: string): Promise<boolean> {
-  try {
-    const subscription = await sql`
-      SELECT 1 FROM subscriptions
-      WHERE user_id = ${userId}
-        AND status IN ('active', 'trialing')
-        AND (expires_at IS NULL OR expires_at > NOW())
-      LIMIT 1
-    `;
-
-    return subscription.length > 0;
-  } catch (error) {
-    console.error('Error checking premium access:', error);
-    return false;
-  }
-}
-
-/**
- * Middleware to require premium subscription
- */
-export async function requirePremium(c: Context, next: () => Promise<void>) {
-  const user = c.get('user');
-  if (!user) {
-    throw new HTTPException(401, { message: 'Unauthorized' });
-  }
-
-  const hasPremium = await checkPremiumAccess(user.uid || user.id);
-
-  if (!hasPremium) {
-    throw new HTTPException(402, {
-      message: 'Premium subscription required for this feature'
+export function getFirebaseUid(c: Context): string {
+  const user = c.get('user') as DecodedIdToken | undefined;
+  if (!user?.uid) {
+    throw new HTTPException(401, {
+      message: 'Unauthorized - No Firebase UID found',
+      res: c.json({ error: 'Unauthorized - No Firebase UID found' }, 401),
     });
   }
-
-  await next();
+  return user.uid;
 }
 
-/**
- * Log security events for auditing
- */
-export async function logSecurityEvent(
-  userId: string,
-  eventType: string,
-  details: Record<string, unknown>
-): Promise<void> {
-  try {
-    // In production, this would write to a security audit log
-    console.log('Security Event:', {
-      userId,
-      eventType,
-      details,
-      timestamp: new Date().toISOString(),
-    });
-  } catch (error) {
-    console.error('Error logging security event:', error);
-  }
-}
-
+// Export for backwards compatibility
 export default {
-  Permission,
-  ResourceType,
-  checkBudgetAccess,
-  checkResourceOwnership,
-  getUserBudgets,
   requireBudgetAccess,
-  requireResourceOwnership,
-  filterByUserAccess,
-  createRLSPolicy,
+  getVerifiedPgUserId,
+  getVerifiedBudgetId,
+  checkBudgetAccess,
+  getUserAccessibleBudgets,
   sanitizeInput,
-  validateUser,
-  checkPremiumAccess,
-  requirePremium,
-  logSecurityEvent,
+  getFirebaseUid,
 };

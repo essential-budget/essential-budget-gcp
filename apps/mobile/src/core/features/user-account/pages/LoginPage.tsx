@@ -11,26 +11,21 @@ import {
   IonCardContent,
 } from '@ionic/react';
 import {
-  checkmarkCircle,
-  shieldCheckmark,
+  checkmarkCircleOutline,
+  shieldCheckmarkOutline,
   sparklesOutline,
-  time,
+  timeOutline,
   warningOutline,
 } from 'ionicons/icons';
 import { useState, useEffect, useCallback } from 'react';
 import { useHistory } from 'react-router-dom';
-import {
-  getRedirectResult,
-  signInWithPopup,
-  signInWithRedirect,
-  AuthError,
-} from 'firebase/auth';
+import { signInWithRedirect, AuthError } from 'firebase/auth';
 import { auth, provider } from '@/core/config/firebase-config';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
+import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { PlatformService } from '@/core/features/platform/services/PlatformService';
 import { ROUTES } from '@/core/features/app/Routes';
-import { ConsentManager } from '@/features/legal-compliance';
 import GoogleSignInButton from '@/core/features/user-account/components/GoogleSignInButton';
 // import AppleSignInButton from '@/core/features/user-account/components/AppleSignInButton';
 import './LoginPage.scss';
@@ -40,6 +35,7 @@ const LoginPage: React.FC = () => {
   const [consentAccepted, setConsentAccepted] = useState(false);
   const history = useHistory();
   const [present] = useIonToast();
+  const { user } = useAuth();
 
   const showToast = useCallback(
     (message: string, isError: boolean = true) => {
@@ -59,38 +55,15 @@ const LoginPage: React.FC = () => {
     [present],
   );
 
+  // Redirect to planner if user is already authenticated
   useEffect(() => {
-    const handleRedirectResult = async () => {
-      try {
-        const result = await getRedirectResult(auth);
-        if (result && result.user) {
-          // Record consent for redirect flow
-          // Note: We need to retrieve the consent state from session storage
-          // since the component state is lost during redirect
-          const storedConsentAccepted =
-            sessionStorage.getItem('consentAccepted') === 'true';
-
-          if (storedConsentAccepted) {
-            await ConsentManager.recordInitialConsent(
-              result.user.uid,
-              true, // termsAccepted
-              true, // privacyAccepted
-              true, // isOver18
-            );
-          }
-
-          // Clear session storage
-          sessionStorage.removeItem('consentAccepted');
-
-          history.push(ROUTES.BUDGET_TRACKER_PLANNER);
-        }
-      } catch (error: any) {
-        console.error('Redirect result error:', error);
-        showToast(error.message || 'Authentication failed', true);
-      }
-    };
-    handleRedirectResult();
-  }, [history, showToast]);
+    if (user) {
+      console.log(
+        '[LoginPage] User already authenticated, redirecting to planner',
+      );
+      history.push(ROUTES.BUDGET_TRACKER_PLANNER);
+    }
+  }, [user, history]);
 
   const getErrorMessage = (error: AuthError): string => {
     switch (error.code) {
@@ -124,52 +97,31 @@ const LoginPage: React.FC = () => {
       if (PlatformService.isNative()) {
         // Use AuthService for native platforms
         console.log('Using AuthService for native platform');
+
+        // Store consent for native auth (will be handled after auth completes)
+        sessionStorage.setItem('consentAccepted', 'true');
+
         const result = await AuthService.signInWithGoogle();
 
         if (result.success && auth.currentUser) {
-          // Record consent
-          await ConsentManager.recordInitialConsent(
-            auth.currentUser.uid,
-            true, // termsAccepted
-            true, // privacyAccepted
-            true, // isOver18
-          );
+          // Consent will be recorded by auth state listener in AuthContext
           history.push(ROUTES.BUDGET_TRACKER_PLANNER);
         } else {
           showToast(result.error || 'Google sign-in failed', true);
+          sessionStorage.removeItem('consentAccepted');
         }
       } else {
-        // Use Firebase Auth for web - popup with redirect fallback
-        console.log('Using Firebase Auth for web platform');
+        // Use Firebase Auth redirect for web (avoids COOP warnings from popups)
+        console.log('Using Firebase Auth redirect for web platform');
         try {
-          // Try popup first
-          const result = await signInWithPopup(auth, provider);
-          console.log('Popup signin successful');
-
-          // Record consent
-          if (result.user) {
-            await ConsentManager.recordInitialConsent(
-              result.user.uid,
-              true, // termsAccepted
-              true, // privacyAccepted
-              true, // isOver18
-            );
-          }
-
-          history.push(ROUTES.BUDGET_TRACKER_PLANNER);
+          // Store consent state for redirect flow
+          sessionStorage.setItem('consentAccepted', 'true');
+          await signInWithRedirect(auth, provider);
+          // Navigation happens after redirect in useEffect
         } catch (error) {
           const authError = error as AuthError;
-          console.log('Popup failed:', authError.code);
-
-          if (authError.code === 'auth/popup-blocked') {
-            console.log('Popup blocked, trying redirect');
-            // Store consent state for redirect flow
-            sessionStorage.setItem('consentAccepted', 'true');
-            await signInWithRedirect(auth, provider);
-            // Don't navigate here - redirect will handle it
-          } else {
-            showToast(getErrorMessage(authError), true);
-          }
+          console.error('Redirect failed:', authError.code);
+          showToast(getErrorMessage(authError), true);
         }
       }
     } catch (error: any) {
@@ -212,21 +164,21 @@ const LoginPage: React.FC = () => {
                     </span>
                   </div>
                   <div className="feature-item">
-                    <IonIcon icon={checkmarkCircle} />
+                    <IonIcon icon={checkmarkCircleOutline} />
                     <span>
                       Fine-tune your budget with an intuitive drag and drop
                       interface
                     </span>
                   </div>
                   <div className="feature-item">
-                    <IonIcon icon={shieldCheckmark} />
+                    <IonIcon icon={shieldCheckmarkOutline} />
                     <span>
                       View your future running balances from paycheck to
                       paycheck
                     </span>
                   </div>
                   <div className="feature-item">
-                    <IonIcon icon={time} />
+                    <IonIcon icon={timeOutline} />
                     <span>
                       Manage your complete budget in just a few minutes each
                       week
@@ -341,20 +293,20 @@ const LoginPage: React.FC = () => {
                   </span>
                 </div>
                 <div className="login-page__feature-item">
-                  <IonIcon icon={checkmarkCircle} />
+                  <IonIcon icon={checkmarkCircleOutline} />
                   <span>
                     Fine-tune your budget with an intuitive drag and drop
                     interface
                   </span>
                 </div>
                 <div className="login-page__feature-item">
-                  <IonIcon icon={shieldCheckmark} />
+                  <IonIcon icon={shieldCheckmarkOutline} />
                   <span>
                     View your future running balances from paycheck to paycheck
                   </span>
                 </div>
                 <div className="login-page__feature-item">
-                  <IonIcon icon={time} />
+                  <IonIcon icon={timeOutline} />
                   <span>
                     Manage your complete budget in just a few minutes each week
                   </span>

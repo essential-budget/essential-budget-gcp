@@ -13,6 +13,7 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import AccountForm from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
 import AccountDeleteConfirmDialog from '@/features/budget-tracker/accounts-mgmt/components/AccountDeleteConfirmDialog';
+import { useBudgetPermission } from '@/features/budget-tracker/hooks';
 
 interface AccountsToolbarProps {
   accounts?: Account[];
@@ -26,6 +27,7 @@ export interface AccountsToolbarRef {
 const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
   ({ selectedAccount = undefined }, ref) => {
     const { budgetTrackerService } = useApp();
+    const { canEdit } = useBudgetPermission();
     const [presentAlert] = useIonAlert();
     const [presentToast] = useIonToast();
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -115,13 +117,13 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
       <>
         <IonToolbar data-testid="accounts-toolbar" style={{ width: '100%' }}>
           <IonButtons slot="end">
-            <IonButton onClick={handleAdd}>
+            <IonButton onClick={handleAdd} disabled={!canEdit}>
               <IonIcon data-testid="add-account" slot="icon-only" icon={add} />
             </IonButton>
-            <IonButton onClick={handleEdit}>
+            <IonButton onClick={handleEdit} disabled={!canEdit}>
               <Pencil data-testid="edit-account" size={20} />
             </IonButton>
-            <IonButton onClick={handleDelete}>
+            <IonButton onClick={handleDelete} disabled={!canEdit}>
               <Trash data-testid="delete-account" size={20} />
             </IonButton>
           </IonButtons>

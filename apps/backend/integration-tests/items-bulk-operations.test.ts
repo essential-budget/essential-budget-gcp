@@ -534,14 +534,13 @@ describe('Items & Bulk Operations Tests', () => {
 
   describe.skip('AI and Transaction Endpoints (Premium Features)', () => {
     it('should match transactions using AI', async () => {
-      console.log('🤖 Testing: POST /api/transactions/ai-match');
+      console.log('🤖 Testing: POST /api/budgets/:budgetId/transactions/ai-match');
 
       const response = await apiCall({
         method: 'POST',
-        path: '/api/transactions/ai-match',
+        path: `/api/budgets/${budgetId}/transactions/ai-match`,
         token: testUser.token,
         body: {
-          budgetId: budgetId,
           transactions: [
             {
               hash: 'tx-hash-001',
@@ -778,10 +777,9 @@ describe('Items & Bulk Operations Tests', () => {
 
       const response = await apiCall({
         method: 'POST',
-        path: '/api/transactions/ai-match',
+        path: `/api/budgets/${budgetId}/transactions/ai-match`,
         token: testUser.token,
         body: {
-          budgetId: budgetId,
           // Missing required fields
           transactions: [],
           // matches is missing

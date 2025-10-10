@@ -45,7 +45,9 @@ export class ApiService {
   private selectedItemSubject = new BehaviorSubject<Item | null>(null);
   private changesSubject = new BehaviorSubject<ItemEventChange[] | null>(null);
   private historySubject = new BehaviorSubject<HistoryItem[] | null>(null);
-  private selectedHistoryItemSubject = new BehaviorSubject<HistoryItem | null>(null);
+  private selectedHistoryItemSubject = new BehaviorSubject<HistoryItem | null>(
+    null,
+  );
 
   // Public observables
   public readonly budgets$ = this.budgetsSubject.asObservable();
@@ -61,14 +63,14 @@ export class ApiService {
   public readonly selectedItem$ = this.selectedItemSubject.asObservable();
   public readonly changes$ = this.changesSubject.asObservable();
   public readonly history$ = this.historySubject.asObservable();
-  public readonly selectedHistoryItem$ = this.selectedHistoryItemSubject.asObservable();
+  public readonly selectedHistoryItem$ =
+    this.selectedHistoryItemSubject.asObservable();
 
   // Synchronous getter for current changes (no Promise overhead)
   public get currentChanges(): ItemEventChange[] {
     return this.changesSubject.value || [];
   }
 
-  private userId: string | null = null;
   private budgetId: string | null = null;
   private unsubscribeSSE?: () => void;
 
@@ -155,7 +157,7 @@ export class ApiService {
 
     // Handle arrays
     if (Array.isArray(obj)) {
-      return obj.map(item => this.convertDatesToObjects(item)) as any;
+      return obj.map((item) => this.convertDatesToObjects(item)) as any;
     }
 
     // Handle objects
@@ -165,7 +167,10 @@ export class ApiService {
         const value = obj[key];
 
         // Check if value is an ISO date string
-        if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(value)) {
+        if (
+          typeof value === 'string' &&
+          /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(value)
+        ) {
           // Normalize to noon UTC for consistent date handling across timezones
           converted[key] = DateUtils.toDateAtNoonUTC(value);
         } else if (typeof value === 'object') {
@@ -196,8 +201,11 @@ export class ApiService {
 
   private handleBudgetUpdate(event: any): void {
     // Ignore events from our own requests to prevent visual glitches
-    if (event.correlationId && this.pendingCorrelationIds.has(event.correlationId)) {
-      console.log('!!! [SSE] Ignoring self-generated budget event:', event.correlationId);
+    if (
+      event.correlationId &&
+      this.pendingCorrelationIds.has(event.correlationId)
+    ) {
+      // console.log('!!! [SSE] Ignoring self-generated budget event:', event.correlationId);
       return;
     }
 
@@ -233,8 +241,11 @@ export class ApiService {
 
   private handleAccountUpdate(event: any): void {
     // Ignore events from our own requests to prevent visual glitches
-    if (event.correlationId && this.pendingCorrelationIds.has(event.correlationId)) {
-      console.log('!!! [SSE] Ignoring self-generated account event:', event.correlationId);
+    if (
+      event.correlationId &&
+      this.pendingCorrelationIds.has(event.correlationId)
+    ) {
+      // console.log('!!! [SSE] Ignoring self-generated account event:', event.correlationId);
       return;
     }
 
@@ -270,8 +281,11 @@ export class ApiService {
 
   private handleCategoryUpdate(event: any): void {
     // Ignore events from our own requests to prevent visual glitches
-    if (event.correlationId && this.pendingCorrelationIds.has(event.correlationId)) {
-      console.log('!!! [SSE] Ignoring self-generated category event:', event.correlationId);
+    if (
+      event.correlationId &&
+      this.pendingCorrelationIds.has(event.correlationId)
+    ) {
+      // console.log('!!! [SSE] Ignoring self-generated category event:', event.correlationId);
       return;
     }
 
@@ -307,8 +321,11 @@ export class ApiService {
 
   private handleItemUpdate(event: any): void {
     // Ignore events from our own requests to prevent visual glitches
-    if (event.correlationId && this.pendingCorrelationIds.has(event.correlationId)) {
-      console.log('!!! [SSE] Ignoring self-generated item event:', event.correlationId);
+    if (
+      event.correlationId &&
+      this.pendingCorrelationIds.has(event.correlationId)
+    ) {
+      // console.log('!!! [SSE] Ignoring self-generated item event:', event.correlationId);
       return;
     }
 
@@ -341,45 +358,59 @@ export class ApiService {
   }
 
   private handleItemEventUpdate(event: any): void {
-    console.log('!!! [SSE] handleItemEventUpdate received:', event.operation, JSON.stringify(event.data));
+    console.log(
+      '!!! [SSE] handleItemEventUpdate received:',
+      event.operation,
+      JSON.stringify(event.data),
+    );
 
     // Ignore events from our own requests to prevent visual glitches
-    if (event.correlationId && this.pendingCorrelationIds.has(event.correlationId)) {
-      console.log('!!! [SSE] Ignoring self-generated item-event:', event.correlationId);
+    if (
+      event.correlationId &&
+      this.pendingCorrelationIds.has(event.correlationId)
+    ) {
+      // console.log('!!! [SSE] Ignoring self-generated item-event:', event.correlationId);
       return;
     }
 
     const changes = this.changesSubject.value;
     if (!changes) {
-      console.log('!!! [SSE] No changes loaded yet, skipping');
+      // console.log('!!! [SSE] No changes loaded yet, skipping');
       return;
     }
 
     switch (event.operation) {
       case 'created':
         // Add if not already present
-        if (!changes.find((c) => c.itemId === event.data.itemId && c.pos === event.data.pos)) {
-          console.log('!!! [SSE] Adding new change to array');
+        if (
+          !changes.find(
+            (c) => c.itemId === event.data.itemId && c.pos === event.data.pos,
+          )
+        ) {
+          // console.log('!!! [SSE] Adding new change to array');
           this.changesSubject.next([...changes, event.data]);
-        } else {
-          console.log('!!! [SSE] Change already exists, skipping');
         }
+        // } else {
+        //   console.log('!!! [SSE] Change already exists, skipping');
+        // }
         break;
 
       case 'updated': {
         // Update if exists, add if doesn't (upsert behavior)
         const existingIndex = changes.findIndex(
-          (c) => c.itemId === event.data.itemId && c.pos === event.data.pos
+          (c) => c.itemId === event.data.itemId && c.pos === event.data.pos,
         );
         if (existingIndex >= 0) {
-          console.log('!!! [SSE] Updating existing change in array');
+          // console.log('!!! [SSE] Updating existing change in array');
           this.changesSubject.next(
             changes.map((c) =>
-              c.itemId === event.data.itemId && c.pos === event.data.pos ? event.data : c
+              c.itemId === event.data.itemId && c.pos === event.data.pos
+                ? event.data
+                : c,
             ),
           );
         } else {
-          console.log('!!! [SSE] Change not found, adding to array (upsert)');
+          // console.log('!!! [SSE] Change not found, adding to array (upsert)');
           this.changesSubject.next([...changes, event.data]);
         }
         break;
@@ -387,13 +418,18 @@ export class ApiService {
 
       case 'deleted':
         // Remove by itemId + position
-        console.log('!!! [SSE] Removing change from array');
+        // console.log('!!! [SSE] Removing change from array');
         this.changesSubject.next(
-          changes.filter((c) => !(c.itemId === event.itemId && c.pos === event.data.pos))
+          changes.filter(
+            (c) => !(c.itemId === event.itemId && c.pos === event.data.pos),
+          ),
         );
         break;
     }
-    console.log('!!! [SSE] changesSubject.next() called, new length:', this.changesSubject.value?.length);
+    // console.log(
+    //   '!!! [SSE] changesSubject.next() called, new length:',
+    //   this.changesSubject.value?.length,
+    // );
   }
 
   private handleHistoryUpdate(event: any): void {
@@ -401,11 +437,21 @@ export class ApiService {
   }
 
   private handleCompositeUpdate(event: any): void {
-    console.log('!!! [SSE] handleCompositeUpdate received:', event.operation, event);
+    console.log(
+      '!!! [SSE] handleCompositeUpdate received:',
+      event.operation,
+      event,
+    );
 
     // Ignore events from our own requests to prevent visual glitches
-    if (event.correlationId && this.pendingCorrelationIds.has(event.correlationId)) {
-      console.log('!!! [SSE] Ignoring self-generated composite event:', event.correlationId);
+    if (
+      event.correlationId &&
+      this.pendingCorrelationIds.has(event.correlationId)
+    ) {
+      // console.log(
+      //   '!!! [SSE] Ignoring self-generated composite event:',
+      //   event.correlationId,
+      // );
       return;
     }
 
@@ -413,17 +459,25 @@ export class ApiService {
     // affectedEntities: { budgets?: string[], items?: string[], ... }
     if (!event.affectedEntities) return;
 
-    const { budgets: budgetIds, accounts: accountIds, categories: categoryIds, items: itemIds } = event.affectedEntities;
+    const {
+      budgets: budgetIds,
+      accounts: accountIds,
+      categories: categoryIds,
+      items: itemIds,
+    } = event.affectedEntities;
 
     // Handle budget deletions
     if (budgetIds && budgetIds.length > 0 && event.operation === 'deleted') {
       const budgets = this.budgetsSubject.value;
       if (budgets) {
-        const updatedBudgets = budgets.filter(b => !budgetIds.includes(b.id));
+        const updatedBudgets = budgets.filter((b) => !budgetIds.includes(b.id));
         this.budgetsSubject.next(updatedBudgets);
 
         // Clear selected budget if it was deleted
-        if (this.selectedBudgetSubject.value && budgetIds.includes(this.selectedBudgetSubject.value.id)) {
+        if (
+          this.selectedBudgetSubject.value &&
+          budgetIds.includes(this.selectedBudgetSubject.value.id)
+        ) {
           this.selectedBudgetSubject.next(null);
         }
       }
@@ -433,25 +487,39 @@ export class ApiService {
     if (accountIds && accountIds.length > 0 && event.operation === 'deleted') {
       const accounts = this.accountsSubject.value;
       if (accounts) {
-        const updatedAccounts = accounts.filter(a => !accountIds.includes(a.id));
+        const updatedAccounts = accounts.filter(
+          (a) => !accountIds.includes(a.id),
+        );
         this.accountsSubject.next(updatedAccounts);
 
         // Clear selected account if it was deleted
-        if (this.selectedAccountSubject.value && accountIds.includes(this.selectedAccountSubject.value.id)) {
+        if (
+          this.selectedAccountSubject.value &&
+          accountIds.includes(this.selectedAccountSubject.value.id)
+        ) {
           this.selectedAccountSubject.next(null);
         }
       }
     }
 
     // Handle category deletions
-    if (categoryIds && categoryIds.length > 0 && event.operation === 'deleted') {
+    if (
+      categoryIds &&
+      categoryIds.length > 0 &&
+      event.operation === 'deleted'
+    ) {
       const categories = this.categoriesSubject.value;
       if (categories) {
-        const updatedCategories = categories.filter(c => !categoryIds.includes(c.id));
+        const updatedCategories = categories.filter(
+          (c) => !categoryIds.includes(c.id),
+        );
         this.categoriesSubject.next(updatedCategories);
 
         // Clear selected category if it was deleted
-        if (this.selectedCategorySubject.value && categoryIds.includes(this.selectedCategorySubject.value.id)) {
+        if (
+          this.selectedCategorySubject.value &&
+          categoryIds.includes(this.selectedCategorySubject.value.id)
+        ) {
           this.selectedCategorySubject.next(null);
         }
       }
@@ -461,33 +529,37 @@ export class ApiService {
     if (itemIds && itemIds.length > 0 && event.operation === 'deleted') {
       const items = this.itemsSubject.value;
       if (items) {
-        const updatedItems = items.filter(i => !itemIds.includes(i.id));
+        const updatedItems = items.filter((i) => !itemIds.includes(i.id));
         this.itemsSubject.next(updatedItems);
 
         // Clear selected item if it was deleted
-        if (this.selectedItemSubject.value && itemIds.includes(this.selectedItemSubject.value.id)) {
+        if (
+          this.selectedItemSubject.value &&
+          itemIds.includes(this.selectedItemSubject.value.id)
+        ) {
           this.selectedItemSubject.next(null);
         }
       }
     }
   }
 
-  // ============= USER MANAGEMENT =============
+  // ============= DATA MANAGEMENT =============
 
-  setUserId(userId: string | null): void {
-    this.userId = userId;
-    if (!userId) {
-      // Clear all data when user logs out
-      this.budgetsSubject.next(null);
-      this.selectedBudgetSubject.next(null);
-      this.accountsSubject.next(null);
-      this.selectedAccountSubject.next(null);
-      this.categoriesSubject.next(null);
-      this.selectedCategorySubject.next(null);
-      this.itemsSubject.next(null);
-      this.selectedItemSubject.next(null);
-      this.historySubject.next(null);
-    }
+  /**
+   * Clear all cached data (called on logout)
+   */
+  clearAllData(): void {
+    this.budgetsSubject.next(null);
+    this.selectedBudgetSubject.next(null);
+    this.accountsSubject.next(null);
+    this.selectedAccountSubject.next(null);
+    this.categoriesSubject.next(null);
+    this.selectedCategorySubject.next(null);
+    this.itemsSubject.next(null);
+    this.selectedItemSubject.next(null);
+    this.changesSubject.next(null);
+    this.historySubject.next(null);
+    this.selectedHistoryItemSubject.next(null);
   }
 
   // ============= BUDGET OPERATIONS =============
@@ -645,7 +717,10 @@ export class ApiService {
 
     // Update local state with hierarchy rebuild
     const current = this.categoriesSubject.value ?? [];
-    const updated = [...current, { ...created, children: [] as Category[] }].map(c => ({ ...c, children: [] as Category[] }));
+    const updated = [
+      ...current,
+      { ...created, children: [] as Category[] },
+    ].map((c) => ({ ...c, children: [] as Category[] }));
 
     // Sort by sort field (same as loadCategories)
     updated.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
@@ -653,7 +728,7 @@ export class ApiService {
     // Rebuild the hierarchy - same logic as backend
     for (const cat of updated) {
       if (cat.par) {
-        const parent = updated.find(c => c.id === cat.par);
+        const parent = updated.find((c) => c.id === cat.par);
         if (parent) {
           parent.children!.push(cat);
         }
@@ -679,7 +754,9 @@ export class ApiService {
     if (categories) {
       // Update the category in the flat array
       const updated = categories.map((c) =>
-        c.id === id ? { ...c, ...updates, children: [] as Category[] } : { ...c, children: [] as Category[] }
+        c.id === id
+          ? { ...c, ...updates, children: [] as Category[] }
+          : { ...c, children: [] as Category[] },
       );
 
       // Sort by sort field (same as loadCategories)
@@ -688,7 +765,7 @@ export class ApiService {
       // Rebuild the hierarchy - same logic as backend
       for (const category of updated) {
         if (category.par) {
-          const parent = updated.find(c => c.id === category.par);
+          const parent = updated.find((c) => c.id === category.par);
           if (parent) {
             parent.children!.push(category);
           }
@@ -710,12 +787,14 @@ export class ApiService {
     // Optimistic update with hierarchy rebuild
     const categories = this.categoriesSubject.value;
     if (categories) {
-      const updated = categories.filter((c) => c.id !== id).map(c => ({ ...c, children: [] as Category[] }));
+      const updated = categories
+        .filter((c) => c.id !== id)
+        .map((c) => ({ ...c, children: [] as Category[] }));
 
       // Rebuild the hierarchy - same logic as backend
       for (const cat of updated) {
         if (cat.par) {
-          const parent = updated.find(c => c.id === cat.par);
+          const parent = updated.find((c) => c.id === cat.par);
           if (parent) {
             parent.children!.push(cat);
           }
@@ -749,17 +828,25 @@ export class ApiService {
   }
 
   async createItem(item: Item): Promise<Item> {
-    console.log('[ApiService.createItem] Starting item creation', { budgetId: this.budgetId, itemName: item.nm });
+    console.log('[ApiService.createItem] Starting item creation', {
+      budgetId: this.budgetId,
+      itemName: item.nm,
+    });
     if (!this.budgetId) throw new Error('No budget selected');
 
-    console.log('[ApiService.createItem] Making API request to:', `/api/budgets/${this.budgetId}/items`);
+    console.log(
+      '[ApiService.createItem] Making API request to:',
+      `/api/budgets/${this.budgetId}/items`,
+    );
     const created = await this.request<Item>(
       'POST',
       `/api/budgets/${this.budgetId}/items`,
       item,
     );
 
-    console.log('[ApiService.createItem] Item created successfully', { itemId: created.id });
+    console.log('[ApiService.createItem] Item created successfully', {
+      itemId: created.id,
+    });
     // Update local state
     const current = this.itemsSubject.value ?? [];
     this.itemsSubject.next([...current, created]);
@@ -888,7 +975,10 @@ export class ApiService {
     this.changesSubject.next(changes.filter((c) => c.id !== changeId));
   }
 
-  async deleteChangeByPosition(itemId: string, position: number): Promise<void> {
+  async deleteChangeByPosition(
+    itemId: string,
+    position: number,
+  ): Promise<void> {
     if (!this.budgetId) throw new Error('No budget selected');
 
     await this.request(
@@ -920,7 +1010,7 @@ export class ApiService {
       if (options?.status) {
         if (Array.isArray(options.status)) {
           // Add each status as a separate query param for proper array handling
-          options.status.forEach(s => params.append('status', s));
+          options.status.forEach((s) => params.append('status', s));
         } else {
           params.append('status', options.status);
         }
@@ -989,7 +1079,9 @@ export class ApiService {
 
     // Reload history to get the server-created item with correct ID
     await this.loadHistory({
-      status: this.historySubject.value?.[0]?.sts ? [this.historySubject.value[0].sts] : undefined,
+      status: this.historySubject.value?.[0]?.sts
+        ? [this.historySubject.value[0].sts]
+        : undefined,
       limit: 50,
     });
 

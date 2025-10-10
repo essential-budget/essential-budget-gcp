@@ -156,20 +156,26 @@ export function SortableTree({
     ),
   );
 
+  // Disable sensors when onDrop is not provided (read-only mode)
   const sensors = useSensors(
     useSensor(PointerSensor, {
-      activationConstraint: {
+      activationConstraint: onDrop ? {
         distance: 8,
+      } : {
+        distance: 999999, // Effectively disable by requiring impossible drag distance
       },
     }),
     useSensor(TouchSensor, {
-      activationConstraint: {
+      activationConstraint: onDrop ? {
         delay: 150,
         tolerance: 5,
+      } : {
+        delay: 999999, // Effectively disable
+        tolerance: 0,
       },
     }),
     useSensor(KeyboardSensor, {
-      coordinateGetter,
+      coordinateGetter: onDrop ? coordinateGetter : () => ({ x: 0, y: 0 }), // Disable keyboard dragging
     }),
   );
 
@@ -206,6 +212,7 @@ export function SortableTree({
     },
   };
 
+  // Always wrap with DndContext, but disable sensors when onDrop is not provided
   return (
     <DndContext
       accessibility={{ announcements }}
@@ -264,8 +271,9 @@ export function SortableTree({
                   onSelect={() => handleSelect(id)}
                   onDoubleClick={onDoubleClick ? () => onDoubleClick(id) : undefined}
                   selected={id === selectedId}
+                  disableDragging={!onDrop}
                   grabHandle={
-                    <span style={{ display: 'inline-flex', alignItems: 'center' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', opacity: !onDrop ? 0.5 : 1 }}>
                       <Icon
                         icon={icon as BudgetingIcons}
                         color={iconColor}

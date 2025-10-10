@@ -13,7 +13,7 @@ export interface BudgetShare {
   shared_by_user_id: string;
   shared_with_email: string;
   shared_with_user_id?: string;
-  permission: 'view' | 'edit' | 'admin';
+  permission: 'view' | 'edit' | 'owner';
   accepted_at?: Date;
   expires_at?: Date;
   created_at: Date;

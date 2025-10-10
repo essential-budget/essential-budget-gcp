@@ -14,9 +14,11 @@ import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { IonContent, IonPage } from '@ionic/react';
 import { useSearch } from '@/core/hooks/useSearch';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
+import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 
 const ItemsPage: React.FC = () => {
   const { budgetTrackerService } = useApp();
+  const { canEdit } = useBudgetPermission();
   const [items, setItems] = useState<Item[]>([]);
   const [itemsLoaded, setItemsLoaded] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -171,7 +173,8 @@ const ItemsPage: React.FC = () => {
               <ItemsGrid
                 items={itemsToDisplay}
                 selectedItem={selectedItem ?? undefined}
-                onReorder={handleReorder}
+                onReorder={canEdit ? handleReorder : undefined}
+                disableDragging={!canEdit}
                 onSelect={handleSelect}
                 onEdit={handleEdit}
               />

@@ -49,11 +49,12 @@ class OCRService {
   private baseUrl: string;
 
   constructor() {
-    // VITE_BACKEND_URL is required - no fallbacks
-    if (!import.meta.env.VITE_BACKEND_URL) {
+    // VITE_BACKEND_URL is required, but empty string is valid for local dev with proxy
+    if (import.meta.env.VITE_BACKEND_URL === undefined) {
       throw new Error('VITE_BACKEND_URL environment variable is required. Please set it in your .env file.');
     }
-    this.baseUrl = import.meta.env.VITE_BACKEND_URL;
+    // Empty string means use Vite proxy (same origin for local dev)
+    this.baseUrl = import.meta.env.VITE_BACKEND_URL || '';
   }
 
   /**

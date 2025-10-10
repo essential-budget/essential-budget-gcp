@@ -14,6 +14,7 @@ export interface Props extends Omit<HTMLAttributes<HTMLLIElement>, 'id'> {
   depth: number;
   disableInteraction?: boolean;
   disableSelection?: boolean;
+  disableDragging?: boolean;
   ghost?: boolean;
   handleProps?: any;
   indicator?: boolean;
@@ -37,6 +38,7 @@ export const TreeItem = forwardRef<HTMLDivElement, Props>(
       depth,
       disableSelection,
       disableInteraction,
+      disableDragging,
       ghost,
       handleProps,
       indentationWidth,
@@ -80,7 +82,7 @@ export const TreeItem = forwardRef<HTMLDivElement, Props>(
           onClick={onSelect}
           onDoubleClick={onDoubleClick}
         >
-          <Handle {...handleProps} grabHandle={grabHandle} />
+          <Handle {...handleProps} grabHandle={grabHandle} disableDragging={disableDragging} />
           {onCollapse && (
             <Action
               onClick={onCollapse}

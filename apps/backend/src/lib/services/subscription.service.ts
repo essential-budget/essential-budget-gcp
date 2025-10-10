@@ -26,7 +26,7 @@ class SubscriptionService {
       process.env.DEV_BYPASS_SUBSCRIPTION === 'true' &&
       process.env.NODE_ENV !== 'production'
     ) {
-      console.log(`[DEV] Subscription bypass enabled for user ${userId}`);
+      // console.log(`[DEV] Subscription bypass enabled for user ${userId}`);
       return {
         userId,
         tier: 'premium',

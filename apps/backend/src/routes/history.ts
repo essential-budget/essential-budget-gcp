@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
-import { createHistoryRepository, createUserRepository } from '../repositories';
+import { createHistoryRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
+import { requireBudgetAccess } from '../utils/access-control';
 import { ItemEventStatus } from '@my-eb-app/shared/types/budget-tracker';
 import {
   HistoryQuerySchema,
@@ -10,22 +11,20 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 import { ZodError } from 'zod';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 
-const historyApp = new Hono<{ Variables: { user: DecodedIdToken } }>();
+const historyApp = new Hono<{ Variables: { user: DecodedIdToken; pgUserId: string; budgetId: string } }>();
 
 // Apply auth middleware to all routes
 historyApp.use('*', authMiddleware);
 
-
 // GET /api/budgets/:budgetId/history - Get history items with filtering
-historyApp.get('/budgets/:budgetId/history', async (c) => {
-  const budgetId = c.req.param('budgetId');
+historyApp.get('/budgets/:budgetId/history', requireBudgetAccess(), async (c) => {
+  const budgetId = c.get('budgetId');
 
   try {
     // Parse query parameters
     const query = c.req.query();
 
     // Handle multiple status params (Hono's query() only returns last value)
-    // We need to manually get all status values if there are multiple
     const url = new URL(c.req.url);
     const statusParams = url.searchParams.getAll('status');
 
@@ -66,7 +65,7 @@ historyApp.get('/budgets/:budgetId/history', async (c) => {
 });
 
 // GET /api/budgets/:budgetId/history/item/:itemId - Get history for a specific item
-historyApp.get('/budgets/:budgetId/history/item/:itemId', async (c) => {
+historyApp.get('/budgets/:budgetId/history/item/:itemId', requireBudgetAccess(), async (c) => {
   const itemId = c.req.param('itemId');
 
   try {
@@ -81,8 +80,8 @@ historyApp.get('/budgets/:budgetId/history/item/:itemId', async (c) => {
 });
 
 // GET /api/budgets/:budgetId/history/chart - Get resolved history for date range (for charts)
-historyApp.get('/budgets/:budgetId/history/chart', async (c) => {
-  const budgetId = c.req.param('budgetId');
+historyApp.get('/budgets/:budgetId/history/chart', requireBudgetAccess(), async (c) => {
+  const budgetId = c.get('budgetId');
 
   try {
     const { startDate, endDate } = c.req.query();
@@ -108,10 +107,9 @@ historyApp.get('/budgets/:budgetId/history/chart', async (c) => {
 });
 
 // POST /api/budgets/:budgetId/history - Create a history entry (resolve/delete item)
-historyApp.post('/budgets/:budgetId/history', async (c) => {
-  const budgetId = c.req.param('budgetId');
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+historyApp.post('/budgets/:budgetId/history', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
 
   let body: unknown;
   try {
@@ -119,14 +117,10 @@ historyApp.post('/budgets/:budgetId/history', async (c) => {
     const validated = CreateHistoryEntrySchema.parse(body);
 
     const options = getRepositoryOptions(c);
-    const userRepository = createUserRepository(options);
     const historyRepository = createHistoryRepository(options);
 
-    // Get or create PostgreSQL user
-    const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
-
     const historyId = await historyRepository.createHistoryEntry(
-      pgUser.id,
+      pgUserId,
       budgetId,
       validated.itemEvent,
       validated.status as ItemEventStatus.Resolved | ItemEventStatus.Deleted
@@ -148,20 +142,15 @@ historyApp.post('/budgets/:budgetId/history', async (c) => {
 });
 
 // POST /api/budgets/:budgetId/history/:id/undo - Undo a history item
-historyApp.post('/budgets/:budgetId/history/:id/undo', async (c) => {
+historyApp.post('/budgets/:budgetId/history/:id/undo', requireBudgetAccess('edit'), async (c) => {
   const historyId = c.req.param('id');
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+  const pgUserId = c.get('pgUserId');
 
   try {
     const options = getRepositoryOptions(c);
-    const userRepository = createUserRepository(options);
     const historyRepository = createHistoryRepository(options);
 
-    // Get or create PostgreSQL user
-    const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
-
-    const result = await historyRepository.undoHistoryItem(pgUser.id, historyId);
+    const result = await historyRepository.undoHistoryItem(pgUserId, historyId);
     return c.json(result);
   } catch (error) {
     console.error('Error undoing history item:', error);
@@ -170,7 +159,7 @@ historyApp.post('/budgets/:budgetId/history/:id/undo', async (c) => {
 });
 
 // DELETE /api/budgets/:budgetId/history/:id - Delete a history entry
-historyApp.delete('/budgets/:budgetId/history/:id', async (c) => {
+historyApp.delete('/budgets/:budgetId/history/:id', requireBudgetAccess('edit'), async (c) => {
   const historyId = c.req.param('id');
 
   try {

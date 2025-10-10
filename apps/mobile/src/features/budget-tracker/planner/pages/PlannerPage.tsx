@@ -47,10 +47,14 @@ import { SearchUtils } from '@/core/utils/SearchUtils';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import AITransactionAnalysisDialog from '@/features/ai/transaction-analysis/components/AITransactionAnalysisDialog';
-import { AILoadingModal, type LoadingStage } from '@/features/ai/transaction-analysis/components/AILoadingModal';
+import {
+  AILoadingModal,
+  type LoadingStage,
+} from '@/features/ai/transaction-analysis/components/AILoadingModal';
 import { useTransactionResolver } from '../hooks/useTransactionResolver';
 import { DateUtils } from '@/core/utils/DateUtils';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
+import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 
 // Type guard to check if an item is a header
 const isItemEventHeader = (event: GridItemEvent): event is ItemEventHeader => {
@@ -95,7 +99,9 @@ export function findNearestItemEvent(
 }
 
 const PlannerPage: React.FC = () => {
-  const { currency, canAccessPremiumFeatures, settings, refreshSettings } = useApp();
+  const { currency, canAccessPremiumFeatures, settings, refreshSettings } =
+    useApp();
+  const { canEdit } = useBudgetPermission();
 
   const headerOptions = [
     { type: PlannerHeaderType.None, label: 'No Headers' },
@@ -127,8 +133,10 @@ const PlannerPage: React.FC = () => {
   const [maxEventsPerDay, setMaxEventsPerDay] = useState<number | null>(5);
   const [isAIDialogOpen, setIsAIDialogOpen] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
-  const [aiLoadingStage, setAiLoadingStage] = useState<LoadingStage>('analyzing');
+  const [aiLoadingStage, setAiLoadingStage] =
+    useState<LoadingStage>('analyzing');
   const [aiLoadingMessage, setAiLoadingMessage] = useState('');
+  const [shouldScrollToSelection, setShouldScrollToSelection] = useState(false);
 
   // Use ref to track current viewMode for subscriptions
   const viewModeRef = useRef(viewMode);
@@ -339,7 +347,7 @@ const PlannerPage: React.FC = () => {
       // Watch for recalculated events
       budgetTrackerService.itemEvents$.subscribe({
         next: (events) => {
-          console.log('!!! [REACTIVE] PlannerPage: itemEvents$ update, count:', events?.length);
+          // console.log('!!! [REACTIVE] PlannerPage: itemEvents$ update, count:', events?.length);
           setItemEvents(events);
           // Update filtered events when all events change
           if (searchQuery.trim()) {
@@ -474,8 +482,10 @@ const PlannerPage: React.FC = () => {
     setViewMode(mode);
     await StorageUtils.set('plannerViewMode', mode);
 
-    // If switching to grid view and there's a selected item, the DataGrid
-    // will automatically scroll to it via its useEffect
+    // If switching to grid view and there's a selected item, signal the grid to scroll to it
+    if (mode === 'grid' && selectedItemEvent) {
+      setShouldScrollToSelection(true);
+    }
 
     // If switching to calendar view and there's a selected item, navigate to its date
     if (mode === 'calendar' && selectedItemEvent && calendarRef.current) {
@@ -515,7 +525,11 @@ const PlannerPage: React.FC = () => {
     }
   };
 
-  const handleAILoadingChange = (isLoading: boolean, stage?: LoadingStage, message?: string) => {
+  const handleAILoadingChange = (
+    isLoading: boolean,
+    stage?: LoadingStage,
+    message?: string,
+  ) => {
     setAiLoading(isLoading);
     if (stage) setAiLoadingStage(stage);
     if (message) setAiLoadingMessage(message);
@@ -546,6 +560,17 @@ const PlannerPage: React.FC = () => {
       console.error('Failed to save maxEventsPerDay setting:', error);
     }
   };
+
+  // Reset scroll flag after it's been used
+  useEffect(() => {
+    if (shouldScrollToSelection && viewMode === 'grid') {
+      // Reset after next render to prevent scrolling on subsequent selections
+      const timer = setTimeout(() => {
+        setShouldScrollToSelection(false);
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [shouldScrollToSelection, viewMode]);
 
   // Memoize filtered planner events to prevent unnecessary re-renders
   // MUST be before any early returns to follow React hooks rules
@@ -624,10 +649,11 @@ const PlannerPage: React.FC = () => {
                       events={eventsToDisplay}
                       selectedItemEvent={selectedItemEvent ?? undefined}
                       columns={activeColumns}
-                      onReorder={handleReorder}
+                      onReorder={canEdit ? handleReorder : undefined}
                       onSelect={handleSelected}
                       onRowDoubleClick={handleRowDoubleClick}
-                      disableDragging={filteredCount > 0}
+                      disableDragging={!canEdit || filteredCount > 0}
+                      scrollToSelection={shouldScrollToSelection}
                     />
                     {/* Grid-specific popovers - render only when in grid mode */}
                     <IonPopover
@@ -726,12 +752,27 @@ const PlannerPage: React.FC = () => {
                     onSelect={handleSelected}
                     onDoubleClick={handleRowDoubleClick}
                     maxEventsPerDay={maxEventsPerDay}
-                    onReorder={async (eventId, targetDate, insertAfterEventId) => {
-                      console.log('Calendar drop: eventId:', eventId, 'targetDate:', targetDate.toLocaleDateString(), 'insertAfterEventId:', insertAfterEventId);
+                    onReorder={
+                      canEdit
+                        ? async (
+                      eventId,
+                      targetDate,
+                      insertAfterEventId,
+                    ) => {
+                      console.log(
+                        'Calendar drop: eventId:',
+                        eventId,
+                        'targetDate:',
+                        targetDate.toLocaleDateString(),
+                        'insertAfterEventId:',
+                        insertAfterEventId,
+                      );
 
                       // Find the dragged event
                       const draggedEvent = eventsToDisplay.find(
-                        (e) => !isItemEventHeader(e) && (e as ItemEvent).id === eventId
+                        (e) =>
+                          !isItemEventHeader(e) &&
+                          (e as ItemEvent).id === eventId,
                       ) as ItemEvent | undefined;
 
                       if (!draggedEvent) {
@@ -740,28 +781,38 @@ const PlannerPage: React.FC = () => {
                       }
 
                       // Check if dragging within same date
-                      const draggedEventDate = DateUtils.toDateAtNoonUTC(draggedEvent.payOn);
-                      const isDraggingWithinSameDate = draggedEventDate.getTime() === targetDate.getTime();
+                      const draggedEventDate = DateUtils.toDateAtNoonUTC(
+                        draggedEvent.payOn,
+                      );
+                      const isDraggingWithinSameDate =
+                        draggedEventDate.getTime() === targetDate.getTime();
 
                       // Find all events on the target date (INCLUDING dragged if same date), sorted by sort order
                       const allEventsOnTargetDate = eventsToDisplay
                         .filter((event) => {
                           if (isItemEventHeader(event)) return false;
                           const itemEvent = event as ItemEvent;
-                          const eventDate = DateUtils.toDateAtNoonUTC(itemEvent.payOn);
+                          const eventDate = DateUtils.toDateAtNoonUTC(
+                            itemEvent.payOn,
+                          );
                           return eventDate.getTime() === targetDate.getTime();
                         })
                         .map((e) => e as ItemEvent)
                         .sort((a, b) => a.sort - b.sort);
 
-                      console.log(`All events on target date (${allEventsOnTargetDate.length} total):`);
+                      console.log(
+                        `All events on target date (${allEventsOnTargetDate.length} total):`,
+                      );
                       allEventsOnTargetDate.forEach((e, idx) => {
                         const isDragged = e.id === eventId;
-                        console.log(`  [${idx}] ${e.displayName} - sort: ${e.sort}${isDragged ? ' <- DRAGGED' : ''}`);
+                        console.log(
+                          `  [${idx}] ${e.displayName} - sort: ${e.sort}${isDragged ? ' <- DRAGGED' : ''}`,
+                        );
                       });
 
                       // Remove dragged event from list for calculation
-                      const eventsExcludingDragged = allEventsOnTargetDate.filter(e => e.id !== eventId);
+                      const eventsExcludingDragged =
+                        allEventsOnTargetDate.filter((e) => e.id !== eventId);
 
                       // Calculate sort value based on insertAfterEventId
                       let newSort: number;
@@ -774,33 +825,60 @@ const PlannerPage: React.FC = () => {
                       } else if (insertAfterEventId === null) {
                         // Insert at start (before all events)
                         newSort = eventsExcludingDragged[0].sort - 1.0;
-                        sortCalcDetails = { case: 'before first', firstSort: eventsExcludingDragged[0].sort };
+                        sortCalcDetails = {
+                          case: 'before first',
+                          firstSort: eventsExcludingDragged[0].sort,
+                        };
                       } else {
                         // Find the event to insert after in the full sorted list
-                        const insertAfterIndex = eventsExcludingDragged.findIndex(e => e.id === insertAfterEventId);
+                        const insertAfterIndex =
+                          eventsExcludingDragged.findIndex(
+                            (e) => e.id === insertAfterEventId,
+                          );
 
-                        console.log('!!! INDEX CHECK:', JSON.stringify({
-                          insertAfterIndex,
-                          arrayLength: eventsExcludingDragged.length,
-                          lastIndex: eventsExcludingDragged.length - 1,
-                          isLastIndex: insertAfterIndex === eventsExcludingDragged.length - 1,
-                          insertAfterEventId,
-                        }));
+                        console.log(
+                          '!!! INDEX CHECK:',
+                          JSON.stringify({
+                            insertAfterIndex,
+                            arrayLength: eventsExcludingDragged.length,
+                            lastIndex: eventsExcludingDragged.length - 1,
+                            isLastIndex:
+                              insertAfterIndex ===
+                              eventsExcludingDragged.length - 1,
+                            insertAfterEventId,
+                          }),
+                        );
 
                         if (insertAfterIndex === -1) {
                           // Event not found - insert at end as fallback
-                          const lastEvent = eventsExcludingDragged[eventsExcludingDragged.length - 1];
+                          const lastEvent =
+                            eventsExcludingDragged[
+                              eventsExcludingDragged.length - 1
+                            ];
                           newSort = lastEvent.sort + 1.0;
-                          sortCalcDetails = { case: 'after last (fallback)', lastSort: lastEvent.sort };
-                        } else if (insertAfterIndex === eventsExcludingDragged.length - 1) {
+                          sortCalcDetails = {
+                            case: 'after last (fallback)',
+                            lastSort: lastEvent.sort,
+                          };
+                        } else if (
+                          insertAfterIndex ===
+                          eventsExcludingDragged.length - 1
+                        ) {
                           // Inserting after the last event
-                          const lastEvent = eventsExcludingDragged[insertAfterIndex];
+                          const lastEvent =
+                            eventsExcludingDragged[insertAfterIndex];
                           newSort = lastEvent.sort + 1.0;
-                          sortCalcDetails = { case: 'after last', lastSort: lastEvent.sort, afterEventName: lastEvent.displayName };
+                          sortCalcDetails = {
+                            case: 'after last',
+                            lastSort: lastEvent.sort,
+                            afterEventName: lastEvent.displayName,
+                          };
                         } else {
                           // Insert between two events - use midpoint
-                          const prevEvent = eventsExcludingDragged[insertAfterIndex];
-                          const nextEvent = eventsExcludingDragged[insertAfterIndex + 1];
+                          const prevEvent =
+                            eventsExcludingDragged[insertAfterIndex];
+                          const nextEvent =
+                            eventsExcludingDragged[insertAfterIndex + 1];
 
                           // Defensive check: if nextEvent is undefined, treat as "after last"
                           if (!nextEvent) {
@@ -808,7 +886,7 @@ const PlannerPage: React.FC = () => {
                             sortCalcDetails = {
                               case: 'after last (defensive)',
                               lastSort: prevEvent.sort,
-                              afterEventName: prevEvent.displayName
+                              afterEventName: prevEvent.displayName,
                             };
                           } else {
                             newSort = (prevEvent.sort + nextEvent.sort) / 2;
@@ -817,14 +895,17 @@ const PlannerPage: React.FC = () => {
                               prevSort: prevEvent.sort,
                               nextSort: nextEvent.sort,
                               prevName: prevEvent.displayName,
-                              nextName: nextEvent.displayName
+                              nextName: nextEvent.displayName,
                             };
                           }
                         }
                       }
 
                       // Check if sort value would actually change
-                      if (isDraggingWithinSameDate && Math.abs(newSort - draggedEvent.sort) < 0.0001) {
+                      if (
+                        isDraggingWithinSameDate &&
+                        Math.abs(newSort - draggedEvent.sort) < 0.0001
+                      ) {
                         console.log('Sort value unchanged - skipping update:', {
                           eventName: draggedEvent.displayName,
                           currentSort: draggedEvent.sort,
@@ -840,7 +921,7 @@ const PlannerPage: React.FC = () => {
                         insertAfterEventId,
                         totalEventsOnDate: allEventsOnTargetDate.length,
                         newSort,
-                        ...sortCalcDetails
+                        ...sortCalcDetails,
                       });
 
                       // Directly update the payOn date and sort value
@@ -854,16 +935,21 @@ const PlannerPage: React.FC = () => {
                         oldPayOn: draggedEvent.payOn,
                         oldSort: draggedEvent.sort,
                         newPayOn: targetDate.toISOString(),
-                        newSort
+                        newSort,
                       });
 
-                      await budgetTrackerService.saveItemEventChange(draggedEvent, {
-                        payOn: targetDate,
-                        sort: newSort
-                      });
+                      await budgetTrackerService.saveItemEventChange(
+                        draggedEvent,
+                        {
+                          payOn: targetDate,
+                          sort: newSort,
+                        },
+                      );
 
                       console.log('saveItemEventChange completed');
-                    }}
+                    }
+                        : undefined
+                    }
                     currency={currency}
                     onTitleChange={setCalendarTitle}
                     hideTitle={!isMobile}

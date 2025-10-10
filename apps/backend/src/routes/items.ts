@@ -1,25 +1,20 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
-import { createUserRepository, createItemRepository } from '../repositories';
+import { requireBudgetAccess } from '../utils/access-control';
+import { createItemRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { ZodError } from 'zod';
 import { CreateItemSchema, UpdateItemSchema, MarkPositionSchema, AddTransactionHashSchema } from '@my-eb-app/shared';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 
-// Helper to get or create PostgreSQL user from Firebase auth
-async function ensurePostgresUser(firebaseUid: string, email: string | undefined, options: ReturnType<typeof getRepositoryOptions>) {
-  const userRepository = createUserRepository(options);
-  return userRepository.findOrCreate(firebaseUid, email || '');
-}
-
-const itemsApp = new Hono<{ Variables: { user: DecodedIdToken } }>();
+const itemsApp = new Hono<{ Variables: { user: DecodedIdToken; pgUserId: string; budgetId: string } }>();
 
 // Apply auth middleware to all routes
 itemsApp.use('*', authMiddleware);
 
 // GET /api/budgets/:budgetId/items - Get all items for a budget
-itemsApp.get('/budgets/:budgetId/items', async (c) => {
-  const budgetId = c.req.param('budgetId');
+itemsApp.get('/budgets/:budgetId/items', requireBudgetAccess(), async (c) => {
+  const budgetId = c.get('budgetId');
 
   try {
     const options = getRepositoryOptions(c);
@@ -35,15 +30,15 @@ itemsApp.get('/budgets/:budgetId/items', async (c) => {
 // IMPORTANT: Specific routes MUST come before generic :id routes
 
 // GET /api/budgets/:budgetId/items/by-account/:accountId - Get items by account
-itemsApp.get('/budgets/:budgetId/items/by-account/:accountId', async (c) => {
-  const budgetId = c.req.param('budgetId');
+itemsApp.get('/budgets/:budgetId/items/by-account/:accountId', requireBudgetAccess(), async (c) => {
+  const budgetId = c.get('budgetId');
   const accountId = c.req.param('accountId');
 
   try {
     const options = getRepositoryOptions(c);
     const itemRepository = createItemRepository(options);
     const items = await itemRepository.findByAccountId(budgetId, accountId);
-    return c.json(items);  // Return array directly, not wrapped in object
+    return c.json(items);
   } catch (error) {
     console.error('Error fetching items by account:', error);
     return c.json({ error: 'Failed to fetch items by account' }, 500);
@@ -51,15 +46,15 @@ itemsApp.get('/budgets/:budgetId/items/by-account/:accountId', async (c) => {
 });
 
 // GET /api/budgets/:budgetId/items/by-category/:categoryId - Get items by category
-itemsApp.get('/budgets/:budgetId/items/by-category/:categoryId', async (c) => {
-  const budgetId = c.req.param('budgetId');
+itemsApp.get('/budgets/:budgetId/items/by-category/:categoryId', requireBudgetAccess(), async (c) => {
+  const budgetId = c.get('budgetId');
   const categoryId = c.req.param('categoryId');
 
   try {
     const options = getRepositoryOptions(c);
     const itemRepository = createItemRepository(options);
     const items = await itemRepository.findByCategoryId(budgetId, categoryId);
-    return c.json(items);  // Return array directly, not wrapped in object
+    return c.json(items);
   } catch (error) {
     console.error('Error fetching items by category:', error);
     return c.json({ error: 'Failed to fetch items by category' }, 500);
@@ -67,10 +62,8 @@ itemsApp.get('/budgets/:budgetId/items/by-category/:categoryId', async (c) => {
 });
 
 // PUT /api/budgets/:budgetId/items/reorder - Reorder items
-itemsApp.put('/budgets/:budgetId/items/reorder', async (c) => {
-  const budgetId = c.req.param('budgetId');
-
-  const options = getRepositoryOptions(c);
+itemsApp.put('/budgets/:budgetId/items/reorder', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId');
 
   try {
     const body = await c.req.json();
@@ -87,6 +80,7 @@ itemsApp.put('/budgets/:budgetId/items/reorder', async (c) => {
       }
     }
 
+    const options = getRepositoryOptions(c);
     const itemRepository = createItemRepository(options);
     const updatedCount = await itemRepository.reorderItems(budgetId, body.items);
     return c.json({ success: true, updated: updatedCount });
@@ -97,8 +91,8 @@ itemsApp.put('/budgets/:budgetId/items/reorder', async (c) => {
 });
 
 // PUT /api/budgets/:budgetId/items/update-account-refs - Bulk update account references
-itemsApp.put('/budgets/:budgetId/items/update-account-refs', async (c) => {
-  const budgetId = c.req.param('budgetId');
+itemsApp.put('/budgets/:budgetId/items/update-account-refs', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId');
 
   try {
     const body = await c.req.json();
@@ -124,8 +118,8 @@ itemsApp.put('/budgets/:budgetId/items/update-account-refs', async (c) => {
 });
 
 // PUT /api/budgets/:budgetId/items/update-category-refs - Bulk update category references
-itemsApp.put('/budgets/:budgetId/items/update-category-refs', async (c) => {
-  const budgetId = c.req.param('budgetId');
+itemsApp.put('/budgets/:budgetId/items/update-category-refs', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId');
 
   try {
     const body = await c.req.json();
@@ -151,7 +145,7 @@ itemsApp.put('/budgets/:budgetId/items/update-category-refs', async (c) => {
 });
 
 // GET /api/budgets/:budgetId/items/:id - Get a specific item (MUST come after specific routes)
-itemsApp.get('/budgets/:budgetId/items/:id', async (c) => {
+itemsApp.get('/budgets/:budgetId/items/:id', requireBudgetAccess(), async (c) => {
   const itemId = c.req.param('id');
 
   try {
@@ -169,10 +163,9 @@ itemsApp.get('/budgets/:budgetId/items/:id', async (c) => {
 });
 
 // POST /api/budgets/:budgetId/items - Create a new item
-itemsApp.post('/budgets/:budgetId/items', async (c) => {
-  const budgetId = c.req.param('budgetId');
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+itemsApp.post('/budgets/:budgetId/items', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
 
   let body: unknown;
   try {
@@ -184,9 +177,7 @@ itemsApp.post('/budgets/:budgetId/items', async (c) => {
   try {
     const validated = CreateItemSchema.parse(body);
     const options = getRepositoryOptions(c);
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
-    // Create repository instance with correlation ID from context
     const itemRepository = createItemRepository(options);
 
     // Get current items to determine sort order if not provided
@@ -203,7 +194,7 @@ itemsApp.post('/budgets/:budgetId/items', async (c) => {
       cat: validated.cat || ''
     };
 
-    const item = await itemRepository.create(pgUser.id, budgetId, itemData as Parameters<typeof itemRepository.create>[2]);
+    const item = await itemRepository.create(pgUserId, budgetId, itemData as Parameters<typeof itemRepository.create>[2]);
 
     return c.json(item, 201);
   } catch (error) {
@@ -216,19 +207,17 @@ itemsApp.post('/budgets/:budgetId/items', async (c) => {
 });
 
 // PUT /api/budgets/:budgetId/items/:id - Update an item
-itemsApp.put('/budgets/:budgetId/items/:id', async (c) => {
+itemsApp.put('/budgets/:budgetId/items/:id', requireBudgetAccess('edit'), async (c) => {
   const itemId = c.req.param('id');
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+  const pgUserId = c.get('pgUserId');
 
   try {
     const body = await c.req.json();
     const validated = UpdateItemSchema.parse(body);
     const options = getRepositoryOptions(c);
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
     const itemRepository = createItemRepository(options);
-    const item = await itemRepository.update(pgUser.id, itemId, validated);
+    const item = await itemRepository.update(pgUserId, itemId, validated);
     if (!item) {
       return c.json({ error: 'Item not found' }, 404);
     }
@@ -244,19 +233,17 @@ itemsApp.put('/budgets/:budgetId/items/:id', async (c) => {
 });
 
 // PATCH /api/budgets/:budgetId/items/:id - Partially update an item
-itemsApp.patch('/budgets/:budgetId/items/:id', async (c) => {
+itemsApp.patch('/budgets/:budgetId/items/:id', requireBudgetAccess('edit'), async (c) => {
   const itemId = c.req.param('id');
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+  const pgUserId = c.get('pgUserId');
 
   try {
     const body = await c.req.json();
     const validated = UpdateItemSchema.parse(body);
     const options = getRepositoryOptions(c);
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
     const itemRepository = createItemRepository(options);
-    const item = await itemRepository.update(pgUser.id, itemId, validated);
+    const item = await itemRepository.update(pgUserId, itemId, validated);
     if (!item) {
       return c.json({ error: 'Item not found' }, 404);
     }
@@ -272,7 +259,7 @@ itemsApp.patch('/budgets/:budgetId/items/:id', async (c) => {
 });
 
 // POST /api/budgets/:budgetId/items/:id/resolve - Mark item position as resolved
-itemsApp.post('/budgets/:budgetId/items/:id/resolve', async (c) => {
+itemsApp.post('/budgets/:budgetId/items/:id/resolve', requireBudgetAccess('edit'), async (c) => {
   const itemId = c.req.param('id');
 
   try {
@@ -290,7 +277,7 @@ itemsApp.post('/budgets/:budgetId/items/:id/resolve', async (c) => {
 });
 
 // POST /api/budgets/:budgetId/items/:id/delete-position - Mark item position as deleted
-itemsApp.post('/budgets/:budgetId/items/:id/delete-position', async (c) => {
+itemsApp.post('/budgets/:budgetId/items/:id/delete-position', requireBudgetAccess('edit'), async (c) => {
   const itemId = c.req.param('id');
 
   try {
@@ -308,7 +295,7 @@ itemsApp.post('/budgets/:budgetId/items/:id/delete-position', async (c) => {
 });
 
 // POST /api/budgets/:budgetId/items/:id/transaction-hash - Add transaction hash for duplicate detection
-itemsApp.post('/budgets/:budgetId/items/:id/transaction-hash', async (c) => {
+itemsApp.post('/budgets/:budgetId/items/:id/transaction-hash', requireBudgetAccess('edit'), async (c) => {
   const itemId = c.req.param('id');
 
   try {
@@ -326,16 +313,14 @@ itemsApp.post('/budgets/:budgetId/items/:id/transaction-hash', async (c) => {
 });
 
 // DELETE /api/budgets/:budgetId/items/:id - Delete an item
-itemsApp.delete('/budgets/:budgetId/items/:id', async (c) => {
+itemsApp.delete('/budgets/:budgetId/items/:id', requireBudgetAccess('edit'), async (c) => {
   const itemId = c.req.param('id');
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+  const pgUserId = c.get('pgUserId');
 
   try {
     const options = getRepositoryOptions(c);
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
     const itemRepository = createItemRepository(options);
-    await itemRepository.delete(pgUser.id, itemId);
+    await itemRepository.delete(pgUserId, itemId);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error deleting item:', error);

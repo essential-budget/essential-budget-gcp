@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { App } from '@capacitor/app';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { dataSyncSSE } from '@/services/DataSyncSSEService';
 
 /**
  * Hook to handle app lifecycle events and refresh data when app becomes active
@@ -16,23 +17,28 @@ export const useAppLifecycle = () => {
     // Handle app state changes (for native apps)
     const handleAppStateChange = async (state: { isActive: boolean }) => {
       if (state.isActive) {
-        console.log('App became active, checking if refresh needed...');
-
-        // Only refresh if we've been inactive for more than threshold
+        // App is now active - reconnect SSE
         const timeSinceHidden = Date.now() - lastHiddenTime.current;
+        console.log(`App active (was inactive for ${Math.round(timeSinceHidden / 1000)}s), reconnecting SSE...`);
+
+        // Always reconnect SSE when becoming active
+        if (!dataSyncSSE.isConnected()) {
+          await dataSyncSSE.connect();
+        }
+
+        // Refresh data if inactive for > 5 minutes
         if (timeSinceHidden > REFRESH_THRESHOLD_MS) {
-          console.log('App was hidden for > 5 minutes, refreshing data...');
+          console.log('Was inactive for > 5 minutes, refreshing data...');
           const currentBudget = await budgetTrackerService.getSelectedBudget();
           if (currentBudget) {
-            // Re-select the budget to refresh all listeners
             await budgetTrackerService.selectBudget(currentBudget.id);
           }
-        } else {
-          console.log('App was hidden for < 5 minutes, skipping refresh');
         }
       } else {
-        // Record when app becomes inactive
+        // App is now inactive - disconnect SSE to free Cloud Run instances
+        console.log('App inactive, disconnecting SSE to save costs...');
         lastHiddenTime.current = Date.now();
+        dataSyncSSE.disconnect();
       }
     };
 
@@ -44,19 +50,27 @@ export const useAppLifecycle = () => {
     // Handle page visibility changes for web/PWA
     const handleVisibilityChange = async () => {
       if (document.hidden) {
-        // Record when page becomes hidden
+        // Page is now hidden - disconnect SSE to free Cloud Run instances
+        console.log('Page hidden, disconnecting SSE to save costs...');
         lastHiddenTime.current = Date.now();
+        dataSyncSSE.disconnect();
       } else {
-        // Check if we need to refresh when page becomes visible
+        // Page is now visible - reconnect SSE
         const timeSinceHidden = Date.now() - lastHiddenTime.current;
+        console.log(`Page visible (was hidden for ${Math.round(timeSinceHidden / 1000)}s), reconnecting SSE...`);
+
+        // Always reconnect SSE when becoming visible
+        if (!dataSyncSSE.isConnected()) {
+          await dataSyncSSE.connect();
+        }
+
+        // Refresh data if hidden for > 5 minutes
         if (timeSinceHidden > REFRESH_THRESHOLD_MS) {
-          console.log('Page was hidden for > 5 minutes, refreshing data...');
+          console.log('Was hidden for > 5 minutes, refreshing data...');
           const currentBudget = await budgetTrackerService.getSelectedBudget();
           if (currentBudget) {
             await budgetTrackerService.selectBudget(currentBudget.id);
           }
-        } else {
-          console.log('Page became visible (hidden for < 5 minutes, no refresh needed)');
         }
       }
     };

@@ -76,7 +76,7 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
   } = useAIBudgetCreation();
 
   // when budgets is no longer null, the data is loaded
-  console.log('>>> budgets in BudgetsPage', budgets);
+  // console.log('>>> budgets in BudgetsPage', budgets);
 
   // Use the simplified search hook
   const {
@@ -114,7 +114,6 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
       console.error('Error reordering budgets:', error);
     }
   };
-
 
   const handleSelected = useCallback(
     (budget: Budget | null) => {

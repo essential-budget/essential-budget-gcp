@@ -31,6 +31,9 @@ yarn-error.log*
 firebase-debug.log
 service-account.json
 
+# SSL certificates for local development
+certs/
+
 # Android Keystore files - NEVER commit these
 android/keystore.properties
 android/app/*.keystore

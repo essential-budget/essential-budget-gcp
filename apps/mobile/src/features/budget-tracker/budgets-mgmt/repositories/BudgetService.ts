@@ -39,16 +39,20 @@ export interface BudgetService extends Repository<Budget> {
   selectedBudget$: Observable<Budget | null>;
 
   /**
-   * Initializes, sets the user id, and loads the budgets for the user.
-   * @param userId User ID
+   * Initializes and loads the budgets for the current authenticated user.
+   * Uses Firebase auth.currentUser to determine the user.
    */
-  setUserId(userId: string | null): Promise<void>;
+  initialize(): Promise<void>;
 
   /**
-   * Loads budgets for a specific user into the observable stream
-   * @param userId User ID
+   * Loads budgets for the current authenticated user into the observable stream
    */
   loadBudgets(): Promise<void>;
+
+  /**
+   * Clears all cached data (called on logout)
+   */
+  clearAllData(): void;
 
   /**
    * Saves a budget and optionally selects it
@@ -105,7 +109,7 @@ export interface BudgetService extends Repository<Budget> {
    * Share a budget with another user
    * @param budgetId Budget ID to share
    * @param email Email of user to share with
-   * @param permission Permission level (view, edit, admin)
+   * @param permission Permission level (view, edit, owner)
    */
   shareBudget(
     budgetId: string,
@@ -137,4 +141,11 @@ export interface BudgetService extends Repository<Budget> {
    * @param userFirebaseUid Firebase UID of the shared user
    */
   revokeShare(budgetId: string, userFirebaseUid: string): Promise<void>;
+
+  /**
+   * Get the current user's permission level for a budget
+   * @param budgetId Budget ID
+   * @returns Permission level ('view', 'edit', or 'owner')
+   */
+  getBudgetPermission(budgetId: string): Promise<'view' | 'edit' | 'owner'>;
 }

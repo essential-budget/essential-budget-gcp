@@ -29,7 +29,7 @@ export class ApiAccountService implements AccountService {
   // ============= INITIALIZATION =============
 
   async setBudgetId(userId: string, budgetId: string | null): Promise<void> {
-    this.apiService.setUserId(userId);
+    // userId parameter is no longer needed - ApiService uses auth.currentUser
     if (budgetId) {
       // Budget selection is handled by ApiService
       await this.loadAccounts();

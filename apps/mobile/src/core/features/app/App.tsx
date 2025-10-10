@@ -232,7 +232,14 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       if (!user) {
-        history.replace(ROUTES.LOGIN);
+        // Don't redirect if we might be processing a redirect result
+        // Check if consent was stored (indicates redirect in progress)
+        const hasRedirectConsent = sessionStorage.getItem('consentAccepted') === 'true';
+
+        // Only redirect to login if not in redirect flow
+        if (!hasRedirectConsent) {
+          history.replace(ROUTES.LOGIN);
+        }
       }
     });
 

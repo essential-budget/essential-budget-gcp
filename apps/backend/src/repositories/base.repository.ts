@@ -12,7 +12,7 @@ export interface RepositoryOptions {
   transactionClient?: postgres.TransactionSql;
   eventQueue?: DataChangeEvent[];
   suppressEvents?: boolean;
-  firebaseUid?: string;  // Firebase UID for SSE event routing
+  firebaseUid?: string; // Firebase UID for SSE event routing
 }
 
 export abstract class BaseRepository<T> extends EventEmitter {
@@ -22,7 +22,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
   protected sqlClient: postgres.Sql | postgres.TransactionSql;
   private eventQueue?: DataChangeEvent[];
   private suppressEvents: boolean;
-  protected firebaseUid?: string;  // Firebase UID for SSE event routing
+  protected firebaseUid?: string; // Firebase UID for SSE event routing
 
   constructor(options?: RepositoryOptions) {
     super();
@@ -49,7 +49,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
   protected async publishEvent(event: DataChangeEvent): Promise<void> {
     // Skip event publishing if suppressed
     if (this.suppressEvents) {
-      console.log('!!! [BACKEND] Event publishing suppressed:', event.eventType, event.operation);
+      // console.log('!!! [BACKEND] Event publishing suppressed:', event.eventType, event.operation);
       return;
     }
 
@@ -58,11 +58,11 @@ export abstract class BaseRepository<T> extends EventEmitter {
       event.correlationId = this.correlationId;
     }
 
-    console.log('!!! [BACKEND] publishEvent called:', event.eventType, event.operation);
+    // console.log('!!! [BACKEND] publishEvent called:', event.eventType, event.operation);
 
     // If we're in a transaction, queue the event for later
     if (this.eventQueue) {
-      console.log('!!! [BACKEND] Event queued for post-transaction publish:', event.eventType);
+      // console.log('!!! [BACKEND] Event queued for post-transaction publish:', event.eventType);
       this.eventQueue.push(event);
       return;
     }
@@ -72,9 +72,16 @@ export abstract class BaseRepository<T> extends EventEmitter {
     (async () => {
       try {
         await pubsubService.publishEvent(event);
-        console.log('!!! [BACKEND] Event published to Pub/Sub successfully:', event.eventType);
+        console.log(
+          // '!!! [BACKEND] Event published to Pub/Sub successfully:',
+          event.eventType,
+        );
       } catch (error) {
-        console.warn('!!! [BACKEND] Pub/Sub unavailable, using local SSE fallback for:', event.eventType, error);
+        console.warn(
+          // '!!! [BACKEND] Pub/Sub unavailable, using local SSE fallback for:',
+          event.eventType,
+          error,
+        );
         // Fallback: Send directly to local SSE manager
         const { sseManager } = await import('../services/sse-manager');
         const { v4: uuidv4 } = await import('uuid');
@@ -93,10 +100,14 @@ export abstract class BaseRepository<T> extends EventEmitter {
   /**
    * Flush queued events after transaction commits
    */
-  private async flushQueuedEvents(eventQueue: DataChangeEvent[]): Promise<void> {
+  private async flushQueuedEvents(
+    eventQueue: DataChangeEvent[],
+  ): Promise<void> {
     if (eventQueue.length === 0) return;
 
-    console.log(`!!! [BACKEND] Flushing ${eventQueue.length} queued events after transaction commit`);
+    // console.log(
+    //   `!!! [BACKEND] Flushing ${eventQueue.length} queued events after transaction commit`,
+    // );
 
     // Try to publish to Pub/Sub (for distribution across instances)
     // If Pub/Sub fails, fallback to local SSE manager
@@ -105,9 +116,16 @@ export abstract class BaseRepository<T> extends EventEmitter {
     const publishPromises = eventQueue.map(async (event) => {
       try {
         await pubsubService.publishEvent(event);
-        console.log('!!! [BACKEND] Queued event published to Pub/Sub successfully:', event.eventType);
-      } catch (error) {
-        console.warn('!!! [BACKEND] Pub/Sub unavailable, using local SSE fallback for:', event.eventType, error);
+        // console.log(
+        //   '!!! [BACKEND] Queued event published to Pub/Sub successfully:',
+        //   event.eventType,
+        // );
+      } catch {
+        // console.warn(
+        //   '!!! [BACKEND] Pub/Sub unavailable, using local SSE fallback for:',
+        //   event.eventType,
+        //   error,
+        // );
         // Fallback: Send directly to local SSE manager
         const { v4: uuidv4 } = await import('uuid');
         await sseManager.handleDataChangeEvent({
@@ -138,7 +156,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
     viewName: string,
     conditions: QueryConditions = {},
     orderBy?: string,
-    limit?: number
+    limit?: number,
   ): Promise<R[]> {
     let query = `SELECT * FROM ${viewName}`;
 
@@ -174,10 +192,13 @@ export abstract class BaseRepository<T> extends EventEmitter {
   /**
    * Execute a stored procedure (using CALL for procedures, SELECT for functions)
    */
-  protected async callProcedure<TResult = unknown, TParams = Record<string, unknown>>(
+  protected async callProcedure<
+    TResult = unknown,
+    TParams = Record<string, unknown>,
+  >(
     procedureName: string,
     params: TParams,
-    isFunction = false
+    isFunction = false,
   ): Promise<TResult> {
     const paramRecord = params as Record<string, unknown>;
     const paramNames = Object.keys(paramRecord);
@@ -191,7 +212,10 @@ export abstract class BaseRepository<T> extends EventEmitter {
       : `CALL ${procedureName}(${paramPlaceholders})`;
 
     const values = Object.values(paramRecord);
-    const result = await this.sqlClient.unsafe(query, values as Array<string | number | boolean | Date | null>);
+    const result = await this.sqlClient.unsafe(
+      query,
+      values as Array<string | number | boolean | Date | null>,
+    );
 
     // Emit event for real-time updates
     if (this.externalEventEmitter) {
@@ -206,7 +230,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
    */
   protected async callFunction<R>(
     functionName: string,
-    params: Array<string | number | boolean | Date | null> = []
+    params: Array<string | number | boolean | Date | null> = [],
   ): Promise<R> {
     const paramPlaceholders = params.map((_, i) => `$${i + 1}`).join(', ');
     const query = `SELECT ${functionName}(${paramPlaceholders})`;
@@ -217,16 +241,66 @@ export abstract class BaseRepository<T> extends EventEmitter {
 
   /**
    * Check if user has access to a resource
+   * Layer 2: Repository-level security guard
+   * Delegates to fn_user_can_access_budget() in database (same logic as Layer 1 middleware)
    */
   protected async checkAccess(
     userId: string,
     budgetId: string,
-    permission: 'view' | 'edit' | 'admin' = 'view'
+    permission: 'view' | 'edit' | 'owner' = 'view',
   ): Promise<boolean> {
-    return this.callFunction<boolean>(
-      'fn_user_can_access_budget',
-      [userId, budgetId, permission]
-    );
+    return this.callFunction<boolean>('fn_user_can_access_budget', [
+      userId,
+      budgetId,
+      permission,
+    ]);
+  }
+
+  /**
+   * Execute operation with budget access check
+   * Layer 2: Repository-level security guard
+   *
+   * Wraps repository operations in authorization logic.
+   * Throws error if user lacks required permission.
+   *
+   * @param userId - PostgreSQL user ID (NOT Firebase UID)
+   * @param budgetId - Budget UUID
+   * @param permission - Required permission level ('view' | 'edit' | 'owner')
+   * @param operation - Async function to execute if authorized
+   * @returns Result of operation
+   * @throws Error if access denied
+   *
+   * @example
+   * ```typescript
+   * // In account repository
+   * async delete(userId: string, accountId: string): Promise<void> {
+   *   const account = await this.findById(accountId);
+   *   return this.executeWithBudgetAccess(
+   *     userId,
+   *     account.budget_id,
+   *     'edit',
+   *     async () => {
+   *       await this.sqlClient`DELETE FROM accounts WHERE id = ${accountId}`;
+   *     }
+   *   );
+   * }
+   * ```
+   */
+  protected async executeWithBudgetAccess<R>(
+    userId: string,
+    budgetId: string,
+    permission: 'view' | 'edit' | 'owner',
+    operation: () => Promise<R>,
+  ): Promise<R> {
+    const hasAccess = await this.checkAccess(userId, budgetId, permission);
+
+    if (!hasAccess) {
+      throw new Error(
+        `Access denied: User ${userId} lacks ${permission} permission for budget ${budgetId}`,
+      );
+    }
+
+    return operation();
   }
 
   /**
@@ -234,7 +308,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
    * This method properly manages PostgreSQL client for the transaction
    */
   protected async executeInTransaction<R>(
-    callback: (txClient: postgres.TransactionSql) => Promise<R>
+    callback: (txClient: postgres.TransactionSql) => Promise<R>,
   ): Promise<R> {
     // If we're already in a transaction, use the existing client
     if (this.transactionClient) {
@@ -262,9 +336,14 @@ export abstract class BaseRepository<T> extends EventEmitter {
    * Create a new instance of this repository with a transaction client
    * This allows all repository methods to use the same transaction
    */
-  protected createTransactionalInstance(txClient: postgres.TransactionSql, eventQueue?: DataChangeEvent[]): this {
+  protected createTransactionalInstance(
+    txClient: postgres.TransactionSql,
+    eventQueue?: DataChangeEvent[],
+  ): this {
     // Get the constructor of the current class
-    const RepositoryClass = this.constructor as new (options: RepositoryOptions) => this;
+    const RepositoryClass = this.constructor as new (
+      options: RepositoryOptions,
+    ) => this;
 
     // Create a new instance with the transaction client and event queue
     return new RepositoryClass({
@@ -288,7 +367,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
    */
   protected async executeQuery<R>(
     query: string,
-    values: Array<string | number | boolean | Date | null> = []
+    values: Array<string | number | boolean | Date | null> = [],
   ): Promise<R[]> {
     return this.sqlClient.unsafe(query, values) as Promise<R[]>;
   }
@@ -298,8 +377,11 @@ export abstract class BaseRepository<T> extends EventEmitter {
    * This is useful for complex operations that span multiple repositories
    */
   public static async withTransaction<R>(
-    callback: (txClient: postgres.TransactionSql, options: RepositoryOptions) => Promise<R>,
-    options?: Omit<RepositoryOptions, 'transactionClient' | 'eventQueue'>
+    callback: (
+      txClient: postgres.TransactionSql,
+      options: RepositoryOptions,
+    ) => Promise<R>,
+    options?: Omit<RepositoryOptions, 'transactionClient' | 'eventQueue'>,
   ): Promise<R> {
     // Create event queue for this transaction
     const eventQueue: DataChangeEvent[] = [];
@@ -308,14 +390,16 @@ export abstract class BaseRepository<T> extends EventEmitter {
       const txOptions: RepositoryOptions = {
         ...options,
         transactionClient: txClient,
-        eventQueue
+        eventQueue,
       };
       return callback(txClient, txOptions);
     });
 
     // Transaction committed successfully - now publish all queued events
     if (eventQueue.length > 0) {
-      console.log(`!!! [BACKEND] Flushing ${eventQueue.length} queued events after transaction commit`);
+      // console.log(
+      //   `!!! [BACKEND] Flushing ${eventQueue.length} queued events after transaction commit`,
+      // );
 
       const { sseManager } = await import('../services/sse-manager');
       const { v4: uuidv4 } = await import('uuid');
@@ -323,9 +407,16 @@ export abstract class BaseRepository<T> extends EventEmitter {
       const publishPromises = eventQueue.map(async (event) => {
         try {
           await pubsubService.publishEvent(event);
-          console.log('!!! [BACKEND] Queued event published to Pub/Sub successfully:', event.eventType);
-        } catch (error) {
-          console.warn('!!! [BACKEND] Pub/Sub unavailable, using local SSE fallback for:', event.eventType, error);
+          // console.log(
+          //   '!!! [BACKEND] Queued event published to Pub/Sub successfully:',
+          //   event.eventType,
+          // );
+        } catch {
+          // console.warn(
+          //   '!!! [BACKEND] Pub/Sub unavailable, using local SSE fallback for:',
+          //   event.eventType,
+          //   error,
+          // );
           // Fallback: Send directly to local SSE manager
           await sseManager.handleDataChangeEvent({
             event,
@@ -349,7 +440,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
    */
   protected mapToFrontend<F>(
     data: unknown,
-    entityType: keyof typeof mappers
+    entityType: keyof typeof mappers,
   ): F {
     return mappers[entityType].toFrontend(data) as F;
   }
@@ -359,7 +450,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
    */
   protected mapToBackend<B>(
     data: unknown,
-    entityType: keyof typeof mappers
+    entityType: keyof typeof mappers,
   ): B {
     return mappers[entityType].toBackend(data) as B;
   }
@@ -369,9 +460,9 @@ export abstract class BaseRepository<T> extends EventEmitter {
    */
   protected mapArrayToFrontend<F>(
     data: unknown[],
-    entityType: keyof typeof mappers
+    entityType: keyof typeof mappers,
   ): F[] {
-    return data.map(item => this.mapToFrontend<F>(item, entityType));
+    return data.map((item) => this.mapToFrontend<F>(item, entityType));
   }
 
   /**
@@ -386,15 +477,13 @@ export abstract class BaseRepository<T> extends EventEmitter {
     return internalResult;
   }
 
-
   /**
    * Generate entity hash for change detection
    */
   protected async generateEntityHash(data: unknown): Promise<string> {
-    return this.callFunction<string>(
-      'fn_generate_entity_hash',
-      [JSON.stringify(data)]
-    );
+    return this.callFunction<string>('fn_generate_entity_hash', [
+      JSON.stringify(data),
+    ]);
   }
 
   /**
@@ -402,19 +491,23 @@ export abstract class BaseRepository<T> extends EventEmitter {
    * Frontend expects all dates at noon UTC for timezone-safe operations
    * PostgreSQL returns DATE fields at midnight UTC by default
    */
-  protected normalizeDateToNoonUTC(date: Date | string | null | undefined): Date | null | undefined {
+  protected normalizeDateToNoonUTC(
+    date: Date | string | null | undefined,
+  ): Date | null | undefined {
     if (!date) return date as null | undefined;
 
     const d = typeof date === 'string' ? new Date(date) : date;
-    const normalized = new Date(Date.UTC(
-      d.getUTCFullYear(),
-      d.getUTCMonth(),
-      d.getUTCDate(),
-      12, // Set to noon UTC
-      0,
-      0,
-      0
-    ));
+    const normalized = new Date(
+      Date.UTC(
+        d.getUTCFullYear(),
+        d.getUTCMonth(),
+        d.getUTCDate(),
+        12, // Set to noon UTC
+        0,
+        0,
+        0,
+      ),
+    );
     return normalized;
   }
 

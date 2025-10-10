@@ -2,6 +2,8 @@ import { createMiddleware } from 'hono/factory';
 import { verifyAuth } from '../lib/firebase-admin';
 import { subscriptionService } from '../lib/services/subscription.service';
 import type { DecodedIdToken } from 'firebase-admin/auth';
+import { sql } from '../db/config';
+import { createUserRepository } from '../repositories/user.repository';
 
 export interface AuthenticatedUser {
   uid: string;
@@ -14,6 +16,7 @@ export interface AuthenticatedUser {
 export const requireAuth = createMiddleware<{
   Variables: {
     user: DecodedIdToken;
+    pgUserId: string;
   };
 }>(async (c, next) => {
   const authHeader = c.req.header('Authorization');
@@ -37,6 +40,24 @@ export const requireAuth = createMiddleware<{
   try {
     const decodedToken = await verifyAuth(token);
     c.set('user', decodedToken);
+
+    // Get or create PostgreSQL user record
+    const userRepository = createUserRepository();
+    const pgUser = await userRepository.findOrCreate(
+      decodedToken.uid,
+      decodedToken.email || '',
+      decodedToken.name
+    );
+
+    // ✅ CRITICAL: Set user context for RLS (Row-Level Security)
+    // Use SET LOCAL so it only applies to current transaction (safe with connection pooling)
+    // Note: PostgreSQL SET commands don't support parameterized queries, so we use sql.unsafe()
+    // This is safe because pgUser.id is a validated UUID from the database
+    await sql.unsafe(`SET LOCAL app.user_id = '${pgUser.id}'`);
+
+    // Store PostgreSQL user ID in context for route handlers
+    c.set('pgUserId', pgUser.id);
+
     await next();
   } catch (error) {
     console.error('Token verification failed:', error);
@@ -54,6 +75,7 @@ export const requireAuth = createMiddleware<{
 export const requirePremium = createMiddleware<{
   Variables: {
     user: AuthenticatedUser;
+    pgUserId: string;
   };
 }>(async (c, next) => {
   const authHeader = c.req.header('Authorization');
@@ -85,6 +107,23 @@ export const requirePremium = createMiddleware<{
       401
     );
   }
+
+  // Get or create PostgreSQL user record
+  const userRepository = createUserRepository();
+  const pgUser = await userRepository.findOrCreate(
+    decodedToken.uid,
+    decodedToken.email || '',
+    decodedToken.name
+  );
+
+  // ✅ CRITICAL: Set user context for RLS (Row-Level Security)
+  // Use SET LOCAL so it only applies to current transaction (safe with connection pooling)
+  // Note: PostgreSQL SET commands don't support parameterized queries, so we use sql.unsafe()
+  // This is safe because pgUser.id is a validated UUID from the database
+  await sql.unsafe(`SET LOCAL app.user_id = '${pgUser.id}'`);
+
+  // Store PostgreSQL user ID in context for route handlers
+  c.set('pgUserId', pgUser.id);
 
   const subscriptionStatus = await subscriptionService.getSubscriptionStatus(decodedToken.uid);
 

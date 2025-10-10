@@ -127,7 +127,7 @@ export interface DashboardSummaryViewResult {
 export interface UserAccessibleBudgetViewResult extends BudgetViewResult {
   viewer_user_id: string;
   access_type: 'owner' | 'shared';
-  permission: 'view' | 'edit' | 'admin';
+  permission: 'view' | 'edit' | 'owner';
 }
 
 // Procedure parameter types
@@ -180,7 +180,7 @@ export interface ShareBudgetParams {
   p_user_id: string;
   p_budget_id: string;
   p_share_with_email: string;
-  p_permission: 'view' | 'edit' | 'admin';
+  p_permission: 'view' | 'edit' | 'owner';
   p_expires_in_days?: number | null;
 }
 
@@ -248,7 +248,7 @@ export interface QueryConditions {
 export interface BudgetShareEvent {
   budgetId: string;
   shareWithEmail: string;
-  permission: 'view' | 'edit' | 'admin';
+  permission: 'view' | 'edit' | 'owner';
   shareId: string;
 }
 

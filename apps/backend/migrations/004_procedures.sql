@@ -138,12 +138,12 @@ BEGIN
       (v_settings->>'useIntegratedAI')::BOOLEAN
     )
     ON CONFLICT (user_id) DO UPDATE SET
-      last_selected_budget_id = COALESCE(EXCLUDED.last_selected_budget_id, user_settings.last_selected_budget_id),
-      planner_header_type = COALESCE(EXCLUDED.planner_header_type, user_settings.planner_header_type),
-      max_events_per_day = COALESCE(EXCLUDED.max_events_per_day, user_settings.max_events_per_day),
-      ai_enabled = COALESCE(EXCLUDED.ai_enabled, user_settings.ai_enabled),
-      ai_reasoning_level = COALESCE(EXCLUDED.ai_reasoning_level, user_settings.ai_reasoning_level),
-      use_integrated_ai = COALESCE(EXCLUDED.use_integrated_ai, user_settings.use_integrated_ai),
+      last_selected_budget_id = CASE WHEN v_settings ? 'bgt' THEN EXCLUDED.last_selected_budget_id ELSE user_settings.last_selected_budget_id END,
+      planner_header_type = CASE WHEN v_settings ? 'plnHd' THEN EXCLUDED.planner_header_type ELSE user_settings.planner_header_type END,
+      max_events_per_day = CASE WHEN v_settings ? 'maxEvtDay' THEN EXCLUDED.max_events_per_day ELSE user_settings.max_events_per_day END,
+      ai_enabled = CASE WHEN v_settings ? 'aiEnabled' THEN EXCLUDED.ai_enabled ELSE user_settings.ai_enabled END,
+      ai_reasoning_level = CASE WHEN v_settings ? 'aiReasoningLevel' THEN EXCLUDED.ai_reasoning_level ELSE user_settings.ai_reasoning_level END,
+      use_integrated_ai = CASE WHEN v_settings ? 'useIntegratedAI' THEN EXCLUDED.use_integrated_ai ELSE user_settings.use_integrated_ai END,
       updated_at = NOW();
   END IF;
 END;
@@ -221,7 +221,7 @@ LANGUAGE plpgsql
 AS $$
 BEGIN
   -- Verify user owns the budget
-  IF NOT fn_user_can_access_budget(p_user_id, p_budget_id, 'admin') THEN
+  IF NOT fn_user_can_access_budget(p_user_id, p_budget_id, 'owner') THEN
     RAISE EXCEPTION 'User does not have permission to delete this budget';
   END IF;
 
@@ -692,7 +692,7 @@ DECLARE
   v_expires_at TIMESTAMPTZ;
 BEGIN
   -- Verify user owns the budget
-  IF NOT fn_user_can_access_budget(p_user_id, p_budget_id, 'admin') THEN
+  IF NOT fn_user_can_access_budget(p_user_id, p_budget_id, 'owner') THEN
     RAISE EXCEPTION 'User does not have permission to share this budget';
   END IF;
 

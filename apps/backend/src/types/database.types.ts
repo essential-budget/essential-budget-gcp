@@ -199,7 +199,7 @@ export interface BudgetShareRow {
   shared_by_user_id: string;
   shared_with_email: string;
   shared_with_user_id: string | null;
-  permission: 'view' | 'edit' | 'admin';
+  permission: 'view' | 'edit' | 'owner';
   accepted_at: Date | null;
   expires_at: Date | null;
   created_at: Date;

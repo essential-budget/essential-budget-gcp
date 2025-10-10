@@ -49,6 +49,7 @@ import ItemEventEditModal from './ItemEventEditModal';
 import { ExportService } from '@/services/ExportService';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { setToastHandler } from '@/utils/fileSaver';
+import { useBudgetPermission } from '@/features/budget-tracker/hooks';
 
 interface PlannerToolbarProps {
   selectedItemEvent?: ItemEvent;
@@ -96,6 +97,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     ref,
   ) => {
     const { budgetTrackerService, currency } = useApp();
+    const { canEdit } = useBudgetPermission();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
@@ -201,17 +203,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
       window.addEventListener('resize', handleResize);
       return () => window.removeEventListener('resize', handleResize);
     }, []);
-
-    // Debug logging
-    useEffect(() => {
-      console.log('PlannerToolbar - Calendar title display conditions:', {
-        viewMode,
-        calendarTitle,
-        windowWidth:
-          typeof window !== 'undefined' ? window.innerWidth : 'undefined',
-        shouldShowTitle: viewMode === 'calendar' && !isMobile && calendarTitle,
-      });
-    }, [viewMode, isMobile, calendarTitle]);
 
     return (
       <IonToolbar>
@@ -328,6 +319,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           {onImportTransactions && (
             <IonButton
               onClick={() => onImportTransactions('easiest')}
+              disabled={!canEdit}
               title="Import & Match Transactions with AI"
             >
               <IonIcon slot="icon-only" icon={sparklesOutline} />
@@ -336,7 +328,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
 
           {/* Pay Item - Always visible as primary action */}
           <IonButton
-            disabled={!selectedItemEvent}
+            disabled={!selectedItemEvent || !canEdit}
             onClick={() => {
               // Ensure the service knows about the current selection before paying
               if (selectedItemEvent) {
@@ -351,6 +343,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           {/* Resolve Item - Disabled for tracked items with insufficient transactions */}
           <IonButton
             disabled={
+              !canEdit ||
               !selectedItemEvent ||
               (selectedItemEvent &&
                 budgetTrackerService.needsBalanceConfirmation(
@@ -367,8 +360,10 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
               }
             }}
             title={
-              selectedItemEvent &&
-              budgetTrackerService.needsBalanceConfirmation(selectedItemEvent)
+              !canEdit
+                ? 'Read-only access - cannot modify'
+                : selectedItemEvent &&
+                  budgetTrackerService.needsBalanceConfirmation(selectedItemEvent)
                 ? 'Cannot resolve - no transactions recorded for tracked item'
                 : 'Resolve item'
             }
@@ -379,11 +374,14 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           {/* On Desktop: Show Edit and Delete buttons */}
           {!isMobile && (
             <>
-              <IonButton disabled={!selectedItemEvent} onClick={handleEdit}>
+              <IonButton
+                disabled={!selectedItemEvent || !canEdit}
+                onClick={handleEdit}
+              >
                 <Pencil size={24} />
               </IonButton>
               <IonButton
-                disabled={!selectedItemEvent}
+                disabled={!selectedItemEvent || !canEdit}
                 onClick={() =>
                   budgetTrackerService.deleteItemEvent(selectedItemEvent!)
                 }
@@ -477,7 +475,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 </IonItem>
                 <IonItem button onClick={() => onMaxEventsPerDayChange?.(null)}>
                   <IonLabel>All</IonLabel>
-                  {(maxEventsPerDay === null || maxEventsPerDay === undefined) && (
+                  {maxEventsPerDay === null && (
                     <IonIcon slot="end" icon={checkmark} />
                   )}
                 </IonItem>
@@ -500,10 +498,10 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           >
             <IonList>
               <IonItem
-                button={!!selectedItemEvent}
-                disabled={!selectedItemEvent}
+                button={!!selectedItemEvent && canEdit}
+                disabled={!selectedItemEvent || !canEdit}
                 onClick={() => {
-                  if (selectedItemEvent) {
+                  if (selectedItemEvent && canEdit) {
                     setShowActionsMenu(null);
                     handleEdit();
                   }
@@ -514,18 +512,20 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                   size={24}
                   style={{
                     marginRight: '12px',
-                    opacity: selectedItemEvent ? 1 : 0.3,
+                    opacity: selectedItemEvent && canEdit ? 1 : 0.3,
                   }}
                 />
-                <IonLabel style={{ opacity: selectedItemEvent ? 1 : 0.5 }}>
+                <IonLabel
+                  style={{ opacity: selectedItemEvent && canEdit ? 1 : 0.5 }}
+                >
                   Edit
                 </IonLabel>
               </IonItem>
               <IonItem
-                button={!!selectedItemEvent}
-                disabled={!selectedItemEvent}
+                button={!!selectedItemEvent && canEdit}
+                disabled={!selectedItemEvent || !canEdit}
                 onClick={() => {
-                  if (selectedItemEvent) {
+                  if (selectedItemEvent && canEdit) {
                     setShowActionsMenu(null);
                     budgetTrackerService.deleteItemEvent(selectedItemEvent);
                   }
@@ -536,15 +536,16 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                   size={24}
                   style={{
                     marginRight: '12px',
-                    color: selectedItemEvent
-                      ? 'var(--ion-color-danger)'
-                      : 'var(--ion-color-medium)',
-                    opacity: selectedItemEvent ? 1 : 0.3,
+                    color:
+                      selectedItemEvent && canEdit
+                        ? 'var(--ion-color-danger)'
+                        : 'var(--ion-color-medium)',
+                    opacity: selectedItemEvent && canEdit ? 1 : 0.3,
                   }}
                 />
                 <IonLabel
-                  color={selectedItemEvent ? 'danger' : undefined}
-                  style={{ opacity: selectedItemEvent ? 1 : 0.5 }}
+                  color={selectedItemEvent && canEdit ? 'danger' : undefined}
+                  style={{ opacity: selectedItemEvent && canEdit ? 1 : 0.5 }}
                 >
                   Delete
                 </IonLabel>

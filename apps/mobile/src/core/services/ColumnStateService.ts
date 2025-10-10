@@ -161,10 +161,13 @@ export class ColumnStateService {
 
     // Return cleanup function
     return () => {
-      gridApi.removeEventListener('columnMoved', handleColumnChange);
-      gridApi.removeEventListener('columnResized', handleColumnChange);
-      gridApi.removeEventListener('columnVisible', handleColumnChange);
-      
+      // Check if grid is destroyed before removing listeners
+      if (!gridApi.isDestroyed()) {
+        gridApi.removeEventListener('columnMoved', handleColumnChange);
+        gridApi.removeEventListener('columnResized', handleColumnChange);
+        gridApi.removeEventListener('columnVisible', handleColumnChange);
+      }
+
       // Clear any pending saves
       const pending = this.pendingSaves.get(gridId);
       if (pending) {

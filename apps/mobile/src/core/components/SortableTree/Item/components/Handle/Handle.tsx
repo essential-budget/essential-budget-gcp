@@ -4,14 +4,14 @@ import { forwardRef } from 'react';
 import { Action, ActionProps } from '../Action';
 
  
-export const Handle = forwardRef<HTMLButtonElement, ActionProps>(
+export const Handle = forwardRef<HTMLButtonElement, ActionProps & { disableDragging?: boolean }>(
   (props, ref) => {
-    const { grabHandle, ...restProps } = props;
+    const { grabHandle, disableDragging, ...restProps } = props;
 
     return (
       <Action
         ref={ref}
-        cursor="grab"
+        cursor={disableDragging ? "default" : "grab"}
         data-cypress="draggable-handle"
         {...restProps}
       >

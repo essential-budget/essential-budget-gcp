@@ -26,6 +26,7 @@ export class ApiItemChangeService implements ItemChangeService {
   }
 
   async setBudgetId(userId: string, budgetId: string | null): Promise<void> {
+    // userId parameter is no longer needed - ApiService uses auth.currentUser
     if (budgetId) {
       await this.apiService.loadChanges();
     }
@@ -82,7 +83,8 @@ export class ApiItemChangeService implements ItemChangeService {
 
   getChangeCount(itemId: string): number {
     // Synchronously get count from current changes (no subscription needed)
-    return this.apiService.currentChanges.filter((c) => c.itemId === itemId).length;
+    return this.apiService.currentChanges.filter((c) => c.itemId === itemId)
+      .length;
   }
 
   async reorderItemEvent(
@@ -121,21 +123,68 @@ export class ApiItemChangeService implements ItemChangeService {
       let newPayOn = draggedEvent.payOn;
       const isMovingUp = toIndex < fromIndex;
 
-      // Find closest header event for new payOn (may be a header)
+      // Find closest non-header event for new payOn
+      // Key insight: If there's a header immediately adjacent, DON'T cross it
       let closestEvent: ItemEvent | null = null;
+
+      // Check if there's a header immediately adjacent
+      const hasHeaderAbove = toIndex > 0 && newEvents[toIndex - 1]?.header;
+      const hasHeaderBelow =
+        toIndex < newEvents.length - 1 && newEvents[toIndex + 1]?.header;
+
       if (isMovingUp) {
-        // Moving up - look at event below first, then above
-        closestEvent = newEvents[toIndex + 1] as ItemEvent;
-        if (!closestEvent) {
-          // No event below, look above
-          closestEvent = newEvents[toIndex - 1] as ItemEvent;
+        // Moving up - check for header below first
+        if (hasHeaderBelow) {
+          // Header below means we're at the end of a date group - look above only
+          for (let i = toIndex - 1; i >= 0; i--) {
+            if (!newEvents[i].header) {
+              closestEvent = newEvents[i] as ItemEvent;
+              break;
+            }
+          }
+        } else {
+          // No header below - look below first, then above
+          for (let i = toIndex + 1; i < newEvents.length; i++) {
+            if (!newEvents[i].header) {
+              closestEvent = newEvents[i] as ItemEvent;
+              break;
+            }
+          }
+          if (!closestEvent) {
+            for (let i = toIndex - 1; i >= 0; i--) {
+              if (!newEvents[i].header) {
+                closestEvent = newEvents[i] as ItemEvent;
+                break;
+              }
+            }
+          }
         }
       } else {
-        // Moving down - look at event above first, then below
-        closestEvent = newEvents[toIndex - 1] as ItemEvent;
-        if (!closestEvent) {
-          // No event above, look below
-          closestEvent = newEvents[toIndex + 1] as ItemEvent;
+        // Moving down - check for header above first
+        if (hasHeaderAbove) {
+          // Header above means we're at the start of a date group - look below only
+          for (let i = toIndex + 1; i < newEvents.length; i++) {
+            if (!newEvents[i].header) {
+              closestEvent = newEvents[i] as ItemEvent;
+              break;
+            }
+          }
+        } else {
+          // No header above - look above first, then below
+          for (let i = toIndex - 1; i >= 0; i--) {
+            if (!newEvents[i].header) {
+              closestEvent = newEvents[i] as ItemEvent;
+              break;
+            }
+          }
+          if (!closestEvent) {
+            for (let i = toIndex + 1; i < newEvents.length; i++) {
+              if (!newEvents[i].header) {
+                closestEvent = newEvents[i] as ItemEvent;
+                break;
+              }
+            }
+          }
         }
       }
 
@@ -151,35 +200,52 @@ export class ApiItemChangeService implements ItemChangeService {
       let startSort: number = 0;
       let endSort: number | null = null;
 
-      // Check if an expense item was dragged just below a Pay Period Header
-      // If so, it needs to be moved below the income item which is always the
-      // first item below a Pay Period Header
-      if (
-        headerType === PlannerHeaderType.PayPeriod &&
-        draggedEvent.item.category.typ === EXPENSE_CATEGORY &&
-        newEvents[toIndex - 1]?.header
-      ) {
-        // Use the sort of the item (the pay item) below the Pay Period Header as the
-        // startSort. That way the item is sorted below the pay item and stays under
-        // the same header.
-        const payItem = newEvents[toIndex + 1] as ItemEvent;
-        newPayOn = payItem.payOn;
-        startSort = payItem.sort;
+      // Check if an expense item was dragged just below a header
+      // If there's an income event below, use the date from above the header
+      const isExpense = draggedEvent.item.category.typ === EXPENSE_CATEGORY;
 
-        // Walk down from insertion point until different date or sort
-        for (let i = toIndex + 1 + 1; i < newEvents.length; i++) {
-          const event = newEvents[i];
-          if (event.header) continue;
-          const itemEvent = event as ItemEvent;
-          if (this.compareDatesByDay(itemEvent.payOn, newPayOn) !== 0) {
-            break;
-          } else if (itemEvent.sort !== draggedEvent.sort) {
-            endSort = itemEvent.sort;
-            break;
+      if (hasHeaderAbove && isExpense) {
+        // Check if there's an income event below
+        const eventBelow = newEvents[toIndex + 1];
+        const hasIncomeBelow =
+          eventBelow &&
+          !eventBelow.header &&
+          (eventBelow as ItemEvent).item.category.typ === 'I';
+
+        if (hasIncomeBelow) {
+          // Find the last event above the header
+          let eventAboveHeader: ItemEvent | null = null;
+          for (let i = toIndex - 2; i >= 0; i--) {
+            if (!newEvents[i].header) {
+              eventAboveHeader = newEvents[i] as ItemEvent;
+              break;
+            }
           }
-          affectedEvents.push(itemEvent); // Add to end to maintain original order
+
+          if (eventAboveHeader) {
+            // Use the date from the event above the header
+            newPayOn = eventAboveHeader.payOn;
+            // Use its sort as startSort (we want to be after it)
+            startSort = eventAboveHeader.sort;
+
+            // Find any other events on that date to determine endSort
+            for (let i = toIndex - 3; i >= 0; i--) {
+              const event = newEvents[i];
+              if (event.header) continue;
+              const itemEvent = event as ItemEvent;
+              if (this.compareDatesByDay(itemEvent.payOn, newPayOn) === 0) {
+                // Same date, this could be our endSort
+                if (itemEvent.sort > startSort) {
+                  endSort = itemEvent.sort;
+                }
+              }
+            }
+          }
         }
-      } else {
+      }
+
+      // If we didn't handle it above, use default logic
+      if (startSort === 0 && endSort === null) {
         // Walk up from insertion point until different date or sort
         for (let i = toIndex - 1; i >= 0; i--) {
           const event = newEvents[i];
@@ -211,7 +277,12 @@ export class ApiItemChangeService implements ItemChangeService {
 
       // Convert to numbers (defensive - backend should return numbers but handle cached string data)
       startSort = typeof startSort === 'string' ? Number(startSort) : startSort;
-      endSort = endSort !== null ? (typeof endSort === 'string' ? Number(endSort) : endSort) : null;
+      endSort =
+        endSort !== null
+          ? typeof endSort === 'string'
+            ? Number(endSort)
+            : endSort
+          : null;
 
       // Ensure that endSort is always greater than startSort
       if (!endSort || endSort <= startSort) {
@@ -246,10 +317,89 @@ export class ApiItemChangeService implements ItemChangeService {
           }) as ItemEventChange,
       );
 
-      // Batch update all affected events
-      // TODO: Optimize to use bulk update API when available
+      // For single event changes on same date, check if position actually changed
+      // by looking at events immediately above and below that DON'T have sort changes
+      // (to determine the natural sort order)
+      const positionActuallyChanged = new Map<string, boolean>();
+
+      if (affectedEvents.length === 1) {
+        const draggedEvent = affectedEvents[0];
+        const newSort = sortValues[0];
+
+        // Get current payOn (either from existing change or original dueOn)
+        const currentPayOn = draggedEvent.change?.payOn
+          ? draggedEvent.change.payOn
+          : draggedEvent.dueOn;
+
+        // Only do position check if staying on the SAME date
+        // If date changes, position always changes
+        if (this.compareDatesByDay(newPayOn, currentPayOn) !== 0) {
+          positionActuallyChanged.set(draggedEvent.id, true);
+        } else {
+          // Staying on same date - check if position changed
+          // Find all events on the same date (excluding the dragged event) that DON'T have sort changes
+          // These represent the natural sort order on this date
+          const eventsWithNaturalSort = currentEvents
+            .filter((e) => {
+              if (e.header) return false;
+              if (e.id === draggedEvent.id) return false;
+              const evt = e as ItemEvent;
+              if (this.compareDatesByDay(evt.payOn, newPayOn) !== 0) return false;
+              // Only include events that don't have sort changes
+              return !evt.change || evt.change.sort === undefined;
+            })
+            .map((e) => e as ItemEvent)
+            .sort((a, b) => a.sort - b.sort);
+
+          if (eventsWithNaturalSort.length === 0) {
+            positionActuallyChanged.set(draggedEvent.id, true);
+          } else {
+            // Determine which sort to compare against:
+            // - If on ORIGINAL date: compare against item.sort (to see if we need to store any change)
+            // - If on DIFFERENT date: compare against change.sort (current position on that date)
+            const isOnOriginalDate = this.compareDatesByDay(currentPayOn, draggedEvent.dueOn) === 0;
+            const compareSort = isOnOriginalDate
+              ? draggedEvent.item.sort
+              : (draggedEvent.change?.sort ?? draggedEvent.item.sort);
+
+            let comparePosition = 0;
+            let newPosition = 0;
+            for (const evt of eventsWithNaturalSort) {
+              if (compareSort > evt.sort) comparePosition++;
+              if (newSort > evt.sort) newPosition++;
+            }
+
+            const posChanged = comparePosition !== newPosition;
+
+            positionActuallyChanged.set(draggedEvent.id, posChanged);
+          }
+        }
+      }
+
+      // Clean up and batch update all affected events
+      // Check each change against original values and delete if no actual changes
       await Promise.all(
-        changes.map((change) => this.apiService.upsertChange(change))
+        changes.map(async (change, index) => {
+          const event = affectedEvents[index];
+          const didPositionChange =
+            positionActuallyChanged.get(event.id) ?? true;
+          const cleanedChange = await this.cleanupChange(
+            change,
+            event,
+            didPositionChange,
+          );
+
+          if (cleanedChange === null) {
+            // No actual changes - delete the change record if it was previously persisted
+            // Only delete if this event already had a persisted change
+            if (event.change?.id) {
+              await this.apiService.deleteChange(event.change.id);
+            }
+          } else {
+            // Has changes - upsert
+            await this.apiService.upsertChange(cleanedChange);
+          }
+        }),
       );
     } catch (error) {
       console.error('Error in reorderItemEvent:', error);
@@ -268,6 +418,91 @@ export class ApiItemChangeService implements ItemChangeService {
 
     // Compare the normalized dates
     return d1.getTime() - d2.getTime();
+  }
+
+  /**
+   * Checks if a change record has any actual changes (non-undefined changeable fields)
+   * @param change The change record to check
+   * @returns true if there are any changes, false if all changeable fields are undefined
+   */
+  private hasAnyChanges(change: ItemEventChange): boolean {
+    // Changeable fields: payOn, sort, amt, sts
+    return (
+      change.payOn !== undefined ||
+      change.sort !== undefined ||
+      change.amt !== undefined ||
+      change.sts !== undefined
+    );
+  }
+
+  /**
+   * Compares a change against the original item values and sets matching fields to undefined
+   * Also compares against the item's original scheduled date for this position
+   * @param change The change to clean up
+   * @param itemEvent The original item event with item data
+   * @param positionActuallyChanged Whether the sort change results in a different position
+   * @returns The cleaned change, or null if the change should be deleted
+   */
+  private async cleanupChange(
+    change: ItemEventChange,
+    itemEvent: ItemEvent,
+    positionActuallyChanged: boolean = true,
+  ): Promise<ItemEventChange | null> {
+    const cleanedChange = { ...change };
+    let hasChanges = false;
+
+    // Compare amt against item.amt
+    if (
+      cleanedChange.amt !== undefined &&
+      cleanedChange.amt === itemEvent.item.amt
+    ) {
+      cleanedChange.amt = undefined;
+    } else if (cleanedChange.amt !== undefined) {
+      hasChanges = true;
+    }
+
+    // Check payOn - compare against current payOn (from existing change or original dueOn)
+    if (cleanedChange.payOn !== undefined) {
+      const normalizedOriginal = DateUtils.toDateAtNoonUTC(itemEvent.dueOn);
+      const normalizedNew = DateUtils.toDateAtNoonUTC(cleanedChange.payOn);
+
+      // Get current payOn - either from existing change or original dueOn
+      const currentPayOn = itemEvent.change?.payOn
+        ? DateUtils.toDateAtNoonUTC(itemEvent.change.payOn)
+        : normalizedOriginal;
+
+      // Clear if new matches current (no actual change from current state)
+      if (normalizedNew.getTime() === currentPayOn.getTime()) {
+        cleanedChange.payOn = undefined;
+      } else {
+        hasChanges = true;
+      }
+    }
+
+    // Check sort - but only keep it if the position actually changed
+    if (cleanedChange.sort !== undefined) {
+      if (!positionActuallyChanged) {
+        cleanedChange.sort = undefined;
+      } else {
+        hasChanges = true;
+      }
+    }
+
+    // Compare sts against default status
+    // If no change exists on the original event, the default status is implied (usually 'U' for unpaid)
+    // If sts matches the item's default, clear it
+    if (cleanedChange.sts !== undefined) {
+      // If the original event has no change, we assume default status
+      // For now, keep sts if it's defined (more complex logic needed to determine true default)
+      hasChanges = true;
+    }
+
+    // If no changes remain, return null to indicate the change should be deleted
+    if (!hasChanges && !this.hasAnyChanges(cleanedChange)) {
+      return null;
+    }
+
+    return cleanedChange;
   }
 
   /**
@@ -310,9 +545,7 @@ export class ApiItemChangeService implements ItemChangeService {
     await this.saveChange(item);
   }
 
-  async update(
-    item: Partial<ItemEventChange> & { id: string },
-  ): Promise<void> {
+  async update(item: Partial<ItemEventChange> & { id: string }): Promise<void> {
     const existing = await this.getById(item.id);
     if (existing) {
       await this.saveChange({ ...existing, ...item });

@@ -1,13 +1,13 @@
 import { Hono } from 'hono';
 import { createBudgetRepository, createUserRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
+import { requireBudgetAccess } from '../utils/access-control';
 import { ZodError } from 'zod';
 import {
   CreateBudgetSchema,
   UpdateBudgetSchema,
 } from '@my-eb-app/shared/schemas';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { sql } from '../db/config';
 import { TraceLogger } from '../utils/trace-logger';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
@@ -17,6 +17,8 @@ import { budgetAIRoutes } from './budgets-ai.routes';
 // Type for user context from auth middleware
 interface UserContext {
   user: DecodedIdToken;
+  pgUserId: string;
+  budgetId: string;
   correlationId?: string;
   startTime?: number;
 }
@@ -26,7 +28,7 @@ const budgetRoutes = new Hono<{ Variables: UserContext }>();
 // Apply auth middleware to all routes (REQUIRED for authentication)
 budgetRoutes.use('*', authMiddleware);
 
-// Middleware to get or create PostgreSQL user from Firebase auth
+// Middleware to get or create PostgreSQL user from Firebase auth (for non-budget endpoints)
 async function ensurePostgresUser(
   firebaseUid: string,
   email: string | undefined,
@@ -61,33 +63,17 @@ budgetRoutes.get('/', async (c) => {
 });
 
 // GET /api/budgets/:id - Get a specific budget
-budgetRoutes.get('/:id', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-  const budgetId = c.req.param('id');
-
-  // Validate UUID format
-  const uuidRegex =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!uuidRegex.test(budgetId)) {
-    return c.json({ error: 'Invalid budget ID format' }, 400);
-  }
+budgetRoutes.get('/:id', requireBudgetAccess(), async (c) => {
+  const budgetId = c.get('budgetId');
 
   const options = getRepositoryOptions(c);
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
     const budgetRepository = createBudgetRepository(options);
     const budget = await budgetRepository.findById(budgetId);
 
     if (!budget) {
       return c.json({ error: 'Budget not found' }, 404);
-    }
-
-    // Check if user has access to this budget
-    const hasAccess = await budgetRepository.userHasAccess(pgUser.id, budgetId);
-    if (!hasAccess) {
-      return c.json({ error: 'Access denied' }, 403);
     }
 
     return c.json(budget);
@@ -141,17 +127,9 @@ budgetRoutes.post('/', async (c) => {
 });
 
 // PUT /api/budgets/:id - Update a budget
-budgetRoutes.put('/:id', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-  const budgetId = c.req.param('id');
-
-  // Validate UUID format
-  const uuidRegex =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!uuidRegex.test(budgetId)) {
-    return c.json({ error: 'Invalid budget ID format' }, 400);
-  }
+budgetRoutes.put('/:id', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
 
   const options = getRepositoryOptions(c);
 
@@ -164,7 +142,6 @@ budgetRoutes.put('/:id', async (c) => {
 
   try {
     const validated = UpdateBudgetSchema.parse(body);
-    const _pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
     const updateData: Record<string, unknown> = {};
     if (validated.nm !== undefined) updateData.nm = validated.nm;
@@ -176,7 +153,7 @@ budgetRoutes.put('/:id', async (c) => {
 
     const budgetRepository = createBudgetRepository(options);
     const budget = await budgetRepository.update(
-      _pgUser.id,
+      pgUserId,
       budgetId,
       updateData,
     );
@@ -196,17 +173,9 @@ budgetRoutes.put('/:id', async (c) => {
 });
 
 // PATCH /api/budgets/:id - Partially update a budget
-budgetRoutes.patch('/:id', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-  const budgetId = c.req.param('id');
-
-  // Validate UUID format
-  const uuidRegex =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!uuidRegex.test(budgetId)) {
-    return c.json({ error: 'Invalid budget ID format' }, 400);
-  }
+budgetRoutes.patch('/:id', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
 
   const options = getRepositoryOptions(c);
 
@@ -219,21 +188,6 @@ budgetRoutes.patch('/:id', async (c) => {
 
   try {
     const validated = UpdateBudgetSchema.parse(body);
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
-
-    const budgetRepository = createBudgetRepository(options);
-    // Check if user has edit permission for this budget
-    const canEdit = await budgetRepository.canAccess(
-      pgUser.id,
-      budgetId,
-      'edit',
-    );
-    if (!canEdit) {
-      return c.json(
-        { error: 'You do not have permission to edit this budget' },
-        403,
-      );
-    }
 
     const updateData: Record<string, unknown> = {};
     if (validated.nm !== undefined) updateData.nm = validated.nm;
@@ -243,8 +197,9 @@ budgetRoutes.patch('/:id', async (c) => {
     if (validated.ai !== undefined) updateData.ai = validated.ai;
     if (validated.int !== undefined) updateData.int = validated.int;
 
+    const budgetRepository = createBudgetRepository(options);
     const budget = await budgetRepository.update(
-      pgUser.id,
+      pgUserId,
       budgetId,
       updateData,
     );
@@ -264,10 +219,9 @@ budgetRoutes.patch('/:id', async (c) => {
 });
 
 // PATCH /api/budgets/:id/sort - Update budget sort order
-budgetRoutes.patch('/:id/sort', async (c) => {
-  const budgetId = c.req.param('id');
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+budgetRoutes.patch('/:id/sort', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
 
   const options = getRepositoryOptions(c);
 
@@ -277,10 +231,8 @@ budgetRoutes.patch('/:id/sort', async (c) => {
       return c.json({ error: 'Sort must be a number' }, 400);
     }
 
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
     const budgetRepository = createBudgetRepository(options);
-
-    await budgetRepository.updateSortOrder(pgUser.id, budgetId, sort);
+    await budgetRepository.updateSortOrder(pgUserId, budgetId, sort);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error updating sort order:', error);
@@ -289,36 +241,15 @@ budgetRoutes.patch('/:id/sort', async (c) => {
 });
 
 // DELETE /api/budgets/:id - Soft delete a budget
-budgetRoutes.delete('/:id', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-  const budgetId = c.req.param('id');
-
-  // Validate UUID format
-  const uuidRegex =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!uuidRegex.test(budgetId)) {
-    return c.json({ error: 'Invalid budget ID format' }, 400);
-  }
+budgetRoutes.delete('/:id', requireBudgetAccess('owner'), async (c) => {
+  const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
 
   const options = getRepositoryOptions(c);
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
-
-    // Only budget owners can delete budgets (not shared users)
-    const [owner] = await sql`
-      SELECT 1 FROM budgets
-      WHERE id = ${budgetId}::uuid
-      AND user_id = ${pgUser.id}::uuid
-    `;
-
-    if (!owner) {
-      return c.json({ error: 'Only budget owners can delete budgets' }, 403);
-    }
-
     const budgetRepository = createBudgetRepository(options);
-    await budgetRepository.delete(pgUser.id, budgetId);
+    await budgetRepository.delete(pgUserId, budgetId);
 
     return c.json({ message: 'Budget deleted successfully' });
   } catch (error) {
@@ -328,30 +259,9 @@ budgetRoutes.delete('/:id', async (c) => {
 });
 
 // POST /api/budgets/:id/select - Select a budget as current
-budgetRoutes.post('/:id/select', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-  const budgetId = c.req.param('id');
-
-  const options = getRepositoryOptions(c);
-
-  try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
-
-    const budgetRepository = createBudgetRepository(options);
-    // Verify user has access to this budget
-    const hasAccess = await budgetRepository.userHasAccess(pgUser.id, budgetId);
-    if (!hasAccess) {
-      return c.json({ error: 'Access denied' }, 403);
-    }
-
-    // Select the budget
-    // Note: Budget selection is handled on the frontend
-    return c.json({ message: 'Budget selected' });
-  } catch (error) {
-    console.error('Error selecting budget:', error);
-    return c.json({ error: 'Failed to select budget' }, 500);
-  }
+budgetRoutes.post('/:id/select', requireBudgetAccess(), async (c) => {
+  // Budget selection is handled on the frontend
+  return c.json({ message: 'Budget selected' });
 });
 
 // POST /api/budgets/reorder - Reorder budgets
@@ -391,23 +301,14 @@ budgetRoutes.post('/reorder', async (c) => {
 });
 
 // POST /api/budgets/:id/restore - Restore a budget with all entities
-budgetRoutes.post('/:id/restore', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const budgetId = c.req.param('id');
+budgetRoutes.post('/:id/restore', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
 
   const options = getRepositoryOptions(c);
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
-
     const budgetRepository = createBudgetRepository(options);
-    // Check if user has access to this budget
-    const hasAccess = await budgetRepository.userHasAccess(pgUser.id, budgetId);
-    if (!hasAccess) {
-      return c.json({ error: 'Access denied' }, 403);
-    }
 
     // Get the budget
     const budget = await budgetRepository.findById(budgetId);
@@ -416,7 +317,7 @@ budgetRoutes.post('/:id/restore', async (c) => {
     }
 
     // Restore the budget - remove the 'x' field as it's not in the budget schema
-    await budgetRepository.update(pgUser.id, budgetId, {
+    await budgetRepository.update(pgUserId, budgetId, {
       // Restore logic will be handled differently once we have soft delete support
     });
 
@@ -440,27 +341,18 @@ budgetRoutes.post('/:id/restore', async (c) => {
 });
 
 // DELETE /api/budgets/:id/cascade - Cascade delete a budget
-budgetRoutes.delete('/:id/cascade', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const budgetId = c.req.param('id');
+budgetRoutes.delete('/:id/cascade', requireBudgetAccess('owner'), async (c) => {
+  const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
 
   const options = getRepositoryOptions(c);
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
-
     const budgetRepository = createBudgetRepository(options);
-    // Check if user has access to this budget
-    const hasAccess = await budgetRepository.userHasAccess(pgUser.id, budgetId);
-    if (!hasAccess) {
-      return c.json({ error: 'Access denied' }, 403);
-    }
 
     // Soft delete the budget (cascades to related data)
     try {
-      await budgetRepository.delete(pgUser.id, budgetId);
+      await budgetRepository.delete(pgUserId, budgetId);
     } catch {
       return c.json(
         {

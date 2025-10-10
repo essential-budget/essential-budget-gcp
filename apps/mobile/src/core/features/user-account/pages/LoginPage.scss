@@ -17,7 +17,6 @@
   }
 
   &__content {
-    --background: linear-gradient(135deg, var(--navy-dark) 0%, var(--navy-medium) 50%, var(--navy-light) 100%);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -52,7 +51,6 @@
   }
 
   &__card {
-    background: rgba(255, 255, 255, 0.98);
     border-radius: 24px;
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15);
     overflow: hidden;
@@ -82,8 +80,10 @@
   &__header {
     padding: 3rem 2rem 2rem;
     text-align: center;
-    background: linear-gradient(180deg, #ffffff 0%, #f8f9ff 100%);
-    border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+    // Always navy background with white text (both themes)
+    background: linear-gradient(180deg, var(--navy-dark) 0%, var(--navy) 100%);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    color: white;
 
     @media (min-width: 768px) {
       padding: 4rem 3rem 3rem;
@@ -95,9 +95,8 @@
       justify-content: center;
       align-items: center;
       border-bottom: none;
-      border-right: 1px solid rgba(0, 0, 0, 0.05);
+      border-right: 1px solid rgba(255, 255, 255, 0.1);
       background: linear-gradient(135deg, var(--navy-dark) 0%, var(--navy-medium) 50%, var(--navy-light) 100%);
-      color: white;
     }
   }
 
@@ -133,7 +132,8 @@
   &__title {
     font-size: 2rem;
     font-weight: 700;
-    color: #2d3748;
+    // Always white on navy header
+    color: white !important;
     margin-bottom: 0.5rem;
     animation: fadeInUp 0.7s ease-out;
     line-height: 1.2;
@@ -144,14 +144,14 @@
 
     @media (min-width: 1024px) {
       font-size: 3rem;
-      color: white;
       margin-bottom: 1rem;
     }
   }
 
   &__subtitle {
     font-size: 1.1rem;
-    color: #718096;
+    // Always light on navy header
+    color: rgba(255, 255, 255, 0.95) !important;
     font-weight: 400;
     animation: fadeInUp 0.8s ease-out;
     margin-top: 0.5rem;
@@ -162,13 +162,13 @@
 
     @media (min-width: 1024px) {
       font-size: 1.4rem;
-      color: rgba(255, 255, 255, 0.95);
     }
   }
 
   &__tagline {
     font-size: 0.95rem;
-    color: #a0aec0;
+    // Always lighter on navy header
+    color: rgba(255, 255, 255, 0.85) !important;
     margin-top: 1rem;
     padding: 0 1rem;
     line-height: 1.6;
@@ -182,7 +182,6 @@
 
     @media (min-width: 1024px) {
       font-size: 1.1rem;
-      color: rgba(255, 255, 255, 0.85);
       max-width: 400px;
       padding: 0 2rem;
       margin-top: 1.5rem;
@@ -206,6 +205,7 @@
           display: flex;
           align-items: center;
           gap: 1rem;
+          // Default text color (will be overridden by theme)
           color: rgba(255, 255, 255, 0.9);
           font-size: 1.05rem;
           animation: fadeInLeft 1.2s ease-out;
@@ -213,12 +213,14 @@
 
           ion-icon {
             font-size: 1.5rem;
-            color: var(--sky-blue);
+            color: var(--sky-blue) !important;
             flex-shrink: 0;
           }
 
           span {
             text-align: left;
+            // Default text color (will be overridden by theme)
+            color: rgba(255, 255, 255, 0.9);
           }
         }
       }
@@ -241,6 +243,21 @@
 
     @media (min-width: 1440px) {
       padding: 4rem 5rem;
+    }
+
+    // Fix beta warning accessibility - dark text on yellow background (both themes)
+    ion-card[color="warning"] {
+      ion-card-content,
+      ion-text,
+      p,
+      strong,
+      div {
+        color: #1a202c !important;
+      }
+
+      ion-icon {
+        color: #744210 !important;
+      }
     }
   }
 
@@ -278,7 +295,6 @@
     ion-label {
       white-space: normal;
       font-size: 0.9rem;
-      color: #4a5568;
       line-height: 1.5;
 
       @media (min-width: 1024px) {
@@ -287,18 +303,15 @@
       }
 
       strong {
-        color: #2d3748;
         font-weight: 600;
       }
 
       a {
-        color: var(--navy-light);
         text-decoration: none;
         font-weight: 500;
         transition: color 0.2s ease;
 
         &:hover {
-          color: var(--navy-medium);
           text-decoration: underline;
         }
       }
@@ -309,7 +322,6 @@
     text-align: center;
     margin: 1.5rem 0;
     position: relative;
-    color: #a0aec0;
     font-size: 0.9rem;
     text-transform: uppercase;
     letter-spacing: 1px;
@@ -326,7 +338,6 @@
       top: 50%;
       width: calc(50% - 3rem);
       height: 1px;
-      background: #e2e8f0;
     }
 
     &::before {
@@ -344,12 +355,8 @@
 
   &__google-button {
     margin-top: 1rem;
-    --background: white;
-    --background-hover: #f7fafc;
-    --color: #4a5568;
     --border-style: solid;
     --border-width: 1px;
-    --border-color: #e2e8f0;
     transition: all 0.3s ease;
     font-weight: 500;
     height: 48px;
@@ -362,8 +369,6 @@
     }
 
     &:hover {
-      --background: #f7fafc;
-      --border-color: #cbd5e0;
       transform: translateY(-1px);
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
     }
@@ -375,8 +380,9 @@
 
   &__features {
     padding: 2rem;
-    background: linear-gradient(180deg, #f8f9ff 0%, #ffffff 100%);
-    border-top: 1px solid rgba(0, 0, 0, 0.05);
+    // Default background
+    background: linear-gradient(180deg, var(--navy) 0%, var(--navy-dark) 100%);
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
 
     @media (min-width: 768px) {
       padding: 3rem;
@@ -402,13 +408,14 @@
 
     ion-icon {
       font-size: 1.5rem;
-      color: var(--sky-blue);
+      color: var(--sky-blue) !important;
       flex-shrink: 0;
     }
 
     span {
       font-size: 0.95rem;
-      color: #4a5568;
+      // Default text color (will be overridden by theme)
+      color: rgba(255, 255, 255, 0.9);
       line-height: 1.4;
       text-align: left;
     }
@@ -458,89 +465,257 @@
 }
 
 
-@media (prefers-color-scheme: dark) {
+
+// Light theme overrides (when NOT using dark palette class)
+.login-page {
+  &__content {
+    // Light theme: light background
+    --background: linear-gradient(135deg, #f0f4f8 0%, #d9e2ec 100%) !important;
+  }
+
+  &__card {
+    // Light theme: white card
+    background: rgba(255, 255, 255, 0.98) !important;
+  }
+
+  &__header {
+    // Light theme: light background with dark text
+    background: linear-gradient(180deg, #ffffff 0%, #f8f9ff 100%) !important;
+    border-bottom-color: rgba(0, 0, 0, 0.05) !important;
+    color: #2d3748 !important;
+
+    @media (min-width: 1024px) {
+      border-right-color: rgba(0, 0, 0, 0.05) !important;
+    }
+  }
+
+  &__title {
+    // Light theme: dark text
+    color: #2d3748 !important;
+  }
+
+  &__subtitle {
+    // Light theme: gray text
+    color: #718096 !important;
+  }
+
+  &__tagline {
+    // Light theme: light gray text
+    color: #a0aec0 !important;
+  }
+
+  &__body {
+    // Light theme: dark text on white card
+    color: #2d3748 !important;
+
+    // Force all text elements to inherit dark color
+    p,
+    span,
+    div:not(ion-card[color="warning"] *) {
+      color: inherit !important;
+    }
+  }
+
+  &__consent-item {
+    // Light theme: dark text
+    --color: #4a5568 !important;
+
+    ion-label {
+      --color: #4a5568 !important;
+      color: #4a5568 !important;
+
+      ion-text {
+        color: #4a5568 !important;
+      }
+
+      strong {
+        color: #2d3748 !important;
+      }
+
+      a {
+        color: var(--navy-light) !important;
+
+        &:hover {
+          color: var(--navy-medium) !important;
+        }
+      }
+    }
+  }
+
+  &__divider {
+    // Light theme: light gray
+    color: #a0aec0 !important;
+
+    &::before,
+    &::after {
+      background: #e2e8f0 !important;
+    }
+  }
+
+  &__google-button {
+    // Light theme: white button with dark text
+    --background: white !important;
+    --background-hover: #f7fafc !important;
+    --color: #4a5568 !important;
+    --border-color: #e2e8f0 !important;
+
+    &:hover {
+      --background: #f7fafc !important;
+      --border-color: #cbd5e0 !important;
+    }
+  }
+
+  &__features {
+    // Light theme: light background
+    background: linear-gradient(180deg, #f8f9ff 0%, #ffffff 100%) !important;
+    border-top-color: rgba(0, 0, 0, 0.05) !important;
+  }
+
+  &__feature-item {
+    span {
+      // Light theme: dark text
+      color: #4a5568 !important;
+    }
+  }
+
+  &__desktop-features {
+    .feature-list {
+      .feature-item {
+        // Light theme: dark text
+        color: #4a5568 !important;
+
+        span {
+          color: #4a5568 !important;
+        }
+      }
+    }
+  }
+}
+
+// Dark theme overrides (when using dark palette class)
+.ion-palette-dark {
   .login-page {
     &__content {
-      --background: linear-gradient(135deg, var(--navy-dark) 0%, var(--navy) 100%);
+      // Dark theme: dark navy background
+      --background: linear-gradient(135deg, var(--navy-dark) 0%, var(--navy) 100%) !important;
     }
 
     &__card {
-      background: rgba(26, 32, 44, 0.98);
+      // Dark theme: dark card
+      background: rgba(26, 32, 44, 0.98) !important;
     }
 
     &__header {
-      background: linear-gradient(180deg, var(--navy-dark) 0%, var(--navy) 100%);
-      border-bottom-color: rgba(255, 255, 255, 0.1);
+      // Dark theme: navy background with white text
+      background: linear-gradient(180deg, var(--navy-dark) 0%, var(--navy) 100%) !important;
+      border-bottom-color: rgba(255, 255, 255, 0.1) !important;
+      color: white !important;
 
       @media (min-width: 1024px) {
-        background: linear-gradient(135deg, var(--navy-dark) 0%, var(--navy) 100%);
-        border-right-color: rgba(255, 255, 255, 0.1);
+        background: linear-gradient(135deg, var(--navy-dark) 0%, var(--navy-medium) 50%, var(--navy-light) 100%) !important;
+        border-right-color: rgba(255, 255, 255, 0.1) !important;
       }
     }
 
     &__title {
-      color: #f7fafc;
+      // Dark theme: white text
+      color: white !important;
     }
 
     &__subtitle {
-      color: #cbd5e0;
+      // Dark theme: light text
+      color: rgba(255, 255, 255, 0.95) !important;
     }
 
     &__tagline {
-      color: #718096;
+      // Dark theme: lighter text
+      color: rgba(255, 255, 255, 0.85) !important;
+    }
+
+    &__body {
+      // Dark theme: light text on dark card
+      color: #f7fafc !important;
+
+      // Force all text elements to inherit light color
+      p,
+      span,
+      div:not(ion-card[color="warning"] *) {
+        color: #f7fafc !important;
+      }
     }
 
     &__consent-item {
+      // Dark theme: light text
+      --color: #cbd5e0 !important;
+
       ion-label {
-        color: #cbd5e0;
+        --color: #cbd5e0 !important;
+        color: #cbd5e0 !important;
+
+        ion-text {
+          color: #cbd5e0 !important;
+        }
 
         strong {
-          color: #f7fafc;
+          color: #f7fafc !important;
         }
 
         a {
-          color: var(--sky-blue);
+          color: var(--sky-blue) !important;
 
           &:hover {
-            color: var(--light-blue);
+            color: var(--light-blue) !important;
           }
         }
       }
     }
 
     &__divider {
-      color: #718096;
+      // Dark theme: darker gray
+      color: #718096 !important;
 
       &::before,
       &::after {
-        background: #4a5568;
+        background: #4a5568 !important;
       }
     }
 
     &__google-button {
-      --background: #2d3748;
-      --background-hover: #4a5568;
-      --color: #f7fafc;
-      --border-color: #4a5568;
+      // Dark theme: dark button with light text
+      --background: #2d3748 !important;
+      --background-hover: #4a5568 !important;
+      --color: #f7fafc !important;
+      --border-color: #4a5568 !important;
 
       &:hover {
-        --background: #4a5568;
-        --border-color: #718096;
+        --background: #4a5568 !important;
+        --border-color: #718096 !important;
       }
     }
 
     &__features {
-      background: linear-gradient(180deg, var(--navy) 0%, var(--navy-dark) 100%);
-      border-top-color: rgba(255, 255, 255, 0.1);
+      // Dark theme: navy background
+      background: linear-gradient(180deg, var(--navy) 0%, var(--navy-dark) 100%) !important;
+      border-top-color: rgba(255, 255, 255, 0.1) !important;
     }
 
     &__feature-item {
-      ion-icon {
-        color: var(--sky-blue);
-      }
-
       span {
-        color: #cbd5e0;
+        // Dark theme: white text
+        color: rgba(255, 255, 255, 0.9) !important;
+      }
+    }
+
+    &__desktop-features {
+      .feature-list {
+        .feature-item {
+          // Dark theme: white text
+          color: rgba(255, 255, 255, 0.9) !important;
+
+          span {
+            color: rgba(255, 255, 255, 0.9) !important;
+          }
+        }
       }
     }
   }

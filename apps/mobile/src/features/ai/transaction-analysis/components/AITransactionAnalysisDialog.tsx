@@ -76,9 +76,13 @@ interface AITransactionAnalysisDialogProps {
     budgetName: string,
     currency: string,
     colorTheme: string,
-    fileSections: FileSection[]
+    fileSections: FileSection[],
   ) => Promise<void>;
-  onLoadingChange?: (isLoading: boolean, stage?: LoadingStage, message?: string) => void;
+  onLoadingChange?: (
+    isLoading: boolean,
+    stage?: LoadingStage,
+    message?: string,
+  ) => void;
 }
 
 interface FormData {
@@ -189,8 +193,7 @@ const AITransactionAnalysisDialog: React.FC<
   useEffect(() => {
     if (mode === 'budget' && touched.name && formData.name?.trim()) {
       const duplicate = budgets.some(
-        (b) =>
-          b.nm.toLowerCase() === formData.name.trim().toLowerCase(),
+        (b) => b.nm.toLowerCase() === formData.name.trim().toLowerCase(),
       );
       setIsDuplicateName(duplicate);
     } else {
@@ -242,7 +245,9 @@ const AITransactionAnalysisDialog: React.FC<
 
   const handleGeneratePlannerPrompt = async () => {
     if (!fileHandling.transactionText.trim()) {
-      fileHandling.setError('Please upload a bank transaction file (CSV, TSV, or TXT)');
+      fileHandling.setError(
+        'Please upload a bank transaction file (CSV, TSV, or TXT)',
+      );
       return;
     }
 
@@ -254,21 +259,21 @@ const AITransactionAnalysisDialog: React.FC<
 
     // Collect existing transaction hashes from planner items
     if (plannerItems) {
-      console.log('!!! [AITransactionAnalysis] Starting duplicate detection');
+      // console.log('!!! [AITransactionAnalysis] Starting duplicate detection');
       for (const event of plannerItems) {
         if (event.item?.txHsh && Array.isArray(event.item.txHsh)) {
-          console.log(
-            `!!! Item "${event.item.nm}" has ${event.item.txHsh.length} existing hashes:`,
-            event.item.txHsh.map((h: { h: string }) => h.h),
-          );
+          // console.log(
+          //   `!!! Item "${event.item.nm}" has ${event.item.txHsh.length} existing hashes:`,
+          //   event.item.txHsh.map((h: { h: string }) => h.h),
+          // );
           for (const hashEntry of event.item.txHsh) {
             existingHashes.add(hashEntry.h);
           }
         }
       }
-      console.log(
-        `!!! Total existing hashes collected: ${existingHashes.size}`,
-      );
+      // console.log(
+      //   `!!! Total existing hashes collected: ${existingHashes.size}`,
+      // );
     }
 
     // Build file sections with filtered transactions
@@ -291,9 +296,9 @@ const AITransactionAnalysisDialog: React.FC<
 
         // Filter out duplicates
         const allTransactions = parseResult.transactions || [];
-        console.log(
-          `!!! [AITransactionAnalysis] Parsed ${allTransactions.length} transactions from file`,
-        );
+        // console.log(
+        //   `!!! [AITransactionAnalysis] Parsed ${allTransactions.length} transactions from file`,
+        // );
 
         const duplicateTransactions: any[] = [];
         const uniqueTransactions = allTransactions.filter((tx: any) => {
@@ -339,8 +344,8 @@ const AITransactionAnalysisDialog: React.FC<
           ? `${header}\n${transactionLines}`
           : header;
 
-        console.log('!!! Filtered content for prompt:');
-        console.log('!!!', filteredContent);
+        // console.log('!!! Filtered content for prompt:');
+        // console.log('!!!', filteredContent);
 
         // In planner mode, we show ALL scheduled items (not filtered by account)
         const allItems = plannerItems || [];
@@ -483,7 +488,9 @@ const AITransactionAnalysisDialog: React.FC<
 
     // Validate files
     if (!fileHandling.transactionText.trim()) {
-      fileHandling.setError('Please upload a bank transaction file (CSV, TSV, or TXT)');
+      fileHandling.setError(
+        'Please upload a bank transaction file (CSV, TSV, or TXT)',
+      );
       return;
     }
 
@@ -505,7 +512,9 @@ const AITransactionAnalysisDialog: React.FC<
     // This ensures the creation logic persists even after dialog closes
     if (onCreateBudget) {
       const fileSections = fileHandling.fileNames.map((fileName) => ({
-        accountName: fileHandling.accountNames[fileName] || `Account ${fileHandling.fileNames.indexOf(fileName) + 1}`,
+        accountName:
+          fileHandling.accountNames[fileName] ||
+          `Account ${fileHandling.fileNames.indexOf(fileName) + 1}`,
         content: fileHandling.fileContents[fileName] || '',
       }));
 
@@ -513,7 +522,7 @@ const AITransactionAnalysisDialog: React.FC<
         formData.name.trim(),
         formData.cur,
         colorTheme,
-        fileSections
+        fileSections,
       );
     }
   };
@@ -814,7 +823,8 @@ const AITransactionAnalysisDialog: React.FC<
                           (selected) =>
                             selected.itemId === match.itemId &&
                             selected.eventPos === match.eventPos &&
-                            selected.transactionIndex === match.transactionIndex,
+                            selected.transactionIndex ===
+                              match.transactionIndex,
                         ),
                     );
 

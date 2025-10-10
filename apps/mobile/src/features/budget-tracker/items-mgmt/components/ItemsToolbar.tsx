@@ -16,6 +16,7 @@ import {
 } from '@my-eb-app/shared/types/budget-tracker';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import ItemDeleteConfirmDialog from '@/features/budget-tracker/items-mgmt/components/ItemDeleteConfirmDialog';
+import { useBudgetPermission } from '@/features/budget-tracker/hooks';
 
 interface ItemsToolbarProps {
   selectedItem?: Item;
@@ -31,6 +32,7 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
   items = [],
 }) => {
   const { budgetTrackerService } = useApp();
+  const { canEdit } = useBudgetPermission();
   const [presentAlert] = useIonAlert();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
@@ -99,13 +101,13 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
     <>
       <IonToolbar data-testid="items-toolbar">
         <IonButtons slot="end">
-          <IonButton onClick={handleAdd}>
+          <IonButton onClick={handleAdd} disabled={!canEdit}>
             <IonIcon data-testid="add-item" slot="icon-only" icon={add} />
           </IonButton>
-          <IonButton onClick={handleEdit}>
+          <IonButton onClick={handleEdit} disabled={!canEdit}>
             <Pencil data-testid="edit-item" size={20} />
           </IonButton>
-          <IonButton onClick={handleDelete}>
+          <IonButton onClick={handleDelete} disabled={!canEdit}>
             <Trash data-testid="delete-item" size={20} />
           </IonButton>
         </IonButtons>

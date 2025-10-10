@@ -25,6 +25,7 @@ import {
   RestoreModal,
 } from '@/features/budget-tracker/backup-restore/components';
 import type { BudgetCreationMethod } from './BudgetMethodSelector';
+import { useBudgetPermission } from '@/features/budget-tracker/hooks';
 
 interface BudgetsToolbarProps {
   budgets?: Budget[];
@@ -41,6 +42,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   onMethodSelected,
 }) => {
   const { budgetTrackerService } = useApp();
+  const { canEdit, canShare, canDelete } = useBudgetPermission();
   const [presentAlert] = useIonAlert();
   const [presentToast] = useIonToast();
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -224,12 +226,16 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
           <IonButton onClick={handleAdd} title="Create Budget Manually">
             <IonIcon slot="icon-only" icon={add} data-testid="add-budget" />
           </IonButton>
-          <IonButton onClick={handleEdit} title="Edit Budget">
+          <IonButton
+            onClick={handleEdit}
+            disabled={!canEdit}
+            title="Edit Budget"
+          >
             <Pencil data-testid="edit-budget" size={20} />
           </IonButton>
           <IonButton
             onClick={handleShare}
-            disabled={!selectedBudget}
+            disabled={!selectedBudget || !canShare}
             title="Share Budget"
           >
             <IonIcon
@@ -238,7 +244,11 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
               data-testid="share-budget"
             />
           </IonButton>
-          <IonButton onClick={handleDelete} title="Delete Budget">
+          <IonButton
+            onClick={handleDelete}
+            disabled={!canDelete}
+            title="Delete Budget"
+          >
             <Trash data-testid="delete-budget" size={20} />
           </IonButton>
         </IonButtons>
