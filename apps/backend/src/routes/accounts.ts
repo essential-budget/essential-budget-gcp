@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
-import { createAccountRepository, createUserRepository } from '../repositories';
+import { createAccountRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
+import { requireBudgetAccess } from '../utils/access-control';
 import {
   CreateAccountSchema,
   UpdateAccountSchema,
@@ -10,24 +11,18 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 import { ZodError } from 'zod';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 
-// Helper to get or create PostgreSQL user from Firebase auth
-async function ensurePostgresUser(firebaseUid: string, email: string | undefined, options: ReturnType<typeof getRepositoryOptions>) {
-  const userRepository = createUserRepository(options);
-  return userRepository.findOrCreate(firebaseUid, email || '');
-}
-
-const accountsApp = new Hono<{ Variables: { user: DecodedIdToken } }>();
+const accountsApp = new Hono<{ Variables: { user: DecodedIdToken; budgetId?: string; pgUserId?: string } }>();
 
 // Apply auth middleware to all routes
 accountsApp.use('*', authMiddleware);
 
-
 // GET /api/budgets/:budgetId/accounts - Get all accounts for a budget
-accountsApp.get('/budgets/:budgetId/accounts', async (c) => {
-  const budgetId = c.req.param('budgetId');
+accountsApp.get('/budgets/:budgetId/accounts', requireBudgetAccess(), async (c) => {
+  const budgetId = c.get('budgetId')!; // Set by middleware
+  const options = getRepositoryOptions(c);
 
   try {
-    const accountRepository = createAccountRepository(getRepositoryOptions(c));
+    const accountRepository = createAccountRepository(options);
     const accounts = await accountRepository.findByBudgetId(budgetId);
     return c.json({ accounts });
   } catch (error) {
@@ -37,11 +32,12 @@ accountsApp.get('/budgets/:budgetId/accounts', async (c) => {
 });
 
 // GET /api/budgets/:budgetId/accounts/:id - Get a specific account
-accountsApp.get('/budgets/:budgetId/accounts/:id', async (c) => {
+accountsApp.get('/budgets/:budgetId/accounts/:id', requireBudgetAccess(), async (c) => {
   const accountId = c.req.param('id');
+  const options = getRepositoryOptions(c);
 
   try {
-    const accountRepository = createAccountRepository(getRepositoryOptions(c));
+    const accountRepository = createAccountRepository(options);
     const account = await accountRepository.findById(accountId);
     if (!account) {
       return c.json({ error: 'Account not found' }, 404);
@@ -54,11 +50,9 @@ accountsApp.get('/budgets/:budgetId/accounts/:id', async (c) => {
 });
 
 // POST /api/budgets/:budgetId/accounts - Create a new account
-accountsApp.post('/budgets/:budgetId/accounts', async (c) => {
-  const budgetId = c.req.param('budgetId');
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
+accountsApp.post('/budgets/:budgetId/accounts', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId')!; // Set by middleware
+  const pgUserId = c.get('pgUserId')!; // Set by middleware
   const options = getRepositoryOptions(c);
 
   let body: unknown;
@@ -70,7 +64,6 @@ accountsApp.post('/budgets/:budgetId/accounts', async (c) => {
 
   try {
     const validated = CreateAccountSchema.parse(body);
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
     // Get current accounts to determine sort order if not provided
     if (validated.sort === undefined) {
@@ -82,7 +75,7 @@ accountsApp.post('/budgets/:budgetId/accounts', async (c) => {
     }
 
     const accountRepository = createAccountRepository(options);
-    const account = await accountRepository.create(pgUser.id, {
+    const account = await accountRepository.create(pgUserId, {
       bgt: budgetId,
       ...validated,
     });
@@ -98,20 +91,17 @@ accountsApp.post('/budgets/:budgetId/accounts', async (c) => {
 });
 
 // PUT /api/budgets/:budgetId/accounts/:id - Update an account
-accountsApp.put('/budgets/:budgetId/accounts/:id', async (c) => {
+accountsApp.put('/budgets/:budgetId/accounts/:id', requireBudgetAccess('edit'), async (c) => {
   const accountId = c.req.param('id');
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
+  const pgUserId = c.get('pgUserId')!; // Set by middleware
   const options = getRepositoryOptions(c);
 
   try {
     const body = await c.req.json();
     const validated = UpdateAccountSchema.parse(body);
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
     const accountRepository = createAccountRepository(options);
-    const account = await accountRepository.update(pgUser.id, accountId, validated);
+    const account = await accountRepository.update(pgUserId, accountId, validated);
     if (!account) {
       return c.json({ error: 'Account not found' }, 404);
     }
@@ -127,20 +117,17 @@ accountsApp.put('/budgets/:budgetId/accounts/:id', async (c) => {
 });
 
 // PATCH /api/budgets/:budgetId/accounts/:id - Partial update of an account
-accountsApp.patch('/budgets/:budgetId/accounts/:id', async (c) => {
+accountsApp.patch('/budgets/:budgetId/accounts/:id', requireBudgetAccess('edit'), async (c) => {
   const accountId = c.req.param('id');
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
+  const pgUserId = c.get('pgUserId')!; // Set by middleware
   const options = getRepositoryOptions(c);
 
   try {
     const body = await c.req.json();
     const validated = UpdateAccountSchema.parse(body);
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
     const accountRepository = createAccountRepository(options);
-    const account = await accountRepository.update(pgUser.id, accountId, validated);
+    const account = await accountRepository.update(pgUserId, accountId, validated);
     if (!account) {
       return c.json({ error: 'Account not found' }, 404);
     }
@@ -156,20 +143,17 @@ accountsApp.patch('/budgets/:budgetId/accounts/:id', async (c) => {
 });
 
 // PATCH /api/budgets/:budgetId/accounts/:id/balance - Update account balance
-accountsApp.patch('/budgets/:budgetId/accounts/:id/balance', async (c) => {
+accountsApp.patch('/budgets/:budgetId/accounts/:id/balance', requireBudgetAccess('edit'), async (c) => {
   const accountId = c.req.param('id');
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
+  const pgUserId = c.get('pgUserId')!; // Set by middleware
   const options = getRepositoryOptions(c);
 
   try {
     const body = await c.req.json();
     const validated = UpdateBalanceSchema.parse(body);
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
     const accountRepository = createAccountRepository(options);
-    await accountRepository.updateBalance(pgUser.id, accountId, validated.bal);
+    await accountRepository.updateBalance(pgUserId, accountId, validated.bal);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error updating balance:', error);
@@ -178,7 +162,7 @@ accountsApp.patch('/budgets/:budgetId/accounts/:id/balance', async (c) => {
 });
 
 // POST /api/budgets/:budgetId/accounts/reorder - Batch update sort orders
-accountsApp.post('/budgets/:budgetId/accounts/reorder', async (c) => {
+accountsApp.post('/budgets/:budgetId/accounts/reorder', requireBudgetAccess('edit'), async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
@@ -198,17 +182,14 @@ accountsApp.post('/budgets/:budgetId/accounts/reorder', async (c) => {
 });
 
 // DELETE /api/budgets/:budgetId/accounts/:id - Delete an account
-accountsApp.delete('/budgets/:budgetId/accounts/:id', async (c) => {
+accountsApp.delete('/budgets/:budgetId/accounts/:id', requireBudgetAccess('edit'), async (c) => {
   const accountId = c.req.param('id');
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
+  const pgUserId = c.get('pgUserId')!; // Set by middleware
   const options = getRepositoryOptions(c);
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
     const accountRepository = createAccountRepository(options);
-    await accountRepository.delete(pgUser.id, accountId);
+    await accountRepository.delete(pgUserId, accountId);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error deleting account:', error);

@@ -4,6 +4,7 @@ import legacy from '@vitejs/plugin-legacy';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
 import path from 'path';
+import fs from 'fs';
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
@@ -13,11 +14,12 @@ export default defineConfig(({ mode }) => {
 
   // Use environment variable for backend URL (same as the app uses)
   const getBackendUrl = () => {
-    // VITE_BACKEND_URL is required for all environments - no fallbacks
-    if (!env.VITE_BACKEND_URL) {
+    // VITE_BACKEND_URL is required, but empty string is valid for local dev with proxy
+    if (env.VITE_BACKEND_URL === undefined) {
       throw new Error('VITE_BACKEND_URL environment variable is required');
     }
-    return env.VITE_BACKEND_URL;
+    // Empty string means use Vite proxy (same origin for local dev)
+    return env.VITE_BACKEND_URL || '';
   };
 
   // Use environment variable for Firebase project ID
@@ -33,6 +35,25 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 4000,
       strictPort: true, // Fail if port is already in use instead of auto-incrementing
+      // Enable HTTPS for localhost to support Firebase redirect auth
+      https: mode === 'development' ? {
+        key: fs.readFileSync(path.resolve(__dirname, 'certs/localhost.key')),
+        cert: fs.readFileSync(path.resolve(__dirname, 'certs/localhost.crt')),
+      } : undefined,
+      // Proxy Firebase auth handler to firebaseapp.com
+      proxy: mode === 'development' ? {
+        '/__/auth': {
+          target: `https://${getFirebaseProjectId()}.firebaseapp.com`,
+          changeOrigin: true,
+          secure: false,
+        },
+        // Proxy backend API to avoid mixed content issues (HTTPS → HTTP)
+        '/api': {
+          target: 'http://localhost:3000',
+          changeOrigin: true,
+          secure: false,
+        },
+      } : undefined,
     },
     plugins: [
       react(),

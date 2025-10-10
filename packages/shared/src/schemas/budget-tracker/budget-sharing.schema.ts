@@ -8,7 +8,7 @@ import { z } from 'zod';
  */
 
 // Permission level enum
-export const PermissionLevelSchema = z.enum(['view', 'edit', 'admin']);
+export const PermissionLevelSchema = z.enum(['view', 'edit', 'owner']);
 export type PermissionLevel = z.infer<typeof PermissionLevelSchema>;
 
 // ============================================================================

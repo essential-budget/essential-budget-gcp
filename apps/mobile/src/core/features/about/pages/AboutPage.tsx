@@ -81,7 +81,7 @@ export const AboutPage: React.FC = () => {
                   Take control of your finances with the Essential Budget app
                   designed for real life. Schedule one-time or recurring items
                   (income or expense), then see your projected, running bank
-                  balances for the next two years. Stay on track by resolving
+                  balances for the next five years. Stay on track by resolving
                   items in the planner, and keep them in searchable history.
                 </p>
               </IonText>

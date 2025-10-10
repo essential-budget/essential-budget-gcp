@@ -1,6 +1,7 @@
 // Types (export first for priority)
 export * from './types';
 export * from './types/budget-tracker';
+export * from './types/permissions';
 
 // Schemas (export schemas but rename conflicting types)
 export * from './schemas/receipt-scanner/receipt.schema';
@@ -37,6 +38,27 @@ export {
   BulkMatchResolutionSchema,
   type BulkMatchResolution,
 } from './schemas/budget-tracker/transaction-matching.schema';
+
+export {
+  PermissionLevelSchema,
+  type PermissionLevel,
+  ShareBudgetRequestSchema,
+  type ShareBudgetRequest,
+  UpdateSharePermissionRequestSchema,
+  type UpdateSharePermissionRequest,
+  BudgetShareResponseSchema,
+  type BudgetShareResponse,
+  ShareBudgetSuccessResponseSchema,
+  type ShareBudgetSuccessResponse,
+  UpdateSharePermissionResponseSchema,
+  type UpdateSharePermissionResponse,
+  RevokeShareResponseSchema,
+  type RevokeShareResponse,
+  GetBudgetSharesResponseSchema,
+  type GetBudgetSharesResponse,
+  ShareErrorResponseSchema,
+  type ShareErrorResponse,
+} from './schemas/budget-tracker/budget-sharing.schema';
 
 // Constants
 export * from './constants';

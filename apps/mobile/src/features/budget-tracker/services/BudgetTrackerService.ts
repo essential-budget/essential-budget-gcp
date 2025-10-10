@@ -79,6 +79,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   private readonly itemEventsSubject = new BehaviorSubject<GridItemEvent[]>([]);
   private readonly selectedItemEventSubject =
     new BehaviorSubject<ItemEvent | null>(null);
+  private readonly budgetPermissionSubject = new BehaviorSubject<'view' | 'edit' | 'owner'>('owner');
 
   // Guard to prevent concurrent reorder operations
   private isReordering = false;
@@ -90,6 +91,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   public readonly user$: Observable<User | null>;
   public readonly budgets$: Observable<Budget[] | null>;
   public readonly selectedBudget$: Observable<Budget | null>;
+  public readonly budgetPermission$: Observable<'view' | 'edit' | 'owner'>;
   public readonly accounts$: Observable<Account[] | null>;
   public readonly selectedAccount$: Observable<Account | null>;
   public readonly categories$: Observable<Category[] | null>;
@@ -118,6 +120,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.user$ = this.userRepository.user$;
     this.budgets$ = this.budgetRepository.budgets$;
     this.selectedBudget$ = this.budgetRepository.selectedBudget$;
+    this.budgetPermission$ = this.budgetPermissionSubject.asObservable();
     this.accounts$ = this.accountRepository.accounts$;
     this.selectedAccount$ = this.accountRepository.selectedAccount$;
     this.categories$ = this.categoryRepository.categories$;
@@ -131,6 +134,23 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.itemChanges$ = this.itemChangeRepository.changes$;
     this.historyItems$ = this.historyRepository.history$;
     this.selectedHistoryItem$ = this.historyRepository.selectedHistoryItem$;
+
+    // Load permission when budget changes
+    this.selectedBudget$.subscribe(async (budget) => {
+      if (budget?.id) {
+        try {
+          const permission = await this.budgetRepository.getBudgetPermission(budget.id);
+          this.budgetPermissionSubject.next(permission);
+        } catch (error) {
+          console.error('Failed to load budget permission:', error);
+          // Default to 'owner' if we can't fetch permission
+          this.budgetPermissionSubject.next('owner');
+        }
+      } else {
+        // No budget selected, default to owner
+        this.budgetPermissionSubject.next('owner');
+      }
+    });
 
     // Load header type in constructor
     StorageUtils.getHeaderType().then((headerType) => {

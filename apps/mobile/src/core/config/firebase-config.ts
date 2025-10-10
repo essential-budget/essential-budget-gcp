@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, getRedirectResult } from 'firebase/auth';
 import { getStorage } from 'firebase/storage';
 
 // Firebase configuration from environment variables
@@ -15,6 +15,23 @@ const firebaseConfig = {
 // Initialize Firebase and Auth first
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
+
+// Capture redirect result IMMEDIATELY at module load
+// This must happen before React renders to catch the redirect
+console.log('[Firebase Config] Checking for redirect result...');
+const redirectResultPromise = getRedirectResult(auth)
+  .then((result) => {
+    if (result) {
+      console.log('[Firebase Config] Redirect result captured:', result.user.uid);
+    } else {
+      console.log('[Firebase Config] No redirect result');
+    }
+    return result;
+  })
+  .catch((error) => {
+    console.error('[Firebase Config] Redirect result error:', error);
+    return null;
+  });
 
 // Google Auth Provider (kept for web fallback scenarios)
 // Note: AuthService uses Capacitor plugin, but this provider
@@ -32,4 +49,4 @@ const storage = getStorage(app);
 //   connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true });
 // }
 
-export { auth, provider, storage };
+export { auth, provider, storage, redirectResultPromise };

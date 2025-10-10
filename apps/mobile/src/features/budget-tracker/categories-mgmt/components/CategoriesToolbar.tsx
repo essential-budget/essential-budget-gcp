@@ -15,6 +15,7 @@ import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
 import CategoryDeleteConfirmDialog from '@/features/budget-tracker/categories-mgmt/components/CategoryDeleteConfirmDialog';
 import { getHighestSort } from '@/core/utils/SortUtils';
+import { useBudgetPermission } from '@/features/budget-tracker/hooks';
 
 interface CategoriesToolbarProps {
   categories?: Category[];
@@ -30,6 +31,7 @@ const CategoriesToolbar = forwardRef<
   CategoriesToolbarProps
 >(({ categories = [], selectedCategory = undefined }, ref) => {
   const { budgetTrackerService } = useApp();
+  const { canEdit } = useBudgetPermission();
   const [presentAlert] = useIonAlert();
   const [presentToast] = useIonToast();
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -128,13 +130,13 @@ const CategoriesToolbar = forwardRef<
     <>
       <IonToolbar data-testid="categories-toolbar">
         <IonButtons slot="end">
-          <IonButton onClick={handleAdd}>
+          <IonButton onClick={handleAdd} disabled={!canEdit}>
             <IonIcon data-testid="add-category" slot="icon-only" icon={add} />
           </IonButton>
-          <IonButton onClick={handleEdit}>
+          <IonButton onClick={handleEdit} disabled={!canEdit}>
             <Pencil data-testid="edit-category" size={20} />
           </IonButton>
-          <IonButton onClick={handleDelete}>
+          <IonButton onClick={handleDelete} disabled={!canEdit}>
             <Trash data-testid="delete-category" size={20} />
           </IonButton>
         </IonButtons>

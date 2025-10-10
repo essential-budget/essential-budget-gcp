@@ -221,7 +221,7 @@ LANGUAGE plpgsql
 AS $$
 BEGIN
   -- Verify user owns the budget
-  IF NOT fn_user_can_access_budget(p_user_id, p_budget_id, 'admin') THEN
+  IF NOT fn_user_can_access_budget(p_user_id, p_budget_id, 'owner') THEN
     RAISE EXCEPTION 'User does not have permission to delete this budget';
   END IF;
 
@@ -692,7 +692,7 @@ DECLARE
   v_expires_at TIMESTAMPTZ;
 BEGIN
   -- Verify user owns the budget
-  IF NOT fn_user_can_access_budget(p_user_id, p_budget_id, 'admin') THEN
+  IF NOT fn_user_can_access_budget(p_user_id, p_budget_id, 'owner') THEN
     RAISE EXCEPTION 'User does not have permission to share this budget';
   END IF;
 

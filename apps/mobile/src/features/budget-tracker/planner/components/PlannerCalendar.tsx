@@ -1109,7 +1109,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
     }, []);
 
     return (
-      <div className="planner-calendar">
+      <div className={`planner-calendar ${!onReorder ? 'drag-disabled' : ''}`}>
         <FullCalendar
           ref={calendarRef}
           plugins={[dayGridPlugin, interactionPlugin]}
@@ -1124,8 +1124,9 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           eventClick={handleEventClick}
           eventContent={renderEventContent}
           datesSet={handleDatesSet}
-          editable={true}
-          droppable={true}
+          editable={!!onReorder}
+          droppable={!!onReorder}
+          eventClassNames={!onReorder ? 'fc-event-disabled' : ''}
           eventDragStart={handleEventDragStart}
           eventDrop={handleEventDrop}
           eventDragStop={handleEventDragStop}

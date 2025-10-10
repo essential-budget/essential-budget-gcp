@@ -268,7 +268,7 @@ CREATE TABLE budget_shares (
   shared_by_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   shared_with_email TEXT NOT NULL,
   shared_with_user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-  permission TEXT NOT NULL DEFAULT 'view' CHECK (permission IN ('view', 'edit', 'admin')),
+  permission TEXT NOT NULL DEFAULT 'view' CHECK (permission IN ('view', 'edit', 'owner')),
   accepted_at TIMESTAMPTZ,
   expires_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()

@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { createUserRepository, createBackupRepository } from '../repositories';
+import { createUserRepository, createBackupRepository, createBudgetRepository } from '../repositories';
 import { requirePremium } from '../middleware/auth';
 import { trackedAIProvider } from '../lib/services/ai-provider-tracked.service';
 import type { AIMessage } from '../lib/ai-providers';
@@ -348,6 +348,16 @@ budgetAIRoutes.post('/match-transactions', requirePremium, async (c) => {
       }
 
       const { budgetId, matchesToConfirm } = validationResult.data;
+
+      // Check if user has edit access to this budget
+      const budgetRepository = createBudgetRepository(options);
+      const hasEditAccess = await budgetRepository.canAccess(pgUser.id, budgetId, 'edit');
+
+      if (!hasEditAccess) {
+        throw new HTTPException(403, {
+          message: 'You do not have permission to resolve matches for this budget'
+        });
+      }
 
       console.log(`[Match Transactions] [${correlationId}] Confirming ${matchesToConfirm.length} matches`);
 

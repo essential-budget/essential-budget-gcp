@@ -241,17 +241,66 @@ export abstract class BaseRepository<T> extends EventEmitter {
 
   /**
    * Check if user has access to a resource
+   * Layer 2: Repository-level security guard
+   * Delegates to fn_user_can_access_budget() in database (same logic as Layer 1 middleware)
    */
   protected async checkAccess(
     userId: string,
     budgetId: string,
-    permission: 'view' | 'edit' | 'admin' = 'view',
+    permission: 'view' | 'edit' | 'owner' = 'view',
   ): Promise<boolean> {
     return this.callFunction<boolean>('fn_user_can_access_budget', [
       userId,
       budgetId,
       permission,
     ]);
+  }
+
+  /**
+   * Execute operation with budget access check
+   * Layer 2: Repository-level security guard
+   *
+   * Wraps repository operations in authorization logic.
+   * Throws error if user lacks required permission.
+   *
+   * @param userId - PostgreSQL user ID (NOT Firebase UID)
+   * @param budgetId - Budget UUID
+   * @param permission - Required permission level ('view' | 'edit' | 'owner')
+   * @param operation - Async function to execute if authorized
+   * @returns Result of operation
+   * @throws Error if access denied
+   *
+   * @example
+   * ```typescript
+   * // In account repository
+   * async delete(userId: string, accountId: string): Promise<void> {
+   *   const account = await this.findById(accountId);
+   *   return this.executeWithBudgetAccess(
+   *     userId,
+   *     account.budget_id,
+   *     'edit',
+   *     async () => {
+   *       await this.sqlClient`DELETE FROM accounts WHERE id = ${accountId}`;
+   *     }
+   *   );
+   * }
+   * ```
+   */
+  protected async executeWithBudgetAccess<R>(
+    userId: string,
+    budgetId: string,
+    permission: 'view' | 'edit' | 'owner',
+    operation: () => Promise<R>,
+  ): Promise<R> {
+    const hasAccess = await this.checkAccess(userId, budgetId, permission);
+
+    if (!hasAccess) {
+      throw new Error(
+        `Access denied: User ${userId} lacks ${permission} permission for budget ${budgetId}`,
+      );
+    }
+
+    return operation();
   }
 
   /**

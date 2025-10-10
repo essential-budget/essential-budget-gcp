@@ -252,7 +252,9 @@ export class DataSyncSSEService {
     // Listen for online/offline events
     if (typeof window !== 'undefined') {
       window.addEventListener('online', () => {
-        // console.log('!!! [SSE] Browser back online, attempting to reconnect...');
+        console.log(
+          '!!! [SSE] Browser back online, attempting to reconnect...',
+        );
         this.reconnectAttempts = 0; // Reset attempts when back online
         this.reconnectDelay = 1000; // Reset delay
         if (!this.isConnected() && !this.isConnecting) {
@@ -261,7 +263,7 @@ export class DataSyncSSEService {
       });
 
       window.addEventListener('offline', () => {
-        // console.log('!!! [SSE] Browser offline, disconnecting SSE');
+        console.log('!!! [SSE] Browser offline, disconnecting SSE');
         this.disconnect();
       });
     }
@@ -280,7 +282,7 @@ export class DataSyncSSEService {
 
     try {
       this.isConnecting = true;
-      // console.log('!!! [SSE] Starting connection process...');
+      console.log('!!! [SSE] Starting connection process...');
 
       const user = auth.currentUser;
       if (!user) {
@@ -297,7 +299,7 @@ export class DataSyncSSEService {
       this.abortController = new AbortController();
 
       const url = `${this.baseUrl}/api/sse/events`;
-      // console.log('!!! [SSE] Connecting to SSE endpoint with Authorization header:', url);
+      console.log('!!! [SSE] Connecting to SSE endpoint:', url);
 
       // Use fetchEventSource with Authorization header
       // Note: fetchEventSource returns a Promise that doesn't resolve until connection closes
@@ -310,7 +312,9 @@ export class DataSyncSSEService {
 
         onopen: (response) => {
           if (response.ok) {
-            // console.log('!!! [SSE] DataSyncSSEService: connection established successfully');
+            console.log(
+              '!!! [SSE] DataSyncSSEService: connection established successfully',
+            );
             // Set flags here since fetchEventSource won't resolve until connection closes
             this.isConnectedFlag = true;
             this.isConnecting = false;
@@ -323,11 +327,14 @@ export class DataSyncSSEService {
             response.status !== 429
           ) {
             // Client error (auth failure, etc.) - don't retry
-            // console.error('!!! [SSE] Client error, status:', response.status);
+            console.error('!!! [SSE] Client error, status:', response.status);
             throw new Error(`SSE connection failed: ${response.status}`);
           } else {
             // Server error or rate limit - will retry
-            // console.error('!!! [SSE] Server error, will retry. Status:', response.status);
+            console.error(
+              '!!! [SSE] Server error, will retry. Status:',
+              response.status,
+            );
             throw new Error(`SSE server error: ${response.status}`);
           }
         },
@@ -364,10 +371,10 @@ export class DataSyncSSEService {
           throw err; // This will trigger reconnection via scheduleReconnect
         },
 
-        // onclose: () => {
-        //   console.log('!!! [SSE] Connection closed by server');
-        //   // Will trigger reconnection
-        // },
+        onclose: () => {
+          console.log('!!! [SSE] Connection closed by server');
+          // Will trigger reconnection
+        },
 
         // Custom retry logic
         openWhenHidden: true, // Keep connection open when tab is hidden
@@ -397,10 +404,10 @@ export class DataSyncSSEService {
     // Handle system events
     if (eventType === 'connected') {
       this.connectionId = data.connectionId;
-      // console.log(
-      //   '!!! [SSE] DataSyncSSEService: connected with ID:',
-      //   this.connectionId,
-      // );
+      console.log(
+        '!!! [SSE] DataSyncSSEService: connected with ID:',
+        this.connectionId,
+      );
       this.notifyListeners('system.connected', data);
       return;
     }
@@ -412,7 +419,7 @@ export class DataSyncSSEService {
     }
 
     if (eventType === 'shutdown') {
-      // console.log('!!! [SSE] Server shutdown notification:', data.message);
+      console.log('!!! [SSE] Server shutdown notification:', data.message);
       this.notifyListeners('system.shutdown', data);
       this.disconnect();
       return;
@@ -478,12 +485,12 @@ export class DataSyncSSEService {
    * Handle data change events
    */
   private handleDataChangeEvent(event: DataChangeEvent): void {
-    // console.log(
-    //   '!!! [SSE] DataSyncSSEService: received event:',
-    //   event.eventType,
-    //   event.operation,
-    //   event,
-    // );
+    console.log(
+      '!!! [SSE] DataSyncSSEService: received event:',
+      event.eventType,
+      event.operation,
+      event,
+    );
 
     // Notify general listeners for this event type
     this.notifyListeners(event.eventType, event);
@@ -554,40 +561,40 @@ export class DataSyncSSEService {
   private scheduleReconnect(): void {
     // Clean up any existing connection first
     if (this.abortController) {
-      // console.log('!!! [SSE] Cleaning up existing connection before reconnect');
+      console.log('!!! [SSE] Cleaning up existing connection before reconnect');
       this.abortController.abort();
       this.abortController = null;
       this.connectionId = null;
     }
 
     if (this.reconnectTimer) {
-      // console.log('!!! [SSE] Reconnect already scheduled, skipping');
+      console.log('!!! [SSE] Reconnect already scheduled, skipping');
       return;
     }
 
     // Check if offline
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      // console.log('!!! [SSE] Browser offline, will reconnect when back online');
+      console.log('!!! [SSE] Browser offline, will reconnect when back online');
       return;
     }
 
     // Check max attempts
     this.reconnectAttempts++;
     if (this.reconnectAttempts > this.maxReconnectAttempts) {
-      // console.error(
-      //   `!!! [SSE] Max reconnection attempts (${this.maxReconnectAttempts}) exceeded. Stopping reconnection. Reload page or wait for online event.`,
-      // );
+      console.error(
+        `!!! [SSE] Max reconnection attempts (${this.maxReconnectAttempts}) exceeded. Stopping reconnection. Reload page or wait for online event.`,
+      );
       return;
     }
 
-    // console.log(
-    //   `!!! [SSE] Scheduling reconnection attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts} in ${this.reconnectDelay}ms`,
-    // );
+    console.log(
+      `!!! [SSE] Scheduling reconnection attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts} in ${this.reconnectDelay}ms`,
+    );
 
     this.reconnectTimer = setTimeout(() => {
-      // console.log(
-      //   '!!! [SSE] Reconnect timer fired, attempting to reconnect...',
-      // );
+      console.log(
+        '!!! [SSE] Reconnect timer fired, attempting to reconnect...',
+      );
       this.reconnectTimer = null;
       this.connect();
     }, this.reconnectDelay);
@@ -603,7 +610,7 @@ export class DataSyncSSEService {
    * Disconnect from SSE
    */
   disconnect(): void {
-    // console.log('!!! [SSE] Disconnecting...');
+    console.log('!!! [SSE] Disconnecting...');
 
     if (this.abortController) {
       this.abortController.abort();

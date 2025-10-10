@@ -11,6 +11,7 @@ import EmptyListMessage from '@/core/components/EmptyListMessage';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { IonContent, IonPage } from '@ionic/react';
 import { useSearch } from '@/core/hooks/useSearch';
+import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 
 interface AccountsPageProps {
   accounts: Account[] | null;
@@ -20,6 +21,7 @@ const AccountsPage: React.FC<AccountsPageProps> = ({ accounts }) => {
   const { budgetTrackerService } = useApp();
   const [selectedAccount, setSelectedAccount] = useState<Account | null>(null);
   const toolbarRef = useRef<AccountsToolbarRef>(null);
+  const { canEdit } = useBudgetPermission();
 
   const sortedAccounts = useMemo(
     () => [...(accounts ?? [])].sort((a, b) => a.sort - b.sort),
@@ -127,7 +129,8 @@ const AccountsPage: React.FC<AccountsPageProps> = ({ accounts }) => {
                 <AccountsGrid
                   accounts={accountsToDisplay}
                   selectedAccount={selectedAccount ?? undefined}
-                  onReorder={handleReorder}
+                  onReorder={canEdit ? handleReorder : undefined}
+                  disableDragging={!canEdit}
                   onSelect={handleSelected}
                   onRowDoubleClick={handleRowDoubleClick}
                 />

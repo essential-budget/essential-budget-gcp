@@ -1,11 +1,12 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
-import { createItemEventChangeRepository, createUserRepository } from '../repositories';
+import { requireBudgetAccess } from '../utils/access-control';
+import { createItemEventChangeRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { z } from 'zod';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 
-const itemEventsApp = new Hono<{ Variables: { user: DecodedIdToken } }>();
+const itemEventsApp = new Hono<{ Variables: { user: DecodedIdToken; pgUserId: string; budgetId: string } }>();
 
 // Apply auth middleware to all routes
 itemEventsApp.use('*', authMiddleware);
@@ -30,21 +31,16 @@ const ReorderSchema = z.object({
 });
 
 // PUT /api/budgets/:budgetId/item-events/bulk-update - Bulk update for drag-drop
-itemEventsApp.put('/budgets/:budgetId/item-events/bulk-update', async (c) => {
-  const budgetId = c.req.param('budgetId');
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
+itemEventsApp.put('/budgets/:budgetId/item-events/bulk-update', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
 
   try {
     const body = await c.req.json();
     const validated = BulkUpdateSchema.parse(body);
 
     const options = getRepositoryOptions(c);
-    const userRepository = createUserRepository(options);
     const itemEventChangeRepository = createItemEventChangeRepository(options);
-
-    // Get or create PostgreSQL user
-    const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
 
     // Process each update
     const results = await Promise.all(
@@ -67,7 +63,7 @@ itemEventsApp.put('/budgets/:budgetId/item-events/bulk-update', async (c) => {
           return { id: update.id, error: 'Not found' };
         }
 
-        const updatedChange = await itemEventChangeRepository.upsert(pgUser.id, {
+        const updatedChange = await itemEventChangeRepository.upsert(pgUserId, {
           id: update.id,
           budgetId,
           itemId: existingChange.itemId,
@@ -101,8 +97,8 @@ itemEventsApp.put('/budgets/:budgetId/item-events/bulk-update', async (c) => {
 });
 
 // POST /api/budgets/:budgetId/item-events/reorder - Reorder item events
-itemEventsApp.post('/budgets/:budgetId/item-events/reorder', async (c) => {
-  const budgetId = c.req.param('budgetId');
+itemEventsApp.post('/budgets/:budgetId/item-events/reorder', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId');
 
   try {
     const body = await c.req.json();
@@ -138,21 +134,13 @@ itemEventsApp.post('/budgets/:budgetId/item-events/reorder', async (c) => {
 });
 
 // POST /api/budgets/:budgetId/item-events/:id/resolve - Resolve an event atomically
-itemEventsApp.post('/budgets/:budgetId/item-events/:id/resolve', async (c) => {
-  const budgetId = c.req.param('budgetId');
+itemEventsApp.post('/budgets/:budgetId/item-events/:id/resolve', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
   const eventId = c.req.param('id'); // Format: itemId-position
-  const user = c.get('user');
   const correlationId = c.req.header('X-Correlation-ID');
 
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
   try {
-    const options = getRepositoryOptions(c);
-    const userRepository = createUserRepository(options);
-
-    // Get or create PostgreSQL user
-    const pgUser = await userRepository.findOrCreate(user.uid, user.email || '');
-
     // Parse the event ID (format: itemId-position)
     // Handle UUIDs which contain hyphens - split from the last hyphen
     const lastHyphenIndex = eventId.lastIndexOf('-');
@@ -171,7 +159,7 @@ itemEventsApp.post('/budgets/:budgetId/item-events/:id/resolve', async (c) => {
     // Use atomic operation service
     const { atomicOperations } = await import('../services/AtomicOperations');
     const result = await atomicOperations.resolveItemEvent(
-      pgUser.id,
+      pgUserId,
       budgetId,
       itemId,
       position,

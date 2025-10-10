@@ -12,11 +12,13 @@ import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { IonContent, IonPage } from '@ionic/react';
 import { useTreeSearch } from '@/features/budget-tracker/categories-mgmt/hooks/useTreeSearch';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 
 const MAX_CATEGORY_LEVEL = 2;
 
 const CategoriesPage: React.FC = () => {
   const { budgetTrackerService } = useApp();
+  const { canEdit } = useBudgetPermission();
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(
     null,
   );
@@ -253,8 +255,11 @@ const CategoriesPage: React.FC = () => {
               onDoubleClick={handleRowDoubleClick}
               maxLevel={MAX_CATEGORY_LEVEL}
               maxLevelMessage="Only two category levels are supported."
-              onDrop={(activeId, parentId, overId, items) =>
-                handleDrop(activeId, parentId, overId, items)
+              onDrop={
+                canEdit
+                  ? (activeId, parentId, overId, items) =>
+                      handleDrop(activeId, parentId, overId, items)
+                  : undefined
               }
             />
           </>

@@ -14,9 +14,16 @@ import {
   useIonToast,
   useIonAlert,
 } from '@ionic/react';
-import { trashOutline, personAddOutline, checkmarkCircle } from 'ionicons/icons';
+import {
+  trashOutline,
+  personAddOutline,
+  checkmarkCircle,
+} from 'ionicons/icons';
 import type { Budget } from '@my-eb-app/shared/types/budget-tracker';
-import type { BudgetShareResponse, PermissionLevel } from '@my-eb-app/shared/schemas';
+import type {
+  BudgetShareResponse,
+  PermissionLevel,
+} from '@my-eb-app/shared/schemas';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FormError from '@/core/components/FormError';
 import FieldLabel from '@/core/components/FieldLabel';
@@ -40,7 +47,10 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
   onClose,
 }) => {
   const [shares, setShares] = useState<BudgetShareResponse[]>([]);
-  const [newShare, setNewShare] = useState<NewShareForm>({ email: '', permission: 'view' });
+  const [newShare, setNewShare] = useState<NewShareForm>({
+    email: '',
+    permission: 'view',
+  });
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,7 +67,9 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
     setError(null);
 
     try {
-      const budgetShares = await budgetTrackerService.getBudgetShares(budget.id);
+      const budgetShares = await budgetTrackerService.getBudgetShares(
+        budget.id,
+      );
       setShares(budgetShares);
     } catch (err) {
       console.error('Failed to load budget shares:', err);
@@ -105,7 +117,7 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
       await budgetTrackerService.shareBudget(
         budget.id,
         newShare.email.trim(),
-        newShare.permission
+        newShare.permission,
       );
 
       presentToast({
@@ -134,14 +146,17 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
     }
   };
 
-  const handleUpdatePermission = async (share: BudgetShareResponse, newPermission: PermissionLevel) => {
+  const handleUpdatePermission = async (
+    share: BudgetShareResponse,
+    newPermission: PermissionLevel,
+  ) => {
     if (!budget?.id || !share.shared_with_user_id) return;
 
     try {
       await budgetTrackerService.updateSharePermission(
         budget.id,
         share.shared_with_user_id,
-        newPermission
+        newPermission,
       );
 
       presentToast({
@@ -178,7 +193,10 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
           role: 'destructive',
           handler: async () => {
             try {
-              await budgetTrackerService.revokeShare(budget.id, share.shared_with_user_id!);
+              await budgetTrackerService.revokeShare(
+                budget.id,
+                share.shared_with_user_id!,
+              );
 
               presentToast({
                 message: 'Access revoked',
@@ -208,8 +226,8 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
         return 'View Only';
       case 'edit':
         return 'Can Edit';
-      case 'admin':
-        return 'Admin';
+      case 'owner':
+        return 'Owner';
       default:
         return permission;
     }
@@ -249,12 +267,14 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
                 <FieldLabel label="Permission" />
                 <IonSelect
                   value={newShare.permission}
-                  onIonChange={(e) => setNewShare({ ...newShare, permission: e.detail.value })}
+                  onIonChange={(e) =>
+                    setNewShare({ ...newShare, permission: e.detail.value })
+                  }
                   disabled={isSaving}
                 >
                   <IonSelectOption value="view">View Only</IonSelectOption>
                   <IonSelectOption value="edit">Can Edit</IonSelectOption>
-                  <IonSelectOption value="admin">Admin</IonSelectOption>
+                  <IonSelectOption value="owner">Owner</IonSelectOption>
                 </IonSelect>
               </IonItem>
             </IonList>
@@ -315,20 +335,28 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
                         </IonNote>
                       )}
                       {share.accepted_at && (
-                        <IonIcon icon={checkmarkCircle} color="success" className="accepted-icon" />
+                        <IonIcon
+                          icon={checkmarkCircle}
+                          color="success"
+                          className="accepted-icon"
+                        />
                       )}
                     </div>
 
                     <div className="share-actions" slot="end">
                       <IonSelect
                         value={share.permission}
-                        onIonChange={(e) => handleUpdatePermission(share, e.detail.value)}
+                        onIonChange={(e) =>
+                          handleUpdatePermission(share, e.detail.value)
+                        }
                         interface="popover"
                         className="permission-select"
                       >
-                        <IonSelectOption value="view">View Only</IonSelectOption>
+                        <IonSelectOption value="view">
+                          View Only
+                        </IonSelectOption>
                         <IonSelectOption value="edit">Can Edit</IonSelectOption>
-                        <IonSelectOption value="admin">Admin</IonSelectOption>
+                        <IonSelectOption value="owner">Owner</IonSelectOption>
                       </IonSelect>
 
                       <IonButton
@@ -350,9 +378,16 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
             <IonNote>
               <strong>Permission Levels:</strong>
               <ul>
-                <li><strong>View Only:</strong> Can view budget data</li>
-                <li><strong>Can Edit:</strong> Can view and modify budget data</li>
-                <li><strong>Admin:</strong> Can edit and share the budget with others</li>
+                <li>
+                  <strong>View Only:</strong> Can view budget data
+                </li>
+                <li>
+                  <strong>Can Edit:</strong> Can view and modify budget data
+                </li>
+                <li>
+                  <strong>Owner:</strong> Can edit, delete and share the budget
+                  with others
+                </li>
               </ul>
             </IonNote>
           </div>

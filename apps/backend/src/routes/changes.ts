@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
-import { createItemEventChangeRepository, createUserRepository } from '../repositories';
+import { createItemEventChangeRepository } from '../repositories';
 import { authMiddleware } from '../middleware/auth';
+import { requireBudgetAccess } from '../utils/access-control';
 import {
   UpsertChangeSchema,
   UpdateChangeSchema,
@@ -10,20 +11,19 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 import { ZodError } from 'zod';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 
-const changesApp = new Hono<{ Variables: { user: DecodedIdToken } }>();
+const changesApp = new Hono<{ Variables: { user: DecodedIdToken; budgetId?: string; pgUserId?: string } }>();
 
 // Apply auth middleware to all routes
 changesApp.use('*', authMiddleware);
 
-
 // GET /api/budgets/:budgetId/changes - Get all changes for a budget
-changesApp.get('/budgets/:budgetId/changes', async (c) => {
-  const budgetId = c.req.param('budgetId');
-
+changesApp.get('/budgets/:budgetId/changes', requireBudgetAccess(), async (c) => {
   try {
-    const { includeInHistory } = c.req.query();
+    const budgetId = c.get('budgetId')!;
     const options = getRepositoryOptions(c);
     const itemEventChangeRepository = createItemEventChangeRepository(options);
+
+    const { includeInHistory } = c.req.query();
     const changes = await itemEventChangeRepository.findByBudgetId(
       budgetId,
       includeInHistory === 'true'
@@ -37,12 +37,13 @@ changesApp.get('/budgets/:budgetId/changes', async (c) => {
 });
 
 // GET /api/budgets/:budgetId/items/:itemId/changes - Get changes for a specific item
-changesApp.get('/budgets/:budgetId/items/:itemId/changes', async (c) => {
+changesApp.get('/budgets/:budgetId/items/:itemId/changes', requireBudgetAccess(), async (c) => {
   const itemId = c.req.param('itemId');
 
   try {
     const options = getRepositoryOptions(c);
     const itemEventChangeRepository = createItemEventChangeRepository(options);
+
     const changes = await itemEventChangeRepository.findByItemId(itemId);
     return c.json(changes);
   } catch (error) {
@@ -52,7 +53,7 @@ changesApp.get('/budgets/:budgetId/items/:itemId/changes', async (c) => {
 });
 
 // GET /api/budgets/:budgetId/items/:itemId/changes/:position - Get change for specific position
-changesApp.get('/budgets/:budgetId/items/:itemId/changes/:position', async (c) => {
+changesApp.get('/budgets/:budgetId/items/:itemId/changes/:position', requireBudgetAccess(), async (c) => {
   const itemId = c.req.param('itemId');
   const position = parseInt(c.req.param('position'));
 
@@ -63,6 +64,7 @@ changesApp.get('/budgets/:budgetId/items/:itemId/changes/:position', async (c) =
   try {
     const options = getRepositoryOptions(c);
     const itemEventChangeRepository = createItemEventChangeRepository(options);
+
     const change = await itemEventChangeRepository.findByPosition(itemId, position);
     if (!change) {
       return c.json({ error: 'Change not found' }, 404);
@@ -75,10 +77,9 @@ changesApp.get('/budgets/:budgetId/items/:itemId/changes/:position', async (c) =
 });
 
 // POST /api/budgets/:budgetId/changes - Create or update a change
-changesApp.post('/budgets/:budgetId/changes', async (c) => {
-  const budgetId = c.req.param('budgetId');
+changesApp.post('/budgets/:budgetId/changes', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId')!;
   const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   let body;
   try {
@@ -86,11 +87,7 @@ changesApp.post('/budgets/:budgetId/changes', async (c) => {
     const validated = UpsertChangeSchema.parse(body);
 
     const options = getRepositoryOptions(c);
-    const userRepository = createUserRepository(options);
     const itemEventChangeRepository = createItemEventChangeRepository(options);
-
-    // Get or create PostgreSQL user (for potential future DB operations)
-    await userRepository.findOrCreate(user.uid, user.email || '');
 
     // Extract transactions from validated data (txs property in schema)
     const { txs, ...changeData } = validated;
@@ -133,27 +130,22 @@ changesApp.post('/budgets/:budgetId/changes', async (c) => {
 });
 
 // PUT /api/budgets/:budgetId/changes/:id - Update a change
-changesApp.put('/budgets/:budgetId/changes/:id', async (c) => {
+changesApp.put('/budgets/:budgetId/changes/:id', requireBudgetAccess('edit'), async (c) => {
   const changeId = c.req.param('id');
-  const budgetId = c.req.param('budgetId');
+  const budgetId = c.get('budgetId')!;
   const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
     const body = await c.req.json();
     const validated = UpdateChangeSchema.parse(body);
 
     const options = getRepositoryOptions(c);
-    const userRepository = createUserRepository(options);
     const itemEventChangeRepository = createItemEventChangeRepository(options);
 
     const existingChange = await itemEventChangeRepository.findById(changeId);
     if (!existingChange) {
       return c.json({ error: 'Change not found' }, 404);
     }
-
-    // Get or create PostgreSQL user (for potential future DB operations)
-    await userRepository.findOrCreate(user.uid, user.email || '');
 
     // Extract transactions from validated data (txs property in schema)
     const { txs, ...changeData } = validated;
@@ -199,7 +191,7 @@ changesApp.put('/budgets/:budgetId/changes/:id', async (c) => {
 });
 
 // POST /api/budgets/:budgetId/changes/:id/transaction - Add a transaction to a change
-changesApp.post('/budgets/:budgetId/changes/:id/transaction', async (c) => {
+changesApp.post('/budgets/:budgetId/changes/:id/transaction', requireBudgetAccess('edit'), async (c) => {
   const changeId = c.req.param('id');
 
   try {
@@ -221,18 +213,13 @@ changesApp.post('/budgets/:budgetId/changes/:id/transaction', async (c) => {
 });
 
 // POST /api/budgets/:budgetId/changes/:id/mark-history - Mark change as in history
-changesApp.post('/budgets/:budgetId/changes/:id/mark-history', async (c) => {
+changesApp.post('/budgets/:budgetId/changes/:id/mark-history', requireBudgetAccess('edit'), async (c) => {
   const changeId = c.req.param('id');
   const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
     const options = getRepositoryOptions(c);
-    const userRepository = createUserRepository(options);
     const itemEventChangeRepository = createItemEventChangeRepository(options);
-
-    // Get or create PostgreSQL user (for potential future DB operations)
-    await userRepository.findOrCreate(user.uid, user.email || '');
 
     // Pass Firebase UID for SSE event routing
     await itemEventChangeRepository.markAsInHistory(user.uid, changeId);
@@ -244,18 +231,13 @@ changesApp.post('/budgets/:budgetId/changes/:id/mark-history', async (c) => {
 });
 
 // POST /api/budgets/:budgetId/changes/:id/restore - Restore change from history
-changesApp.post('/budgets/:budgetId/changes/:id/restore', async (c) => {
+changesApp.post('/budgets/:budgetId/changes/:id/restore', requireBudgetAccess('edit'), async (c) => {
   const changeId = c.req.param('id');
   const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
     const options = getRepositoryOptions(c);
-    const userRepository = createUserRepository(options);
     const itemEventChangeRepository = createItemEventChangeRepository(options);
-
-    // Get or create PostgreSQL user (for potential future DB operations)
-    await userRepository.findOrCreate(user.uid, user.email || '');
 
     // Pass Firebase UID for SSE event routing
     await itemEventChangeRepository.restoreFromHistory(user.uid, changeId);
@@ -267,18 +249,13 @@ changesApp.post('/budgets/:budgetId/changes/:id/restore', async (c) => {
 });
 
 // DELETE /api/budgets/:budgetId/changes/:id - Delete a change
-changesApp.delete('/budgets/:budgetId/changes/:id', async (c) => {
+changesApp.delete('/budgets/:budgetId/changes/:id', requireBudgetAccess('edit'), async (c) => {
   const changeId = c.req.param('id');
   const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   try {
     const options = getRepositoryOptions(c);
-    const userRepository = createUserRepository(options);
     const itemEventChangeRepository = createItemEventChangeRepository(options);
-
-    // Get or create PostgreSQL user (for potential future DB operations)
-    await userRepository.findOrCreate(user.uid, user.email || '');
 
     // Pass Firebase UID for SSE event routing
     await itemEventChangeRepository.delete(user.uid, changeId);
@@ -290,11 +267,10 @@ changesApp.delete('/budgets/:budgetId/changes/:id', async (c) => {
 });
 
 // DELETE /api/budgets/:budgetId/items/:itemId/changes/:position - Delete change by position
-changesApp.delete('/budgets/:budgetId/items/:itemId/changes/:position', async (c) => {
+changesApp.delete('/budgets/:budgetId/items/:itemId/changes/:position', requireBudgetAccess('edit'), async (c) => {
   const itemId = c.req.param('itemId');
   const position = parseInt(c.req.param('position'));
   const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
   if (isNaN(position)) {
     return c.json({ error: 'Position must be a number' }, 400);
@@ -302,11 +278,7 @@ changesApp.delete('/budgets/:budgetId/items/:itemId/changes/:position', async (c
 
   try {
     const options = getRepositoryOptions(c);
-    const userRepository = createUserRepository(options);
     const itemEventChangeRepository = createItemEventChangeRepository(options);
-
-    // Get or create PostgreSQL user (for potential future DB operations)
-    await userRepository.findOrCreate(user.uid, user.email || '');
 
     // Pass Firebase UID for SSE event routing
     await itemEventChangeRepository.deleteByPosition(user.uid, itemId, position);

@@ -54,6 +54,7 @@ import {
 import { useTransactionResolver } from '../hooks/useTransactionResolver';
 import { DateUtils } from '@/core/utils/DateUtils';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
+import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 
 // Type guard to check if an item is a header
 const isItemEventHeader = (event: GridItemEvent): event is ItemEventHeader => {
@@ -100,6 +101,7 @@ export function findNearestItemEvent(
 const PlannerPage: React.FC = () => {
   const { currency, canAccessPremiumFeatures, settings, refreshSettings } =
     useApp();
+  const { canEdit } = useBudgetPermission();
 
   const headerOptions = [
     { type: PlannerHeaderType.None, label: 'No Headers' },
@@ -647,10 +649,10 @@ const PlannerPage: React.FC = () => {
                       events={eventsToDisplay}
                       selectedItemEvent={selectedItemEvent ?? undefined}
                       columns={activeColumns}
-                      onReorder={handleReorder}
+                      onReorder={canEdit ? handleReorder : undefined}
                       onSelect={handleSelected}
                       onRowDoubleClick={handleRowDoubleClick}
-                      disableDragging={filteredCount > 0}
+                      disableDragging={!canEdit || filteredCount > 0}
                       scrollToSelection={shouldScrollToSelection}
                     />
                     {/* Grid-specific popovers - render only when in grid mode */}
@@ -750,7 +752,9 @@ const PlannerPage: React.FC = () => {
                     onSelect={handleSelected}
                     onDoubleClick={handleRowDoubleClick}
                     maxEventsPerDay={maxEventsPerDay}
-                    onReorder={async (
+                    onReorder={
+                      canEdit
+                        ? async (
                       eventId,
                       targetDate,
                       insertAfterEventId,
@@ -943,7 +947,9 @@ const PlannerPage: React.FC = () => {
                       );
 
                       console.log('saveItemEventChange completed');
-                    }}
+                    }
+                        : undefined
+                    }
                     currency={currency}
                     onTitleChange={setCalendarTitle}
                     hideTitle={!isMobile}

@@ -1,19 +1,22 @@
 import { Hono } from 'hono';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import admin from 'firebase-admin';
-import { sql } from '../db/config';
 import { createBudgetRepository, createUserRepository } from '../repositories';
 import { ShareBudgetRequestSchema, UpdateSharePermissionRequestSchema } from '@my-eb-app/shared/schemas';
 import { getRepositoryOptions } from '../utils/repository-helpers';
+import { requireBudgetAccess } from '../utils/access-control';
+import { sql } from '../db/config';
 
 // Type for user context from auth middleware
 interface UserContext {
   user: DecodedIdToken;
+  pgUserId: string;
+  budgetId: string;
   correlationId?: string;
   startTime?: number;
 }
 
-// Middleware helper to get or create PostgreSQL user from Firebase auth
+// Middleware helper to get or create PostgreSQL user from Firebase auth (for non-context users)
 async function ensurePostgresUser(firebaseUid: string, email: string | undefined, options: ReturnType<typeof getRepositoryOptions>) {
   const userRepository = createUserRepository(options);
   return userRepository.findOrCreate(firebaseUid, email || '');
@@ -28,24 +31,14 @@ async function ensurePostgresUser(firebaseUid: string, email: string | undefined
 export const budgetSharingRoutes = new Hono<{ Variables: UserContext }>();
 
 // POST /api/budgets/:id/share - Share a budget with another user
-budgetSharingRoutes.post('/:id/share', async (c) => {
+budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) => {
   const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const budgetId = c.req.param('id');
+  const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
 
   const options = getRepositoryOptions(c);
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
-
-    const budgetRepository = createBudgetRepository(options);
-    // Check if user owns the budget or has admin permission
-    const canShare = await budgetRepository.canAccess(pgUser.id, budgetId, 'admin');
-    if (!canShare) {
-      return c.json({ error: 'Only budget owners or admins can share' }, 403);
-    }
-
     // Validate request body with Zod
     const bodyData = await c.req.json();
     const validation = ShareBudgetRequestSchema.safeParse(bodyData);
@@ -81,9 +74,10 @@ budgetSharingRoutes.post('/:id/share', async (c) => {
       console.log(`User ${body.email} not found in Firebase, will create invitation`);
     }
 
+    const budgetRepository = createBudgetRepository(options);
     const share = await budgetRepository.shareBudgetWithUser(
       budgetId,
-      pgUser.id,
+      pgUserId,
       body.email,
       sharedWithUserId,
       body.permission
@@ -103,24 +97,13 @@ budgetSharingRoutes.post('/:id/share', async (c) => {
 });
 
 // GET /api/budgets/:id/shares - Get all shares for a budget
-budgetSharingRoutes.get('/:id/shares', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const budgetId = c.req.param('id');
+budgetSharingRoutes.get('/:id/shares', requireBudgetAccess('owner'), async (c) => {
+  const budgetId = c.get('budgetId');
 
   const options = getRepositoryOptions(c);
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
-
     const budgetRepository = createBudgetRepository(options);
-    // Check if user has access to the budget
-    const hasAccess = await budgetRepository.userHasAccess(pgUser.id, budgetId);
-    if (!hasAccess) {
-      return c.json({ error: 'Access denied' }, 403);
-    }
-
     const shares = await budgetRepository.getBudgetShares(budgetId);
     return c.json(shares);
   } catch (error) {
@@ -133,29 +116,13 @@ budgetSharingRoutes.get('/:id/shares', async (c) => {
 });
 
 // PATCH /api/budgets/:id/share/:shareUserId - Update share permission
-budgetSharingRoutes.patch('/:id/share/:shareUserId', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const budgetId = c.req.param('id');
+budgetSharingRoutes.patch('/:id/share/:shareUserId', requireBudgetAccess('owner'), async (c) => {
+  const budgetId = c.get('budgetId');
   const shareUserFirebaseUid = c.req.param('shareUserId');
 
   const options = getRepositoryOptions(c);
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
-
-    // Only budget owner can update permissions
-    const [owner] = await sql`
-      SELECT 1 FROM budgets
-      WHERE id = ${budgetId}::uuid
-      AND user_id = ${pgUser.id}::uuid
-    `;
-
-    if (!owner) {
-      return c.json({ error: 'Only budget owners can update share permissions' }, 403);
-    }
-
     // Validate request body with Zod
     const bodyData = await c.req.json();
     const validation = UpdateSharePermissionRequestSchema.safeParse(bodyData);
@@ -237,29 +204,13 @@ budgetSharingRoutes.patch('/:id/share/:shareUserId', async (c) => {
 });
 
 // DELETE /api/budgets/:id/share/:shareUserId - Revoke share
-budgetSharingRoutes.delete('/:id/share/:shareUserId', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const budgetId = c.req.param('id');
+budgetSharingRoutes.delete('/:id/share/:shareUserId', requireBudgetAccess('owner'), async (c) => {
+  const budgetId = c.get('budgetId');
   const shareUserFirebaseUid = c.req.param('shareUserId');
 
   const options = getRepositoryOptions(c);
 
   try {
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
-
-    // Only budget owner can revoke shares
-    const [owner] = await sql`
-      SELECT 1 FROM budgets
-      WHERE id = ${budgetId}::uuid
-      AND user_id = ${pgUser.id}::uuid
-    `;
-
-    if (!owner) {
-      return c.json({ error: 'Only budget owners can revoke shares' }, 403);
-    }
-
     // Look up the shared user's PostgreSQL ID from their Firebase UID
     const [sharedPgUser] = await sql`
       SELECT id FROM users
@@ -286,6 +237,27 @@ budgetSharingRoutes.delete('/:id/share/:shareUserId', async (c) => {
     console.error('Error revoking share:', error);
     return c.json({
       error: 'Failed to revoke share',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    }, 500);
+  }
+});
+
+// GET /api/budgets/:id/permission - Get current user's permission for this budget
+budgetSharingRoutes.get('/:id/permission', requireBudgetAccess(), async (c) => {
+  const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
+
+  const options = getRepositoryOptions(c);
+
+  try {
+    const budgetRepository = createBudgetRepository(options);
+    const permission = await budgetRepository.getUserPermission(pgUserId, budgetId);
+
+    return c.json({ permission });
+  } catch (error) {
+    console.error('Error fetching user permission:', error);
+    return c.json({
+      error: 'Failed to fetch permission',
       details: error instanceof Error ? error.message : 'Unknown error'
     }, 500);
   }

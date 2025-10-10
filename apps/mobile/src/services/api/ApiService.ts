@@ -358,7 +358,11 @@ export class ApiService {
   }
 
   private handleItemEventUpdate(event: any): void {
-    // console.log('!!! [SSE] handleItemEventUpdate received:', event.operation, JSON.stringify(event.data));
+    console.log(
+      '!!! [SSE] handleItemEventUpdate received:',
+      event.operation,
+      JSON.stringify(event.data),
+    );
 
     // Ignore events from our own requests to prevent visual glitches
     if (
@@ -433,11 +437,11 @@ export class ApiService {
   }
 
   private handleCompositeUpdate(event: any): void {
-    // console.log(
-    //   '!!! [SSE] handleCompositeUpdate received:',
-    //   event.operation,
-    //   event,
-    // );
+    console.log(
+      '!!! [SSE] handleCompositeUpdate received:',
+      event.operation,
+      event,
+    );
 
     // Ignore events from our own requests to prevent visual glitches
     if (
