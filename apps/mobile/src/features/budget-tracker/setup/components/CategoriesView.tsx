@@ -8,22 +8,27 @@ import { TreeItem } from '@/core/components/SortableTree/types';
 import { UniqueIdentifier } from '@dnd-kit/core';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
-import AppHeader from '@/core/components/AppHeader/AppHeader';
-import { IonContent, IonPage } from '@ionic/react';
 import { useTreeSearch } from '@/features/budget-tracker/categories-mgmt/hooks/useTreeSearch';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 
 const MAX_CATEGORY_LEVEL = 2;
 
-const CategoriesPage: React.FC = () => {
+interface CategoriesViewProps {
+  onReady?: (
+    handleSearch: (query: string) => void,
+    searchQuery: string,
+    filteredCount: number,
+  ) => void;
+}
+
+const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
   const { budgetTrackerService } = useApp();
   const { canEdit } = useBudgetPermission();
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(
     null,
   );
   const [categories, setCategories] = useState<Category[] | null>(null);
-  // Remove localCategories - we'll work directly with categories from the subscription
   const toolbarRef = useRef<CategoriesToolbarRef>(null);
 
   useEffect(() => {
@@ -68,6 +73,13 @@ const CategoriesPage: React.FC = () => {
     getChildren,
   });
 
+  // Notify parent when search state is ready
+  useEffect(() => {
+    if (onReady) {
+      onReady(handleSearch, searchQuery, filteredCount);
+    }
+  }, [onReady, handleSearch, searchQuery, filteredCount]);
+
   const handleSelect = (id: UniqueIdentifier) => {
     budgetTrackerService.selectCategory(id.toString());
   };
@@ -94,8 +106,6 @@ const CategoriesPage: React.FC = () => {
     const treeItems = rootCategories.map((c) => mapCategory(c));
     return treeItems;
   };
-
-  // Remove handleTreeChange - we'll only use handleDrop like the old version
 
   /**
    * Updates the database when a category item is dropped.
@@ -196,51 +206,25 @@ const CategoriesPage: React.FC = () => {
   };
 
   if (!categories) {
-    return (
-      <IonPage>
-        <AppHeader />
-        <IonContent>
-          <DelayedSpinner delay={500} />
-        </IonContent>
-      </IonPage>
-    );
+    return <DelayedSpinner delay={500} />;
   }
 
   return (
-    <IonPage>
-      <AppHeader
-        onSearch={handleSearch}
-        searchQuery={searchQuery}
-        filteredCount={filteredCount}
-      />
-      <IonContent>
-        {getCategories().length === 0 ? (
-          searchQuery.trim() ? (
-            <>
-              <CategoriesToolbar
-                ref={toolbarRef}
-                categories={categories}
-                selectedCategory={selectedCategory ?? undefined}
-              />
-              <EmptyListMessage
-                listName="Results"
-                description="No categories match your search query."
-                showToolbarTip={false}
-              />
-            </>
-          ) : (
-            <>
-              <CategoriesToolbar
-                ref={toolbarRef}
-                categories={categories}
-                selectedCategory={selectedCategory ?? undefined}
-              />
-              <EmptyListMessage
-                listName="Categories"
-                description="These are used to organize your income sources and expenses."
-              />
-            </>
-          )
+    <>
+      {getCategories().length === 0 ? (
+        searchQuery.trim() ? (
+          <>
+            <CategoriesToolbar
+              ref={toolbarRef}
+              categories={categories}
+              selectedCategory={selectedCategory ?? undefined}
+            />
+            <EmptyListMessage
+              listName="Results"
+              description="No categories match your search query."
+              showToolbarTip={false}
+            />
+          </>
         ) : (
           <>
             <CategoriesToolbar
@@ -248,25 +232,37 @@ const CategoriesPage: React.FC = () => {
               categories={categories}
               selectedCategory={selectedCategory ?? undefined}
             />
-            <SortableTree
-              items={getCategories()}
-              collapsible
-              onSelect={handleSelect}
-              onDoubleClick={handleRowDoubleClick}
-              maxLevel={MAX_CATEGORY_LEVEL}
-              maxLevelMessage="Only two category levels are supported."
-              onDrop={
-                canEdit
-                  ? (activeId, parentId, overId, items) =>
-                      handleDrop(activeId, parentId, overId, items)
-                  : undefined
-              }
+            <EmptyListMessage
+              listName="Categories"
+              description="These are used to organize your income sources and expenses."
             />
           </>
-        )}
-      </IonContent>
-    </IonPage>
+        )
+      ) : (
+        <>
+          <CategoriesToolbar
+            ref={toolbarRef}
+            categories={categories}
+            selectedCategory={selectedCategory ?? undefined}
+          />
+          <SortableTree
+            items={getCategories()}
+            collapsible
+            onSelect={handleSelect}
+            onDoubleClick={handleRowDoubleClick}
+            maxLevel={MAX_CATEGORY_LEVEL}
+            maxLevelMessage="Only two category levels are supported."
+            onDrop={
+              canEdit
+                ? (activeId, parentId, overId, items) =>
+                    handleDrop(activeId, parentId, overId, items)
+                : undefined
+            }
+          />
+        </>
+      )}
+    </>
   );
 };
 
-export default CategoriesPage;
+export default CategoriesView;

@@ -9,8 +9,6 @@ import {
   IonBadge,
 } from '@ionic/react';
 import {
-  time,
-  barChart,
   chevronForward,
   sparklesOutline,
   lockClosedOutline,
@@ -56,22 +54,6 @@ const MorePage: React.FC = () => {
       route: ROUTES.AI_CHAT,
       isPremium: true,
       hasAccess: featureGates.hasAccess(FEATURE_IDS.AI_AUTOMATION),
-    },
-    {
-      icon: time,
-      label: featureGates.getFeatureLabel(FEATURE_IDS.TRANSACTION_HISTORY),
-      description: 'View transaction history',
-      route: ROUTES.BUDGET_TRACKER_HISTORY,
-      isPremium: true,
-      hasAccess: featureGates.hasAccess(FEATURE_IDS.TRANSACTION_HISTORY),
-    },
-    {
-      icon: barChart,
-      label: featureGates.getFeatureLabel(FEATURE_IDS.CHARTS),
-      description: 'View budget analytics',
-      route: ROUTES.BUDGET_TRACKER_CHARTS,
-      isPremium: true,
-      hasAccess: featureGates.hasAccess(FEATURE_IDS.CHARTS),
     },
   ], [subscriptionStatus]);
 

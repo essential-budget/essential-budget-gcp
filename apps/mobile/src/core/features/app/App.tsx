@@ -97,9 +97,15 @@ const configureStatusBar = async (isDark: boolean) => {
     isDark ? 'dark' : 'light',
   );
 
+  // Check if running on a native platform
+  if (!isPlatform('hybrid') || !Capacitor.isPluginAvailable('StatusBar')) {
+    console.log('>>> StatusBar: Not running on native platform, skipping');
+    return;
+  }
+
   if (!isPlatform('android')) {
     console.log(
-      '>>> StatusBar: Not Android, using standard StatusBar plugin only',
+      '>>> StatusBar: iOS detected, using standard StatusBar plugin only',
     );
 
     // On iOS, just use the standard plugin
@@ -111,12 +117,6 @@ const configureStatusBar = async (isDark: boolean) => {
     } catch (error) {
       console.error('>>> StatusBar: iOS configuration failed:', error);
     }
-    return;
-  }
-
-  // Check if plugins are available
-  if (!isPlatform('hybrid') || !Capacitor.isPluginAvailable('StatusBar')) {
-    console.log('>>> StatusBar: Plugins not available, exiting');
     return;
   }
 
@@ -156,6 +156,12 @@ const configureStatusBarImmediate = async (isDark: boolean) => {
     isDark ? 'dark' : 'light',
   );
 
+  // Check if running on a native platform
+  if (!isPlatform('hybrid') || !Capacitor.isPluginAvailable('StatusBar')) {
+    console.log('>>> StatusBar: Not running on native platform, skipping immediate update');
+    return;
+  }
+
   if (!isPlatform('android')) {
     // iOS immediate update
     try {
@@ -166,12 +172,6 @@ const configureStatusBarImmediate = async (isDark: boolean) => {
     } catch (error) {
       console.error('>>> StatusBar: iOS immediate update failed:', error);
     }
-    return;
-  }
-
-  // Check if plugins are available
-  if (!isPlatform('hybrid') || !Capacitor.isPluginAvailable('StatusBar')) {
-    console.log('>>> StatusBar: Plugins not available for immediate update');
     return;
   }
 

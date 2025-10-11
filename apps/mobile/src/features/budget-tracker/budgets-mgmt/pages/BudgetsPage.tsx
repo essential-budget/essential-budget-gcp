@@ -131,9 +131,9 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
 
   const handleOpen = useCallback(
     (budget: Budget) => {
-      // First select the budget, then navigate to accounts page
+      // First select the budget, then navigate to setup page
       budgetTrackerService.selectBudget(budget.id);
-      history.push(ROUTES.BUDGET_TRACKER_ACCOUNTS);
+      history.push(ROUTES.BUDGET_TRACKER_SETUP);
     },
     [budgetTrackerService, history],
   );
@@ -409,9 +409,7 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
               color="success"
               onClick={() => {
                 setBudgetCreationSuccess(null);
-                history.push(
-                  `/tracker/budget/${budgetCreationSuccess?.budgetId}/accounts`,
-                );
+                history.push(ROUTES.BUDGET_TRACKER_SETUP);
               }}
               style={{
                 marginTop: '0.5rem',
@@ -419,7 +417,7 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
                 width: '100%',
               }}
             >
-              Update Account Balances
+              Review Budget Setup
             </IonButton>
           </div>
         </IonContent>

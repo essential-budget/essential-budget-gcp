@@ -12,7 +12,7 @@ import {
   HistoryItem,
   ItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { Observable } from 'rxjs';
+import { Observable, firstValueFrom } from 'rxjs';
 import { ApiService } from '@/services/api/ApiService';
 
 export class ApiHistoryService implements HistoryService {
@@ -30,7 +30,7 @@ export class ApiHistoryService implements HistoryService {
     return this.apiService.selectedHistoryItem$;
   }
 
-  setBudgetId(userId: string, budgetId: string | null): void {
+  setBudgetId(_userId: string, budgetId: string | null): void {
     if (budgetId) {
       this.loadHistory({
         limit: 10,
@@ -59,12 +59,8 @@ export class ApiHistoryService implements HistoryService {
       limit: pageLimit,
     });
 
-    const items = await new Promise<HistoryItem[]>((resolve) => {
-      const sub: ReturnType<typeof this.history$.subscribe> = this.history$.subscribe((history) => {
-        resolve(history || []);
-        sub.unsubscribe();
-      });
-    });
+    const history = await firstValueFrom(this.history$);
+    const items = history || [];
 
     return {
       items,
@@ -101,12 +97,7 @@ export class ApiHistoryService implements HistoryService {
     options?: HistoryOptions,
   ): Promise<HistoryItem[] | null> {
     await this.loadHistory({ ...options, searchText });
-    return new Promise((resolve) => {
-      const sub: ReturnType<typeof this.history$.subscribe> = this.history$.subscribe((history) => {
-        resolve(history);
-        sub.unsubscribe();
-      });
-    });
+    return firstValueFrom(this.history$);
   }
 
   async getByItemId(itemId: string): Promise<HistoryItem[]> {
@@ -119,12 +110,8 @@ export class ApiHistoryService implements HistoryService {
   }
 
   async selectHistoryItem(historyItemId: string): Promise<void> {
-    const items = await new Promise<HistoryItem[]>((resolve) => {
-      const sub: ReturnType<typeof this.history$.subscribe> = this.history$.subscribe((history) => {
-        resolve(history || []);
-        sub.unsubscribe();
-      });
-    });
+    const history = await firstValueFrom(this.history$);
+    const items = history || [];
     const item = items.find((h) => h.id === historyItemId);
     this.apiService.selectHistoryItem(item ?? null);
   }

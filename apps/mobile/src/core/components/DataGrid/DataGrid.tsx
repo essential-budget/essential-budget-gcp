@@ -247,16 +247,19 @@ export const DataGrid: React.FC<DataGridProps> = ({
       // Check if this is a button column (has buttonText or onClick)
       const isButtonColumn = 'buttonText' in col || 'onClick' in col;
 
+      // Destructure to exclude custom properties that aren't valid ColDef properties
+      const { key, buttonText, onClick, align, ...validColDefProps } = col;
+
       return {
         // Use key as colId for consistent identification
-        colId: col.key,
+        colId: key,
         // For button columns without field/headerName, provide defaults
         field: col.field,
         headerName: col.headerName || '',
-        ...col,
+        ...validColDefProps,
         cellClass: (params) => {
           const classes = [];
-          if (col.align) classes.push(`text-${col.align}`);
+          if (align) classes.push(`text-${align}`);
           // If the column has its own cellClass function, call it and merge results
           if (col.cellClass) {
             const customClasses =
@@ -271,8 +274,8 @@ export const DataGrid: React.FC<DataGridProps> = ({
           }
           return classes.join(' ');
         },
-        headerClass: col.align ? `text-${col.align}` : undefined,
-        cellStyle: col.align ? { textAlign: col.align } : undefined,
+        headerClass: align ? `text-${align}` : undefined,
+        cellStyle: align ? { textAlign: align } : undefined,
         suppressSizeToFit: !!col.width,
         valueFormatter: col.valueFormatter || fieldFormatter,
         flex: col.flex,
@@ -280,8 +283,8 @@ export const DataGrid: React.FC<DataGridProps> = ({
         ...(isButtonColumn && {
           cellRenderer: ButtonCellRenderer,
           cellRendererParams: {
-            buttonText: (col as any).buttonText,
-            onClick: (col as any).onClick,
+            buttonText,
+            onClick,
           },
         }),
         // Support the explicit cellRenderer approach too
@@ -343,13 +346,18 @@ export const DataGrid: React.FC<DataGridProps> = ({
         // Use default row height for all other rows
         return rowHeight;
       },
-      rowSelection: 'single',
+      rowSelection: {
+        mode: 'singleRow',
+        checkboxes: false,
+        headerCheckbox: false,
+        enableClickSelection: true,
+        isRowSelectable: (params) => !params.data?.header,
+      },
       suppressTouch: false,
       enableBrowserTooltips: false,
       enableCellTextSelection: false,
       animateRows: true,
       getRowId: (params) => params.data.id,
-      isRowSelectable: (params) => !params.data?.header,
       getRowClass: (params) => {
         const baseClass = params.data?.header ? 'header-row' : '';
         return getRowClass ? `${baseClass} ${getRowClass(params)}` : baseClass;
@@ -358,9 +366,8 @@ export const DataGrid: React.FC<DataGridProps> = ({
       rowDragManaged: !disableDragging,
       rowDragMultiRow: false,
       rowDragEntireRow: false,
-      enableRangeSelection: false,
+      cellSelection: false,
       suppressMoveWhenRowDragging: false,
-      suppressRowDeselection: false,
       suppressRowVirtualisation: false,
       // Critical for resizing column headers on Android/Chrome
       suppressColumnVirtualisation: true,
@@ -593,7 +600,6 @@ export const DataGrid: React.FC<DataGridProps> = ({
         gridOptions={gridOptions}
         onGridReady={handleGridReady}
         animateRows={true}
-        rowSelection="single"
         onSelectionChanged={(event) => {
           const selectedRows = event.api.getSelectedRows();
           if (onRowClick) {

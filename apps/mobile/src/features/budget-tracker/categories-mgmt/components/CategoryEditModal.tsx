@@ -106,7 +106,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
     }
     setTouched({ nm: false });
     setIsDuplicateName(false);
-  }, [isOpen, isEditing, category]);
+  }, [isOpen, isEditing, category, category?.nm]);
 
   // Check for duplicate name
   useEffect(() => {

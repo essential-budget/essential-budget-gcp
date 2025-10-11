@@ -9,10 +9,10 @@ import {
   IonTabs,
 } from '@ionic/react';
 import {
-  wallet,
-  list,
-  fileTray,
+  construct,
   calendar,
+  time,
+  barChart,
   ellipsisHorizontal,
 } from 'ionicons/icons';
 import {
@@ -22,69 +22,13 @@ import {
 } from '@my-eb-app/shared/types/budget-tracker';
 import { ROUTES } from '@/core/features/app/Routes';
 import BudgetRequiredRoute from '@/features/budget-tracker/budgets-mgmt/route-guards/BudgetRequiredRoute';
-import AccountsPage from '@/features/budget-tracker/accounts-mgmt/pages/AccountsPage';
-import CategoriesPage from '@/features/budget-tracker/categories-mgmt/pages/CategoriesPage';
-import ItemsPage from '@/features/budget-tracker/items-mgmt/pages/ItemsPage';
+import SetupPage from '@/features/budget-tracker/setup/pages/SetupPage';
 import PlannerPage from '@/features/budget-tracker/planner/pages/PlannerPage';
 import MorePage from '@/features/budget-tracker/more/pages/MorePage';
 import HistoryPage from '@/features/budget-tracker/history/pages/HistoryPage';
 import ChartsPage from '@/features/budget-tracker/charts/pages/ChartsPage';
 import './TabsContainer.scss';
 import { useApp } from '@/core/features/app/contexts/AppContext';
-
-// Create context to share data between TabsContainer and route components
-interface DataContextType {
-  accounts: Account[] | null;
-  categories: Category[] | null;
-  items: Item[] | null;
-}
-
-const DataContext = React.createContext<DataContextType>({
-  accounts: null,
-  categories: null,
-  items: null,
-});
-
-// Create route components that use the shared context
-const AccountsRoute: React.FC = () => {
-  const { accounts } = React.useContext(DataContext);
-
-  return (
-    <BudgetRequiredRoute
-      exact
-      path={ROUTES.BUDGET_TRACKER_ACCOUNTS}
-      render={(routeProps) => (
-        <AccountsPage {...routeProps} accounts={accounts} />
-      )}
-    />
-  );
-};
-
-const CategoriesRoute: React.FC = () => {
-  const { categories } = React.useContext(DataContext);
-
-  return (
-    <BudgetRequiredRoute
-      exact
-      path={ROUTES.BUDGET_TRACKER_CATEGORIES}
-      render={(routeProps) => (
-        <CategoriesPage {...routeProps} categories={categories} />
-      )}
-    />
-  );
-};
-
-const ItemsRoute: React.FC = () => {
-  const { items } = React.useContext(DataContext);
-
-  return (
-    <BudgetRequiredRoute
-      exact
-      path={ROUTES.BUDGET_TRACKER_ITEMS}
-      render={(routeProps) => <ItemsPage {...routeProps} items={items} />}
-    />
-  );
-};
 
 const TabsContainer: React.FC = () => {
   const { budgetTrackerService } = useApp();
@@ -94,13 +38,6 @@ const TabsContainer: React.FC = () => {
   const [categories, setCategories] = useState<Category[] | null>(null);
   const [items, setItems] = useState<Item[] | null>(null);
   const [hasHistoryItems, setHasHistoryItems] = useState<boolean>(false);
-
-  // Create context value
-  const contextValue = {
-    accounts,
-    categories,
-    items,
-  };
 
   useEffect(() => {
     // Central subscriptions for both tab state and component data
@@ -158,101 +95,93 @@ const TabsContainer: React.FC = () => {
   const hasItems = items !== null && items.length > 0;
 
   // Tab enablement based on data dependencies
-  const isCategoriesTabEnabled = hasAccounts;
-  const isItemsTabEnabled = hasAccounts && hasCategories;
+  const isSetupTabEnabled = true; // Setup tab is always enabled
   const isPlannerTabEnabled = hasAccounts && hasCategories && hasItems;
+  const isHistoryTabEnabled = true; // History tab is always enabled
+  const isChartsTabEnabled = hasAccounts && hasCategories && hasItems; // Charts need data to display
   const isMoreTabEnabled = true; // More tab is always enabled
 
   return (
-    <DataContext.Provider value={contextValue}>
-      <IonTabs>
-        <IonRouterOutlet>
-          <Switch>
-            {/* Use the route components that access the shared context */}
-            <Route
-              path={ROUTES.BUDGET_TRACKER_ACCOUNTS}
-              component={AccountsRoute}
-            />
-            <Route
-              path={ROUTES.BUDGET_TRACKER_CATEGORIES}
-              component={CategoriesRoute}
-            />
-            <Route path={ROUTES.BUDGET_TRACKER_ITEMS} component={ItemsRoute} />
-
-            <BudgetRequiredRoute
-              exact
-              path={ROUTES.BUDGET_TRACKER_PLANNER}
-              component={PlannerPage}
-            />
-            <BudgetRequiredRoute
-              exact
-              path={ROUTES.BUDGET_TRACKER_MORE}
-              component={MorePage}
-            />
-            <BudgetRequiredRoute
-              path={ROUTES.BUDGET_TRACKER_HISTORY}
-              component={HistoryPage}
-            />
-            <BudgetRequiredRoute
-              path={ROUTES.BUDGET_TRACKER_CHARTS}
-              component={ChartsPage}
-            />
-            <Redirect
-              from={ROUTES.BUDGET_TRACKER_TABS}
-              to={ROUTES.BUDGET_TRACKER_ACCOUNTS}
-            />
-          </Switch>
-        </IonRouterOutlet>
-        <IonTabBar slot="bottom" className="tabs-bar">
-          <IonTabButton tab="accounts" href={ROUTES.BUDGET_TRACKER_ACCOUNTS}>
-            <IonIcon icon={wallet} />
-            <IonLabel>Accounts</IonLabel>
-          </IonTabButton>
-          <IonTabButton
-            tab="categories"
-            href={
-              isCategoriesTabEnabled
-                ? ROUTES.BUDGET_TRACKER_CATEGORIES
-                : undefined
-            }
-            disabled={!isCategoriesTabEnabled}
-            className={!isCategoriesTabEnabled ? 'tab-disabled' : ''}
-          >
-            <IonIcon icon={fileTray} />
-            <IonLabel>Categories</IonLabel>
-          </IonTabButton>
-          <IonTabButton
-            tab="items"
-            href={isItemsTabEnabled ? ROUTES.BUDGET_TRACKER_ITEMS : undefined}
-            disabled={!isItemsTabEnabled}
-            className={!isItemsTabEnabled ? 'tab-disabled' : ''}
-          >
-            <IonIcon icon={list} />
-            <IonLabel>Items</IonLabel>
-          </IonTabButton>
-          <IonTabButton
-            tab="planner"
-            href={
-              isPlannerTabEnabled ? ROUTES.BUDGET_TRACKER_PLANNER : undefined
-            }
-            disabled={!isPlannerTabEnabled}
-            className={!isPlannerTabEnabled ? 'tab-disabled' : ''}
-          >
-            <IonIcon icon={calendar} />
-            <IonLabel>Planner</IonLabel>
-          </IonTabButton>
-          <IonTabButton
-            tab="more"
-            href={ROUTES.BUDGET_TRACKER_MORE}
-            disabled={!isMoreTabEnabled}
-            className={!isMoreTabEnabled ? 'tab-disabled' : ''}
-          >
-            <IonIcon icon={ellipsisHorizontal} />
-            <IonLabel>More</IonLabel>
-          </IonTabButton>
-        </IonTabBar>
-      </IonTabs>
-    </DataContext.Provider>
+    <IonTabs>
+      <IonRouterOutlet>
+        <Switch>
+          <BudgetRequiredRoute
+            exact
+            path={ROUTES.BUDGET_TRACKER_SETUP}
+            component={SetupPage}
+          />
+          <BudgetRequiredRoute
+            exact
+            path={ROUTES.BUDGET_TRACKER_PLANNER}
+            component={PlannerPage}
+          />
+          <BudgetRequiredRoute
+            exact
+            path={ROUTES.BUDGET_TRACKER_MORE}
+            component={MorePage}
+          />
+          <BudgetRequiredRoute
+            path={ROUTES.BUDGET_TRACKER_HISTORY}
+            component={HistoryPage}
+          />
+          <BudgetRequiredRoute
+            path={ROUTES.BUDGET_TRACKER_CHARTS}
+            component={ChartsPage}
+          />
+          <Redirect
+            from={ROUTES.BUDGET_TRACKER_TABS}
+            to={ROUTES.BUDGET_TRACKER_SETUP}
+          />
+        </Switch>
+      </IonRouterOutlet>
+      <IonTabBar slot="bottom" className="tabs-bar">
+        <IonTabButton
+          tab="setup"
+          href={ROUTES.BUDGET_TRACKER_SETUP}
+          disabled={!isSetupTabEnabled}
+          className={!isSetupTabEnabled ? 'tab-disabled' : ''}
+        >
+          <IonIcon icon={construct} />
+          <IonLabel>Setup</IonLabel>
+        </IonTabButton>
+        <IonTabButton
+          tab="planner"
+          href={isPlannerTabEnabled ? ROUTES.BUDGET_TRACKER_PLANNER : undefined}
+          disabled={!isPlannerTabEnabled}
+          className={!isPlannerTabEnabled ? 'tab-disabled' : ''}
+        >
+          <IonIcon icon={calendar} />
+          <IonLabel>Planner</IonLabel>
+        </IonTabButton>
+        <IonTabButton
+          tab="history"
+          href={ROUTES.BUDGET_TRACKER_HISTORY}
+          disabled={!isHistoryTabEnabled}
+          className={!isHistoryTabEnabled ? 'tab-disabled' : ''}
+        >
+          <IonIcon icon={time} />
+          <IonLabel>History</IonLabel>
+        </IonTabButton>
+        <IonTabButton
+          tab="charts"
+          href={isChartsTabEnabled ? ROUTES.BUDGET_TRACKER_CHARTS : undefined}
+          disabled={!isChartsTabEnabled}
+          className={!isChartsTabEnabled ? 'tab-disabled' : ''}
+        >
+          <IonIcon icon={barChart} />
+          <IonLabel>Analytics</IonLabel>
+        </IonTabButton>
+        <IonTabButton
+          tab="more"
+          href={ROUTES.BUDGET_TRACKER_MORE}
+          disabled={!isMoreTabEnabled}
+          className={!isMoreTabEnabled ? 'tab-disabled' : ''}
+        >
+          <IonIcon icon={ellipsisHorizontal} />
+          <IonLabel>More</IonLabel>
+        </IonTabButton>
+      </IonTabBar>
+    </IonTabs>
   );
 };
 
