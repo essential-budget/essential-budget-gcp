@@ -28,6 +28,7 @@ import PlannerAutoPayCellRenderer from '@/features/budget-tracker/planner/compon
 import NameWithBadgeCellRenderer from '@/features/budget-tracker/planner/components/NameWithBadgeCellRenderer';
 import HistoryNameWithBadgeCellRenderer from '@/features/budget-tracker/history/components/HistoryNameWithBadgeCellRenderer';
 import DueDateCellRenderer from '@/features/budget-tracker/planner/components/DueDateCellRenderer';
+import ShareIconCellRenderer from '@/features/budget-tracker/budgets-mgmt/components/ShareIconCellRenderer';
 import { useTheme } from '@/core/features/app/App';
 
 import 'ag-grid-community/styles/ag-grid.css';
@@ -314,6 +315,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
         }),
         ...(col.cellRenderer === 'DueDateCellRenderer' && {
           cellRenderer: DueDateCellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
+        ...(col.cellRenderer === 'ShareIconCellRenderer' && {
+          cellRenderer: ShareIconCellRenderer,
           cellRendererParams: col.cellRendererParams || {},
         }),
       };

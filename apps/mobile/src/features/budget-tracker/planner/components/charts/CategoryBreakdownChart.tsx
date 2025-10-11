@@ -6,13 +6,12 @@ import {
   IonToggle,
   IonLabel,
   IonButton,
-  IonPopover,
 } from '@ionic/react';
 import {
   checkmarkCircle,
   arrowBack,
-  informationCircleOutline,
 } from 'ionicons/icons';
+import InfoPopover from '@/core/components/InfoPopover';
 import ChartWrapper from './ChartWrapper';
 import { PeriodType } from './PeriodSelector';
 import {
@@ -835,44 +834,26 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                   gap: '6px',
                 }}
               >
-                <IonIcon
-                  id="group-info-trigger"
-                  icon={informationCircleOutline}
-                  style={{
-                    fontSize: '18px',
-                    color: 'var(--ion-color-medium)',
-                    cursor: 'pointer',
-                  }}
-                />
-                <IonPopover
-                  trigger="group-info-trigger"
-                  triggerAction="click"
-                  side="bottom"
-                  alignment="end"
-                  showBackdrop={false}
-                >
-                  <div
-                    style={{
-                      padding: '12px 16px',
-                      maxWidth: '280px',
-                      fontSize: '13px',
-                      lineHeight: '1.5',
-                    }}
-                  >
-                    <div style={{ fontWeight: 600, marginBottom: '8px' }}>
-                      Category Grouping
-                    </div>
-                    <div style={{ marginBottom: '8px' }}>
-                      <strong>All Categories:</strong> Shows every category and
-                      subcategory as separate slices
-                    </div>
+                <InfoPopover
+                  triggerId="group-info-trigger"
+                  iconSize={18}
+                  content={
                     <div>
-                      <strong>Grouped View:</strong> Combines subcategories
-                      under their parent category. Click on a parent to see its
-                      subcategories.
+                      <div style={{ fontWeight: 600, marginBottom: '8px' }}>
+                        Category Grouping
+                      </div>
+                      <div style={{ marginBottom: '8px' }}>
+                        <strong>All Categories:</strong> Shows every category
+                        and subcategory as separate slices
+                      </div>
+                      <div>
+                        <strong>Grouped View:</strong> Combines subcategories
+                        under their parent category. Click on a parent to see
+                        its subcategories.
+                      </div>
                     </div>
-                  </div>
-                </IonPopover>
+                  }
+                />
                 <IonLabel
                   style={{
                     margin: 0,

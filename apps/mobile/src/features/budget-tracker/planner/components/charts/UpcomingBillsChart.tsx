@@ -283,22 +283,6 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       return a.daysUntil - b.daysUntil;
     });
 
-    // Debug logging to trace sorting issue
-    console.log('=== UPCOMING EXPENSES SORTING DEBUG ===');
-    console.log('Total bills from getUpcomingBills:', allBills.length);
-    console.log('Bills after sorting and slicing (top 15):');
-    finalData.forEach((bill, index) => {
-      const eventDate = (bill as any).eventDate;
-      console.log(
-        `${index + 1}. ${bill.name} - Due: ${bill.dueDate} - Days until: ${bill.daysUntil} - Amount: ${bill.amount} - EventDate: ${eventDate ? eventDate.toISOString() : 'N/A'}`,
-      );
-    });
-    console.log(
-      'Chart data being returned:',
-      finalData.map((b) => b.displayName),
-    );
-    console.log('========================================');
-
     return {
       chartData: finalData,
       totalBills,

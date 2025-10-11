@@ -28,11 +28,17 @@ import './HomePage.scss';
 
 const HomePage: React.FC = () => {
   const history = useHistory();
-  const { budgetTrackerService, budgets } = useApp();
+  const { budgets } = useApp();
 
   const handleBudgetClick = (budget: Budget) => {
-    budgetTrackerService.selectBudget(budget.id);
-    history.push(ROUTES.BUDGET_TRACKER_SETUP);
+    // Navigate to accounts page - BudgetRequiredRoute will load the budget from URL
+    history.push(
+      ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budget.id),
+    );
+  };
+
+  const handleBudgetsHeaderClick = () => {
+    history.push(ROUTES.BUDGET_TRACKER_BUDGETS);
   };
 
   if (!budgets) {
@@ -54,7 +60,10 @@ const HomePage: React.FC = () => {
           <div className="home-cards-grid">
             {/* Budgets Card */}
             <IonCard className="home-card budgets-card">
-              <IonCardHeader>
+              <IonCardHeader
+                onClick={handleBudgetsHeaderClick}
+                style={{ cursor: 'pointer' }}
+              >
                 <IonCardTitle>
                   <IonIcon icon={layersOutline} className="card-header-icon" />
                   Budgets
@@ -93,7 +102,6 @@ const HomePage: React.FC = () => {
               </IonCardHeader>
               <IonCardContent>
                 <div className="coming-soon-message">
-                  <IonIcon icon={trophyOutline} className="coming-soon-icon" />
                   <IonText color="medium">
                     <p>Coming Soon</p>
                   </IonText>
@@ -111,7 +119,6 @@ const HomePage: React.FC = () => {
               </IonCardHeader>
               <IonCardContent>
                 <div className="coming-soon-message">
-                  <IonIcon icon={receiptOutline} className="coming-soon-icon" />
                   <IonText color="medium">
                     <p>Coming Soon</p>
                   </IonText>
@@ -129,7 +136,6 @@ const HomePage: React.FC = () => {
               </IonCardHeader>
               <IonCardContent>
                 <div className="coming-soon-message">
-                  <IonIcon icon={cartOutline} className="coming-soon-icon" />
                   <IonText color="medium">
                     <p>Coming Soon</p>
                   </IonText>
