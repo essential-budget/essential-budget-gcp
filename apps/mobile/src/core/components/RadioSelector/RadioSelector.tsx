@@ -21,6 +21,7 @@ interface RadioSelectorProps<T = string> {
   onSelectionChange: (value: string) => void;
   direction?: 'horizontal' | 'vertical';
   align?: 'left' | 'center';
+  disabled?: boolean;
 }
 
 const RadioSelector = <T extends string = string>({
@@ -29,10 +30,13 @@ const RadioSelector = <T extends string = string>({
   onSelectionChange,
   direction = 'vertical',
   align = 'center',
+  disabled = false,
 }: RadioSelectorProps<T>): React.ReactElement => {
   // Handle click on the entire item to select the radio
   const handleItemClick = (value: T) => {
-    onSelectionChange(value);
+    if (!disabled) {
+      onSelectionChange(value);
+    }
   };
 
   return (
@@ -47,12 +51,13 @@ const RadioSelector = <T extends string = string>({
               key={index}
               className="radio-option-item"
               onClick={() => handleItemClick(option.value)}
-              button={true}
+              button={!disabled}
             >
               <IonRadio
                 value={option.value}
                 aria-label={option.label}
                 justify="start"
+                disabled={disabled}
               ></IonRadio>
               <IonLabel className="radio-label">{option.label}</IonLabel>
             </IonItem>

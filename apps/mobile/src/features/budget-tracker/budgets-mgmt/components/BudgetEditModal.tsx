@@ -14,6 +14,7 @@ import { getSupportedCurrencies } from '@/core/utils/IntlUtils';
 import FormError from '@/core/components/FormError';
 import FieldLabel from '@/core/components/FieldLabel';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 
 interface BudgetEditModalProps {
   isOpen: boolean;
@@ -47,6 +48,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   });
   const [presentToast] = useIonToast();
   const { budgetTrackerService } = useApp();
+  const { isReadOnly } = useBudgetPermission();
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [isDuplicateName, setIsDuplicateName] = useState(false);
 
@@ -145,9 +147,9 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
 
   return (
     <StandardModalLayout
-      title={isAddMode ? 'Create Budget' : 'Edit Budget'}
+      title={isAddMode ? 'Create Budget' : isReadOnly ? 'View Budget' : 'Edit Budget'}
       isOpen={isOpen}
-      onSave={handleSave}
+      onSave={isReadOnly ? undefined : handleSave}
       onClose={handleClose}
       saveButtonText="Save"
       isSaving={isSaving}
@@ -161,7 +163,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
         <IonList inset={true}>
           <IonItem>
             <div style={{ width: '100%' }}>
-              <FieldLabel label="Name" required={true} />
+              <FieldLabel label="Name" required={!isReadOnly} />
               <IonInput
                 className="no-underline"
                 value={formData.name}
@@ -182,7 +184,8 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                 placeholder="Enter budget name"
                 required
                 disabled={isSaving}
-                autofocus={true}
+                readonly={isReadOnly}
+                autofocus={!isReadOnly}
                 autocorrect="off"
                 autocapitalize="off"
               />
@@ -204,40 +207,43 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
 
           <IonItem>
             <div style={{ width: '100%' }}>
-              <FieldLabel label="Currency" required={true} />
+              <FieldLabel label="Currency" required={!isReadOnly && isAddMode} />
               {isAddMode ? (
-                <>
-                  <IonSelect
-                    interface="popover"
-                    value={formData.cur}
-                    onIonChange={(e) =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        cur: e.detail.value ?? '',
-                      }))
-                    }
-                    placeholder="Select currency"
-                    disabled={isSaving}
-                    required
-                  >
-                    {getSupportedCurrencies().map(({ code, label }) => (
-                      <IonSelectOption key={code} value={code}>
-                        {label} ({code})
-                      </IonSelectOption>
-                    ))}
-                  </IonSelect>
-                  <FormError
-                    message="Required"
-                    show={touched.cur && !formData.cur.trim()}
-                  />
-                </>
+                isReadOnly ? (
+                  <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                    {getSupportedCurrencies().find((c) => c.code === formData.cur)?.label} ({formData.cur})
+                  </div>
+                ) : (
+                  <>
+                    <IonSelect
+                      interface="popover"
+                      value={formData.cur}
+                      onIonChange={(e) => {
+                        setFormData((prev) => ({
+                          ...prev,
+                          cur: e.detail.value ?? '',
+                        }));
+                      }}
+                      placeholder="Select currency"
+                      disabled={isSaving}
+                      required
+                    >
+                      {getSupportedCurrencies().map(({ code, label }) => (
+                        <IonSelectOption key={code} value={code}>
+                          {label} ({code})
+                        </IonSelectOption>
+                      ))}
+                    </IonSelect>
+                    <FormError
+                      message="Required"
+                      show={touched.cur && !formData.cur.trim()}
+                    />
+                  </>
+                )
               ) : (
-                <IonInput
-                  value={formData.cur}
-                  disabled
-                  readonly
-                  className="no-underline"
-                />
+                <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                  {formData.cur}
+                </div>
               )}
             </div>
           </IonItem>

@@ -23,6 +23,7 @@ import RadioSelector from '@/core/components/RadioSelector';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 import CategoryDeleteConfirmDialog from './CategoryDeleteConfirmDialog';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 
 const defaultCategory: Category = {
   id: '',
@@ -66,6 +67,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
   });
   const [presentToast] = useIonToast();
   const { budgetTrackerService } = useApp();
+  const { isReadOnly } = useBudgetPermission();
   const [categories, setCategories] = useState<Category[]>([]);
   const [isDuplicateName, setIsDuplicateName] = useState(false);
 
@@ -219,8 +221,8 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
     <StandardModalLayout
       isOpen={isOpen}
       onClose={onClose}
-      onSave={handleFormSave}
-      title={`${isEditing ? 'Edit' : 'New'} Category`}
+      onSave={isReadOnly ? undefined : handleFormSave}
+      title={isEditing ? (isReadOnly ? 'View Category' : 'Edit Category') : 'New Category'}
       isSaving={isSaving}
       isValid={!!formData.nm?.trim() && !isDuplicateName}
     >
@@ -228,7 +230,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
         <IonList inset={true}>
           <IonItem>
             <div style={{ width: '100%' }}>
-              <FieldLabel label="Category Name" required={true} />
+              <FieldLabel label="Category Name" required={!isReadOnly} />
               <IonInput
                 className="no-underline"
                 value={formData.nm}
@@ -243,7 +245,8 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
                   `${inputLength} / ${maxLength}`
                 }
                 disabled={isSaving}
-                autofocus={true}
+                readonly={isReadOnly}
+                autofocus={!isReadOnly}
                 required={true}
                 autocorrect="off"
                 autocapitalize="off"
@@ -264,21 +267,27 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
           <IonItem>
             <div style={{ width: '100%' }}>
               <FieldLabel label="Description" required={false} />
-              <IonInput
-                className="no-underline"
-                value={formData.des}
-                onIonInput={(e) =>
-                  setFormData((prev) => ({ ...prev, des: e.detail.value! }))
-                }
-                placeholder="Enter category description"
-                maxlength={1000}
-                counterFormatter={(inputLength, maxLength) =>
-                  `${inputLength} / ${maxLength}`
-                }
-                disabled={isSaving}
-                autocorrect="off"
-                autocapitalize="off"
-              />
+              {isReadOnly ? (
+                <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                  {formData.des || '\u00A0'}
+                </div>
+              ) : (
+                <IonInput
+                  className="no-underline"
+                  value={formData.des}
+                  onIonInput={(e) =>
+                    setFormData((prev) => ({ ...prev, des: e.detail.value! }))
+                  }
+                  placeholder="Enter category description"
+                  maxlength={1000}
+                  counterFormatter={(inputLength, maxLength) =>
+                    `${inputLength} / ${maxLength}`
+                  }
+                  disabled={isSaving}
+                  autocorrect="off"
+                  autocapitalize="off"
+                />
+              )}
             </div>
           </IonItem>
 
@@ -291,6 +300,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
                   selectedValue={formData.typ}
                   onSelectionChange={handleTypeChange}
                   direction="horizontal"
+                  disabled={isReadOnly}
                 />
               </div>
             </div>
@@ -310,7 +320,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
                   icn: icon.icon as BudgetingIcons,
                 }))
               }
-              disabled={isSaving}
+              disabled={isSaving || isReadOnly}
             />
           </IonItem>
           <IonItem>
@@ -320,7 +330,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
               onColorChange={(color) =>
                 setFormData((prev) => ({ ...prev, bg: color }))
               }
-              disabled={isSaving}
+              disabled={isSaving || isReadOnly}
             />
           </IonItem>
           <IonItem>
@@ -330,13 +340,13 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
               onColorChange={(color) =>
                 setFormData((prev) => ({ ...prev, clr: color }))
               }
-              disabled={isSaving}
+              disabled={isSaving || isReadOnly}
             />
           </IonItem>
         </IonList>
 
-        {/* Delete Category Button - only show when editing */}
-        {isEditing && (
+        {/* Delete Category Button - only show when editing and not read-only */}
+        {isEditing && !isReadOnly && (
           <div className="ion-padding">
             <IonButton
               expand="block"
