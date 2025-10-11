@@ -25,6 +25,10 @@ export const BudgetBaseSchema = z.object({
   ai: z.boolean().optional(),
   // Integrated AI indicator (only exists for integrated AI, not copy prompt)
   int: z.boolean().optional(),
+  // Share count (number of users budget is shared with)
+  shrCnt: z.number().optional(),
+  // User's permission level for this budget
+  perm: z.enum(['owner', 'edit', 'view']).optional(),
 });
 
 // Runtime budget schema (includes ID)

@@ -73,21 +73,21 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     // Transform to frontend format
     const result = changes.map((change) => {
-      const transformed: ItemEventChange = {
+      const transformed = {
         id: change.id,
         budgetId: change.budgetId,
         itemId: change.itemId,
         pos: change.pos,
-        ...(change.nm && { nm: change.nm }),
-        ...(change.des && { des: change.des }),
-        ...(change.cat && { cat: change.cat }),
-        ...(change.act && { act: change.act }),
-        ...(change.sort != null && { sort: Number(change.sort) }),
-        ...(change.amt !== null && { amt: Number(change.amt) }),
-        ...(change.sts && { sts: change.sts }),
-        ...(change.payOn && { payOn: this.normalizeDateToNoonUTC(change.payOn) }),
-        ...(change.pdOn && { pdOn: this.normalizeDateToNoonUTC(change.pdOn) }),
-      };
+        ...(change.nm !== null && change.nm !== undefined ? { nm: change.nm } : {}),
+        ...(change.des !== null && change.des !== undefined ? { des: change.des } : {}),
+        ...(change.cat !== null && change.cat !== undefined ? { cat: change.cat } : {}),
+        ...(change.act !== null && change.act !== undefined ? { act: change.act } : {}),
+        ...(change.sort != null ? { sort: Number(change.sort) } : {}),
+        ...(change.amt != null ? { amt: Number(change.amt) } : {}),
+        ...(change.sts !== null && change.sts !== undefined ? { sts: change.sts } : {}),
+        ...(change.payOn != null ? { payOn: this.normalizeDateToNoonUTC(change.payOn) } : {}),
+        ...(change.pdOn != null ? { pdOn: this.normalizeDateToNoonUTC(change.pdOn) } : {}),
+      } as ItemEventChange;
 
       const txs = transactionsByChangeId.get(change.id);
       if (txs && txs.length > 0) {
@@ -131,16 +131,16 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       budgetId: change.budgetId,
       itemId: change.itemId,
       pos: change.pos,
-      ...(change.nm && { nm: change.nm }),
-      ...(change.des && { des: change.des }),
-      ...(change.cat && { cat: change.cat }),
-      ...(change.act && { act: change.act }),
-      ...(change.sort !== null && { sort: Number(change.sort) }),
-      ...(change.amt !== null && { amt: Number(change.amt) }),
-      ...(change.sts && { sts: change.sts }),
-      ...(change.payOn && { payOn: this.normalizeDateToNoonUTC(change.payOn) }),
-      ...(change.pdOn && { pdOn: this.normalizeDateToNoonUTC(change.pdOn) }),
-    }));
+      ...(change.nm !== null && change.nm !== undefined ? { nm: change.nm } : {}),
+      ...(change.des !== null && change.des !== undefined ? { des: change.des } : {}),
+      ...(change.cat !== null && change.cat !== undefined ? { cat: change.cat } : {}),
+      ...(change.act !== null && change.act !== undefined ? { act: change.act } : {}),
+      ...(change.sort != null ? { sort: Number(change.sort) } : {}),
+      ...(change.amt != null ? { amt: Number(change.amt) } : {}),
+      ...(change.sts !== null && change.sts !== undefined ? { sts: change.sts } : {}),
+      ...(change.payOn != null ? { payOn: this.normalizeDateToNoonUTC(change.payOn) } : {}),
+      ...(change.pdOn != null ? { pdOn: this.normalizeDateToNoonUTC(change.pdOn) } : {}),
+    } as ItemEventChange));
   }
 
   /**
@@ -185,28 +185,28 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       ORDER BY t.date DESC
     `;
 
-    const result: ItemEventChange = {
+    const result = {
       id: change.id,
       budgetId: change.budgetId,
       itemId: change.itemId,
       pos: change.pos,
-      ...(change.nm && { nm: change.nm }),
-      ...(change.des && { des: change.des }),
-      ...(change.cat && { cat: change.cat }),
-      ...(change.act && { act: change.act }),
-      ...(change.sort !== null && { sort: Number(change.sort) }),
-      ...(change.amt !== null && { amt: Number(change.amt) }),
-      ...(change.sts && { sts: change.sts }),
-      ...(change.payOn && { payOn: this.normalizeDateToNoonUTC(change.payOn) }),
-      ...(change.pdOn && { pdOn: this.normalizeDateToNoonUTC(change.pdOn) }),
-    };
+      ...(change.nm !== null && change.nm !== undefined ? { nm: change.nm } : {}),
+      ...(change.des !== null && change.des !== undefined ? { des: change.des } : {}),
+      ...(change.cat !== null && change.cat !== undefined ? { cat: change.cat } : {}),
+      ...(change.act !== null && change.act !== undefined ? { act: change.act } : {}),
+      ...(change.sort != null ? { sort: Number(change.sort) } : {}),
+      ...(change.amt != null ? { amt: Number(change.amt) } : {}),
+      ...(change.sts !== null && change.sts !== undefined ? { sts: change.sts } : {}),
+      ...(change.payOn != null ? { payOn: this.normalizeDateToNoonUTC(change.payOn) } : {}),
+      ...(change.pdOn != null ? { pdOn: this.normalizeDateToNoonUTC(change.pdOn) } : {}),
+    } as ItemEventChange;
 
     if (transactions.length > 0) {
       result.txs = transactions.map((tx) => ({
         id: tx.id,
         amount: Number(tx.amount),
-        date: this.normalizeDateToNoonUTC(tx.date),
-        ...(tx.description && { description: tx.description }),
+        date: this.normalizeDateToNoonUTC(tx.date)!,
+        ...(tx.description !== null && tx.description !== undefined ? { description: tx.description } : {}),
       }));
     }
 
@@ -243,15 +243,15 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
           ${change.budgetId},
           ${change.itemId},
           ${change.pos},
-          ${change.nm || null},
-          ${change.des || null},
-          ${change.cat || null},
-          ${change.act || null},
+          ${change.nm ?? null},
+          ${change.des ?? null},
+          ${change.cat ?? null},
+          ${change.act ?? null},
           ${change.sort ?? null},
           ${change.amt ?? null},
-          ${change.sts || null},
-          ${change.payOn || null},
-          ${change.pdOn || null},
+          ${change.sts ?? null},
+          ${change.payOn ?? null},
+          ${change.pdOn ?? null},
           false
         )
         ON CONFLICT (item_id, position) DO UPDATE SET
@@ -268,21 +268,21 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         RETURNING *
       `;
 
-      const transformed: ItemEventChange = {
+      const transformed = {
         id: result.id,
         budgetId: result.budget_id,
         itemId: result.item_id,
         pos: result.position,
-        ...(result.name && { nm: result.name }),
-        ...(result.description && { des: result.description }),
-        ...(result.category_id && { cat: result.category_id }),
-        ...(result.account_id && { act: result.account_id }),
-        ...(result.sort_order != null && { sort: Number(result.sort_order) }),
-        ...(result.amount !== null && { amt: Number(result.amount) }),
-        ...(result.status && { sts: result.status }),
-        ...(result.pay_on_date && { payOn: this.normalizeDateToNoonUTC(result.pay_on_date) }),
-        ...(result.paid_date && { pdOn: this.normalizeDateToNoonUTC(result.paid_date) }),
-      };
+        ...(result.name !== null && result.name !== undefined ? { nm: result.name } : {}),
+        ...(result.description !== null && result.description !== undefined ? { des: result.description } : {}),
+        ...(result.category_id !== null && result.category_id !== undefined ? { cat: result.category_id } : {}),
+        ...(result.account_id !== null && result.account_id !== undefined ? { act: result.account_id } : {}),
+        ...(result.sort_order != null ? { sort: Number(result.sort_order) } : {}),
+        ...(result.amount != null ? { amt: Number(result.amount) } : {}),
+        ...(result.status !== null && result.status !== undefined ? { sts: result.status } : {}),
+        ...(result.pay_on_date != null ? { payOn: this.normalizeDateToNoonUTC(result.pay_on_date) } : {}),
+        ...(result.paid_date != null ? { pdOn: this.normalizeDateToNoonUTC(result.paid_date) } : {}),
+      } as ItemEventChange;
 
       this.emit('change:updated', transformed);
 
@@ -347,28 +347,28 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       ORDER BY t.date DESC
     `;
 
-    const result: ItemEventChange = {
+    const result = {
       id: change.id,
       budgetId: change.budget_id,
       itemId: change.item_id,
       pos: change.position,
-      ...(change.name && { nm: change.name }),
-      ...(change.description && { des: change.description }),
-      ...(change.category_id && { cat: change.category_id }),
-      ...(change.account_id && { act: change.account_id }),
-      ...(change.sort_order !== null && { sort: Number(change.sort_order) }),
-      ...(change.amount !== null && { amt: Number(change.amount) }),
-      ...(change.status && { sts: change.status }),
-      ...(change.pay_on_date && { payOn: this.normalizeDateToNoonUTC(change.pay_on_date) }),
-      ...(change.paid_date && { pdOn: this.normalizeDateToNoonUTC(change.paid_date) }),
-    };
+      ...(change.name !== null && change.name !== undefined ? { nm: change.name } : {}),
+      ...(change.description !== null && change.description !== undefined ? { des: change.description } : {}),
+      ...(change.category_id !== null && change.category_id !== undefined ? { cat: change.category_id } : {}),
+      ...(change.account_id !== null && change.account_id !== undefined ? { act: change.account_id } : {}),
+      ...(change.sort_order != null ? { sort: Number(change.sort_order) } : {}),
+      ...(change.amount != null ? { amt: Number(change.amount) } : {}),
+      ...(change.status !== null && change.status !== undefined ? { sts: change.status } : {}),
+      ...(change.pay_on_date != null ? { payOn: this.normalizeDateToNoonUTC(change.pay_on_date) } : {}),
+      ...(change.paid_date != null ? { pdOn: this.normalizeDateToNoonUTC(change.paid_date) } : {}),
+    } as ItemEventChange;
 
     if (transactions.length > 0) {
       result.txs = transactions.map((tx) => ({
         id: tx.id,
         amount: Number(tx.amount),
-        date: this.normalizeDateToNoonUTC(tx.date),
-        ...(tx.description && { description: tx.description }),
+        date: this.normalizeDateToNoonUTC(tx.date)!,
+        ...(tx.description !== null && tx.description !== undefined ? { description: tx.description } : {}),
       }));
     }
 

@@ -58,6 +58,7 @@ import { useAppLifecycle } from '@/hooks/useAppLifecycle';
 import AIChatPage from '@/features/ai/chat/pages/AIChatPage';
 import { ReceiptScannerPage } from '@/features/receipt-scanner/pages/ReceiptScannerPage';
 import { PriceInsightsPage } from '@/features/price-intelligence';
+import HomePage from '../home/pages/HomePage';
 
 interface ThemeContextType {
   isDark: boolean;
@@ -272,6 +273,7 @@ const AppContent: React.FC = () => {
       <div id="main-content">
         <Switch>
           <Route exact path={ROUTES.LOGIN} component={LoginPage} />
+          <PrivateRoute exact path={ROUTES.HOME} component={HomePage} />
           <PrivateRoute
             exact
             path={ROUTES.BUDGET_TRACKER_BUDGETS}
@@ -282,10 +284,7 @@ const AppContent: React.FC = () => {
             render={() => <TabsContainer />}
           />
           <Route exact path={ROUTES.BUDGET_TRACKER}>
-            <Redirect to={ROUTES.BUDGET_TRACKER_BUDGETS} />
-          </Route>
-          <Route exact path="/">
-            <Redirect to={ROUTES.BUDGET_TRACKER} />
+            <Redirect to={ROUTES.HOME} />
           </Route>
           <Route exact path={ROUTES.ABOUT} component={AboutPage} />
           <Route exact path={ROUTES.USER_ACCOUNT} component={AccountPage} />
@@ -306,7 +305,7 @@ const AppContent: React.FC = () => {
             component={PriceInsightsPage}
           />
           <Route path="*">
-            <Redirect to="/" />
+            <Redirect to={ROUTES.HOME} />
           </Route>
         </Switch>
       </div>

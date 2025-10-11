@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Switch, Redirect, Route } from 'react-router-dom';
+import { Switch, Redirect, Route, useParams } from 'react-router-dom';
 import {
   IonIcon,
   IonLabel,
@@ -22,7 +22,9 @@ import {
 } from '@my-eb-app/shared/types/budget-tracker';
 import { ROUTES } from '@/core/features/app/Routes';
 import BudgetRequiredRoute from '@/features/budget-tracker/budgets-mgmt/route-guards/BudgetRequiredRoute';
-import SetupPage from '@/features/budget-tracker/setup/pages/SetupPage';
+import AccountsPage from '@/features/budget-tracker/setup/pages/AccountsPage';
+import CategoriesPage from '@/features/budget-tracker/setup/pages/CategoriesPage';
+import ItemsPage from '@/features/budget-tracker/setup/pages/ItemsPage';
 import PlannerPage from '@/features/budget-tracker/planner/pages/PlannerPage';
 import MorePage from '@/features/budget-tracker/more/pages/MorePage';
 import HistoryPage from '@/features/budget-tracker/history/pages/HistoryPage';
@@ -30,8 +32,13 @@ import ChartsPage from '@/features/budget-tracker/charts/pages/ChartsPage';
 import './TabsContainer.scss';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 
+interface RouteParams {
+  budgetId: string;
+}
+
 const TabsContainer: React.FC = () => {
   const { budgetTrackerService } = useApp();
+  const { budgetId } = useParams<RouteParams>();
 
   // State to track data for both rendering and tab enabling/disabling
   const [accounts, setAccounts] = useState<Account[] | null>(null);
@@ -107,8 +114,18 @@ const TabsContainer: React.FC = () => {
         <Switch>
           <BudgetRequiredRoute
             exact
-            path={ROUTES.BUDGET_TRACKER_SETUP}
-            component={SetupPage}
+            path={ROUTES.BUDGET_TRACKER_ACCOUNTS}
+            component={AccountsPage}
+          />
+          <BudgetRequiredRoute
+            exact
+            path={ROUTES.BUDGET_TRACKER_CATEGORIES}
+            component={CategoriesPage}
+          />
+          <BudgetRequiredRoute
+            exact
+            path={ROUTES.BUDGET_TRACKER_ITEMS}
+            component={ItemsPage}
           />
           <BudgetRequiredRoute
             exact
@@ -125,19 +142,29 @@ const TabsContainer: React.FC = () => {
             component={HistoryPage}
           />
           <BudgetRequiredRoute
-            path={ROUTES.BUDGET_TRACKER_CHARTS}
+            exact
+            path={ROUTES.BUDGET_TRACKER_ANALYTICS_CHART}
+            component={ChartsPage}
+          />
+          <BudgetRequiredRoute
+            exact
+            path={ROUTES.BUDGET_TRACKER_ANALYTICS}
             component={ChartsPage}
           />
           <Redirect
+            from={ROUTES.BUDGET_TRACKER_SETUP}
+            to={ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budgetId)}
+          />
+          <Redirect
             from={ROUTES.BUDGET_TRACKER_TABS}
-            to={ROUTES.BUDGET_TRACKER_SETUP}
+            to={ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budgetId)}
           />
         </Switch>
       </IonRouterOutlet>
       <IonTabBar slot="bottom" className="tabs-bar">
         <IonTabButton
           tab="setup"
-          href={ROUTES.BUDGET_TRACKER_SETUP}
+          href={ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budgetId)}
           disabled={!isSetupTabEnabled}
           className={!isSetupTabEnabled ? 'tab-disabled' : ''}
         >
@@ -146,7 +173,7 @@ const TabsContainer: React.FC = () => {
         </IonTabButton>
         <IonTabButton
           tab="planner"
-          href={isPlannerTabEnabled ? ROUTES.BUDGET_TRACKER_PLANNER : undefined}
+          href={isPlannerTabEnabled ? ROUTES.BUDGET_TRACKER_PLANNER.replace(':budgetId', budgetId) : undefined}
           disabled={!isPlannerTabEnabled}
           className={!isPlannerTabEnabled ? 'tab-disabled' : ''}
         >
@@ -155,7 +182,7 @@ const TabsContainer: React.FC = () => {
         </IonTabButton>
         <IonTabButton
           tab="history"
-          href={ROUTES.BUDGET_TRACKER_HISTORY}
+          href={ROUTES.BUDGET_TRACKER_HISTORY.replace(':budgetId', budgetId)}
           disabled={!isHistoryTabEnabled}
           className={!isHistoryTabEnabled ? 'tab-disabled' : ''}
         >
@@ -163,8 +190,8 @@ const TabsContainer: React.FC = () => {
           <IonLabel>History</IonLabel>
         </IonTabButton>
         <IonTabButton
-          tab="charts"
-          href={isChartsTabEnabled ? ROUTES.BUDGET_TRACKER_CHARTS : undefined}
+          tab="analytics"
+          href={isChartsTabEnabled ? ROUTES.BUDGET_TRACKER_ANALYTICS.replace(':budgetId', budgetId) : undefined}
           disabled={!isChartsTabEnabled}
           className={!isChartsTabEnabled ? 'tab-disabled' : ''}
         >
@@ -173,7 +200,7 @@ const TabsContainer: React.FC = () => {
         </IonTabButton>
         <IonTabButton
           tab="more"
-          href={ROUTES.BUDGET_TRACKER_MORE}
+          href={ROUTES.BUDGET_TRACKER_MORE.replace(':budgetId', budgetId)}
           disabled={!isMoreTabEnabled}
           className={!isMoreTabEnabled ? 'tab-disabled' : ''}
         >

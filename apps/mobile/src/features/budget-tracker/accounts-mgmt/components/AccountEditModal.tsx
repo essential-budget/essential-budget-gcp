@@ -21,6 +21,7 @@ import FormError from '@/core/components/FormError';
 import FieldLabel from '@/core/components/FieldLabel';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 import AccountDeleteConfirmDialog from './AccountDeleteConfirmDialog';
+import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 
 const defaultAccount = {
   id: '',
@@ -64,6 +65,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
   });
   const [presentToast] = useIonToast();
   const { currency, budgetTrackerService, selectedBudget } = useApp();
+  const { isReadOnly } = useBudgetPermission();
 
   // Delete confirmation dialog state
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
@@ -198,8 +200,8 @@ const AccountForm: React.FC<AccountFormProps> = ({
     <StandardModalLayout
       isOpen={isOpen}
       onClose={onClose}
-      onSave={handleFormSave}
-      title={`${isEditing ? 'Edit' : 'New'} Account`}
+      onSave={isReadOnly ? undefined : handleFormSave}
+      title={isEditing ? (isReadOnly ? 'View Account' : 'Edit Account') : 'New Account'}
       isSaving={isSaving}
       isValid={
         !!formData.nm?.trim() && !!formData.bal?.trim() && !isDuplicateName
@@ -209,7 +211,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
         <IonList inset={true}>
           <IonItem>
             <div style={{ width: '100%' }}>
-              <FieldLabel label="Account Name" required={true} />
+              <FieldLabel label="Account Name" required={!isReadOnly} />
               <IonInput
                 className="no-underline"
                 value={formData.nm}
@@ -224,7 +226,8 @@ const AccountForm: React.FC<AccountFormProps> = ({
                   `${inputLength} / ${maxLength}`
                 }
                 disabled={isSaving}
-                autofocus={true}
+                readonly={isReadOnly}
+                autofocus={!isReadOnly}
                 required={true}
                 autocorrect="off"
                 autocapitalize="off"
@@ -244,42 +247,54 @@ const AccountForm: React.FC<AccountFormProps> = ({
 
           <IonItem>
             <div style={{ width: '100%' }}>
-              <FieldLabel label="Current Balance" required={true} />
-              <CurrencyInput
-                value={formData.bal}
-                onIonChange={(e: CustomEvent<{ value: string }>) => {
-                  setFormData((prev) => ({
-                    ...prev,
-                    bal: e.detail.value,
-                  }));
-                }}
-                onIonBlur={() => setTouched((prev) => ({ ...prev, bal: true }))}
-                required={true}
-                disabled={isSaving}
-                currency={currency}
-                touched={touched.bal}
-              />
+              <FieldLabel label="Current Balance" required={!isReadOnly} />
+              {isReadOnly ? (
+                <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                  {formData.bal}
+                </div>
+              ) : (
+                <CurrencyInput
+                  value={formData.bal}
+                  onIonChange={(e: CustomEvent<{ value: string }>) => {
+                    setFormData((prev) => ({
+                      ...prev,
+                      bal: e.detail.value,
+                    }));
+                  }}
+                  onIonBlur={() => setTouched((prev) => ({ ...prev, bal: true }))}
+                  required={true}
+                  disabled={isSaving}
+                  currency={currency}
+                  touched={touched.bal}
+                />
+              )}
             </div>
           </IonItem>
 
           <IonItem>
             <div style={{ width: '100%' }}>
               <FieldLabel label="Description" required={false} />
-              <IonInput
-                className="no-underline"
-                value={formData.des}
-                onIonInput={(e) =>
-                  setFormData((prev) => ({ ...prev, des: e.detail.value! }))
-                }
-                placeholder="Enter account description"
-                maxlength={1000}
-                counterFormatter={(inputLength, maxLength) =>
-                  `${inputLength} / ${maxLength}`
-                }
-                disabled={isSaving}
-                autocorrect="off"
-                autocapitalize="off"
-              />
+              {isReadOnly ? (
+                <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                  {formData.des || '\u00A0'}
+                </div>
+              ) : (
+                <IonInput
+                  className="no-underline"
+                  value={formData.des}
+                  onIonInput={(e) =>
+                    setFormData((prev) => ({ ...prev, des: e.detail.value! }))
+                  }
+                  placeholder="Enter account description"
+                  maxlength={1000}
+                  counterFormatter={(inputLength, maxLength) =>
+                    `${inputLength} / ${maxLength}`
+                  }
+                  disabled={isSaving}
+                  autocorrect="off"
+                  autocapitalize="off"
+                />
+              )}
             </div>
           </IonItem>
 
@@ -297,7 +312,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
                   icn: icon.icon as BudgetingIcons,
                 }))
               }
-              disabled={isSaving}
+              disabled={isSaving || isReadOnly}
             />
           </IonItem>
           <IonItem>
@@ -307,7 +322,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
               onColorChange={(color) =>
                 setFormData((prev) => ({ ...prev, bg: color }))
               }
-              disabled={isSaving}
+              disabled={isSaving || isReadOnly}
             />
           </IonItem>
           <IonItem>
@@ -317,13 +332,13 @@ const AccountForm: React.FC<AccountFormProps> = ({
               onColorChange={(color) =>
                 setFormData((prev) => ({ ...prev, clr: color }))
               }
-              disabled={isSaving}
+              disabled={isSaving || isReadOnly}
             />
           </IonItem>
         </IonList>
 
-        {/* Delete Account Button - only show when editing */}
-        {isEditing && (
+        {/* Delete Account Button - only show when editing and not read-only */}
+        {isEditing && !isReadOnly && (
           <div className="ion-padding">
             <IonButton
               expand="block"

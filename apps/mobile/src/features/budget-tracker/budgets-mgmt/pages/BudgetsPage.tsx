@@ -54,6 +54,7 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
     budgetTrackerService,
     budgetCreationSuccess,
     setBudgetCreationSuccess,
+    settings,
   } = useApp();
   const history = useHistory();
   const location = useLocation();
@@ -131,11 +132,10 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
 
   const handleOpen = useCallback(
     (budget: Budget) => {
-      // First select the budget, then navigate to setup page
-      budgetTrackerService.selectBudget(budget.id);
-      history.push(ROUTES.BUDGET_TRACKER_SETUP);
+      // Navigate to setup page - BudgetRequiredRoute will load the budget from URL
+      history.push(ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budget.id));
     },
-    [budgetTrackerService, history],
+    [history],
   );
 
   const handleRowDoubleClick = useCallback((budget: Budget) => {
@@ -222,6 +222,7 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
                 <BudgetsGrid
                   budgets={budgetsToDisplay}
                   selectedBudget={selectedBudget ?? undefined}
+                  currentUserId={settings?.id}
                   onReorder={handleReorder}
                   onSelect={handleSelected}
                   onOpen={handleOpen}
@@ -408,8 +409,10 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
             <IonButton
               color="success"
               onClick={() => {
+                if (budgetCreationSuccess?.budgetId) {
+                  history.push(ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budgetCreationSuccess.budgetId));
+                }
                 setBudgetCreationSuccess(null);
-                history.push(ROUTES.BUDGET_TRACKER_SETUP);
               }}
               style={{
                 marginTop: '0.5rem',

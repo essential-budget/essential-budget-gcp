@@ -40,6 +40,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   const [selectedBudget, setSelectedBudget] = useState<Budget | undefined>();
   const [showPopover, setShowPopover] = useState<any>(null);
   const isInBudgetsRoute = location.pathname === ROUTES.BUDGET_TRACKER_BUDGETS;
+  const isInHomeRoute = location.pathname === ROUTES.HOME;
   // eslint-disable-next-line no-undef
   const searchbarRef = useRef<HTMLIonSearchbarElement>(null);
 
@@ -86,6 +87,10 @@ const AppHeader: React.FC<AppHeaderProps> = ({
     history.push(ROUTES.BUDGET_TRACKER_BUDGETS);
   };
 
+  const goToHome = () => {
+    history.push(ROUTES.HOME);
+  };
+
   const handleMenuToggle = (e: React.MouseEvent) => {
     // Always show popover using native event for proper positioning
     setShowPopover(e.nativeEvent);
@@ -100,6 +105,17 @@ const AppHeader: React.FC<AppHeaderProps> = ({
               src="/logo.png"
               alt="Logo"
               className={`logo ${user && 'authenticated'}`}
+              onClick={goToHome}
+              style={{ cursor: 'pointer' }}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  goToHome();
+                }
+              }}
+              aria-label="Go to home"
             />
             <div className="title-container">
               <div
@@ -125,13 +141,15 @@ const AppHeader: React.FC<AppHeaderProps> = ({
           </div>
 
           <div className="right-buttons">
-            <IonButton onClick={goToBudgets} aria-label={'All Budgets'}>
-              <IonIcon
-                slot="icon-only"
-                icon={layersOutline}
-                title="All Budgets"
-              />
-            </IonButton>
+            {!isInHomeRoute && (
+              <IonButton onClick={goToBudgets} aria-label={'All Budgets'}>
+                <IonIcon
+                  slot="icon-only"
+                  icon={layersOutline}
+                  title="All Budgets"
+                />
+              </IonButton>
+            )}
 
             {onSearch && (
               <div>

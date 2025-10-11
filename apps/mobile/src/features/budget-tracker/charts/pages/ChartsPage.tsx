@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { IonPage, IonContent, IonText, IonIcon } from '@ionic/react';
+import { useParams, useHistory } from 'react-router-dom';
 import { barChart, analytics } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { ROUTES } from '@/core/features/app/Routes';
 import {
   GridItemEvent,
   ItemEvent,
@@ -18,9 +20,16 @@ import ChartToolbar from '../components/ChartToolbar';
 import { PeriodType } from '@/features/budget-tracker/planner/components/charts/PeriodSelector';
 import './ChartsPage.scss';
 
+interface RouteParams {
+  budgetId: string;
+  chartName?: string;
+}
+
 const ChartsPage: React.FC = () => {
   const { budgetTrackerService } = useApp();
-  const [selectedChart, setSelectedChart] = useState<string>('account-balance');
+  const { budgetId, chartName } = useParams<RouteParams>();
+  const history = useHistory();
+  const [selectedChart, setSelectedChart] = useState<string>(chartName || 'account-balance');
   const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('monthly');
   const [periodOffset, setPeriodOffset] = useState<number>(0);
   const [itemEvents, setItemEvents] = useState<GridItemEvent[]>([]);
@@ -31,6 +40,23 @@ const ChartsPage: React.FC = () => {
   const [dateRangeText, setDateRangeText] = useState<string>('');
   const [canGoPrevious, setCanGoPrevious] = useState<boolean>(false);
   const [canGoNext, setCanGoNext] = useState<boolean>(false);
+
+  // Update URL when chart changes
+  useEffect(() => {
+    if (budgetId && selectedChart) {
+      const newRoute = ROUTES.BUDGET_TRACKER_ANALYTICS_CHART
+        .replace(':budgetId', budgetId)
+        .replace(':chartName', selectedChart);
+      history.replace(newRoute);
+    }
+  }, [selectedChart, budgetId, history]);
+
+  // Update selected chart when URL changes (e.g., on refresh)
+  useEffect(() => {
+    if (chartName && chartName !== selectedChart) {
+      setSelectedChart(chartName);
+    }
+  }, [chartName]);
 
   useEffect(() => {
     const subscriptions = [

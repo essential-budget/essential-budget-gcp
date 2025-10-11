@@ -15,14 +15,14 @@ import {
 } from '@ionic/react';
 import { Browser } from '@capacitor/browser';
 import {
-  business,
-  shield,
-  document,
-  mail,
-  call,
-  location,
-  library,
-  globe,
+  businessOutline,
+  shieldOutline,
+  documentOutline,
+  mailOutline,
+  callOutline,
+  locationOutline,
+  libraryOutline,
+  globeOutline,
 } from 'ionicons/icons';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
@@ -70,7 +70,7 @@ export const AboutPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
-                  <IonIcon icon={globe} />
+                  <IonIcon icon={globeOutline} />
                   <span>Essential Budget</span>
                 </div>
               </IonCardTitle>
@@ -90,7 +90,7 @@ export const AboutPage: React.FC = () => {
                 fill="outline"
                 onClick={handleVisitWebsite}
               >
-                <IonIcon icon={globe} slot="start" />
+                <IonIcon icon={globeOutline} slot="start" />
                 Visit eb.app
               </IonButton>
             </IonCardContent>
@@ -100,7 +100,7 @@ export const AboutPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
-                  <IonIcon icon={business} />
+                  <IonIcon icon={businessOutline} />
                   <span>Company Information</span>
                 </div>
               </IonCardTitle>
@@ -108,14 +108,14 @@ export const AboutPage: React.FC = () => {
             <IonCardContent>
               <IonList>
                 <IonItem lines="none">
-                  <IonIcon icon={business} slot="start" />
+                  <IonIcon icon={businessOutline} slot="start" />
                   <IonLabel>
                     <h3>Company Name</h3>
                     <p>EB App LLC</p>
                   </IonLabel>
                 </IonItem>
                 <IonItem lines="none">
-                  <IonIcon icon={location} slot="start" />
+                  <IonIcon icon={locationOutline} slot="start" />
                   <IonLabel>
                     <h3>Address</h3>
                     <p>
@@ -126,14 +126,14 @@ export const AboutPage: React.FC = () => {
                   </IonLabel>
                 </IonItem>
                 <IonItem lines="none">
-                  <IonIcon icon={call} slot="start" />
+                  <IonIcon icon={callOutline} slot="start" />
                   <IonLabel>
                     <h3>Phone</h3>
                     <p>(555) 555-0100</p>
                   </IonLabel>
                 </IonItem>
                 <IonItem lines="none">
-                  <IonIcon icon={mail} slot="start" />
+                  <IonIcon icon={mailOutline} slot="start" />
                   <IonLabel>
                     <h3>Email</h3>
                     <p>team@eb.app</p>
@@ -147,7 +147,7 @@ export const AboutPage: React.FC = () => {
             <IonCardHeader>
               <IonCardTitle>
                 <div className="section-header">
-                  <IonIcon icon={library} />
+                  <IonIcon icon={libraryOutline} />
                   <span>Legal</span>
                 </div>
               </IonCardTitle>
@@ -155,14 +155,14 @@ export const AboutPage: React.FC = () => {
             <IonCardContent className="policies-section">
               <IonList>
                 <IonItem button lines="none" onClick={handlePrivacyPolicy}>
-                  <IonIcon icon={shield} slot="start" />
+                  <IonIcon icon={shieldOutline} slot="start" />
                   <IonLabel>
                     <h3>Privacy Policy</h3>
                     <p>View our privacy policy</p>
                   </IonLabel>
                 </IonItem>
                 <IonItem button lines="none" onClick={handleTermsOfService}>
-                  <IonIcon icon={document} slot="start" />
+                  <IonIcon icon={documentOutline} slot="start" />
                   <IonLabel>
                     <h3>Terms of Service</h3>
                     <p>View our terms of service</p>

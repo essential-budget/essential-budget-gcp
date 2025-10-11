@@ -10,12 +10,15 @@ import {
   useIonRouter,
 } from '@ionic/react';
 import {
-  personCircle,
-  logOut,
-  settings,
-  person,
-  informationCircle,
-  calculator,
+  personCircleOutline,
+  logOutOutline,
+  settingsOutline,
+  personOutline,
+  informationCircleOutline,
+  layersOutline,
+  trophyOutline,
+  receiptOutline,
+  cartOutline,
 } from 'ionicons/icons';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { auth } from '@/core/config/firebase-config';
@@ -97,7 +100,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
               />
             ) : (
               <IonIcon
-                icon={personCircle}
+                icon={personCircleOutline}
                 style={{ minWidth: '50px', minHeight: '50px' }}
               />
             )}
@@ -135,7 +138,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
           <IonLabel>App</IonLabel>
         </IonItemDivider>
 
-        {/* Budget Tracker Menu */}
+        {/* Budgets Menu */}
         <IonItem
           button
           lines="inset"
@@ -143,7 +146,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
         >
           <IonIcon
-            icon={calculator}
+            icon={layersOutline}
             slot="start"
             style={{ minWidth: '24px' }}
           />
@@ -154,7 +157,73 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
               whiteSpace: 'nowrap',
             }}
           >
-            Budget Tracker
+            Budgets
+          </IonLabel>
+        </IonItem>
+
+        {/* Goals Menu */}
+        <IonItem
+          lines="inset"
+          disabled
+          style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
+        >
+          <IonIcon
+            icon={trophyOutline}
+            slot="start"
+            style={{ minWidth: '24px' }}
+          />
+          <IonLabel
+            style={{
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Goals
+          </IonLabel>
+        </IonItem>
+
+        {/* Receipts Menu */}
+        <IonItem
+          lines="inset"
+          disabled
+          style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
+        >
+          <IonIcon
+            icon={receiptOutline}
+            slot="start"
+            style={{ minWidth: '24px' }}
+          />
+          <IonLabel
+            style={{
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Receipts
+          </IonLabel>
+        </IonItem>
+
+        {/* Shopping Menu */}
+        <IonItem
+          lines="full"
+          disabled
+          style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
+        >
+          <IonIcon
+            icon={cartOutline}
+            slot="start"
+            style={{ minWidth: '24px' }}
+          />
+          <IonLabel
+            style={{
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Shopping
           </IonLabel>
         </IonItem>
 
@@ -166,7 +235,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
         >
           <IonIcon
-            icon={informationCircle}
+            icon={informationCircleOutline}
             slot="start"
             style={{ minWidth: '24px' }}
           />
@@ -191,7 +260,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
           onClick={handleAccountClick}
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
         >
-          <IonIcon icon={person} slot="start" style={{ minWidth: '24px' }} />
+          <IonIcon icon={personOutline} slot="start" style={{ minWidth: '24px' }} />
           <IonLabel
             style={{
               overflow: 'hidden',
@@ -209,7 +278,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
           onClick={handleSettingsClick}
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
         >
-          <IonIcon icon={settings} slot="start" style={{ minWidth: '24px' }} />
+          <IonIcon icon={settingsOutline} slot="start" style={{ minWidth: '24px' }} />
           <IonLabel
             style={{
               overflow: 'hidden',
@@ -228,7 +297,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
           onClick={handleSignOut}
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
         >
-          <IonIcon icon={logOut} slot="start" style={{ minWidth: '24px' }} />
+          <IonIcon icon={logOutOutline} slot="start" style={{ minWidth: '24px' }} />
           <IonLabel
             style={{
               overflow: 'hidden',

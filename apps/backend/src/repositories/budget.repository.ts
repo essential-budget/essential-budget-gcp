@@ -54,34 +54,51 @@ export class BudgetRepository extends BaseRepository<Budget> {
     await this.autoAcceptPendingInvitations(userId);
 
     // Query normalized tables and assemble into frontend format
-    const budgets = await this.sqlClient<BudgetRow[]>`
+    const budgets = await this.sqlClient<Array<BudgetRow & { share_count: number; user_permission: string }>>`
+      WITH budget_list AS (
+        SELECT
+          b.id,
+          b.user_id,
+          b.name,
+          b.currency,
+          b.sort_order,
+          b.is_ai_generated,
+          b.is_integrated_ai,
+          'owner'::text as user_permission
+        FROM budgets b
+        WHERE b.user_id = ${userId}
+
+        UNION
+
+        SELECT
+          b.id,
+          b.user_id,
+          b.name,
+          b.currency,
+          b.sort_order,
+          b.is_ai_generated,
+          b.is_integrated_ai,
+          bs.permission::text as user_permission
+        FROM budgets b
+        INNER JOIN budget_shares bs ON b.id = bs.budget_id
+        WHERE bs.shared_with_user_id = ${userId}
+          AND bs.accepted_at IS NOT NULL
+      )
       SELECT
-        b.id,
-        b.user_id,
-        b.name,
-        b.currency,
-        b.sort_order,
-        b.is_ai_generated,
-        b.is_integrated_ai
-      FROM budgets b
-      WHERE b.user_id = ${userId}
-
-      UNION
-
-      SELECT
-        b.id,
-        b.user_id,
-        b.name,
-        b.currency,
-        b.sort_order,
-        b.is_ai_generated,
-        b.is_integrated_ai
-      FROM budgets b
-      INNER JOIN budget_shares bs ON b.id = bs.budget_id
-      WHERE bs.shared_with_user_id = ${userId}
-        AND bs.accepted_at IS NOT NULL
-
-      ORDER BY sort_order, name
+        bl.*,
+        COALESCE(
+          (
+            SELECT COUNT(*)::int
+            FROM budget_shares bs
+            WHERE bs.budget_id = bl.id
+              AND bs.shared_with_user_id IS NOT NULL
+              AND bs.accepted_at IS NOT NULL
+              AND (bs.expires_at IS NULL OR bs.expires_at > NOW())
+          ),
+          0
+        ) as share_count
+      FROM budget_list bl
+      ORDER BY bl.sort_order, bl.name
     `;
 
     // Transform to frontend format
@@ -92,7 +109,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
       cur: b.currency,
       sort: b.sort_order,
       ...(b.is_ai_generated && { ai: true }),
-      ...(b.is_integrated_ai && { int: true })
+      ...(b.is_integrated_ai && { int: true }),
+      ...(b.share_count > 0 && { shrCnt: b.share_count }),
+      perm: b.user_permission as 'owner' | 'edit' | 'view'
     }));
 
     // Don't publish events for read operations
