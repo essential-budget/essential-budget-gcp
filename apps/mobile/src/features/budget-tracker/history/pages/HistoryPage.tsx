@@ -17,7 +17,6 @@ import {
 } from '@ionic/react';
 import { checkmark } from 'ionicons/icons';
 import { GridApi, GridReadyEvent } from 'ag-grid-community';
-import { ROUTES } from '@/core/features/app/Routes';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import HistoryItemsGrid, {
   getHistoryColumns,
@@ -40,13 +39,6 @@ import {
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
 
-// Header type options for history
-enum HistoryHeaderType {
-  None = 'none',
-  Week = 'week',
-  Month = 'month',
-}
-
 const HistoryPage: React.FC = () => {
   const { currency, budgetTrackerService } = useApp();
   const toolbarRef = useRef<HistoryToolbarRef>(null);
@@ -55,8 +47,6 @@ const HistoryPage: React.FC = () => {
   const [selectedHistoryItem, setSelectedHistoryItem] =
     useState<HistoryItem | null>(null);
   const [visibleColumns, setVisibleColumns] = useState<Set<string>>(new Set());
-  const [selectedHeaderType, setSelectedHeaderType] =
-    useState<HistoryHeaderType>(HistoryHeaderType.None);
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [selectedStatuses, setSelectedStatuses] = useState<
     Set<ItemEventStatus>
@@ -92,12 +82,6 @@ const HistoryPage: React.FC = () => {
     Array.from(selectedStatuses),
     handleDataLoaded,
   );
-
-  const headerOptions = [
-    { type: HistoryHeaderType.None, label: 'No Headers' },
-    { type: HistoryHeaderType.Week, label: 'Week Headers' },
-    { type: HistoryHeaderType.Month, label: 'Month Headers' },
-  ];
 
   // Load column preferences
   useEffect(() => {
@@ -196,11 +180,6 @@ const HistoryPage: React.FC = () => {
       });
       return next;
     });
-  };
-
-  const selectHeaderType = (headerType: HistoryHeaderType) => {
-    setSelectedHeaderType(headerType);
-    // TODO: Implement header grouping logic when needed
   };
 
   const handleViewItem = useCallback((item: HistoryItem) => {
@@ -489,33 +468,6 @@ const HistoryPage: React.FC = () => {
           )}
         </div>
       </IonContent>
-
-      {/* Header Type Popover */}
-      <IonPopover
-        trigger="history-header-select"
-        dismissOnSelect={true}
-        side="bottom"
-        alignment="end"
-        size="auto"
-      >
-        <IonContent>
-          <IonList>
-            {headerOptions.map((option) => (
-              <IonItem
-                key={option.type}
-                button
-                detail={false}
-                onClick={() => selectHeaderType(option.type)}
-              >
-                <IonLabel>{option.label}</IonLabel>
-                {selectedHeaderType === option.type && (
-                  <IonIcon slot="end" icon={checkmark} />
-                )}
-              </IonItem>
-            ))}
-          </IonList>
-        </IonContent>
-      </IonPopover>
 
       {/* Column Selection Popover */}
       <IonPopover

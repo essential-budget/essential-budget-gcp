@@ -210,7 +210,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         setJustSaved(false);
       }
     }
-  }, [item, isOpen, justSaved]);
+  }, [item, item?.nm, isOpen, justSaved]);
 
   // Check for duplicate name across all items
   useEffect(() => {

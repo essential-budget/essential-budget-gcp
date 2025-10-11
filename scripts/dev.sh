@@ -165,8 +165,47 @@ start_firebase_auth_emulator() {
     echo -e "${YELLOW}   Continuing anyway...${NC}"
 }
 
+# Function to check and start PostgreSQL
+start_postgres() {
+    echo -e "${CYAN}Checking PostgreSQL...${NC}"
+
+    # Check if postgres is running
+    if pgrep -x "postgres" > /dev/null 2>&1; then
+        echo -e "${GREEN}✓ PostgreSQL already running${NC}"
+        return
+    fi
+
+    echo -e "${YELLOW}⚠️  PostgreSQL not running, starting Postgres.app...${NC}"
+
+    # Start Postgres.app
+    if ! open -a Postgres 2>/dev/null; then
+        echo -e "${RED}✗ Failed to start Postgres.app${NC}"
+        echo -e "${RED}   Please install Postgres.app from https://postgresapp.com/${NC}"
+        exit 1
+    fi
+
+    # Wait for postgres to start (check for process)
+    for i in {1..15}; do
+        if pgrep -x "postgres" > /dev/null 2>&1; then
+            echo -e "${GREEN}✓ PostgreSQL started${NC}"
+            # Give it one more second to fully initialize
+            sleep 1
+            return
+        fi
+        sleep 1
+    done
+
+    echo -e "${RED}✗ PostgreSQL failed to start${NC}"
+    echo -e "${RED}   Please check Postgres.app and System Settings > Privacy & Security${NC}"
+    exit 1
+}
+
 # Trap exit signals to cleanup (INT for Ctrl+C, EXIT for any script termination)
 trap cleanup INT EXIT
+
+# Start PostgreSQL first (backend needs this)
+start_postgres
+echo ""
 
 # Start emulators
 echo -e "${CYAN}Starting emulators...${NC}"
@@ -175,6 +214,7 @@ start_firebase_auth_emulator
 echo ""
 
 echo -e "${CYAN}Starting services:${NC}"
+echo "  • PostgreSQL (localhost:5432)"
 echo "  • Backend (http://localhost:3000)"
 echo "  • Frontend (http://localhost:4000)"
 echo "  • Pub/Sub Emulator (localhost:$PUBSUB_PORT)"

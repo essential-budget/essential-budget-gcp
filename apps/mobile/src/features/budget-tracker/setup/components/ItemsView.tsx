@@ -10,13 +10,19 @@ import ItemsToolbar from '@/features/budget-tracker/items-mgmt/components/ItemsT
 import { EntityWithId } from '@/core/types';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
-import AppHeader from '@/core/components/AppHeader/AppHeader';
-import { IonContent, IonPage } from '@ionic/react';
 import { useSearch } from '@/core/hooks/useSearch';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 
-const ItemsPage: React.FC = () => {
+interface ItemsViewProps {
+  onReady?: (
+    handleSearch: (query: string) => void,
+    searchQuery: string,
+    filteredCount: number,
+  ) => void;
+}
+
+const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
   const { budgetTrackerService } = useApp();
   const { canEdit } = useBudgetPermission();
   const [items, setItems] = useState<Item[]>([]);
@@ -27,33 +33,7 @@ const ItemsPage: React.FC = () => {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [itemToEdit, setItemToEdit] = useState<Item | undefined>(undefined);
 
-  // Track sorted items
-  const sortedItems = useMemo(
-    () => [...(items || [])].sort((a, b) => a.sort - b.sort),
-    [items],
-  );
-
-  // Use the simplified search hook
-  const {
-    searchQuery,
-    filteredCount,
-    handleSearch,
-    itemsToDisplay: filteredItems,
-  } = useSearch({
-    items: sortedItems,
-    searchFields: [
-      { field: 'nm' },
-      { field: 'account.nm' },
-      { field: 'category.nm' },
-    ],
-  });
-
-  // Ensure filtered items maintain the same sort order
-  const itemsToDisplay = useMemo(
-    () => [...filteredItems].sort((a, b) => a.sort - b.sort),
-    [filteredItems],
-  );
-
+  // Subscribe to all required data
   useEffect(() => {
     const subscriptions = [
       budgetTrackerService.items$.subscribe({
@@ -90,6 +70,40 @@ const ItemsPage: React.FC = () => {
     return () => subscriptions.forEach((sub) => sub.unsubscribe());
   }, [budgetTrackerService]);
 
+  // Track sorted items
+  const sortedItems = useMemo(
+    () => [...(items || [])].sort((a, b) => a.sort - b.sort),
+    [items],
+  );
+
+  // Use the simplified search hook
+  const {
+    searchQuery,
+    filteredCount,
+    handleSearch,
+    itemsToDisplay: filteredItems,
+  } = useSearch({
+    items: sortedItems,
+    searchFields: [
+      { field: 'nm' },
+      { field: 'account.nm' },
+      { field: 'category.nm' },
+    ],
+  });
+
+  // Ensure filtered items maintain the same sort order
+  const itemsToDisplay = useMemo(
+    () => [...filteredItems].sort((a, b) => a.sort - b.sort),
+    [filteredItems],
+  );
+
+  // Notify parent when search state is ready
+  useEffect(() => {
+    if (onReady) {
+      onReady(handleSearch, searchQuery, filteredCount);
+    }
+  }, [onReady, handleSearch, searchQuery, filteredCount]);
+
   const handleReorder = async (draggedData: EntityWithId, toIndex: number) => {
     const item = draggedData as Item;
     try {
@@ -115,73 +129,59 @@ const ItemsPage: React.FC = () => {
   };
 
   if (!itemsLoaded) {
-    return (
-      <IonPage>
-        <AppHeader />
-        <IonContent>
-          <DelayedSpinner delay={500} />
-        </IonContent>
-      </IonPage>
-    );
+    return <DelayedSpinner delay={500} />;
   }
 
   return (
-    <IonPage>
-      <AppHeader
-        onSearch={handleSearch}
-        searchQuery={searchQuery}
-        filteredCount={filteredCount}
-      />
-      <IonContent>
-        <div className="page-layout">
-          {itemsToDisplay.length === 0 ? (
-            searchQuery.trim() ? (
-              <>
-                <ItemsToolbar
-                  selectedItem={selectedItem ?? undefined}
-                  accounts={accounts}
-                  categories={categories}
-                  items={items}
-                />
-                <EmptyListMessage
-                  listName="Results"
-                  description="No items match your search query."
-                  showToolbarTip={false}
-                />
-              </>
-            ) : (
-              <>
-                <ItemsToolbar
-                  selectedItem={selectedItem ?? undefined}
-                  accounts={accounts}
-                  categories={categories}
-                  items={items}
-                />
-                <EmptyListMessage
-                  listName="Items"
-                  description="These are your income sources and expenses with one-time or recurring schedules."
-                />
-              </>
-            )
+    <>
+      <div className="page-layout">
+        {itemsToDisplay.length === 0 ? (
+          searchQuery.trim() ? (
+            <>
+              <ItemsToolbar
+                selectedItem={selectedItem ?? undefined}
+                accounts={accounts}
+                categories={categories}
+                items={items}
+              />
+              <EmptyListMessage
+                listName="Results"
+                description="No items match your search query."
+                showToolbarTip={false}
+              />
+            </>
           ) : (
             <>
               <ItemsToolbar
                 selectedItem={selectedItem ?? undefined}
                 accounts={accounts}
                 categories={categories}
+                items={items}
               />
-              <ItemsGrid
-                items={itemsToDisplay}
-                selectedItem={selectedItem ?? undefined}
-                onReorder={canEdit ? handleReorder : undefined}
-                disableDragging={!canEdit}
-                onSelect={handleSelect}
-                onEdit={handleEdit}
+              <EmptyListMessage
+                listName="Items"
+                description="These are your income sources and expenses with one-time or recurring schedules."
               />
             </>
-          )}
-        </div>
-      </IonContent>
+          )
+        ) : (
+          <>
+            <ItemsToolbar
+              selectedItem={selectedItem ?? undefined}
+              accounts={accounts}
+              categories={categories}
+            />
+            <ItemsGrid
+              items={itemsToDisplay}
+              selectedItem={selectedItem ?? undefined}
+              onReorder={canEdit ? handleReorder : undefined}
+              disableDragging={!canEdit}
+              onSelect={handleSelect}
+              onEdit={handleEdit}
+            />
+          </>
+        )}
+      </div>
       <ItemEditModal
         isOpen={isEditModalOpen}
         onClose={() => {
@@ -193,8 +193,8 @@ const ItemsPage: React.FC = () => {
         categories={categories}
         items={items}
       />
-    </IonPage>
+    </>
   );
 };
 
-export default ItemsPage;
+export default ItemsView;

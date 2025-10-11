@@ -594,9 +594,16 @@ export class ApiService {
     // Optimistic update
     const budgets = this.budgetsSubject.value;
     if (budgets) {
-      this.budgetsSubject.next(
-        budgets.map((b) => (b.id === id ? { ...b, ...updates } : b)),
+      const updated = budgets.map((b) =>
+        b.id === id ? { ...b, ...updates } : b,
       );
+      this.budgetsSubject.next(updated);
+
+      // Update selectedBudgetSubject if this is the selected budget
+      if (this.selectedBudgetSubject.value?.id === id) {
+        const updatedBudget = updated.find((b) => b.id === id);
+        this.selectedBudgetSubject.next(updatedBudget || null);
+      }
     }
   }
 
@@ -661,9 +668,16 @@ export class ApiService {
     // Optimistic update
     const accounts = this.accountsSubject.value;
     if (accounts) {
-      this.accountsSubject.next(
-        accounts.map((a) => (a.id === id ? { ...a, ...updates } : a)),
+      const updated = accounts.map((a) =>
+        a.id === id ? { ...a, ...updates } : a,
       );
+      this.accountsSubject.next(updated);
+
+      // Update selectedAccountSubject if this is the selected account
+      if (this.selectedAccountSubject.value?.id === id) {
+        const updatedAccount = updated.find((a) => a.id === id);
+        this.selectedAccountSubject.next(updatedAccount || null);
+      }
     }
   }
 
@@ -773,6 +787,12 @@ export class ApiService {
       }
 
       this.categoriesSubject.next(updated);
+
+      // Update selectedCategorySubject if this is the selected category
+      if (this.selectedCategorySubject.value?.id === id) {
+        const updatedCategory = updated.find((c) => c.id === id);
+        this.selectedCategorySubject.next(updatedCategory || null);
+      }
     }
   }
 
@@ -802,6 +822,12 @@ export class ApiService {
       }
 
       this.categoriesSubject.next(updated);
+
+      // Update selectedCategorySubject if this is the selected category
+      if (this.selectedCategorySubject.value?.id === id) {
+        const updatedCategory = updated.find((c) => c.id === id);
+        this.selectedCategorySubject.next(updatedCategory || null);
+      }
     }
   }
 
@@ -866,9 +892,16 @@ export class ApiService {
     // Optimistic update
     const items = this.itemsSubject.value;
     if (items) {
-      this.itemsSubject.next(
-        items.map((i) => (i.id === id ? { ...i, ...updates } : i)),
+      const updated = items.map((i) =>
+        i.id === id ? { ...i, ...updates } : i,
       );
+      this.itemsSubject.next(updated);
+
+      // Update selectedItemSubject if this is the selected item
+      if (this.selectedItemSubject.value?.id === id) {
+        const updatedItem = updated.find((i) => i.id === id);
+        this.selectedItemSubject.next(updatedItem || null);
+      }
     }
   }
 
