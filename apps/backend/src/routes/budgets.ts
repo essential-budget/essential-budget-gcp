@@ -33,9 +33,10 @@ async function ensurePostgresUser(
   firebaseUid: string,
   email: string | undefined,
   options: ReturnType<typeof getRepositoryOptions>,
+  timezone?: string,
 ) {
   const userRepository = createUserRepository(options);
-  return userRepository.findOrCreate(firebaseUid, email || '');
+  return userRepository.findOrCreate(firebaseUid, email || '', undefined, timezone);
 }
 
 // GET /api/budgets - Get all budgets for the authenticated user
@@ -49,7 +50,8 @@ budgetRoutes.get('/', async (c) => {
 
   try {
     logger.debug('Fetching budgets for user', { userId: user.uid });
-    const _pgUser = await ensurePostgresUser(user.uid, user.email, options);
+    const timezone = c.req.header('X-Timezone');
+    const _pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
     const budgetRepository = createBudgetRepository(options);
     const budgets = await budgetRepository.findByUserId(_pgUser.id);
@@ -103,7 +105,8 @@ budgetRoutes.post('/', async (c) => {
     const validated = CreateBudgetSchema.parse(body);
     logger.debug('Creating budget', { name: validated.nm });
 
-    const _pgUser = await ensurePostgresUser(user.uid, user.email, options);
+    const timezone = c.req.header('X-Timezone');
+    const _pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
     const budgetRepository = createBudgetRepository(options);
 
@@ -282,7 +285,8 @@ budgetRoutes.post('/reorder', async (c) => {
       );
     }
 
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options);
+    const timezone = c.req.header('X-Timezone');
+    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
     // Reordering would need to be implemented
     const budgetRepository = createBudgetRepository(options);
     // Verify user owns the budget before reordering

@@ -21,7 +21,7 @@ import {
 import { setToastHandler } from '@/utils/fileSaver';
 import type { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { format } from 'date-fns';
-import { DateUtils } from '@/core/utils/DateUtils';
+import { DateUtils } from '@my-eb-app/shared';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import DatePicker from '@/core/components/DatePicker';
 
@@ -51,7 +51,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
   const [fileInfo, setFileInfo] = useState<FileInfo | null>(null);
   const [newBudgetName, setNewBudgetName] = useState('');
   const [scheduleStartDate, setScheduleStartDate] = useState(
-    DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
+    DateUtils.toDateAtNoon(new Date()).toISOString(),
   );
   const [isLoading, setIsLoading] = useState(false);
   const [budgets, setBudgets] = useState<Budget[]>([]);
@@ -81,7 +81,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
         setFileInfo(null);
         setNewBudgetName('');
         setScheduleStartDate(
-          DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
+          DateUtils.toDateAtNoon(new Date()).toISOString(),
         );
         setIsDragging(false);
         if (fileInputRef.current) {
@@ -169,7 +169,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
       const result = await backupService.restoreFromBackupData(data, {
         targetType: 'new',
         newBudgetName: newBudgetName,
-        scheduleStartDate: DateUtils.toDateAtNoonUTC(
+        scheduleStartDate: DateUtils.toDateAtNoon(
           new Date(scheduleStartDate),
         ),
       });
@@ -462,7 +462,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
               value={scheduleStartDate}
               onChange={(value) =>
                 setScheduleStartDate(
-                  value || DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
+                  value || DateUtils.toDateAtNoon(new Date()).toISOString(),
                 )
               }
               placeholder="Select date"

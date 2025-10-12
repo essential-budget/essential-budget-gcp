@@ -34,7 +34,7 @@ import ScheduleChangeDialog from '@/features/budget-tracker/items-mgmt/component
 import ItemDeleteConfirmDialog from '@/features/budget-tracker/items-mgmt/components/ItemDeleteConfirmDialog';
 import FormError from '@/core/components/FormError';
 import './ItemEditModal.scss';
-import { DateUtils } from '@/core/utils/DateUtils';
+import { DateUtils } from '@my-eb-app/shared';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 
 interface FormData {

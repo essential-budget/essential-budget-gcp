@@ -1,0 +1,703 @@
+-- ============================================================================
+-- GROCERY LIST AND SHOPPING OPTIMIZATION FEATURE
+-- ============================================================================
+-- This migration contains all database objects for the grocery list feature:
+-- - Smart grocery list management
+-- - Purchase pattern analysis and predictive suggestions
+-- - Price intelligence and community data
+-- - Store optimization and alternative product recommendations
+-- - Trending products tracking
+
+-- ============================================================================
+-- TABLES
+-- ============================================================================
+
+-- Main grocery lists table
+CREATE TABLE IF NOT EXISTS grocery_lists (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+
+  -- List metadata
+  name VARCHAR(255) NOT NULL,
+  description TEXT,
+  list_type VARCHAR(50) DEFAULT 'manual', -- 'manual', 'auto', 'smart', 'recurring'
+
+  -- Optimization settings
+  optimize_for VARCHAR(50) DEFAULT 'balanced', -- 'price', 'time', 'balanced'
+  max_stores INTEGER DEFAULT 2,
+  max_distance DECIMAL(5,2) DEFAULT 5.0, -- miles
+  include_alternatives BOOLEAN DEFAULT true,
+  use_community_data BOOLEAN DEFAULT true,
+
+  -- Status and timing
+  status VARCHAR(50) DEFAULT 'active', -- 'active', 'shopping', 'completed', 'archived'
+  created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+  completed_at TIMESTAMPTZ,
+
+  -- Generation metadata
+  generation_method VARCHAR(50), -- 'manual', 'auto', 'ai_assisted'
+  generation_time_ms INTEGER, -- Time taken to generate in milliseconds
+  time_saved_minutes INTEGER, -- Estimated time saved vs manual creation
+
+  -- Optimization results
+  total_items INTEGER DEFAULT 0,
+  estimated_cost INTEGER, -- Amount in minor units (cents)
+  estimated_savings INTEGER, -- Amount in minor units (cents)
+
+  CONSTRAINT check_positive_values CHECK (
+    max_stores > 0 AND
+    max_distance > 0
+  )
+);
+
+-- Grocery list items
+CREATE TABLE IF NOT EXISTS grocery_items (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  list_id UUID NOT NULL,
+
+  -- Product identification
+  product_name VARCHAR(255) NOT NULL,
+  product_normalized VARCHAR(255) GENERATED ALWAYS AS
+    (lower(regexp_replace(product_name, '[^a-zA-Z0-9 ]', '', 'g'))) STORED,
+  brand VARCHAR(100),
+  category VARCHAR(50),
+
+  -- Quantity and units
+  quantity DECIMAL(10,3) DEFAULT 1,
+  unit_type VARCHAR(20), -- 'each', 'lb', 'oz', etc.
+
+  -- Status
+  checked BOOLEAN DEFAULT false,
+  checked_at TIMESTAMPTZ,
+
+  -- How it was added
+  added_by VARCHAR(50) DEFAULT 'manual', -- 'manual', 'auto', 'suggested', 'recurring'
+  suggestion_reason TEXT, -- Why it was suggested
+  confidence_score DECIMAL(3,2), -- Confidence in the suggestion (0-1)
+
+  -- Price intelligence
+  user_historical_price INTEGER, -- User's average price for this item in minor units (cents)
+  community_avg_price INTEGER, -- Community average price in minor units (cents)
+  current_best_price INTEGER, -- Best current price found in minor units (cents)
+  recommended_store VARCHAR(255), -- Where to buy for best price
+
+  -- Alternative products
+  alternatives JSONB, -- Array of alternative products with prices
+
+  -- Metadata
+  created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+  notes TEXT,
+
+  CONSTRAINT fk_grocery_items_list
+    FOREIGN KEY (list_id) REFERENCES grocery_lists(id) ON DELETE CASCADE
+);
+
+-- Purchase patterns for predictive suggestions
+CREATE TABLE IF NOT EXISTS purchase_patterns (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  product_normalized VARCHAR(255) NOT NULL,
+
+  -- Purchase frequency analysis
+  purchase_count INTEGER DEFAULT 0,
+  first_purchased DATE,
+  last_purchased DATE,
+  avg_frequency_days DECIMAL(10,2), -- Average days between purchases
+  frequency_stddev DECIMAL(10,2), -- Standard deviation for consistency
+
+  -- Quantity patterns
+  typical_quantity DECIMAL(10,3),
+  quantity_stddev DECIMAL(10,3),
+  preferred_brand VARCHAR(100),
+  preferred_store VARCHAR(255),
+
+  -- Price patterns
+  avg_price INTEGER, -- Average price in minor units (cents)
+  min_price INTEGER, -- Minimum price in minor units (cents)
+  max_price INTEGER, -- Maximum price in minor units (cents)
+  last_price INTEGER, -- Last price in minor units (cents)
+
+  -- Seasonal patterns
+  seasonal_pattern JSONB, -- Monthly purchase frequency
+  peak_months INTEGER[], -- Months with highest purchase frequency
+  holiday_correlation VARCHAR(50)[], -- Holidays when frequently purchased
+
+  -- Prediction scores
+  days_since_last_purchase INTEGER, -- Will be calculated by application
+  purchase_probability DECIMAL(3,2), -- Current probability of needing item
+
+  -- Metadata
+  created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+
+  CONSTRAINT unique_user_product_pattern
+    UNIQUE(user_id, product_normalized)
+);
+
+-- Suggested items (items system thinks user might need)
+CREATE TABLE IF NOT EXISTS suggested_items (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+
+  -- Product info
+  product_normalized VARCHAR(255) NOT NULL,
+  brand VARCHAR(100),
+  typical_quantity DECIMAL(10,3),
+  unit_type VARCHAR(20),
+
+  -- Suggestion reasoning
+  suggestion_type VARCHAR(50), -- 'pattern', 'seasonal', 'trending', 'complementary'
+  suggestion_reason TEXT,
+  confidence_score DECIMAL(3,2),
+  urgency_score DECIMAL(3,2), -- How urgent/overdue the item is
+
+  -- Price info
+  last_price INTEGER, -- Last price in minor units (cents)
+  current_best_price INTEGER, -- Current best price in minor units (cents)
+
+  -- User interaction
+  status VARCHAR(50) DEFAULT 'pending', -- 'pending', 'accepted', 'dismissed', 'snoozed'
+  responded_at TIMESTAMPTZ,
+  snooze_until DATE,
+
+  -- Metadata
+  created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+  expires_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP + INTERVAL '7 days',
+
+  CONSTRAINT unique_active_suggestion
+    UNIQUE(user_id, product_normalized, status)
+);
+
+-- Create partial unique index for pending suggestions
+CREATE UNIQUE INDEX idx_unique_pending_suggestions
+  ON suggested_items(user_id, product_normalized)
+  WHERE status = 'pending';
+
+-- ============================================================================
+-- COMMUNITY DATA TABLES
+-- ============================================================================
+
+-- Anonymous price data
+CREATE TABLE IF NOT EXISTS community_prices (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+
+  -- Product data (normalized and anonymized)
+  product_normalized VARCHAR(255) NOT NULL,
+  brand VARCHAR(100),
+  category VARCHAR(50),
+
+  -- Price data
+  price INTEGER NOT NULL, -- Price in minor units (cents)
+  unit_price INTEGER, -- Unit price in minor units (cents)
+  quantity DECIMAL(10,3),
+  unit_type VARCHAR(20),
+
+  -- Location (generalized based on privacy settings)
+  state VARCHAR(2),
+  city VARCHAR(100),           -- Only if user allows
+  zip_prefix VARCHAR(3),        -- First 3 digits only
+
+  -- Store (normalized)
+  merchant_normalized VARCHAR(255),
+  merchant_category VARCHAR(50),
+
+  -- Temporal (rounded for privacy)
+  scanned_date DATE NOT NULL,  -- Rounded to week for privacy
+  scanned_week DATE, -- Will be calculated in application for privacy
+
+  -- Metadata
+  confidence_score DECIMAL(3,2),
+  data_quality_score DECIMAL(3,2),
+  created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+
+  CONSTRAINT unique_price_point UNIQUE (
+    product_normalized, merchant_normalized,
+    state, city, scanned_week
+  ),
+  CONSTRAINT check_price_positive CHECK (price > 0),
+  CONSTRAINT check_scores CHECK (
+    confidence_score >= 0 AND confidence_score <= 1 AND
+    data_quality_score >= 0 AND data_quality_score <= 1
+  )
+);
+
+-- Trending products (what's popular in the community)
+CREATE TABLE IF NOT EXISTS trending_products (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+
+  product_normalized VARCHAR(255) NOT NULL,
+  category VARCHAR(50),
+
+  -- Trend metrics
+  purchase_count INTEGER DEFAULT 0,
+  unique_users INTEGER DEFAULT 0, -- Approximate count for privacy
+  growth_rate DECIMAL(5,2), -- Week-over-week growth percentage
+
+  -- Location
+  state VARCHAR(2),
+  city VARCHAR(100),
+
+  -- Time period
+  trend_week DATE NOT NULL,
+
+  -- Metadata
+  created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+
+  CONSTRAINT unique_trending_product
+    UNIQUE(product_normalized, state, city, trend_week)
+);
+
+-- ============================================================================
+-- INDEXES
+-- ============================================================================
+
+-- Grocery list indexes
+CREATE INDEX IF NOT EXISTS idx_grocery_lists_user
+  ON grocery_lists(user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_grocery_lists_active
+  ON grocery_lists(user_id, status)
+  WHERE status = 'active';
+
+CREATE INDEX IF NOT EXISTS idx_grocery_items_list
+  ON grocery_items(list_id);
+
+CREATE INDEX IF NOT EXISTS idx_grocery_items_unchecked
+  ON grocery_items(list_id)
+  WHERE checked = false;
+
+-- Purchase patterns indexes
+CREATE INDEX IF NOT EXISTS idx_purchase_patterns_user_product
+  ON purchase_patterns(user_id, product_normalized);
+
+CREATE INDEX IF NOT EXISTS idx_purchase_patterns_probability
+  ON purchase_patterns(user_id, purchase_probability DESC)
+  WHERE purchase_probability > 0.5;
+
+-- Suggested items indexes
+CREATE INDEX IF NOT EXISTS idx_suggested_items_user_pending
+  ON suggested_items(user_id, urgency_score DESC)
+  WHERE status = 'pending';
+
+-- Community data indexes
+CREATE INDEX IF NOT EXISTS idx_community_prices_product
+  ON community_prices(product_normalized, scanned_week DESC);
+
+CREATE INDEX IF NOT EXISTS idx_community_prices_location
+  ON community_prices(state, city, product_normalized)
+  WHERE city IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_community_prices_merchant
+  ON community_prices(merchant_normalized, product_normalized);
+
+CREATE INDEX IF NOT EXISTS idx_community_prices_quality
+  ON community_prices(product_normalized, data_quality_score DESC)
+  WHERE data_quality_score > 0.7;
+
+-- Trending products indexes
+CREATE INDEX IF NOT EXISTS idx_trending_products_week
+  ON trending_products(trend_week DESC, growth_rate DESC);
+
+CREATE INDEX IF NOT EXISTS idx_trending_products_location
+  ON trending_products(state, city, trend_week DESC);
+
+-- ============================================================================
+-- TRIGGERS
+-- ============================================================================
+
+-- Update triggers (using fn_trigger_update_updated_at from 001_initial_schema.sql)
+CREATE TRIGGER update_grocery_lists_updated_at BEFORE UPDATE ON grocery_lists
+  FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
+
+CREATE TRIGGER update_grocery_items_updated_at BEFORE UPDATE ON grocery_items
+  FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
+
+CREATE TRIGGER update_purchase_patterns_updated_at BEFORE UPDATE ON purchase_patterns
+  FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
+
+-- ============================================================================
+-- PURCHASE PATTERN ANALYSIS FUNCTIONS
+-- ============================================================================
+
+-- Analyze purchase patterns for predictive suggestions
+CREATE OR REPLACE FUNCTION fn_analyze_purchase_patterns(
+  p_user_id UUID,
+  p_min_purchases INTEGER DEFAULT 3,
+  p_lookback_months INTEGER DEFAULT 6
+)
+RETURNS TABLE (
+  product_normalized VARCHAR,
+  brand VARCHAR,
+  typical_quantity DECIMAL,
+  preferred_store VARCHAR,
+  purchase_count BIGINT,
+  last_purchased DATE,
+  days_since INTEGER,
+  avg_frequency_days DECIMAL,
+  frequency_stddev DECIMAL,
+  purchase_probability DECIMAL,
+  suggestion_reason TEXT
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RETURN QUERY
+  WITH purchase_frequency AS (
+    SELECT
+      ri.product_normalized,
+      ri.brand,
+      AVG(ri.quantity)::DECIMAL as typical_quantity,
+      MODE() WITHIN GROUP (ORDER BY r.merchant_normalized) as preferred_store,
+      COUNT(*) as purchase_count,
+      MAX(r.transaction_date) as last_purchased,
+      (CURRENT_DATE - MAX(r.transaction_date))::INTEGER as days_since,
+
+      -- Calculate average days between purchases
+      CASE
+        WHEN COUNT(*) > 1 THEN
+          EXTRACT(DAYS FROM (
+            MAX(r.transaction_date) - MIN(r.transaction_date)
+          ))::DECIMAL / NULLIF(COUNT(*) - 1, 0)
+        ELSE NULL
+      END as avg_frequency_days,
+
+      -- Standard deviation for consistency
+      STDDEV(
+        EXTRACT(DAYS FROM (
+          r.transaction_date - LAG(r.transaction_date)
+          OVER (PARTITION BY ri.product_normalized ORDER BY r.transaction_date)
+        ))
+      )::DECIMAL as frequency_stddev
+
+    FROM receipts r
+    JOIN receipt_items ri ON r.id = ri.receipt_id
+    WHERE r.user_id = p_user_id
+      AND r.transaction_date > CURRENT_DATE - INTERVAL '1 month' * p_lookback_months
+    GROUP BY ri.product_normalized, ri.brand
+    HAVING COUNT(*) >= p_min_purchases
+  )
+  SELECT
+    pf.product_normalized,
+    pf.brand,
+    pf.typical_quantity,
+    pf.preferred_store,
+    pf.purchase_count,
+    pf.last_purchased,
+    pf.days_since,
+    pf.avg_frequency_days,
+    pf.frequency_stddev,
+
+    -- Calculate probability of needing item
+    CASE
+      WHEN pf.avg_frequency_days IS NULL THEN 0.5
+      WHEN pf.days_since > pf.avg_frequency_days * 1.5 THEN 0.95  -- Very overdue
+      WHEN pf.days_since > pf.avg_frequency_days * 1.2 THEN 0.85  -- Overdue
+      WHEN pf.days_since > pf.avg_frequency_days THEN 0.70         -- Due
+      WHEN pf.days_since > pf.avg_frequency_days * 0.8 THEN 0.50  -- Coming due
+      ELSE 0.30                                                     -- Not due yet
+    END::DECIMAL as purchase_probability,
+
+    -- Generate suggestion reason
+    CASE
+      WHEN pf.avg_frequency_days IS NULL THEN 'Frequently purchased item'
+      WHEN pf.days_since > pf.avg_frequency_days * 1.5 THEN
+        'You''re ' || (pf.days_since - pf.avg_frequency_days::INTEGER) || ' days overdue'
+      WHEN pf.days_since > pf.avg_frequency_days THEN
+        'Usually bought every ' || ROUND(pf.avg_frequency_days) || ' days'
+      ELSE
+        'Due in ' || (pf.avg_frequency_days::INTEGER - pf.days_since) || ' days'
+    END as suggestion_reason
+
+  FROM purchase_frequency pf
+  WHERE pf.avg_frequency_days IS NOT NULL OR pf.purchase_count >= 5
+  ORDER BY
+    CASE
+      WHEN pf.avg_frequency_days IS NULL THEN 0.5
+      WHEN pf.days_since > pf.avg_frequency_days * 1.5 THEN 0.95
+      WHEN pf.days_since > pf.avg_frequency_days * 1.2 THEN 0.85
+      WHEN pf.days_since > pf.avg_frequency_days THEN 0.70
+      WHEN pf.days_since > pf.avg_frequency_days * 0.8 THEN 0.50
+      ELSE 0.30
+    END DESC,
+    pf.purchase_count DESC;
+END;
+$$;
+
+-- Get best prices for a product across stores
+CREATE OR REPLACE FUNCTION fn_get_best_prices(
+  p_product_normalized VARCHAR(255),
+  p_state VARCHAR(2),
+  p_city VARCHAR(100) DEFAULT NULL,
+  p_days_back INTEGER DEFAULT 30
+)
+RETURNS TABLE (
+  merchant_normalized VARCHAR,
+  avg_price INTEGER, -- Average price in minor units (cents)
+  min_price INTEGER, -- Minimum price in minor units (cents)
+  max_price INTEGER, -- Maximum price in minor units (cents)
+  sample_count BIGINT,
+  last_seen DATE,
+  price_trend VARCHAR
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RETURN QUERY
+  WITH recent_prices AS (
+    SELECT
+      cp.merchant_normalized,
+      cp.price,
+      cp.scanned_date,
+      LAG(cp.price) OVER (
+        PARTITION BY cp.merchant_normalized
+        ORDER BY cp.scanned_date
+      ) as prev_price
+    FROM community_prices cp
+    WHERE
+      cp.product_normalized = p_product_normalized AND
+      cp.state = p_state AND
+      (p_city IS NULL OR cp.city = p_city) AND
+      cp.scanned_date > CURRENT_DATE - INTERVAL '1 day' * p_days_back AND
+      cp.data_quality_score > 0.7
+  )
+  SELECT
+    rp.merchant_normalized,
+    AVG(rp.price)::INTEGER as avg_price,
+    MIN(rp.price)::INTEGER as min_price,
+    MAX(rp.price)::INTEGER as max_price,
+    COUNT(*) as sample_count,
+    MAX(rp.scanned_date) as last_seen,
+    CASE
+      WHEN AVG(rp.price) > AVG(rp.prev_price) THEN 'increasing'
+      WHEN AVG(rp.price) < AVG(rp.prev_price) THEN 'decreasing'
+      ELSE 'stable'
+    END as price_trend
+  FROM recent_prices rp
+  GROUP BY rp.merchant_normalized
+  HAVING COUNT(*) >= 3
+  ORDER BY AVG(rp.price) ASC;
+END;
+$$;
+
+-- Find alternative products with better prices
+CREATE OR REPLACE FUNCTION fn_find_alternative_products(
+  p_product_normalized VARCHAR(255),
+  p_state VARCHAR(2),
+  p_city VARCHAR(100) DEFAULT NULL,
+  p_limit INTEGER DEFAULT 5
+)
+RETURNS TABLE (
+  product_normalized VARCHAR,
+  brand VARCHAR,
+  avg_price INTEGER, -- Average price in minor units (cents)
+  savings_percent DECIMAL,
+  popularity_score BIGINT
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RETURN QUERY
+  WITH product_category AS (
+    -- Find the category of the original product
+    SELECT DISTINCT category
+    FROM receipt_items
+    WHERE product_normalized = p_product_normalized
+    LIMIT 1
+  ),
+  alternatives AS (
+    SELECT
+      cp.product_normalized,
+      cp.brand,
+      AVG(cp.price)::INTEGER as avg_price,
+      COUNT(DISTINCT cp.scanned_week) as popularity_score
+    FROM community_prices cp
+    WHERE
+      cp.category = (SELECT category FROM product_category) AND
+      cp.product_normalized != p_product_normalized AND
+      cp.state = p_state AND
+      (p_city IS NULL OR cp.city = p_city) AND
+      cp.scanned_date > CURRENT_DATE - INTERVAL '30 days' AND
+      cp.data_quality_score > 0.7
+    GROUP BY cp.product_normalized, cp.brand
+    HAVING COUNT(*) >= 5
+  ),
+  original_price AS (
+    SELECT AVG(price)::INTEGER as orig_avg_price
+    FROM community_prices
+    WHERE
+      product_normalized = p_product_normalized AND
+      state = p_state AND
+      (p_city IS NULL OR city = p_city) AND
+      scanned_date > CURRENT_DATE - INTERVAL '30 days'
+  )
+  SELECT
+    a.product_normalized,
+    a.brand,
+    a.avg_price,
+    ((op.orig_avg_price - a.avg_price) / op.orig_avg_price * 100)::DECIMAL as savings_percent,
+    a.popularity_score
+  FROM alternatives a
+  CROSS JOIN original_price op
+  WHERE a.avg_price < op.orig_avg_price
+  ORDER BY savings_percent DESC, popularity_score DESC
+  LIMIT p_limit;
+END;
+$$;
+
+-- Generate smart grocery list suggestions
+CREATE OR REPLACE FUNCTION fn_generate_smart_suggestions(
+  p_user_id UUID,
+  p_probability_threshold DECIMAL DEFAULT 0.5
+)
+RETURNS TABLE (
+  product_normalized VARCHAR,
+  brand VARCHAR,
+  typical_quantity DECIMAL,
+  urgency_score DECIMAL,
+  confidence_score DECIMAL,
+  suggestion_reason TEXT,
+  last_price INTEGER, -- Last price in minor units (cents)
+  days_overdue INTEGER
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RETURN QUERY
+  WITH patterns AS (
+    SELECT * FROM fn_analyze_purchase_patterns(p_user_id, 3, 6)
+  ),
+  price_data AS (
+    SELECT
+      ri.product_normalized,
+      ri.price as last_price,
+      ROW_NUMBER() OVER (
+        PARTITION BY ri.product_normalized
+        ORDER BY r.transaction_date DESC
+      ) as rn
+    FROM receipt_items ri
+    JOIN receipts r ON ri.receipt_id = r.id
+    WHERE r.user_id = p_user_id
+  )
+  SELECT
+    p.product_normalized,
+    p.brand,
+    p.typical_quantity,
+    -- Calculate urgency based on how overdue
+    CASE
+      WHEN p.days_since > p.avg_frequency_days * 1.5 THEN 1.0
+      WHEN p.days_since > p.avg_frequency_days THEN 0.7
+      ELSE 0.3
+    END::DECIMAL as urgency_score,
+    p.purchase_probability as confidence_score,
+    p.suggestion_reason,
+    pd.last_price,
+    GREATEST(0, (p.days_since - p.avg_frequency_days::INTEGER)) as days_overdue
+  FROM patterns p
+  LEFT JOIN price_data pd ON
+    p.product_normalized = pd.product_normalized AND pd.rn = 1
+  WHERE p.purchase_probability >= p_probability_threshold
+  ORDER BY
+    CASE
+      WHEN p.days_since > p.avg_frequency_days * 1.5 THEN 1.0
+      WHEN p.days_since > p.avg_frequency_days THEN 0.7
+      ELSE 0.3
+    END DESC,
+    p.purchase_probability DESC;
+END;
+$$;
+
+-- ============================================================================
+-- ROW-LEVEL SECURITY POLICIES
+-- ============================================================================
+
+-- Enable RLS on grocery tables
+ALTER TABLE grocery_lists ENABLE ROW LEVEL SECURITY;
+ALTER TABLE grocery_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE purchase_patterns ENABLE ROW LEVEL SECURITY;
+ALTER TABLE suggested_items ENABLE ROW LEVEL SECURITY;
+
+-- Grocery lists policies (assuming current_user_id() function exists from 005_rls_policies.sql)
+CREATE POLICY "Users view own grocery lists" ON grocery_lists
+  FOR SELECT
+  USING (user_id = current_user_id());
+
+CREATE POLICY "Users insert own grocery lists" ON grocery_lists
+  FOR INSERT
+  WITH CHECK (user_id = current_user_id());
+
+CREATE POLICY "Users update own grocery lists" ON grocery_lists
+  FOR UPDATE
+  USING (user_id = current_user_id())
+  WITH CHECK (user_id = current_user_id());
+
+CREATE POLICY "Users delete own grocery lists" ON grocery_lists
+  FOR DELETE
+  USING (user_id = current_user_id());
+
+-- Grocery items policies
+CREATE POLICY "Users view own grocery items" ON grocery_items
+  FOR SELECT
+  USING ((SELECT user_id FROM grocery_lists WHERE id = list_id) = current_user_id());
+
+CREATE POLICY "Users insert own grocery items" ON grocery_items
+  FOR INSERT
+  WITH CHECK ((SELECT user_id FROM grocery_lists WHERE id = list_id) = current_user_id());
+
+CREATE POLICY "Users update own grocery items" ON grocery_items
+  FOR UPDATE
+  USING ((SELECT user_id FROM grocery_lists WHERE id = list_id) = current_user_id())
+  WITH CHECK ((SELECT user_id FROM grocery_lists WHERE id = list_id) = current_user_id());
+
+CREATE POLICY "Users delete own grocery items" ON grocery_items
+  FOR DELETE
+  USING ((SELECT user_id FROM grocery_lists WHERE id = list_id) = current_user_id());
+
+-- Purchase patterns policies
+CREATE POLICY "Users view own purchase patterns" ON purchase_patterns
+  FOR SELECT
+  USING (user_id = current_user_id());
+
+CREATE POLICY "Users insert own purchase patterns" ON purchase_patterns
+  FOR INSERT
+  WITH CHECK (user_id = current_user_id());
+
+CREATE POLICY "Users update own purchase patterns" ON purchase_patterns
+  FOR UPDATE
+  USING (user_id = current_user_id())
+  WITH CHECK (user_id = current_user_id());
+
+CREATE POLICY "Users delete own purchase patterns" ON purchase_patterns
+  FOR DELETE
+  USING (user_id = current_user_id());
+
+-- Suggested items policies
+CREATE POLICY "Users view own suggested items" ON suggested_items
+  FOR SELECT
+  USING (user_id = current_user_id());
+
+CREATE POLICY "Users insert own suggested items" ON suggested_items
+  FOR INSERT
+  WITH CHECK (user_id = current_user_id());
+
+CREATE POLICY "Users update own suggested items" ON suggested_items
+  FOR UPDATE
+  USING (user_id = current_user_id())
+  WITH CHECK (user_id = current_user_id());
+
+CREATE POLICY "Users delete own suggested items" ON suggested_items
+  FOR DELETE
+  USING (user_id = current_user_id());
+
+-- Community data (public read access for price intelligence)
+ALTER TABLE community_prices ENABLE ROW LEVEL SECURITY;
+ALTER TABLE trending_products ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "All users view community prices" ON community_prices
+  FOR SELECT
+  USING (true);
+
+CREATE POLICY "All users view trending products" ON trending_products
+  FOR SELECT
+  USING (true);

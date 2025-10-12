@@ -413,8 +413,8 @@ export class ApiItemChangeService implements ItemChangeService {
    */
   private compareDatesByDay(date1: Date, date2: Date): number {
     // Normalize both dates to start of day for comparison
-    const d1 = DateUtils.toDateAtNoonUTC(date1);
-    const d2 = DateUtils.toDateAtNoonUTC(date2);
+    const d1 = DateUtils.toDateAtNoon(date1);
+    const d2 = DateUtils.toDateAtNoon(date2);
 
     // Compare the normalized dates
     return d1.getTime() - d2.getTime();
@@ -463,12 +463,12 @@ export class ApiItemChangeService implements ItemChangeService {
 
     // Check payOn - compare against current payOn (from existing change or original dueOn)
     if (cleanedChange.payOn !== undefined) {
-      const normalizedOriginal = DateUtils.toDateAtNoonUTC(itemEvent.dueOn);
-      const normalizedNew = DateUtils.toDateAtNoonUTC(cleanedChange.payOn);
+      const normalizedOriginal = DateUtils.toDateAtNoon(itemEvent.dueOn);
+      const normalizedNew = DateUtils.toDateAtNoon(cleanedChange.payOn);
 
       // Get current payOn - either from existing change or original dueOn
       const currentPayOn = itemEvent.change?.payOn
-        ? DateUtils.toDateAtNoonUTC(itemEvent.change.payOn)
+        ? DateUtils.toDateAtNoon(itemEvent.change.payOn)
         : normalizedOriginal;
 
       // Clear if new matches current (no actual change from current state)

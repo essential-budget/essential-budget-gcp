@@ -28,6 +28,17 @@ class ConsentManagerService {
   private readonly PRIVACY_VERSION = '1.0';
 
   /**
+   * Get user's timezone using browser API
+   */
+  private getUserTimezone(): string {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch {
+      return 'UTC';
+    }
+  }
+
+  /**
    * Records initial consent during signup/login
    */
   async recordInitialConsent(
@@ -50,6 +61,7 @@ class ConsentManagerService {
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
+          'X-Timezone': this.getUserTimezone(),
         },
         body: JSON.stringify({
           analyticsConsent: termsAccepted,
@@ -81,6 +93,7 @@ class ConsentManagerService {
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
+          'X-Timezone': this.getUserTimezone(),
         },
         body: JSON.stringify({
           dataSharingConsent: true, // Use data sharing for bank upload
@@ -110,6 +123,7 @@ class ConsentManagerService {
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
+          'X-Timezone': this.getUserTimezone(),
         },
         body: JSON.stringify({
           analyticsConsent: true, // Use analytics for AI features
@@ -165,6 +179,7 @@ class ConsentManagerService {
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
+          'X-Timezone': this.getUserTimezone(),
         },
       });
 

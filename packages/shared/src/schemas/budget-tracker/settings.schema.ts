@@ -33,6 +33,8 @@ export const SettingsSchema = z.object({
   plnHd: z.number().optional(), // PlannerHeaderType
   /** planner calendar - max events per day (null = show all) */
   maxEvtDay: z.number().nullable().optional(),
+  /** timezone - IANA timezone string (e.g., 'America/Los_Angeles', 'UTC') */
+  tz: z.string().optional(),
   /** AI budget creation enabled (default true) */
   aiEnabled: z.boolean().optional(),
   /** AI reasoning level (default 'low') */

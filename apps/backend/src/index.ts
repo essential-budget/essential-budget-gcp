@@ -82,7 +82,7 @@ app.use('*', async (c, next) => {
     );
     c.header(
       'Access-Control-Allow-Headers',
-      'Content-Type, Authorization, X-Correlation-ID, X-Request-ID, X-Trace-ID',
+      'Content-Type, Authorization, X-Correlation-ID, X-Request-ID, X-Trace-ID, X-Timezone',
     );
   }
 
@@ -167,7 +167,7 @@ app.onError((err, c) => {
     );
     c.header(
       'Access-Control-Allow-Headers',
-      'Content-Type, Authorization, X-Correlation-ID, X-Request-ID, X-Trace-ID',
+      'Content-Type, Authorization, X-Correlation-ID, X-Request-ID, X-Trace-ID, X-Timezone',
     );
   }
 

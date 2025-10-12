@@ -418,7 +418,7 @@ async resolveItemEvent(): Promise<void> {
 
 ### Visual Indicators
 - **Action Column**: Green checkmark () for resolved, red X () for deleted
-- **Action Time**: Formatted date and time of the operation
+- **Action Date**: Formatted date when the item was resolved or deleted
 - **Status Filtering**: Filter menu to show resolved/deleted items
 
 ## Error Handling

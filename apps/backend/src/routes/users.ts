@@ -2,9 +2,8 @@ import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
 import { createUserRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import type { User } from '@my-eb-app/shared';
 import { getRepositoryOptions } from '../utils/repository-helpers';
-import { SettingsSchema } from '@my-eb-app/shared/schemas';
+import { SettingsSchema, UpdateUserSchema } from '@my-eb-app/shared/schemas';
 
 const usersApp = new Hono<{ Variables: { user: DecodedIdToken } }>();
 
@@ -20,12 +19,19 @@ usersApp.post('/login', async (c) => {
 
   try {
     const userRepository = createUserRepository(options);
+    // Get timezone from request header
+    const timezone = c.req.header('X-Timezone');
+    console.log('[users.ts /login] Received X-Timezone header:', timezone);
+    console.log('[users.ts /login] Firebase user:', fbUser.uid, fbUser.email);
+
     // Find or create user
     let pgUser = await userRepository.findOrCreate(
       fbUser.uid,
       fbUser.email || '',
       fbUser.name,
+      timezone,
     );
+    console.log('[users.ts /login] User found/created:', pgUser.id);
 
     // Update login timestamp, name, and provider (only updates these fields, not profile data)
     pgUser =
@@ -64,7 +70,7 @@ usersApp.get('/profile', async (c) => {
   }
 });
 
-// PUT /api/users/profile - Update user profile
+// PUT /api/users/profile - Update user profile (name, locale, timezone)
 usersApp.put('/profile', async (c) => {
   const fbUser = c.get('user');
   if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
@@ -72,7 +78,21 @@ usersApp.put('/profile', async (c) => {
   const options = getRepositoryOptions(c);
 
   try {
-    const updates = (await c.req.json()) as Partial<User>;
+    const body = await c.req.json();
+
+    // Validate input with Zod (CRITICAL for security)
+    const validation = UpdateUserSchema.safeParse(body);
+    if (!validation.success) {
+      return c.json(
+        {
+          error: 'Invalid user data',
+          details: validation.error.issues,
+        },
+        400,
+      );
+    }
+
+    const updates = validation.data;
 
     const userRepository = createUserRepository(options);
     // Ensure user can only update their own profile

@@ -55,13 +55,13 @@ const LoginPage: React.FC = () => {
     [present],
   );
 
-  // Redirect to planner if user is already authenticated
+  // Redirect to home if user is already authenticated
   useEffect(() => {
     if (user) {
       console.log(
-        '[LoginPage] User already authenticated, redirecting to planner',
+        '[LoginPage] User already authenticated, redirecting to home',
       );
-      history.push(ROUTES.BUDGET_TRACKER_PLANNER);
+      history.push(ROUTES.HOME);
     }
   }, [user, history]);
 
@@ -105,7 +105,7 @@ const LoginPage: React.FC = () => {
 
         if (result.success && auth.currentUser) {
           // Consent will be recorded by auth state listener in AuthContext
-          history.push(ROUTES.BUDGET_TRACKER_PLANNER);
+          history.push(ROUTES.HOME);
         } else {
           showToast(result.error || 'Google sign-in failed', true);
           sessionStorage.removeItem('consentAccepted');

@@ -32,7 +32,7 @@ import CurrencyInput from '@/core/components/CurrencyInput';
 import ProgressBar from '@/core/components/ProgressBar';
 import DatePicker from '@/core/components/DatePicker/DatePicker';
 import { NumberUtils } from '@/core/utils/NumberUtils';
-import { DateUtils } from '@/core/utils/DateUtils';
+import { DateUtils } from '@my-eb-app/shared';
 import { removeUndefined } from '@/core/utils/ObjectUtils';
 import ItemEventDeleteConfirmDialog from './ItemEventDeleteConfirmDialog';
 import './ItemEventEditModal.scss';
@@ -338,7 +338,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         } else {
           // User is changing to a genuinely different date
           // Ensure the date is always normalized to noon UTC for consistency
-          const payOnDate = DateUtils.toDateAtNoonUTC(new Date(formData.payOn));
+          const payOnDate = DateUtils.toDateAtNoon(new Date(formData.payOn));
           change.payOn = payOnDate;
 
           // When date changes via form field, position item above first item on new date

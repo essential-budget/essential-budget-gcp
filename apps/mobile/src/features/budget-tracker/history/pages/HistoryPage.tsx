@@ -67,6 +67,7 @@ const HistoryPage: React.FC = () => {
 
   const handleDataLoaded = useCallback((itemCount: number = 0) => {
     setIsLoadingStatusChange(false);
+    setIsSearching(false);
     setHasGridData(itemCount > 0);
     setIsEmpty(itemCount === 0);
     setIsInitialLoad(false);

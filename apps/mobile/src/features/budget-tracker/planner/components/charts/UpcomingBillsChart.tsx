@@ -26,7 +26,7 @@ import {
 } from '@my-eb-app/shared/types/budget-tracker';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
-import { DateUtils } from '@/core/utils/DateUtils';
+import { DateUtils } from '@my-eb-app/shared';
 
 interface UpcomingBillsChartProps {
   itemEvents: ItemEvent[];
@@ -91,7 +91,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   const dateRangeText = useMemo(() => {
     const { startDate, endDate } = getDateRangeForPeriod(
       selectedPeriod,
-      DateUtils.toDateAtNoonUTC(new Date()),
+      DateUtils.toDateAtNoon(new Date()),
       mergedEvents,
       categories,
       periodOffset,
@@ -133,7 +133,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     // Get date range for the period
     const { startDate } = getDateRangeForPeriod(
       selectedPeriod,
-      DateUtils.toDateAtNoonUTC(new Date()),
+      DateUtils.toDateAtNoon(new Date()),
       mergedEvents,
       categories,
       periodOffset,
@@ -173,14 +173,14 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
         if (isWeeklyView) {
           // For weekly view, group by day of week
-          const billDate = DateUtils.toDateAtNoonUTC(bill.event.dueOn);
+          const billDate = DateUtils.toDateAtNoon(bill.event.dueOn);
           const dayName = DateUtils.formatDate(billDate, 'EEE');
           groupKey = bill.dueDate; // Use the date as key to ensure uniqueness
           groupName = `${dayName} ${bill.dueDate}`;
         } else {
           // For monthly/quarterly/yearly views, group by week within the period
-          const periodStartDate = DateUtils.toDateAtNoonUTC(startDate);
-          const billDate = DateUtils.toDateAtNoonUTC(bill.event.dueOn);
+          const periodStartDate = DateUtils.toDateAtNoon(startDate);
+          const billDate = DateUtils.toDateAtNoon(bill.event.dueOn);
           const daysFromPeriodStart = Math.floor(
             (billDate.getTime() - periodStartDate.getTime()) /
               (24 * 60 * 60 * 1000),
@@ -401,7 +401,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   const hasData = chartData.length > 0;
 
   // Check if we're viewing the current period (includes today)
-  const today = DateUtils.toDateAtNoonUTC(new Date());
+  const today = DateUtils.toDateAtNoon(new Date());
   const { startDate, endDate } = getDateRangeForPeriod(
     selectedPeriod,
     today,

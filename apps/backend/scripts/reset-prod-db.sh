@@ -98,6 +98,47 @@ check_prerequisites() {
     log_success "All prerequisites installed"
 }
 
+# Check and refresh gcloud authentication
+check_gcloud_auth() {
+    log_info "Checking gcloud authentication..."
+
+    # Set the project
+    gcloud config set project "$PROJECT_ID" >/dev/null 2>&1
+
+    # Try to use gcloud to test if auth is valid
+    if gcloud projects describe "$PROJECT_ID" >/dev/null 2>&1; then
+        log_success "Authentication is valid"
+        return 0
+    fi
+
+    log_warning "Authentication tokens expired or invalid"
+    log_info "Refreshing authentication tokens..."
+    log_info "Running: gcloud auth login"
+
+    # Run interactive login for regular credentials (needed for gcloud sql commands)
+    if gcloud auth login; then
+        log_success "Authentication successful"
+
+        # Also set up application default credentials for Cloud SQL Proxy
+        log_info "Setting up application default credentials..."
+        if gcloud auth application-default login; then
+            log_success "Application default credentials configured"
+            return 0
+        else
+            log_warning "Application default credentials failed, but regular auth succeeded"
+            log_info "Cloud SQL Proxy may still work with regular credentials"
+            return 0
+        fi
+    else
+        log_error "Failed to authenticate with gcloud"
+        echo ""
+        echo "Please run manually:"
+        echo "  gcloud auth login"
+        echo "  gcloud config set project $PROJECT_ID"
+        return 1
+    fi
+}
+
 # Verify instance exists
 verify_instance() {
     log_info "Verifying Cloud SQL instance '$INSTANCE_ID' exists..."
@@ -436,6 +477,11 @@ main() {
 
     # Check prerequisites
     check_prerequisites
+
+    # Check and refresh authentication
+    if ! check_gcloud_auth; then
+        exit 1
+    fi
 
     # Load password
     if ! load_password_from_keychain; then

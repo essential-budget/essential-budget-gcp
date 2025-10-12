@@ -1,6 +1,6 @@
 import { format } from 'date-fns';
 import { saveFile } from '../utils/fileSaver';
-import { DateUtils } from '@/core/utils/DateUtils';
+import { DateUtils } from '@my-eb-app/shared';
 import { auth } from '@/core/config/firebase-config';
 import { buildApiUrl } from '@/config/api';
 import type {
@@ -51,6 +51,14 @@ export type BackupItem = ValidatedBackupItem;
 export type BackupSchedule = ValidatedBackupSchedule;
 
 export class BackupRestoreService {
+  private getUserTimezone(): string {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch {
+      return 'UTC';
+    }
+  }
+
   private async getAuthToken(): Promise<string> {
     const user = auth.currentUser;
     if (!user) {
@@ -68,6 +76,7 @@ export class BackupRestoreService {
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
+        'X-Timezone': this.getUserTimezone(),
       },
       body: body ? JSON.stringify(body) : undefined,
     });
@@ -268,7 +277,7 @@ export class BackupRestoreService {
     );
 
     const backupData: BackupData = {
-      backupDate: DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
+      backupDate: DateUtils.toDateAtNoon(new Date()).toISOString(),
       backupType: 'complete' as const,
       budget: {
         ...backup.budget,
@@ -283,7 +292,7 @@ export class BackupRestoreService {
     const result = await this.restoreFromBackupData(backupData, {
       targetType: 'new',
       newBudgetName: uniqueBudgetName,
-      scheduleStartDate: DateUtils.toDateAtNoonUTC(new Date()),
+      scheduleStartDate: DateUtils.toDateAtNoon(new Date()),
     });
 
     if (result.success) {
@@ -297,7 +306,7 @@ export class BackupRestoreService {
   }
 
   private generateBackupFileName(budgetName: string, type: string): string {
-    const date = format(DateUtils.toDateAtNoonUTC(new Date()), 'yyyy-MM-dd');
+    const date = format(DateUtils.toDateAtNoon(new Date()), 'yyyy-MM-dd');
     const suffix = type === 'partial' ? 'partial' : 'backup';
     return `${budgetName.replace(/[^a-z0-9]/gi, '_')}_${suffix}_${date}.json`;
   }

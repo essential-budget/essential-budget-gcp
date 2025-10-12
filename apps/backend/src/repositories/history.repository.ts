@@ -1,6 +1,6 @@
 import { sql } from '../db/config';
 import { BaseRepository, RepositoryOptions } from './base.repository';
-import { HistoryItem, ItemEventStatus } from '@my-eb-app/shared/types/budget-tracker';
+import { HistoryItem, ItemEventStatus, NumberUtils, DateUtils } from '@my-eb-app/shared';
 import { createCompositeEvent } from '../types/events';
 
 // Backend-specific types
@@ -14,6 +14,82 @@ interface HistoryOptions {
   lastDoc?: string; // For pagination
 }
 
+// Database result types
+interface SearchHistoryRow {
+  id: string;
+  status: string;
+  created_at: Date | string;  // Changed from 'date' - this is TIMESTAMPTZ
+  due_date: Date | string;
+  name: string;
+  description: string | null;
+  amount: number;
+  budgeted_amount: number | null;
+  paid_date: Date | string | null;
+  budget_id: string;
+  item_id: string;
+  position: number;
+  account_id: string | null;
+  account_name: string | null;
+  category_id: string;
+  category_type: string;
+  category_name: string;
+  foreground_color: string | null;
+  background_color: string | null;
+  icon_name: string | null;
+  item_hash: string | null;
+  account_hash: string | null;
+  category_hash: string | null;
+  transaction_hash: string | null;
+  change_id: string | null;
+  chg_id: string | null;
+  chg_budget_id: string | null;
+  chg_item_id: string | null;
+  chg_position: number | null;
+  chg_name: string | null;
+  chg_description: string | null;
+  chg_amount: number | null;
+  chg_pay_on_date: Date | string | null;
+  chg_paid_date: Date | string | null;
+  chg_sort_order: number | null;
+}
+
+interface HistoryRow {
+  id: string;
+  sts: string;
+  dt: Date | string;
+  bgtId: string;
+  itmId: string;
+  pos: number;
+  due: Date | string;
+  nm: string;
+  des: string | null;
+  amt: number;
+  bgtAmt: number | null;
+  pd: Date | string | null;
+  actId: string | null;
+  actNm: string | null;
+  catId: string;
+  catTyp: string;
+  catNm: string;
+  clr: string | null;
+  bg: string | null;
+  icn: string | null;
+  itmHash: string | null;
+  actHash: string | null;
+  catHash: string | null;
+  txHsh: string | null;
+  chg_id: string | null;
+  chg_budgetId: string | null;
+  chg_itemId: string | null;
+  chg_pos: number | null;
+  chg_nm: string | null;
+  chg_des: string | null;
+  chg_amt: number | null;
+  chg_payOn: Date | string | null;
+  chg_pdOn: Date | string | null;
+  chg_sort: number | null;
+}
+
 /**
  * HistoryRepository - Backend repository for history operations
  * Returns data in exact frontend format for compatibility
@@ -25,12 +101,52 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
   /**
    * Load history items with search and pagination
    */
-  async loadHistory(budgetId: string, options?: HistoryOptions): Promise<HistoryItem[]> {
+  async loadHistory(userId: string, budgetId: string, options?: HistoryOptions): Promise<HistoryItem[]> {
+    // Get user's timezone for date normalization
+    const [settings] = await this.sqlClient`
+      SELECT timezone FROM user_settings WHERE user_id = ${userId}
+    `;
+    const timezone = settings?.timezone || 'UTC';
+
+    // Use FTS function for search queries - now returns all data in single query
+    if (options?.searchText) {
+      // Determine status filter: single status character or null for all
+      let statusParam = null;
+      if (options?.status) {
+        const statuses = Array.isArray(options.status) ? options.status : [options.status];
+        // If single status, pass it; if multiple, pass null to show all
+        statusParam = statuses.length === 1 ? statuses[0] : null;
+      } else {
+        // Default to resolved only
+        statusParam = ItemEventStatus.Resolved;
+      }
+
+      const result = await this.sqlClient`
+        SELECT * FROM fn_search_history(
+          ${userId},
+          ${budgetId},
+          ${options.searchText},
+          ${timezone},
+          ${statusParam},
+          ${options?.limit || 50},
+          ${options?.offset || 0}
+        )
+      `;
+
+      if (result.length === 0) {
+        return [];
+      }
+
+      // Transform the results - fn_search_history now includes all fields
+      return this.transformSearchResults(result as unknown as SearchHistoryRow[], timezone);
+    }
+
+    // Standard query without search
     let query = sql`
-      SELECT DISTINCT
+      SELECT
         h.id,
         h.status as sts,
-        h.date as dt,
+        h.created_at as dt,
         h.budget_id as "bgtId",
         h.item_id as "itmId",
         h.position as pos,
@@ -65,20 +181,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         c.sort_order as "chg_sort"
       FROM history h
       LEFT JOIN item_event_changes c ON h.change_id = c.id
+      WHERE h.budget_id = ${budgetId}
     `;
-
-    // Add search join if needed
-    if (options?.searchText) {
-      const searchTerms = options.searchText.toLowerCase().split(' ').filter(t => t.length > 0);
-      query = sql`
-        ${query}
-        JOIN history_search_terms hst ON h.id = hst.history_id
-        WHERE h.budget_id = ${budgetId}
-        AND hst.search_term = ANY(${searchTerms})
-      `;
-    } else {
-      query = sql`${query} WHERE h.budget_id = ${budgetId}`;
-    }
 
     // Add status filter
     if (options?.status) {
@@ -91,10 +195,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
     // Add date filters
     if (options?.startDate) {
-      query = sql`${query} AND h.date >= ${options.startDate}`;
+      query = sql`${query} AND h.created_at >= ${options.startDate}`;
     }
     if (options?.endDate) {
-      query = sql`${query} AND h.date <= ${options.endDate}`;
+      query = sql`${query} AND h.created_at <= ${options.endDate}`;
     }
 
     // Add pagination if lastDoc provided
@@ -105,25 +209,77 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     // Add order, limit, offset
     query = sql`
       ${query}
-      ORDER BY h.date DESC, h.id
+      ORDER BY h.created_at DESC, h.id
       LIMIT ${options?.limit || 50}
       ${options?.offset ? sql`OFFSET ${options.offset}` : sql``}
     `;
 
     const result = await query;
 
-    // Get search terms for each history item
-    const historyIds = result.map((h) => h.id);
-    const searchTerms = historyIds.length > 0 ? await this.sqlClient`
-      SELECT history_id, array_agg(search_term) as terms
-      FROM history_search_terms
-      WHERE history_id = ANY(${historyIds})
-      GROUP BY history_id
-    ` : [];
+    return this.transformHistoryResults(result as unknown as HistoryRow[], timezone);
+  }
 
-    const searchTermsMap = new Map(searchTerms.map((st) => [st.history_id, st.terms]));
+  /**
+   * Transform search results from fn_search_history to frontend format
+   */
+  private transformSearchResults(result: SearchHistoryRow[], timezone: string): HistoryItem[] {
+    const items = result.map((h) => {
+      // Extract and structure change data if present
+      let chg = undefined;
+      if (h.chg_id) {
+        chg = {
+          id: h.chg_id,
+          budgetId: h.chg_budget_id,
+          itemId: h.chg_item_id,
+          pos: h.chg_position,
+          ...(h.chg_name && { nm: h.chg_name }),
+          ...(h.chg_description && { des: h.chg_description }),
+          ...(h.chg_amount && { amt: Number(h.chg_amount) }),
+          ...(h.chg_pay_on_date && { payOn: this.normalizeDateToNoonUTC(h.chg_pay_on_date) }),  // DATE field
+          ...(h.chg_paid_date && { pdOn: this.normalizeDateToNoonUTC(h.chg_paid_date) }),  // DATE field
+          ...(h.chg_sort_order && { sort: h.chg_sort_order }),
+        };
+      }
 
-    // Transform results to frontend format
+      const item: HistoryItem = {
+        id: h.id,
+        sts: h.status as ItemEventStatus,
+        dt: DateUtils.toDateAtNoon(h.created_at, timezone), // TIMESTAMPTZ - use timezone
+        ...(h.budget_id && { bgtId: h.budget_id }),
+        itmId: h.item_id,
+        pos: h.position,
+        due: this.normalizeDateToNoonUTC(h.due_date)!,  // DATE field - no timezone needed
+        nm: h.name,
+        ...(h.description && { des: h.description }),
+        amt: Number(h.amount),
+        ...(h.paid_date ? { pd: this.normalizeDateToNoonUTC(h.paid_date)! } : {}),  // DATE field
+        ...(h.budgeted_amount && { bgtAmt: Number(h.budgeted_amount) }),
+        ...(h.account_id && { actId: h.account_id }),
+        ...(h.account_name && { actNm: h.account_name }),
+        catId: h.category_id,
+        catTyp: h.category_type,
+        catNm: h.category_name,
+        ...(h.foreground_color && { clr: h.foreground_color }),
+        ...(h.background_color && { bg: h.background_color }),
+        ...(h.icon_name && { icn: h.icon_name }),
+        ...(h.item_hash && { itmHash: h.item_hash }),
+        ...(h.account_hash && { actHash: h.account_hash }),
+        ...(h.category_hash && { catHash: h.category_hash }),
+        ...(h.transaction_hash && { txHsh: h.transaction_hash }),
+        ...(chg && { chg }),
+      };
+
+      return item;
+    });
+
+    this.emit('history:loaded', { budgetId: result[0]?.budget_id || '', items });
+    return items;
+  }
+
+  /**
+   * Transform raw history results to frontend format
+   */
+  private transformHistoryResults(result: HistoryRow[], timezone: string): HistoryItem[] {
     const items = result.map((h) => {
       // Extract and structure change data if present
       let chg = undefined;
@@ -136,24 +292,24 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           ...(h.chg_nm && { nm: h.chg_nm }),
           ...(h.chg_des && { des: h.chg_des }),
           ...(h.chg_amt && { amt: Number(h.chg_amt) }),
-          ...(h.chg_payOn && { payOn: this.normalizeDateToNoonUTC(h.chg_payOn) }),
-          ...(h.chg_pdOn && { pdOn: this.normalizeDateToNoonUTC(h.chg_pdOn) }),
+          ...(h.chg_payOn && { payOn: this.normalizeDateToNoonUTC(h.chg_payOn) }),  // DATE field
+          ...(h.chg_pdOn && { pdOn: this.normalizeDateToNoonUTC(h.chg_pdOn) }),  // DATE field
           ...(h.chg_sort && { sort: h.chg_sort }),
         };
       }
 
       const item: HistoryItem = {
         id: h.id,
-        sts: h.sts,
-        dt: h.dt instanceof Date ? h.dt : new Date(h.dt), // Preserve timestamp
+        sts: h.sts as ItemEventStatus,
+        dt: DateUtils.toDateAtNoon(h.dt, timezone), // TIMESTAMPTZ - use timezone
         ...(h.bgtId && { bgtId: h.bgtId }),
         itmId: h.itmId,
         pos: h.pos,
-        due: this.normalizeDateToNoonUTC(h.due),
+        due: this.normalizeDateToNoonUTC(h.due)!,  // DATE field - no timezone needed
         nm: h.nm,
         ...(h.des && { des: h.des }),
         amt: Number(h.amt),
-        ...(h.pd && { pd: this.normalizeDateToNoonUTC(h.pd) }),
+        ...(h.pd ? { pd: this.normalizeDateToNoonUTC(h.pd)! } : {}),  // DATE field
         ...(h.bgtAmt && { bgtAmt: Number(h.bgtAmt) }),
         ...(h.actId && { actId: h.actId }),
         ...(h.actNm && { actNm: h.actNm }),
@@ -168,13 +324,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         ...(h.catHash && { catHash: h.catHash }),
         ...(h.txHsh && { txHsh: h.txHsh }),
         ...(chg && { chg }),
-        fullTextIndex: searchTermsMap.get(h.id) || [],
+        // Note: fullTextIndex removed - search is now handled by PostgreSQL FTS
       };
 
       return item;
     });
 
-    this.emit('history:loaded', { budgetId, items });
+    this.emit('history:loaded', { budgetId: result[0]?.bgtId || '', items });
     return items;
   }
 
@@ -214,6 +370,12 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     const { item, change } = itemEvent;
 
     return await this.executeInTransaction(async (_tx) => {
+      // Get budget currency for formatting
+      const [budget] = await this.sqlClient`
+        SELECT currency FROM budgets WHERE id = ${budgetId}
+      `;
+      const currency = budget?.currency || 'USD';
+
       // Get current account and category info
       const [account] = await this.sqlClient`
         SELECT id, name FROM accounts WHERE id = ${change?.act || item.act || null}
@@ -240,13 +402,53 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       const name = change?.nm || item.nm || 'Unknown Item';
       const amount = change?.amt ?? itemEvent.amt ?? 0;
 
+      // Build searchable text with formatted values
+      // Include multiple representations of amount for better searchability:
+      // - Formatted: "$125.00" → tokenizes to '125.00'
+      // - Whole number: "125" → tokenizes to '125'
+      // - Decimal part: "00" → tokenizes to '00' (handles "$125.00" search)
+      // - Minor units: "12500" → tokenizes to '12500'
+      // The decimal part is crucial: when users search "$125.00", the decimal point
+      // is removed, creating search terms "125" AND "00". Without a separate "00" token,
+      // the search fails even though we have the '125.00' token.
+      const majorUnits = NumberUtils.currencyToMajorUnits(amount, currency);
+      const decimals = NumberUtils.getDecimalPlaces(currency);
+      const decimalPart = decimals > 0
+        ? (majorUnits.toFixed(decimals).split('.')[1] || '0'.repeat(decimals))
+        : null;
+
+      const amountSearchTerms = [
+        NumberUtils.formatCurrency(amount, currency), // "$125.00"
+        Math.floor(majorUnits).toString(), // "125"
+        decimalPart, // "00" or "50" etc
+        amount.toString(), // "12500"
+      ].filter(Boolean);
+
+      // Build search text with user-entered data only (no action date)
+      // Note: Action date (created_at) is excluded because it's timezone-dependent and
+      // would become incorrect if user changes timezone. The created_at TIMESTAMPTZ
+      // field handles date filtering directly without needing to be in search_text.
+      const searchText = [
+        name,
+        change?.des || item.des || '',
+        category?.name || '',
+        account?.name || '',
+        ...amountSearchTerms,
+        // Due date and paid date (these are DATE fields, not TIMESTAMPTZ, so they're timezone-independent)
+        DateUtils.formatDateForSearch(itemEvent.dueOn), // Due date
+        DateUtils.formatDateForSearch(change?.pdOn), // Paid date (if exists)
+        // Status formatted
+        status === ItemEventStatus.Resolved ? 'Resolved' : 'Deleted',
+      ]
+        .filter(Boolean)
+        .join(' ');
+
       const [history] = await this.sqlClient`
         INSERT INTO history (
           budget_id,
           item_id,
           position,
           status,
-          date,
           due_date,
           name,
           description,
@@ -261,13 +463,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           foreground_color,
           background_color,
           icon_name,
-          change_id
+          change_id,
+          search_text
         ) VALUES (
           ${budgetId},
           ${item.id},
           ${itemEvent.pos},
           ${status},
-          ${new Date()},
           ${itemEvent.dueOn || null},
           ${name},
           ${change?.des || item.des || null},
@@ -282,7 +484,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           ${category?.foreground_color || null},
           ${category?.background_color || null},
           ${category?.icon_name || null},
-          ${changeId}
+          ${changeId},
+          ${searchText}
         )
         RETURNING id
       `;
@@ -312,8 +515,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         `;
       }
 
-      // Note: Search terms are automatically generated by the fn_populate_history_search_terms trigger
-
       this.emit('history:created', { historyId: history.id, status });
 
       // Publish composite event for resolution/deletion
@@ -337,11 +538,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
    */
   async deleteHistoryEntry(historyId: string): Promise<void> {
     await this.executeInTransaction(async (_tx) => {
-      // Delete search terms first
-      await this.sqlClient`
-        DELETE FROM history_search_terms WHERE history_id = ${historyId}
-      `;
-
       // Delete the history entry
       await this.sqlClient`
         DELETE FROM history WHERE id = ${historyId}
@@ -415,11 +611,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         `;
       }
 
-      // Delete search terms
-      await this.sqlClient`
-        DELETE FROM history_search_terms WHERE history_id = ${historyId}
-      `;
-
       // Delete the history record
       await this.sqlClient`
         DELETE FROM history WHERE id = ${historyId}
@@ -458,7 +649,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       SELECT
         h.id,
         h.status as sts,
-        h.date as dt,
+        h.created_at as dt,
         h.position as pos,
         h.due_date as due,
         h.name as nm,
@@ -471,16 +662,16 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.category_type as "catTyp"
       FROM history h
       WHERE h.item_id = ${itemId}
-      ORDER BY h.date DESC
+      ORDER BY h.created_at DESC
     `;
 
     return result.map((h) => ({
       id: h.id,
       sts: h.sts,
-      dt: h.dt instanceof Date ? h.dt : new Date(h.dt), // Preserve timestamp
+      dt: this.normalizeDateToNoonUTC(h.dt)!, // NOT NULL in schema
       itmId: itemId,
       pos: h.pos,
-      due: this.normalizeDateToNoonUTC(h.due),
+      due: this.normalizeDateToNoonUTC(h.due)!,
       nm: h.nm,
       ...(h.des && { des: h.des }),
       amt: Number(h.amt),
@@ -504,7 +695,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     const result = await this.sqlClient`
       SELECT
         h.id,
-        h.date as dt,
+        h.created_at as dt,
         h.item_id as "itmId",
         h.position as pos,
         h.due_date as due,
@@ -525,10 +716,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     return result.map((h) => ({
       id: h.id,
       sts: ItemEventStatus.Resolved,
-      dt: h.dt instanceof Date ? h.dt : new Date(h.dt), // Preserve timestamp
+      dt: this.normalizeDateToNoonUTC(h.dt)!, // NOT NULL in schema
       itmId: h.itmId,
       pos: h.pos,
-      due: this.normalizeDateToNoonUTC(h.due),
+      due: this.normalizeDateToNoonUTC(h.due)!,
       nm: h.nm,
       amt: Number(h.amt),
       ...(h.bgtAmt && { bgtAmt: Number(h.bgtAmt) }),
@@ -538,10 +729,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     }));
   }
 
-  /**
-   * Generate search terms for full text search
-   */
-  // generateSearchTerms removed - search terms are now handled by database trigger fn_populate_history_search_terms
 }
 
 // Export singleton instance

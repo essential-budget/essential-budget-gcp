@@ -272,9 +272,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
    */
   async update(userId: string, budgetId: string, updates: Partial<{ nm: string; cur: string; sort: number; ddt?: string; ai?: boolean; int?: boolean }>): Promise<Budget | null> {
     return this.executeInTransaction(async () => {
-      // Use stored procedure for safe updates
+      // Use function for safe updates
       await this.sqlClient`
-        CALL sp_update_budget(
+        SELECT fn_update_budget(
           ${userId}::uuid,
           ${budgetId}::uuid,
           ${updates.nm || null}::text,
@@ -344,7 +344,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
     await this.executeInTransaction(async () => {
       await this.sqlClient`
-        CALL sp_delete_budget(
+        SELECT fn_delete_budget(
           ${userId}::uuid,
           ${budgetId}::uuid
         )
@@ -415,7 +415,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    */
   async reorderBudgets(userId: string, budgetIds: string[]): Promise<void> {
     await this.sqlClient`
-      CALL sp_reorder_budgets(
+      SELECT fn_reorder_budgets(
         ${userId}::uuid,
         ${budgetIds}::uuid[]
       )

@@ -24,7 +24,7 @@ import {
   getPeriodDisplayName,
 } from './periodUtils';
 import { ItemEvent, Category } from '@my-eb-app/shared/types/budget-tracker';
-import { DateUtils } from '@/core/utils/DateUtils';
+import { DateUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
 
@@ -142,7 +142,7 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
   const dateRangeText = useMemo(() => {
     const { startDate, endDate } = getDateRangeForPeriod(
       selectedPeriod,
-      DateUtils.toDateAtNoonUTC(new Date()),
+      DateUtils.toDateAtNoon(new Date()),
       mergedEvents,
       categories,
       periodOffset,
@@ -331,7 +331,7 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
     (selectedPeriod === 'monthly' && chartData.length > 10);
 
   // Check if we're viewing the current period
-  const today = DateUtils.toDateAtNoonUTC(new Date());
+  const today = DateUtils.toDateAtNoon(new Date());
   const { startDate, endDate } = getDateRangeForPeriod(
     selectedPeriod,
     today,
