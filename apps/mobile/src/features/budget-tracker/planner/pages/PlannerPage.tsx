@@ -52,7 +52,7 @@ import {
   type LoadingStage,
 } from '@/features/ai/transaction-analysis/components/AILoadingModal';
 import { useTransactionResolver } from '../hooks/useTransactionResolver';
-import { DateUtils } from '@/core/utils/DateUtils';
+import { DateUtils } from '@my-eb-app/shared';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
 
@@ -466,7 +466,7 @@ const PlannerPage: React.FC = () => {
         itemsCount: items.length,
         itemId: item.id,
         itemName: item.nm,
-        timestamp: DateUtils.toDateAtNoonUTC(new Date()).toISOString(),
+        timestamp: DateUtils.toDateAtNoon(new Date()).toISOString(),
       }),
     );
     setSelectedItem(item);
@@ -501,14 +501,14 @@ const PlannerPage: React.FC = () => {
           // Plain object with seconds/nanoseconds (serialized Timestamp)
           // Convert timestamp to date at noon UTC
           const timestampDate = new Date((payOn as any).seconds * 1000);
-          eventDate = DateUtils.toDateAtNoonUTC(timestampDate);
+          eventDate = DateUtils.toDateAtNoon(timestampDate);
         } else if ((payOn as any) instanceof Date) {
           eventDate = payOn as any;
         } else {
-          eventDate = DateUtils.toDateAtNoonUTC(new Date());
+          eventDate = DateUtils.toDateAtNoon(new Date());
         }
       } else {
-        eventDate = DateUtils.toDateAtNoonUTC(new Date());
+        eventDate = DateUtils.toDateAtNoon(new Date());
       }
 
       // Small delay to ensure calendar is rendered before navigating
@@ -781,7 +781,7 @@ const PlannerPage: React.FC = () => {
                       }
 
                       // Check if dragging within same date
-                      const draggedEventDate = DateUtils.toDateAtNoonUTC(
+                      const draggedEventDate = DateUtils.toDateAtNoon(
                         draggedEvent.payOn,
                       );
                       const isDraggingWithinSameDate =
@@ -792,7 +792,7 @@ const PlannerPage: React.FC = () => {
                         .filter((event) => {
                           if (isItemEventHeader(event)) return false;
                           const itemEvent = event as ItemEvent;
-                          const eventDate = DateUtils.toDateAtNoonUTC(
+                          const eventDate = DateUtils.toDateAtNoon(
                             itemEvent.payOn,
                           );
                           return eventDate.getTime() === targetDate.getTime();

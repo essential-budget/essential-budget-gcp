@@ -24,7 +24,7 @@ import { NumberUtils } from '@/core/utils/NumberUtils';
 import { IonIcon, IonBadge } from '@ionic/react';
 import { checkmark } from 'ionicons/icons';
 import { parseItemName } from '@/utils/itemNameUtils';
-import { DateUtils } from '@/core/utils/DateUtils';
+import { DateUtils } from '@my-eb-app/shared';
 
 interface PlannerCalendarProps {
   events: GridItemEvent[];
@@ -216,7 +216,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           itemEvent.id === selectedItemEvent?.id ? '#fbbf24' : color;
 
         // Convert Timestamp to Date
-        const payOn = DateUtils.toDateAtNoonUTC(itemEvent.payOn);
+        const payOn = DateUtils.toDateAtNoon(itemEvent.payOn);
 
         const calEvent: CalendarEvent = {
           id: itemEvent.id,
@@ -643,7 +643,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
               const year = parseInt(yearStr, 10);
               const month = parseInt(monthStr, 10) - 1;
               const dayOfMonth = parseInt(dayOfMonthStr, 10);
-              dropTargetDateRef.current = DateUtils.toDateAtNoonUTC(
+              dropTargetDateRef.current = DateUtils.toDateAtNoon(
                 new Date(year, month, dayOfMonth),
               );
 
@@ -927,7 +927,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             const allEventsOnTargetDate = newEvents.filter((e) => {
               if ('header' in e && e.header === true) return false;
               const itemEvent = e as ItemEvent;
-              const eventDate = DateUtils.toDateAtNoonUTC(itemEvent.payOn);
+              const eventDate = DateUtils.toDateAtNoon(itemEvent.payOn);
               return eventDate.getTime() === targetDate.getTime();
             }) as ItemEvent[];
 
@@ -1004,7 +1004,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         if (!originalEvent) return;
 
         const fcDate = info.event.start
-          ? DateUtils.toDateAtNoonUTC(info.event.start)
+          ? DateUtils.toDateAtNoon(info.event.start)
           : null;
         if (!fcDate) return;
 
@@ -1019,7 +1019,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         // Validate insertAfterEventId is on the target date
         const eventsOnTargetDate = calendarEvents
           .filter((e) => {
-            const eventDate = DateUtils.toDateAtNoonUTC(e.start);
+            const eventDate = DateUtils.toDateAtNoon(e.start);
             return (
               eventDate.getTime() === fcDate.getTime() &&
               e.id !== originalEvent.id
@@ -1060,7 +1060,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         // Check if this was a same-date drag (eventDrop won't fire for these)
         const originalEvent = info.event.extendedProps
           .originalEvent as ItemEvent;
-        const originalDate = DateUtils.toDateAtNoonUTC(originalEvent.payOn);
+        const originalDate = DateUtils.toDateAtNoon(originalEvent.payOn);
         const trackedDate = dropTargetDateRef.current;
 
         if (trackedDate && originalDate.getTime() === trackedDate.getTime()) {

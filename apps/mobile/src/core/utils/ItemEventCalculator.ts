@@ -72,7 +72,7 @@ import {
   ItemEventStatus,
   formatItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { DateUtils, TimeUnit } from './DateUtils';
+import { DateUtils, TimeUnit } from '@my-eb-app/shared';
 
 // Type Definitions
 type GridItemEvent = ItemEvent | ItemEventHeader;
@@ -121,10 +121,10 @@ export const calculateItemEvents = ({
   let itemEvents: ItemEvent[] = [];
 
   // Calculate end of forecast period - through December 31st of the last year
-  const today = DateUtils.toDateAtNoonUTC(new Date());
+  const today = DateUtils.toDateAtNoon(new Date());
   const targetYear = today.getFullYear() + forecastYears;
   // Create Dec 31st at noon UTC to avoid timezone issues
-  const endOfForecast = DateUtils.toDateAtNoonUTC(`${targetYear}-12-31`);
+  const endOfForecast = DateUtils.toDateAtNoon(`${targetYear}-12-31`);
 
   // Process each item
   items.forEach((item) => {
@@ -422,7 +422,7 @@ function generateEventInfos(item: Item, endOfForecast: Date): ItemEventInfo[] {
     if (!schedule.rep) {
       // Handle one-time occurrences
       if (schedule.on) {
-        const dueOn = DateUtils.toDateAtNoonUTC(schedule.on);
+        const dueOn = DateUtils.toDateAtNoon(schedule.on);
         if (dueOn <= endOfForecast) {
           itemEventInfos.push({
             item,
@@ -438,10 +438,10 @@ function generateEventInfos(item: Item, endOfForecast: Date): ItemEventInfo[] {
     const increment = schedule.evy || 1;
     // Ensure dates are at noon UTC to avoid timezone issues
     const begDate = schedule.beg
-      ? DateUtils.toDateAtNoonUTC(schedule.beg)
-      : DateUtils.toDateAtNoonUTC(new Date());
+      ? DateUtils.toDateAtNoon(schedule.beg)
+      : DateUtils.toDateAtNoon(new Date());
     const endDate = schedule.end
-      ? DateUtils.toDateAtNoonUTC(schedule.end)
+      ? DateUtils.toDateAtNoon(schedule.end)
       : endOfForecast;
 
     if (!endDate) {
@@ -501,7 +501,7 @@ function generateWeeklyEvents(
   }
 
   // Ensure we're working with noon UTC to avoid timezone issues
-  const currentDate = new Date(DateUtils.toDateAtNoonUTC(begDate));
+  const currentDate = new Date(DateUtils.toDateAtNoon(begDate));
   let isFirstWeek = true;
 
   while (currentDate <= endDate) {
@@ -513,7 +513,7 @@ function generateWeeklyEvents(
       const dueOn = new Date(currentDate);
       dueOn.setDate(dueOn.getDate() - dueOn.getDay() + (day - 1));
       // Normalize to noon UTC
-      const normalizedDueOn = DateUtils.toDateAtNoonUTC(dueOn);
+      const normalizedDueOn = DateUtils.toDateAtNoon(dueOn);
 
       if (normalizedDueOn <= endOfForecast && normalizedDueOn >= begDate) {
         itemEventInfos.push({
@@ -558,7 +558,7 @@ function generateMonthlyEvents(
   const lastDayOfMonth = DateUtils.getLastDayOfMonthNumber(begDate);
   begDate.setDate(Math.min(firstDate, lastDayOfMonth));
   // Normalize to noon UTC
-  const iterDate = new Date(DateUtils.toDateAtNoonUTC(begDate));
+  const iterDate = new Date(DateUtils.toDateAtNoon(begDate));
   let isFirstMonth = true;
 
   while (iterDate <= endDate) {
@@ -724,7 +724,7 @@ function calculatePeriodForTrackingEvent(
   dueDate: Date,
 ): { start: string; end: string } | null {
   // Normalize the date to noon UTC to avoid timezone issues
-  const eventDate = DateUtils.toDateAtNoonUTC(dueDate);
+  const eventDate = DateUtils.toDateAtNoon(dueDate);
   const eventDateISO = DateUtils.toISO(eventDate).split('T')[0];
 
   // For non-repeating schedules, the period is just the single day
@@ -848,7 +848,7 @@ export const ItemEventCalculatorUtils = {
    */
   getNextOccurrence(
     schedule: Schedule,
-    after: Date = DateUtils.toDateAtNoonUTC(new Date()),
+    after: Date = DateUtils.toDateAtNoon(new Date()),
   ): Date | null {
     if (!schedule.rep) {
       const onDate = schedule.on;
@@ -856,7 +856,7 @@ export const ItemEventCalculatorUtils = {
     }
 
     // Normalize to noon UTC to avoid timezone issues
-    const startDate = DateUtils.toDateAtNoonUTC(after);
+    const startDate = DateUtils.toDateAtNoon(after);
 
     if (schedule.weekly && schedule.dys?.length) {
       const currentDay = startDate.getDay();

@@ -31,8 +31,6 @@ export const HistoryItemBaseSchema = z.object({
   catId: z.string(),
   catTyp: z.string(),
   catNm: z.string(),
-  // an array of search terms
-  fullTextIndex: z.array(z.string()).optional(),
   // Entity hashes for undo validation (optional for backward compatibility)
   itmHash: z.string().optional(), // Hash of item at resolution time
   actHash: z.string().optional(), // Hash of account at resolution time

@@ -26,7 +26,7 @@ import {
   Account,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { DateUtils } from '@/core/utils/DateUtils';
+import { DateUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
 
@@ -79,7 +79,7 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   const dateRangeText = useMemo(() => {
     const { startDate, endDate } = getDateRangeForPeriod(
       selectedPeriod,
-      DateUtils.toDateAtNoonUTC(new Date()),
+      DateUtils.toDateAtNoon(new Date()),
       mergedEvents,
       categories,
       periodOffset,
@@ -332,7 +332,7 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   }
 
   // Check if we're viewing the current period
-  const today = DateUtils.toDateAtNoonUTC(new Date());
+  const today = DateUtils.toDateAtNoon(new Date());
   const { startDate, endDate } = getDateRangeForPeriod(
     selectedPeriod,
     today,

@@ -29,9 +29,9 @@ const BudgetGuard: React.FC<{
     const subscription = budgetTrackerService.selectedBudget$.subscribe({
       next: (budget) => {
         setSelectedBudget(budget);
-        if (budget) {
-          setIsLoadingFromUrl(false);
-        }
+        // Always set loading to false, even if budget is null (deleted)
+        // This allows the redirect to trigger at line 63
+        setIsLoadingFromUrl(false);
       },
       error: (error) => {
         console.error('Selected budget subscription error:', error);

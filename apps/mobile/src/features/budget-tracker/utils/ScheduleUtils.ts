@@ -1,6 +1,6 @@
 import { Schedule } from '@my-eb-app/shared/types/budget-tracker';
 import { NumberUtils } from '@/core/utils/NumberUtils';
-import { DateUtils } from '@/core/utils/DateUtils';
+import { DateUtils } from '@my-eb-app/shared';
 import { getOrdinal } from '@/core/utils/IntlUtils';
 
 /**
@@ -23,7 +23,7 @@ const calculateScheduleEventCount = (schedule: Schedule): number => {
 
     let count = 0;
     // Ensure we work with normalized dates
-    const currentDate = new Date(DateUtils.toDateAtNoonUTC(start));
+    const currentDate = new Date(DateUtils.toDateAtNoon(start));
     let weekCounter = 0;
 
     while (currentDate <= end) {
@@ -56,7 +56,7 @@ const calculateScheduleEventCount = (schedule: Schedule): number => {
 
     let count = 0;
     // Ensure we work with normalized dates
-    const currentDate = new Date(DateUtils.toDateAtNoonUTC(start));
+    const currentDate = new Date(DateUtils.toDateAtNoon(start));
 
     while (currentDate <= end) {
       const year = currentDate.getFullYear();
@@ -65,7 +65,7 @@ const calculateScheduleEventCount = (schedule: Schedule): number => {
       // Check each selected date in this month
       for (const dayOfMonth of selectedDates) {
         // Create base date at noon UTC to avoid timezone issues
-        const monthBaseDate = DateUtils.toDateAtNoonUTC(
+        const monthBaseDate = DateUtils.toDateAtNoon(
           `${year}-${String(month + 1).padStart(2, '0')}-01`,
         );
         const eventDate = DateUtils.setDayOfMonth(monthBaseDate, dayOfMonth);

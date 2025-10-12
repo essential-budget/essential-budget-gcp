@@ -73,6 +73,7 @@ export * from './utils/EntityHasher';
 export * from './utils/TransactionHasher';
 export * from './utils/IntelligentTransactionParser';
 export * from './utils/DateUtils';
+export * from './utils/NumberUtils';
 
 // Services
 export * from './services/PromptGenerationService';

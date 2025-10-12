@@ -11,6 +11,7 @@ import {
   IonItem,
   IonLabel,
   IonIcon,
+  IonButton,
 } from '@ionic/react';
 import {
   trophyOutline,
@@ -75,6 +76,13 @@ const HomePage: React.FC = () => {
                     <IonText color="medium">
                       <p>No budgets yet. Create one to get started!</p>
                     </IonText>
+                    <IonButton
+                      expand="block"
+                      onClick={handleBudgetsHeaderClick}
+                      style={{ marginTop: '1rem' }}
+                    >
+                      Create Budget
+                    </IonButton>
                   </div>
                 ) : (
                   <IonList>

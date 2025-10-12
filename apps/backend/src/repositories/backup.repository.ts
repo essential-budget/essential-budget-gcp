@@ -522,7 +522,7 @@ export class BackupRepository extends BaseRepository<unknown> {
             // - If scheduleStartDate is provided (manual restore), use it for all items
             // - If not provided (AI budget), use each schedule's existing beg date
             const baseDate = scheduleStartDate ? startDate : originalBeg;
-            const baseDateString = DateUtils.toDateAtNoonUTC(baseDate)
+            const baseDateString = DateUtils.toDateAtNoon(baseDate)
               .toISOString()
               .split('T')[0];
 
@@ -536,8 +536,8 @@ export class BackupRepository extends BaseRepository<unknown> {
             const correctedSchedule = correctScheduleStartDate(backupScheduleWithDate);
 
             // Calculate end date based on original duration
-            // IMPORTANT: Use DateUtils.toDateAtNoonUTC to avoid timezone issues
-            const correctedBeg = correctedSchedule.beg ? DateUtils.toDateAtNoonUTC(correctedSchedule.beg) : baseDate;
+            // IMPORTANT: Use DateUtils.toDateAtNoon to avoid timezone issues
+            const correctedBeg = correctedSchedule.beg ? DateUtils.toDateAtNoon(correctedSchedule.beg) : baseDate;
             const endDate =
               originalEnd && sch.hasEnd
                 ? new Date(

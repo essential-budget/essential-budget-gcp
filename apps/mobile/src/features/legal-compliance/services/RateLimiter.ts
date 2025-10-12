@@ -20,7 +20,7 @@ interface RateLimitConfig {
 class RateLimiterService {
   private attempts = new Map<string, number[]>();
   private readonly COLLECTION = 'rate_limits';
-  
+
   // Daily limits for different actions
   private readonly limits: RateLimitConfig = {
     bankUpload: 5,
@@ -29,6 +29,17 @@ class RateLimiterService {
     budgetCreation: 20,
     export: 10
   };
+
+  /**
+   * Get user's timezone using browser API
+   */
+  private getUserTimezone(): string {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch {
+      return 'UTC';
+    }
+  }
 
   /**
    * Check if an action can be attempted based on rate limits
@@ -55,6 +66,7 @@ class RateLimiterService {
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
+          'X-Timezone': this.getUserTimezone(),
         },
         body: JSON.stringify({
           operation: action,

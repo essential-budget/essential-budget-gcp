@@ -19,6 +19,7 @@ historyApp.use('*', authMiddleware);
 // GET /api/budgets/:budgetId/history - Get history items with filtering
 historyApp.get('/budgets/:budgetId/history', requireBudgetAccess(), async (c) => {
   const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
 
   try {
     // Parse query parameters
@@ -39,7 +40,7 @@ historyApp.get('/budgets/:budgetId/history', requireBudgetAccess(), async (c) =>
     const options = getRepositoryOptions(c);
     const historyRepository = createHistoryRepository(options);
 
-    const history = await historyRepository.loadHistory(budgetId, {
+    const history = await historyRepository.loadHistory(pgUserId, budgetId, {
       status: validated.status as ItemEventStatus | ItemEventStatus[] | undefined,
       searchText: validated.searchText,
       startDate: validated.startDate,

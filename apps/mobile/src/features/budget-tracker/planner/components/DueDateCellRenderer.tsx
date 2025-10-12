@@ -1,12 +1,12 @@
 import React from 'react';
 import { ICellRendererParams } from 'ag-grid-community';
-import { DateUtils, TimeUnit } from '@/core/utils/DateUtils';
+import { DateUtils, TimeUnit } from '@my-eb-app/shared';
 
 // Format a date range for display in the grid
 function formatDateRange(startDate: string, endDate: string): string {
   // Use DateUtils to properly parse the dates to avoid timezone issues
-  const start = DateUtils.toDateAtNoonUTC(startDate);
-  const end = DateUtils.toDateAtNoonUTC(endDate);
+  const start = DateUtils.toDateAtNoon(startDate);
+  const end = DateUtils.toDateAtNoon(endDate);
 
   const startMonth = start.toLocaleDateString('en-US', {
     month: 'short',
@@ -52,11 +52,11 @@ const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
     originalDate = formatDateRange(event.periodStart, event.periodEnd);
   } else if (params.value instanceof Date) {
     // Handle Date objects - normalize to noon UTC
-    const normalizedDate = DateUtils.toDateAtNoonUTC(params.value);
+    const normalizedDate = DateUtils.toDateAtNoon(params.value);
     originalDate = DateUtils.formatDate(normalizedDate);
   } else {
     // Handle string values - parse and normalize
-    const normalizedDate = DateUtils.toDateAtNoonUTC(String(params.value));
+    const normalizedDate = DateUtils.toDateAtNoon(String(params.value));
     originalDate = DateUtils.formatDate(normalizedDate);
   }
 
@@ -96,8 +96,8 @@ const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
     // For tracking items, the period length stays the same but starts from the new date
 
     // Parse the original period dates properly
-    const originalPeriodStart = DateUtils.toDateAtNoonUTC(event.periodStart);
-    const originalPeriodEnd = DateUtils.toDateAtNoonUTC(event.periodEnd);
+    const originalPeriodStart = DateUtils.toDateAtNoon(event.periodStart);
+    const originalPeriodEnd = DateUtils.toDateAtNoon(event.periodEnd);
 
     // Calculate the period length in days (difference between end and start)
     // The period is inclusive, so Sep 21-27 means 7 days total
@@ -106,7 +106,7 @@ const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
     const periodLengthDays = Math.round(periodLengthMs / (1000 * 60 * 60 * 24));
 
     // Normalize the payOn date to noon UTC to match how other dates are handled
-    const normalizedPayOnDate = DateUtils.toDateAtNoonUTC(payOnDate);
+    const normalizedPayOnDate = DateUtils.toDateAtNoon(payOnDate);
 
     // New period starts on the normalized payOn date and extends for the same length
     // Period length already represents the span from start to end (e.g., 6 days from Sep 21 to Sep 27)

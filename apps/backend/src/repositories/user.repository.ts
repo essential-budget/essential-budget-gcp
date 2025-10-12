@@ -54,13 +54,16 @@ export class UserRepository extends BaseRepository<User> {
   /**
    * Create new user with preferences
    */
-  async create(firebaseUid: string, email: string, displayName?: string): Promise<User> {
+  async create(firebaseUid: string, email: string, displayName?: string, timezone?: string): Promise<User> {
+    console.log('[UserRepository.create] Creating user with timezone:', timezone);
+
     const params: CreateUserParams = {
       p_firebase_uid: firebaseUid,
       p_email: email,
       p_display_name: displayName || null,
       p_provider: 'google',
       p_locale: 'en-US',
+      p_timezone: timezone || null,
       p_photo_url: null,
       p_email_preferences: JSON.stringify({
         optOut: false,
@@ -70,8 +73,16 @@ export class UserRepository extends BaseRepository<User> {
       p_ai_preferences: null
     };
 
+    console.log('[UserRepository.create] Calling fn_create_user with params:', {
+      firebase_uid: params.p_firebase_uid,
+      email: params.p_email,
+      timezone: params.p_timezone
+    });
+
     const result = await this.callProcedure<CreateUserResult[], CreateUserParams>('fn_create_user', params, true);
     const userId = result[0].p_user_id;
+    console.log('[UserRepository.create] User created with ID:', userId);
+
     const user = await this.findById(userId);
 
     if (!user) {
@@ -86,15 +97,19 @@ export class UserRepository extends BaseRepository<User> {
   /**
    * Find or create user (handles race conditions with duplicate key retry)
    */
-  async findOrCreate(firebaseUid: string, email: string, displayName?: string): Promise<User> {
+  async findOrCreate(firebaseUid: string, email: string, displayName?: string, timezone?: string): Promise<User> {
+    console.log('[UserRepository.findOrCreate] Called with timezone:', timezone);
+
     const existingUser = await this.findByFirebaseUid(firebaseUid);
 
     if (existingUser) {
+      console.log('[UserRepository.findOrCreate] User already exists:', existingUser.id);
       return existingUser;
     }
 
+    console.log('[UserRepository.findOrCreate] User does not exist, creating new user');
     try {
-      return await this.create(firebaseUid, email, displayName);
+      return await this.create(firebaseUid, email, displayName, timezone);
     } catch (error: unknown) {
       // Handle race condition: if user was created between find and create
       // PostgreSQL error code 23505 = unique constraint violation
@@ -117,12 +132,13 @@ export class UserRepository extends BaseRepository<User> {
       p_user_id: userId,
       p_display_name: updates.nm || null,
       p_locale: updates.loc || null,
+      p_timezone: null, // Timezone is now in settings
       p_email_preferences: null, // Email preferences moved to settings
       p_ai_preferences: null, // AI preferences moved to settings
       p_settings: null
     };
 
-    await this.callProcedure<void, UpdateUserParams>('sp_update_user', params);
+    await this.callProcedure<void, UpdateUserParams>('fn_update_user', params, true);
 
     const user = await this.findById(userId);
 
@@ -145,7 +161,7 @@ export class UserRepository extends BaseRepository<User> {
       p_provider: provider || null
     };
 
-    await this.callProcedure<void, typeof params>('sp_update_user_login', params);
+    await this.callProcedure<void, typeof params>('fn_update_user_login', params, true);
 
     const user = await this.findById(userId);
 
@@ -161,16 +177,19 @@ export class UserRepository extends BaseRepository<User> {
    * Update user settings
    */
   async updateSettings(userId: string, settings: Partial<Settings>): Promise<Settings> {
+    const settingsJson = JSON.stringify(settings);
+
     const params: UpdateUserParams = {
       p_user_id: userId,
       p_display_name: null,
       p_locale: null,
+      p_timezone: null,
       p_email_preferences: null,
       p_ai_preferences: null,
-      p_settings: JSON.stringify(settings)
+      p_settings: settingsJson
     };
 
-    await this.callProcedure<void, UpdateUserParams>('sp_update_user', params);
+    await this.callProcedure<void, UpdateUserParams>('fn_update_user', params, true);
 
     const updatedSettings = await this.loadSettings(userId);
 
@@ -204,7 +223,7 @@ export class UserRepository extends BaseRepository<User> {
    * Delete user (hard delete with cascading)
    */
   async delete(userId: string): Promise<void> {
-    await this.callProcedure<void, { p_user_id: string }>('sp_delete_user', { p_user_id: userId });
+    await this.callProcedure<void, { p_user_id: string }>('fn_delete_user', { p_user_id: userId }, true);
 
     // Emit event for SSE
     this.emit('user:deleted', { userId });

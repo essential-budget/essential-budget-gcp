@@ -1,7 +1,7 @@
 import React from 'react';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
 import { NumberUtils } from '@/core/utils/NumberUtils';
-import { DateUtils } from '@/core/utils/DateUtils';
+import { DateUtils } from '@my-eb-app/shared';
 import { GridReadyEvent, IDatasource } from 'ag-grid-community';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { HistoryItem } from '@my-eb-app/shared/types/budget-tracker';
@@ -67,11 +67,24 @@ export const getHistoryColumns = (
   {
     key: 'dt',
     field: 'dt',
-    headerName: 'Action Time',
+    headerName: 'Action Date',
     width: 200,
     align: 'right',
     valueFormatter: (params: { value: string | Date | number }) => {
-      return DateUtils.formatDateTime(params.value);
+      if (!params.value) return '';
+
+      try {
+        const date = params.value instanceof Date ? params.value : new Date(params.value);
+
+        // Check if date is valid
+        if (isNaN(date.getTime())) {
+          return '';
+        }
+
+        return DateUtils.formatDate(date);
+      } catch (error) {
+        return '';
+      }
     },
   },
 ];

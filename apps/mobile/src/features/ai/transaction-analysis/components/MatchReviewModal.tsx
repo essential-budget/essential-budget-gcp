@@ -27,7 +27,7 @@ import {
   calendar,
 } from 'ionicons/icons';
 import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
-import { DateUtils } from '@/core/utils/DateUtils';
+import { DateUtils } from '@my-eb-app/shared';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import ProgressBar from '@/core/components/ProgressBar';
@@ -687,13 +687,13 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                                 style={{ fontSize: '1em' }}
                                               />
                                               {DateUtils.formatDate(
-                                                DateUtils.toDateAtNoonUTC(
+                                                DateUtils.toDateAtNoon(
                                                   period.start,
                                                 ),
                                               )}{' '}
                                               to{' '}
                                               {DateUtils.formatDate(
-                                                DateUtils.toDateAtNoonUTC(
+                                                DateUtils.toDateAtNoon(
                                                   period.end,
                                                 ),
                                               )}
@@ -846,7 +846,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                             Transaction:{' '}
                                             {match.transaction?.date
                                               ? DateUtils.formatDate(
-                                                  DateUtils.toDateAtNoonUTC(
+                                                  DateUtils.toDateAtNoon(
                                                     match.transaction.date,
                                                   ),
                                                 )
@@ -947,7 +947,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                       <p style={{ margin: '4px 0' }}>
                                         {match.transaction?.date
                                           ? DateUtils.formatDate(
-                                              DateUtils.toDateAtNoonUTC(
+                                              DateUtils.toDateAtNoon(
                                                 match.transaction.date,
                                               ),
                                             )

@@ -12,7 +12,7 @@ import {
   normalizeDateRange,
 } from '../utils/chartDataMerger';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
-import { DateUtils } from '@/core/utils/DateUtils';
+import { DateUtils } from '@my-eb-app/shared';
 
 interface UseChartDataWithHistoryResult {
   events: ItemEvent[];
@@ -48,7 +48,7 @@ export function useChartDataWithHistory(
   const { startDate, endDate } = useMemo(() => {
     return getDateRangeForPeriod(
       period,
-      DateUtils.toDateAtNoonUTC(new Date()),
+      DateUtils.toDateAtNoon(new Date()),
       itemEvents,
       categories,
       offset,

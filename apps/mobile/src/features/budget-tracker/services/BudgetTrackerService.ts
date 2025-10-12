@@ -58,7 +58,7 @@ import {
   PaginationCursor,
 } from '@/features/budget-tracker/history/repositories/HistoryService';
 import { ErrorRepository } from '@/core/features/error-logging/repositories/ErrorRepository';
-import { DateUtils } from '@/core/utils/DateUtils';
+import { DateUtils } from '@my-eb-app/shared';
 import { calculateItemEvents } from '@/core/utils/ItemEventCalculator';
 import { IBudgetTrackerService } from './IBudgetTrackerService';
 import { NumberUtils } from '@/core/utils/NumberUtils';
@@ -2288,47 +2288,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
-  /**
-   * Builds optimized search terms for history items from multiple fields
-   * @param event - The item event to generate search terms for
-   * @returns An array of search terms for search indexing
-   */
-  private buildSearchTerms(event: ItemEvent): string[] {
-    // Create an array of the fields to index
-    const fieldsToIndex = [
-      event.displayName,
-      event.item.category.nm,
-      event.item.account.nm,
-    ];
-
-    // Filter out empty fields and create search index
-    const validFields = fieldsToIndex.filter(
-      (field) => field && field.trim().length > 0,
-    );
-
-    // Generate search index: lowercase, split words, remove duplicates
-    const searchTerms = new Set<string>();
-    validFields.forEach((field) => {
-      const normalized = field.toLowerCase().trim();
-      searchTerms.add(normalized);
-      // Also add individual words for better search
-      normalized.split(/\s+/).forEach((word: string) => {
-        if (word.length > 0) {
-          searchTerms.add(word);
-        }
-      });
-    });
-
-    return Array.from(searchTerms);
-  }
-
   private async createHistoryItemFromEvent(
     event: ItemEvent,
     deleted: boolean = false,
     transactionHash?: string,
   ): Promise<HistoryItem> {
-    const fullTextIndex = this.buildSearchTerms(event);
-
     // Generate entity hashe for undo validation using helper function
     const itmHash = await this.generateItemHash(event.item);
 
@@ -2371,7 +2335,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       bg: event.item.category.bg,
       clr: event.item.category.clr,
       icn: event.item.category.icn,
-      fullTextIndex,
       // Item hash for undo resolve/delete validation
       itmHash,
       // Store change record for undo restoration if it exists

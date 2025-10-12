@@ -27,6 +27,7 @@ import {
   endOfQuarter,
   startOfYear,
   endOfYear,
+  format,
   formatISO,
   parseISO,
   addHours,
@@ -43,10 +44,13 @@ import {
   isBefore,
   isEqual,
   differenceInDays,
+  isValid,
+  getYear,
   lastDayOfMonth,
   getDate,
   setDate,
 } from 'date-fns';
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 
 /**
  * Time units available for the addTime method
@@ -178,13 +182,13 @@ export class DateUtils {
     try {
       const date = new Date(dateString);
 
-      // Check if date is valid
-      if (isNaN(date.getTime())) {
+      // Check if date is valid using date-fns
+      if (!isValid(date)) {
         return fallback || dateString;
       }
 
-      // Check for reasonable date range
-      const year = date.getFullYear();
+      // Check for reasonable date range using date-fns
+      const year = getYear(date);
       if (year < 1900 || year > 2100) {
         return fallback || dateString;
       }
@@ -217,7 +221,7 @@ export class DateUtils {
 
       // Try to convert to Date
       const date = new Date(value);
-      if (isNaN(date.getTime())) {
+      if (!isValid(date)) {
         return 'Invalid Date';
       }
       return this.formatDateTime(date, locale);
@@ -348,29 +352,40 @@ export class DateUtils {
   }
 
   /**
-   * Converts any date input to a Date object at noon UTC.
-   * Handles both YYYY-MM-DD and full ISO timestamp formats.
-   * This ensures consistent date handling across timezones.
+   * Converts a date from the database (UTC) to noon in the user's timezone.
+   *
+   * Process:
+   * 1. Database stores UTC: `2025-10-12T05:17:14.823Z` (Oct 11 11:17 PM Mountain)
+   * 2. Extract date in user's timezone: "2025-10-11"
+   * 3. Set time to noon in that timezone: Oct 11, 12:00 PM Mountain Time
+   * 4. Return Date object representing that moment
+   *
+   * @param dateInput - Date object or ISO string from database (UTC)
+   * @param timezone - Optional IANA timezone string (e.g., 'America/Denver').
+   *                   If not provided, uses the device's timezone as fallback.
+   *
+   * IMPORTANT: Always pass user's timezone from settings for consistent dates.
+   *
+   * Note: Returns noon in the USER'S TIMEZONE, not noon UTC!
+   *
+   * @example
+   * // Database has: 2025-10-12T05:17:14.823Z (Oct 11 11:17 PM Mountain)
+   * const date = DateUtils.toDateAtNoon(dbDate, 'America/Denver');
+   * // Returns: Date representing Oct 11, 12:00 PM Mountain Time
    */
-  static toDateAtNoonUTC(dateInput: Date | string): Date {
-    let dateString: string;
+  static toDateAtNoon(dateInput: Date | string, timezone?: string): Date {
+    // Fallback to device timezone if not provided
+    const tz = timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-    if (typeof dateInput === 'string') {
-      // Handle both YYYY-MM-DD and full ISO formats
-      if (dateInput.includes('T')) {
-        // Full ISO format - extract just the date part
-        dateString = dateInput.split('T')[0];
-      } else {
-        // Already date-only format
-        dateString = dateInput;
-      }
-    } else {
-      // Date object - extract date part
-      dateString = dateInput.toISOString().split('T')[0];
-    }
+    // Convert input to Date object if needed
+    const date = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
 
-    // Return Date object at noon UTC
-    return new Date(`${dateString}T12:00:00Z`);
+    // Get the date as displayed in the user's timezone: "2025-10-11"
+    const dateString = formatInTimeZone(date, tz, 'yyyy-MM-dd');
+
+    // Create a date at noon in the user's timezone and convert to UTC Date object
+    // fromZonedTime interprets the string as being in the given timezone
+    return fromZonedTime(`${dateString}T12:00:00`, tz);
   }
 
   /**
@@ -380,7 +395,7 @@ export class DateUtils {
   static getLastDayOfMonth(date: Date): Date {
     const lastDay = lastDayOfMonth(date);
     // Normalize to noon UTC to avoid timezone issues
-    return this.toDateAtNoonUTC(lastDay);
+    return this.toDateAtNoon(lastDay);
   }
 
   /**
@@ -418,7 +433,7 @@ export class DateUtils {
 
     const resultDate = setDate(newDate, actualDay);
     // Normalize to noon UTC to avoid timezone issues
-    return this.toDateAtNoonUTC(resultDate);
+    return this.toDateAtNoon(resultDate);
   }
 
   /**
@@ -428,4 +443,76 @@ export class DateUtils {
   static isLastDayIndicator(dayNumber: number): boolean {
     return dayNumber === 32;
   }
+
+  /**
+   * Gets a descriptive title for a date group based on the scope
+   * @param date - Base date for the group
+   * @param scope - Type of grouping (PayPeriod, Week, Month, etc.)
+   * @returns Formatted group title string
+   */
+  static getGroupHeaderTitle(date: Date, scope: number): string {
+    const PlannerHeaderType = {
+      PayPeriod: 0,
+      Week: 1,
+      Month: 2,
+    };
+
+    switch (scope) {
+      case PlannerHeaderType.PayPeriod:
+        return `Start of Pay Period: ${this.formatDate(date)}`;
+
+      case PlannerHeaderType.Week: {
+        return `Start of Week: ${this.formatDate(startOfWeek(date, { weekStartsOn: 0 }))}`;
+      }
+
+      case PlannerHeaderType.Month: {
+        return `Start of Month: ${this.formatDate(startOfMonth(date))}`;
+      }
+
+      default:
+        return '';
+    }
+  }
+
+  /**
+   * Format date to searchable string for full-text search.
+   * Produces multiple formats for better searchability:
+   * - "2025-03-15" (ISO format)
+   * - "Mar 15, 2025" (short month)
+   * - "March 15, 2025" (full month)
+   * - "2025", "Mar", "March" (year and month terms)
+   *
+   * @param date Date object or null
+   * @returns Space-separated date formats, or empty string if null
+   *
+   * @example
+   * ```typescript
+   * const searchText = DateUtils.formatDateForSearch(new Date(2025, 2, 15));
+   * // Returns: "2025-03-15 Mar 15, 2025 March 15, 2025 2025 Mar March"
+   * ```
+   */
+  static formatDateForSearch(date: Date | null | undefined): string {
+    if (!date) return '';
+
+    const dateObj = date instanceof Date ? date : new Date(date);
+
+    // Use date-fns format for all date components
+    // These use local date components (not UTC) for consistent date representation
+    const isoDate = format(dateObj, 'yyyy-MM-dd');     // "2025-03-15"
+    const year = format(dateObj, 'yyyy');              // "2025"
+    const dayNum = format(dateObj, 'd');               // "15" (no leading zero)
+    const shortMonth = format(dateObj, 'MMM');         // "Mar"
+    const fullMonth = format(dateObj, 'MMMM');         // "March"
+
+    // Combine formats (all using local date via date-fns)
+    return [
+      isoDate,                            // "2025-03-15"
+      `${shortMonth} ${dayNum}, ${year}`, // "Mar 15, 2025" (no leading zero)
+      `${fullMonth} ${dayNum}, ${year}`,  // "March 15, 2025" (no leading zero)
+      year,                               // "2025"
+      shortMonth,                         // "Mar"
+      fullMonth,                          // "March"
+    ].join(' ');
+  }
+
 }

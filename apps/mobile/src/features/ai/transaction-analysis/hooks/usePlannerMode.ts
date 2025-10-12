@@ -7,7 +7,7 @@ import type {
   GridItemEvent,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { IntelligentTransactionParser, PromptGenerationService } from '@my-eb-app/shared';
-import { DateUtils, TimeUnit } from '@/core/utils/DateUtils';
+import { DateUtils, TimeUnit } from '@my-eb-app/shared';
 import { buildApiUrl } from '@/config/api';
 
 // Transaction type for backend communication

@@ -14,7 +14,7 @@ import { auth } from '@/core/config/firebase-config';
 import { buildApiUrl } from '@/config/api';
 import { dataSyncSSE } from '../DataSyncSSEService';
 import { BehaviorSubject } from 'rxjs';
-import { DateUtils } from '@/core/utils/DateUtils';
+import { DateUtils } from '@my-eb-app/shared';
 import type {
   Budget,
   Account,
@@ -107,6 +107,17 @@ export class ApiService {
   }
 
   /**
+   * Get user's timezone using browser API
+   */
+  private getUserTimezone(): string {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch {
+      return 'UTC';
+    }
+  }
+
+  /**
    * Make an authenticated API request
    */
   public async request<T>(
@@ -132,6 +143,7 @@ export class ApiService {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
         'X-Correlation-ID': correlationId,
+        'X-Timezone': this.getUserTimezone(),
       },
       body: body ? JSON.stringify(body) : undefined,
     });
@@ -148,7 +160,7 @@ export class ApiService {
   /**
    * Recursively convert ISO date strings to Date objects (normalized to noon UTC)
    * Handles nested objects and arrays
-   * Uses DateUtils.toDateAtNoonUTC() to ensure timezone-safe date handling
+   * Uses DateUtils.toDateAtNoon() to ensure timezone-safe date handling
    */
   private convertDatesToObjects<T>(obj: any): T {
     if (obj === null || obj === undefined) {
@@ -172,7 +184,7 @@ export class ApiService {
           /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(value)
         ) {
           // Normalize to noon UTC for consistent date handling across timezones
-          converted[key] = DateUtils.toDateAtNoonUTC(value);
+          converted[key] = DateUtils.toDateAtNoon(value);
         } else if (typeof value === 'object') {
           converted[key] = this.convertDatesToObjects(value);
         } else {

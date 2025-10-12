@@ -9,7 +9,7 @@ import {
   IonPopover,
 } from '@ionic/react';
 import { layersOutline, arrowForward, search, menu } from 'ionicons/icons';
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ReactNode, useEffect, useRef, useState, useCallback } from 'react';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { ThemeToggle } from '@/core/components/ThemeToggle';
@@ -43,8 +43,44 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   const isInHomeRoute = location.pathname === ROUTES.HOME;
   // eslint-disable-next-line no-undef
   const searchbarRef = useRef<HTMLIonSearchbarElement>(null);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [localSearchValue, setLocalSearchValue] = useState(searchQuery);
 
   // console.log('>>> filteredCount', filteredCount);
+
+  // Sync local value when parent search query changes (e.g., on clear)
+  useEffect(() => {
+    setLocalSearchValue(searchQuery);
+  }, [searchQuery]);
+
+  // Debounced search handler (500ms)
+  const handleSearchInput = useCallback(
+    (value: string) => {
+      // Update local state immediately for responsive UI
+      setLocalSearchValue(value);
+
+      // Debounce the callback to parent
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+
+      debounceTimerRef.current = setTimeout(() => {
+        if (onSearch) {
+          onSearch(value);
+        }
+      }, 500);
+    },
+    [onSearch]
+  );
+
+  // Cleanup debounce timer on unmount
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const subscriptions = [
@@ -196,9 +232,9 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             ref={searchbarRef}
             placeholder="Search"
             aria-label="Search bar"
-            value={searchQuery}
-            onIonInput={(e) => onSearch && onSearch(e.detail.value || '')}
-            debounce={0} // We handle debouncing ourselves
+            value={localSearchValue}
+            onIonInput={(e) => handleSearchInput(e.detail.value || '')}
+            debounce={0} // We handle debouncing ourselves with 500ms delay
             animated={true}
             autoFocus={true}
             showClearButton="always"

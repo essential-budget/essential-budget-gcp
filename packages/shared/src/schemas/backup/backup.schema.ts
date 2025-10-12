@@ -217,8 +217,8 @@ const backupScheduleSchema = ScheduleBaseSchema.omit({
   .refine((data) => {
     // Validation: End date must be after begin date if both are provided
     if (data.beg && data.end) {
-      const beginDate = DateUtils.toDateAtNoonUTC(data.beg);
-      const endDate = DateUtils.toDateAtNoonUTC(data.end);
+      const beginDate = DateUtils.toDateAtNoon(data.beg);
+      const endDate = DateUtils.toDateAtNoon(data.end);
       // End date must be strictly after start date (not equal)
       if (endDate <= beginDate) {
         return false;
@@ -229,8 +229,8 @@ const backupScheduleSchema = ScheduleBaseSchema.omit({
   .refine((data) => {
     // Validation: End date must result in at least one event
     if (data.rep && data.beg && data.end) {
-      const beginDate = DateUtils.toDateAtNoonUTC(data.beg);
-      const endDate = DateUtils.toDateAtNoonUTC(data.end);
+      const beginDate = DateUtils.toDateAtNoon(data.beg);
+      const endDate = DateUtils.toDateAtNoon(data.end);
 
       if (data.weekly) {
         // For weekly schedules, calculate days between dates
@@ -510,7 +510,7 @@ function convertSchemaDayToJsDay(schemaDay: number): number {
  */
 function parseLocalDate(dateString: string): Date {
   // Use DateUtils to ensure consistent date parsing across timezones
-  return DateUtils.toDateAtNoonUTC(dateString);
+  return DateUtils.toDateAtNoon(dateString);
 }
 
 /**
@@ -521,7 +521,7 @@ function parseLocalDate(dateString: string): Date {
  * @returns Number of days in the month
  */
 function getDaysInMonth(year: number, month: number): number {
-  const date = DateUtils.toDateAtNoonUTC(
+  const date = DateUtils.toDateAtNoon(
     `${year}-${String(month + 1).padStart(2, '0')}-01`,
   );
   return DateUtils.getLastDayOfMonthNumber(date);
@@ -568,7 +568,7 @@ function findNextWeeklyOccurrence(
   // Create new date with the adjustment
   const nextDate = new Date(currentDate);
   nextDate.setDate(nextDate.getDate() + minDaysToAdd);
-  const result = DateUtils.toDateAtNoonUTC(nextDate.toISOString());
+  const result = DateUtils.toDateAtNoon(nextDate.toISOString());
 
   // Verify the result
   const resultSchemaDay = convertJsDayToSchemaDay(result.getDay());
@@ -647,7 +647,7 @@ function findNextMonthlyOccurrence(
 
     if (validDatesInMonth.length > 0) {
       // Found a valid date in this month
-      const nextDate = DateUtils.toDateAtNoonUTC(
+      const nextDate = DateUtils.toDateAtNoon(
         `${checkYear}-${String(checkMonth + 1).padStart(2, '0')}-${String(validDatesInMonth[0]).padStart(2, '0')}`,
       );
       return nextDate;
@@ -665,7 +665,7 @@ function findNextMonthlyOccurrence(
   const firstTargetDate =
     targetDates[0] === 32 ? daysInNextMonth : targetDates[0];
   const nextDate = DateUtils.setDayOfMonth(
-    DateUtils.toDateAtNoonUTC(nextMonthDate.toISOString()),
+    DateUtils.toDateAtNoon(nextMonthDate.toISOString()),
     Math.min(firstTargetDate, daysInNextMonth),
   );
 

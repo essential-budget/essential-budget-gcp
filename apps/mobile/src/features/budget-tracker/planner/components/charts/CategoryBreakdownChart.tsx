@@ -26,7 +26,7 @@ import {
   ItemEventStatus,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { DateUtils } from '@/core/utils/DateUtils';
+import { DateUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
 import { NumberUtils } from '@/core/utils/NumberUtils';
@@ -131,7 +131,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
   const dateRangeText = useMemo(() => {
     const { startDate, endDate } = getDateRangeForPeriod(
       selectedPeriod,
-      DateUtils.toDateAtNoonUTC(new Date()),
+      DateUtils.toDateAtNoon(new Date()),
       mergedEvents,
       categories,
       periodOffset,
@@ -411,7 +411,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
 
     const { startDate, endDate } = getDateRangeForPeriod(
       selectedPeriod,
-      DateUtils.toDateAtNoonUTC(new Date()),
+      DateUtils.toDateAtNoon(new Date()),
       mergedEvents,
       categories,
       periodOffset,
@@ -661,7 +661,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
       if (eventCount > 0 && mergedEvents && data.payload.categoryId) {
         const { startDate, endDate } = getDateRangeForPeriod(
           selectedPeriod,
-          DateUtils.toDateAtNoonUTC(new Date()),
+          DateUtils.toDateAtNoon(new Date()),
           mergedEvents,
           categories,
           periodOffset,
@@ -777,7 +777,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
   }
 
   // Check if we're viewing the current period
-  const today = DateUtils.toDateAtNoonUTC(new Date());
+  const today = DateUtils.toDateAtNoon(new Date());
   const { startDate, endDate } = getDateRangeForPeriod(
     selectedPeriod,
     today,

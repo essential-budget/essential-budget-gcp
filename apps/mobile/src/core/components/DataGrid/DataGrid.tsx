@@ -15,7 +15,7 @@ import {
   IDatasource,
 } from 'ag-grid-community';
 import { Icon } from '@/core/components/Icon';
-import { DateUtils } from '@/core/utils/DateUtils';
+import { DateUtils } from '@my-eb-app/shared';
 import { columnStateService } from '@/core/services/ColumnStateService';
 import 'ag-grid-community/styles/ag-grid.min.css';
 // import 'ag-grid-community/styles/ag-theme-alpine.min.css';

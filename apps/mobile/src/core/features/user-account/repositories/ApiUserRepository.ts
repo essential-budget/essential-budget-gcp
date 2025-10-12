@@ -27,6 +27,20 @@ export class ApiUserRepository implements UserRepository {
   }
 
   /**
+   * Get user's timezone using browser API
+   */
+  private getUserTimezone(): string {
+    try {
+      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      console.log('[ApiUserRepository] Detected timezone:', timezone);
+      return timezone;
+    } catch (error) {
+      console.error('[ApiUserRepository] Failed to detect timezone:', error);
+      return 'UTC';
+    }
+  }
+
+  /**
    * Make an authenticated API request
    */
   private async request<T>(
@@ -42,6 +56,7 @@ export class ApiUserRepository implements UserRepository {
       headers: {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
+        'X-Timezone': this.getUserTimezone(),
       },
       body: body ? JSON.stringify(body) : undefined,
     });
@@ -56,13 +71,25 @@ export class ApiUserRepository implements UserRepository {
 
   async setUser(fbUser: FirebaseUser): Promise<void> {
     try {
+      console.log('[ApiUserRepository] Calling /api/users/login with timezone header');
       // Call backend login endpoint to create/update user
       const user = await this.request<User>('POST', '/api/users/login');
+      console.log('[ApiUserRepository] User logged in:', user.id);
       this.currentUserId = user.id;
       this.userSubject.next(user);
     } catch (error) {
       console.error('Failed to set user:', error);
       throw error;
+    }
+  }
+
+  async getProfile(): Promise<User | null> {
+    try {
+      const profile = await this.request<User>('GET', '/api/users/profile');
+      return profile;
+    } catch (error) {
+      console.error('Failed to get profile:', error);
+      return null;
     }
   }
 

@@ -71,6 +71,17 @@ class AuditLoggerService {
   private readonly COLLECTION = 'audit_logs';
 
   /**
+   * Get user's timezone using browser API
+   */
+  private getUserTimezone(): string {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch {
+      return 'UTC';
+    }
+  }
+
+  /**
    * Log an audit event
    * IMPORTANT: Never include sensitive data like transaction amounts, account numbers, etc.
    */
@@ -93,6 +104,7 @@ class AuditLoggerService {
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
+          'X-Timezone': this.getUserTimezone(),
         },
         body: JSON.stringify({
           action: sanitizedEvent.action,
@@ -157,6 +169,7 @@ class AuditLoggerService {
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`,
+          'X-Timezone': this.getUserTimezone(),
         },
       });
 

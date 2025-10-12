@@ -42,12 +42,17 @@ export const requireAuth = createMiddleware<{
     c.set('user', decodedToken);
 
     // Get or create PostgreSQL user record
+    const timezone = c.req.header('X-Timezone');
+    console.log('[Auth Middleware] X-Timezone header:', timezone);
+    console.log('[Auth Middleware] Firebase UID:', decodedToken.uid);
     const userRepository = createUserRepository();
     const pgUser = await userRepository.findOrCreate(
       decodedToken.uid,
       decodedToken.email || '',
-      decodedToken.name
+      decodedToken.name,
+      timezone
     );
+    console.log('[Auth Middleware] User found/created:', pgUser.id);
 
     // ✅ CRITICAL: Set user context for RLS (Row-Level Security)
     // Use SET LOCAL so it only applies to current transaction (safe with connection pooling)
@@ -109,12 +114,17 @@ export const requirePremium = createMiddleware<{
   }
 
   // Get or create PostgreSQL user record
+  const timezone = c.req.header('X-Timezone');
+  console.log('[Premium Middleware] X-Timezone header:', timezone);
+  console.log('[Premium Middleware] Firebase UID:', decodedToken.uid);
   const userRepository = createUserRepository();
   const pgUser = await userRepository.findOrCreate(
     decodedToken.uid,
     decodedToken.email || '',
-    decodedToken.name
+    decodedToken.name,
+    timezone
   );
+  console.log('[Premium Middleware] User found/created:', pgUser.id);
 
   // ✅ CRITICAL: Set user context for RLS (Row-Level Security)
   // Use SET LOCAL so it only applies to current transaction (safe with connection pooling)
