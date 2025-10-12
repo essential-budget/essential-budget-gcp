@@ -1,11 +1,13 @@
 #!/bin/bash
 
 # Reset Production Cloud SQL Database
-# This script DROPS and recreates the production database, then runs all migrations
+# This script DROPS and RECREATES the production database, then runs all migrations
 # WARNING: This will DELETE ALL DATA in the PRODUCTION database
 #
 # EXTREME CAUTION: This script operates on PRODUCTION data
 # Only use this when you intentionally want to destroy all production data
+#
+# Usage: ./reset-prod-db.sh
 
 set -euo pipefail
 
@@ -240,91 +242,7 @@ test_connection() {
     fi
 }
 
-# Drop all database objects (tables, functions, views, etc.)
-drop_all_objects() {
-    log_warning "Dropping all database objects in '$DATABASE_NAME'..."
-
-    export PGPASSWORD="$DB_PASSWORD"
-
-    # Drop all tables, views, functions, procedures, sequences, types
-    psql -h localhost -p $PROXY_PORT -U "$DB_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 <<'SQL'
--- Drop all tables (cascade to drop dependent objects)
-DO $$
-DECLARE
-    r RECORD;
-BEGIN
-    FOR r IN (SELECT tablename FROM pg_tables WHERE schemaname = 'public')
-    LOOP
-        EXECUTE 'DROP TABLE IF EXISTS public.' || quote_ident(r.tablename) || ' CASCADE';
-    END LOOP;
-END $$;
-
--- Drop all views
-DO $$
-DECLARE
-    r RECORD;
-BEGIN
-    FOR r IN (SELECT viewname FROM pg_views WHERE schemaname = 'public')
-    LOOP
-        EXECUTE 'DROP VIEW IF EXISTS public.' || quote_ident(r.viewname) || ' CASCADE';
-    END LOOP;
-END $$;
-
--- Drop all materialized views
-DO $$
-DECLARE
-    r RECORD;
-BEGIN
-    FOR r IN (SELECT matviewname FROM pg_matviews WHERE schemaname = 'public')
-    LOOP
-        EXECUTE 'DROP MATERIALIZED VIEW IF EXISTS public.' || quote_ident(r.matviewname) || ' CASCADE';
-    END LOOP;
-END $$;
-
--- Drop all functions and procedures
-DO $$
-DECLARE
-    r RECORD;
-BEGIN
-    FOR r IN (
-        SELECT proname, oidvectortypes(proargtypes) as argtypes
-        FROM pg_proc
-        INNER JOIN pg_namespace ON pg_proc.pronamespace = pg_namespace.oid
-        WHERE pg_namespace.nspname = 'public'
-    )
-    LOOP
-        EXECUTE 'DROP FUNCTION IF EXISTS public.' || quote_ident(r.proname) || '(' || r.argtypes || ') CASCADE';
-    END LOOP;
-END $$;
-
--- Drop all sequences
-DO $$
-DECLARE
-    r RECORD;
-BEGIN
-    FOR r IN (SELECT sequencename FROM pg_sequences WHERE schemaname = 'public')
-    LOOP
-        EXECUTE 'DROP SEQUENCE IF EXISTS public.' || quote_ident(r.sequencename) || ' CASCADE';
-    END LOOP;
-END $$;
-
--- Drop all custom types
-DO $$
-DECLARE
-    r RECORD;
-BEGIN
-    FOR r IN (SELECT typname FROM pg_type WHERE typnamespace = (SELECT oid FROM pg_namespace WHERE nspname = 'public') AND typtype = 'e')
-    LOOP
-        EXECUTE 'DROP TYPE IF EXISTS public.' || quote_ident(r.typname) || ' CASCADE';
-    END LOOP;
-END $$;
-SQL
-
-    unset PGPASSWORD
-    log_success "All database objects dropped"
-}
-
-# Drop and recreate database (NUCLEAR OPTION)
+# Drop and recreate database
 drop_and_recreate_database() {
     log_danger "Dropping and recreating database '$DATABASE_NAME'..."
 
@@ -366,15 +284,43 @@ run_migrations() {
 
     export PGPASSWORD="$DB_PASSWORD"
 
+    # Create migrations tracking table
+    log_info "Creating migrations tracking table..."
+    psql -h localhost -p $PROXY_PORT -U "$DB_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 <<SQL
+CREATE TABLE IF NOT EXISTS migrations (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  executed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+SQL
+
+    # Count total migrations
+    TOTAL_MIGRATIONS=$(ls -1 "$MIGRATIONS_DIR"/*.sql 2>/dev/null | wc -l)
+    CURRENT=0
+
     # Run each migration file in order
     for migration in "$MIGRATIONS_DIR"/*.sql; do
         if [ -f "$migration" ]; then
             filename=$(basename "$migration")
-            log_info "Running migration: $filename"
+            CURRENT=$((CURRENT + 1))
+            log_info "Running migration [$CURRENT/$TOTAL_MIGRATIONS]: $filename"
 
-            if psql -h localhost -p $PROXY_PORT -U "$DB_USER" -d "$DATABASE_NAME" \
-                -v ON_ERROR_STOP=1 -f "$migration" >/dev/null; then
-                log_success "Migration $filename completed"
+            # Run migration and record it in a transaction
+            # If migration fails, the record won't be inserted
+            psql -h localhost -p $PROXY_PORT -U "$DB_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 <<SQL
+BEGIN;
+
+-- Run the migration
+\i $migration
+
+-- Record that this migration was executed
+INSERT INTO migrations (name) VALUES ('$filename');
+
+COMMIT;
+SQL
+
+            if [ $? -eq 0 ]; then
+                log_success "Migration $filename completed and recorded"
             else
                 log_error "Migration $filename failed"
                 unset PGPASSWORD
@@ -383,14 +329,18 @@ run_migrations() {
         fi
     done
 
+    # Show summary
+    log_success "All $TOTAL_MIGRATIONS migrations completed successfully"
+
+    # Display migration history (before unsetting password)
+    log_info "Migration history:"
+    psql -h localhost -p $PROXY_PORT -U "$DB_USER" -d "$DATABASE_NAME" -c "SELECT id, name, executed_at FROM migrations ORDER BY id;"
+
     unset PGPASSWORD
-    log_success "All migrations completed successfully"
 }
 
 # Safety confirmation
 confirm_action() {
-    local mode=$1
-
     echo ""
     echo "=========================================="
     log_danger "!!! PRODUCTION DATABASE RESET !!!"
@@ -402,15 +352,8 @@ confirm_action() {
     echo "  Database: $DATABASE_NAME"
     echo "  User:     $DB_USER"
     echo ""
-
-    if [ "$mode" = "full" ]; then
-        log_danger "MODE: FULL RESET - Database will be DROPPED and RECREATED"
-        echo "This is the NUCLEAR OPTION - use only if you need a completely fresh start"
-    else
-        log_danger "MODE: SCHEMA RESET - All objects will be DROPPED, database kept"
-        echo "This removes all tables, views, functions, etc. but keeps the database"
-    fi
-
+    log_danger "The database will be DROPPED and RECREATED"
+    echo "This will completely destroy and rebuild the database from migrations"
     echo ""
     log_warning "THIS WILL DELETE ALL PRODUCTION DATA"
     log_warning "THIS ACTION CANNOT BE UNDONE"
@@ -457,19 +400,6 @@ trap cleanup EXIT
 
 # Main execution
 main() {
-    # Parse command line arguments
-    MODE="${1:-schema}"  # Default to schema reset (safer)
-
-    if [ "$MODE" != "schema" ] && [ "$MODE" != "full" ]; then
-        echo "Usage: $0 [schema|full]"
-        echo ""
-        echo "Modes:"
-        echo "  schema (default) - Drop all database objects, keep database"
-        echo "  full            - Drop and recreate entire database (NUCLEAR)"
-        echo ""
-        exit 1
-    fi
-
     echo "=========================================="
     echo "   Production Database Reset"
     echo "=========================================="
@@ -492,7 +422,7 @@ main() {
     verify_instance
 
     # Get confirmation BEFORE starting proxy
-    confirm_action "$MODE"
+    confirm_action
 
     # Start proxy
     if ! start_proxy; then
@@ -506,12 +436,8 @@ main() {
         exit 1
     fi
 
-    # Perform reset based on mode
-    if [ "$MODE" = "full" ]; then
-        drop_and_recreate_database
-    else
-        drop_all_objects
-    fi
+    # Drop and recreate database
+    drop_and_recreate_database
 
     # Run migrations
     run_migrations
@@ -532,4 +458,4 @@ main() {
 }
 
 # Run main function
-main "$@"
+main
