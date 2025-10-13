@@ -4,6 +4,22 @@ set -e
 echo "Running migrations on Cloud SQL..."
 echo ""
 
+# First, authenticate with browser (this avoids all password prompts)
+echo "Authenticating with Google Cloud..."
+echo "Opening browser for sign-in..."
+gcloud auth login --update-adc --quiet
+
+# Set the project
+gcloud config set project your-firebase-app --quiet
+
+# Verify we can access secrets
+echo "Verifying Secret Manager access..."
+if ! gcloud secrets versions access latest --secret=DATABASE_PASSWORD --project=your-firebase-app &>/dev/null; then
+    echo "ERROR: Unable to access Secret Manager."
+    echo "You may need to grant your account the 'Secret Manager Secret Accessor' role."
+    exit 1
+fi
+
 # Get the password from Secret Manager
 PASSWORD=$(gcloud secrets versions access latest --secret=DATABASE_PASSWORD --project=your-firebase-app)
 
