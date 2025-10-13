@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# List all users with manually granted premium access
+# List all users with manually granted premium access (PRODUCTION ONLY)
 # Usage: ./scripts/list-premium.sh
 
 set -e
@@ -29,30 +29,35 @@ print_header() {
     echo -e "${BLUE}$1${NC}"
 }
 
-# Determine which database to use
-if [ -f "apps/backend/.env.local" ]; then
-    print_info "Loading database credentials from apps/backend/.env.local"
-    source apps/backend/.env.local
-elif [ -f ".env.local" ]; then
-    print_info "Loading database credentials from .env.local"
-    source .env.local
-else
-    print_error "No .env.local file found. Cannot connect to database."
+# Get the password from Secret Manager
+print_info "Retrieving production database credentials..."
+PASSWORD=$(gcloud secrets versions access latest --secret=DATABASE_PASSWORD --project=your-firebase-app)
+
+if [ -z "$PASSWORD" ]; then
+    print_error "Could not retrieve password from Secret Manager"
     exit 1
 fi
 
-if [ -z "$DATABASE_URL" ]; then
-    print_error "DATABASE_URL not set in .env.local"
-    exit 1
-fi
+# Start Cloud SQL Proxy in the background
+print_info "Starting Cloud SQL Proxy..."
+/opt/homebrew/bin/cloud-sql-proxy your-firebase-app:us-central1:your-app-prod --port 5433 &
+PROXY_PID=$!
+
+# Ensure proxy is killed on script exit
+trap "kill $PROXY_PID 2>/dev/null || true" EXIT
+
+# Wait for proxy to be ready
+sleep 3
+
+# Set DATABASE_URL to use the proxy
+DATABASE_URL="postgresql://backend-app:${PASSWORD}@localhost:5433/my-eb-app"
 
 # Execute the list function
-print_header "Users with manually granted premium access:"
+echo ""
+print_header "Users with manually granted premium access (PRODUCTION):"
 echo ""
 
-RESULT=$(psql "$DATABASE_URL" -c "SELECT * FROM fn_list_manual_premium_users();" 2>&1)
-
-if [ $? -eq 0 ]; then
+if RESULT=$(psql "$DATABASE_URL" -c "SELECT * FROM fn_list_manual_premium_users();" 2>&1); then
     echo "$RESULT"
     echo ""
 

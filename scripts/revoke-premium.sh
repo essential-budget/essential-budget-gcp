@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Revoke manual premium access from a user by email
+# Revoke manual premium access from a user by email (PRODUCTION ONLY)
 # This removes the manual override but preserves any Stripe subscription
 # Usage: ./scripts/revoke-premium.sh <user-email>
 
@@ -37,25 +37,18 @@ fi
 
 USER_EMAIL="$1"
 
-# Determine which database to use
-if [ -f "apps/backend/.env.local" ]; then
-    print_info "Loading database credentials from apps/backend/.env.local"
-    source apps/backend/.env.local
-elif [ -f ".env.local" ]; then
-    print_info "Loading database credentials from .env.local"
-    source .env.local
-else
-    print_error "No .env.local file found. Cannot connect to database."
-    exit 1
-fi
+# Get the password from Secret Manager
+print_info "Retrieving production database credentials..."
+PASSWORD=$(gcloud secrets versions access latest --secret=DATABASE_PASSWORD --project=your-firebase-app)
 
-if [ -z "$DATABASE_URL" ]; then
-    print_error "DATABASE_URL not set in .env.local"
+if [ -z "$PASSWORD" ]; then
+    print_error "Could not retrieve password from Secret Manager"
     exit 1
 fi
 
 # Confirm action with user
-print_info "About to revoke manual premium access for: $USER_EMAIL"
+echo ""
+print_info "⚠️  PRODUCTION DATABASE - About to revoke manual premium access for: $USER_EMAIL"
 echo ""
 echo "Note: If the user has an active Stripe subscription, they will retain premium access."
 echo "      This only removes the manual override."
@@ -68,15 +61,27 @@ if [[ ! $REPLY =~ ^[Yy]$ ]]; then
     exit 0
 fi
 
-# Execute the revoke function
-print_info "Revoking manual premium access..."
+# Start Cloud SQL Proxy in the background
+print_info "Starting Cloud SQL Proxy..."
+/opt/homebrew/bin/cloud-sql-proxy your-firebase-app:us-central1:your-app-prod --port 5433 &
+PROXY_PID=$!
 
-RESULT=$(psql "$DATABASE_URL" <<EOF
+# Ensure proxy is killed on script exit
+trap "kill $PROXY_PID 2>/dev/null || true" EXIT
+
+# Wait for proxy to be ready
+sleep 3
+
+# Set DATABASE_URL to use the proxy
+DATABASE_URL="postgresql://backend-app:${PASSWORD}@localhost:5433/my-eb-app"
+
+# Execute the revoke function
+print_info "Revoking manual premium access on production database..."
+
+if RESULT=$(psql "$DATABASE_URL" <<EOF
 SELECT * FROM fn_revoke_manual_premium('$USER_EMAIL');
 EOF
-)
-
-if [ $? -eq 0 ]; then
+); then
     print_success "Manual premium access revoked successfully!"
     echo ""
     echo "Results:"

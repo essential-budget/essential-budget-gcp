@@ -283,7 +283,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       if (formName === originalName) {
         // User entered the original name - remove any existing override
         if (change.nm) {
-          delete change.nm;
+          change.nm = undefined;
         }
       } else if (formName !== effectiveName) {
         // User entered a different name - add/update override
@@ -305,7 +305,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       if (formData.amt === originalAmtFormatted) {
         // User entered the original amount - remove any existing override
         if (change.amt !== undefined) {
-          delete change.amt;
+          change.amt = undefined;
         }
       } else if (formData.amt !== effectiveAmtFormatted) {
         // User entered a different amount - add/update override
@@ -326,14 +326,14 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         if (formDateStartOfDay === originalDateStartOfDay) {
           // User changed back to original date, remove the payOn override
           if (change.payOn) {
-            delete change.payOn;
+            change.payOn = undefined;
           }
           // Also remove sort if it was set due to date change and we're back to original
           if (
             change.sort !== undefined &&
             change.sort !== itemEvent.item.sort
           ) {
-            delete change.sort;
+            change.sort = undefined;
           }
         } else {
           // User is changing to a genuinely different date
@@ -364,7 +364,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
           } else {
             // If no events on new date, don't set sort override - let it use original item sort
             if (change.sort !== undefined) {
-              delete change.sort;
+              change.sort = undefined;
             }
           }
         }
@@ -375,7 +375,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       if (formData.act === originalItem.act) {
         // User selected the original account - remove any existing override
         if (change.act) {
-          delete change.act;
+          change.act = undefined;
         }
       } else if (formData.act !== itemEvent.item.account.id) {
         // User selected a different account - add/update override
@@ -388,7 +388,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       if (formData.cat === originalItem.cat) {
         // User selected the original category - remove any existing override
         if (change.cat) {
-          delete change.cat;
+          change.cat = undefined;
         }
       } else if (formData.cat !== itemEvent.item.category.id) {
         // User selected a different category - add/update override
@@ -408,7 +408,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       } else if (formDescription === originalDescription) {
         // Form matches both effective and original - remove override
         if (change.des !== undefined) {
-          delete change.des;
+          change.des = undefined;
         }
       }
       // If form matches effective but not original, keep existing override
@@ -419,11 +419,11 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         if (formData.sts === ItemEventStatus.Scheduled) {
           // User selected the original status - remove any existing override
           if (change.sts !== undefined) {
-            delete change.sts;
+            change.sts = undefined;
           }
           // Also remove pdOn if it exists (was set when marking as Paid)
           if (change.pdOn !== undefined) {
-            delete change.pdOn;
+            change.pdOn = undefined as any;
           }
         } else {
           // User selected a different status - add/update override

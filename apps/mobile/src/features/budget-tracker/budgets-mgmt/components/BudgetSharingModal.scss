@@ -58,33 +58,46 @@
 
     .share-details {
       display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      flex: 1;
-      gap: 4px;
+      flex-direction: row;
+      align-items: center;
+      gap: 12px;
+      margin: 0;
 
-      ion-label {
+      .share-user-info {
+        flex: 1;
+        min-width: 0;
+
         h3 {
           font-weight: 500;
-          margin: 0;
+          font-size: 15px;
+          margin: 0 0 2px 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          color: var(--ion-color-dark);
         }
 
         ion-note {
           font-size: 12px;
-          margin-top: 2px;
+          display: block;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
         }
       }
 
-      .pending-badge {
-        font-size: 11px;
-        font-weight: 600;
-        text-transform: uppercase;
-        margin-top: 4px;
-      }
+      .share-status {
+        flex-shrink: 0;
 
-      .accepted-icon {
-        font-size: 16px;
-        margin-top: 4px;
+        .pending-badge {
+          font-size: 11px;
+          font-weight: 600;
+          text-transform: uppercase;
+        }
+
+        .accepted-icon {
+          font-size: 18px;
+        }
       }
     }
 
@@ -92,16 +105,18 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-shrink: 0;
 
       .permission-select {
-        min-width: 120px;
-        max-width: 150px;
+        min-width: 110px;
+        max-width: 140px;
       }
 
       ion-button {
         --padding-start: 8px;
         --padding-end: 8px;
         margin: 0;
+        width: 40px;
       }
     }
   }
@@ -132,16 +147,99 @@
   }
 
   // Responsive adjustments
-  @media (max-width: 600px) {
-    .share-item {
-      .share-actions {
-        flex-direction: column;
-        align-items: flex-end;
-        gap: 4px;
+  @media (max-width: 768px) {
+    .sharing-container {
+      padding: 12px;
+    }
 
+    .share-item {
+      --padding-start: 12px;
+      --padding-end: 12px;
+
+      .share-details {
+        gap: 8px;
+
+        .share-user-info {
+          h3 {
+            font-size: 14px;
+          }
+
+          ion-note {
+            font-size: 11px;
+          }
+        }
+
+        .share-status {
+          .pending-badge {
+            font-size: 10px;
+          }
+        }
+      }
+
+      .share-actions {
         .permission-select {
           min-width: 100px;
+          max-width: 120px;
         }
+
+        ion-button {
+          width: 36px;
+        }
+      }
+    }
+  }
+
+  @media (max-width: 480px) {
+    .share-item {
+      --padding-start: 8px;
+      --padding-end: 8px;
+
+      .share-details {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+
+        .share-user-info {
+          width: 100%;
+
+          h3 {
+            font-size: 14px;
+          }
+
+          ion-note {
+            font-size: 11px;
+          }
+        }
+
+        .share-status {
+          align-self: flex-start;
+        }
+      }
+
+      .share-actions {
+        gap: 8px;
+
+        .permission-select {
+          min-width: 90px;
+          max-width: 110px;
+          font-size: 13px;
+        }
+
+        ion-button {
+          width: 32px;
+        }
+      }
+    }
+
+    .section-title {
+      font-size: 16px;
+    }
+
+    .permission-info {
+      padding: 12px;
+
+      ion-note {
+        font-size: 12px;
       }
     }
   }

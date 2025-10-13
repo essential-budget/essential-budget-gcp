@@ -1,7 +1,8 @@
 import { sql } from '../db/config';
 import { BaseRepository, RepositoryOptions } from './base.repository';
-import { HistoryItem, ItemEventStatus, NumberUtils, DateUtils } from '@my-eb-app/shared';
+import { HistoryItem, ItemEventStatus, NumberUtils, DateUtils, EntityHasher } from '@my-eb-app/shared';
 import { createCompositeEvent } from '../types/events';
+import { itemRepository } from './item.repository';
 
 // Backend-specific types
 interface HistoryOptions {
@@ -237,7 +238,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           ...(h.chg_amount && { amt: Number(h.chg_amount) }),
           ...(h.chg_pay_on_date && { payOn: this.normalizeDateToNoonUTC(h.chg_pay_on_date) }),  // DATE field
           ...(h.chg_paid_date && { pdOn: this.normalizeDateToNoonUTC(h.chg_paid_date) }),  // DATE field
-          ...(h.chg_sort_order && { sort: h.chg_sort_order }),
+          ...(h.chg_sort_order != null && { sort: Number(h.chg_sort_order) }),
         };
       }
 
@@ -294,7 +295,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           ...(h.chg_amt && { amt: Number(h.chg_amt) }),
           ...(h.chg_payOn && { payOn: this.normalizeDateToNoonUTC(h.chg_payOn) }),  // DATE field
           ...(h.chg_pdOn && { pdOn: this.normalizeDateToNoonUTC(h.chg_pdOn) }),  // DATE field
-          ...(h.chg_sort && { sort: h.chg_sort }),
+          ...(h.chg_sort != null && { sort: Number(h.chg_sort) }),
         };
       }
 
@@ -335,6 +336,30 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
   }
 
   /**
+   * Generates a hash for an item to detect changes that would affect undo safety.
+   * Only hashes timing properties from the schedule array, excluding amounts.
+   * This allows undo even when amounts or other non-timing properties change.
+   */
+  private async generateItemHash(itemId: string): Promise<string> {
+    // Fetch the full item with schedules
+    const fullItem = await itemRepository.findById(itemId);
+    if (!fullItem) {
+      // If item not found, return empty hash (should not happen in practice)
+      return '';
+    }
+
+    // Extract only timing properties from each schedule, excluding amounts
+    const scheduleTimingProps = fullItem.sch?.map((schedule) => {
+      const { amt: _amt, ...timingProps } = schedule;
+      return timingProps;
+    }) || [];
+
+    // Hash only the timing-critical schedule properties
+    const itmHash = await EntityHasher.hash(scheduleTimingProps);
+    return itmHash;
+  }
+
+  /**
    * Create a history entry when resolving/deleting an item
    */
   async createHistoryEntry(
@@ -370,6 +395,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     const { item, change } = itemEvent;
 
     return await this.executeInTransaction(async (_tx) => {
+      // Generate item hash for undo validation
+      const itmHash = await this.generateItemHash(item.id);
+
       // Get budget currency for formatting
       const [budget] = await this.sqlClient`
         SELECT currency FROM budgets WHERE id = ${budgetId}
@@ -463,6 +491,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           foreground_color,
           background_color,
           icon_name,
+          item_hash,
           change_id,
           search_text
         ) VALUES (
@@ -484,6 +513,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           ${category?.foreground_color || null},
           ${category?.background_color || null},
           ${category?.icon_name || null},
+          ${itmHash || null},
           ${changeId},
           ${searchText}
         )
