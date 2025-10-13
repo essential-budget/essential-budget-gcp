@@ -16,9 +16,15 @@ echo "🚀 Starting frontend deployment..."
 # Step 1: Check Firebase and Google Cloud authentication
 echo "Checking Firebase authentication..."
 if ! firebase projects:list > /dev/null 2>&1; then
-    echo -e "${RED}❌ Firebase authentication expired${NC}"
-    echo -e "${YELLOW}Please run: firebase login --reauth${NC}"
-    exit 1
+    echo -e "${YELLOW}⚠️  Firebase authentication expired${NC}"
+    echo "Running: firebase login --reauth"
+    firebase login --reauth
+
+    # Verify authentication succeeded
+    if ! firebase projects:list > /dev/null 2>&1; then
+        echo -e "${RED}❌ Firebase authentication failed${NC}"
+        exit 1
+    fi
 fi
 echo -e "${GREEN}✅ Firebase authentication valid${NC}"
 
