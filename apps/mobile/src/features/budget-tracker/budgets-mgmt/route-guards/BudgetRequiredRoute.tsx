@@ -1,13 +1,11 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { Redirect, RouteComponentProps, useParams } from 'react-router-dom';
-import { IonPage, IonContent } from '@ionic/react';
+import { Redirect, RouteComponentProps } from 'react-router-dom';
 import { ROUTES } from '@/core/features/app/Routes';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import PrivateRoute, {
   PrivateRouteProps,
 } from '../../../../core/route-guards/PrivateRoute';
 import { useApp } from '../../../../core/features/app/contexts/AppContext';
-import DelayedSpinner from '@/core/components/DelayedSpinner';
 
 interface RouteParams {
   budgetId?: string;
@@ -31,8 +29,7 @@ const BudgetGuard: React.FC<{
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isMountedRef = useRef(true);
   const loadingStartedRef = useRef<boolean>(false);
-  const loadingStartTimeRef = useRef<number | null>(null);
-  const minDisplayTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rafRef = useRef<number | null>(null);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -42,9 +39,9 @@ const BudgetGuard: React.FC<{
         clearTimeout(timeoutRef.current);
         timeoutRef.current = null;
       }
-      if (minDisplayTimeoutRef.current) {
-        clearTimeout(minDisplayTimeoutRef.current);
-        minDisplayTimeoutRef.current = null;
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
       }
     };
   }, []);
@@ -65,14 +62,14 @@ const BudgetGuard: React.FC<{
         // Reset loading started flag on error
         loadingStartedRef.current = false;
 
-        // Clear all timeouts on error
+        // Clear all pending operations on error
         if (timeoutRef.current) {
           clearTimeout(timeoutRef.current);
           timeoutRef.current = null;
         }
-        if (minDisplayTimeoutRef.current) {
-          clearTimeout(minDisplayTimeoutRef.current);
-          minDisplayTimeoutRef.current = null;
+        if (rafRef.current) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
         }
       },
     });
@@ -147,18 +144,12 @@ const BudgetGuard: React.FC<{
     const allDataReceived = accountsReceived && categoriesReceived && itemsReceived;
 
     if (hasStartedLoading && (budgetMatchesExpected || budgetNotFound) && allDataReceived) {
-      // Enforce minimum display time to cover page rendering (1800ms total)
-      const MIN_DISPLAY_TIME = 1800;
-      const now = Date.now();
-      const loadStartTime = loadingStartTimeRef.current || now;
-      const elapsed = now - loadStartTime;
-      const remainingTime = Math.max(0, MIN_DISPLAY_TIME - elapsed);
-
-      if (minDisplayTimeoutRef.current) {
-        clearTimeout(minDisplayTimeoutRef.current);
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
       }
 
-      minDisplayTimeoutRef.current = setTimeout(() => {
+      // Wait for next frame to ensure the page has actually rendered
+      rafRef.current = requestAnimationFrame(() => {
         if (isMountedRef.current) {
           setIsLoadingFromUrl(false);
 
@@ -171,18 +162,16 @@ const BudgetGuard: React.FC<{
             timeoutRef.current = null;
           }
 
-          minDisplayTimeoutRef.current = null;
+          rafRef.current = null;
         }
-      }, remainingTime);
+      });
     }
   }, [selectedBudget, isLoadingFromUrl, accountsReceived, categoriesReceived, itemsReceived]);
 
   // Load budget when budgetId from URL changes
   useEffect(() => {
     if (budgetId && budgetId !== loadingBudgetIdRef.current) {
-      const now = Date.now();
       loadingBudgetIdRef.current = budgetId;
-      loadingStartTimeRef.current = now;
       setIsLoadingFromUrl(true);
 
       // Mark that we've started loading and reset all received flags
@@ -202,10 +191,10 @@ const BudgetGuard: React.FC<{
           setIsLoadingFromUrl(false);
           loadingStartedRef.current = false;
 
-          // Clear min display timeout on error
-          if (minDisplayTimeoutRef.current) {
-            clearTimeout(minDisplayTimeoutRef.current);
-            minDisplayTimeoutRef.current = null;
+          // Clear RAF on error
+          if (rafRef.current) {
+            cancelAnimationFrame(rafRef.current);
+            rafRef.current = null;
           }
         }
       }, 10000);
@@ -219,28 +208,22 @@ const BudgetGuard: React.FC<{
         // Reset loading started flag on error
         loadingStartedRef.current = false;
 
-        // Clear all timeouts on error
+        // Clear all pending operations on error
         if (timeoutRef.current) {
           clearTimeout(timeoutRef.current);
           timeoutRef.current = null;
         }
-        if (minDisplayTimeoutRef.current) {
-          clearTimeout(minDisplayTimeoutRef.current);
-          minDisplayTimeoutRef.current = null;
+        if (rafRef.current) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
         }
       });
     }
   }, [budgetId, budgetTrackerService]);
 
-  // If we're loading from URL, show loading spinner
+  // If we're loading from URL or budget mismatch, wait before rendering
   if (isLoadingFromUrl) {
-    return (
-      <IonPage>
-        <IonContent>
-          <DelayedSpinner delay={0} />
-        </IonContent>
-      </IonPage>
-    );
+    return null;
   }
 
   // If no budget ID in URL or no selected budget, redirect to budgets page
@@ -251,13 +234,7 @@ const BudgetGuard: React.FC<{
   // Verify the selected budget matches the URL
   if (selectedBudget.id !== budgetId) {
     // Budget mismatch - still loading the correct one
-    return (
-      <IonPage>
-        <IonContent>
-          <DelayedSpinner delay={0} />
-        </IonContent>
-      </IonPage>
-    );
+    return null;
   }
 
   // Use render prop if provided, otherwise use component

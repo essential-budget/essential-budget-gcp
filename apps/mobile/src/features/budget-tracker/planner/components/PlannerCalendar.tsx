@@ -93,6 +93,7 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
     const dropTargetDateRef = useRef<Date | null>(null);
     const dropInsertAfterEventIdRef = useRef<string | null>(null); // Event ID to insert after (null = insert at start)
     const dropHandledRef = useRef<boolean>(false); // Prevent duplicate onReorder calls
+    const [isCalendarReady, setIsCalendarReady] = React.useState(false);
 
     // Local state for events - allows optimistic updates without waiting for props
     const [localEvents, setLocalEvents] =
@@ -110,7 +111,14 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             if (title) {
               onTitleChange(title);
             }
+            // Mark calendar as ready for fade-in
+            setIsCalendarReady(true);
           }
+        }, 100);
+      } else if (calendarRef.current) {
+        // No title change handler, but calendar is still ready
+        setTimeout(() => {
+          setIsCalendarReady(true);
         }, 100);
       }
     }, [onTitleChange]);
@@ -1117,7 +1125,13 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
     }, []);
 
     return (
-      <div className={`planner-calendar ${!onReorder ? 'drag-disabled' : ''}`}>
+      <div
+        className={`planner-calendar ${!onReorder ? 'drag-disabled' : ''}`}
+        style={{
+          opacity: isCalendarReady ? 1 : 0,
+          transition: 'opacity 0.5s ease-in',
+        }}
+      >
         <FullCalendar
           ref={calendarRef}
           plugins={[dayGridPlugin, interactionPlugin]}

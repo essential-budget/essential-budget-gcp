@@ -445,6 +445,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
         }
       },
       suppressMovableColumns: false,
+      suppressColumnMoveAnimation: true,
       // Column state persistence is handled by ColumnStateService in onGridReady
       // Register components
       components: {
@@ -586,7 +587,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
   }, []);
 
   // Grid style configuration
-  const gridStyle = {
+  const gridStyle: React.CSSProperties = {
     height: '100%',
     width: '100%',
     opacity: isGridReady ? 1 : 0,
@@ -604,7 +605,6 @@ export const DataGrid: React.FC<DataGridProps> = ({
         defaultColDef={defaultColDef}
         gridOptions={gridOptions}
         onGridReady={handleGridReady}
-        animateRows={true}
         onSelectionChanged={(event) => {
           const selectedRows = event.api.getSelectedRows();
           if (onRowClick) {
