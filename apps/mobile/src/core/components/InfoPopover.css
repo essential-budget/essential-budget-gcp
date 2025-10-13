@@ -28,39 +28,57 @@ ion-icon.info-popover-icon svg path {
   font-size: 25px !important;
 }
 
-/* Ensure popover content is fully visible on mobile */
-ion-popover {
-  --height: auto;
-  --max-height: 80vh;
+/* Backdrop for popover */
+.info-popover-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.3);
+  /* backdrop-filter: blur(1px); */
+  /* -webkit-backdrop-filter: blur(1px); */
+  z-index: 9998;
 }
 
-ion-popover ion-content {
-  --overflow: visible;
+/* Floating popover container */
+.info-popover-floating {
+  position: relative;
+  background: var(--ion-background-color, #fff);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  padding: 16px;
+  min-width: 250px;
+  max-width: 400px;
+  z-index: 9999;
+  overflow-y: auto;
 }
 
-/* On mobile, ensure the popover has proper height for content */
-@media (max-width: 768px) {
-  ion-popover .popover-content {
-    height: auto !important;
-    max-height: 80vh !important;
-    overflow-y: auto !important;
-  }
+/* Close button in top right */
+.info-popover-floating .info-popover-close-button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  --padding-start: 0;
+  --padding-end: 0;
+  --padding-top: 0;
+  --padding-bottom: 0;
+  margin: 0;
+  z-index: 10;
 }
 
-/* Specific styles for info popover content */
-.info-popover-content {
-  --height: auto !important;
-  --max-height: 60vh !important;
+.info-popover-floating .info-popover-close-button ion-icon {
+  font-size: 24px;
+  color: var(--ion-color-medium);
 }
 
-.info-popover-content .popover-content {
-  height: auto !important;
-  max-height: 60vh !important;
-  overflow: hidden !important;
-  display: flex !important;
-  flex-direction: column !important;
+.info-popover-floating .info-popover-close-button:hover ion-icon {
+  color: var(--ion-color-dark);
 }
 
-.info-popover-content ion-content {
-  --overflow: scroll !important;
+/* Content area */
+.info-popover-text {
+  padding-right: 32px;
+  padding-top: 4px;
 }

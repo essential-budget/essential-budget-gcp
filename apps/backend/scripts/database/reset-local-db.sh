@@ -65,22 +65,55 @@ run_migrations() {
 
     # Get script directory
     SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-    MIGRATIONS_DIR="$SCRIPT_DIR/../migrations"
+    MIGRATIONS_DIR="$SCRIPT_DIR/../../migrations"
 
     if [ ! -d "$MIGRATIONS_DIR" ]; then
         log_error "Migrations directory not found: $MIGRATIONS_DIR"
         exit 1
     fi
 
+    # Create migrations tracking table
+    log_info "Creating migrations tracking table..."
+    "$POSTGRES_BIN_PATH/psql" -U "$DATABASE_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 <<SQL
+CREATE TABLE IF NOT EXISTS migrations (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  executed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+SQL
+
+    if [ $? -ne 0 ]; then
+        log_error "Failed to create migrations tracking table"
+        exit 1
+    fi
+
+    # Count total migrations
+    TOTAL_MIGRATIONS=$(ls -1 "$MIGRATIONS_DIR"/*.sql 2>/dev/null | wc -l | xargs)
+    CURRENT=0
+
     # Run each migration file in order
     for migration in "$MIGRATIONS_DIR"/*.sql; do
         if [ -f "$migration" ]; then
             filename=$(basename "$migration")
-            log_info "Running migration: $filename"
+            CURRENT=$((CURRENT + 1))
+            log_info "Running migration [$CURRENT/$TOTAL_MIGRATIONS]: $filename"
 
-            if "$POSTGRES_BIN_PATH/psql" -U "$DATABASE_USER" -d "$DATABASE_NAME" \
-                -v ON_ERROR_STOP=1 -f "$migration" >/dev/null; then
-                log_success "Migration $filename completed"
+            # Run migration and record it in a transaction
+            # If migration fails, the record won't be inserted
+            "$POSTGRES_BIN_PATH/psql" -U "$DATABASE_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 <<SQL
+BEGIN;
+
+-- Run the migration
+\i $migration
+
+-- Record that this migration was executed
+INSERT INTO migrations (name) VALUES ('$filename');
+
+COMMIT;
+SQL
+
+            if [ $? -eq 0 ]; then
+                log_success "Migration $filename completed and recorded"
             else
                 log_error "Migration $filename failed"
                 echo "You can check the error by running:"
@@ -90,7 +123,12 @@ run_migrations() {
         fi
     done
 
-    log_success "All migrations completed successfully"
+    # Show summary
+    log_success "All $TOTAL_MIGRATIONS migrations completed successfully"
+
+    # Display migration history
+    log_info "Migration history:"
+    "$POSTGRES_BIN_PATH/psql" -U "$DATABASE_USER" -d "$DATABASE_NAME" -c "SELECT id, name, executed_at FROM migrations ORDER BY id;"
 }
 
 # Main execution

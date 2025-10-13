@@ -53,6 +53,32 @@ export class ApiBudgetService implements BudgetService {
 
   // ============= CRUD OPERATIONS =============
 
+  /**
+   * Extract updateable fields from a Budget object
+   * Matches UpdateBudgetSchema - single source of truth
+   */
+  private extractUpdateableFields(budget: Budget): Partial<Budget> {
+    const updates: Partial<Budget> = {};
+
+    // Required fields
+    if (budget.nm !== undefined) updates.nm = budget.nm;
+    if (budget.cur !== undefined) updates.cur = budget.cur;
+
+    // Optional fields - only include if present
+    if (budget.sort !== undefined) {
+      // Normalize sort to number
+      updates.sort = typeof budget.sort === 'number'
+        ? budget.sort
+        : parseFloat(budget.sort);
+    }
+    if (budget.ddt !== undefined) updates.ddt = budget.ddt;
+    if (budget.ai !== undefined) updates.ai = budget.ai;
+    if (budget.int !== undefined) updates.int = budget.int;
+    if (budget.shrVis !== undefined) updates.shrVis = budget.shrVis;
+
+    return updates;
+  }
+
   async saveBudget(budget: Budget, batch?: any, select?: boolean): Promise<void> {
     if (!budget.id) {
       // Create new budget
@@ -62,27 +88,8 @@ export class ApiBudgetService implements BudgetService {
         this.apiService.selectBudget(created);
       }
     } else {
-      // Update existing budget - only send updateable fields with proper types
-      const updates: Partial<Budget> = {
-        nm: budget.nm,
-        cur: budget.cur,
-      };
-
-      // Only include sort if it's a valid number
-      if (typeof budget.sort === 'number') {
-        updates.sort = budget.sort;
-      } else if (typeof budget.sort === 'string') {
-        // Convert string to number if it's numeric
-        const sortNum = parseFloat(budget.sort);
-        if (!isNaN(sortNum)) {
-          updates.sort = sortNum;
-        }
-      }
-
-      // Include optional fields if present
-      if (budget.ddt !== undefined) updates.ddt = budget.ddt;
-      if (budget.ai !== undefined) updates.ai = budget.ai;
-      if (budget.int !== undefined) updates.int = budget.int;
+      // Update existing budget - extract only updateable fields
+      const updates = this.extractUpdateableFields(budget);
 
       await this.apiService.updateBudget(budget.id, updates);
       if (select) {

@@ -1,6 +1,19 @@
-import React from 'react';
-import { IonButton, IonIcon, IonPopover, IonContent } from '@ionic/react';
-import { informationCircleOutline } from 'ionicons/icons';
+import React, { useState } from 'react';
+import { IonButton, IonIcon } from '@ionic/react';
+import { informationCircleOutline, closeOutline } from 'ionicons/icons';
+import {
+  useFloating,
+  autoUpdate,
+  offset,
+  flip,
+  shift,
+  useClick,
+  useDismiss,
+  useRole,
+  useInteractions,
+  FloatingPortal,
+  size,
+} from '@floating-ui/react';
 import './InfoPopover.css';
 
 interface InfoPopoverProps {
@@ -12,70 +25,123 @@ interface InfoPopoverProps {
 
 const InfoPopover: React.FC<InfoPopoverProps> = ({
   content,
-  triggerId,
   iconSize = 25,
   style = {},
 }) => {
-  const id =
-    triggerId || `info-popover-${Math.random().toString(36).slice(2, 9)}`;
+  const [isOpen, setIsOpen] = useState(false);
+
+  const { refs, floatingStyles, context } = useFloating({
+    open: isOpen,
+    onOpenChange: setIsOpen,
+    placement: 'top',
+    middleware: [
+      offset(10),
+      flip({
+        fallbackAxisSideDirection: 'start',
+        padding: 8,
+      }),
+      shift({ padding: 8 }),
+      size({
+        padding: 8,
+        apply({ availableWidth, availableHeight, elements }) {
+          Object.assign(elements.floating.style, {
+            maxWidth: `${Math.min(availableWidth, 400)}px`,
+            maxHeight: `${availableHeight}px`,
+          });
+        },
+      }),
+    ],
+    whileElementsMounted: autoUpdate,
+  });
+
+  const click = useClick(context, {
+    event: 'mousedown',
+  });
+  const dismiss = useDismiss(context, {
+    outsidePressEvent: 'mousedown',
+    bubbles: false,
+  });
+  const role = useRole(context);
+
+  const { getReferenceProps, getFloatingProps } = useInteractions([
+    click,
+    dismiss,
+    role,
+  ]);
 
   return (
     <>
-      <IonButton
-        id={id}
-        fill="clear"
-        className="info-popover-button"
-        style={{
-          '--padding-start': '4px',
-          '--padding-end': '4px',
-          '--padding-top': '4px',
-          '--padding-bottom': '4px',
-          '--ripple-color': 'transparent',
-          height: `${iconSize + 8}px`,
-          width: `${iconSize + 8}px`,
-          minHeight: `${iconSize + 8}px`,
-          minWidth: `${iconSize + 8}px`,
-          margin: '0',
-          borderRadius: '8px',
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          verticalAlign: 'middle',
-          ...style,
-        }}
+      <div
+        ref={refs.setReference}
+        {...getReferenceProps()}
+        style={{ display: 'inline-block' }}
       >
-        <IonIcon
-          icon={informationCircleOutline}
-          slot="icon-only"
-          className="info-popover-icon"
+        <IonButton
+          fill="clear"
+          className="info-popover-button"
+          onMouseDown={(e) => e.preventDefault()}
           style={{
-            fontSize: `${iconSize}px`,
-            width: `${iconSize}px`,
-            height: `${iconSize}px`,
+            '--padding-start': '4px',
+            '--padding-end': '4px',
+            '--padding-top': '4px',
+            '--padding-bottom': '4px',
+            '--ripple-color': 'transparent',
+            height: `${iconSize + 8}px`,
+            width: `${iconSize + 8}px`,
+            minHeight: `${iconSize + 8}px`,
+            minWidth: `${iconSize + 8}px`,
+            margin: '0',
+            borderRadius: '8px',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            verticalAlign: 'middle',
+            ...style,
           }}
-        />
-      </IonButton>
-      <IonPopover
-        trigger={id}
-        triggerAction="click"
-        showBackdrop={true}
-        className="info-popover-content"
-      >
-        <IonContent scrollY={true} className="ion-padding">
-          <div
+        >
+          <IonIcon
+            icon={informationCircleOutline}
+            slot="icon-only"
+            className="info-popover-icon"
             style={{
-              maxWidth: '350px',
-              minWidth: '200px',
+              fontSize: `${iconSize}px`,
+              width: `${iconSize}px`,
+              height: `${iconSize}px`,
             }}
+          />
+        </IonButton>
+      </div>
+      {isOpen && (
+        <FloatingPortal>
+          <div className="info-popover-backdrop" />
+          <div
+            ref={refs.setFloating}
+            className="info-popover-floating"
+            style={floatingStyles}
+            {...getFloatingProps()}
           >
-            {typeof content === 'string' ? (
-              <p style={{ margin: 0 }}>{content}</p>
-            ) : (
-              content
-            )}
+            <IonButton
+              fill="clear"
+              className="info-popover-close-button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsOpen(false);
+              }}
+              aria-label="Close"
+            >
+              <IonIcon icon={closeOutline} slot="icon-only" />
+            </IonButton>
+            <div className="info-popover-text">
+              {typeof content === 'string' ? (
+                <p style={{ margin: 0 }}>{content}</p>
+              ) : (
+                content
+              )}
+            </div>
           </div>
-        </IonContent>
-      </IonPopover>
+        </FloatingPortal>
+      )}
     </>
   );
 };

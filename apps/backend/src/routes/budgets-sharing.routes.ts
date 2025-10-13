@@ -97,15 +97,61 @@ budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) =
 });
 
 // GET /api/budgets/:id/shares - Get all shares for a budget
-budgetSharingRoutes.get('/:id/shares', requireBudgetAccess('owner'), async (c) => {
+budgetSharingRoutes.get('/:id/shares', requireBudgetAccess(), async (c) => {
   const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
 
   const options = getRepositoryOptions(c);
 
   try {
     const budgetRepository = createBudgetRepository(options);
-    const shares = await budgetRepository.getBudgetShares(budgetId);
-    return c.json(shares);
+
+    // Check user's permission level
+    const userPermission = await budgetRepository.getUserPermission(pgUserId, budgetId);
+
+    // Get budget to check visibility setting
+    const [budget] = await sql`
+      SELECT share_details_visible_to_all FROM budgets WHERE id = ${budgetId}::uuid
+    `;
+
+    const shareDetailsVisibleToAll = budget?.share_details_visible_to_all || false;
+
+    // Owners always see full list
+    if (userPermission === 'owner') {
+      const shares = await budgetRepository.getBudgetShares(budgetId);
+      return c.json(shares);
+    }
+
+    // For non-owners, check visibility setting
+    if (shareDetailsVisibleToAll) {
+      // If visibility is enabled, return full list
+      const shares = await budgetRepository.getBudgetShares(budgetId);
+
+      // Mark which share belongs to the current user
+      const sharesWithMarker = shares.map(share => ({
+        ...share,
+        is_current_user: share.shared_with_user_id === pgUserId
+      }));
+
+      return c.json(sharesWithMarker);
+    } else {
+      // If visibility is disabled, only return the user's own share info
+      const [userShare] = await sql`
+        SELECT
+          bs.*,
+          u.email as user_email,
+          u.display_name as user_name,
+          shared_by.email as shared_by_email,
+          shared_by.display_name as shared_by_name
+        FROM budget_shares bs
+        LEFT JOIN users u ON u.id = bs.shared_with_user_id
+        LEFT JOIN users shared_by ON shared_by.id = bs.shared_by_user_id
+        WHERE bs.budget_id = ${budgetId}::uuid
+          AND bs.shared_with_user_id = ${pgUserId}::uuid
+      `;
+
+      return c.json(userShare ? [userShare] : []);
+    }
   } catch (error) {
     console.error('Error fetching budget shares:', error);
     return c.json({

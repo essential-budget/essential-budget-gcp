@@ -222,7 +222,6 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
                 <BudgetsGrid
                   budgets={budgetsToDisplay}
                   selectedBudget={selectedBudget ?? undefined}
-                  currentUserId={settings?.id}
                   onReorder={handleReorder}
                   onSelect={handleSelected}
                   onOpen={handleOpen}

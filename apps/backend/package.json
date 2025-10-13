@@ -21,9 +21,12 @@
     "test:simple:auth": "./scripts/test-api-integration.sh auth-security.test.ts",
     "test:simple:journey": "./scripts/test-api-integration.sh complete-user-journey.test.ts",
     "db:migrate": "bun run src/db/migrate.ts",
+    "db:migrate:local": "./scripts/database/migrate-local-db.sh",
+    "db:migrate:prod": "./scripts/database/migrate-prod-db.sh",
     "db:generate-types": "bun run scripts/generate-types.ts",
     "db:seed": "bun run scripts/seed.ts",
-    "db:setup:local": "./scripts/setup-local-postgres.sh",
+    "db:reset:local": "./scripts/database/reset-local-db.sh",
+    "db:reset:prod": "./scripts/database/reset-prod-db.sh",
     "db:setup:cloud": "./scripts/setup-cloud-sql.sh"
   },
   "dependencies": {

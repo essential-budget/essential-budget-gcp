@@ -11,6 +11,7 @@ import {
   IonLabel,
   IonNote,
   IonSpinner,
+  IonToggle,
   useIonToast,
   useIonAlert,
 } from '@ionic/react';
@@ -27,6 +28,7 @@ import type {
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FormError from '@/core/components/FormError';
 import FieldLabel from '@/core/components/FieldLabel';
+import InfoPopover from '@/core/components/InfoPopover';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import './BudgetSharingModal.scss';
 
@@ -55,6 +57,7 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
+  const [shareVisibility, setShareVisibility] = useState(false);
   const [presentToast] = useIonToast();
   const [presentAlert] = useIonAlert();
   const { budgetTrackerService } = useApp();
@@ -84,16 +87,20 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
     }
   }, [budget?.id, isOpen, budgetTrackerService, presentToast]);
 
+  // Initialize when modal opens
   useEffect(() => {
     if (isOpen && budget) {
       loadShares();
+      // Initialize shareVisibility from budget when modal opens
+      const initialValue = (budget as any).shrVis || false;
+      setShareVisibility(initialValue);
     } else {
       // Reset form when modal closes
       setNewShare({ email: '', permission: 'view' });
       setTouched(false);
       setError(null);
     }
-  }, [isOpen, budget, loadShares]);
+  }, [isOpen, budget?.id, loadShares]);
 
   const validateEmail = (email: string): boolean => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -218,6 +225,44 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
         },
       ],
     });
+  };
+
+  const handleToggleShareVisibility = async (enabled: boolean) => {
+    if (!budget?.id) return;
+
+    // Optimistically update UI immediately
+    setShareVisibility(enabled);
+
+    try {
+      // Update the budget with the new shrVis value
+      const updatedBudget = {
+        ...budget,
+        shrVis: enabled,
+      } as any;
+
+      await budgetTrackerService.saveBudget(updatedBudget);
+
+      // Reload budgets to ensure the store has the updated value
+      // This is important so when the modal reopens, it shows the correct state
+      await budgetTrackerService.loadBudgets();
+
+      presentToast({
+        message: enabled
+          ? 'Full sharing details now visible to all'
+          : 'Sharing details now limited to owners only',
+        duration: 2000,
+        color: 'success',
+      });
+    } catch (err: any) {
+      console.error('Failed to update sharing visibility:', err);
+      // Revert on error
+      setShareVisibility(!enabled);
+      presentToast({
+        message: err?.message || 'Failed to update visibility setting',
+        duration: 3000,
+        color: 'danger',
+      });
+    }
   };
 
   const getPermissionLabel = (permission: PermissionLevel): string => {
@@ -374,6 +419,33 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
               </IonList>
             )}
           </div>
+
+          {/* Sharing Visibility Toggle */}
+          {budget?.perm === 'owner' && (
+            <div className="sharing-visibility-section">
+              <IonList lines="full">
+                <IonItem>
+                  <IonLabel>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginRight: '16px' }}>
+                      <h3>Show Full Sharing Details</h3>
+                      <InfoPopover
+                        content="Allow all shared users to see the complete list of who has access. When disabled (default), editors and viewers only see who shared with them."
+                        triggerId="share-visibility-info"
+                        iconSize={20}
+                      />
+                    </div>
+                  </IonLabel>
+                  <IonToggle
+                    slot="end"
+                    checked={shareVisibility}
+                    onIonChange={(e) =>
+                      handleToggleShareVisibility(e.detail.checked)
+                    }
+                  />
+                </IonItem>
+              </IonList>
+            </div>
+          )}
 
           {/* Permission Info */}
           <div className="permission-info">

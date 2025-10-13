@@ -29,6 +29,8 @@ export const BudgetBaseSchema = z.object({
   shrCnt: z.number().optional(),
   // User's permission level for this budget
   perm: z.enum(['owner', 'edit', 'view']).optional(),
+  // Whether full sharing details are visible to all shared users (default: false)
+  shrVis: z.boolean().optional(),
 });
 
 // Runtime budget schema (includes ID)
@@ -51,6 +53,7 @@ export const UpdateBudgetSchema = z.object({
   ddt: z.string().optional(),
   ai: z.boolean().optional(),
   int: z.boolean().optional(),
+  shrVis: z.boolean().optional(),
 });
 
 // Type exports

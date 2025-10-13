@@ -2,7 +2,7 @@
 
 ### Initial Setup
 
-1. **Local Development**: Run `./setup-local-postgres.sh` after installing Postgres.app
+1. **Local Development**: Run `./reset-local-db.sh` after installing Postgres.app
 2. **Production Database**: Run `./setup-cloud-sql.sh` once to create Cloud SQL instance
 
 ### Daily Development
@@ -20,12 +20,11 @@
 ### Database Reset
 
 ```bash
-# Reset local database
-./setup-local-postgres.sh
-# Choose 'y' when prompted to drop and recreate
+# Reset local database (drops and recreates with migrations)
+./reset-local-db.sh
 
-# Or use the alias (after running setup once)
-eb-db-reset
+# Or use npm script
+npm run db:reset:local
 ```
 
 ## Security Notes
@@ -61,9 +60,9 @@ This directory contains scripts for setting up your database infrastructure.
 
 ---
 
-### 💻 setup-local-postgres.sh
+### 💻 reset-local-db.sh
 
-**Purpose**: Sets up local PostgreSQL for development
+**Purpose**: Resets local PostgreSQL database for development
 
 **Prerequisites**:
 
@@ -72,24 +71,24 @@ This directory contains scripts for setting up your database infrastructure.
 
 **What it does**:
 
-- Verifies Postgres.app installation
-- Creates local database `my_eb_app_dev`
-- Runs all migrations
-- Updates `.env.local` for local development
-- Creates helpful database aliases
+- Drops existing `my_eb_app_dev` database
+- Creates fresh database
+- Runs all migrations with tracking
+- Displays migration history
 
 **Usage**:
 
 ```bash
-./setup-local-postgres.sh
+./reset-local-db.sh
+# Or: npm run db:reset:local
 ```
 
 **Features**:
 
 - ✅ Works with Postgres.app on macOS
-- ✅ Option to reset/recreate database
-- ✅ Creates helpful aliases (eb-db, eb-db-reset, etc.)
-- ✅ Tests connection and shows table count
+- ✅ Migration tracking (prevents duplicate runs)
+- ✅ Transaction-based migrations (atomic)
+- ✅ Shows migration history on completion
 
 ---
 

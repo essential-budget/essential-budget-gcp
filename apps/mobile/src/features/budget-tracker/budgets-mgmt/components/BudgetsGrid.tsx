@@ -7,7 +7,6 @@ import { arrowForward } from 'ionicons/icons';
 interface BudgetsGridProps {
   budgets: Budget[];
   selectedBudget?: Budget;
-  currentUserId?: string;
   onReorder?: (draggedData: EntityWithId, toIndex: number) => void;
   onSelect?: (Budget: Budget) => void;
   onOpen?: (data: any) => void;
@@ -18,7 +17,6 @@ interface BudgetsGridProps {
 const BudgetsGrid: React.FC<BudgetsGridProps> = ({
   budgets = [],
   selectedBudget,
-  currentUserId,
   onReorder,
   onSelect,
   onOpen,
@@ -39,9 +37,6 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
       width: 150,
       minWidth: 120,
       cellRenderer: 'ShareIconCellRenderer',
-      cellRendererParams: {
-        currentUserId,
-      },
     },
     {
       key: 'open-button',

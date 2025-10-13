@@ -144,21 +144,15 @@ budgetRoutes.put('/:id', requireBudgetAccess('edit'), async (c) => {
   }
 
   try {
+    // Zod already validated - pass the entire object directly
+    // No manual field extraction needed (eliminates duplication)
     const validated = UpdateBudgetSchema.parse(body);
-
-    const updateData: Record<string, unknown> = {};
-    if (validated.nm !== undefined) updateData.nm = validated.nm;
-    if (validated.cur !== undefined) updateData.cur = validated.cur;
-    if (validated.sort !== undefined) updateData.sort = validated.sort;
-    if (validated.ddt !== undefined) updateData.ddt = validated.ddt;
-    if (validated.ai !== undefined) updateData.ai = validated.ai;
-    if (validated.int !== undefined) updateData.int = validated.int;
 
     const budgetRepository = createBudgetRepository(options);
     const budget = await budgetRepository.update(
       pgUserId,
       budgetId,
-      updateData,
+      validated,
     );
 
     if (!budget) {
@@ -190,21 +184,15 @@ budgetRoutes.patch('/:id', requireBudgetAccess('edit'), async (c) => {
   }
 
   try {
+    // Zod already validated - pass the entire object directly
+    // No manual field extraction needed (eliminates duplication)
     const validated = UpdateBudgetSchema.parse(body);
-
-    const updateData: Record<string, unknown> = {};
-    if (validated.nm !== undefined) updateData.nm = validated.nm;
-    if (validated.cur !== undefined) updateData.cur = validated.cur;
-    if (validated.sort !== undefined) updateData.sort = validated.sort;
-    if (validated.ddt !== undefined) updateData.ddt = validated.ddt;
-    if (validated.ai !== undefined) updateData.ai = validated.ai;
-    if (validated.int !== undefined) updateData.int = validated.int;
 
     const budgetRepository = createBudgetRepository(options);
     const budget = await budgetRepository.update(
       pgUserId,
       budgetId,
-      updateData,
+      validated,
     );
 
     if (!budget) {

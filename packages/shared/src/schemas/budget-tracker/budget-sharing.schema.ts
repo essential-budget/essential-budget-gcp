@@ -54,9 +54,12 @@ export const BudgetShareResponseSchema = z.object({
   accepted_at: z.string().datetime().nullable(), // ISO string
   expires_at: z.string().datetime().nullable().optional(), // ISO string
   created_at: z.string().datetime(), // ISO string
-  // Optional joined user data
+  // Optional joined user data (for shared WITH user)
   user_email: z.string().email().optional(),
   user_name: z.string().optional(),
+  // Optional joined user data (for shared BY user)
+  shared_by_email: z.string().email().optional(),
+  shared_by_name: z.string().optional(),
 });
 
 export type BudgetShareResponse = z.infer<typeof BudgetShareResponseSchema>;

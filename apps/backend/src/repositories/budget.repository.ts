@@ -54,7 +54,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
     await this.autoAcceptPendingInvitations(userId);
 
     // Query normalized tables and assemble into frontend format
-    const budgets = await this.sqlClient<Array<BudgetRow & { share_count: number; user_permission: string }>>`
+    const budgets = await this.sqlClient<Array<BudgetRow & { share_count: number; user_permission: string; share_details_visible_to_all: boolean }>>`
       WITH budget_list AS (
         SELECT
           b.id,
@@ -64,6 +64,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.sort_order,
           b.is_ai_generated,
           b.is_integrated_ai,
+          b.share_details_visible_to_all,
           'owner'::text as user_permission
         FROM budgets b
         WHERE b.user_id = ${userId}
@@ -78,6 +79,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.sort_order,
           b.is_ai_generated,
           b.is_integrated_ai,
+          b.share_details_visible_to_all,
           bs.permission::text as user_permission
         FROM budgets b
         INNER JOIN budget_shares bs ON b.id = bs.budget_id
@@ -111,7 +113,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ...(b.is_ai_generated && { ai: true }),
       ...(b.is_integrated_ai && { int: true }),
       ...(b.share_count > 0 && { shrCnt: b.share_count }),
-      perm: b.user_permission as 'owner' | 'edit' | 'view'
+      perm: b.user_permission as 'owner' | 'edit' | 'view',
+      shrVis: b.share_details_visible_to_all || false
     }));
 
     // Don't publish events for read operations
@@ -162,6 +165,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       sort_order: number;
       is_ai_generated: boolean | null;
       is_integrated_ai: boolean | null;
+      share_details_visible_to_all: boolean | null;
     }>>`
       SELECT * FROM budgets WHERE id = ${budgetId}
     `;
@@ -178,7 +182,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
       cur: budget.currency,
       sort: budget.sort_order,
       ...(budget.is_ai_generated && { ai: true }),
-      ...(budget.is_integrated_ai && { int: true })
+      ...(budget.is_integrated_ai && { int: true }),
+      shrVis: budget.share_details_visible_to_all || false
     };
 
     // Don't publish events for read operations
@@ -270,7 +275,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
   /**
    * Update a budget
    */
-  async update(userId: string, budgetId: string, updates: Partial<{ nm: string; cur: string; sort: number; ddt?: string; ai?: boolean; int?: boolean }>): Promise<Budget | null> {
+  async update(userId: string, budgetId: string, updates: Partial<{ nm: string; cur: string; sort: number; ddt?: string; ai?: boolean; int?: boolean; shrVis?: boolean }>): Promise<Budget | null> {
     return this.executeInTransaction(async () => {
       // Use function for safe updates
       await this.sqlClient`
@@ -304,6 +309,15 @@ export class BudgetRepository extends BaseRepository<Budget> {
         await this.sqlClient`
           UPDATE budgets
           SET is_integrated_ai = ${updates.int}, updated_at = NOW()
+          WHERE id = ${budgetId}::uuid AND user_id = ${userId}::uuid
+        `;
+      }
+
+      // Update share visibility if provided
+      if (updates.shrVis !== undefined) {
+        await this.sqlClient`
+          UPDATE budgets
+          SET share_details_visible_to_all = ${updates.shrVis}, updated_at = NOW()
           WHERE id = ${budgetId}::uuid AND user_id = ${userId}::uuid
         `;
       }
@@ -585,17 +599,52 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
   /**
    * Get all shares for a budget
+   * Returns both the budget owner AND all shared users
    */
   async getBudgetShares(budgetId: string) {
     return await this.sqlClient`
+      -- Include the budget owner as a "share" with owner permission
       SELECT
-        bs.*,
+        NULL::uuid as id,
+        ${budgetId}::uuid as budget_id,
+        owner.id as shared_by_user_id,
+        owner.id as shared_with_user_id,
+        owner.email as shared_with_email,
+        'owner'::text as permission,
+        b.created_at,
+        b.created_at as accepted_at,
+        NULL::timestamp as expires_at,
+        owner.email as user_email,
+        owner.display_name as user_name,
+        NULL::text as shared_by_email,
+        NULL::text as shared_by_name
+      FROM budgets b
+      INNER JOIN users owner ON owner.id = b.user_id
+      WHERE b.id = ${budgetId}::uuid
+
+      UNION ALL
+
+      -- Include all shared users from budget_shares
+      SELECT
+        bs.id,
+        bs.budget_id,
+        bs.shared_by_user_id,
+        bs.shared_with_user_id,
+        bs.shared_with_email,
+        bs.permission,
+        bs.created_at,
+        bs.accepted_at,
+        bs.expires_at,
         u.email as user_email,
-        u.display_name as user_name
+        u.display_name as user_name,
+        shared_by.email as shared_by_email,
+        shared_by.display_name as shared_by_name
       FROM budget_shares bs
       LEFT JOIN users u ON u.id = bs.shared_with_user_id
+      LEFT JOIN users shared_by ON shared_by.id = bs.shared_by_user_id
       WHERE bs.budget_id = ${budgetId}::uuid
-      ORDER BY bs.created_at DESC
+
+      ORDER BY permission DESC, created_at ASC
     `;
   }
 

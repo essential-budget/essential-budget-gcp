@@ -24,7 +24,7 @@ sleep 3
 export DATABASE_URL="postgresql://backend-app:${PASSWORD}@localhost:5433/my-eb-app"
 
 echo "Running migrations..."
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 bun run db:migrate
 
 # Stop the proxy
