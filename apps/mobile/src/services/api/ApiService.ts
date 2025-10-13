@@ -1148,6 +1148,36 @@ export class ApiService {
     }
   }
 
+  async undoHistoryEntry(historyId: string): Promise<{
+    success: boolean;
+    itemId: string;
+    position: number;
+    changeRestored: boolean;
+  }> {
+    if (!this.budgetId) throw new Error('No budget selected');
+
+    const result = await this.request<{
+      success: boolean;
+      itemId: string;
+      position: number;
+      changeRestored: boolean;
+    }>('POST', `/api/budgets/${this.budgetId}/history/${historyId}/undo`);
+
+    // Optimistic update - remove from history
+    const history = this.historySubject.value;
+    if (history) {
+      this.historySubject.next(history.filter((h) => h.id !== historyId));
+    }
+
+    // Reload items and changes to reflect the undo
+    await Promise.all([
+      this.loadItems(),
+      this.loadChanges(),
+    ]);
+
+    return result;
+  }
+
   selectHistoryItem(historyItem: HistoryItem | null): void {
     this.selectedHistoryItemSubject.next(historyItem);
   }

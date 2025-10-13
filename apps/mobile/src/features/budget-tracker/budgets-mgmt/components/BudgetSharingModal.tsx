@@ -321,27 +321,29 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
               <IonList lines="full">
                 {shares.map((share) => (
                   <IonItem key={share.id} className="share-item">
-                    <div className="share-details">
-                      <IonLabel>
+                    <IonLabel className="share-details">
+                      <div className="share-user-info">
                         <h3>{share.user_name || share.shared_with_email}</h3>
                         {share.user_name && (
                           <IonNote>{share.shared_with_email}</IonNote>
                         )}
-                      </IonLabel>
+                      </div>
 
-                      {!share.accepted_at && (
-                        <IonNote color="warning" className="pending-badge">
-                          Pending
-                        </IonNote>
-                      )}
-                      {share.accepted_at && (
-                        <IonIcon
-                          icon={checkmarkCircle}
-                          color="success"
-                          className="accepted-icon"
-                        />
-                      )}
-                    </div>
+                      <div className="share-status">
+                        {!share.accepted_at && (
+                          <IonNote color="warning" className="pending-badge">
+                            PENDING
+                          </IonNote>
+                        )}
+                        {share.accepted_at && (
+                          <IonIcon
+                            icon={checkmarkCircle}
+                            color="success"
+                            className="accepted-icon"
+                          />
+                        )}
+                      </div>
+                    </IonLabel>
 
                     <div className="share-actions" slot="end">
                       <IonSelect

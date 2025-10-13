@@ -139,8 +139,21 @@ export class ApiBudgetService implements BudgetService {
   }
 
   async selectBudget(budgetId: string): Promise<void> {
-    const budgets = await firstValueFrom(this.budgets$);
+    // Ensure budgets are loaded before trying to select
+    let budgets = await firstValueFrom(this.budgets$);
+
+    // If budgets haven't loaded yet (null or empty), load them first
+    if (!budgets || budgets.length === 0) {
+      await this.loadBudgets();
+      budgets = await firstValueFrom(this.budgets$);
+    }
+
     const budget = budgets?.find((b) => b.id === budgetId) || null;
+
+    if (!budget) {
+      console.warn(`Budget ${budgetId} not found in loaded budgets`);
+    }
+
     this.apiService.selectBudget(budget);
   }
 

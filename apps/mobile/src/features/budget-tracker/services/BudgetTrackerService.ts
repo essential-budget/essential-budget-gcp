@@ -52,6 +52,7 @@ import { AccountService } from '@/features/budget-tracker/accounts-mgmt/reposito
 import { CategoryService } from '@/features/budget-tracker/categories-mgmt/repositories/CategoryService';
 import { ItemService } from '@/features/budget-tracker/items-mgmt/repositories/ItemService';
 import { ItemChangeService } from '@/features/budget-tracker/items-mgmt/repositories/ItemChangeService';
+import { ApiService } from '@/services/api/ApiService';
 import {
   HistoryOptions,
   HistoryService,
@@ -115,6 +116,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     private readonly itemChangeRepository: ItemChangeService,
     private readonly historyRepository: HistoryService,
     private readonly errorRepository: ErrorRepository,
+    private readonly apiService: ApiService,
   ) {
     // Initialize observable streams
     this.user$ = this.userRepository.user$;
@@ -405,6 +407,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     itemChangeRepository: ItemChangeService;
     historyRepository: HistoryService;
     errorRepository: ErrorRepository;
+    apiService: ApiService;
   }): BudgetTrackerService {
     if (!BudgetTrackerService.instance) {
       BudgetTrackerService.instance = new BudgetTrackerService(
@@ -416,6 +419,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         repositories.itemChangeRepository,
         repositories.historyRepository,
         repositories.errorRepository,
+        repositories.apiService,
       );
     }
     return BudgetTrackerService.instance;
@@ -2068,18 +2072,28 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // console.log(`>>>>> existingChange`)
       // console.log(JSON.stringify(existingChange))
 
-      // Build a new change object with only the required fields and the new changes
-      // This ensures fields are removed when they're not in eventChange
+      // Build a new change object preserving existing fields and overlaying new changes
+      // Support two patterns:
+      // 1. Partial updates (payItemEvent): preserve all existing fields
+      // 2. Explicit deletion: undefined values remove fields
       const updatedChange: ItemEventChange = {
+        // Start with existing change to preserve all fields (like txs, amt, etc.)
+        ...existingChange,
         // Always include required fields
         id: existingChange?.id || '',
         budgetId: existingChange?.budgetId || event.item.bgt,
         itemId: existingChange?.itemId || event.item.id,
         pos: existingChange?.pos || event.pos,
-        // Add only the fields from eventChange (fields not included will be removed)
-        // Note: sort is NOT included unless explicitly set in eventChange (for reordering)
+        // Apply new changes (will override existing fields if present)
         ...eventChange,
       };
+
+      // Remove fields explicitly set to undefined (for field deletion)
+      (Object.keys(updatedChange) as Array<keyof ItemEventChange>).forEach(key => {
+        if (updatedChange[key] === undefined && key !== 'id' && key !== 'budgetId' && key !== 'itemId' && key !== 'pos') {
+          delete updatedChange[key];
+        }
+      });
       // console.log(`>>>>> updatedChange`)
       // console.log(JSON.stringify(updatedChange))
 
@@ -2364,78 +2378,25 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         throw new Error(`Cannot undo: ${validation.reason}`);
       }
 
-      // Get current entities (we know they exist from validation)
-      const [currentItem, currentAccount] = await Promise.all([
-        this.itemRepository.getById(historyItem.itmId),
-        historyItem.actId
-          ? this.accountRepository.getById(historyItem.actId)
-          : null,
-      ]);
+      // Call backend API to handle the undo
+      // This will:
+      // - Remove from item_resolved_positions or item_deleted_positions tables
+      // - Update account balance if needed
+      // - Restore the change record if it exists
+      // - Delete the history entry
+      // - Update item's res/del arrays in the database
+      await this.apiService.undoHistoryEntry(historyItem.id);
 
-      if (!currentItem || (historyItem.actId && !currentAccount)) {
-        throw new Error('Referenced entities not found during undo');
-      }
-
-      if (historyItem.sts === ItemEventStatus.Resolved) {
-        // 1. Reverse account balance change (only for resolved items)
-        if (currentAccount) {
-          const newBalance =
-            currentAccount.bal +
-            (historyItem.catTyp === INCOME_CATEGORY
-              ? -historyItem.amt // Subtract income that was previously added
-              : historyItem.amt); // Add back expense that was previously subtracted
-
-          await this.accountRepository.updateBalance(
-            currentAccount.id,
-            newBalance,
-          );
-        }
-
-        // 2. Remove position from item's resolved array
-        if (currentItem.res) {
-          const positionIndex = currentItem.res.indexOf(historyItem.pos);
-          if (positionIndex > -1) {
-            currentItem.res.splice(positionIndex, 1);
-          }
-        }
-
-        // 3. If this was a transaction-matched resolution, remove the transaction hash
-        if (historyItem.txHsh && currentItem.txHsh) {
-          // Find and remove the transaction hash from the item's hash array
-          const hashIndex = currentItem.txHsh.findIndex(
-            (entry) => entry.h === historyItem.txHsh,
-          );
-          if (hashIndex > -1) {
-            currentItem.txHsh.splice(hashIndex, 1);
-          }
-        }
-
-        // Save the item with updated arrays
-        await this.itemRepository.saveItem(currentItem, false);
-      } else if (historyItem.sts === ItemEventStatus.Deleted) {
-        // For deleted items: remove position from item's deleted array (no account balance change)
-        if (currentItem.del) {
-          const positionIndex = currentItem.del.indexOf(historyItem.pos);
-          if (positionIndex > -1) {
-            currentItem.del.splice(positionIndex, 1);
-            await this.itemRepository.saveItem(currentItem, false);
-          }
-        }
-      }
-
-      // 3. Restore change record if it exists in history
-      if (historyItem.chg) {
-        await this.itemChangeRepository.saveChange(historyItem.chg);
-      }
-
-      // 4. Delete the history record
-      await this.historyRepository.deleteHistoryItem(historyItem.id);
+      // The API service reloads items and changes, so we just need to trigger
+      // event recalculation by reloading the planner grid data
+      // This ensures ItemEventCalculator recalculates all events with the updated data
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'undoHistoryItem',
         entity: 'HistoryItem',
         data: { historyItemId: historyItem.id, itemId: historyItem.itmId },
       });
+      throw error;
     }
   }
 

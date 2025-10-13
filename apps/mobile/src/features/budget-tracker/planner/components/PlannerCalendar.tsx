@@ -995,6 +995,12 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
       async (info: EventDropArg) => {
         console.log('🟠 [DROP] FullCalendar eventDrop fired');
 
+        // Check if drag was already handled by handleEventDragStop (for same-date drags)
+        if (dropHandledRef.current) {
+          console.log('🟠 [DROP] Drop already handled by dragStop, skipping');
+          return;
+        }
+
         dropHandledRef.current = true;
 
         if (!onReorder) return;
@@ -1064,7 +1070,9 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
         const trackedDate = dropTargetDateRef.current;
 
         if (trackedDate && originalDate.getTime() === trackedDate.getTime()) {
-          // Same-date drag - eventDrop won't fire, so handle it here
+          // Same-date drag - mark as handled to prevent eventDrop from also firing
+          dropHandledRef.current = true;
+
           const insertAfterEventId = dropInsertAfterEventIdRef.current;
           console.log(
             '!!! SAME-DATE DRAG:',

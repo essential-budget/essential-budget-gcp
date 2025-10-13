@@ -21,13 +21,17 @@ const FieldLabel: React.FC<FieldLabelProps> = ({
         display: 'flex',
         alignItems: 'center',
         gap: '8px',
+        whiteSpace: 'nowrap',
+        flexShrink: 0,
+        minWidth: '130px',
+        marginRight: '12px',
         marginBottom: info ? '-6px' : '4px', // Less margin when info icon is present
         paddingTop: info ? '3px' : '11px', // Less padding when info icon is present
         fontSize: '14px',
         color: 'var(--ion-color-step-600, #666666)',
       }}
     >
-      <span>
+      <span style={{ whiteSpace: 'nowrap' }}>
         {label}
         {required && (
           <>

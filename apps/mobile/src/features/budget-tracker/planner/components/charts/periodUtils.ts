@@ -347,53 +347,44 @@ export function aggregatePeriodData(
     case 'yearly': {
       // For yearly view, show monthly breakdown for the entire year
       // Include all months even if they have no data (show as zero)
-      const monthlyData = new Map<string, AggregatedPeriodData>();
+      const monthlyData: AggregatedPeriodData[] = [];
 
-      // Get the year from the period range
-      const year = periodStart.getFullYear();
-
-      // First, create entries for all 12 months with zero values
-      for (let month = 0; month < 12; month++) {
-        const monthStart = DateUtils.toDateAtNoon(
-          `${year}-${String(month + 1).padStart(2, '0')}-01`,
-        );
+      // Iterate through each month in the year
+      for (
+        let monthStart = DateUtils.toDateAtNoon(periodStart);
+        monthStart < periodEnd;
+        monthStart = DateUtils.toDateAtNoon(
+          DateUtils.addTime(monthStart, 1, TimeUnit.Month),
+        )
+      ) {
+        const normalizedMonthStart = monthStart;
         const monthEnd = DateUtils.getLastDayOfMonth(monthStart);
 
-        // Only include months within the period range
-        if (monthStart >= periodStart && monthStart < periodEnd) {
-          const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`;
-          const monthLabel = monthStart.toLocaleDateString('en-US', {
-            month: 'short',
-          });
+        // Find events in this month
+        const monthEvents = sortedData.filter(
+          (item) => item.date >= monthStart && item.date <= monthEnd,
+        );
 
-          monthlyData.set(monthKey, {
-            label: monthLabel,
-            income: 0,
-            expense: 0,
-            net: 0,
-            startDate: monthStart,
-            endDate: monthEnd,
-            eventCount: 0,
-          });
-        }
+        const monthLabel = monthStart.toLocaleDateString('en-US', {
+          month: 'short',
+        });
+
+        // Always add the month, even if it has no events (will show as zero)
+        monthlyData.push({
+          label: monthLabel,
+          income: monthEvents.reduce((sum, item) => sum + item.income, 0),
+          expense: monthEvents.reduce((sum, item) => sum + item.expense, 0),
+          net: monthEvents.reduce((sum, item) => sum + item.net, 0),
+          startDate: normalizedMonthStart,
+          endDate: monthEnd,
+          eventCount: monthEvents.reduce(
+            (sum, item) => sum + item.events.length,
+            0,
+          ),
+        });
       }
 
-      // Then, add the actual data for months that have transactions
-      sortedData.forEach((item) => {
-        const monthKey = `${item.date.getFullYear()}-${String(item.date.getMonth() + 1).padStart(2, '0')}`;
-
-        const mData = monthlyData.get(monthKey);
-        if (mData) {
-          mData.income += item.income;
-          mData.expense += item.expense;
-          mData.net += item.net;
-          mData.eventCount += item.events.length;
-        }
-      });
-
-      return Array.from(monthlyData.entries())
-        .sort((a, b) => a[0].localeCompare(b[0]))
-        .map(([_, data]) => data);
+      return monthlyData;
     }
 
     default:

@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Grant manual premium access to a user by email
+# Grant manual premium access to a user by email (PRODUCTION ONLY)
 # This allows specific users to have premium access without a Stripe subscription
 # Usage: ./scripts/grant-premium.sh <user-email> <reason> [admin-email]
 
@@ -46,25 +46,18 @@ USER_EMAIL="$1"
 REASON="$2"
 ADMIN_EMAIL="${3:-script@eb.app}"
 
-# Determine which database to use
-if [ -f "apps/backend/.env.local" ]; then
-    print_info "Loading database credentials from apps/backend/.env.local"
-    source apps/backend/.env.local
-elif [ -f ".env.local" ]; then
-    print_info "Loading database credentials from .env.local"
-    source .env.local
-else
-    print_error "No .env.local file found. Cannot connect to database."
-    exit 1
-fi
+# Get the password from Secret Manager
+print_info "Retrieving production database credentials..."
+PASSWORD=$(gcloud secrets versions access latest --secret=DATABASE_PASSWORD --project=your-firebase-app)
 
-if [ -z "$DATABASE_URL" ]; then
-    print_error "DATABASE_URL not set in .env.local"
+if [ -z "$PASSWORD" ]; then
+    print_error "Could not retrieve password from Secret Manager"
     exit 1
 fi
 
 # Confirm action with user
-print_info "About to grant premium access:"
+echo ""
+print_info "⚠️  PRODUCTION DATABASE - About to grant premium access:"
 echo "  User:       $USER_EMAIL"
 echo "  Reason:     $REASON"
 echo "  Granted by: $ADMIN_EMAIL"
@@ -77,19 +70,31 @@ if [[ ! $REPLY =~ ^[Yy]$ ]]; then
     exit 0
 fi
 
-# Execute the grant function
-print_info "Granting premium access..."
+# Start Cloud SQL Proxy in the background
+print_info "Starting Cloud SQL Proxy..."
+/opt/homebrew/bin/cloud-sql-proxy your-firebase-app:us-central1:your-app-prod --port 5433 &
+PROXY_PID=$!
 
-RESULT=$(psql "$DATABASE_URL" <<EOF
+# Ensure proxy is killed on script exit
+trap "kill $PROXY_PID 2>/dev/null || true" EXIT
+
+# Wait for proxy to be ready
+sleep 3
+
+# Set DATABASE_URL to use the proxy
+DATABASE_URL="postgresql://backend-app:${PASSWORD}@localhost:5433/my-eb-app"
+
+# Execute the grant function
+print_info "Granting premium access on production database..."
+
+if RESULT=$(psql "$DATABASE_URL" <<EOF
 SELECT * FROM fn_grant_manual_premium(
     '$USER_EMAIL',
     '$REASON',
     '$ADMIN_EMAIL'
 );
 EOF
-)
-
-if [ $? -eq 0 ]; then
+); then
     print_success "Premium access granted successfully!"
     echo ""
     echo "Results:"

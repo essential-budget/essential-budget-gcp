@@ -19,6 +19,7 @@ import { ApiItemChangeService } from '@/features/budget-tracker/items-mgmt/repos
 import { ApiHistoryService } from '@/features/budget-tracker/history/repositories/ApiHistoryService';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { ApiErrorRepository } from '@/core/features/error-logging/repositories/ApiErrorRepository';
+import { ApiService } from '@/services/api/ApiService';
 import { useIonToast } from '@ionic/react';
 import { Budget, Settings } from '@my-eb-app/shared/types/budget-tracker';
 import {
@@ -127,6 +128,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   const itemChangeRepository = new ApiItemChangeService();
   const historyRepository = new ApiHistoryService();
   const errorRepository = new ApiErrorRepository();
+  const apiService = ApiService.getInstance();
 
   const budgetTrackerService = BudgetTrackerService.getInstance({
     userRepository,
@@ -137,6 +139,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     itemChangeRepository,
     historyRepository,
     errorRepository,
+    apiService,
   });
 
   // Computed subscription values

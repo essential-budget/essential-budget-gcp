@@ -173,7 +173,11 @@ const TabsContainer: React.FC = () => {
         </IonTabButton>
         <IonTabButton
           tab="planner"
-          href={isPlannerTabEnabled ? ROUTES.BUDGET_TRACKER_PLANNER.replace(':budgetId', budgetId) : undefined}
+          href={
+            isPlannerTabEnabled
+              ? ROUTES.BUDGET_TRACKER_PLANNER.replace(':budgetId', budgetId)
+              : undefined
+          }
           disabled={!isPlannerTabEnabled}
           className={!isPlannerTabEnabled ? 'tab-disabled' : ''}
         >
@@ -191,14 +195,18 @@ const TabsContainer: React.FC = () => {
         </IonTabButton>
         <IonTabButton
           tab="analytics"
-          href={isChartsTabEnabled ? ROUTES.BUDGET_TRACKER_ANALYTICS.replace(':budgetId', budgetId) : undefined}
+          href={
+            isChartsTabEnabled
+              ? ROUTES.BUDGET_TRACKER_ANALYTICS.replace(':budgetId', budgetId)
+              : undefined
+          }
           disabled={!isChartsTabEnabled}
           className={!isChartsTabEnabled ? 'tab-disabled' : ''}
         >
           <IonIcon icon={barChart} />
           <IonLabel>Analytics</IonLabel>
         </IonTabButton>
-        <IonTabButton
+        {/* <IonTabButton
           tab="more"
           href={ROUTES.BUDGET_TRACKER_MORE.replace(':budgetId', budgetId)}
           disabled={!isMoreTabEnabled}
@@ -206,7 +214,7 @@ const TabsContainer: React.FC = () => {
         >
           <IonIcon icon={ellipsisHorizontal} />
           <IonLabel>More</IonLabel>
-        </IonTabButton>
+        </IonTabButton> */}
       </IonTabBar>
     </IonTabs>
   );
