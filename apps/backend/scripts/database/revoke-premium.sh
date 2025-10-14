@@ -37,6 +37,30 @@ fi
 
 USER_EMAIL="$1"
 
+# Set the project first
+gcloud config set project your-firebase-app --quiet 2>/dev/null || true
+
+# Check if already authenticated and can access secrets
+print_info "Checking authentication..."
+if ! gcloud secrets versions access latest --secret=DATABASE_PASSWORD --project=your-firebase-app &>/dev/null; then
+    # Need to authenticate
+    print_info "Authentication required. Opening browser for sign-in..."
+    gcloud auth login --update-adc --quiet
+
+    # Set the project again after login
+    gcloud config set project your-firebase-app --quiet
+
+    # Verify we can now access secrets
+    print_info "Verifying Secret Manager access..."
+    if ! gcloud secrets versions access latest --secret=DATABASE_PASSWORD --project=your-firebase-app &>/dev/null; then
+        print_error "Unable to access Secret Manager."
+        echo "You may need to grant your account the 'Secret Manager Secret Accessor' role."
+        exit 1
+    fi
+else
+    print_success "Already authenticated"
+fi
+
 # Get the password from Secret Manager
 print_info "Retrieving production database credentials..."
 PASSWORD=$(gcloud secrets versions access latest --secret=DATABASE_PASSWORD --project=your-firebase-app)
@@ -78,10 +102,12 @@ DATABASE_URL="postgresql://backend-app:${PASSWORD}@localhost:5433/my-eb-app"
 # Execute the revoke function
 print_info "Revoking manual premium access on production database..."
 
-if RESULT=$(psql "$DATABASE_URL" <<EOF
+RESULT=$(psql "$DATABASE_URL" --set ON_ERROR_STOP=1 <<EOF
 SELECT * FROM fn_revoke_manual_premium('$USER_EMAIL');
 EOF
-); then
+)
+
+if [ $? -eq 0 ]; then
     print_success "Manual premium access revoked successfully!"
     echo ""
     echo "Results:"
@@ -90,5 +116,7 @@ EOF
     print_info "The manual override has been removed."
 else
     print_error "Failed to revoke premium access"
+    echo "Error output:"
+    echo "$RESULT"
     exit 1
 fi

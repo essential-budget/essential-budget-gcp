@@ -564,7 +564,30 @@ export const transactionHashQueries = {
 export const subscriptionQueries = {
   async findByUserId(userId: string) {
     const result = await sql`
-      SELECT * FROM subscriptions WHERE user_id = ${userId}
+      SELECT
+        s.id,
+        s.user_id,
+        s.stripe_customer_id,
+        s.stripe_subscription_id,
+        s.status,
+        s.tier,
+        s.source,
+        s.current_period_start,
+        s.current_period_end,
+        s.expires_at,
+        s.cancel_at,
+        s.canceled_at,
+        s.trial_start,
+        s.trial_end,
+        s.created_at,
+        s.updated_at,
+        u.manual_premium_override,
+        u.manual_premium_reason,
+        u.manual_premium_set_at,
+        u.manual_premium_set_by
+      FROM users u
+      LEFT JOIN subscriptions s ON s.user_id = u.id
+      WHERE u.id = ${userId}
     `;
     return result[0] || null;
   },

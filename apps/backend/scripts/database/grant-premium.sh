@@ -46,6 +46,30 @@ USER_EMAIL="$1"
 REASON="$2"
 ADMIN_EMAIL="${3:-script@eb.app}"
 
+# Set the project first
+gcloud config set project your-firebase-app --quiet 2>/dev/null || true
+
+# Check if already authenticated and can access secrets
+print_info "Checking authentication..."
+if ! gcloud secrets versions access latest --secret=DATABASE_PASSWORD --project=your-firebase-app &>/dev/null; then
+    # Need to authenticate
+    print_info "Authentication required. Opening browser for sign-in..."
+    gcloud auth login --update-adc --quiet
+
+    # Set the project again after login
+    gcloud config set project your-firebase-app --quiet
+
+    # Verify we can now access secrets
+    print_info "Verifying Secret Manager access..."
+    if ! gcloud secrets versions access latest --secret=DATABASE_PASSWORD --project=your-firebase-app &>/dev/null; then
+        print_error "Unable to access Secret Manager."
+        echo "You may need to grant your account the 'Secret Manager Secret Accessor' role."
+        exit 1
+    fi
+else
+    print_success "Already authenticated"
+fi
+
 # Get the password from Secret Manager
 print_info "Retrieving production database credentials..."
 PASSWORD=$(gcloud secrets versions access latest --secret=DATABASE_PASSWORD --project=your-firebase-app)
@@ -87,14 +111,16 @@ DATABASE_URL="postgresql://backend-app:${PASSWORD}@localhost:5433/my-eb-app"
 # Execute the grant function
 print_info "Granting premium access on production database..."
 
-if RESULT=$(psql "$DATABASE_URL" <<EOF
+RESULT=$(psql "$DATABASE_URL" --set ON_ERROR_STOP=1 <<EOF
 SELECT * FROM fn_grant_manual_premium(
     '$USER_EMAIL',
     '$REASON',
     '$ADMIN_EMAIL'
 );
 EOF
-); then
+)
+
+if [ $? -eq 0 ]; then
     print_success "Premium access granted successfully!"
     echo ""
     echo "Results:"
@@ -104,5 +130,7 @@ EOF
     print_info "To revoke access, run: ./scripts/revoke-premium.sh $USER_EMAIL"
 else
     print_error "Failed to grant premium access"
+    echo "Error output:"
+    echo "$RESULT"
     exit 1
 fi
