@@ -1,4 +1,4 @@
-import { subscriptionQueries } from '../db/query-helpers';
+import { sql } from '../db/config';
 
 export interface Subscription {
   id: string;
@@ -52,7 +52,7 @@ interface SubscriptionData {
 
 export class SubscriptionRepository {
   async findByUserId(userId: string): Promise<Subscription | null> {
-    const subscription = await subscriptionQueries.findByUserId(userId);
+    const subscription = await this.queryFindByUserId(userId);
     return subscription ? this.transformToFrontend(subscription) : null;
   }
 
@@ -72,7 +72,7 @@ export class SubscriptionRepository {
       trial_end: data.trial_end || data.trialEnd,
     };
 
-    const subscription = await subscriptionQueries.upsert(dbData);
+    const subscription = await this.queryUpsert(dbData);
     return this.transformToFrontend(subscription);
   }
 
@@ -110,6 +110,82 @@ export class SubscriptionRepository {
       trial_start: undefined,
       trial_end: undefined,
     });
+  }
+
+  private async queryFindByUserId(userId: string) {
+    const result = await sql`
+      SELECT
+        s.id,
+        s.user_id,
+        s.stripe_customer_id,
+        s.stripe_subscription_id,
+        s.status,
+        s.tier,
+        s.source,
+        s.current_period_start,
+        s.current_period_end,
+        s.expires_at,
+        s.cancel_at,
+        s.canceled_at,
+        s.trial_start,
+        s.trial_end,
+        s.created_at,
+        s.updated_at,
+        u.manual_premium_override,
+        u.manual_premium_reason,
+        u.manual_premium_set_at,
+        u.manual_premium_set_by
+      FROM users u
+      LEFT JOIN subscriptions s ON s.user_id = u.id
+      WHERE u.id = ${userId}
+    `;
+
+    return result[0] || null;
+  }
+
+  private async queryUpsert(data: {
+    user_id: string;
+    stripe_customer_id?: string;
+    stripe_subscription_id?: string;
+    status?: string;
+    tier?: string;
+    source?: string;
+    current_period_start?: Date;
+    current_period_end?: Date;
+    cancel_at?: Date;
+    canceled_at?: Date;
+    trial_start?: Date;
+    trial_end?: Date;
+  }) {
+    const [subscription] = await sql`
+      INSERT INTO subscriptions (
+        user_id, stripe_customer_id, stripe_subscription_id,
+        status, tier, source, current_period_start, current_period_end,
+        cancel_at, canceled_at, trial_start, trial_end
+      ) VALUES (
+        ${data.user_id}, ${data.stripe_customer_id || null},
+        ${data.stripe_subscription_id || null}, ${data.status || 'free'},
+        ${data.tier || 'free'}, ${data.source || null},
+        ${data.current_period_start || null}, ${data.current_period_end || null},
+        ${data.cancel_at || null}, ${data.canceled_at || null},
+        ${data.trial_start || null}, ${data.trial_end || null}
+      )
+      ON CONFLICT (user_id) DO UPDATE SET
+        stripe_customer_id = EXCLUDED.stripe_customer_id,
+        stripe_subscription_id = EXCLUDED.stripe_subscription_id,
+        status = EXCLUDED.status,
+        tier = EXCLUDED.tier,
+        source = EXCLUDED.source,
+        current_period_start = EXCLUDED.current_period_start,
+        current_period_end = EXCLUDED.current_period_end,
+        cancel_at = EXCLUDED.cancel_at,
+        canceled_at = EXCLUDED.canceled_at,
+        trial_start = EXCLUDED.trial_start,
+        trial_end = EXCLUDED.trial_end,
+        updated_at = NOW()
+      RETURNING *
+    `;
+    return subscription;
   }
 
   private transformToFrontend(subscription: Record<string, unknown> | null): Subscription | null {

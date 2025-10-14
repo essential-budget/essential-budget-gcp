@@ -4,16 +4,6 @@
  * This shows the benefits of normalizing JSONB fields in PostgreSQL
  */
 
-import {
-  // These imports are for documentation purposes
-  // showing what queries are available
-  // itemQueries,
-  // tagQueries,
-  // attachmentQueries,
-  // transactionHashQueries,
-  // itemWithRelationsQueries,
-} from '../db/query-helpers';
-
 // Mock data for testing examples (not used in code)
 // const mockUserId = 'user123';
 // const mockTransactionHash = 'abc123def456ghi789';

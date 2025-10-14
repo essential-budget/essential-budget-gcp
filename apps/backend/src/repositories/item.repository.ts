@@ -1,10 +1,85 @@
-import { itemQueries, itemPositionQueries, getItemWithRelations, type DbItemWithRelations, type DbSchedule, type DbCategory, type DbAccount } from '../db/query-helpers';
 import { Item } from '@my-eb-app/shared/types/budget-tracker';
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import { createItemEvent, createBulkEvent } from '../types/events';
 
 // Type alias for item data without runtime fields
 type FrontendItemData = Omit<Item, 'id' | 'bgt' | 'category' | 'account'>;
+
+// Database row types (raw from PostgreSQL)
+interface DbCategory {
+  id: string;
+  budget_id: string;
+  type: 'I' | 'E';
+  name: string;
+  description?: string | null;
+  icon_name?: string | null;
+  foreground_color?: string | null;
+  background_color?: string | null;
+  sort_order: number;
+  parent_id?: string | null;
+  created_at: Date;
+  updated_at: Date;
+}
+
+interface DbAccount {
+  id: string;
+  budget_id: string;
+  name: string;
+  description?: string | null;
+  balance: number;
+  foreground_color?: string | null;
+  background_color?: string | null;
+  icon_name?: string | null;
+  sort_order: number;
+  created_at: Date;
+  updated_at: Date;
+}
+
+interface DbSchedule {
+  id: string;
+  item_id: string;
+  amount: number;
+  is_repeating: boolean;
+  is_weekly: boolean;
+  interval_every?: number | null;
+  one_time_date?: Date | null;
+  start_date?: Date | null;
+  has_end: boolean;
+  end_date?: Date | null;
+  monthly_dates?: number[];
+  week_days?: number[];
+  created_at: Date;
+  updated_at: Date;
+}
+
+interface DbTransactionHash {
+  id: string;
+  item_id: string;
+  hash: string;
+  processed_date: Date;
+  created_at: Date;
+}
+
+interface DbItemWithRelations {
+  id: string;
+  budget_id: string;
+  account_id: string;
+  category_id: string;
+  name: string;
+  description?: string | null;
+  bank_description?: string | null;
+  track_actuals: boolean;
+  auto_pay: boolean;
+  sort_order: number;
+  created_at: Date;
+  updated_at: Date;
+  schedules: DbSchedule[];
+  deleted_positions: number[];
+  resolved_positions: number[];
+  transaction_hashes: DbTransactionHash[];
+  category: DbCategory | null;
+  account: DbAccount | null;
+}
 
 /**
  * Item repository that transforms between database format and frontend format
@@ -17,7 +92,7 @@ export class ItemRepository extends BaseRepository<Item> {
    * Find item by ID and return in frontend format
    */
   async findById(itemId: string) {
-    const itemWithRelations = await getItemWithRelations(itemId);
+    const itemWithRelations = await this.getItemWithRelationsHelper(itemId);
     if (!itemWithRelations) return null;
 
     // Transform to frontend format
@@ -28,11 +103,11 @@ export class ItemRepository extends BaseRepository<Item> {
    * Find items by budget ID and return in frontend format
    */
   async findByBudgetId(budgetId: string) {
-    const items = await itemQueries.findByBudgetId(budgetId);
+    const items = await this.queryFindByBudgetId(budgetId);
 
     // Get all relations for each item
     const itemsWithRelations = await Promise.all(
-      items.map(item => getItemWithRelations(item.id))
+      items.map(item => this.getItemWithRelationsHelper((item as { id: string }).id))
     );
 
     // Transform to frontend format
@@ -45,11 +120,11 @@ export class ItemRepository extends BaseRepository<Item> {
    * Find items by account ID and return in frontend format
    */
   async findByAccountId(budgetId: string, accountId: string) {
-    const items = await itemQueries.findByAccountId(budgetId, accountId);
+    const items = await this.queryFindByAccountId(budgetId, accountId);
 
     // Get all relations for each item
     const itemsWithRelations = await Promise.all(
-      items.map(item => getItemWithRelations(item.id))
+      items.map(item => this.getItemWithRelationsHelper((item as { id: string }).id))
     );
 
     // Transform to frontend format
@@ -62,11 +137,11 @@ export class ItemRepository extends BaseRepository<Item> {
    * Find items by category ID and return in frontend format
    */
   async findByCategoryId(budgetId: string, categoryId: string) {
-    const items = await itemQueries.findByCategoryId(budgetId, categoryId);
+    const items = await this.queryFindByCategoryId(budgetId, categoryId);
 
     // Get all relations for each item
     const itemsWithRelations = await Promise.all(
-      items.map(item => getItemWithRelations(item.id))
+      items.map(item => this.getItemWithRelationsHelper((item as { id: string }).id))
     );
 
     // Transform to frontend format
@@ -222,7 +297,7 @@ export class ItemRepository extends BaseRepository<Item> {
       if (!updated) return null;
 
       // Fetch item with all relations using this.sqlClient within transaction
-      const itemWithRelations = await getItemWithRelations(itemId);
+      const itemWithRelations = await this.getItemWithRelationsHelper(itemId);
       const frontendItem = this.transformToFrontend(itemWithRelations);
 
       // Get shared users for SSE event distribution
@@ -243,14 +318,14 @@ export class ItemRepository extends BaseRepository<Item> {
    * Add a deleted position to an item
    */
   async addDeletedPosition(itemId: string, position: number) {
-    await itemPositionQueries.addDeletedPosition(itemId, position);
+    await this.addDeletedPositionQuery(itemId, position);
   }
 
   /**
    * Add a resolved position to an item
    */
   async addResolvedPosition(itemId: string, position: number) {
-    await itemPositionQueries.addResolvedPosition(itemId, position);
+    await this.addResolvedPositionQuery(itemId, position);
   }
 
   /**
@@ -286,7 +361,7 @@ export class ItemRepository extends BaseRepository<Item> {
   async reorderItems(budgetId: string, itemOrders: Array<{ id: string; sort: number }>) {
     // Update sort order for multiple items in a transaction
     const promises = itemOrders.map(({ id, sort }) =>
-      itemQueries.update(id, { sort_order: sort })
+      this.queryUpdate(id, { sort_order: sort })
     );
     const results = await Promise.all(promises);
     // Count only successful updates (non-null results)
@@ -313,11 +388,11 @@ export class ItemRepository extends BaseRepository<Item> {
    */
   async updateAccountReferences(budgetId: string, oldAccountId: string, newAccountId?: string) {
     // Find all items with the old account ID
-    const items = await itemQueries.findByAccountId(budgetId, oldAccountId);
+    const items = await this.queryFindByAccountId(budgetId, oldAccountId);
 
     // Update each item with the new account ID (or empty string if removing)
     const promises = items.map(item =>
-      itemQueries.update(item.id, { account_id: newAccountId || '' })
+      this.queryUpdate((item as { id: string }).id, { account_id: newAccountId || '' })
     );
     const results = await Promise.all(promises);
 
@@ -345,11 +420,11 @@ export class ItemRepository extends BaseRepository<Item> {
    */
   async updateCategoryReferences(budgetId: string, oldCategoryId: string, newCategoryId?: string) {
     // Find all items with the old category ID
-    const items = await itemQueries.findByCategoryId(budgetId, oldCategoryId);
+    const items = await this.queryFindByCategoryId(budgetId, oldCategoryId);
 
     // Update each item with the new category ID (or empty string if removing)
     const promises = items.map(item =>
-      itemQueries.update(item.id, { category_id: newCategoryId || '' })
+      this.queryUpdate((item as { id: string }).id, { category_id: newCategoryId || '' })
     );
     const results = await Promise.all(promises);
 
@@ -400,6 +475,182 @@ export class ItemRepository extends BaseRepository<Item> {
       }
       await this.publishEvent(createItemEvent('delete', this.firebaseUid, item.budget_id, itemId, {} as Item, this.correlationId, sharedUsers));
     });
+  }
+
+  /**
+   * Private query methods (moved from query-helpers.ts)
+   */
+  private async queryFindById(id: string) {
+    const result = await this.sqlClient`
+      SELECT * FROM items WHERE id = ${id}
+    `;
+    return result[0] || null;
+  }
+
+  private async queryFindByBudgetId(budgetId: string) {
+    return await this.sqlClient`
+      SELECT * FROM items
+      WHERE budget_id = ${budgetId}
+      ORDER BY sort_order, name
+    `;
+  }
+
+  private async queryFindByAccountId(budgetId: string, accountId: string) {
+    return await this.sqlClient`
+      SELECT * FROM items
+      WHERE budget_id = ${budgetId} AND account_id = ${accountId}
+      ORDER BY sort_order, name
+    `;
+  }
+
+  private async queryFindByCategoryId(budgetId: string, categoryId: string) {
+    return await this.sqlClient`
+      SELECT * FROM items
+      WHERE budget_id = ${budgetId} AND category_id = ${categoryId}
+      ORDER BY sort_order, name
+    `;
+  }
+
+  private async queryUpdate(id: string, data: Partial<{
+    name: string;
+    description: string;
+    bank_description: string;
+    track_actuals: boolean;
+    auto_pay: boolean;
+    sort_order: number;
+    account_id: string;
+    category_id: string;
+  }>) {
+    const setClauses: string[] = [];
+    const values: Array<string | number | boolean> = [id];
+    let paramIndex = 2;
+
+    Object.entries(data).forEach(([key, value]) => {
+      if (value !== undefined) {
+        setClauses.push(`${key} = $${paramIndex++}`);
+        values.push(value);
+      }
+    });
+
+    if (setClauses.length === 0) return null;
+
+    setClauses.push('updated_at = NOW()');
+
+    const queryText = `
+      UPDATE items
+      SET ${setClauses.join(', ')}
+      WHERE id = $1
+      RETURNING *
+    `;
+
+    const { sql } = await import('../db/config');
+    const result = await sql.unsafe(queryText, values);
+    return result[0] || null;
+  }
+
+  private async getDeletedPositions(itemId: string) {
+    const result = await this.sqlClient`
+      SELECT position FROM item_deleted_positions
+      WHERE item_id = ${itemId}
+      ORDER BY position
+    `;
+    return result.map(r => (r as { position: number }).position);
+  }
+
+  private async getResolvedPositions(itemId: string) {
+    const result = await this.sqlClient`
+      SELECT position FROM item_resolved_positions
+      WHERE item_id = ${itemId}
+      ORDER BY position
+    `;
+    return result.map(r => (r as { position: number }).position);
+  }
+
+  private async addDeletedPositionQuery(itemId: string, position: number) {
+    await this.sqlClient`
+      INSERT INTO item_deleted_positions (item_id, position)
+      VALUES (${itemId}, ${position})
+      ON CONFLICT DO NOTHING
+    `;
+  }
+
+  private async addResolvedPositionQuery(itemId: string, position: number) {
+    await this.sqlClient`
+      INSERT INTO item_resolved_positions (item_id, position)
+      VALUES (${itemId}, ${position})
+      ON CONFLICT DO NOTHING
+    `;
+  }
+
+  private async findSchedulesByItemId(itemId: string) {
+    const schedules = await this.sqlClient`
+      SELECT * FROM schedules
+      WHERE item_id = ${itemId}
+      ORDER BY created_at
+    `;
+
+    // Get monthly dates for each schedule
+    for (const schedule of schedules) {
+      const monthlyDates = await this.sqlClient`
+        SELECT day_of_month FROM schedule_monthly_dates
+        WHERE schedule_id = ${schedule.id}
+        ORDER BY day_of_month
+      `;
+      schedule.monthly_dates = monthlyDates.map(d => (d as { day_of_month: number }).day_of_month);
+
+      const weekDays = await this.sqlClient`
+        SELECT day_of_week FROM schedule_weekdays
+        WHERE schedule_id = ${schedule.id}
+        ORDER BY day_of_week
+      `;
+      schedule.week_days = weekDays.map(d => (d as { day_of_week: number }).day_of_week);
+    }
+
+    return schedules;
+  }
+
+  private async findTransactionHashesByItemId(itemId: string) {
+    return await this.sqlClient`
+      SELECT hash, processed_date, created_at
+      FROM transaction_hashes
+      WHERE item_id = ${itemId}
+      ORDER BY created_at DESC
+    `;
+  }
+
+  private async getItemWithRelationsHelper(itemId: string): Promise<DbItemWithRelations | null> {
+    const item = await this.queryFindById(itemId);
+    if (!item) return null;
+
+    const [schedules, deletedPositions, resolvedPositions, transactionHashes, category, account] = await Promise.all([
+      this.findSchedulesByItemId(itemId),
+      this.getDeletedPositions(itemId),
+      this.getResolvedPositions(itemId),
+      this.findTransactionHashesByItemId(itemId),
+      item.category_id ? this.sqlClient<DbCategory[]>`SELECT * FROM categories WHERE id = ${item.category_id}`.then(rows => rows[0] || null) : Promise.resolve(null),
+      item.account_id ? this.sqlClient<DbAccount[]>`SELECT * FROM accounts WHERE id = ${item.account_id}`.then(rows => rows[0] || null) : Promise.resolve(null)
+    ]);
+
+    return {
+      id: item.id,
+      budget_id: item.budget_id,
+      account_id: item.account_id,
+      category_id: item.category_id,
+      name: item.name,
+      description: item.description,
+      bank_description: item.bank_description,
+      track_actuals: item.track_actuals,
+      auto_pay: item.auto_pay,
+      sort_order: item.sort_order,
+      created_at: item.created_at,
+      updated_at: item.updated_at,
+      schedules: schedules as unknown as DbSchedule[],
+      deleted_positions: deletedPositions,
+      resolved_positions: resolvedPositions,
+      transaction_hashes: transactionHashes as unknown as DbTransactionHash[],
+      category: category as unknown as DbCategory | null,
+      account: account as unknown as DbAccount | null
+    };
   }
 
   /**
