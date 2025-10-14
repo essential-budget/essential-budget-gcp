@@ -126,7 +126,7 @@ export const requirePremium = createMiddleware<{
   // Store PostgreSQL user ID in context for route handlers
   c.set('pgUserId', pgUser.id);
 
-  const subscriptionStatus = await subscriptionService.getSubscriptionStatus(decodedToken.uid);
+  const subscriptionStatus = await subscriptionService.getSubscriptionStatus(pgUser.id);
 
   if (!subscriptionStatus.isPremium) {
     return c.json(

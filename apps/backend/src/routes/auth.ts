@@ -7,6 +7,7 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 // Hono convention: create typed app with Variables
 type Variables = {
   user: DecodedIdToken;
+  pgUserId: string;
 };
 
 const app = new Hono<{ Variables: Variables }>();
@@ -49,9 +50,10 @@ app.get('/sys-check-7f3x9k', async (c) => {
 // Auth verification endpoint (requires auth)
 app.get('/auth-verify-9m2p4v', requireAuth, async (c) => {
   const user = c.get('user');
+  const pgUserId = c.get('pgUserId');
 
   try {
-    const subscriptionStatus = await subscriptionService.getSubscriptionStatus(user.uid);
+    const subscriptionStatus = await subscriptionService.getSubscriptionStatus(pgUserId);
 
     return c.json({
       authenticated: true,
