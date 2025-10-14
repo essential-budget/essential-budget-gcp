@@ -19,11 +19,19 @@ import {
   trashOutline,
   personAddOutline,
   checkmarkCircle,
+  globeOutline,
+  lockClosedOutline,
+  copyOutline,
+  linkOutline,
 } from 'ionicons/icons';
 import type { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import type {
   BudgetShareResponse,
   PermissionLevel,
+} from '@my-eb-app/shared/schemas';
+import {
+  ShareBudgetRequestSchema,
+  BudgetIdParamSchema,
 } from '@my-eb-app/shared/schemas';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FormError from '@/core/components/FormError';
@@ -58,9 +66,26 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
   const [shareVisibility, setShareVisibility] = useState(false);
+  const [isPublic, setIsPublic] = useState(false);
   const [presentToast] = useIonToast();
   const [presentAlert] = useIonAlert();
   const { budgetTrackerService } = useApp();
+
+  // Helper: Validate budget ID with Zod
+  const validateBudgetId = (budgetId: string | undefined): boolean => {
+    if (!budgetId) {
+      setError('Budget ID is required');
+      return false;
+    }
+
+    const validation = BudgetIdParamSchema.safeParse({ budgetId });
+    if (!validation.success) {
+      setError('Invalid budget ID');
+      return false;
+    }
+
+    return true;
+  };
 
   // Load shares when modal opens
   const loadShares = useCallback(async () => {
@@ -91,9 +116,11 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
   useEffect(() => {
     if (isOpen && budget) {
       loadShares();
-      // Initialize shareVisibility from budget when modal opens
-      const initialValue = (budget as any).shrVis || false;
-      setShareVisibility(initialValue);
+      // Initialize shareVisibility and isPublic from budget when modal opens
+      const initialShareVisibility = (budget as any).shrVis || false;
+      const initialIsPublic = (budget as any).isPub || false;
+      setShareVisibility(initialShareVisibility);
+      setIsPublic(initialIsPublic);
     } else {
       // Reset form when modal closes
       setNewShare({ email: '', permission: 'view' });
@@ -102,20 +129,22 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
     }
   }, [isOpen, budget?.id, loadShares]);
 
-  const validateEmail = (email: string): boolean => {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return emailRegex.test(email);
-  };
-
   const handleShareBudget = async () => {
     setTouched(true);
 
-    if (!newShare.email.trim() || !validateEmail(newShare.email.trim())) {
-      setError('Please enter a valid email address');
+    if (!budget?.id || !validateBudgetId(budget.id)) return;
+
+    // Validate share request with Zod
+    const shareValidation = ShareBudgetRequestSchema.safeParse({
+      email: newShare.email.trim(),
+      permission: newShare.permission,
+    });
+
+    if (!shareValidation.success) {
+      const firstError = shareValidation.error.issues[0];
+      setError(firstError.message);
       return;
     }
-
-    if (!budget?.id) return;
 
     setIsSaving(true);
     setError(null);
@@ -123,8 +152,8 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
     try {
       await budgetTrackerService.shareBudget(
         budget.id,
-        newShare.email.trim(),
-        newShare.permission,
+        shareValidation.data.email,
+        shareValidation.data.permission,
       );
 
       presentToast({
@@ -137,8 +166,9 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
       setNewShare({ email: '', permission: 'view' });
       setTouched(false);
 
-      // Reload shares
+      // Reload shares in modal and budgets list
       await loadShares();
+      await budgetTrackerService.loadBudgets();
     } catch (err: any) {
       console.error('Failed to share budget:', err);
       const errorMessage = err?.message || 'Failed to share budget';
@@ -157,7 +187,7 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
     share: BudgetShareResponse,
     newPermission: PermissionLevel,
   ) => {
-    if (!budget?.id || !share.shared_with_user_id) return;
+    if (!budget?.id || !validateBudgetId(budget.id) || !share.shared_with_user_id) return;
 
     try {
       await budgetTrackerService.updateSharePermission(
@@ -185,34 +215,50 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
   };
 
   const handleRevokeShare = async (share: BudgetShareResponse) => {
-    if (!budget?.id || !share.shared_with_user_id) return;
+    if (!budget?.id || !validateBudgetId(budget.id)) return;
+
+    // For pending shares (no user_id), we need to handle differently
+    const isPending = !share.shared_with_user_id;
+    const displayMessage = isPending
+      ? `Cancel invitation for ${share.shared_with_email}?`
+      : `Remove access for ${share.shared_with_email}?`;
 
     presentAlert({
-      header: 'Revoke Access',
-      message: `Remove access for ${share.shared_with_email}?`,
+      header: isPending ? 'Cancel Invitation' : 'Revoke Access',
+      message: displayMessage,
       buttons: [
         {
           text: 'Cancel',
           role: 'cancel',
         },
         {
-          text: 'Revoke',
+          text: isPending ? 'Cancel Invitation' : 'Revoke',
           role: 'destructive',
           handler: async () => {
             try {
-              await budgetTrackerService.revokeShare(
-                budget.id,
-                share.shared_with_user_id!,
-              );
+              if (isPending) {
+                // For pending shares, pass email (backend accepts both IDs and emails)
+                await budgetTrackerService.revokeShare(
+                  budget.id,
+                  share.shared_with_email,
+                );
+              } else {
+                // For accepted shares, use the user ID
+                await budgetTrackerService.revokeShare(
+                  budget.id,
+                  share.shared_with_user_id!,
+                );
+              }
 
               presentToast({
-                message: 'Access revoked',
+                message: isPending ? 'Invitation cancelled' : 'Access revoked',
                 duration: 2000,
                 color: 'success',
               });
 
-              // Reload shares
+              // Reload shares and budgets list
               await loadShares();
+              await budgetTrackerService.loadBudgets();
             } catch (err: any) {
               console.error('Failed to revoke share:', err);
               presentToast({
@@ -228,7 +274,7 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
   };
 
   const handleToggleShareVisibility = async (enabled: boolean) => {
-    if (!budget?.id) return;
+    if (!budget?.id || !validateBudgetId(budget.id)) return;
 
     // Optimistically update UI immediately
     setShareVisibility(enabled);
@@ -265,6 +311,131 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
     }
   };
 
+  const handleMakeBudgetPublic = async () => {
+    if (!budget?.id || !validateBudgetId(budget.id)) return;
+
+    const shareCount = shares.length - 1; // Subtract 1 for owner
+    const sharedMessage =
+      'This budget will become publicly visible and all current permissions will be permanently deleted.';
+    const standardMessage = 'This budget will become publicly visible.';
+    const message =
+      shareCount > 0
+        ? `${sharedMessage}`
+        : `${standardMessage}\n\nAre you sure you want to continue?`;
+
+    presentAlert({
+      header: 'Make Budget Public',
+      message,
+      buttons: [
+        {
+          text: 'Cancel',
+          role: 'cancel',
+        },
+        {
+          text: 'Make Public',
+          role: 'destructive',
+          handler: async () => {
+            try {
+              const result = await budgetTrackerService.makeBudgetPublic(
+                budget.id,
+              );
+
+              // Update local state immediately
+              setIsPublic(true);
+
+              presentToast({
+                message:
+                  result.deletedShareCount > 0
+                    ? `Budget is now public. ${result.deletedShareCount} share${result.deletedShareCount === 1 ? '' : 's'} removed.`
+                    : 'Budget is now public',
+                duration: 3000,
+                color: 'success',
+              });
+
+              // Reload budgets and shares
+              await budgetTrackerService.loadBudgets();
+              await loadShares();
+            } catch (err: any) {
+              console.error('Failed to make budget public:', err);
+              presentToast({
+                message: err?.message || 'Failed to make budget public',
+                duration: 3000,
+                color: 'danger',
+              });
+            }
+          },
+        },
+      ],
+    });
+  };
+
+  const handleMakeBudgetPrivate = async () => {
+    if (!budget?.id || !validateBudgetId(budget.id)) return;
+
+    presentAlert({
+      header: 'Make Budget Private',
+      message:
+        'This budget will return to owner-only access. You can share it again later.',
+      buttons: [
+        {
+          text: 'Cancel',
+          role: 'cancel',
+        },
+        {
+          text: 'Make Private',
+          handler: async () => {
+            try {
+              await budgetTrackerService.makeBudgetPrivate(budget.id);
+
+              // Update local state immediately
+              setIsPublic(false);
+
+              presentToast({
+                message: 'Budget is now private',
+                duration: 2000,
+                color: 'success',
+              });
+
+              // Reload budgets
+              await budgetTrackerService.loadBudgets();
+            } catch (err: any) {
+              console.error('Failed to make budget private:', err);
+              presentToast({
+                message: err?.message || 'Failed to make budget private',
+                duration: 3000,
+                color: 'danger',
+              });
+            }
+          },
+        },
+      ],
+    });
+  };
+
+  const handleCopyPublicLink = async () => {
+    if (!budget?.id || !validateBudgetId(budget.id)) return;
+
+    // Generate the public budget URL
+    const publicUrl = `${window.location.origin}/budgets/${budget.id}/public`;
+
+    try {
+      await navigator.clipboard.writeText(publicUrl);
+      presentToast({
+        message: 'Link copied to clipboard',
+        duration: 2000,
+        color: 'success',
+        icon: copyOutline,
+      });
+    } catch (err) {
+      console.error('Failed to copy link:', err);
+      presentToast({
+        message: 'Failed to copy link',
+        duration: 2000,
+        color: 'danger',
+      });
+    }
+  };
+
   const getPermissionLabel = (permission: PermissionLevel): string => {
     switch (permission) {
       case 'view':
@@ -283,15 +454,14 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={`Share "${budget?.nm || 'Budget'}"`}
-      cancelButtonText="Cancel"
-      saveButtonText="Done"
-      onSave={onClose}
+      showCloseIconOnly={true}
     >
       <IonContent className="budget-sharing-modal">
         <div className="sharing-container">
-          {/* Add New Share Section */}
-          <div className="add-share-section">
-            <h3 className="section-title">Add People</h3>
+          {/* Add New Share Section - Hide if budget is public */}
+          {budget?.perm === 'owner' && !isPublic && (
+            <div className="add-share-section">
+              <h3 className="section-title">Add People</h3>
             <IonList lines="full">
               <IonItem>
                 <FieldLabel label="Email Address" />
@@ -346,9 +516,11 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
               </IonButton>
             </div>
           </div>
+          )}
 
-          {/* Current Shares Section */}
-          <div className="current-shares-section">
+          {/* Current Shares Section - Hide if budget is public */}
+          {!isPublic && (
+            <div className="current-shares-section">
             <h3 className="section-title">
               People with Access {shares.length > 0 && `(${shares.length})`}
             </h3>
@@ -419,14 +591,22 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
               </IonList>
             )}
           </div>
+          )}
 
-          {/* Sharing Visibility Toggle */}
-          {budget?.perm === 'owner' && (
+          {/* Sharing Visibility Toggle - Hide if budget is public */}
+          {budget?.perm === 'owner' && !isPublic && (
             <div className="sharing-visibility-section">
               <IonList lines="full">
                 <IonItem>
                   <IonLabel>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginRight: '16px' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        marginRight: '16px',
+                      }}
+                    >
                       <h3>Show Full Sharing Details</h3>
                       <InfoPopover
                         content="Allow all shared users to see the complete list of who has access. When disabled (default), editors and viewers only see who shared with them."
@@ -447,24 +627,135 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
             </div>
           )}
 
-          {/* Permission Info */}
-          <div className="permission-info">
-            <IonNote>
-              <strong>Permission Levels:</strong>
-              <ul>
-                <li>
-                  <strong>View Only:</strong> Can view budget data
-                </li>
-                <li>
-                  <strong>Can Edit:</strong> Can view and modify budget data
-                </li>
-                <li>
-                  <strong>Owner:</strong> Can edit, delete and share the budget
-                  with others
-                </li>
-              </ul>
-            </IonNote>
-          </div>
+          {/* Public Budget Section */}
+          {isPublic && (
+            <div className="public-budget-section">
+              <h3 className="section-title">
+                <div
+                  style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+                >
+                  Public Access
+                  {budget?.perm === 'owner' && (
+                    <InfoPopover
+                      content="Public budgets can be viewed by anyone with the link. Direct shares are removed when making a budget public. Use this for sharing with many people."
+                      triggerId="public-budget-info"
+                      iconSize={20}
+                    />
+                  )}
+                </div>
+              </h3>
+
+              <div className="public-status">
+                <div className="status-indicator public">
+                  <IonIcon icon={globeOutline} />
+                  <span>This budget is PUBLIC</span>
+                </div>
+
+                {/* Public Link Display */}
+                <div className="public-link-section">
+                  <IonLabel>
+                    <h4 style={{ marginBottom: '8px', fontWeight: 600 }}>Share Link</h4>
+                    <IonNote style={{ fontSize: '12px' }}>
+                      Anyone with this link can view the budget
+                    </IonNote>
+                  </IonLabel>
+                  <div className="link-display">
+                    <div className="link-text">
+                      <IonIcon icon={linkOutline} style={{ marginRight: '8px' }} />
+                      <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {`${window.location.origin}/budgets/${budget?.id}/public`}
+                      </span>
+                    </div>
+                    <IonButton
+                      fill="solid"
+                      size="default"
+                      onClick={handleCopyPublicLink}
+                      style={{ marginTop: '8px' }}
+                    >
+                      <IonIcon slot="start" icon={copyOutline} />
+                      Copy Link
+                    </IonButton>
+                  </div>
+                </div>
+
+                {/* Owner-only controls */}
+                {budget?.perm === 'owner' && (
+                  <IonButton
+                    expand="block"
+                    color="medium"
+                    onClick={handleMakeBudgetPrivate}
+                  >
+                    <IonIcon slot="start" icon={lockClosedOutline} />
+                    Make Private
+                  </IonButton>
+                )}
+
+                {/* Non-owner info */}
+                {budget?.perm !== 'owner' && (
+                  <div className="non-owner-info">
+                    <IonNote>
+                      You have view-only access to this public budget.
+                      Contact the budget owner to request edit access.
+                    </IonNote>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Private Budget Section (for owners only) */}
+          {!isPublic && budget?.perm === 'owner' && (
+            <div className="public-budget-section">
+              <h3 className="section-title">
+                <div
+                  style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+                >
+                  Public Access
+                  <InfoPopover
+                    content="Public budgets can be viewed by anyone with the link. Direct shares are removed when making a budget public. Use this for sharing with many people."
+                    triggerId="public-budget-info"
+                    iconSize={20}
+                  />
+                </div>
+              </h3>
+
+              <div className="public-status">
+                <div className="status-indicator private">
+                  <IonIcon icon={lockClosedOutline} />
+                  <span>This budget is PRIVATE</span>
+                </div>
+                <IonButton
+                  expand="block"
+                  color="warning"
+                  onClick={handleMakeBudgetPublic}
+                >
+                  <IonIcon slot="start" icon={globeOutline} />
+                  Make Public
+                </IonButton>
+              </div>
+            </div>
+          )}
+
+          {/* Permission Info - Hide if budget is public */}
+          {!isPublic && (
+            <div className="permission-info">
+              <IonNote>
+                <strong>Permission Levels:</strong>
+                <ul>
+                  <li>
+                    <strong>View Only:</strong> Can view budget data
+                  </li>
+                  <li>
+                    <strong>Can Edit:</strong> Can view and modify budget data
+                  </li>
+                  <li>
+                    <strong>Owner:</strong> Can edit, delete and share the budget
+                    with others
+                  </li>
+                </ul>
+              </IonNote>
+            </div>
+          )}
         </div>
       </IonContent>
     </StandardModalLayout>

@@ -604,6 +604,84 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
+  async makeBudgetPublic(budgetId: string): Promise<{ deletedShareCount: number }> {
+    try {
+      return await this.budgetRepository.makeBudgetPublic(budgetId);
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'makeBudgetPublic',
+        entity: 'Budget',
+        data: { budgetId },
+      });
+      throw error;
+    }
+  }
+
+  async makeBudgetPrivate(budgetId: string): Promise<void> {
+    try {
+      await this.budgetRepository.makeBudgetPrivate(budgetId);
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'makeBudgetPrivate',
+        entity: 'Budget',
+        data: { budgetId },
+      });
+      throw error;
+    }
+  }
+
+  async getPublicBudget(budgetId: string): Promise<Budget | null> {
+    try {
+      return await this.budgetRepository.getPublicBudget(budgetId);
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'getPublicBudget',
+        entity: 'Budget',
+        data: { budgetId },
+      });
+      return null;
+    }
+  }
+
+  async addPublicBudget(budgetId: string): Promise<void> {
+    try {
+      await this.budgetRepository.addPublicBudget(budgetId);
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'addPublicBudget',
+        entity: 'Budget',
+        data: { budgetId },
+      });
+      throw error;
+    }
+  }
+
+  async removePublicBudget(budgetId: string): Promise<void> {
+    try {
+      await this.budgetRepository.removePublicBudget(budgetId);
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'removePublicBudget',
+        entity: 'Budget',
+        data: { budgetId },
+      });
+      throw error;
+    }
+  }
+
+  async hasAddedPublicBudget(budgetId: string): Promise<boolean> {
+    try {
+      return await this.budgetRepository.hasAddedPublicBudget(budgetId);
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'hasAddedPublicBudget',
+        entity: 'Budget',
+        data: { budgetId },
+      });
+      return false;
+    }
+  }
+
   async reorderBudgets(budgetId: string, newPosition: number): Promise<void> {
     try {
       await this.budgetRepository.changeBudgetSort(budgetId, newPosition);

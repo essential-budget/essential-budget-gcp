@@ -75,6 +75,7 @@ export class ApiBudgetService implements BudgetService {
     if (budget.ai !== undefined) updates.ai = budget.ai;
     if (budget.int !== undefined) updates.int = budget.int;
     if (budget.shrVis !== undefined) updates.shrVis = budget.shrVis;
+    if ((budget as any).isPub !== undefined) (updates as any).isPub = (budget as any).isPub;
 
     return updates;
   }
@@ -272,12 +273,12 @@ export class ApiBudgetService implements BudgetService {
   /**
    * Revoke budget share for a user
    * @param budgetId Budget ID
-   * @param userFirebaseUid Firebase UID of the shared user
+   * @param userIdentifier Firebase UID or email of the shared user (email for pending shares)
    */
-  async revokeShare(budgetId: string, userFirebaseUid: string): Promise<void> {
+  async revokeShare(budgetId: string, userIdentifier: string): Promise<void> {
     await this.apiService.request<{ success: boolean; message: string }>(
       'DELETE',
-      `/api/budgets/${budgetId}/share/${userFirebaseUid}`
+      `/api/budgets/${budgetId}/share/${userIdentifier}`
     );
   }
 
@@ -292,6 +293,86 @@ export class ApiBudgetService implements BudgetService {
       `/api/budgets/${budgetId}/permission`
     );
     return response.permission;
+  }
+
+  /**
+   * Make a budget public (deletes all direct shares)
+   * @param budgetId Budget ID
+   * @returns Number of shares that were deleted
+   */
+  async makeBudgetPublic(budgetId: string): Promise<{ deletedShareCount: number }> {
+    const response = await this.apiService.request<{
+      success: boolean;
+      message: string;
+      deletedShareCount: number;
+    }>(
+      'POST',
+      `/api/budgets/${budgetId}/make-public`
+    );
+    return { deletedShareCount: response.deletedShareCount };
+  }
+
+  /**
+   * Make a budget private (remove public status)
+   * @param budgetId Budget ID
+   */
+  async makeBudgetPrivate(budgetId: string): Promise<void> {
+    await this.apiService.request<{ success: boolean; message: string }>(
+      'POST',
+      `/api/budgets/${budgetId}/make-private`
+    );
+  }
+
+  /**
+   * Get public budget details (no authentication required)
+   * @param budgetId Budget ID
+   * @returns Budget data or null if not found or not public
+   */
+  async getPublicBudget(budgetId: string): Promise<Budget | null> {
+    try {
+      return await this.apiService.request<Budget>(
+        'GET',
+        `/api/budgets/${budgetId}/public`
+      );
+    } catch (error) {
+      console.error('Error fetching public budget:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Add a public budget to user's list
+   * @param budgetId Budget ID
+   */
+  async addPublicBudget(budgetId: string): Promise<void> {
+    await this.apiService.request<{ success: boolean; message: string; id: string }>(
+      'POST',
+      `/api/budgets/${budgetId}/add-public`
+    );
+  }
+
+  /**
+   * Remove a public budget from user's list
+   * @param budgetId Budget ID
+   */
+  async removePublicBudget(budgetId: string): Promise<void> {
+    await this.apiService.request<{ success: boolean; message: string }>(
+      'DELETE',
+      `/api/budgets/${budgetId}/remove-public`
+    );
+  }
+
+  /**
+   * Check if user has added a public budget to their list
+   * @param budgetId Budget ID
+   * @returns True if user has added this budget, false otherwise
+   */
+  async hasAddedPublicBudget(budgetId: string): Promise<boolean> {
+    const response = await this.apiService.request<{ hasAdded: boolean }>(
+      'GET',
+      `/api/budgets/${budgetId}/has-added`
+    );
+    return response.hasAdded;
   }
 
   // ============= CLEANUP =============

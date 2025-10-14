@@ -19,6 +19,10 @@ import {
   HistoryService,
 } from '@/features/budget-tracker/history/repositories/HistoryService';
 import { PaginationCursor } from '../history/repositories/HistoryService';
+import type {
+  BudgetShareResponse,
+  PermissionLevel,
+} from '@my-eb-app/shared/schemas';
 
 export interface IBudgetTrackerService {
   // Observable streams (including missing ones from data.service)
@@ -49,6 +53,20 @@ export interface IBudgetTrackerService {
   loadBudgets(): Promise<void>;
   deleteBudget(budgetId: string): Promise<void>;
   reorderBudgets(budgetId: string, newPosition: number): Promise<void>;
+
+  // Budget Sharing Operations
+  shareBudget(budgetId: string, email: string, permission?: PermissionLevel): Promise<BudgetShareResponse>;
+  getBudgetShares(budgetId: string): Promise<BudgetShareResponse[]>;
+  updateSharePermission(budgetId: string, userFirebaseUid: string, permission: PermissionLevel): Promise<BudgetShareResponse>;
+  revokeShare(budgetId: string, userFirebaseUid: string): Promise<void>;
+  makeBudgetPublic(budgetId: string): Promise<{ deletedShareCount: number }>;
+  makeBudgetPrivate(budgetId: string): Promise<void>;
+
+  // Public Budget Operations
+  getPublicBudget(budgetId: string): Promise<Budget | null>;
+  addPublicBudget(budgetId: string): Promise<void>;
+  removePublicBudget(budgetId: string): Promise<void>;
+  hasAddedPublicBudget(budgetId: string): Promise<boolean>;
 
   // Account Operations
   selectAccount(accountId: string): void;

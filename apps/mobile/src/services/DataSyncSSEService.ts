@@ -270,6 +270,17 @@ export class DataSyncSSEService {
   }
 
   /**
+   * Get user's timezone using browser API
+   */
+  private getUserTimezone(): string {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch {
+      return 'UTC';
+    }
+  }
+
+  /**
    * Connect to the SSE endpoint using fetch-event-source with Authorization header
    */
   async connect(): Promise<void> {
@@ -308,6 +319,7 @@ export class DataSyncSSEService {
         signal: this.abortController.signal,
         headers: {
           Authorization: `Bearer ${token}`,
+          'X-Timezone': this.getUserTimezone(),
         },
 
         onopen: (response) => {

@@ -23,12 +23,23 @@ CREATE TABLE budgets (
   sort_order NUMERIC(15, 8) NOT NULL DEFAULT 100,
   is_ai_generated BOOLEAN DEFAULT false,
   is_integrated_ai BOOLEAN DEFAULT false,
+  share_details_visible_to_all BOOLEAN NOT NULL DEFAULT FALSE,
+  is_public BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+COMMENT ON COLUMN budgets.share_details_visible_to_all IS
+'Controls whether all shared users (editors/viewers) can see the full list of people the budget is shared with.
+If FALSE (default), only owners see the full list. Editors/viewers only see who shared with them and when.
+If TRUE, all shared users can see the complete sharing list.';
+
+COMMENT ON COLUMN budgets.is_public IS
+  'Whether this budget is publicly accessible via link. Public budgets have unlimited subscribers with view-only access. Only the owner can set this flag.';
+
 CREATE INDEX idx_budgets_user_sort ON budgets(user_id, sort_order);
 CREATE INDEX idx_budgets_created_desc ON budgets(created_at DESC);
+CREATE INDEX idx_budgets_public ON budgets(is_public) WHERE is_public = true;
 
 -- Accounts table
 CREATE TABLE accounts (
@@ -217,6 +228,24 @@ ALTER TABLE budget_shares
 ADD CONSTRAINT unique_budget_share
 UNIQUE (budget_id, shared_with_email);
 
+-- Public budget users table (for unlimited public budget subscriptions)
+CREATE TABLE public_budget_users (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  budget_id UUID NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  subscribed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT unique_budget_user UNIQUE (budget_id, user_id)
+);
+
+CREATE INDEX idx_public_budget_users_budget ON public_budget_users(budget_id);
+CREATE INDEX idx_public_budget_users_user ON public_budget_users(user_id);
+CREATE INDEX idx_public_budget_users_subscribed ON public_budget_users(subscribed_at DESC);
+
+COMMENT ON TABLE public_budget_users IS
+  'Tracks users who have added public budgets to their list. Users opt-in to add (unlike direct shares which are owner-initiated). All access is view-only.';
+
 -- ============================================================================
 -- HISTORY TABLE (For resolved/deleted budget items)
 -- ============================================================================
@@ -357,8 +386,9 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql IMMUTABLE;
 
--- Function to check if user has access to budget (ownership or sharing)
+-- Function to check if user has access to budget (ownership, sharing, or public subscription)
 -- STABLE: Result won't change within transaction (enables RLS query optimization)
+-- This function is used by ALL RLS policies to check budget access
 CREATE OR REPLACE FUNCTION fn_user_can_access_budget(
   p_user_id UUID,
   p_budget_id UUID,
@@ -369,6 +399,7 @@ STABLE
 AS $$
 DECLARE
   v_has_access BOOLEAN;
+  v_is_public BOOLEAN;
 BEGIN
   -- Check if user owns the budget
   SELECT EXISTS(
@@ -380,7 +411,28 @@ BEGIN
     RETURN TRUE;
   END IF;
 
-  -- Check if budget is shared with user
+  -- Check if budget is public and user has added it
+  -- Public budgets are always read-only (view permission only)
+  IF p_required_permission = 'view' THEN
+    -- Check if budget is public
+    SELECT is_public INTO v_is_public
+    FROM budgets
+    WHERE id = p_budget_id;
+
+    IF v_is_public THEN
+      -- Check if user has added this public budget to their list
+      SELECT EXISTS(
+        SELECT 1 FROM public_budget_users
+        WHERE budget_id = p_budget_id AND user_id = p_user_id
+      ) INTO v_has_access;
+
+      IF v_has_access THEN
+        RETURN TRUE;
+      END IF;
+    END IF;
+  END IF;
+
+  -- Check if budget is shared with user via direct sharing
   IF p_required_permission = 'view' THEN
     SELECT EXISTS(
       SELECT 1 FROM budget_shares
@@ -412,6 +464,9 @@ BEGIN
   RETURN v_has_access;
 END;
 $$;
+
+COMMENT ON FUNCTION fn_user_can_access_budget IS
+  'Checks if user has access to a budget via ownership, direct sharing, or public budget subscription. Public budgets grant view-only access.';
 
 -- Function to validate account belongs to budget
 CREATE OR REPLACE FUNCTION fn_validate_account_budget(
@@ -465,7 +520,8 @@ SELECT
   b.currency AS cur,
   b.sort_order AS sort,
   b.is_ai_generated AS ai,
-  b.is_integrated_ai AS "int"
+  b.is_integrated_ai AS "int",
+  b.is_public AS "isPub"
 FROM budgets b;
 
 -- View for accounts with field mappings
@@ -822,7 +878,11 @@ CREATE OR REPLACE FUNCTION fn_update_budget(
   p_user_id UUID,
   p_budget_id UUID,
   p_name TEXT DEFAULT NULL,
-  p_currency TEXT DEFAULT NULL
+  p_currency TEXT DEFAULT NULL,
+  p_sort_order INTEGER DEFAULT NULL,
+  p_is_ai_generated BOOLEAN DEFAULT NULL,
+  p_is_integrated_ai BOOLEAN DEFAULT NULL,
+  p_share_details_visible_to_all BOOLEAN DEFAULT NULL
 )
 RETURNS void
 LANGUAGE plpgsql
@@ -833,11 +893,15 @@ BEGIN
     RAISE EXCEPTION 'User does not have permission to edit this budget';
   END IF;
 
-  -- Update budget
+  -- Update budget (only updates fields that are provided)
   UPDATE budgets
   SET
     name = COALESCE(p_name, name),
     currency = COALESCE(p_currency, currency),
+    sort_order = COALESCE(p_sort_order, sort_order),
+    is_ai_generated = COALESCE(p_is_ai_generated, is_ai_generated),
+    is_integrated_ai = COALESCE(p_is_integrated_ai, is_integrated_ai),
+    share_details_visible_to_all = COALESCE(p_share_details_visible_to_all, share_details_visible_to_all),
     updated_at = NOW()
   WHERE id = p_budget_id;
 END;
@@ -887,6 +951,168 @@ END;
 $$;
 
 -- ============================================================================
+-- BUDGET SHARING LIMIT (Enforces 100 user maximum for direct sharing)
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION fn_check_budget_share_limit()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_share_count INTEGER;
+  v_is_existing_share BOOLEAN;
+BEGIN
+  -- Check if this is an update to an existing share (by email)
+  -- If so, allow it regardless of count (permission updates, etc.)
+  SELECT EXISTS(
+    SELECT 1 FROM budget_shares
+    WHERE budget_id = NEW.budget_id
+      AND LOWER(shared_with_email) = LOWER(NEW.shared_with_email)
+      AND id != COALESCE(NEW.id, '00000000-0000-0000-0000-000000000000'::uuid)
+  ) INTO v_is_existing_share;
+
+  -- If this is an update to an existing share, allow it
+  IF v_is_existing_share THEN
+    RETURN NEW;
+  END IF;
+
+  -- Count current accepted shares for this budget
+  SELECT COUNT(*)::INTEGER INTO v_share_count
+  FROM budget_shares
+  WHERE budget_id = NEW.budget_id
+    AND shared_with_user_id IS NOT NULL
+    AND accepted_at IS NOT NULL
+    AND (expires_at IS NULL OR expires_at > NOW())
+    -- Exclude the current record being inserted/updated
+    AND id != COALESCE(NEW.id, '00000000-0000-0000-0000-000000000000'::uuid);
+
+  -- Enforce 100 user limit
+  IF v_share_count >= 100 THEN
+    RAISE EXCEPTION 'Budget sharing limit reached (100 users maximum). For unlimited sharing, convert this budget to a Public Budget. See documentation for details.'
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+COMMENT ON FUNCTION fn_check_budget_share_limit() IS
+  'Enforces maximum of 100 accepted shares per budget for performance reasons (SSE broadcast O(n) complexity). For unlimited sharing, use Public Budgets feature instead.';
+
+DROP TRIGGER IF EXISTS trigger_check_budget_share_limit ON budget_shares;
+
+CREATE TRIGGER trigger_check_budget_share_limit
+  BEFORE INSERT ON budget_shares
+  FOR EACH ROW
+  EXECUTE FUNCTION fn_check_budget_share_limit();
+
+-- ============================================================================
+-- PUBLIC BUDGET FUNCTIONS
+-- ============================================================================
+
+-- Add public budget to user's list
+CREATE OR REPLACE FUNCTION fn_add_public_budget(
+  p_user_id UUID,
+  p_budget_id UUID
+)
+RETURNS UUID
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_subscription_id UUID;
+  v_is_public BOOLEAN;
+  v_is_owner BOOLEAN;
+BEGIN
+  -- Check if budget exists and is public
+  SELECT is_public INTO v_is_public
+  FROM budgets
+  WHERE id = p_budget_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Budget not found';
+  END IF;
+
+  IF NOT v_is_public THEN
+    RAISE EXCEPTION 'Budget is not public';
+  END IF;
+
+  -- Check if user is the owner (owners don't need to add their own budget)
+  SELECT EXISTS(
+    SELECT 1 FROM budgets
+    WHERE id = p_budget_id AND user_id = p_user_id
+  ) INTO v_is_owner;
+
+  IF v_is_owner THEN
+    RAISE EXCEPTION 'Budget owners cannot add their own budgets';
+  END IF;
+
+  -- Create or update subscription
+  INSERT INTO public_budget_users (budget_id, user_id)
+  VALUES (p_budget_id, p_user_id)
+  ON CONFLICT (budget_id, user_id)
+  DO UPDATE SET
+    subscribed_at = NOW(),
+    updated_at = NOW()
+  RETURNING id INTO v_subscription_id;
+
+  RETURN v_subscription_id;
+END;
+$$;
+
+COMMENT ON FUNCTION fn_add_public_budget IS
+  'Add a public budget to user''s list. Validates that budget is public and user is not the owner.';
+
+-- Remove public budget from user's list
+CREATE OR REPLACE FUNCTION fn_remove_public_budget(
+  p_user_id UUID,
+  p_budget_id UUID
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_deleted BOOLEAN;
+BEGIN
+  DELETE FROM public_budget_users
+  WHERE budget_id = p_budget_id
+    AND user_id = p_user_id;
+
+  v_deleted := FOUND;
+  RETURN v_deleted;
+END;
+$$;
+
+COMMENT ON FUNCTION fn_remove_public_budget IS
+  'Remove a public budget from user''s list. Returns true if entry was deleted.';
+
+-- Get user count for a public budget
+CREATE OR REPLACE FUNCTION fn_get_public_budget_user_count(
+  p_budget_id UUID
+)
+RETURNS INTEGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_count INTEGER;
+BEGIN
+  SELECT COUNT(*)::INTEGER INTO v_count
+  FROM public_budget_users
+  WHERE budget_id = p_budget_id;
+
+  RETURN v_count;
+END;
+$$;
+
+COMMENT ON FUNCTION fn_get_public_budget_user_count IS
+  'Get the number of users who have added a public budget to their list.';
+
+-- Trigger: Update updated_at timestamp for public_budget_users
+CREATE TRIGGER trigger_update_public_budget_users_updated_at
+  BEFORE UPDATE ON public_budget_users
+  FOR EACH ROW
+  EXECUTE FUNCTION fn_trigger_update_updated_at();
+
+-- ============================================================================
 -- ROW-LEVEL SECURITY POLICIES
 -- ============================================================================
 
@@ -905,14 +1131,22 @@ ALTER TABLE item_event_changes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE transaction_hashes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public_budget_users ENABLE ROW LEVEL SECURITY;
 
 -- Budgets (owned or shared)
 CREATE POLICY "Users view accessible budgets" ON budgets
   FOR SELECT
   USING (
-    user_id = current_user_id() OR
-    (SELECT fn_user_can_access_budget(current_user_id(), id, 'view'))
+    -- User owns the budget
+    user_id = current_user_id()
+    -- OR budget is public (allows unauthenticated access)
+    OR is_public = true
+    -- OR user has been granted access via sharing
+    OR fn_user_can_access_budget(current_user_id(), budgets.id, 'view'::text)
   );
+
+COMMENT ON POLICY "Users view accessible budgets" ON budgets IS
+  'Allows users to view budgets they own, budgets shared with them, or public budgets (no auth required for public budgets)';
 
 CREATE POLICY "Users insert own budgets" ON budgets
   FOR INSERT
@@ -1126,6 +1360,28 @@ CREATE POLICY "Users view accessible history" ON history
 CREATE POLICY "Users insert history" ON history
   FOR INSERT
   WITH CHECK ((SELECT fn_user_can_access_budget(current_user_id(), budget_id, 'edit')));
+
+-- Public budget users
+CREATE POLICY "Users view own public budget subscriptions" ON public_budget_users
+  FOR SELECT
+  USING (user_id = current_user_id());
+
+CREATE POLICY "Users insert own public budget subscriptions" ON public_budget_users
+  FOR INSERT
+  WITH CHECK (user_id = current_user_id());
+
+CREATE POLICY "Users delete own public budget subscriptions" ON public_budget_users
+  FOR DELETE
+  USING (user_id = current_user_id());
+
+CREATE POLICY "Budget owners view public budget subscriptions" ON public_budget_users
+  FOR SELECT
+  USING (
+    EXISTS(
+      SELECT 1 FROM budgets
+      WHERE id = budget_id AND user_id = current_user_id()
+    )
+  );
 
 -- Index for RLS performance on budget_shares
 CREATE INDEX IF NOT EXISTS idx_budget_shares_access ON budget_shares(budget_id, shared_with_user_id, accepted_at)

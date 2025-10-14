@@ -8,7 +8,9 @@ import {
   IonSpinner,
   IonContent,
   IonModal,
+  IonIcon,
 } from '@ionic/react';
+import { close } from 'ionicons/icons';
 
 interface StandardModalLayoutProps {
   isOpen: boolean;
@@ -24,6 +26,7 @@ interface StandardModalLayoutProps {
   breakpoints?: number[];
   initialBreakpoint?: number;
   canDismiss?: ((data?: any, role?: string) => Promise<boolean>) | boolean;
+  showCloseIconOnly?: boolean;
 }
 
 export default function StandardModalLayout({
@@ -40,6 +43,7 @@ export default function StandardModalLayout({
   breakpoints = [0, 1],
   initialBreakpoint = 1,
   canDismiss = true,
+  showCloseIconOnly = false,
 }: StandardModalLayoutProps) {
   return (
     <IonModal
@@ -51,45 +55,67 @@ export default function StandardModalLayout({
     >
       <IonHeader>
         <IonToolbar>
-          <IonButtons slot="start">
-            <IonButton
-              onClick={async () => {
-                // Check if modal can be dismissed before closing
-                const canClose = typeof canDismiss === 'function'
-                  ? await canDismiss()
-                  : canDismiss;
-                if (canClose) {
-                  onClose();
-                }
-              }}
-              style={{ minWidth: '80px', justifyContent: 'flex-start' }}
-            >
-              {cancelButtonText}
-            </IonButton>
-          </IonButtons>
+          {showCloseIconOnly ? (
+            <>
+              <IonTitle>{title}</IonTitle>
+              <IonButtons slot="end">
+                <IonButton
+                  onClick={async () => {
+                    const canClose = typeof canDismiss === 'function'
+                      ? await canDismiss()
+                      : canDismiss;
+                    if (canClose) {
+                      onClose();
+                    }
+                  }}
+                >
+                  <IonIcon slot="icon-only" icon={close} />
+                </IonButton>
+              </IonButtons>
+            </>
+          ) : (
+            <>
+              <IonButtons slot="start">
+                <IonButton
+                  onClick={async () => {
+                    // Check if modal can be dismissed before closing
+                    const canClose = typeof canDismiss === 'function'
+                      ? await canDismiss()
+                      : canDismiss;
+                    if (canClose) {
+                      onClose();
+                    }
+                  }}
+                  style={{ minWidth: '80px', justifyContent: 'flex-start' }}
+                >
+                  {cancelButtonText}
+                </IonButton>
+              </IonButtons>
 
-          <IonTitle className="ion-text-center">{title}</IonTitle>
+              <IonTitle className="ion-text-center">{title}</IonTitle>
 
-          <IonButtons slot="end">
-            {onSave ? (
-              <IonButton
-                strong={true}
-                onClick={onSave}
-                disabled={isSaving || !isValid}
-                color={saveButtonColor}
-                style={{ minWidth: '80px', justifyContent: 'flex-end' }}
-              >
-                {isSaving ? <IonSpinner name="dots" /> : saveButtonText}
-              </IonButton>
-            ) : (
-              <IonButton
-                style={{ minWidth: '80px', visibility: 'hidden' }}
-                disabled
-              >
-                {/* Invisible placeholder to balance layout */}
-              </IonButton>
-            )}
-          </IonButtons>
+              <IonButtons slot="end">
+                {onSave ? (
+                  <IonButton
+                    strong={true}
+                    onClick={onSave}
+                    disabled={isSaving || !isValid}
+                    color={saveButtonColor}
+                    style={{ minWidth: '80px', justifyContent: 'flex-end' }}
+                  >
+                    {isSaving ? <IonSpinner name="dots" /> : saveButtonText}
+                  </IonButton>
+                ) : (
+                  <IonButton
+                    style={{ minWidth: '80px', visibility: 'hidden' }}
+                    disabled
+                  >
+                    {/* Invisible placeholder to balance layout */}
+                  </IonButton>
+                )}
+              </IonButtons>
+            </>
+          )}
         </IonToolbar>
       </IonHeader>
       <IonContent>{children}</IonContent>

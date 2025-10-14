@@ -679,27 +679,30 @@ function getHeaderInfo(
   const nm = DateUtils.getGroupHeaderTitle(date, headerType);
 
   switch (headerType) {
-    case PlannerHeaderType.Month: {
+    case PlannerHeaderType.None:
+      return null;
+
+    case PlannerHeaderType.Month:
       return {
         id: `month-${date.getTime()}`,
         nm,
       };
-    }
-    case PlannerHeaderType.Week: {
+
+    case PlannerHeaderType.Week:
       return {
         id: `week-${date.getTime()}`,
         nm,
       };
-    }
+
     case PlannerHeaderType.PayPeriod: {
       // For pay periods, create a header when:
       // 1. The current event is income, OR
       // 2. The current event date matches an income date (expense on same day as income)
       const dateKey = date.toDateString();
-      if (
-        event.item.category.typ === INCOME_CATEGORY ||
-        (incomeDates && incomeDates.has(dateKey))
-      ) {
+      const isIncome = event.item.category.typ === INCOME_CATEGORY;
+      const hasIncomeDateMatch = incomeDates && incomeDates.has(dateKey);
+
+      if (isIncome || hasIncomeDateMatch) {
         return {
           id: `pay-${date.getTime()}`,
           nm,
@@ -707,6 +710,19 @@ function getHeaderInfo(
       }
       return null;
     }
+
+    case PlannerHeaderType.Quarterly:
+      return {
+        id: `quarter-${date.getTime()}`,
+        nm,
+      };
+
+    case PlannerHeaderType.Yearly:
+      return {
+        id: `year-${date.getTime()}`,
+        nm,
+      };
+
     default:
       return null;
   }

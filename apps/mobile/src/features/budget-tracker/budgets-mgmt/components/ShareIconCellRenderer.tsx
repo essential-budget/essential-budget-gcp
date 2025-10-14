@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { IonIcon, IonBadge, IonPopover, IonContent, IonList, IonItem, IonSpinner } from '@ionic/react';
-import { peopleOutline, lockClosedOutline, chevronDown } from 'ionicons/icons';
+import { peopleOutline, lockClosedOutline, chevronDown, globeOutline } from 'ionicons/icons';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { BudgetShareResponse } from '@my-eb-app/shared/schemas';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -18,6 +18,7 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
 }) => {
   const shareCount = data.shrCnt || 0;
   const permission = data.perm;
+  const isPublic = (data as any).isPub || false;
   const { budgetTrackerService } = useApp();
 
   const [popoverState, setPopoverState] = useState<{
@@ -34,8 +35,8 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
   // Check if row is selected
   const isSelected = node?.isSelected();
 
-  // Private budget (owner who hasn't shared)
-  const isPrivate = permission === 'owner' && shareCount === 0;
+  // Private budget (owner who hasn't shared and budget is not public)
+  const isPrivate = permission === 'owner' && shareCount === 0 && !isPublic;
 
   // Map permission to display label
   const permissionLabels = {
@@ -43,8 +44,21 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
     edit: 'Editor',
     view: 'Viewer',
   };
-  const displayLabel = isPrivate ? 'Private' : permissionLabels[permission];
-  const displayIcon = isPrivate ? lockClosedOutline : peopleOutline;
+
+  // Determine display label and icon
+  let displayLabel: string;
+  let displayIcon: string;
+
+  if (isPublic) {
+    displayLabel = 'Public';
+    displayIcon = globeOutline;
+  } else if (isPrivate) {
+    displayLabel = 'Private';
+    displayIcon = lockClosedOutline;
+  } else {
+    displayLabel = permissionLabels[permission];
+    displayIcon = peopleOutline;
+  }
 
   const handleChevronClick = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -62,6 +76,8 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
       setLoading(true);
       setError(null);
       try {
+        // For public budgets, this will return owner information
+        // For shared budgets, this will return share information
         const shares = await budgetTrackerService.getBudgetShares(data.id);
         setSharingData(shares);
       } catch (err) {
@@ -164,7 +180,7 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
             {displayLabel}
           </span>
         </div>
-        {/* Only show chevron if budget is not private (has shares or user is not owner) */}
+        {/* Show chevron if budget is shared or public (not for private budgets) */}
         {!isPrivate && (
           <div
             onClick={handleChevronClick}
@@ -203,7 +219,43 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
       >
         <IonContent>
           <IonList>
-            {loading && (
+            {/* Public budget message and owner info */}
+            {isPublic && (
+              <>
+                <IonItem lines="none" style={{ '--padding-start': '12px', '--padding-top': '8px', '--padding-bottom': '4px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <IonIcon icon={globeOutline} style={{ fontSize: '20px' }} />
+                    <strong>Public Budget</strong>
+                  </div>
+                </IonItem>
+                <IonItem lines="none" style={{ '--padding-start': '12px', '--padding-top': '2px', '--padding-bottom': '4px', fontSize: '14px', opacity: 0.8 }}>
+                  This budget is publicly accessible to anyone with the link.
+                  {permission === 'owner' && ' Click the budget to manage sharing settings.'}
+                </IonItem>
+
+                {/* Show owner information */}
+                {!loading && !error && sharingData && sharingData.length > 0 && (
+                  <>
+                    <IonItem lines="none" style={{ '--padding-start': '12px', '--padding-top': '8px', '--padding-bottom': '2px', '--min-height': '32px' }}>
+                      <strong>Budget Owner:</strong>
+                    </IonItem>
+                    <IonItem lines="none" style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '8px', '--min-height': '28px', fontSize: '14px' }}>
+                      <div>
+                        {sharingData[0].user_email || sharingData[0].shared_with_email}
+                        {sharingData[0].user_name && (
+                          <div style={{ fontSize: '12px', opacity: 0.7 }}>
+                            {sharingData[0].user_name}
+                          </div>
+                        )}
+                      </div>
+                    </IonItem>
+                  </>
+                )}
+              </>
+            )}
+
+            {/* Loading state (for non-public budgets) */}
+            {!isPublic && loading && (
               <IonItem lines="none">
                 <div style={{ display: 'flex', justifyContent: 'center', width: '100%', padding: '8px' }}>
                   <IonSpinner />
@@ -211,7 +263,8 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
               </IonItem>
             )}
 
-            {error && (
+            {/* Error state (for non-public budgets) */}
+            {!isPublic && error && (
               <IonItem lines="none">
                 <div style={{ padding: '8px 12px', color: 'var(--ion-color-danger)' }}>
                   {error}
@@ -219,7 +272,8 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
               </IonItem>
             )}
 
-            {!loading && !error && isLimitedView && currentUserShare && (
+            {/* Limited view (non-public, non-owner without full visibility) */}
+            {!isPublic && !loading && !error && isLimitedView && currentUserShare && (
               <>
                 {/* Limited view: Show only shared by and shared on */}
                 <IonItem lines="none" style={{ '--padding-start': '12px', '--padding-top': '4px', '--padding-bottom': '2px', '--min-height': '32px' }}>
@@ -243,7 +297,8 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
               </>
             )}
 
-            {!loading && !error && !isLimitedView && groupedShares && (
+            {/* Full view (non-public budgets with shares) */}
+            {!isPublic && !loading && !error && !isLimitedView && groupedShares && (
               <>
                 {/* Full view: Show all users grouped by permission */}
 

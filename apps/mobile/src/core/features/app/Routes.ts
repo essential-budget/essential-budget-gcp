@@ -4,6 +4,7 @@ export const ROUTES = {
   // App Pages
   BUDGET_TRACKER: '/tracker',
   BUDGET_TRACKER_BUDGETS: '/tracker/budgets',
+  BUDGET_TRACKER_PUBLIC_BUDGET: '/budgets/:budgetId/public',
   BUDGET_TRACKER_ONBOARDING_AI: '/tracker/onboarding/ai',
   BUDGET_TRACKER_TABS: '/tracker/budget/:budgetId',
   BUDGET_TRACKER_SETUP: '/tracker/budget/:budgetId/setup',

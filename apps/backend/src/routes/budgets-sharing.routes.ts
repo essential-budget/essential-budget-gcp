@@ -2,10 +2,14 @@ import { Hono } from 'hono';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import admin from 'firebase-admin';
 import { createBudgetRepository, createUserRepository } from '../repositories';
-import { ShareBudgetRequestSchema, UpdateSharePermissionRequestSchema } from '@my-eb-app/shared/schemas';
+import {
+  ShareBudgetRequestSchema,
+  UpdateSharePermissionRequestSchema,
+} from '@my-eb-app/shared/schemas';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { requireBudgetAccess } from '../utils/access-control';
-import { sql } from '../db/config';
+import { requireAuth } from '../middleware/auth';
+import { validateBudgetIdParam, validateRequestBody } from '../utils/validation-helpers';
 
 // Type for user context from auth middleware
 interface UserContext {
@@ -40,17 +44,8 @@ budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) =
 
   try {
     // Validate request body with Zod
-    const bodyData = await c.req.json();
-    const validation = ShareBudgetRequestSchema.safeParse(bodyData);
-
-    if (!validation.success) {
-      return c.json({
-        error: 'Invalid request data',
-        details: validation.error.issues.map(i => i.message).join(', ')
-      }, 400);
-    }
-
-    const body = validation.data;
+    const body = await validateRequestBody(c, ShareBudgetRequestSchema);
+    if (!body) return; // Response already sent by helper
 
     // Cannot share with yourself
     if (body.email.toLowerCase() === user.email?.toLowerCase()) {
@@ -89,6 +84,15 @@ budgetSharingRoutes.post('/:id/share', requireBudgetAccess('owner'), async (c) =
     }, 201);
   } catch (error) {
     console.error('Error sharing budget:', error);
+
+    // Handle share limit error with specific status code
+    if (error instanceof Error && error.message.includes('Budget sharing limit reached')) {
+      return c.json({
+        error: 'Budget sharing limit reached',
+        details: error.message
+      }, 400);
+    }
+
     return c.json({
       error: 'Failed to share budget',
       details: error instanceof Error ? error.message : 'Unknown error'
@@ -105,16 +109,38 @@ budgetSharingRoutes.get('/:id/shares', requireBudgetAccess(), async (c) => {
 
   try {
     const budgetRepository = createBudgetRepository(options);
+    const userRepository = createUserRepository(options);
 
     // Check user's permission level
     const userPermission = await budgetRepository.getUserPermission(pgUserId, budgetId);
 
-    // Get budget to check visibility setting
-    const [budget] = await sql`
-      SELECT share_details_visible_to_all FROM budgets WHERE id = ${budgetId}::uuid
-    `;
+    // Get budget to check visibility setting and if it's public
+    const budgetSettings = await budgetRepository.getBudgetVisibilitySettings(budgetId);
 
-    const shareDetailsVisibleToAll = budget?.share_details_visible_to_all || false;
+    if (!budgetSettings) {
+      return c.json({ error: 'Budget not found' }, 404);
+    }
+
+    const { shareDetailsVisibleToAll, isPublic, userId: budgetOwnerId } = budgetSettings;
+
+    // For public budgets, return owner information instead of shares
+    if (isPublic) {
+      const owner = await userRepository.findById(budgetOwnerId);
+
+      if (owner) {
+        return c.json([{
+          id: owner.id,
+          budget_id: budgetId,
+          shared_with_user_id: owner.id,
+          shared_with_email: owner.eml,
+          user_name: owner.nm,
+          user_email: owner.eml,
+          permission: 'owner',
+          is_public_budget: true
+        }]);
+      }
+      return c.json([]);
+    }
 
     // Owners always see full list
     if (userPermission === 'owner') {
@@ -136,21 +162,9 @@ budgetSharingRoutes.get('/:id/shares', requireBudgetAccess(), async (c) => {
       return c.json(sharesWithMarker);
     } else {
       // If visibility is disabled, only return the user's own share info
-      const [userShare] = await sql`
-        SELECT
-          bs.*,
-          u.email as user_email,
-          u.display_name as user_name,
-          shared_by.email as shared_by_email,
-          shared_by.display_name as shared_by_name
-        FROM budget_shares bs
-        LEFT JOIN users u ON u.id = bs.shared_with_user_id
-        LEFT JOIN users shared_by ON shared_by.id = bs.shared_by_user_id
-        WHERE bs.budget_id = ${budgetId}::uuid
-          AND bs.shared_with_user_id = ${pgUserId}::uuid
-      `;
+      const userShares = await budgetRepository.getBudgetShares(budgetId, pgUserId);
 
-      return c.json(userShare ? [userShare] : []);
+      return c.json(userShares);
     }
   } catch (error) {
     console.error('Error fetching budget shares:', error);
@@ -170,60 +184,17 @@ budgetSharingRoutes.patch('/:id/share/:shareUserId', requireBudgetAccess('owner'
 
   try {
     // Validate request body with Zod
-    const bodyData = await c.req.json();
-    const validation = UpdateSharePermissionRequestSchema.safeParse(bodyData);
+    const body = await validateRequestBody(c, UpdateSharePermissionRequestSchema);
+    if (!body) return; // Response already sent by helper
 
-    if (!validation.success) {
-      return c.json({
-        error: 'Invalid request data',
-        details: validation.error.issues.map(i => i.message).join(', ')
-      }, 400);
-    }
-
-    const body = validation.data;
-
-    // Look up the shared user's PostgreSQL ID from their Firebase UID
-    // First try firebase_uid, then try id (in case it's already a PostgreSQL ID)
-    const [sharedPgUser] = await sql`
-      SELECT id FROM users
-      WHERE firebase_uid = ${shareUserFirebaseUid}
-         OR id::text = ${shareUserFirebaseUid}
-    `;
-
+    const userRepository = createUserRepository(options);
     const budgetRepository = createBudgetRepository(options);
 
+    // Look up the shared user's PostgreSQL ID from their Firebase UID
+    const sharedPgUser = await userRepository.findByIdentifier(shareUserFirebaseUid);
+
     if (!sharedPgUser) {
-      // User might not exist yet - try to find by email in budget_shares
-      const [shareByEmail] = await sql`
-        SELECT shared_with_email FROM budget_shares
-        WHERE budget_id = ${budgetId}::uuid
-          AND (shared_with_user_id::text = ${shareUserFirebaseUid}
-               OR shared_with_email IN (
-                 SELECT email FROM users WHERE firebase_uid = ${shareUserFirebaseUid}
-               ))
-      `;
-
-      if (!shareByEmail) {
-        return c.json({ error: 'Share not found' }, 404);
-      }
-
-      // Create/ensure the user exists
-      const sharedUser = await ensurePostgresUser(shareUserFirebaseUid, shareByEmail.shared_with_email, options);
-
-      const updated = await budgetRepository.updateSharePermission(
-        budgetId,
-        sharedUser.id,
-        body.permission
-      );
-
-      if (!updated) {
-        return c.json({ error: 'Failed to update share permission' }, 500);
-      }
-
-      return c.json({
-        success: true,
-        share: updated
-      });
+      return c.json({ error: 'User not found' }, 404);
     }
 
     const updated = await budgetRepository.updateSharePermission(
@@ -252,33 +223,43 @@ budgetSharingRoutes.patch('/:id/share/:shareUserId', requireBudgetAccess('owner'
 // DELETE /api/budgets/:id/share/:shareUserId - Revoke share
 budgetSharingRoutes.delete('/:id/share/:shareUserId', requireBudgetAccess('owner'), async (c) => {
   const budgetId = c.get('budgetId');
-  const shareUserFirebaseUid = c.req.param('shareUserId');
+  const shareUserIdentifier = c.req.param('shareUserId');
 
   const options = getRepositoryOptions(c);
 
   try {
-    // Look up the shared user's PostgreSQL ID from their Firebase UID
-    const [sharedPgUser] = await sql`
-      SELECT id FROM users
-      WHERE firebase_uid = ${shareUserFirebaseUid}
-         OR id::text = ${shareUserFirebaseUid}
-    `;
-
-    if (!sharedPgUser) {
-      return c.json({ error: 'Shared user not found' }, 404);
-    }
-
+    const userRepository = createUserRepository(options);
     const budgetRepository = createBudgetRepository(options);
-    const deleted = await budgetRepository.revokeShare(budgetId, sharedPgUser.id);
 
-    if (!deleted) {
-      return c.json({ error: 'Share not found' }, 404);
+    // Try to find user by Firebase UID or PostgreSQL ID
+    const sharedPgUser = await userRepository.findByIdentifier(shareUserIdentifier);
+
+    if (sharedPgUser) {
+      // User exists - delete by user ID (for accepted shares)
+      const deleted = await budgetRepository.revokeShare(budgetId, sharedPgUser.id);
+
+      if (!deleted) {
+        return c.json({ error: 'Share not found' }, 404);
+      }
+
+      return c.json({
+        success: true,
+        message: 'Share revoked successfully'
+      });
+    } else {
+      // No user found - try deleting by email (for pending shares)
+      // The shareUserIdentifier might be an email address
+      const deleted = await budgetRepository.revokeShareByEmail(budgetId, shareUserIdentifier);
+
+      if (!deleted) {
+        return c.json({ error: 'Share not found' }, 404);
+      }
+
+      return c.json({
+        success: true,
+        message: 'Invitation cancelled successfully'
+      });
     }
-
-    return c.json({
-      success: true,
-      message: 'Share revoked successfully'
-    });
   } catch (error) {
     console.error('Error revoking share:', error);
     return c.json({
@@ -304,6 +285,224 @@ budgetSharingRoutes.get('/:id/permission', requireBudgetAccess(), async (c) => {
     console.error('Error fetching user permission:', error);
     return c.json({
       error: 'Failed to fetch permission',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    }, 500);
+  }
+});
+
+// POST /api/budgets/:id/make-public - Make a budget public (deletes all shares)
+budgetSharingRoutes.post('/:id/make-public', requireBudgetAccess('owner'), async (c) => {
+  const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
+
+  const options = getRepositoryOptions(c);
+
+  try {
+    const budgetRepository = createBudgetRepository(options);
+    const result = await budgetRepository.makeBudgetPublic(pgUserId, budgetId);
+
+    return c.json({
+      success: true,
+      message: 'Budget is now public',
+      deletedShareCount: result.deletedShareCount
+    });
+  } catch (error) {
+    console.error('Error making budget public:', error);
+
+    // Handle specific error cases
+    if (error instanceof Error) {
+      if (error.message.includes('already public')) {
+        return c.json({
+          error: 'Budget is already public',
+          details: error.message
+        }, 400);
+      }
+      if (error.message.includes('Only the budget owner')) {
+        return c.json({
+          error: 'Only the budget owner can make it public',
+          details: error.message
+        }, 403);
+      }
+    }
+
+    return c.json({
+      error: 'Failed to make budget public',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    }, 500);
+  }
+});
+
+// POST /api/budgets/:id/make-private - Make a budget private
+budgetSharingRoutes.post('/:id/make-private', requireBudgetAccess('owner'), async (c) => {
+  const budgetId = c.get('budgetId');
+  const pgUserId = c.get('pgUserId');
+
+  const options = getRepositoryOptions(c);
+
+  try {
+    const budgetRepository = createBudgetRepository(options);
+    await budgetRepository.makeBudgetPrivate(pgUserId, budgetId);
+
+    return c.json({
+      success: true,
+      message: 'Budget is now private'
+    });
+  } catch (error) {
+    console.error('Error making budget private:', error);
+
+    // Handle specific error cases
+    if (error instanceof Error) {
+      if (error.message.includes('already private')) {
+        return c.json({
+          error: 'Budget is already private',
+          details: error.message
+        }, 400);
+      }
+      if (error.message.includes('Only the budget owner')) {
+        return c.json({
+          error: 'Only the budget owner can make it private',
+          details: error.message
+        }, 403);
+      }
+    }
+
+    return c.json({
+      error: 'Failed to make budget private',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    }, 500);
+  }
+});
+
+// GET /api/budgets/:id/public - Get public budget details (no auth required)
+budgetSharingRoutes.get('/:id/public', async (c) => {
+  // Validate budget ID parameter
+  const budgetId = validateBudgetIdParam(c);
+  if (!budgetId) return; // Response already sent by helper
+
+  const options = getRepositoryOptions(c);
+
+  try {
+    const budgetRepository = createBudgetRepository(options);
+    const budget = await budgetRepository.getPublicBudgetDetails(budgetId);
+
+    if (!budget) {
+      return c.json({
+        error: 'Public budget not found',
+        details: 'This budget either does not exist or is not public'
+      }, 404);
+    }
+
+    return c.json(budget);
+  } catch (error) {
+    console.error('Error fetching public budget:', error);
+    return c.json({
+      error: 'Failed to fetch public budget',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    }, 500);
+  }
+});
+
+// POST /api/budgets/:id/add-public - Add public budget to user's list (requires auth)
+budgetSharingRoutes.post('/:id/add-public', requireAuth, async (c) => {
+  // Validate budget ID parameter
+  const budgetId = validateBudgetIdParam(c);
+  if (!budgetId) return; // Response already sent by helper
+
+  const pgUserId = c.get('pgUserId');
+  const options = getRepositoryOptions(c);
+
+  try {
+    const budgetRepository = createBudgetRepository(options);
+    const result = await budgetRepository.addPublicBudget(pgUserId, budgetId);
+
+    return c.json({
+      success: true,
+      message: 'Public budget added to your list',
+      id: result.id
+    });
+  } catch (error) {
+    console.error('Error adding public budget:', error);
+
+    // Handle specific error cases
+    if (error instanceof Error) {
+      if (error.message.includes('not found')) {
+        return c.json({
+          error: 'Budget not found',
+          details: error.message
+        }, 404);
+      }
+      if (error.message.includes('not public')) {
+        return c.json({
+          error: 'Budget is not public',
+          details: error.message
+        }, 400);
+      }
+      if (error.message.includes('cannot add their own')) {
+        return c.json({
+          error: 'You cannot add your own budget',
+          details: error.message
+        }, 400);
+      }
+    }
+
+    return c.json({
+      error: 'Failed to add public budget',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    }, 500);
+  }
+});
+
+// DELETE /api/budgets/:id/remove-public - Remove public budget from user's list (requires auth)
+budgetSharingRoutes.delete('/:id/remove-public', requireAuth, async (c) => {
+  // Validate budget ID parameter
+  const budgetId = validateBudgetIdParam(c);
+  if (!budgetId) return; // Response already sent by helper
+
+  const pgUserId = c.get('pgUserId');
+  const options = getRepositoryOptions(c);
+
+  try {
+    const budgetRepository = createBudgetRepository(options);
+    const removed = await budgetRepository.removePublicBudget(pgUserId, budgetId);
+
+    if (!removed) {
+      return c.json({
+        error: 'Public budget not in your list',
+        details: 'You have not added this public budget to your list'
+      }, 404);
+    }
+
+    return c.json({
+      success: true,
+      message: 'Public budget removed from your list'
+    });
+  } catch (error) {
+    console.error('Error removing public budget:', error);
+    return c.json({
+      error: 'Failed to remove public budget',
+      details: error instanceof Error ? error.message : 'Unknown error'
+    }, 500);
+  }
+});
+
+// GET /api/budgets/:id/has-added - Check if user has added this public budget (requires auth)
+budgetSharingRoutes.get('/:id/has-added', requireAuth, async (c) => {
+  // Validate budget ID parameter
+  const budgetId = validateBudgetIdParam(c);
+  if (!budgetId) return; // Response already sent by helper
+
+  const pgUserId = c.get('pgUserId');
+  const options = getRepositoryOptions(c);
+
+  try {
+    const budgetRepository = createBudgetRepository(options);
+    const hasAdded = await budgetRepository.hasAddedPublicBudget(pgUserId, budgetId);
+
+    return c.json({ hasAdded });
+  } catch (error) {
+    console.error('Error checking if user has added public budget:', error);
+    return c.json({
+      error: 'Failed to check status',
       details: error instanceof Error ? error.message : 'Unknown error'
     }, 500);
   }

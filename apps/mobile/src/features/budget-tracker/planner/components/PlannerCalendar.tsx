@@ -347,21 +347,6 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
           >
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex' }}>
-                {/* Green dot for income events */}
-                {isIncome && (
-                  <div
-                    style={{
-                      width: '7px',
-                      height: '7px',
-                      border: '0.5px solid #606060',
-                      borderRadius: '50%',
-                      backgroundColor: 'var(--ion-color-success)',
-                      marginRight: '6px',
-                      marginTop: '5px',
-                      flexShrink: 0,
-                    }}
-                  />
-                )}
                 <div className="fc-event-amount">
                   {isIncome ? '+' : ''}
                   {formattedAmount}

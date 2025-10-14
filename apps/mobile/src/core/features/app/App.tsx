@@ -50,6 +50,7 @@ import '../../../theme/variables.scss';
 import { createContext, useContext } from 'react';
 import { loadLocaleTranslations } from '../../../translations';
 import BudgetsPage from '@/features/budget-tracker/budgets-mgmt/pages/BudgetsPage';
+import PublicBudgetView from '@/features/budget-tracker/budgets-mgmt/pages/PublicBudgetView';
 import DelayedSpinner from '../../components/DelayedSpinner';
 import UserSettingsPage from '../user-settings/pages/UserSettingsPage';
 import AboutPage from '../about/pages/AboutPage';
@@ -273,6 +274,11 @@ const AppContent: React.FC = () => {
       <div id="main-content">
         <Switch>
           <Route exact path={ROUTES.LOGIN} component={LoginPage} />
+          <Route
+            exact
+            path={ROUTES.BUDGET_TRACKER_PUBLIC_BUDGET}
+            component={PublicBudgetView}
+          />
           <PrivateRoute exact path={ROUTES.HOME} component={HomePage} />
           <PrivateRoute
             exact
