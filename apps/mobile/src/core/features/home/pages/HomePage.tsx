@@ -13,18 +13,14 @@ import {
   IonIcon,
   IonButton,
 } from '@ionic/react';
-import {
-  trophyOutline,
-  receiptOutline,
-  cartOutline,
-  layersOutline,
-} from 'ionicons/icons';
+import { layersOutline } from 'ionicons/icons';
 import { useHistory } from 'react-router-dom';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import { ROUTES } from '@/core/features/app/Routes';
+import MysteryFeatureCard from '../components/MysteryFeatureCard';
 import './HomePage.scss';
 
 const HomePage: React.FC = () => {
@@ -100,56 +96,14 @@ const HomePage: React.FC = () => {
               </IonCardContent>
             </IonCard>
 
-            {/* Goals Card */}
-            <IonCard className="home-card">
-              <IonCardHeader>
-                <IonCardTitle>
-                  <IonIcon icon={trophyOutline} className="card-header-icon" />
-                  Goals
-                </IonCardTitle>
-              </IonCardHeader>
-              <IonCardContent>
-                <div className="coming-soon-message">
-                  <IonText color="medium">
-                    <p>Coming Soon</p>
-                  </IonText>
-                </div>
-              </IonCardContent>
-            </IonCard>
+            {/* Mystery Feature 1 - Top Right */}
+            <MysteryFeatureCard progress={0.1} stage="development" />
 
-            {/* Receipts Card */}
-            <IonCard className="home-card">
-              <IonCardHeader>
-                <IonCardTitle>
-                  <IonIcon icon={receiptOutline} className="card-header-icon" />
-                  Receipts
-                </IonCardTitle>
-              </IonCardHeader>
-              <IonCardContent>
-                <div className="coming-soon-message">
-                  <IonText color="medium">
-                    <p>Coming Soon</p>
-                  </IonText>
-                </div>
-              </IonCardContent>
-            </IonCard>
+            {/* Mystery Feature 2 - Bottom Left */}
+            <MysteryFeatureCard progress={0} stage="testing" />
 
-            {/* Shopping Lists Card */}
-            <IonCard className="home-card">
-              <IonCardHeader>
-                <IonCardTitle>
-                  <IonIcon icon={cartOutline} className="card-header-icon" />
-                  Shopping Lists
-                </IonCardTitle>
-              </IonCardHeader>
-              <IonCardContent>
-                <div className="coming-soon-message">
-                  <IonText color="medium">
-                    <p>Coming Soon</p>
-                  </IonText>
-                </div>
-              </IonCardContent>
-            </IonCard>
+            {/* Mystery Feature 3 - Bottom Right */}
+            <MysteryFeatureCard progress={0} stage="finalizing" />
           </div>
         </div>
       </IonContent>

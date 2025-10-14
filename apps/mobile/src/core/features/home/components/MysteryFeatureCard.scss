@@ -1,0 +1,94 @@
+.mystery-feature-card {
+  background: linear-gradient(
+    135deg,
+    var(--ion-color-light) 0%,
+    var(--ion-color-light-tint) 100%
+  );
+  border: 1px solid var(--ion-color-light-shade);
+  position: relative;
+  overflow: hidden;
+  opacity: 0.5;
+
+  ion-card-header {
+    ion-card-title {
+      // No animations
+    }
+  }
+
+  .mystery-content {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.5rem;
+    padding: 2.5rem;
+    position: relative;
+    z-index: 1;
+
+    .mystery-icon-container {
+      margin-bottom: 1rem;
+
+      .mystery-icon {
+        font-size: 5rem;
+        opacity: 0.9;
+      }
+    }
+
+    .mystery-title {
+      font-size: 1.25rem;
+      font-weight: 600;
+      text-align: center;
+      margin: 0 0 0.25rem 0;
+      line-height: 1.3;
+    }
+
+    .mystery-subtitle {
+      font-size: 1rem;
+      text-align: center;
+      margin: 0;
+      line-height: 1.4;
+    }
+
+    .progress-section {
+      width: 100%;
+      margin-top: 1rem;
+
+      ion-progress-bar {
+        height: 8px;
+        border-radius: 4px;
+        margin-bottom: 0.5rem;
+      }
+
+      .progress-text {
+        font-size: 0.9rem;
+        font-weight: 500;
+        text-align: center;
+        margin: 0;
+      }
+    }
+  }
+}
+
+// Mobile adjustments
+@media (max-width: 768px) {
+  .mystery-feature-card {
+    .mystery-content {
+      padding: 2rem;
+
+      .mystery-icon-container {
+        .mystery-icon {
+          font-size: 4rem;
+        }
+      }
+
+      .mystery-title {
+        font-size: 1.1rem;
+      }
+
+      .mystery-subtitle {
+        font-size: 0.95rem;
+      }
+    }
+  }
+}
