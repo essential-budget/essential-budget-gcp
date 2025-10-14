@@ -82,13 +82,11 @@ export class SubscriptionService {
       import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
       window.location.hostname === 'localhost'
     ) {
-      // console.log('[DEV] Subscription bypass enabled');
       return true;
     }
 
     const status = this.subscriptionStatus$.value;
-    const isPremium = status?.tier === 'premium';
-    return isPremium;
+    return status?.tier === 'premium';
   }
 
   /**
@@ -169,6 +167,8 @@ export class SubscriptionService {
       });
 
       if (!response.ok) {
+        const errorText = await response.text();
+        console.error('[Frontend] API error response:', errorText);
         throw new Error(
           `Failed to fetch subscription status: ${response.statusText}`,
         );
@@ -203,6 +203,7 @@ export class SubscriptionService {
               }
             : undefined,
       };
+
       this.subscriptionStatus$.next(status);
       this.loading$.next(false);
     } catch (error) {

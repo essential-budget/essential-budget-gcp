@@ -30,7 +30,6 @@ class SubscriptionService {
       process.env.DEV_BYPASS_SUBSCRIPTION === 'true' &&
       process.env.NODE_ENV !== 'production'
     ) {
-      // console.log(`[DEV] Subscription bypass enabled for user ${userId}`);
       return {
         userId,
         tier: 'premium',
@@ -51,9 +50,15 @@ class SubscriptionService {
       }
 
       // Map from database to service format
+      // If manual premium override is set, tier should be premium
+      const tier =
+        subscription.manualPremiumOverride === true
+          ? 'premium'
+          : ((subscription.tier || 'free') as SubscriptionTier);
+
       return {
         userId,
-        tier: (subscription.tier || 'free') as SubscriptionTier,
+        tier,
         status: this.mapStatus(subscription.status),
         manualPremiumOverride: subscription.manualPremiumOverride,
         manualPremiumReason: subscription.manualPremiumReason,
@@ -61,7 +66,10 @@ class SubscriptionService {
         manualPremiumSetBy: subscription.manualPremiumSetBy,
       };
     } catch (error) {
-      console.error('Error fetching subscription:', error);
+      console.error(
+        '[SubscriptionService] Error fetching subscription:',
+        error,
+      );
       return {
         userId,
         tier: 'free',

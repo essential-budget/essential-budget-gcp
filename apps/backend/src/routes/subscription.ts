@@ -4,6 +4,7 @@ import { getStripeClient } from '../lib/services/stripe-client';
 import { requireAuth, requirePremium } from '../middleware/auth';
 import { subscriptionRepository } from '../repositories/subscription.repository';
 import { userRepository } from '../repositories/user.repository';
+import { subscriptionService } from '../lib/services/subscription.service';
 import type Stripe from 'stripe';
 import type { AuthenticatedUser } from '../middleware/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
@@ -344,7 +345,7 @@ app.post('/portal', requirePremium, async (c) => {
 });
 
 // Get subscription status
-app.get('/status', requirePremium, async (c) => {
+app.get('/status', requireAuth, async (c) => {
   const user = c.get('user');
 
   try {
@@ -360,27 +361,19 @@ app.get('/status', requirePremium, async (c) => {
       });
     }
 
-    // Get subscription from PostgreSQL
-    const subscription = await subscriptionRepository.findByUserId(dbUser.id);
-    if (!subscription) {
-      // No subscription means free tier
-      return c.json({
-        subscriptionStatus: 'none',
-        subscriptionTier: 'free',
-        isPremium: false,
-        subscriptionPeriodEnd: null,
-      });
-    }
+    // Use SubscriptionService to get premium status (handles manual override)
+    const { isPremium, tier } = await subscriptionService.getSubscriptionStatus(dbUser.id);
 
-    const isPremium = subscription.tier === 'premium' && subscription.status === 'active';
+    // Get subscription details from repository for additional info
+    const subscription = await subscriptionRepository.findByUserId(dbUser.id);
 
     return c.json({
-      subscriptionStatus: subscription.status || 'none',
-      subscriptionTier: subscription.tier || 'free',
+      subscriptionStatus: subscription?.status || 'none',
+      subscriptionTier: tier,
       isPremium,
-      subscriptionPeriodEnd: subscription.currentPeriodEnd || null,
-      cancelAtPeriodEnd: subscription.cancelAtPeriodEnd || false,
-      subscriptionId: subscription.stripeSubscriptionId || null,
+      subscriptionPeriodEnd: subscription?.currentPeriodEnd || null,
+      cancelAtPeriodEnd: subscription?.cancelAtPeriodEnd || false,
+      subscriptionId: subscription?.stripeSubscriptionId || null,
     });
   } catch (error) {
     console.error('Error getting subscription status:', error);
