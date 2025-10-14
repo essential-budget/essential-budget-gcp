@@ -581,10 +581,10 @@ export const subscriptionQueries = {
         s.trial_end,
         s.created_at,
         s.updated_at,
-        u.manual_premium_override,
-        u.manual_premium_reason,
-        u.manual_premium_set_at,
-        u.manual_premium_set_by
+        u.manual_premium_override AS manual_override,
+        u.manual_premium_reason AS manual_override_reason,
+        u.manual_premium_set_at AS manual_override_set_at,
+        u.manual_premium_set_by AS manual_override_set_by
       FROM users u
       LEFT JOIN subscriptions s ON s.user_id = u.id
       WHERE u.id = ${userId}

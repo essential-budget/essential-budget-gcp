@@ -13,10 +13,10 @@ export interface UserSubscription {
   userId: string;
   tier: SubscriptionTier;
   status: 'active' | 'canceled' | 'expired' | 'trial';
-  manual_override?: boolean;
-  manual_override_reason?: string;
-  manual_override_set_at?: Date;
-  manual_override_set_by?: string;
+  manualPremiumOverride?: boolean;
+  manualPremiumReason?: string;
+  manualPremiumSetAt?: Date;
+  manualPremiumSetBy?: string;
 }
 
 class SubscriptionService {
@@ -55,10 +55,10 @@ class SubscriptionService {
         userId,
         tier: (subscription.tier || 'free') as SubscriptionTier,
         status: this.mapStatus(subscription.status),
-        manual_override: subscription.manualOverride,
-        manual_override_reason: subscription.manualOverrideReason,
-        manual_override_set_at: subscription.manualOverrideSetAt,
-        manual_override_set_by: subscription.manualOverrideSetBy,
+        manualPremiumOverride: subscription.manualPremiumOverride,
+        manualPremiumReason: subscription.manualPremiumReason,
+        manualPremiumSetAt: subscription.manualPremiumSetAt,
+        manualPremiumSetBy: subscription.manualPremiumSetBy,
       };
     } catch (error) {
       console.error('Error fetching subscription:', error);
@@ -93,7 +93,7 @@ class SubscriptionService {
 
   /**
    * Check if user has premium access
-   * Priority: manual_override > Stripe subscription
+   * Priority: manualPremiumOverride > Stripe subscription
    */
   async getSubscriptionStatus(userId: string): Promise<{
     isPremium: boolean;
@@ -101,9 +101,9 @@ class SubscriptionService {
   }> {
     const subscription = await this.getUserSubscription(userId);
 
-    // Manual override takes precedence over Stripe subscription status
+    // Manual premium override takes precedence over Stripe subscription status
     const isPremium =
-      subscription.manual_override === true ||
+      subscription.manualPremiumOverride === true ||
       (subscription.tier !== 'free' && subscription.status === 'active');
 
     return {

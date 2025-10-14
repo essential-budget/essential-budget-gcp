@@ -15,10 +15,10 @@ export interface Subscription {
   canceledAt?: Date;
   trialStart?: Date;
   trialEnd?: Date;
-  manualOverride?: boolean;
-  manualOverrideReason?: string;
-  manualOverrideSetAt?: Date;
-  manualOverrideSetBy?: string;
+  manualPremiumOverride?: boolean;
+  manualPremiumReason?: string;
+  manualPremiumSetAt?: Date;
+  manualPremiumSetBy?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -130,10 +130,10 @@ export class SubscriptionRepository {
       canceledAt: subscription.canceled_at as Date | undefined,
       trialStart: subscription.trial_start as Date | undefined,
       trialEnd: subscription.trial_end as Date | undefined,
-      manualOverride: subscription.manual_override as boolean | undefined,
-      manualOverrideReason: subscription.manual_override_reason as string | undefined,
-      manualOverrideSetAt: subscription.manual_override_set_at as Date | undefined,
-      manualOverrideSetBy: subscription.manual_override_set_by as string | undefined,
+      manualPremiumOverride: subscription.manual_premium_override as boolean | undefined,
+      manualPremiumReason: subscription.manual_premium_reason as string | undefined,
+      manualPremiumSetAt: subscription.manual_premium_set_at as Date | undefined,
+      manualPremiumSetBy: subscription.manual_premium_set_by as string | undefined,
       createdAt: subscription.created_at as Date,
       updatedAt: subscription.updated_at as Date,
     };
