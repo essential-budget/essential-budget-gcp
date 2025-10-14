@@ -29,6 +29,7 @@ import {
   SubscriptionManagerDelegate,
 } from '@/core/features/user-account/services/SubscriptionService/types';
 import { SubscriptionService } from '@/core/features/user-account/services/SubscriptionService/SubscriptionService';
+import { dataSyncSSE } from '@/services/DataSyncSSEService';
 
 const PREFERENCES_KEYS = {
   THEME: 'budgetAppTheme',
@@ -248,6 +249,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
                 'Failed to initialize subscription service:',
                 error,
               );
+            }
+
+            // Connect to SSE after user login completes
+            // This ensures the PostgreSQL user record exists before SSE connects
+            if (!dataSyncSSE.isConnected()) {
+              console.log('!!! [SSE] User login complete, establishing SSE connection');
+              await dataSyncSSE.connect();
             }
           }
         } catch (error) {

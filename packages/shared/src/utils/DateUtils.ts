@@ -51,6 +51,7 @@ import {
   setDate,
 } from 'date-fns';
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
+import { PlannerHeaderType } from '../types/budget-tracker';
 
 /**
  * Time units available for the addTime method
@@ -447,26 +448,35 @@ export class DateUtils {
   /**
    * Gets a descriptive title for a date group based on the scope
    * @param date - Base date for the group
-   * @param scope - Type of grouping (PayPeriod, Week, Month, etc.)
+   * @param scope - Type of grouping (None, Month, Week, PayPeriod, Quarterly, Yearly)
    * @returns Formatted group title string
    */
   static getGroupHeaderTitle(date: Date, scope: number): string {
-    const PlannerHeaderType = {
-      PayPeriod: 0,
-      Week: 1,
-      Month: 2,
-    };
-
     switch (scope) {
+      case PlannerHeaderType.None:
+        return '';
+
+      case PlannerHeaderType.Month: {
+        const monthStart = startOfMonth(date);
+        return `Start of Month: ${this.formatDate(monthStart)}`;
+      }
+
+      case PlannerHeaderType.Week: {
+        const weekStart = startOfWeek(date, { weekStartsOn: 0 });
+        return `Start of Week: ${this.formatDate(weekStart)}`;
+      }
+
       case PlannerHeaderType.PayPeriod:
         return `Start of Pay Period: ${this.formatDate(date)}`;
 
-      case PlannerHeaderType.Week: {
-        return `Start of Week: ${this.formatDate(startOfWeek(date, { weekStartsOn: 0 }))}`;
+      case PlannerHeaderType.Quarterly: {
+        const quarterStart = startOfQuarter(date);
+        return `Start of Quarter: ${this.formatDate(quarterStart)}`;
       }
 
-      case PlannerHeaderType.Month: {
-        return `Start of Month: ${this.formatDate(startOfMonth(date))}`;
+      case PlannerHeaderType.Yearly: {
+        const yearStart = startOfYear(date);
+        return `Start of Year: ${this.formatDate(yearStart)}`;
       }
 
       default:

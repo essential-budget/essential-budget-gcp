@@ -118,3 +118,81 @@ export const ShareErrorResponseSchema = z.object({
 });
 
 export type ShareErrorResponse = z.infer<typeof ShareErrorResponseSchema>;
+
+// ============================================================================
+// PUBLIC BUDGET SCHEMAS
+// ============================================================================
+
+/**
+ * Schema for validating budget ID parameter (must be UUID)
+ * Used by all public budget endpoints
+ */
+export const BudgetIdParamSchema = z.object({
+  budgetId: z.string().uuid('Invalid budget ID format'),
+});
+
+export type BudgetIdParam = z.infer<typeof BudgetIdParamSchema>;
+
+/**
+ * Schema for making a budget public
+ * POST /api/budgets/:id/make-public
+ */
+export const MakePublicBudgetRequestSchema = z.object({
+  // No body required - budget ID comes from URL param
+});
+
+export type MakePublicBudgetRequest = z.infer<typeof MakePublicBudgetRequestSchema>;
+
+/**
+ * Schema for make public response
+ */
+export const MakePublicBudgetResponseSchema = z.object({
+  success: z.literal(true),
+  message: z.string(),
+  deletedShareCount: z.number().int().nonnegative(),
+});
+
+export type MakePublicBudgetResponse = z.infer<typeof MakePublicBudgetResponseSchema>;
+
+/**
+ * Schema for make private response
+ */
+export const MakePrivateBudgetResponseSchema = z.object({
+  success: z.literal(true),
+  message: z.string(),
+});
+
+export type MakePrivateBudgetResponse = z.infer<typeof MakePrivateBudgetResponseSchema>;
+
+/**
+ * Schema for add public budget response
+ * POST /api/budgets/:id/add-public
+ */
+export const AddPublicBudgetResponseSchema = z.object({
+  success: z.literal(true),
+  message: z.string(),
+  id: z.string().uuid(),
+});
+
+export type AddPublicBudgetResponse = z.infer<typeof AddPublicBudgetResponseSchema>;
+
+/**
+ * Schema for remove public budget response
+ * DELETE /api/budgets/:id/remove-public
+ */
+export const RemovePublicBudgetResponseSchema = z.object({
+  success: z.literal(true),
+  message: z.string(),
+});
+
+export type RemovePublicBudgetResponse = z.infer<typeof RemovePublicBudgetResponseSchema>;
+
+/**
+ * Schema for has added public budget response
+ * GET /api/budgets/:id/has-added
+ */
+export const HasAddedPublicBudgetResponseSchema = z.object({
+  hasAdded: z.boolean(),
+});
+
+export type HasAddedPublicBudgetResponse = z.infer<typeof HasAddedPublicBudgetResponseSchema>;

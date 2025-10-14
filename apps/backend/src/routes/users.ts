@@ -21,8 +21,6 @@ usersApp.post('/login', async (c) => {
     const userRepository = createUserRepository(options);
     // Get timezone from request header
     const timezone = c.req.header('X-Timezone');
-    console.log('[users.ts /login] Received X-Timezone header:', timezone);
-    console.log('[users.ts /login] Firebase user:', fbUser.uid, fbUser.email);
 
     // Find or create user
     let pgUser = await userRepository.findOrCreate(
@@ -31,7 +29,6 @@ usersApp.post('/login', async (c) => {
       fbUser.name,
       timezone,
     );
-    console.log('[users.ts /login] User found/created:', pgUser.id);
 
     // Update login timestamp, name, and provider (only updates these fields, not profile data)
     pgUser =

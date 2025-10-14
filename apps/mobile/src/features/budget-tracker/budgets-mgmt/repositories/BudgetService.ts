@@ -138,9 +138,9 @@ export interface BudgetService extends Repository<Budget> {
   /**
    * Revoke budget share for a user
    * @param budgetId Budget ID
-   * @param userFirebaseUid Firebase UID of the shared user
+   * @param userIdentifier Firebase UID or email of the shared user (email for pending shares)
    */
-  revokeShare(budgetId: string, userFirebaseUid: string): Promise<void>;
+  revokeShare(budgetId: string, userIdentifier: string): Promise<void>;
 
   /**
    * Get the current user's permission level for a budget
@@ -148,4 +148,43 @@ export interface BudgetService extends Repository<Budget> {
    * @returns Permission level ('view', 'edit', or 'owner')
    */
   getBudgetPermission(budgetId: string): Promise<'view' | 'edit' | 'owner'>;
+
+  /**
+   * Make a budget public (deletes all direct shares permanently)
+   * @param budgetId Budget ID
+   * @returns Number of shares that were deleted
+   */
+  makeBudgetPublic(budgetId: string): Promise<{ deletedShareCount: number }>;
+
+  /**
+   * Make a budget private (remove public status)
+   * @param budgetId Budget ID
+   */
+  makeBudgetPrivate(budgetId: string): Promise<void>;
+
+  /**
+   * Get public budget details (no authentication required)
+   * @param budgetId Budget ID
+   * @returns Budget data or null if not found or not public
+   */
+  getPublicBudget(budgetId: string): Promise<Budget | null>;
+
+  /**
+   * Add a public budget to user's list
+   * @param budgetId Budget ID
+   */
+  addPublicBudget(budgetId: string): Promise<void>;
+
+  /**
+   * Remove a public budget from user's list
+   * @param budgetId Budget ID
+   */
+  removePublicBudget(budgetId: string): Promise<void>;
+
+  /**
+   * Check if user has added a public budget to their list
+   * @param budgetId Budget ID
+   * @returns True if user has added this budget, false otherwise
+   */
+  hasAddedPublicBudget(budgetId: string): Promise<boolean>;
 }

@@ -242,6 +242,38 @@
       &:active {
         cursor: grabbing;
       }
+
+      .fc-event-content {
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        width: 100%;
+      }
+
+      .fc-event-amount {
+        font-weight: 600;
+        font-size: 0.95em;
+        white-space: nowrap;
+        overflow: hidden;
+        // text-overflow: ellipsis;
+      }
+
+      .fc-event-title {
+        font-size: 0.85em;
+        opacity: 0.9;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+
+        ion-badge {
+          flex-shrink: 0;
+          line-height: 1;
+        }
+      }
     }
 
     // Disabled event styling when drag-and-drop is disabled

@@ -55,8 +55,6 @@ export class UserRepository extends BaseRepository<User> {
    * Create new user with preferences
    */
   async create(firebaseUid: string, email: string, displayName?: string, timezone?: string): Promise<User> {
-    console.log('[UserRepository.create] Creating user with timezone:', timezone);
-
     const params: CreateUserParams = {
       p_firebase_uid: firebaseUid,
       p_email: email,
@@ -73,15 +71,8 @@ export class UserRepository extends BaseRepository<User> {
       p_ai_preferences: null
     };
 
-    console.log('[UserRepository.create] Calling fn_create_user with params:', {
-      firebase_uid: params.p_firebase_uid,
-      email: params.p_email,
-      timezone: params.p_timezone
-    });
-
     const result = await this.callProcedure<CreateUserResult[], CreateUserParams>('fn_create_user', params, true);
     const userId = result[0].p_user_id;
-    console.log('[UserRepository.create] User created with ID:', userId);
 
     const user = await this.findById(userId);
 
@@ -98,23 +89,18 @@ export class UserRepository extends BaseRepository<User> {
    * Find or create user (handles race conditions with duplicate key retry)
    */
   async findOrCreate(firebaseUid: string, email: string, displayName?: string, timezone?: string): Promise<User> {
-    console.log('[UserRepository.findOrCreate] Called with timezone:', timezone);
-
     const existingUser = await this.findByFirebaseUid(firebaseUid);
 
     if (existingUser) {
-      console.log('[UserRepository.findOrCreate] User already exists:', existingUser.id);
       return existingUser;
     }
 
-    console.log('[UserRepository.findOrCreate] User does not exist, creating new user');
     try {
       return await this.create(firebaseUid, email, displayName, timezone);
     } catch (error: unknown) {
       // Handle race condition: if user was created between find and create
       // PostgreSQL error code 23505 = unique constraint violation
       if (error && typeof error === 'object' && 'code' in error && error.code === '23505') {
-        console.log('Race condition detected in findOrCreate, retrying findByFirebaseUid');
         const retryUser = await this.findByFirebaseUid(firebaseUid);
         if (retryUser) {
           return retryUser;
@@ -227,6 +213,28 @@ export class UserRepository extends BaseRepository<User> {
 
     // Emit event for SSE
     this.emit('user:deleted', { userId });
+  }
+
+  /**
+   * Find user by identifier (Firebase UID or PostgreSQL ID)
+   * Tries Firebase UID first, then falls back to PostgreSQL ID
+   */
+  async findByIdentifier(identifier: string): Promise<User | null> {
+    const [user] = await this.sqlClient<Array<{
+      id: string;
+    }>>`
+      SELECT id
+      FROM users
+      WHERE firebase_uid = ${identifier}
+         OR id::text = ${identifier}
+    `;
+
+    if (!user) {
+      return null;
+    }
+
+    // Use findById to get the full user object in correct format
+    return this.findById(user.id);
   }
 }
 

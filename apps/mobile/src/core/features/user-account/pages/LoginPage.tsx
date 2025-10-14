@@ -237,8 +237,7 @@ const LoginPage: React.FC = () => {
                   <IonLabel className="ion-text-wrap">
                     <IonText>
                       I confirm that I am <strong>18 years or older</strong>,
-                      accessing this service from{' '}
-                      <strong>within the United States</strong>, and accept the{' '}
+                      and accept the{' '}
                       <a
                         href="https://eb.app/terms-of-service.html"
                         target="_blank"

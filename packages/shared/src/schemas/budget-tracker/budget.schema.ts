@@ -25,12 +25,14 @@ export const BudgetBaseSchema = z.object({
   ai: z.boolean().optional(),
   // Integrated AI indicator (only exists for integrated AI, not copy prompt)
   int: z.boolean().optional(),
-  // Share count (number of users budget is shared with)
+  // Share count (number of users budget is shared with - for direct sharing only)
   shrCnt: z.number().optional(),
   // User's permission level for this budget
   perm: z.enum(['owner', 'edit', 'view']).optional(),
   // Whether full sharing details are visible to all shared users (default: false)
   shrVis: z.boolean().optional(),
+  // Whether this budget is public (unlimited subscribers via opt-in)
+  isPub: z.boolean().optional(),
 });
 
 // Runtime budget schema (includes ID)
@@ -54,6 +56,7 @@ export const UpdateBudgetSchema = z.object({
   ai: z.boolean().optional(),
   int: z.boolean().optional(),
   shrVis: z.boolean().optional(),
+  isPub: z.boolean().optional(),
 });
 
 // Type exports
