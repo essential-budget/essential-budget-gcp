@@ -10,7 +10,6 @@ import type { DataChangeEvent } from '../types/events';
 const REDIS_CONFIG = {
   host: process.env.REDIS_HOST || 'localhost',
   port: parseInt(process.env.REDIS_PORT || '6379', 10),
-  password: process.env.REDIS_PASSWORD,
   lazyConnect: process.env.NODE_ENV === 'development',
 };
 
