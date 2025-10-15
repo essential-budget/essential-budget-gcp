@@ -1,7 +1,7 @@
 import { sql, transaction } from '../db/config';
 import { EventEmitter } from 'events';
 import { mappers } from '../utils/field-mappers';
-import { pubsubService } from '../services/pubsub';
+import { redisService } from '../services/redis';
 import type { QueryConditions } from '../types/repository-types';
 import type { DataChangeEvent } from '../types/events';
 import type postgres from 'postgres';
@@ -41,7 +41,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
   }
 
   /**
-   * Publish a data change event to Pub/Sub
+   * Publish a data change event to Redis
    * This method should be called instead of emit() for events that need to be broadcast
    * If in a transaction, events are queued and published after commit
    * If suppressEvents is true, events are not published (useful for bulk operations)
@@ -49,7 +49,6 @@ export abstract class BaseRepository<T> extends EventEmitter {
   protected async publishEvent(event: DataChangeEvent): Promise<void> {
     // Skip event publishing if suppressed
     if (this.suppressEvents) {
-      // console.log('!!! [BACKEND] Event publishing suppressed:', event.eventType, event.operation);
       return;
     }
 
@@ -58,41 +57,20 @@ export abstract class BaseRepository<T> extends EventEmitter {
       event.correlationId = this.correlationId;
     }
 
-    // console.log('!!! [BACKEND] publishEvent called:', event.eventType, event.operation);
-
     // If we're in a transaction, queue the event for later
     if (this.eventQueue) {
-      // console.log('!!! [BACKEND] Event queued for post-transaction publish:', event.eventType);
       this.eventQueue.push(event);
       return;
     }
 
-    // Otherwise publish to Pub/Sub (with local SSE fallback)
+    // Publish to Redis (broadcasts to all instances)
     // Don't await - this runs in background and won't block the response
     (async () => {
       try {
-        await pubsubService.publishEvent(event);
-        console.log(
-          // '!!! [BACKEND] Event published to Pub/Sub successfully:',
-          event.eventType,
-        );
+        await redisService.publish('data-changes', event);
+        console.log('Event published to Redis:', event.eventType);
       } catch (error) {
-        console.warn(
-          // '!!! [BACKEND] Pub/Sub unavailable, using local SSE fallback for:',
-          event.eventType,
-          error,
-        );
-        // Fallback: Send directly to local SSE manager
-        const { sseManager } = await import('../services/sse-manager');
-        const { v4: uuidv4 } = await import('uuid');
-        await sseManager.handleDataChangeEvent({
-          event,
-          metadata: {
-            eventId: uuidv4(),
-            source: 'api',
-            version: '1.0.0',
-          },
-        });
+        console.error('Failed to publish to Redis:', error);
       }
     })();
   }
@@ -105,37 +83,13 @@ export abstract class BaseRepository<T> extends EventEmitter {
   ): Promise<void> {
     if (eventQueue.length === 0) return;
 
-    // console.log(
-    //   `!!! [BACKEND] Flushing ${eventQueue.length} queued events after transaction commit`,
-    // );
-
-    // Try to publish to Pub/Sub (for distribution across instances)
-    // If Pub/Sub fails, fallback to local SSE manager
-    const { sseManager } = await import('../services/sse-manager');
-
+    // Publish all queued events to Redis
     const publishPromises = eventQueue.map(async (event) => {
       try {
-        await pubsubService.publishEvent(event);
-        // console.log(
-        //   '!!! [BACKEND] Queued event published to Pub/Sub successfully:',
-        //   event.eventType,
-        // );
-      } catch {
-        // console.warn(
-        //   '!!! [BACKEND] Pub/Sub unavailable, using local SSE fallback for:',
-        //   event.eventType,
-        //   error,
-        // );
-        // Fallback: Send directly to local SSE manager
-        const { v4: uuidv4 } = await import('uuid');
-        await sseManager.handleDataChangeEvent({
-          event,
-          metadata: {
-            eventId: uuidv4(),
-            source: 'api',
-            version: '1.0.0',
-          },
-        });
+        await redisService.publish('data-changes', event);
+        console.log('Queued event published to Redis:', event.eventType);
+      } catch (error) {
+        console.error('Failed to publish queued event:', error);
       }
     });
 
@@ -397,35 +351,11 @@ export abstract class BaseRepository<T> extends EventEmitter {
 
     // Transaction committed successfully - now publish all queued events
     if (eventQueue.length > 0) {
-      // console.log(
-      //   `!!! [BACKEND] Flushing ${eventQueue.length} queued events after transaction commit`,
-      // );
-
-      const { sseManager } = await import('../services/sse-manager');
-      const { v4: uuidv4 } = await import('uuid');
-
       const publishPromises = eventQueue.map(async (event) => {
         try {
-          await pubsubService.publishEvent(event);
-          // console.log(
-          //   '!!! [BACKEND] Queued event published to Pub/Sub successfully:',
-          //   event.eventType,
-          // );
-        } catch {
-          // console.warn(
-          //   '!!! [BACKEND] Pub/Sub unavailable, using local SSE fallback for:',
-          //   event.eventType,
-          //   error,
-          // );
-          // Fallback: Send directly to local SSE manager
-          await sseManager.handleDataChangeEvent({
-            event,
-            metadata: {
-              eventId: uuidv4(),
-              source: 'api',
-              version: '1.0.0',
-            },
-          });
+          await redisService.publish('data-changes', event);
+        } catch (error) {
+          console.error('Failed to publish queued event:', error);
         }
       });
 

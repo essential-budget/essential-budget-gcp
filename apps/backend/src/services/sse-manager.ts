@@ -1,8 +1,8 @@
 /**
- * SSE Connection Manager
+ * SSE Connection Manager (Redis-backed)
  *
- * Manages Server-Sent Events connections and broadcasts events from Pub/Sub
- * to connected clients based on user permissions.
+ * Manages SSE connections and broadcasts events from Redis Pub/Sub.
+ * Subscribes to Redis 'data-changes' channel on startup to receive events from all instances.
  */
 
 import { SSEStreamingApi } from 'hono/streaming';
@@ -10,6 +10,7 @@ import type {
   DataChangeEvent,
   DataChangeEventWithMetadata,
 } from '../types/events';
+import { redisService } from './redis';
 
 /**
  * Connection information
@@ -43,9 +44,51 @@ export class SSEConnectionManager {
   // Heartbeat frequency (30 seconds)
   private readonly HEARTBEAT_FREQUENCY = 30 * 1000;
 
+  // Redis subscription initialized flag
+  private redisInitialized = false;
+
   private constructor() {
     // Start heartbeat
     this.startHeartbeat();
+
+    // Initialize Redis subscription
+    this.initializeRedisSubscription();
+  }
+
+  /**
+   * Initialize Redis subscription to 'data-changes' channel
+   * This replaces the Google Pub/Sub push endpoint
+   */
+  private async initializeRedisSubscription(): Promise<void> {
+    if (this.redisInitialized) return;
+
+    try {
+      await redisService.initialize();
+
+      // Subscribe to the main data changes channel
+      // This handler receives ALL events and routes them to users
+      await redisService.subscribe('data-changes', async (event: DataChangeEvent) => {
+        // Wrap event in metadata format (same as Pub/Sub did)
+        const eventWithMetadata: DataChangeEventWithMetadata = {
+          event,
+          metadata: {
+            eventId: event.correlationId || `redis-${Date.now()}`,
+            source: 'api',
+            version: '1.0.0',
+          },
+        };
+
+        // Route to users (same logic as before)
+        await this.handleDataChangeEvent(eventWithMetadata);
+      });
+
+      this.redisInitialized = true;
+      console.log('✅ Redis subscription initialized - instance will receive all events');
+    } catch (error) {
+      console.error('Failed to initialize Redis subscription:', error);
+      // Retry after 5 seconds
+      setTimeout(() => this.initializeRedisSubscription(), 5000);
+    }
   }
 
   /**
@@ -395,6 +438,11 @@ export class SSEConnectionManager {
 
     // Stop heartbeat
     this.stopHeartbeat();
+
+    // Unsubscribe from Redis
+    if (this.redisInitialized) {
+      await redisService.shutdown();
+    }
 
     // Close all connections
     for (const connection of this.connectionById.values()) {

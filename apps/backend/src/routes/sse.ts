@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { authMiddleware } from '../middleware/auth';
 import { sseManager } from '../services/sse-manager';
-import { pubsubService } from '../services/pubsub';
 import { getCorrelationId } from '../middleware/correlationId';
 import { TraceLogger } from '../utils/trace-logger';
 import type { DecodedIdToken } from 'firebase-admin/auth';
@@ -14,48 +13,13 @@ const sseApp = new Hono<{ Variables: { user: DecodedIdToken; correlationId?: str
 sseApp.use('*', authMiddleware);
 
 /**
- * Track Pub/Sub initialization state
- */
-let pubsubInitialized = false;
-let pubsubInitializing: Promise<void> | null = null;
-
-/**
- * Ensure Pub/Sub is initialized before handling SSE requests
- */
-async function ensurePubSubInitialized(): Promise<void> {
-  if (pubsubInitialized) return;
-
-  if (!pubsubInitializing) {
-    pubsubInitializing = pubsubService.initialize()
-      .then(() => {
-        pubsubInitialized = true;
-        console.log('Pub/Sub service initialized successfully');
-      })
-      .catch((error) => {
-        console.error('Failed to initialize Pub/Sub service:', error);
-        // Don't set initialized to true so it will retry next time
-        pubsubInitializing = null;
-        throw error;
-      });
-  }
-
-  await pubsubInitializing;
-}
-
-/**
  * Main SSE endpoint for all real-time updates
  *
- * This single endpoint replaces the multiple budget-specific endpoints.
- * Events are filtered on the server side based on user permissions.
+ * This single endpoint handles all events.
+ * Events are filtered on the server side based on user permissions (via userId and sharedUserIds).
  */
 sseApp.get('/events', async (c) => {
-  // Initialize Pub/Sub on first SSE connection
-  try {
-    await ensurePubSubInitialized();
-  } catch (err) {
-    console.error('Pub/Sub initialization failed, continuing without real-time updates:', err);
-    // Continue anyway - SSE can work without Pub/Sub for direct updates
-  }
+  // Redis subscription happens automatically in SSE manager constructor
 
   const user = c.get('user');
   const userId = user!.uid;
