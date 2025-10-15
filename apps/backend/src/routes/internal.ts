@@ -1,45 +1,7 @@
 /**
  * Internal Routes
  *
- * These routes are only accessible from within the Google Cloud infrastructure
- * (e.g., Pub/Sub push subscriptions, Cloud Scheduler, etc.)
- *
- * ## PRODUCTION-CRITICAL ENDPOINTS
- *
- * ### POST /internal/pubsub/data-changes
- * **⚠️ PRODUCTION CRITICAL - DO NOT REMOVE**
- *
- * This endpoint is the core of the real-time event system. Google Cloud Pub/Sub
- * pushes ALL data change events to this endpoint, which then broadcasts them to
- * connected SSE clients across all backend instances.
- *
- * Event Flow:
- * 1. User updates data → API writes to PostgreSQL
- * 2. API publishes event to Pub/Sub topic
- * 3. Pub/Sub PUSHES event to this endpoint
- * 4. This endpoint broadcasts to SSE clients
- * 5. Connected clients receive real-time updates
- *
- * Without this endpoint:
- * - ❌ No real-time SSE updates for clients
- * - ❌ No event distribution across backend instances
- * - ❌ Horizontal scaling breaks (events from Instance A don't reach clients on Instance B)
- *
- * Configuration:
- * - Pub/Sub subscription: data-changes-sub
- * - Authentication: Cloud IAM service account (automatic in Cloud Run)
- * - See: apps/backend/docs/PUBSUB_SETUP.md
- *
- * ## DEVELOPMENT-ONLY ENDPOINTS
- *
- * ### POST /internal/test/publish-event (NODE_ENV=development only)
- * Manually trigger test events through the Pub/Sub system for development testing.
- * Supports event types: budget, item, item-event, subscription
- * Used by: manual testing, test-scaling.sh
- *
- * ### POST /internal/test/broadcast (NODE_ENV=development only)
- * Directly broadcast test events to SSE clients, bypassing Pub/Sub.
- * Used for: testing SSE delivery without database/Pub/Sub setup
+ * These routes are only accessible from within the Google Cloud infrastructure.
  *
  * ## MONITORING ENDPOINTS
  *
@@ -50,11 +12,30 @@
  * ### GET /internal/stats/connections
  * SSE connection statistics for monitoring and debugging.
  * Returns: total connections, unique users, connections per user
+ *
+ * ## DEVELOPMENT-ONLY ENDPOINTS
+ *
+ * ### POST /internal/test/broadcast (NODE_ENV=development only)
+ * Directly broadcast test events to SSE clients for testing.
+ * Used for: testing SSE delivery without database setup
+ *
+ * ## MIGRATION NOTES
+ *
+ * The POST /internal/pubsub/data-changes endpoint has been REMOVED as part
+ * of the migration from Google Pub/Sub to Redis Pub/Sub for SSE broadcasting.
+ *
+ * New event flow (Redis-based):
+ * 1. User updates data → API writes to PostgreSQL
+ * 2. API publishes event to Redis channel
+ * 3. Redis broadcasts to ALL Cloud Run instances
+ * 4. Each instance sends to its connected SSE clients
+ * 5. Connected clients receive real-time updates
+ *
+ * See: apps/backend/docs/REDIS_SSE_STRATEGY.md
  */
 
 import { Hono } from 'hono';
 import { sseManager } from '../services/sse-manager';
-import { pubsubService } from '../services/pubsub';
 // import type { DataChangeEvent } from '../types/events';
 // import type {
 //   ItemTopic,
@@ -63,49 +44,6 @@ import { pubsubService } from '../services/pubsub';
 // import type { Subscription } from '../repositories/subscription.repository';
 
 const app = new Hono();
-
-/**
- * Middleware to verify Pub/Sub push token
- *
- * In production, Pub/Sub will include a token that we can verify
- * to ensure the request is legitimate.
- */
-async function verifyPubSubToken(
-  c: {
-    req: {
-      query: (key: string) => string | undefined;
-      header: (key: string) => string | undefined;
-    };
-    json: (data: unknown, status?: number) => Response;
-  },
-  next: () => Promise<void>,
-) {
-  // Check if we're in development mode (skip verification)
-  if (process.env.NODE_ENV === 'development') {
-    return next();
-  }
-
-  // Get the token from the request
-  const token = c.req.query('token') || c.req.header('x-pubsub-token');
-  const expectedToken = process.env.PUBSUB_PUSH_TOKEN;
-
-  // In production with Cloud Run, we can also verify the service account
-  // that Pub/Sub is using via IAM, which is more secure than tokens
-  const isCloudRun = process.env.K_SERVICE !== undefined;
-
-  if (isCloudRun) {
-    // Cloud Run automatically validates the service account
-    // via IAM when Pub/Sub is configured with the right service account
-    return next();
-  }
-
-  // For other deployments, verify the token
-  if (!expectedToken || token !== expectedToken) {
-    return c.json({ error: 'Unauthorized' }, 401);
-  }
-
-  return next();
-}
 
 /**
  * Health check endpoint for internal services
@@ -120,75 +58,6 @@ app.get('/health', (c) => {
     uniqueUsers: stats.uniqueUsers,
     environment: process.env.NODE_ENV || 'production',
   });
-});
-
-/**
- * Pub/Sub push endpoint for data change events
- *
- * This endpoint receives push messages from Google Cloud Pub/Sub
- * and broadcasts them to connected SSE clients.
- */
-app.post('/pubsub/data-changes', verifyPubSubToken, async (c) => {
-  try {
-    // Parse the Pub/Sub message
-    const body = await c.req.json();
-
-    // Pub/Sub sends messages in this format:
-    // {
-    //   message: {
-    //     data: "base64-encoded-string",
-    //     messageId: "xxx",
-    //     publishTime: "2024-01-01T00:00:00Z",
-    //     attributes: {}
-    //   },
-    //   subscription: "projects/xxx/subscriptions/xxx"
-    // }
-
-    if (!body.message) {
-      return c.json({ error: 'Invalid message format' }, 400);
-    }
-
-    // Parse the event from the message
-    const eventWithMetadata = pubsubService.parseMessage(body);
-
-    if (!eventWithMetadata) {
-      console.error('Failed to parse Pub/Sub message:', body);
-      return c.json({ error: 'Failed to parse message' }, 400);
-    }
-
-    // Log the event for debugging
-    console.log(`Received ${eventWithMetadata.event.eventType} event:`, {
-      eventId: eventWithMetadata.metadata.eventId,
-      eventType: eventWithMetadata.event.eventType,
-      operation: eventWithMetadata.event.operation,
-      userId: eventWithMetadata.event.userId,
-      entityId:
-        'entityId' in eventWithMetadata.event
-          ? (eventWithMetadata.event as { entityId: string }).entityId
-          : undefined,
-      budgetId:
-        'budgetId' in eventWithMetadata.event
-          ? (eventWithMetadata.event as { budgetId: string }).budgetId
-          : undefined,
-    });
-
-    // Broadcast to connected SSE clients
-    await sseManager.handleDataChangeEvent(eventWithMetadata);
-
-    // Acknowledge the message
-    return c.json({ success: true });
-  } catch (error) {
-    console.error('Error processing Pub/Sub message:', error);
-
-    // Return 500 to trigger retry
-    return c.json(
-      {
-        error: 'Internal server error',
-        details: error instanceof Error ? error.message : 'Unknown error',
-      },
-      500,
-    );
-  }
 });
 
 /**
