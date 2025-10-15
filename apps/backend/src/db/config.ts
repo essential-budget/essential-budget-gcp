@@ -12,7 +12,7 @@ const isLocalhost = connectionString?.includes('localhost') || connectionString?
 const poolSize = parseInt(process.env.DB_POOL_SIZE || '10', 10);
 
 // Parse DATABASE_URL and setup Cloud SQL connection
-const setupCloudSQLConnection = (): postgres.Options<Record<string, never>> => {
+const setupCloudSQLConnection = (): postgres.Options<Record<string, never>> | [string, postgres.Options<Record<string, never>>] => {
   if (!connectionString) {
     throw new Error('DATABASE_URL environment variable is required');
   }
@@ -22,17 +22,47 @@ const setupCloudSQLConnection = (): postgres.Options<Record<string, never>> => {
     throw new Error('DATABASE_PASSWORD environment variable is required for Cloud SQL connection');
   }
 
+  // Check if this is a TCP connection (has @host:port format)
+  // Format: postgresql://USER@HOST:PORT/DATABASE
+  const tcpMatch = connectionString.match(/^postgresql:\/\/([^@]+)@([^:\/]+):(\d+)\/([^?]+)/);
+  if (tcpMatch) {
+    const [, username, host, port, database] = tcpMatch;
+
+    console.log('[Cloud SQL] Connecting via TCP (private IP)');
+    console.log('  - Host:', host);
+    console.log('  - Port:', port);
+    console.log('  - Database:', database);
+    console.log('  - Username:', decodeURIComponent(username));
+    console.log('  - Password configured:', password ? 'yes' : 'no');
+
+    // For TCP connections, use connection string with password injected
+    const connectionStringWithPassword = `postgresql://${username}:${encodeURIComponent(password)}@${host}:${port}/${database}`;
+
+    return [connectionStringWithPassword, {
+      max: poolSize,
+      idle_timeout: 20,
+      connect_timeout: 10,
+      max_lifetime: 60 * 30,
+      ssl: false,  // Not needed for private IP within VPC
+      prepare: true,
+      transform: { undefined: null },
+      debug: process.env.NODE_ENV === 'development',
+      onnotice: () => {},
+    }];
+  }
+
+  // Fall back to unix socket connection parsing
   // Extract database name (everything after @/ and before ?)
   const databaseMatch = connectionString.match(/@\/([^?]+)/);
   if (!databaseMatch) {
-    throw new Error('Invalid DATABASE_URL format. Expected: postgresql://USER@/DATABASE?host=...');
+    throw new Error('Invalid DATABASE_URL format. Expected: postgresql://USER@HOST:PORT/DATABASE or postgresql://USER@/DATABASE?host=...');
   }
   const database = databaseMatch[1];
 
   // Extract username (everything after :// and before @/)
   const usernameMatch = connectionString.match(/^postgresql:\/\/([^@]+)@\//);
   if (!usernameMatch) {
-    throw new Error('Invalid DATABASE_URL format. Expected: postgresql://USER@/DATABASE?host=...');
+    throw new Error('Invalid DATABASE_URL format. Expected: postgresql://USER@HOST:PORT/DATABASE or postgresql://USER@/DATABASE?host=...');
   }
   const username = decodeURIComponent(usernameMatch[1]);
 
@@ -95,7 +125,16 @@ if (isLocalhost) {
   }];
 } else {
   console.log('[Cloud SQL] Initializing connection...');
-  connectionConfig = [setupCloudSQLConnection()];
+  const cloudSqlConfig = setupCloudSQLConnection();
+
+  // Handle both return types: [string, options] or [options]
+  if (Array.isArray(cloudSqlConfig)) {
+    // TCP connection: [connectionString, options]
+    connectionConfig = cloudSqlConfig;
+  } else {
+    // Unix socket connection: options only
+    connectionConfig = [cloudSqlConfig];
+  }
   console.log('[Cloud SQL] Connection config initialized successfully');
 }
 

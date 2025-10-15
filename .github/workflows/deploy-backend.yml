@@ -73,7 +73,6 @@ jobs:
             --concurrency 80 \
             --timeout 3600 \
             --service-account ${{ env.PROJECT_ID }}@appspot.gserviceaccount.com \
-            --add-cloudsql-instances ${{ env.PROJECT_ID }}:${{ env.REGION }}:your-app-prod \
             --network default \
             --subnet default \
             --vpc-egress all-traffic \
