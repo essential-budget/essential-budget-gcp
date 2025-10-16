@@ -171,10 +171,6 @@ const CurrencyInput: React.FC<CurrencyInputProps> = ({
       NumberUtils.validateCurrency(value?.toString() || '', currency)
     : '';
 
-  console.log(
-    `validationError: ${validationError}, required: ${required}, value: ${value}`,
-  );
-
   // Generate validation classes
   return (
     <>

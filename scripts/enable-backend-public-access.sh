@@ -37,18 +37,18 @@ echo "Testing the health endpoint..."
 echo ""
 
 # Test the health endpoint
-HEALTH_STATUS=$(curl -s -o /dev/null -w "%{http_code}" https://your-backend.a.run.app/api/health)
+HEALTH_STATUS=$(curl -s -o /dev/null -w "%{http_code}" https://api.eb.app/api/health)
 
 if [ "$HEALTH_STATUS" = "200" ]; then
     echo "✅ Health endpoint is accessible (HTTP $HEALTH_STATUS)"
 else
     echo "⚠️  Health endpoint returned HTTP $HEALTH_STATUS (this may take a minute to propagate)"
     echo "    Try again in 30 seconds with:"
-    echo "    curl https://your-backend.a.run.app/api/health"
+    echo "    curl https://api.eb.app/api/health"
 fi
 
 echo ""
 echo "To verify CORS is working, check that preflight requests succeed:"
-echo "curl -I -X OPTIONS https://your-backend.a.run.app/api/subscription/checkout \\"
+echo "curl -I -X OPTIONS https://api.eb.app/api/subscription/checkout \\"
 echo "  -H 'Origin: https://my.eb.app' \\"
 echo "  -H 'Access-Control-Request-Method: POST'"

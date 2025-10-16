@@ -31,6 +31,13 @@ export default defineConfig(({ mode }) => {
     return env.VITE_FIREBASE_PROJECT_ID;
   };
 
+  // Get backend proxy target (supports multi-instance mode with load balancer)
+  const getBackendProxyTarget = () => {
+    // In multi-instance mode, dev.sh sets this to nginx load balancer
+    // Otherwise defaults to direct backend connection
+    return env.VITE_BACKEND_PROXY_TARGET || 'http://localhost:3000';
+  };
+
   return {
     server: {
       port: 4000,
@@ -48,8 +55,9 @@ export default defineConfig(({ mode }) => {
           secure: false,
         },
         // Proxy backend API to avoid mixed content issues (HTTPS → HTTP)
+        // In multi-instance mode, this proxies to nginx load balancer
         '/api': {
-          target: 'http://localhost:3000',
+          target: getBackendProxyTarget(),
           changeOrigin: true,
           secure: false,
         },

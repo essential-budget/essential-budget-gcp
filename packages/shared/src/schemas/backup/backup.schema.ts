@@ -555,10 +555,11 @@ function findNextWeeklyOccurrence(
 
     // Calculate days to add (always forward, never backward)
     let daysToAdd = targetJsDay - currentJsDay;
-    if (daysToAdd <= 0) {
-      // Target day is today or earlier in the week, move to next week
+    if (daysToAdd < 0) {
+      // Target day is earlier in the week, move to next week
       daysToAdd += 7;
     }
+    // Note: if daysToAdd == 0, today is the target day (already handled by early return above)
 
     if (daysToAdd < minDaysToAdd) {
       minDaysToAdd = daysToAdd;
@@ -568,14 +569,41 @@ function findNextWeeklyOccurrence(
   // Create new date with the adjustment
   const nextDate = new Date(currentDate);
   nextDate.setDate(nextDate.getDate() + minDaysToAdd);
-  const result = DateUtils.toDateAtNoon(nextDate.toISOString());
+  let result = DateUtils.toDateAtNoon(nextDate.toISOString());
 
-  // Verify the result
-  const resultSchemaDay = convertJsDayToSchemaDay(result.getDay());
+  // Verify the result - MUST match one of the target days
+  let resultSchemaDay = convertJsDayToSchemaDay(result.getDay());
   if (!targetDays.includes(resultSchemaDay)) {
-    console.error(
-      `ERROR: Date alignment failed. Target days: [${targetDays.join(', ')}], Result day: ${resultSchemaDay}`,
+    // If the calculated date doesn't match (due to DST, timezone issues, etc.),
+    // fall back to iterating day-by-day until we find a matching day
+    console.warn(
+      `Date calculation mismatch. Expected day in [${targetDays.join(', ')}], got ${resultSchemaDay}. ` +
+      `Retrying with day-by-day iteration...`
     );
+
+    // Start from current date and check each day forward (max 7 days)
+    let searchDate = DateUtils.toDateAtNoon(currentDate.toISOString());
+    for (let daysAhead = 1; daysAhead <= 7; daysAhead++) {
+      const testDate = new Date(searchDate);
+      testDate.setDate(testDate.getDate() + daysAhead);
+      const testResult = DateUtils.toDateAtNoon(testDate.toISOString());
+      const testSchemaDay = convertJsDayToSchemaDay(testResult.getDay());
+
+      if (targetDays.includes(testSchemaDay)) {
+        result = testResult;
+        resultSchemaDay = testSchemaDay;
+        console.log(`Found matching day after ${daysAhead} days: ${result.toISOString().split('T')[0]} (day ${resultSchemaDay})`);
+        break;
+      }
+    }
+
+    // Final validation - this should never fail since we iterate through all 7 days
+    if (!targetDays.includes(resultSchemaDay)) {
+      throw new Error(
+        `Unable to find matching day. This should never happen. ` +
+        `Current: ${currentDate.toISOString().split('T')[0]}, Target days: [${targetDays.join(', ')}]`
+      );
+    }
   }
 
   return result;
@@ -788,13 +816,17 @@ export function sanitizeMonthlyScheduleDates(
  * This ensures that recurring schedules start on one of their selected days/dates
  *
  * @param schedule - The schedule to correct
+ * @param itemName - Optional item name for logging
  * @returns Schedule with corrected start date
  */
 export function correctScheduleStartDate(
   schedule: ValidatedBackupSchedule,
+  itemName?: string,
 ): ValidatedBackupSchedule {
   // First sanitize monthly dates to prevent duplicates
   const sanitizedSchedule = sanitizeMonthlyScheduleDates(schedule);
+
+  const logPrefix = itemName ? `[${itemName}]` : '';
 
   // Only correct if there's a start date
   if (!sanitizedSchedule.beg) {
@@ -802,8 +834,10 @@ export function correctScheduleStartDate(
   }
 
   // Only correct if this is a recurring schedule (has weekly days or monthly dates)
-  const hasWeeklyPattern = sanitizedSchedule.weekly && sanitizedSchedule.dys && sanitizedSchedule.dys.length > 0;
-  const hasMonthlyPattern = !sanitizedSchedule.weekly && sanitizedSchedule.dts && sanitizedSchedule.dts.length > 0;
+  // Infer schedule type from presence of dys/dts arrays, not from weekly flag
+  // This handles cases where backup files may have incomplete metadata
+  const hasWeeklyPattern = sanitizedSchedule.dys && sanitizedSchedule.dys.length > 0;
+  const hasMonthlyPattern = sanitizedSchedule.dts && sanitizedSchedule.dts.length > 0;
 
   if (!hasWeeklyPattern && !hasMonthlyPattern) {
     return sanitizedSchedule;
@@ -812,32 +846,24 @@ export function correctScheduleStartDate(
   const startDate = parseLocalDate(sanitizedSchedule.beg);
   let correctedDate: Date;
 
-  if (
-    sanitizedSchedule.weekly &&
-    sanitizedSchedule.dys &&
-    sanitizedSchedule.dys.length > 0
-  ) {
+  if (hasWeeklyPattern) {
     // Weekly schedule: align to next matching day of week
-    correctedDate = findNextWeeklyOccurrence(startDate, sanitizedSchedule.dys);
+    correctedDate = findNextWeeklyOccurrence(startDate, sanitizedSchedule.dys!);
 
     if (correctedDate.getTime() !== startDate.getTime()) {
       const originalDay = convertJsDayToSchemaDay(startDate.getDay());
       const correctedDay = convertJsDayToSchemaDay(correctedDate.getDay());
       console.log(
-        `Weekly schedule corrected: ${sanitizedSchedule.beg} (day ${originalDay}) -> ${correctedDate.toISOString().split('T')[0]} (day ${correctedDay}), target days: [${sanitizedSchedule.dys.join(', ')}]`,
+        `${logPrefix} Weekly schedule corrected: ${sanitizedSchedule.beg} (day ${originalDay}) -> ${correctedDate.toISOString().split('T')[0]} (day ${correctedDay}), target days: [${sanitizedSchedule.dys!.join(', ')}]`,
       );
     }
-  } else if (
-    !sanitizedSchedule.weekly &&
-    sanitizedSchedule.dts &&
-    sanitizedSchedule.dts.length > 0
-  ) {
+  } else if (hasMonthlyPattern) {
     // Monthly schedule: align to next matching date of month
-    correctedDate = findNextMonthlyOccurrence(startDate, sanitizedSchedule.dts);
+    correctedDate = findNextMonthlyOccurrence(startDate, sanitizedSchedule.dts!);
 
     if (correctedDate.getTime() !== startDate.getTime()) {
       console.log(
-        `Monthly schedule corrected: ${sanitizedSchedule.beg} (date ${startDate.getDate()}) -> ${correctedDate.toISOString().split('T')[0]} (date ${correctedDate.getDate()}), target dates: [${sanitizedSchedule.dts.join(', ')}]`,
+        `${logPrefix} Monthly schedule corrected: ${sanitizedSchedule.beg} (date ${startDate.getDate()}) -> ${correctedDate.toISOString().split('T')[0]} (date ${correctedDate.getDate()}), target dates: [${sanitizedSchedule.dts!.join(', ')}]`,
       );
     }
   } else {

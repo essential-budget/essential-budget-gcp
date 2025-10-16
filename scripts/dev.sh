@@ -1,9 +1,24 @@
 #!/bin/bash
 
 # Development Script
-# Starts backend, frontend, Stripe webhook listener, and Pub/Sub emulator for local development
+# Starts backend, frontend, Stripe webhook listener, and emulators for local development
+#
+# Usage:
+#   ./scripts/dev.sh              - Single backend instance (default)
+#   ./scripts/dev.sh --multi      - Multiple backend instances + load balancer (tests Redis backplane)
 
 set -e  # Exit on any error
+
+# Parse command line arguments
+MULTI_INSTANCE=false
+for arg in "$@"; do
+    case $arg in
+        --multi|--multi-instance)
+            MULTI_INSTANCE=true
+            shift
+            ;;
+    esac
+done
 
 # Colors for output
 RED='\033[0;31m'
@@ -14,12 +29,23 @@ MAGENTA='\033[0;35m'
 NC='\033[0m' # No Color
 
 # Configuration
-PUBSUB_PORT=8085
 FIREBASE_AUTH_PORT=9099
+REDIS_PORT=6379
+NGINX_PORT=8080
+BACKEND_PORT_1=3000
+BACKEND_PORT_2=3001
+BACKEND_PORT_3=3002
 
-echo -e "${GREEN}========================================${NC}"
-echo -e "${GREEN}  Starting Development Environment${NC}"
-echo -e "${GREEN}========================================${NC}"
+if [ "$MULTI_INSTANCE" = true ]; then
+    echo -e "${GREEN}========================================${NC}"
+    echo -e "${GREEN}  Multi-Instance Development Mode${NC}"
+    echo -e "${GREEN}  (Testing Redis Backplane)${NC}"
+    echo -e "${GREEN}========================================${NC}"
+else
+    echo -e "${GREEN}========================================${NC}"
+    echo -e "${GREEN}  Starting Development Environment${NC}"
+    echo -e "${GREEN}========================================${NC}"
+fi
 echo ""
 
 # Function to check and kill process on port
@@ -37,19 +63,34 @@ check_and_kill_port() {
     fi
 }
 
+# Check if Docker is installed
+if ! command -v docker &> /dev/null; then
+    echo -e "${RED}✗ Docker is not installed${NC}"
+    echo "Install Docker Desktop from https://www.docker.com/products/docker-desktop"
+    exit 1
+fi
+
 # Check and clear all ports before starting
 echo -e "${CYAN}Checking and clearing ports...${NC}"
 
+# Stop Docker containers first (to avoid killing Docker daemon)
+echo -e "${CYAN}Stopping Docker containers...${NC}"
+docker-compose down --remove-orphans 2>/dev/null || true
+docker-compose --profile multi-instance down --remove-orphans 2>/dev/null || true
+
 # Kill any leftover processes from previous runs
-pkill -f "cloud-pubsub-emulator" 2>/dev/null || true
 pkill -f "firebase.*emulators" 2>/dev/null || true
 pkill -f "stripe listen" 2>/dev/null || true
 
-check_and_kill_port 3000 "backend"
+check_and_kill_port $BACKEND_PORT_1 "backend-1"
+if [ "$MULTI_INSTANCE" = true ]; then
+    check_and_kill_port $BACKEND_PORT_2 "backend-2"
+    check_and_kill_port $BACKEND_PORT_3 "backend-3"
+fi
 check_and_kill_port 4000 "frontend"
 check_and_kill_port 4242 "Stripe CLI"
-check_and_kill_port $PUBSUB_PORT "Pub/Sub emulator"
 check_and_kill_port $FIREBASE_AUTH_PORT "Firebase Auth emulator"
+# Note: Don't kill Redis or nginx ports - they're handled by docker-compose down above
 echo ""
 
 # Check if Stripe CLI is installed
@@ -87,22 +128,24 @@ cleanup() {
     # Kill all child processes gracefully (SIGTERM)
     jobs -p | xargs -r kill 2>/dev/null || true
 
-    # Stop Pub/Sub emulator
-    pkill -f "cloud-pubsub-emulator" 2>/dev/null || true
-
     # Stop Firebase Auth emulator
     pkill -f "firebase.*emulators" 2>/dev/null || true
+
+    # Stop Docker services
+    echo -e "${YELLOW}Stopping Docker services...${NC}"
+    docker-compose down --remove-orphans 2>/dev/null || true
+    docker-compose --profile multi-instance down --remove-orphans 2>/dev/null || true
 
     # Give processes time to shut down gracefully
     sleep 2
 
     # Force kill any processes that didn't stop (SIGKILL)
     jobs -p | xargs -r kill -9 2>/dev/null || true
-    pkill -9 -f "cloud-pubsub-emulator" 2>/dev/null || true
     pkill -9 -f "firebase.*emulators" 2>/dev/null || true
 
     # Verify all ports are cleared
-    for port in 3000 4000 4242 $PUBSUB_PORT $FIREBASE_AUTH_PORT; do
+    PORTS_TO_CHECK="4000 4242 $FIREBASE_AUTH_PORT $REDIS_PORT $BACKEND_PORT_1 $BACKEND_PORT_2 $BACKEND_PORT_3 $NGINX_PORT"
+    for port in $PORTS_TO_CHECK; do
         if lsof -Pi :$port -sTCP:LISTEN -t >/dev/null 2>&1; then
             echo -e "${YELLOW}⚠️  Port $port still in use, force clearing...${NC}"
             lsof -Pi :$port -sTCP:LISTEN -t | xargs kill -9 2>/dev/null || true
@@ -111,32 +154,6 @@ cleanup() {
 
     echo -e "${GREEN}Development environment stopped.${NC}"
     exit 0
-}
-
-# Function to start Pub/Sub emulator
-start_pubsub_emulator() {
-    echo -e "${CYAN}Starting Pub/Sub emulator on port $PUBSUB_PORT...${NC}"
-
-    # Check if already running
-    if lsof -Pi :$PUBSUB_PORT -sTCP:LISTEN -t >/dev/null 2>&1; then
-        echo -e "${GREEN}✓ Pub/Sub emulator already running${NC}"
-        return
-    fi
-
-    # Start emulator in background
-    nohup gcloud beta emulators pubsub start --host-port=localhost:$PUBSUB_PORT > /dev/null 2>&1 &
-
-    # Wait for startup
-    for i in {1..10}; do
-        if lsof -Pi :$PUBSUB_PORT -sTCP:LISTEN -t >/dev/null 2>&1; then
-            echo -e "${GREEN}✓ Pub/Sub emulator started${NC}"
-            return
-        fi
-        sleep 1
-    done
-
-    echo -e "${RED}✗ Failed to start Pub/Sub emulator${NC}"
-    exit 1
 }
 
 # Function to start Firebase Auth emulator
@@ -200,6 +217,64 @@ start_postgres() {
     exit 1
 }
 
+# Function to start Redis via Docker Compose
+start_redis() {
+    echo -e "${CYAN}Starting Redis via Docker Compose...${NC}"
+
+    # Check if already running
+    if lsof -Pi :$REDIS_PORT -sTCP:LISTEN -t >/dev/null 2>&1; then
+        echo -e "${GREEN}✓ Redis already running${NC}"
+        return
+    fi
+
+    # Start Redis via Docker Compose
+    if ! docker-compose up -d redis 2>/dev/null; then
+        echo -e "${RED}✗ Failed to start Redis${NC}"
+        exit 1
+    fi
+
+    # Wait for Redis to be healthy
+    for i in {1..30}; do
+        if docker-compose exec -T redis redis-cli ping >/dev/null 2>&1; then
+            echo -e "${GREEN}✓ Redis started and healthy${NC}"
+            return
+        fi
+        sleep 1
+    done
+
+    echo -e "${YELLOW}⚠️  Redis may not have started properly${NC}"
+    echo -e "${YELLOW}   Continuing anyway...${NC}"
+}
+
+# Function to start nginx load balancer
+start_nginx() {
+    echo -e "${CYAN}Starting nginx load balancer...${NC}"
+
+    # Check if already running
+    if lsof -Pi :$NGINX_PORT -sTCP:LISTEN -t >/dev/null 2>&1; then
+        echo -e "${GREEN}✓ Nginx already running${NC}"
+        return
+    fi
+
+    # Start nginx via Docker Compose with multi-instance profile
+    if ! docker-compose --profile multi-instance up -d nginx 2>/dev/null; then
+        echo -e "${RED}✗ Failed to start nginx${NC}"
+        exit 1
+    fi
+
+    # Wait for nginx to start
+    for i in {1..30}; do
+        if curl -s http://localhost:$NGINX_PORT/nginx-health >/dev/null 2>&1; then
+            echo -e "${GREEN}✓ Nginx started and healthy${NC}"
+            return
+        fi
+        sleep 1
+    done
+
+    echo -e "${YELLOW}⚠️  Nginx may not have started properly${NC}"
+    echo -e "${YELLOW}   Continuing anyway...${NC}"
+}
+
 # Trap exit signals to cleanup (INT for Ctrl+C, EXIT for any script termination)
 trap cleanup INT EXIT
 
@@ -207,17 +282,33 @@ trap cleanup INT EXIT
 start_postgres
 echo ""
 
-# Start emulators
-echo -e "${CYAN}Starting emulators...${NC}"
-start_pubsub_emulator
+# Start Redis
+start_redis
+echo ""
+
+# Start nginx load balancer if multi-instance mode
+if [ "$MULTI_INSTANCE" = true ]; then
+    start_nginx
+    echo ""
+fi
+
+# Start Firebase Auth emulator
+echo -e "${CYAN}Starting Firebase Auth emulator...${NC}"
 start_firebase_auth_emulator
 echo ""
 
 echo -e "${CYAN}Starting services:${NC}"
 echo "  • PostgreSQL (localhost:5432)"
-echo "  • Backend (http://localhost:3000)"
+echo "  • Redis (localhost:$REDIS_PORT)"
+if [ "$MULTI_INSTANCE" = true ]; then
+    echo "  • Backend Instance 1 (http://localhost:$BACKEND_PORT_1)"
+    echo "  • Backend Instance 2 (http://localhost:$BACKEND_PORT_2)"
+    echo "  • Backend Instance 3 (http://localhost:$BACKEND_PORT_3)"
+    echo "  • Nginx Load Balancer (http://localhost:$NGINX_PORT)"
+else
+    echo "  • Backend (http://localhost:$BACKEND_PORT_1)"
+fi
 echo "  • Frontend (http://localhost:4000)"
-echo "  • Pub/Sub Emulator (localhost:$PUBSUB_PORT)"
 echo "  • Firebase Auth Emulator (localhost:$FIREBASE_AUTH_PORT)"
 if [ "$SKIP_STRIPE" = false ]; then
     echo "  • Stripe Webhook Listener"
@@ -228,11 +319,19 @@ echo ""
 export PATH="$HOME/.bun/bin:$PATH"
 
 # Set emulator environment variables
-export PUBSUB_EMULATOR_HOST="localhost:$PUBSUB_PORT"
 export FIREBASE_AUTH_EMULATOR_HOST="localhost:$FIREBASE_AUTH_PORT"
 export USE_FIREBASE_EMULATOR=true
 export FIREBASE_PROJECT_ID=my-eb-app
 export GOOGLE_CLOUD_PROJECT=my-eb-app
+
+# Set multi-instance mode for frontend (Vite will read this)
+if [ "$MULTI_INSTANCE" = true ]; then
+    export VITE_MULTI_INSTANCE=true
+    export VITE_BACKEND_PROXY_TARGET=http://localhost:$NGINX_PORT
+else
+    export VITE_MULTI_INSTANCE=false
+    export VITE_BACKEND_PROXY_TARGET=http://localhost:$BACKEND_PORT_1
+fi
 
 # Load secrets from macOS Keychain
 echo -e "${CYAN}Loading secrets from Keychain...${NC}"
@@ -267,22 +366,45 @@ if [ "$SECRETS_MISSING" = true ]; then
 fi
 echo ""
 
-# Start services based on whether Stripe is available
-if [ "$SKIP_STRIPE" = false ]; then
-    # Start all three services
-    $CONCURRENTLY \
-        --kill-others \
-        --names 'BACKEND,FRONTEND,STRIPE' \
-        --prefix-colors 'yellow,cyan,magenta' \
-        "cd apps/backend && bun run dev" \
-        "cd apps/mobile && bun run dev" \
-        "stripe listen --forward-to localhost:3000/api/subscription/webhook"
+# Start services based on mode and Stripe availability
+if [ "$MULTI_INSTANCE" = true ]; then
+    # Multi-instance mode: Start 3 backend instances
+    if [ "$SKIP_STRIPE" = false ]; then
+        $CONCURRENTLY \
+            --kill-others \
+            --names 'BACKEND-1,BACKEND-2,BACKEND-3,FRONTEND,STRIPE' \
+            --prefix-colors 'yellow,yellow,yellow,cyan,magenta' \
+            "cd apps/backend && PORT=$BACKEND_PORT_1 bun run dev" \
+            "cd apps/backend && PORT=$BACKEND_PORT_2 bun run dev" \
+            "cd apps/backend && PORT=$BACKEND_PORT_3 bun run dev" \
+            "cd apps/mobile && bun run dev" \
+            "stripe listen --forward-to localhost:$NGINX_PORT/api/subscription/webhook"
+    else
+        $CONCURRENTLY \
+            --kill-others \
+            --names 'BACKEND-1,BACKEND-2,BACKEND-3,FRONTEND' \
+            --prefix-colors 'yellow,yellow,yellow,cyan' \
+            "cd apps/backend && PORT=$BACKEND_PORT_1 bun run dev" \
+            "cd apps/backend && PORT=$BACKEND_PORT_2 bun run dev" \
+            "cd apps/backend && PORT=$BACKEND_PORT_3 bun run dev" \
+            "cd apps/mobile && bun run dev"
+    fi
 else
-    # Start just backend and frontend
-    $CONCURRENTLY \
-        --kill-others \
-        --names 'BACKEND,FRONTEND' \
-        --prefix-colors 'yellow,cyan' \
-        "cd apps/backend && bun run dev" \
-        "cd apps/mobile && bun run dev"
+    # Single-instance mode: Original behavior
+    if [ "$SKIP_STRIPE" = false ]; then
+        $CONCURRENTLY \
+            --kill-others \
+            --names 'BACKEND,FRONTEND,STRIPE' \
+            --prefix-colors 'yellow,cyan,magenta' \
+            "cd apps/backend && bun run dev" \
+            "cd apps/mobile && bun run dev" \
+            "stripe listen --forward-to localhost:$BACKEND_PORT_1/api/subscription/webhook"
+    else
+        $CONCURRENTLY \
+            --kill-others \
+            --names 'BACKEND,FRONTEND' \
+            --prefix-colors 'yellow,cyan' \
+            "cd apps/backend && bun run dev" \
+            "cd apps/mobile && bun run dev"
+    fi
 fi

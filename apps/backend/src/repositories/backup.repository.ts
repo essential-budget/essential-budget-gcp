@@ -8,8 +8,15 @@ import type {
   ScheduleMonthlyDateRow,
   ScheduleWeekdayRow,
 } from '../types/database.types';
-import type { ValidatedBackupData as Backup, ValidatedBackupSchedule } from '@my-eb-app/shared/schemas';
-import { validateBackupData, correctScheduleStartDate, DateUtils } from '@my-eb-app/shared';
+import type {
+  ValidatedBackupData as Backup,
+  ValidatedBackupSchedule,
+} from '@my-eb-app/shared/schemas';
+import {
+  validateBackupData,
+  correctScheduleStartDate,
+  DateUtils,
+} from '@my-eb-app/shared';
 import {
   createBudgetRepository,
   createAccountRepository,
@@ -89,8 +96,7 @@ export class BackupRepository extends BaseRepository<unknown> {
       this.sqlClient`SELECT * FROM users WHERE id = ${userId}`,
 
       // Budgets
-      this
-        .sqlClient`SELECT * FROM budgets WHERE user_id = ${userId}`,
+      this.sqlClient`SELECT * FROM budgets WHERE user_id = ${userId}`,
 
       // Accounts (for all user budgets)
       this.sqlClient`
@@ -199,46 +205,47 @@ export class BackupRepository extends BaseRepository<unknown> {
     }
 
     // Fetch all related data in parallel
-    const [accounts, categories, items, schedules, monthlyDates, weekdays] = await Promise.all([
-      this.sqlClient<AccountRow[]>`
+    const [accounts, categories, items, schedules, monthlyDates, weekdays] =
+      await Promise.all([
+        this.sqlClient<AccountRow[]>`
         SELECT * FROM accounts
         WHERE budget_id = ${budgetId}
         ORDER BY sort_order, name
       `,
-      this.sqlClient<CategoryRow[]>`
+        this.sqlClient<CategoryRow[]>`
         SELECT * FROM categories
         WHERE budget_id = ${budgetId}
         ORDER BY sort_order, name
       `,
-      this.sqlClient<ItemRow[]>`
+        this.sqlClient<ItemRow[]>`
         SELECT * FROM items
         WHERE budget_id = ${budgetId}
         ORDER BY sort_order, name
       `,
-      // Get all schedules for items in this budget
-      this.sqlClient<ScheduleRow[]>`
+        // Get all schedules for items in this budget
+        this.sqlClient<ScheduleRow[]>`
         SELECT s.* FROM schedules s
         INNER JOIN items i ON s.item_id = i.id
         WHERE i.budget_id = ${budgetId}
         ORDER BY s.item_id
       `,
-      // Get monthly dates for schedules
-      this.sqlClient<ScheduleMonthlyDateRow[]>`
+        // Get monthly dates for schedules
+        this.sqlClient<ScheduleMonthlyDateRow[]>`
         SELECT smd.* FROM schedule_monthly_dates smd
         INNER JOIN schedules s ON smd.schedule_id = s.id
         INNER JOIN items i ON s.item_id = i.id
         WHERE i.budget_id = ${budgetId}
         ORDER BY smd.schedule_id, smd.day_of_month
       `,
-      // Get weekdays for schedules
-      this.sqlClient<ScheduleWeekdayRow[]>`
+        // Get weekdays for schedules
+        this.sqlClient<ScheduleWeekdayRow[]>`
         SELECT sw.* FROM schedule_weekdays sw
         INNER JOIN schedules s ON sw.schedule_id = s.id
         INNER JOIN items i ON s.item_id = i.id
         WHERE i.budget_id = ${budgetId}
         ORDER BY sw.schedule_id, sw.day_of_week
       `,
-    ]);
+      ]);
 
     // Build lookup maps for schedule-related data
     const monthlyDatesMap = new Map<string, number[]>();
@@ -266,15 +273,30 @@ export class BackupRepository extends BaseRepository<unknown> {
       // Transform schedule to backup format with date normalization
       const backupSchedule: ValidatedBackupSchedule = {
         amt: schedule.amount,
-        ...(schedule.is_repeating !== undefined && { rep: schedule.is_repeating }),
+        ...(schedule.is_repeating !== undefined && {
+          rep: schedule.is_repeating,
+        }),
         ...(schedule.is_weekly !== undefined && { weekly: schedule.is_weekly }),
-        ...(schedule.interval_every !== undefined && schedule.interval_every !== null && { evy: schedule.interval_every }),
-        ...(schedule.one_time_date && { on: this.normalizeDateToNoonUTC(schedule.one_time_date)?.toISOString() }),
-        ...(monthlyDatesMap.get(schedule.id)?.length && { dts: monthlyDatesMap.get(schedule.id) }),
-        ...(schedule.start_date && { beg: this.normalizeDateToNoonUTC(schedule.start_date)?.toISOString() }),
+        ...(schedule.interval_every !== undefined &&
+          schedule.interval_every !== null && { evy: schedule.interval_every }),
+        ...(schedule.one_time_date && {
+          on: this.normalizeDateToNoonUTC(
+            schedule.one_time_date,
+          )?.toISOString(),
+        }),
+        ...(monthlyDatesMap.get(schedule.id)?.length && {
+          dts: monthlyDatesMap.get(schedule.id),
+        }),
+        ...(schedule.start_date && {
+          beg: this.normalizeDateToNoonUTC(schedule.start_date)?.toISOString(),
+        }),
         ...(schedule.has_end !== undefined && { hasEnd: schedule.has_end }),
-        ...(schedule.end_date && { end: this.normalizeDateToNoonUTC(schedule.end_date)?.toISOString() }),
-        ...(weekdaysMap.get(schedule.id)?.length && { dys: weekdaysMap.get(schedule.id) }),
+        ...(schedule.end_date && {
+          end: this.normalizeDateToNoonUTC(schedule.end_date)?.toISOString(),
+        }),
+        ...(weekdaysMap.get(schedule.id)?.length && {
+          dys: weekdaysMap.get(schedule.id),
+        }),
       };
 
       schedulesMap.get(schedule.item_id)!.push(backupSchedule);
@@ -301,7 +323,9 @@ export class BackupRepository extends BaseRepository<unknown> {
         // Convert parent ID to parent name for backup compatibility
         let parentName: string | undefined = undefined;
         if (c.parent_id) {
-          const parentCategory = categories.find((cat) => cat.id === c.parent_id);
+          const parentCategory = categories.find(
+            (cat) => cat.id === c.parent_id,
+          );
           if (parentCategory) {
             parentName = parentCategory.name;
           }
@@ -355,7 +379,9 @@ export class BackupRepository extends BaseRepository<unknown> {
 
     if (!validationResult.success) {
       // Create a custom error that includes the errors array
-      const error = new Error('Backup validation failed') as Error & { validationErrors?: string[] };
+      const error = new Error('Backup validation failed') as Error & {
+        validationErrors?: string[];
+      };
       error.validationErrors = validationResult.errors;
       throw error;
     }
@@ -367,7 +393,7 @@ export class BackupRepository extends BaseRepository<unknown> {
       const txOptions = {
         transactionClient: tx,
         correlationId: this.correlationId,
-        firebaseUid: this.firebaseUid,  // Pass Firebase UID for SSE routing
+        firebaseUid: this.firebaseUid, // Pass Firebase UID for SSE routing
       };
 
       // Budget repository sends events (for budgets grid to show new budget)
@@ -396,6 +422,9 @@ export class BackupRepository extends BaseRepository<unknown> {
       let actualCategoryCount = 0;
 
       // Import accounts (override AI sort values to start at 100)
+      console.log(
+        `[RESTORE] Creating ${validatedData.accounts.length} accounts for budget ${budgetId}`,
+      );
       for (let i = 0; i < validatedData.accounts.length; i++) {
         const accountData = validatedData.accounts[i];
         const account = await accountRepo.create(userId, {
@@ -412,8 +441,19 @@ export class BackupRepository extends BaseRepository<unknown> {
         if (account && account.id) {
           accountIdMap[accountData.nm] = account.id;
           actualAccountCount++;
+          console.log(
+            `[RESTORE] Created account "${accountData.nm}" with ID: ${account.id}`,
+          );
+        } else {
+          console.error(
+            `[RESTORE] Failed to create account "${accountData.nm}"`,
+          );
         }
       }
+      console.log(
+        `[RESTORE] Account creation complete. Created ${actualAccountCount} accounts. Map:`,
+        accountIdMap,
+      );
 
       // Import categories (two passes for parent relationships, override AI sort values to start at 100)
       const categoryData = validatedData.categories;
@@ -453,7 +493,11 @@ export class BackupRepository extends BaseRepository<unknown> {
         : new Date();
       let itemCount = 0;
 
-      for (let itemIndex = 0; itemIndex < validatedData.items.length; itemIndex++) {
+      for (
+        let itemIndex = 0;
+        itemIndex < validatedData.items.length;
+        itemIndex++
+      ) {
         const itemData = validatedData.items[itemIndex];
         // Items use act/cat as names - look up IDs from the maps
         let accountId = accountIdMap[itemData.act];
@@ -482,9 +526,10 @@ export class BackupRepository extends BaseRepository<unknown> {
         // Auto-create missing category if needed
         if (!categoryId && itemData.cat) {
           // Determine type based on common patterns
-          const isIncome = itemData.cat.toLowerCase().includes('income') ||
-                          itemData.cat.toLowerCase().includes('salary') ||
-                          itemData.cat.toLowerCase().includes('paycheck');
+          const isIncome =
+            itemData.cat.toLowerCase().includes('income') ||
+            itemData.cat.toLowerCase().includes('salary') ||
+            itemData.cat.toLowerCase().includes('paycheck');
 
           const category = await categoryRepo.create(userId, {
             bgt: budgetId,
@@ -533,11 +578,16 @@ export class BackupRepository extends BaseRepository<unknown> {
 
             // Apply date correction to align with weekly/monthly schedules
             // This ensures the start date falls on one of the recurring days/dates
-            const correctedSchedule = correctScheduleStartDate(backupScheduleWithDate);
+            const correctedSchedule = correctScheduleStartDate(
+              backupScheduleWithDate,
+              itemData.nm,
+            );
 
             // Calculate end date based on original duration
             // IMPORTANT: Use DateUtils.toDateAtNoon to avoid timezone issues
-            const correctedBeg = correctedSchedule.beg ? DateUtils.toDateAtNoon(correctedSchedule.beg) : baseDate;
+            const correctedBeg = correctedSchedule.beg
+              ? DateUtils.toDateAtNoon(correctedSchedule.beg)
+              : baseDate;
             const endDate =
               originalEnd && sch.hasEnd
                 ? new Date(
@@ -551,15 +601,21 @@ export class BackupRepository extends BaseRepository<unknown> {
               rep: correctedSchedule.rep,
               weekly: correctedSchedule.weekly,
               evy: correctedSchedule.evy,
-              on: correctedSchedule.on ? new Date(correctedSchedule.on) : undefined,
+              on: correctedSchedule.on
+                ? new Date(correctedSchedule.on)
+                : undefined,
               dts: correctedSchedule.dts,
-              beg: correctedBeg,  // Use the corrected date
+              beg: correctedBeg, // Use the corrected date
               hasEnd: correctedSchedule.hasEnd,
               end: endDate,
               dys: correctedSchedule.dys,
             });
           }
         }
+
+        console.log(
+          `[RESTORE] Creating item "${itemData.nm}" with account ID: ${accountId} (name: "${itemData.act}"), category ID: ${categoryId} (name: "${itemData.cat}")`,
+        );
 
         const createdItem = await itemRepo.create(userId, budgetId, {
           nm: itemData.nm,
@@ -575,6 +631,11 @@ export class BackupRepository extends BaseRepository<unknown> {
 
         if (createdItem) {
           itemCount++;
+          console.log(
+            `[RESTORE] Item "${itemData.nm}" created with ID: ${createdItem.id}`,
+          );
+        } else {
+          console.error(`[RESTORE] Failed to create item "${itemData.nm}"`);
         }
       }
 
@@ -735,7 +796,8 @@ export class BackupRepository extends BaseRepository<unknown> {
     } catch (error) {
       // Don't fail the operation if audit logging fails
       // This might happen if audit_logs table doesn't exist
-      const errorMessage = error instanceof Error ? error.message : String(error);
+      const errorMessage =
+        error instanceof Error ? error.message : String(error);
       console.warn('Failed to log audit event:', errorMessage);
     }
   }

@@ -777,7 +777,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                       value={formData.cat}
                       onIonChange={(e) => {
                         setFormData((prev) => ({ ...prev, cat: e.detail.value! }));
-                        setTouched((prev) => ({ ...prev, cat: true, nm: true }));
+                        setTouched((prev) => ({ ...prev, cat: true }));
                       }}
                       disabled={isSaving}
                       placeholder="Select category"

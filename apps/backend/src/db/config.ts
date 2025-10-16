@@ -24,7 +24,7 @@ const setupCloudSQLConnection = (): postgres.Options<Record<string, never>> | [s
 
   // Check if this is a TCP connection (has @host:port format)
   // Format: postgresql://USER@HOST:PORT/DATABASE
-  const tcpMatch = connectionString.match(/^postgresql:\/\/([^@]+)@([^:\/]+):(\d+)\/([^?]+)/);
+  const tcpMatch = connectionString.match(/^postgresql:\/\/([^@]+)@([^:/]+):(\d+)\/([^?]+)/);
   if (tcpMatch) {
     const [, username, host, port, database] = tcpMatch;
 

@@ -378,7 +378,14 @@ export class DateUtils {
     // Fallback to device timezone if not provided
     const tz = timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-    // Convert input to Date object if needed
+    // If input is a plain date string (YYYY-MM-DD), parse it directly in the target timezone
+    // to avoid timezone conversion issues
+    if (typeof dateInput === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateInput)) {
+      // Plain date string - interpret it as noon in the target timezone
+      return fromZonedTime(`${dateInput}T12:00:00`, tz);
+    }
+
+    // For Date objects or ISO datetime strings, convert to user's timezone first
     const date = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
 
     // Get the date as displayed in the user's timezone: "2025-10-11"

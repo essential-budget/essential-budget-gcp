@@ -30,7 +30,6 @@ import legalApp from './routes/legal';
 import backupApp from './routes/backup';
 
 // Import placeholder apps (to be implemented)
-import { stripeRoutes } from './routes/stripe';
 import { receiptsRoutes } from './routes/receipts';
 import { groceryListRoutes } from './routes/grocery-lists';
 import { pricesRoutes } from './routes/prices';
@@ -122,7 +121,7 @@ app.route('/api', changesApp); // Routes are /api/budgets/:budgetId/changes
 // Mount SSE for real-time updates
 app.route('/api/sse', sseApp); // Routes are /api/sse/events
 
-// Mount internal routes (for Pub/Sub, health checks, etc.)
+// Mount internal routes (for health checks, etc.)
 app.route('/internal', internalApp); // Routes are /internal/*
 
 // Mount legal/compliance and backup routes
@@ -130,7 +129,6 @@ app.route('/api/legal', legalApp); // Routes are /api/legal/*
 app.route('/api/backup', backupApp); // Routes are /api/backup/*
 
 // Legacy routes (to be refactored)
-app.route('/api/stripe', stripeRoutes);
 app.route('/api/receipts', receiptsRoutes);
 app.route('/api/grocery-lists', groceryListRoutes);
 app.route('/api/prices', pricesRoutes);
@@ -206,19 +204,6 @@ try {
   console.log('✅ Environment validation passed');
 } catch (error) {
   console.error('❌ Environment validation failed:', error);
-  if (process.env.NODE_ENV === 'production') {
-    process.exit(1);
-  }
-}
-
-// Initialize Pub/Sub service
-import { pubsubService } from './services/pubsub';
-try {
-  await pubsubService.initialize();
-  console.log('✅ Pub/Sub service initialized');
-} catch (error) {
-  console.error('❌ Pub/Sub initialization failed:', error);
-  // Don't exit - allow server to start without Pub/Sub in development
   if (process.env.NODE_ENV === 'production') {
     process.exit(1);
   }

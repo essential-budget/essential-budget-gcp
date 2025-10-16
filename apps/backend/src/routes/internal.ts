@@ -191,12 +191,11 @@ app.post('/test/publish-event', async (c) => {
       };
     }
 
-    // Publish to Pub/Sub
-    const messageId = await pubsubService.publishEvent(testEvent);
+    // NOTE: Pub/Sub has been removed. Use Redis for event publishing instead.
+    // See apps/backend/docs/REDIS_SSE_STRATEGY.md for details.
 
     return c.json({
       success: true,
-      messageId,
       event: testEvent,
     });
   } catch (error) {
