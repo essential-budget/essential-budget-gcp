@@ -76,7 +76,7 @@ sleep 10
 # Test CORS
 echo ""
 echo "Testing CORS preflight request from https://my.eb.app..."
-CORS_ORIGIN=$(curl -sI -X OPTIONS https://your-backend.a.run.app/api/subscription/checkout \
+CORS_ORIGIN=$(curl -sI -X OPTIONS https://api.eb.app/api/subscription/checkout \
   -H "Origin: https://my.eb.app" \
   -H "Access-Control-Request-Method: POST" \
   | grep -i "access-control-allow-origin" | cut -d' ' -f2 | tr -d '\r')

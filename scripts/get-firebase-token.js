@@ -20,7 +20,7 @@ const path = require('path');
 const envPath = path.join(__dirname, '..', '.env.test');
 if (fs.existsSync(envPath)) {
   const envContent = fs.readFileSync(envPath, 'utf8');
-  envContent.split('\n').forEach(line => {
+  envContent.split('\n').forEach((line) => {
     // Skip comments and empty lines
     if (line.startsWith('#') || !line.trim()) return;
 
@@ -30,8 +30,10 @@ if (fs.existsSync(envPath)) {
       let value = match[2].trim();
 
       // Remove surrounding quotes if present
-      if ((value.startsWith('"') && value.endsWith('"')) ||
-          (value.startsWith("'") && value.endsWith("'"))) {
+      if (
+        (value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith("'") && value.endsWith("'"))
+      ) {
         value = value.slice(1, -1);
       }
 
@@ -42,13 +44,15 @@ if (fs.existsSync(envPath)) {
   });
 }
 
-const FIREBASE_API_KEY = process.env.VITE_FIREBASE_API_KEY || 'REMOVED_API_KEY';
+const FIREBASE_API_KEY =
+  process.env.VITE_FIREBASE_API_KEY ||
+  'REMOVED_API_KEY';
 
 async function getFirebaseToken(email, password) {
   const data = JSON.stringify({
     email,
     password,
-    returnSecureToken: true
+    returnSecureToken: true,
   });
 
   const options = {
@@ -57,8 +61,8 @@ async function getFirebaseToken(email, password) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Content-Length': data.length
-    }
+      'Content-Length': data.length,
+    },
   };
 
   return new Promise((resolve, reject) => {
@@ -94,7 +98,9 @@ async function main() {
   const password = process.argv[3] || process.env.TEST_PASSWORD;
 
   if (!email || !password) {
-    console.error('Usage: node scripts/get-firebase-token.js <email> <password>');
+    console.error(
+      'Usage: node scripts/get-firebase-token.js <email> <password>',
+    );
     console.error('Or set TEST_EMAIL and TEST_PASSWORD environment variables');
     process.exit(1);
   }
@@ -110,9 +116,13 @@ async function main() {
     console.error('\nToken obtained successfully!');
     console.error('Expires in:', result.expiresIn, 'seconds');
     console.error('\nTo test the auth endpoint:');
-    console.error(`curl -s -H "Authorization: Bearer ${result.idToken.substring(0, 20)}..." https://your-backend.a.run.app/api/auth-verify-9m2p4v | python3 -m json.tool`);
+    console.error(
+      `curl -s -H "Authorization: Bearer ${result.idToken.substring(0, 20)}..." https://api.eb.app/api/auth-verify-9m2p4v | python3 -m json.tool`,
+    );
     console.error('\nTo test the checkout endpoint (POST):');
-    console.error(`curl -X POST -H "Authorization: Bearer ${result.idToken.substring(0, 20)}..." -H "Content-Type: application/json" -d '{"priceId":"price_123","successUrl":"https://my.eb.app/success","cancelUrl":"https://my.eb.app/cancel"}' https://your-backend.a.run.app/api/subscription/checkout`);
+    console.error(
+      `curl -X POST -H "Authorization: Bearer ${result.idToken.substring(0, 20)}..." -H "Content-Type: application/json" -d '{"priceId":"price_123","successUrl":"https://my.eb.app/success","cancelUrl":"https://my.eb.app/cancel"}' https://api.eb.app/api/subscription/checkout`,
+    );
   } catch (error) {
     console.error('Error:', error.message);
     process.exit(1);

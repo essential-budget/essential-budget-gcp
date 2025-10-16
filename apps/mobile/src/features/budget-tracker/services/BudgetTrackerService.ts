@@ -88,6 +88,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   // Track operation state to prevent duplicate operations
   private isOperationInProgress = false;
 
+  // Track budget loading state to prevent premature recalculations
+  private isLoadingBudget = false;
+
   // Public observables
   public readonly user$: Observable<User | null>;
   public readonly budgets$: Observable<Budget[] | null>;
@@ -167,6 +170,12 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.subscriptions = [
       this.accountRepository.accounts$.subscribe({
         next: async (accounts) => {
+          // Skip reactive recalculations during budget loading to prevent
+          // premature calculations with partial/mismatched data
+          if (this.isLoadingBudget) {
+            return;
+          }
+
           if (accounts) {
             if (accounts.length === 0) {
               this.itemEventsSubject.next([]);
@@ -184,6 +193,12 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       this.categoryRepository.categories$.subscribe({
         next: async (categories) => {
+          // Skip reactive recalculations during budget loading to prevent
+          // premature calculations with partial/mismatched data
+          if (this.isLoadingBudget) {
+            return;
+          }
+
           if (categories) {
             if (categories.length === 0) {
               this.itemEventsSubject.next([]);
@@ -201,6 +216,12 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       this.itemRepository.items$.subscribe({
         next: async (items) => {
+          // Skip reactive recalculations during budget loading to prevent
+          // premature calculations with partial/mismatched data
+          if (this.isLoadingBudget) {
+            return;
+          }
+
           if (items) {
             if (items.length === 0) {
               this.itemEventsSubject.next([]);
@@ -218,6 +239,12 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       this.itemChangeRepository.changes$.subscribe({
         next: async (changes) => {
+          // Skip reactive recalculations during budget loading to prevent
+          // premature calculations with partial/mismatched data
+          if (this.isLoadingBudget) {
+            return;
+          }
+
           // console.log('!!! [REACTIVE] BudgetTrackerService: changes$ update, count:', changes?.length);
           await this.recalculateItemEvents(
             this.headerTypeSubject.value ?? PlannerHeaderType.None,
@@ -457,29 +484,48 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       this.budgetId = budgetId;
 
+      // Set loading flag to prevent reactive subscriptions from triggering
+      // premature recalculations with partial/mismatched data
+      this.isLoadingBudget = true;
+
+      // Cancel any in-flight event calculations to prevent race conditions
+      // when switching budgets rapidly
+      if (this.currentCalculation) {
+        this.currentCalculation.unsubscribe();
+        this.currentCalculation = undefined;
+      }
+
       // Only reset the itemEventsSubject if we're switching to a different budget
       // This prevents component remounting when re-selecting the same budget
       if (!isAlreadySelected) {
         this.itemEventsSubject.next([]);
       }
 
-      // First set up all the repositories
+      // First set up all the repositories and load data
       await Promise.all([
-        await this.budgetRepository.selectBudget(budgetId),
-        await this.accountRepository.setBudgetId(this.userId, budgetId),
-        await this.categoryRepository.setBudgetId(this.userId, budgetId),
-        await this.itemRepository.setBudgetId(this.userId, budgetId),
-        await this.itemChangeRepository.setBudgetId(this.userId, budgetId),
-        await this.recalculateItemEvents(
-          this.headerTypeSubject.value ?? PlannerHeaderType.None,
-        ),
+        this.budgetRepository.selectBudget(budgetId),
+        this.accountRepository.setBudgetId(this.userId, budgetId),
+        this.categoryRepository.setBudgetId(this.userId, budgetId),
+        this.itemRepository.setBudgetId(this.userId, budgetId),
+        this.itemChangeRepository.setBudgetId(this.userId, budgetId),
       ]);
+
+      // Clear loading flag before recalculation
+      this.isLoadingBudget = false;
+
+      // After all data is loaded, recalculate events
+      await this.recalculateItemEvents(
+        this.headerTypeSubject.value ?? PlannerHeaderType.None,
+      );
 
       // move into promise.all above when implemented and returns a promise
       this.historyRepository.setBudgetId(this.userId, budgetId);
 
       // console.log(`>>>>> budgetId set in BudgetTrackerService selectBudget for all repositories: user ${this.userId}, budget id: ${budgetId}`)
     } catch (error) {
+      // Clear loading flag on error
+      this.isLoadingBudget = false;
+
       await this.handleError(error as Error, {
         operation: 'selectBudget',
         entity: 'Budget',
@@ -2742,6 +2788,43 @@ export class BudgetTrackerService implements IBudgetTrackerService {
               return;
             }
 
+            // Validate all data is from the same budget to prevent race conditions
+            // when switching budgets rapidly
+            // Type guard: selectedBudget is guaranteed to be a Budget object here (not null/array)
+            // because we checked it above in the if (!selectedBudget) block
+            const selectedBudgetId = (selectedBudget as Budget).id;
+
+            // Check if any items reference accounts/categories not in the current arrays
+            // This detects mixed data from different budgets
+            const accountIds = new Set(accounts.map(a => a.id));
+            const categoryIds = new Set(categories.map(c => c.id));
+
+            const invalidItems = items.filter(item =>
+              !accountIds.has(item.act) || !categoryIds.has(item.cat)
+            );
+
+            if (invalidItems.length > 0) {
+              console.warn('Skipping event calculation - data mismatch detected:', {
+                budgetId: selectedBudgetId,
+                invalidItemCount: invalidItems.length,
+                invalidItems: invalidItems.map(i => ({
+                  name: i.nm,
+                  id: i.id,
+                  accountId: i.act,
+                  categoryId: i.cat,
+                  accountExists: accountIds.has(i.act),
+                  categoryExists: categoryIds.has(i.cat),
+                })),
+                availableAccountIds: Array.from(accountIds),
+                availableCategoryIds: Array.from(categoryIds),
+              });
+
+              // Don't calculate events with mismatched data - keep current events
+              this.currentCalculation = undefined;
+              resolve();
+              return;
+            }
+
             // console.log('Calculating events with:', {
             //   itemsCount: items.length,
             //   categoryCount: categories.length,
@@ -2764,6 +2847,18 @@ export class BudgetTrackerService implements IBudgetTrackerService {
               },
               forecastYears,
             });
+
+            // Final check: Only emit events if budget hasn't changed during calculation
+            // This prevents race conditions when switching budgets rapidly
+            if (this.budgetId !== selectedBudgetId) {
+              console.warn('Budget changed during calculation - discarding stale events:', {
+                calculatedFor: selectedBudgetId,
+                currentBudget: this.budgetId,
+              });
+              this.currentCalculation = undefined;
+              resolve();
+              return;
+            }
 
             // console.log(
             //   '!!! [REACTIVE] BudgetTrackerService: emitting new events, count:',

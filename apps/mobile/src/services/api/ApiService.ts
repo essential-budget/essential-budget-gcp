@@ -224,19 +224,24 @@ export class ApiService {
     const budgets = this.budgetsSubject.value;
     if (!budgets) return;
 
+    // Convert ISO date strings to Date objects (normalized to noon)
+    const convertedData = event.data ? this.convertDatesToObjects<Budget>(event.data) : null;
+
     switch (event.operation) {
       case 'created':
-        if (!budgets.find((b) => b.id === event.data.id)) {
-          this.budgetsSubject.next([...budgets, event.data]);
+        if (convertedData && !budgets.find((b) => b.id === convertedData.id)) {
+          this.budgetsSubject.next([...budgets, convertedData]);
         }
         break;
 
       case 'updated':
-        this.budgetsSubject.next(
-          budgets.map((b) => (b.id === event.data.id ? event.data : b)),
-        );
-        if (this.selectedBudgetSubject.value?.id === event.data.id) {
-          this.selectedBudgetSubject.next(event.data);
+        if (convertedData) {
+          this.budgetsSubject.next(
+            budgets.map((b) => (b.id === convertedData.id ? convertedData : b)),
+          );
+          if (this.selectedBudgetSubject.value?.id === convertedData.id) {
+            this.selectedBudgetSubject.next(convertedData);
+          }
         }
         break;
 
@@ -264,19 +269,24 @@ export class ApiService {
     const accounts = this.accountsSubject.value;
     if (!accounts) return;
 
+    // Convert ISO date strings to Date objects (normalized to noon)
+    const convertedData = event.data ? this.convertDatesToObjects<Account>(event.data) : null;
+
     switch (event.operation) {
       case 'created':
-        if (!accounts.find((a) => a.id === event.data.id)) {
-          this.accountsSubject.next([...accounts, event.data]);
+        if (convertedData && !accounts.find((a) => a.id === convertedData.id)) {
+          this.accountsSubject.next([...accounts, convertedData]);
         }
         break;
 
       case 'updated':
-        this.accountsSubject.next(
-          accounts.map((a) => (a.id === event.data.id ? event.data : a)),
-        );
-        if (this.selectedAccountSubject.value?.id === event.data.id) {
-          this.selectedAccountSubject.next(event.data);
+        if (convertedData) {
+          this.accountsSubject.next(
+            accounts.map((a) => (a.id === convertedData.id ? convertedData : a)),
+          );
+          if (this.selectedAccountSubject.value?.id === convertedData.id) {
+            this.selectedAccountSubject.next(convertedData);
+          }
         }
         break;
 
@@ -304,19 +314,24 @@ export class ApiService {
     const categories = this.categoriesSubject.value;
     if (!categories) return;
 
+    // Convert ISO date strings to Date objects (normalized to noon)
+    const convertedData = event.data ? this.convertDatesToObjects<Category>(event.data) : null;
+
     switch (event.operation) {
       case 'created':
-        if (!categories.find((c) => c.id === event.data.id)) {
-          this.categoriesSubject.next([...categories, event.data]);
+        if (convertedData && !categories.find((c) => c.id === convertedData.id)) {
+          this.categoriesSubject.next([...categories, convertedData]);
         }
         break;
 
       case 'updated':
-        this.categoriesSubject.next(
-          categories.map((c) => (c.id === event.data.id ? event.data : c)),
-        );
-        if (this.selectedCategorySubject.value?.id === event.data.id) {
-          this.selectedCategorySubject.next(event.data);
+        if (convertedData) {
+          this.categoriesSubject.next(
+            categories.map((c) => (c.id === convertedData.id ? convertedData : c)),
+          );
+          if (this.selectedCategorySubject.value?.id === convertedData.id) {
+            this.selectedCategorySubject.next(convertedData);
+          }
         }
         break;
 
@@ -344,19 +359,24 @@ export class ApiService {
     const items = this.itemsSubject.value;
     if (!items) return;
 
+    // Convert ISO date strings to Date objects (normalized to noon)
+    const convertedData = event.data ? this.convertDatesToObjects<Item>(event.data) : null;
+
     switch (event.operation) {
       case 'created':
-        if (!items.find((i) => i.id === event.data.id)) {
-          this.itemsSubject.next([...items, event.data]);
+        if (convertedData && !items.find((i) => i.id === convertedData.id)) {
+          this.itemsSubject.next([...items, convertedData]);
         }
         break;
 
       case 'updated':
-        this.itemsSubject.next(
-          items.map((i) => (i.id === event.data.id ? event.data : i)),
-        );
-        if (this.selectedItemSubject.value?.id === event.data.id) {
-          this.selectedItemSubject.next(event.data);
+        if (convertedData) {
+          this.itemsSubject.next(
+            items.map((i) => (i.id === convertedData.id ? convertedData : i)),
+          );
+          if (this.selectedItemSubject.value?.id === convertedData.id) {
+            this.selectedItemSubject.next(convertedData);
+          }
         }
         break;
 
@@ -391,16 +411,19 @@ export class ApiService {
       return;
     }
 
+    // Convert ISO date strings to Date objects (normalized to noon)
+    const convertedData = this.convertDatesToObjects<ItemEventChange>(event.data);
+
     switch (event.operation) {
       case 'created':
         // Add if not already present
         if (
           !changes.find(
-            (c) => c.itemId === event.data.itemId && c.pos === event.data.pos,
+            (c) => c.itemId === convertedData.itemId && c.pos === convertedData.pos,
           )
         ) {
           // console.log('!!! [SSE] Adding new change to array');
-          this.changesSubject.next([...changes, event.data]);
+          this.changesSubject.next([...changes, convertedData]);
         }
         // } else {
         //   console.log('!!! [SSE] Change already exists, skipping');
@@ -410,20 +433,20 @@ export class ApiService {
       case 'updated': {
         // Update if exists, add if doesn't (upsert behavior)
         const existingIndex = changes.findIndex(
-          (c) => c.itemId === event.data.itemId && c.pos === event.data.pos,
+          (c) => c.itemId === convertedData.itemId && c.pos === convertedData.pos,
         );
         if (existingIndex >= 0) {
           // console.log('!!! [SSE] Updating existing change in array');
           this.changesSubject.next(
             changes.map((c) =>
-              c.itemId === event.data.itemId && c.pos === event.data.pos
-                ? event.data
+              c.itemId === convertedData.itemId && c.pos === convertedData.pos
+                ? convertedData
                 : c,
             ),
           );
         } else {
           // console.log('!!! [SSE] Change not found, adding to array (upsert)');
-          this.changesSubject.next([...changes, event.data]);
+          this.changesSubject.next([...changes, convertedData]);
         }
         break;
       }
@@ -433,7 +456,7 @@ export class ApiService {
         // console.log('!!! [SSE] Removing change from array');
         this.changesSubject.next(
           changes.filter(
-            (c) => !(c.itemId === event.itemId && c.pos === event.data.pos),
+            (c) => !(c.itemId === event.itemId && c.pos === convertedData.pos),
           ),
         );
         break;
@@ -639,6 +662,9 @@ export class ApiService {
   async loadAccounts(): Promise<void> {
     if (!this.budgetId) return;
 
+    // Clear old data immediately to prevent stale data issues when switching budgets
+    this.accountsSubject.next(null);
+
     try {
       const response = await this.request<{ accounts: Account[] }>(
         'GET',
@@ -716,6 +742,9 @@ export class ApiService {
 
   async loadCategories(): Promise<void> {
     if (!this.budgetId) return;
+
+    // Clear old data immediately to prevent stale data issues when switching budgets
+    this.categoriesSubject.next(null);
 
     try {
       const response = await this.request<{ categories: Category[] }>(
@@ -853,6 +882,9 @@ export class ApiService {
   async loadItems(): Promise<void> {
     if (!this.budgetId) return;
 
+    // Clear old data immediately to prevent stale data issues when switching budgets
+    this.itemsSubject.next(null);
+
     try {
       const response = await this.request<{ items: Item[] }>(
         'GET',
@@ -937,6 +969,9 @@ export class ApiService {
 
   async loadChanges(): Promise<void> {
     if (!this.budgetId) return;
+
+    // Clear old data immediately to prevent stale data issues when switching budgets
+    this.changesSubject.next(null);
 
     try {
       const response = await this.request<ItemEventChange[]>(

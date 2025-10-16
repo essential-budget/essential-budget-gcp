@@ -1,6 +1,6 @@
 import { format } from 'date-fns';
 import { saveFile } from '../utils/fileSaver';
-import { DateUtils } from '@my-eb-app/shared';
+import { DateUtils, validateBackupData as validateBackupDataSchema } from '@my-eb-app/shared';
 import { auth } from '@/core/config/firebase-config';
 import { buildApiUrl } from '@/config/api';
 import type {
@@ -142,15 +142,32 @@ export class BackupRestoreService {
   }
 
   /**
-   * Validate backup data using backend validation
+   * Validate backup data using local Zod schema validation
    * @param data - The backup data to validate (can come from file or AI)
    * @returns ValidationResult with validation status and details
    */
   async validateBackupData(data: BackupData): Promise<ValidationResult> {
     try {
-      return await this.request<ValidationResult>('POST', '/api/backup/budget/validate', {
-        data
-      });
+      const result = validateBackupDataSchema(data);
+
+      if (result.success && result.data) {
+        return {
+          valid: true,
+          itemCount: result.data.items?.length || 0,
+          accounts: result.data.accounts || [],
+          categories: result.data.categories || [],
+          budget: result.data.budget,
+          errors: undefined,
+        };
+      } else {
+        return {
+          valid: false,
+          itemCount: 0,
+          accounts: [],
+          categories: [],
+          errors: result.errors || ['Validation failed'],
+        };
+      }
     } catch (error: any) {
       return {
         valid: false,
