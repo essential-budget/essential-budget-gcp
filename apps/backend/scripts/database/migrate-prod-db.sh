@@ -28,6 +28,16 @@ if [ -z "$PASSWORD" ]; then
     exit 1
 fi
 
+# Temporarily enable public IP for migration
+echo "🔒 Temporarily enabling public IP for migration..."
+gcloud sql instances patch your-app-prod \
+  --project=your-firebase-app \
+  --assign-ip \
+  --quiet
+
+echo "⏳ Waiting for public IP to be assigned (30 seconds)..."
+sleep 30
+
 # Start Cloud SQL Proxy in the background
 echo "Starting Cloud SQL Proxy..."
 /opt/homebrew/bin/cloud-sql-proxy your-firebase-app:us-central1:your-app-prod --port 5433 &
@@ -39,14 +49,28 @@ sleep 3
 # Set DATABASE_URL to use the proxy
 export DATABASE_URL="postgresql://backend-app:${PASSWORD}@localhost:5433/my-eb-app"
 
-echo "Running migrations..."
+echo "Running migrations (only new ones will be applied)..."
 cd "$(dirname "$0")/../.."
 bun run db:migrate
+
+MIGRATION_EXIT_CODE=$?
 
 # Stop the proxy
 echo ""
 echo "Stopping Cloud SQL Proxy..."
 kill $PROXY_PID 2>/dev/null || true
 
+# Disable public IP again for security
+echo "🔒 Removing public IP for security..."
+gcloud sql instances patch your-app-prod \
+  --project=your-firebase-app \
+  --no-assign-ip \
+  --quiet
+
 echo ""
-echo "✅ Migrations completed successfully!"
+if [ $MIGRATION_EXIT_CODE -eq 0 ]; then
+  echo "✅ Migrations completed successfully and public IP removed!"
+else
+  echo "❌ Migration failed (public IP has been removed)"
+  exit $MIGRATION_EXIT_CODE
+fi

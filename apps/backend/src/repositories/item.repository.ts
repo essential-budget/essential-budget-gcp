@@ -1,4 +1,5 @@
 import { Item } from '@my-eb-app/shared/types/budget-tracker';
+import type { UpdateItem } from '@my-eb-app/shared';
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import { createItemEvent, createBulkEvent } from '../types/events';
 
@@ -269,7 +270,7 @@ export class ItemRepository extends BaseRepository<Item> {
   /**
    * Update an item
    */
-  async update(userId: string, itemId: string, data: Partial<FrontendItemData>) {
+  async update(userId: string, itemId: string, data: UpdateItem) {
     const updateData: Record<string, unknown> = {};
 
     // Map frontend fields to database fields
@@ -280,35 +281,148 @@ export class ItemRepository extends BaseRepository<Item> {
     if (data.auto !== undefined) updateData.auto_pay = data.auto;
     if (data.sort !== undefined) updateData.sort_order = data.sort;
 
-    if (Object.keys(updateData).length === 0) {
+    // Check if schedules are being updated
+    const schedulesChanged = data.sch !== undefined;
+
+    if (Object.keys(updateData).length === 0 && !schedulesChanged) {
       return this.findById(itemId);
     }
 
     return this.executeInTransaction(async () => {
-      const { sql } = await import('../db/config');
+      // CRITICAL CASCADE RULE: If schedules are changing, DELETE ALL TRANSACTIONS
+      // Reason: Schedule changes cause position recalculation, making old transactions point to wrong events
+      if (schedulesChanged) {
+        console.log(`[Item Update] Schedules changed for item ${itemId}, cascading delete of all transactions`);
+        await this.sqlClient`
+          DELETE FROM transactions WHERE item_id = ${itemId}
+        `;
+      }
 
-      const [updated] = await this.sqlClient`
-        UPDATE items
-        SET ${sql(updateData)}, updated_at = NOW()
-        WHERE id = ${itemId}
-        RETURNING *
-      `;
+      // Update item fields if any
+      if (Object.keys(updateData).length > 0) {
+        const { sql } = await import('../db/config');
+        const [updated] = await this.sqlClient`
+          UPDATE items
+          SET ${sql(updateData)}, updated_at = NOW()
+          WHERE id = ${itemId}
+          RETURNING *
+        `;
+        if (!updated) return null;
+      }
 
-      if (!updated) return null;
+      // Update schedules if provided
+      if (schedulesChanged && data.sch) {
+        console.log(`[Item Update] Updating schedules for item ${itemId}`);
+
+        // Delete existing schedules (CASCADE will delete monthly_dates and weekdays)
+        await this.sqlClient`
+          DELETE FROM schedules WHERE item_id = ${itemId}
+        `;
+
+        // Create new schedules (same logic as create method)
+        for (const schedule of data.sch) {
+          const [createdSchedule] = await this.sqlClient`
+            INSERT INTO schedules (
+              item_id, amount, is_repeating, is_weekly, interval_every,
+              one_time_date, start_date, has_end, end_date
+            ) VALUES (
+              ${itemId}, ${schedule.amt}, ${schedule.rep || false},
+              ${Boolean(('wkly' in schedule && schedule.wkly) || schedule.weekly)}, ${schedule.evy || null},
+              ${schedule.on || null}, ${schedule.beg || null},
+              ${schedule.hasEnd || false}, ${schedule.end || null}
+            )
+            RETURNING *
+          `;
+
+          // Insert monthly dates
+          const monthlyDates = schedule.dts || [];
+          for (const dayOfMonth of monthlyDates) {
+            await this.sqlClient`
+              INSERT INTO schedule_monthly_dates (schedule_id, day_of_month)
+              VALUES (${createdSchedule.id}, ${dayOfMonth})
+            `;
+          }
+
+          // Insert week days
+          const weekDays = schedule.dys || [];
+          for (const dayOfWeek of weekDays) {
+            await this.sqlClient`
+              INSERT INTO schedule_weekdays (schedule_id, day_of_week)
+              VALUES (${createdSchedule.id}, ${dayOfWeek})
+            `;
+          }
+        }
+      }
+
+      // Update resolved positions if provided (supports Fresh Start vs Preserve Sequence)
+      // Uses bulk operations for scalability (5M MAU)
+      if (data.res !== undefined) {
+        console.log(`[Item Update] Updating resolved positions for item ${itemId}:`, data.res);
+
+        if (data.res.length === 0) {
+          // Fresh Start: Delete all positions
+          await this.sqlClient`
+            DELETE FROM item_resolved_positions WHERE item_id = ${itemId}
+          `;
+        } else {
+          // Preserve Sequence: Sync to new array (bulk operations)
+          // Delete positions NOT in the new array
+          await this.sqlClient`
+            DELETE FROM item_resolved_positions
+            WHERE item_id = ${itemId}
+              AND position != ALL(${data.res}::int[])
+          `;
+
+          // Bulk insert new positions (ON CONFLICT ignores existing)
+          await this.sqlClient`
+            INSERT INTO item_resolved_positions (item_id, position)
+            SELECT ${itemId}, unnest(${data.res}::int[])
+            ON CONFLICT (item_id, position) DO NOTHING
+          `;
+        }
+      }
+
+      // Update deleted positions if provided (supports Fresh Start vs Preserve Sequence)
+      // Uses bulk operations for scalability (5M MAU)
+      if (data.del !== undefined) {
+        console.log(`[Item Update] Updating deleted positions for item ${itemId}:`, data.del);
+
+        if (data.del.length === 0) {
+          // Fresh Start: Delete all positions
+          await this.sqlClient`
+            DELETE FROM item_deleted_positions WHERE item_id = ${itemId}
+          `;
+        } else {
+          // Preserve Sequence: Sync to new array (bulk operations)
+          // Delete positions NOT in the new array
+          await this.sqlClient`
+            DELETE FROM item_deleted_positions
+            WHERE item_id = ${itemId}
+              AND position != ALL(${data.del}::int[])
+          `;
+
+          // Bulk insert new positions (ON CONFLICT ignores existing)
+          await this.sqlClient`
+            INSERT INTO item_deleted_positions (item_id, position)
+            SELECT ${itemId}, unnest(${data.del}::int[])
+            ON CONFLICT (item_id, position) DO NOTHING
+          `;
+        }
+      }
 
       // Fetch item with all relations using this.sqlClient within transaction
       const itemWithRelations = await this.getItemWithRelationsHelper(itemId);
       const frontendItem = this.transformToFrontend(itemWithRelations);
 
       // Get shared users for SSE event distribution
-      const sharedUsers = await this.getSharedUserIds(updated.budget_id);
+      const sharedUsers = await this.getSharedUserIds(itemWithRelations!.budget_id);
 
       // Publish event (will be queued in transaction)
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
       if (!this.firebaseUid) {
         throw new Error(`[ITEM UPDATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
       }
-      await this.publishEvent(createItemEvent('update', this.firebaseUid, updated.budget_id, itemId, frontendItem as Item, this.correlationId, sharedUsers));
+      await this.publishEvent(createItemEvent('update', this.firebaseUid, itemWithRelations!.budget_id, itemId, frontendItem as Item, this.correlationId, sharedUsers));
 
       return frontendItem;
     });

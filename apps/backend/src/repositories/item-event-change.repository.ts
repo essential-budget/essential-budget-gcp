@@ -40,19 +40,20 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       ORDER BY c.item_id, c.position
     `;
 
-    // Get transactions for all changes
+    // Get transactions for all changes (join on item_id + position)
     const changeIds = changes.map((c) => c.id);
     const transactions =
       changeIds.length > 0
         ? await this.sqlClient`
       SELECT
         t.id,
-        t.item_event_change_id,
+        c.id as change_id,
         t.amount,
         t.date,
         t.description
       FROM transactions t
-      WHERE t.item_event_change_id = ANY(${changeIds})
+      INNER JOIN item_event_changes c ON t.item_id = c.item_id AND t.position = c.position
+      WHERE c.id = ANY(${changeIds})
       ORDER BY t.date DESC
     `
         : [];
@@ -60,10 +61,10 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     // Group transactions by change
     const transactionsByChangeId = new Map();
     for (const tx of transactions) {
-      if (!transactionsByChangeId.has(tx.item_event_change_id)) {
-        transactionsByChangeId.set(tx.item_event_change_id, []);
+      if (!transactionsByChangeId.has(tx.change_id)) {
+        transactionsByChangeId.set(tx.change_id, []);
       }
-      transactionsByChangeId.get(tx.item_event_change_id).push({
+      transactionsByChangeId.get(tx.change_id).push({
         id: tx.id,
         amount: Number(tx.amount),
         date: this.normalizeDateToNoonUTC(tx.date),
@@ -173,7 +174,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     if (!change) return null;
 
-    // Get transactions if any
+    // Get transactions if any (join on item_id + position)
     const transactions = await this.sqlClient`
       SELECT
         t.id,
@@ -181,7 +182,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         t.date,
         t.description
       FROM transactions t
-      WHERE t.item_event_change_id = ${change.id}
+      WHERE t.item_id = ${change.itemId} AND t.position = ${change.pos}
       ORDER BY t.date DESC
     `;
 
@@ -335,7 +336,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     if (!change) return null;
 
-    // Get transactions if any
+    // Get transactions if any (join on item_id + position)
     const transactions = await this.sqlClient`
       SELECT
         t.id,
@@ -343,7 +344,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         t.date,
         t.description
       FROM transactions t
-      WHERE t.item_event_change_id = ${changeId}
+      WHERE t.item_id = ${change.item_id} AND t.position = ${change.position}
       ORDER BY t.date DESC
     `;
 
@@ -450,14 +451,20 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       description?: string;
     },
   ): Promise<void> {
+    // Get change to find item_id and position
+    const change = await this.findById(changeId);
+    if (!change) throw new Error('Change not found');
+
     await this.sqlClient`
       INSERT INTO transactions (
-        item_event_change_id,
+        item_id,
+        position,
         amount,
         date,
         description
       ) VALUES (
-        ${changeId},
+        ${change.itemId},
+        ${change.pos},
         ${transaction.amount},
         ${transaction.date},
         ${transaction.description || null}
@@ -482,11 +489,15 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       hash?: string;
     }>,
   ): Promise<void> {
+    // Get change to find position
+    const changeRecord = await this.findById(changeId);
+    if (!changeRecord) throw new Error('Change not found');
+
     await this.executeInTransaction(async (tx) => {
-      // First, clear existing transactions for this change
+      // First, clear existing transactions for this change (by item_id + position)
       await tx`
         DELETE FROM transactions
-        WHERE item_event_change_id = ${changeId}
+        WHERE item_id = ${changeRecord.itemId} AND position = ${changeRecord.pos}
       `;
 
       // Insert new transactions into the normalized transactions table
@@ -494,7 +505,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         await tx`
           INSERT INTO transactions ${tx(
             transactions.map((t) => ({
-              item_event_change_id: changeId,
+              item_id: changeRecord.itemId,
+              position: changeRecord.pos,
               amount: t.amount,
               date: t.date,
               description: t.description || null,
