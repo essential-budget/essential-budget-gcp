@@ -2,7 +2,7 @@ import { sql } from '../db/config';
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import { createCategoryEvent } from '../types/events';
-import type { CategoryRow } from '../types/database.types';
+import type { CategoryRow } from '../db/types.generated';
 
 /**
  * CategoryRepository - Backend repository for category operations
@@ -38,7 +38,7 @@ export class CategoryRepository extends BaseRepository<Category> {
     const categories = result.map(cat => ({
       id: cat.id,
       bgt: cat.budget_id,
-      typ: cat.type,
+      typ: cat.type as "E" | "I",
       nm: cat.name,
       ...(cat.description && { des: cat.description }),
       ...(cat.icon_name && { icn: cat.icon_name }),
@@ -96,7 +96,7 @@ export class CategoryRepository extends BaseRepository<Category> {
     const transformedChildren = children.map(child => ({
       id: child.id,
       bgt: child.budget_id,
-      typ: child.type,
+      typ: child.type as "E" | "I",
       nm: child.name,
       ...(child.description && { des: child.description }),
       ...(child.icon_name && { icn: child.icon_name }),
@@ -110,7 +110,7 @@ export class CategoryRepository extends BaseRepository<Category> {
     return {
       id: category.id,
       bgt: category.budget_id,
-      typ: category.type,
+      typ: category.type as "E" | "I",
       nm: category.name,
       ...(category.description && { des: category.description }),
       ...(category.icon_name && { icn: category.icon_name }),
@@ -234,7 +234,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       const transformedChildren = children.map(child => ({
         id: child.id,
         bgt: child.budget_id,
-        typ: child.type,
+        typ: child.type as "E" | "I",
         nm: child.name,
         ...(child.description && { des: child.description }),
         ...(child.icon_name && { icn: child.icon_name }),
@@ -248,7 +248,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       const result = {
         id: updated.id,
         bgt: updated.budget_id,
-        typ: updated.type,
+        typ: updated.type as "E" | "I",
         nm: updated.name,
         ...(updated.description && { des: updated.description }),
         ...(updated.icon_name && { icn: updated.icon_name }),
@@ -359,7 +359,7 @@ export class CategoryRepository extends BaseRepository<Category> {
     return result.map(cat => ({
       id: cat.id,
       bgt: cat.budget_id,
-      typ: cat.type,
+      typ: cat.type as "E" | "I",
       nm: cat.name,
       ...(cat.description && { des: cat.description }),
       ...(cat.icon_name && { icn: cat.icon_name }),

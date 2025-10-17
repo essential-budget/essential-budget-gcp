@@ -2,7 +2,7 @@ import { sql } from '../db/config';
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import { createAccountEvent, createBulkEvent } from '../types/events';
-import type { AccountRow } from '../types/database.types';
+import type { AccountRow } from '../db/types.generated';
 
 /**
  * AccountRepository - Backend repository for account operations

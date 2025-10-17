@@ -1,7 +1,7 @@
 import { BaseRepository } from './base.repository';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { createBudgetChangeEvent, createCompositeChangeEvent } from '../types/events';
-import type { BudgetRow } from '../types/database.types';
+import type { BudgetRow } from '../db/types.generated';
 
 /**
  * BudgetRepository - Stateless backend repository for budget operations
