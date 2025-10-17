@@ -7,6 +7,7 @@ interface FieldLabelProps {
   required?: boolean;
   info?: string | React.ReactNode;
   infoTriggerId?: string;
+  stacked?: boolean;
 }
 
 const FieldLabel: React.FC<FieldLabelProps> = ({
@@ -14,24 +15,34 @@ const FieldLabel: React.FC<FieldLabelProps> = ({
   required = false,
   info,
   infoTriggerId,
+  stacked = false,
 }) => {
+  const baseStyles = {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    fontSize: '14px',
+    color: 'var(--ion-color-step-600, #666666)',
+  };
+
+  const horizontalStyles = {
+    whiteSpace: 'nowrap' as const,
+    flexShrink: 0,
+    minWidth: '130px',
+    marginRight: '12px',
+    marginBottom: info ? '-6px' : '4px',
+    paddingTop: info ? '3px' : '11px',
+  };
+
+  const stackedStyles = {
+    width: '100%',
+  };
+
   return (
     <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: '8px',
-        whiteSpace: 'nowrap',
-        flexShrink: 0,
-        minWidth: '130px',
-        marginRight: '12px',
-        marginBottom: info ? '-6px' : '4px', // Less margin when info icon is present
-        paddingTop: info ? '3px' : '11px', // Less padding when info icon is present
-        fontSize: '14px',
-        color: 'var(--ion-color-step-600, #666666)',
-      }}
+      style={{ ...baseStyles, ...(stacked ? stackedStyles : horizontalStyles) }}
     >
-      <span style={{ whiteSpace: 'nowrap' }}>
+      <span style={stacked ? {} : { whiteSpace: 'nowrap' }}>
         {label}
         {required && (
           <>

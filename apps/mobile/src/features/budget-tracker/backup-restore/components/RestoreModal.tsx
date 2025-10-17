@@ -80,9 +80,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
         setStep('file');
         setFileInfo(null);
         setNewBudgetName('');
-        setScheduleStartDate(
-          DateUtils.toDateAtNoon(new Date()).toISOString(),
-        );
+        setScheduleStartDate(DateUtils.toDateAtNoon(new Date()).toISOString());
         setIsDragging(false);
         if (fileInputRef.current) {
           fileInputRef.current.value = '';
@@ -169,9 +167,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
       const result = await backupService.restoreFromBackupData(data, {
         targetType: 'new',
         newBudgetName: newBudgetName,
-        scheduleStartDate: DateUtils.toDateAtNoon(
-          new Date(scheduleStartDate),
-        ),
+        scheduleStartDate: DateUtils.toDateAtNoon(new Date(scheduleStartDate)),
       });
 
       if (result.success) {

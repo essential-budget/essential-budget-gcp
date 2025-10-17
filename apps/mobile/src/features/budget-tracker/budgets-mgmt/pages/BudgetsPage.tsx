@@ -18,7 +18,7 @@ import {
   IonItem,
   IonLabel,
 } from '@ionic/react';
-import { alertCircle, checkmarkCircle } from 'ionicons/icons';
+import { alertCircle, checkmarkCircle, close } from 'ionicons/icons';
 import BudgetsGrid from '@/features/budget-tracker/budgets-mgmt/components/BudgetsGrid';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -133,7 +133,9 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
   const handleOpen = useCallback(
     (budget: Budget) => {
       // Navigate to setup page - BudgetRequiredRoute will load the budget from URL
-      history.push(ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budget.id));
+      history.push(
+        ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budget.id),
+      );
     },
     [history],
   );
@@ -293,8 +295,9 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
                 onClick={() => {
                   setBudgetCreationSuccess(null);
                 }}
+                fill="clear"
               >
-                Close
+                <IonIcon icon={close} style={{ fontSize: '28px' }} />
               </IonButton>
             </IonButtons>
           </IonToolbar>
@@ -409,7 +412,12 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
               color="success"
               onClick={() => {
                 if (budgetCreationSuccess?.budgetId) {
-                  history.push(ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(':budgetId', budgetCreationSuccess.budgetId));
+                  history.push(
+                    ROUTES.BUDGET_TRACKER_ACCOUNTS.replace(
+                      ':budgetId',
+                      budgetCreationSuccess.budgetId,
+                    ),
+                  );
                 }
                 setBudgetCreationSuccess(null);
               }}

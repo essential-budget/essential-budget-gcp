@@ -25,7 +25,8 @@ export function useAIBudgetCreation() {
     budgetName: string,
     currency: string,
     colorTheme: string,
-    fileSections: FileSection[]
+    fileSections: FileSection[],
+    scheduleStartDate: string,
   ) => {
     setAiLoading(true);
     setAiLoadingStage('analyzing');
@@ -68,6 +69,7 @@ export function useAIBudgetCreation() {
               currency,
               colorTheme,
               fileSections,
+              scheduleStartDate,
             }),
             signal: controller.signal,
           },

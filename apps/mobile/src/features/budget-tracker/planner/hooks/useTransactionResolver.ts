@@ -41,6 +41,12 @@ export function useTransactionResolver() {
       matchReason: resolution.matchReason,
     }));
 
+    console.log('[useTransactionResolver] Sending to backend:', matchesToConfirm.map(m => ({
+      itemId: m.itemId,
+      eventPos: m.eventPos,
+      matchReason: m.matchReason,
+    })));
+
     // Call backend API to resolve all matches atomically
     const response = await fetch(buildApiUrl('/api/budgets/match-transactions'), {
       method: 'POST',
@@ -56,10 +62,16 @@ export function useTransactionResolver() {
 
     if (!response.ok) {
       const errorData = await response.json();
+      console.error('[useTransactionResolver] Backend returned error:', errorData);
       throw new Error(errorData.error || 'Failed to resolve matches');
     }
 
     const result = await response.json();
+    console.log('[useTransactionResolver] Backend response:', {
+      resolvedCount: result.resolvedCount,
+      failedCount: result.failedCount,
+      failures: result.failures,
+    });
 
     const totalSuccess = result.resolvedCount || 0;
     const totalErrors = result.failedCount || 0;

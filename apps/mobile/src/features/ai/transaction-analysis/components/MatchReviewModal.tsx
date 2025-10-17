@@ -346,6 +346,13 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
         .filter((match) => selectedMatchIds.has(match.id))
         .map(({ id, itemEvent, ...match }) => match); // Remove added properties
 
+      console.log('[MatchReviewModal] Preparing to resolve matches:', selectedMatches.map(m => ({
+        itemId: m.itemId,
+        eventPos: m.eventPos,
+        matchReason: m.matchReason,
+        transactionIndex: m.transactionIndex,
+      })));
+
       // Process the batch
       await onConfirm(selectedMatches);
 
@@ -436,10 +443,8 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
             const selectedAccountMatches = allAccountMatches.filter((match) =>
               selectedMatchIds.has(match.id),
             );
-            const decimals = NumberUtils.getDecimalPlaces(currency);
-            const conversionFactor = Math.pow(10, decimals);
 
-            // Sum all transaction amounts from selected matches
+            // Sum all transaction amounts from selected matches (already in minor units)
             let totalTransactionAmount = 0;
 
             // For tracking items, sum all transaction amounts
@@ -449,11 +454,9 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
               );
               selectedGroupMatches.forEach((match) => {
                 if (match.transaction?.amount) {
-                  // Transaction amounts are in major units, convert to minor units
-                  // Use absolute value since we'll subtract from balance
-                  totalTransactionAmount += Math.round(
-                    Math.abs(match.transaction.amount) * conversionFactor,
-                  );
+                  // Transaction amounts are already in minor units (integers)
+                  // Preserve sign: positive for income, negative for expenses
+                  totalTransactionAmount += match.transaction.amount;
                 }
               });
             });
@@ -463,18 +466,16 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
               .filter((match) => selectedMatchIds.has(match.id))
               .forEach((match) => {
                 if (match.transaction?.amount) {
-                  // Transaction amounts are in major units, convert to minor units
-                  // Use absolute value since we'll subtract from balance
-                  totalTransactionAmount += Math.round(
-                    Math.abs(match.transaction.amount) * conversionFactor,
-                  );
+                  // Transaction amounts are already in minor units (integers)
+                  // Preserve sign: positive for income, negative for expenses
+                  totalTransactionAmount += match.transaction.amount;
                 }
               });
 
             // Calculate projected balance
-            // All matched transactions are expenses, so subtract from balance
+            // Add transaction amounts: income (positive) increases balance, expenses (negative) decrease it
             const projectedBalance =
-              accountGroup.accountBalance - totalTransactionAmount;
+              accountGroup.accountBalance + totalTransactionAmount;
             const balanceChanged = totalTransactionAmount !== 0;
 
             return (
@@ -590,20 +591,13 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                           const selectedGroupMatches = groupMatches.filter(
                             (m) => selectedMatchIds.has(m.id),
                           );
-                          // Convert transaction amounts from major units to minor units
-                          const decimals =
-                            NumberUtils.getDecimalPlaces(currency);
-                          const conversionFactor = Math.pow(10, decimals);
+                          // Calculate total from selected transactions (already in minor units)
                           const totalAmount = selectedGroupMatches.reduce(
                             (sum, match) => {
                               if (!match.transaction?.amount) return sum;
-                              // Transaction amounts are in major units (e.g., 332.00 for $332.00)
-                              // Convert to minor units by multiplying by conversion factor
-                              const amountInMinorUnits = Math.round(
-                                Math.abs(match.transaction.amount) *
-                                  conversionFactor,
-                              );
-                              return sum + amountInMinorUnits;
+                              // Transaction amounts are already in minor units (integers)
+                              // Negate to convert: expenses (-100) contribute +100, refunds (+50) reduce by -50
+                              return sum + -match.transaction.amount;
                             },
                             0,
                           );
@@ -613,7 +607,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                           const existingTransactions =
                             firstMatch.itemEvent?.change?.txs || [];
                           const existingTotal = existingTransactions.reduce(
-                            (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
+                            (sum: number, tx: { amount: number }) => sum - tx.amount,
                             0,
                           );
                           const newTotal = totalAmount + existingTotal;
@@ -851,15 +845,9 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                                   ),
                                                 )
                                               : 'N/A'}{' '}
-                                            •
+                                            •{' '}
                                             {NumberUtils.formatCurrency(
-                                              (match.transaction?.amount || 0) *
-                                                Math.pow(
-                                                  10,
-                                                  NumberUtils.getDecimalPlaces(
-                                                    currency,
-                                                  ),
-                                                ),
+                                              match.transaction?.amount || 0,
                                               currency,
                                             )}
                                             {(() => {
@@ -954,13 +942,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                           : 'N/A'}{' '}
                                         •{' '}
                                         {NumberUtils.formatCurrency(
-                                          (match.transaction?.amount || 0) *
-                                            Math.pow(
-                                              10,
-                                              NumberUtils.getDecimalPlaces(
-                                                currency,
-                                              ),
-                                            ),
+                                          match.transaction?.amount || 0,
                                           currency,
                                         )}
                                       </p>
