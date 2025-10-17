@@ -30,6 +30,7 @@ import HistoryNameWithBadgeCellRenderer from '@/features/budget-tracker/history/
 import DueDateCellRenderer from '@/features/budget-tracker/planner/components/DueDateCellRenderer';
 import ShareIconCellRenderer from '@/features/budget-tracker/budgets-mgmt/components/ShareIconCellRenderer';
 import { useTheme } from '@/core/features/app/App';
+import { isTouchDevice } from '@/core/utils/DeviceUtils';
 
 import 'ag-grid-community/styles/ag-grid.css';
 
@@ -440,7 +441,9 @@ export const DataGrid: React.FC<DataGridProps> = ({
         }
       },
       onRowDoubleClicked: (event: RowDoubleClickedEvent) => {
-        if (onRowDoubleClick && !event.data.header) {
+        // Only enable double-click on non-touch devices (desktop)
+        // On mobile, double-tap triggers iOS zoom - users should use select + edit icon instead
+        if (onRowDoubleClick && !event.data.header && !isTouchDevice()) {
           onRowDoubleClick(event.data);
         }
       },
