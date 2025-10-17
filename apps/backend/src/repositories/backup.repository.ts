@@ -7,7 +7,7 @@ import type {
   ScheduleRow,
   ScheduleMonthlyDateRow,
   ScheduleWeekdayRow,
-} from '../types/database.types';
+} from '../db/types.generated';
 import type {
   ValidatedBackupData as Backup,
   ValidatedBackupSchedule,
@@ -273,10 +273,10 @@ export class BackupRepository extends BaseRepository<unknown> {
       // Transform schedule to backup format with date normalization
       const backupSchedule: ValidatedBackupSchedule = {
         amt: schedule.amount,
-        ...(schedule.is_repeating !== undefined && {
+        ...(schedule.is_repeating !== undefined && schedule.is_repeating !== null && {
           rep: schedule.is_repeating,
         }),
-        ...(schedule.is_weekly !== undefined && { weekly: schedule.is_weekly }),
+        ...(schedule.is_weekly !== undefined && schedule.is_weekly !== null && { weekly: schedule.is_weekly }),
         ...(schedule.interval_every !== undefined &&
           schedule.interval_every !== null && { evy: schedule.interval_every }),
         ...(schedule.one_time_date && {
@@ -290,7 +290,7 @@ export class BackupRepository extends BaseRepository<unknown> {
         ...(schedule.start_date && {
           beg: this.normalizeDateToNoonUTC(schedule.start_date)?.toISOString(),
         }),
-        ...(schedule.has_end !== undefined && { hasEnd: schedule.has_end }),
+        ...(schedule.has_end !== undefined && schedule.has_end !== null && { hasEnd: schedule.has_end }),
         ...(schedule.end_date && {
           end: this.normalizeDateToNoonUTC(schedule.end_date)?.toISOString(),
         }),
@@ -355,7 +355,7 @@ export class BackupRepository extends BaseRepository<unknown> {
           bnk: i.bank_description ?? undefined,
           act: account?.name || '', // Export account name
           cat: category?.name || '', // Export category name
-          auto: i.auto_pay,
+          auto: i.auto_pay ?? false,
           trk: i.track_actuals ?? undefined,
           sch: itemSchedules, // Include actual schedule data
         };
