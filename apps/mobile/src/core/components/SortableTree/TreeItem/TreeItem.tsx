@@ -1,11 +1,12 @@
 // Source: https://github.com/clauderic/dnd-kit/tree/master/stories/3%20-%20Examples/Tree
- 
+
 import React, { forwardRef, HTMLAttributes, ReactNode } from 'react';
 import classNames from 'classnames';
 
 import { Action, Handle, Remove } from '../Item/components';
 import './TreeItem.scss';
 import clsx from 'clsx';
+import { isTouchDevice } from '@/core/utils/DeviceUtils';
 
 export interface Props extends Omit<HTMLAttributes<HTMLLIElement>, 'id'> {
   childCount?: number;
@@ -80,7 +81,11 @@ export const TreeItem = forwardRef<HTMLDivElement, Props>(
           ref={ref}
           style={style}
           onClick={onSelect}
-          onDoubleClick={onDoubleClick}
+          onDoubleClick={
+            // Only enable double-click on non-touch devices (desktop)
+            // On mobile, double-tap triggers iOS zoom - users should use select + edit icon instead
+            onDoubleClick && !isTouchDevice() ? onDoubleClick : undefined
+          }
         >
           <Handle {...handleProps} grabHandle={grabHandle} disableDragging={disableDragging} />
           {onCollapse && (
