@@ -127,7 +127,7 @@ if [ $? -eq 0 ]; then
     echo "$RESULT"
     echo ""
     print_info "The user will have premium access immediately."
-    print_info "To revoke access, run: ./scripts/revoke-premium.sh $USER_EMAIL"
+    print_info "To revoke access, run: ./scripts/database/prod/revoke-premium.sh $USER_EMAIL"
 else
     print_error "Failed to grant premium access"
     echo "Error output:"

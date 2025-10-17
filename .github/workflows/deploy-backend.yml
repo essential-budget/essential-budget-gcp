@@ -59,7 +59,7 @@ jobs:
         run: |
           # Deploy with environment variables from backend.env.yaml
           # Secrets are loaded from Secret Manager (STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, GEMINI_API_KEY)
-          # To update Cloud Run settings without code changes, run: ./scripts/set-prod-vars.sh
+          # To update Cloud Run settings without code changes, run: ./scripts/security/secrets/set-prod-vars.sh
           gcloud run deploy ${{ env.SERVICE }} \
             --image ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }} \
             --region ${{ env.REGION }} \

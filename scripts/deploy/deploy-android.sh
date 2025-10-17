@@ -8,7 +8,7 @@ echo ""
 # Check if keystore exists
 if [ ! -f "android/app/easiest-budget-release.keystore" ]; then
     echo "❌ Error: Keystore not found!"
-    echo "Please run ./generate-keystore.sh first"
+    echo "Please run ./scripts/setup/android/generate-keystore.sh first"
     exit 1
 fi
 

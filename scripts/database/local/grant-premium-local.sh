@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Grant manual premium access to a user by email (LOCAL DEVELOPMENT)
-# Usage: ./scripts/grant-premium-local.sh <user-email> <reason> [admin-email]
+# Usage: ./scripts/database/local/grant-premium-local.sh <user-email> <reason> [admin-email]
 
 set -e
 
@@ -97,7 +97,7 @@ if [ $? -eq 0 ]; then
     echo "$RESULT"
     echo ""
     print_info "The user will have premium access immediately."
-    print_info "To revoke access, run: ./scripts/revoke-premium-local.sh $USER_EMAIL"
+    print_info "To revoke access, run: ./scripts/database/local/revoke-premium-local.sh $USER_EMAIL"
 else
     print_error "Failed to grant premium access"
     echo "Error output:"
