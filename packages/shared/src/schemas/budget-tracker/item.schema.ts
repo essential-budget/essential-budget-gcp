@@ -61,7 +61,11 @@ export const CreateItemSchema = ItemBaseSchema.omit({ del: true, res: true, txHs
 });
 
 // Item update schema (for API)
-export const UpdateItemSchema = ItemBaseSchema.omit({ sch: true, del: true, res: true, txHsh: true }).partial();
+// Include sch, del, and res fields to allow schedule updates and position management
+export const UpdateItemSchema = ItemBaseSchema.omit({ txHsh: true, sch: true }).partial().extend({
+  sch: z.array(ScheduleBaseSchema).optional(), // Optional schedule updates
+  // del and res are kept from ItemBaseSchema (already optional) to support Fresh Start vs Preserve Sequence strategies
+});
 
 // Position update schemas
 export const MarkPositionSchema = z.object({
