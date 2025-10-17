@@ -1,26 +1,24 @@
 import { z } from 'zod';
 
 /**
- * Schema for validating transaction match resolution requests
- * Used by both frontend and backend to ensure data integrity
+ * Transaction Matching Schemas for Bulk Resolution
+ * Used by AI Transaction Matching feature to resolve multiple matches atomically
  */
-export const ItemResolutionSchema = z.object({
-  itemId: z.string().describe('The ID of the budget item to resolve'),
-  eventPos: z
-    .number()
-    .int()
-    .min(0)
-    .describe('The position in the item schedule (0-indexed)'),
-  transactionIndex: z
-    .number()
-    .int()
-    .min(0)
-    .describe('Index of matched transaction in bank transactions array'),
-  confidence: z
-    .number()
-    .min(0)
-    .max(100)
-    .describe('Confidence score 0-100'),
+
+// Individual transaction data (embedded, not just index reference)
+export const BulkTransactionDataSchema = z.object({
+  amount: z.number().int(), // In minor units (cents)
+  date: z.string(), // ISO date string
+  description: z.string(),
+  hash: z.string(), // SHA256 hash for deduplication
+});
+
+// Individual match to resolve
+export const BulkResolutionMatchSchema = z.object({
+  itemId: z.string().uuid(),
+  eventPos: z.number().int().min(0),
+  isTracking: z.boolean(), // Whether item has track_actuals enabled
+  transaction: BulkTransactionDataSchema, // Full transaction data
   matchReason: z.enum([
     'exact_name',
     'bank_name',
@@ -32,33 +30,30 @@ export const ItemResolutionSchema = z.object({
     'category_amount',
     'name_date',
     'exact_match',
-  ]).describe('Reason for the match'),
-  discrepancies: z
-    .array(
-      z.object({
-        type: z.enum(['amount', 'date', 'frequency']),
-        expected: z.union([z.string(), z.number()]),
-        actual: z.union([z.string(), z.number()]),
-        variance: z.string().describe('e.g., "+15%" or "-3 days"'),
-        severity: z.enum(['low', 'medium', 'high']),
-        suggestion: z.string(),
-      }),
-    )
-    .optional()
-    .describe('Discrepancies that require user attention'),
+  ]),
+  confidence: z.number().min(0).max(100),
 });
 
-export type ItemResolution = z.infer<typeof ItemResolutionSchema>;
-
-/**
- * Schema for bulk transaction match resolution request
- */
-export const BulkMatchResolutionSchema = z.object({
-  budgetId: z.string().uuid().describe('Budget ID'),
-  matchesToConfirm: z
-    .array(ItemResolutionSchema)
-    .min(1)
-    .describe('Array of transaction matches to resolve'),
+// Request body for bulk endpoint
+export const BulkResolveTransactionsSchema = z.object({
+  budgetId: z.string().uuid(),
+  matches: z.array(BulkResolutionMatchSchema).min(1).max(100), // Limit to 100 per request
 });
 
-export type BulkMatchResolution = z.infer<typeof BulkMatchResolutionSchema>;
+// Response type
+export const BulkResolveResponseSchema = z.object({
+  resolvedCount: z.number().int().min(0),
+  transactionsAddedCount: z.number().int().min(0),
+  failedCount: z.number().int().min(0),
+  failures: z.array(z.object({
+    itemId: z.string(),
+    eventPos: z.number(),
+    error: z.string(),
+  })),
+});
+
+// Export types
+export type BulkTransactionData = z.infer<typeof BulkTransactionDataSchema>;
+export type BulkResolutionMatch = z.infer<typeof BulkResolutionMatchSchema>;
+export type BulkResolveTransactionsRequest = z.infer<typeof BulkResolveTransactionsSchema>;
+export type BulkResolveResponse = z.infer<typeof BulkResolveResponseSchema>;

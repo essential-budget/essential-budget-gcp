@@ -655,12 +655,26 @@ export class ApiService {
   selectBudget(budget: Budget | null): void {
     this.selectedBudgetSubject.next(budget);
     this.budgetId = budget?.id ?? null;
+
+    // Clear all child collections when switching budgets to prevent stale data
+    this.accountsSubject.next(null);
+    this.selectedAccountSubject.next(null);
+    this.categoriesSubject.next(null);
+    this.selectedCategorySubject.next(null);
+    this.selectedCategoryIndexSubject.next(0);
+    this.itemsSubject.next(null);
+    this.selectedItemSubject.next(null);
+    this.changesSubject.next(null);
+    this.historySubject.next(null);
+    this.selectedHistoryItemSubject.next(null);
   }
 
   // ============= ACCOUNT OPERATIONS =============
 
   async loadAccounts(): Promise<void> {
-    if (!this.budgetId) return;
+    if (!this.budgetId) {
+      return;
+    }
 
     // Clear old data immediately to prevent stale data issues when switching budgets
     this.accountsSubject.next(null);
@@ -741,7 +755,9 @@ export class ApiService {
   // ============= CATEGORY OPERATIONS =============
 
   async loadCategories(): Promise<void> {
-    if (!this.budgetId) return;
+    if (!this.budgetId) {
+      return;
+    }
 
     // Clear old data immediately to prevent stale data issues when switching budgets
     this.categoriesSubject.next(null);
@@ -880,7 +896,9 @@ export class ApiService {
   // ============= ITEM OPERATIONS =============
 
   async loadItems(): Promise<void> {
-    if (!this.budgetId) return;
+    if (!this.budgetId) {
+      return;
+    }
 
     // Clear old data immediately to prevent stale data issues when switching budgets
     this.itemsSubject.next(null);
@@ -898,25 +916,14 @@ export class ApiService {
   }
 
   async createItem(item: Item): Promise<Item> {
-    console.log('[ApiService.createItem] Starting item creation', {
-      budgetId: this.budgetId,
-      itemName: item.nm,
-    });
     if (!this.budgetId) throw new Error('No budget selected');
 
-    console.log(
-      '[ApiService.createItem] Making API request to:',
-      `/api/budgets/${this.budgetId}/items`,
-    );
     const created = await this.request<Item>(
       'POST',
       `/api/budgets/${this.budgetId}/items`,
       item,
     );
 
-    console.log('[ApiService.createItem] Item created successfully', {
-      itemId: created.id,
-    });
     // Update local state
     const current = this.itemsSubject.value ?? [];
     this.itemsSubject.next([...current, created]);

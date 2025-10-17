@@ -28,6 +28,7 @@ import internalApp from './routes/internal';
 import usersApp from './routes/users';
 import legalApp from './routes/legal';
 import backupApp from './routes/backup';
+import bulkResolutionApp from './routes/bulk-resolution';
 
 // Import placeholder apps (to be implemented)
 import { receiptsRoutes } from './routes/receipts';
@@ -117,6 +118,7 @@ app.route('/api', itemsApp); // Routes are /api/budgets/:budgetId/items
 app.route('/api', itemEventsApp); // Routes are /api/budgets/:budgetId/item-events
 app.route('/api', historyApp); // Routes are /api/budgets/:budgetId/history
 app.route('/api', changesApp); // Routes are /api/budgets/:budgetId/changes
+app.route('/api', bulkResolutionApp); // Routes are /api/budgets/bulk-resolve-transactions
 
 // Mount SSE for real-time updates
 app.route('/api/sse', sseApp); // Routes are /api/sse/events

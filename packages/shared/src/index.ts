@@ -34,10 +34,14 @@ export {
 } from './schemas/backup/backup.schema';
 
 export {
-  ItemResolutionSchema,
-  type ItemResolution,
-  BulkMatchResolutionSchema,
-  type BulkMatchResolution,
+  BulkTransactionDataSchema,
+  BulkResolutionMatchSchema,
+  BulkResolveTransactionsSchema,
+  BulkResolveResponseSchema,
+  type BulkTransactionData,
+  type BulkResolutionMatch,
+  type BulkResolveTransactionsRequest,
+  type BulkResolveResponse,
 } from './schemas/budget-tracker/transaction-matching.schema';
 
 export {

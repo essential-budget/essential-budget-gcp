@@ -1,6 +1,12 @@
 import { sql } from '../db/config';
 import { BaseRepository, RepositoryOptions } from './base.repository';
-import { HistoryItem, ItemEventStatus, NumberUtils, DateUtils, EntityHasher } from '@my-eb-app/shared';
+import {
+  HistoryItem,
+  ItemEventStatus,
+  NumberUtils,
+  DateUtils,
+  EntityHasher,
+} from '@my-eb-app/shared';
 import { createCompositeEvent } from '../types/events';
 import { itemRepository } from './item.repository';
 
@@ -19,7 +25,7 @@ interface HistoryOptions {
 interface SearchHistoryRow {
   id: string;
   status: string;
-  created_at: Date | string;  // Changed from 'date' - this is TIMESTAMPTZ
+  created_at: Date | string; // Changed from 'date' - this is TIMESTAMPTZ
   due_date: Date | string;
   name: string;
   description: string | null;
@@ -102,7 +108,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
   /**
    * Load history items with search and pagination
    */
-  async loadHistory(userId: string, budgetId: string, options?: HistoryOptions): Promise<HistoryItem[]> {
+  async loadHistory(
+    userId: string,
+    budgetId: string,
+    options?: HistoryOptions,
+  ): Promise<HistoryItem[]> {
     // Get user's timezone for date normalization
     const [settings] = await this.sqlClient`
       SELECT timezone FROM user_settings WHERE user_id = ${userId}
@@ -114,7 +124,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // Determine status filter: single status character or null for all
       let statusParam = null;
       if (options?.status) {
-        const statuses = Array.isArray(options.status) ? options.status : [options.status];
+        const statuses = Array.isArray(options.status)
+          ? options.status
+          : [options.status];
         // If single status, pass it; if multiple, pass null to show all
         statusParam = statuses.length === 1 ? statuses[0] : null;
       } else {
@@ -139,7 +151,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       }
 
       // Transform the results - fn_search_history now includes all fields
-      return this.transformSearchResults(result as unknown as SearchHistoryRow[], timezone);
+      return this.transformSearchResults(
+        result as unknown as SearchHistoryRow[],
+        timezone,
+      );
     }
 
     // Standard query without search
@@ -187,7 +202,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
     // Add status filter
     if (options?.status) {
-      const statuses = Array.isArray(options.status) ? options.status : [options.status];
+      const statuses = Array.isArray(options.status)
+        ? options.status
+        : [options.status];
       query = sql`${query} AND h.status = ANY(${statuses})`;
     } else {
       // Default to resolved
@@ -217,13 +234,19 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
     const result = await query;
 
-    return this.transformHistoryResults(result as unknown as HistoryRow[], timezone);
+    return this.transformHistoryResults(
+      result as unknown as HistoryRow[],
+      timezone,
+    );
   }
 
   /**
    * Transform search results from fn_search_history to frontend format
    */
-  private transformSearchResults(result: SearchHistoryRow[], timezone: string): HistoryItem[] {
+  private transformSearchResults(
+    result: SearchHistoryRow[],
+    timezone: string,
+  ): HistoryItem[] {
     const items = result.map((h) => {
       // Extract and structure change data if present
       let chg = undefined;
@@ -236,8 +259,12 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           ...(h.chg_name && { nm: h.chg_name }),
           ...(h.chg_description && { des: h.chg_description }),
           ...(h.chg_amount && { amt: Number(h.chg_amount) }),
-          ...(h.chg_pay_on_date && { payOn: this.normalizeDateToNoonUTC(h.chg_pay_on_date) }),  // DATE field
-          ...(h.chg_paid_date && { pdOn: this.normalizeDateToNoonUTC(h.chg_paid_date) }),  // DATE field
+          ...(h.chg_pay_on_date && {
+            payOn: this.normalizeDateToNoonUTC(h.chg_pay_on_date),
+          }), // DATE field
+          ...(h.chg_paid_date && {
+            pdOn: this.normalizeDateToNoonUTC(h.chg_paid_date),
+          }), // DATE field
           ...(h.chg_sort_order != null && { sort: Number(h.chg_sort_order) }),
         };
       }
@@ -249,11 +276,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         ...(h.budget_id && { bgtId: h.budget_id }),
         itmId: h.item_id,
         pos: h.position,
-        due: this.normalizeDateToNoonUTC(h.due_date)!,  // DATE field - no timezone needed
+        due: this.normalizeDateToNoonUTC(h.due_date)!, // DATE field - no timezone needed
         nm: h.name,
         ...(h.description && { des: h.description }),
         amt: Number(h.amount),
-        ...(h.paid_date ? { pd: this.normalizeDateToNoonUTC(h.paid_date)! } : {}),  // DATE field
+        ...(h.paid_date
+          ? { pd: this.normalizeDateToNoonUTC(h.paid_date)! }
+          : {}), // DATE field
         ...(h.budgeted_amount && { bgtAmt: Number(h.budgeted_amount) }),
         ...(h.account_id && { actId: h.account_id }),
         ...(h.account_name && { actNm: h.account_name }),
@@ -273,14 +302,20 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       return item;
     });
 
-    this.emit('history:loaded', { budgetId: result[0]?.budget_id || '', items });
+    this.emit('history:loaded', {
+      budgetId: result[0]?.budget_id || '',
+      items,
+    });
     return items;
   }
 
   /**
    * Transform raw history results to frontend format
    */
-  private transformHistoryResults(result: HistoryRow[], timezone: string): HistoryItem[] {
+  private transformHistoryResults(
+    result: HistoryRow[],
+    timezone: string,
+  ): HistoryItem[] {
     const items = result.map((h) => {
       // Extract and structure change data if present
       let chg = undefined;
@@ -293,8 +328,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           ...(h.chg_nm && { nm: h.chg_nm }),
           ...(h.chg_des && { des: h.chg_des }),
           ...(h.chg_amt && { amt: Number(h.chg_amt) }),
-          ...(h.chg_payOn && { payOn: this.normalizeDateToNoonUTC(h.chg_payOn) }),  // DATE field
-          ...(h.chg_pdOn && { pdOn: this.normalizeDateToNoonUTC(h.chg_pdOn) }),  // DATE field
+          ...(h.chg_payOn && {
+            payOn: this.normalizeDateToNoonUTC(h.chg_payOn),
+          }), // DATE field
+          ...(h.chg_pdOn && { pdOn: this.normalizeDateToNoonUTC(h.chg_pdOn) }), // DATE field
           ...(h.chg_sort != null && { sort: Number(h.chg_sort) }),
         };
       }
@@ -306,11 +343,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         ...(h.bgtId && { bgtId: h.bgtId }),
         itmId: h.itmId,
         pos: h.pos,
-        due: this.normalizeDateToNoonUTC(h.due)!,  // DATE field - no timezone needed
+        due: this.normalizeDateToNoonUTC(h.due)!, // DATE field - no timezone needed
         nm: h.nm,
         ...(h.des && { des: h.des }),
         amt: Number(h.amt),
-        ...(h.pd ? { pd: this.normalizeDateToNoonUTC(h.pd)! } : {}),  // DATE field
+        ...(h.pd ? { pd: this.normalizeDateToNoonUTC(h.pd)! } : {}), // DATE field
         ...(h.bgtAmt && { bgtAmt: Number(h.bgtAmt) }),
         ...(h.actId && { actId: h.actId }),
         ...(h.actNm && { actNm: h.actNm }),
@@ -349,10 +386,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     }
 
     // Extract only timing properties from each schedule, excluding amounts
-    const scheduleTimingProps = fullItem.sch?.map((schedule) => {
-      const { amt: _amt, ...timingProps } = schedule;
-      return timingProps;
-    }) || [];
+    const scheduleTimingProps =
+      fullItem.sch?.map((schedule) => {
+        const { amt: _amt, ...timingProps } = schedule;
+        return timingProps;
+      }) || [];
 
     // Hash only the timing-critical schedule properties
     const itmHash = await EntityHasher.hash(scheduleTimingProps);
@@ -390,7 +428,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         pdOn?: Date;
       };
     },
-    status: ItemEventStatus.Resolved | ItemEventStatus.Deleted
+    status: ItemEventStatus.Resolved | ItemEventStatus.Deleted,
   ): Promise<string> {
     const { item, change } = itemEvent;
 
@@ -419,7 +457,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       if (change?.id) {
         await this.sqlClient`
           UPDATE item_event_changes
-          SET is_in_history = true
+          SET in_history = true
           WHERE id = ${change.id}
         `;
         changeId = change.id;
@@ -441,9 +479,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // the search fails even though we have the '125.00' token.
       const majorUnits = NumberUtils.currencyToMajorUnits(amount, currency);
       const decimals = NumberUtils.getDecimalPlaces(currency);
-      const decimalPart = decimals > 0
-        ? (majorUnits.toFixed(decimals).split('.')[1] || '0'.repeat(decimals))
-        : null;
+      const decimalPart =
+        decimals > 0
+          ? majorUnits.toFixed(decimals).split('.')[1] || '0'.repeat(decimals)
+          : null;
 
       const amountSearchTerms = [
         NumberUtils.formatCurrency(amount, currency), // "$125.00"
@@ -537,7 +576,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       // If resolved, update account balance
       if (status === ItemEventStatus.Resolved && account) {
-        const balanceChange = category?.type === 'I' ? (itemEvent.amt || 0) : -(itemEvent.amt || 0);
+        const balanceChange =
+          category?.type === 'I' ? itemEvent.amt || 0 : -(itemEvent.amt || 0);
         await this.sqlClient`
           UPDATE accounts
           SET balance = balance + ${balanceChange}
@@ -548,16 +588,18 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       this.emit('history:created', { historyId: history.id, status });
 
       // Publish composite event for resolution/deletion
-      await this.publishEvent(createCompositeEvent(
-        status === ItemEventStatus.Resolved ? 'itemResolved' : 'itemDeleted',
-        [
-          { entityType: 'item', entityId: item.id },
-          { entityType: 'history', entityId: history.id }
-        ],
-        budgetId,
-        userId,
-        this.correlationId
-      ));
+      await this.publishEvent(
+        createCompositeEvent(
+          status === ItemEventStatus.Resolved ? 'itemResolved' : 'itemDeleted',
+          [
+            { entityType: 'item', entityId: item.id },
+            { entityType: 'history', entityId: history.id },
+          ],
+          budgetId,
+          userId,
+          this.correlationId,
+        ),
+      );
 
       return history.id;
     });
@@ -582,7 +624,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
   /**
    * Undo a history item (restore from resolved/deleted)
    */
-  async undoHistoryItem(userId: string, historyId: string): Promise<{
+  async undoHistoryItem(
+    userId: string,
+    historyId: string,
+  ): Promise<{
     success: boolean;
     itemId: string;
     position: number;
@@ -602,7 +647,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       if (history.change_id) {
         await this.sqlClient`
           UPDATE item_event_changes
-          SET is_in_history = false
+          SET in_history = false
           WHERE id = ${history.change_id}
         `;
       }
@@ -616,9 +661,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
         // Reverse the account balance change
         if (history.account_id) {
-          const balanceChange = history.category_type === 'I'
-            ? -history.amount
-            : history.amount;
+          const balanceChange =
+            history.category_type === 'I' ? -history.amount : history.amount;
 
           await this.sqlClient`
             UPDATE accounts
@@ -650,22 +694,24 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         success: true,
         itemId: history.item_id,
         position: history.position,
-        changeRestored: !!history.change_id
+        changeRestored: !!history.change_id,
       };
 
       this.emit('history:undone', result);
 
       // Publish composite event for undo
-      await this.publishEvent(createCompositeEvent(
-        'historyUndone',
-        [
-          { entityType: 'history', entityId: historyId },
-          { entityType: 'item', entityId: history.item_id }
-        ],
-        history.budget_id,
-        userId,
-        this.correlationId
-      ));
+      await this.publishEvent(
+        createCompositeEvent(
+          'historyUndone',
+          [
+            { entityType: 'history', entityId: historyId },
+            { entityType: 'item', entityId: history.item_id },
+          ],
+          history.budget_id,
+          userId,
+          this.correlationId,
+        ),
+      );
 
       return result;
     });
@@ -720,7 +766,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
   async getResolvedForDateRange(
     budgetId: string,
     startDate: Date,
-    endDate: Date
+    endDate: Date,
   ): Promise<HistoryItem[]> {
     const result = await this.sqlClient`
       SELECT
@@ -758,13 +804,14 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       catNm: h.catNm,
     }));
   }
-
 }
 
 // Export singleton instance
 export const historyRepository = new HistoryRepository();
 
 // Factory function to create repository with options
-export function createHistoryRepository(options?: RepositoryOptions): HistoryRepository {
+export function createHistoryRepository(
+  options?: RepositoryOptions,
+): HistoryRepository {
   return new HistoryRepository(options);
 }

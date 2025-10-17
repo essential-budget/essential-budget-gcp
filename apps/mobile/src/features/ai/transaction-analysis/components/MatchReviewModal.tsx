@@ -50,6 +50,7 @@ export interface TransactionMatch {
     | 'name_date'
     | 'exact_match'
     | string;
+  isTracking?: boolean; // Whether item has track_actuals enabled (added during enhancement)
   transaction: {
     date: string;
     description: string;

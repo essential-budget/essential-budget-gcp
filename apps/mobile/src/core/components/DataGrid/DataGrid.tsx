@@ -605,13 +605,6 @@ export const DataGrid: React.FC<DataGridProps> = ({
         defaultColDef={defaultColDef}
         gridOptions={gridOptions}
         onGridReady={handleGridReady}
-        onSelectionChanged={(event) => {
-          const selectedRows = event.api.getSelectedRows();
-          if (onRowClick) {
-            // Pass the first selected row or null
-            onRowClick(selectedRows.length > 0 ? selectedRows[0] : null);
-          }
-        }}
         context={{
           groupHeaderRenderer,
           disableDragging,

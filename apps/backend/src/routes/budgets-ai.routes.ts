@@ -1,12 +1,12 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { createUserRepository, createBackupRepository, createBudgetRepository } from '../repositories';
+import { createUserRepository, createBackupRepository } from '../repositories';
 import { requirePremium } from '../middleware/auth';
 import { trackedAIProvider } from '../lib/services/ai-provider-tracked.service';
 import type { AIMessage } from '../lib/ai-providers';
 import { rateLimiter } from '../lib/security/rate-limiter';
-import { PromptGenerationService, type FileSection, BulkMatchResolutionSchema } from '@my-eb-app/shared';
+import { PromptGenerationService, type FileSection } from '@my-eb-app/shared';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
 import { calculateTokenCost, formatCost } from '../lib/config/gemini-pricing.config';
@@ -333,84 +333,9 @@ budgetAIRoutes.post('/match-transactions', requirePremium, async (c) => {
 
     // Parse request body
     const body = await c.req.json();
-
-    // If matchesToConfirm is provided, validate and resolve them server-side (optimized path)
-    if (body.matchesToConfirm && Array.isArray(body.matchesToConfirm) && body.matchesToConfirm.length > 0) {
-      // Validate with Zod schema
-      const validationResult = BulkMatchResolutionSchema.safeParse(body);
-
-      if (!validationResult.success) {
-        console.error(`[Match Transactions] [${correlationId}] Validation failed:`, validationResult.error.issues);
-        throw new HTTPException(400, {
-          message: 'Invalid match resolution data',
-          cause: validationResult.error.issues
-        });
-      }
-
-      const { budgetId, matchesToConfirm } = validationResult.data;
-
-      // Check if user has edit access to this budget
-      const budgetRepository = createBudgetRepository(options);
-      const hasEditAccess = await budgetRepository.canAccess(pgUser.id, budgetId, 'edit');
-
-      if (!hasEditAccess) {
-        throw new HTTPException(403, {
-          message: 'You do not have permission to resolve matches for this budget'
-        });
-      }
-
-      console.log(`[Match Transactions] [${correlationId}] Confirming ${matchesToConfirm.length} matches`);
-
-      // Import atomic operations
-      const { atomicOperations } = await import('../services/AtomicOperations');
-
-      // Resolve each match atomically
-      const results = await Promise.all(
-        matchesToConfirm.map(async (match) => {
-          try {
-            const result = await atomicOperations.resolveItemEvent(
-              pgUser.id,
-              budgetId,
-              match.itemId,
-              match.eventPos,
-              correlationId
-            );
-            return { success: result.success, itemId: match.itemId, eventPos: match.eventPos, error: result.error };
-          } catch (error) {
-            return {
-              success: false,
-              itemId: match.itemId,
-              eventPos: match.eventPos,
-              error: error instanceof Error ? error.message : 'Unknown error'
-            };
-          }
-        })
-      );
-
-      const successCount = results.filter(r => r.success).length;
-      const failedMatches = results.filter(r => !r.success);
-
-      console.log(`[Match Transactions] [${correlationId}] Resolved ${successCount}/${matchesToConfirm.length} matches successfully`);
-
-      if (failedMatches.length > 0) {
-        console.error(`[Match Transactions] [${correlationId}] ${failedMatches.length} matches failed:`);
-        failedMatches.forEach((failure, index) => {
-          console.error(`[Match Transactions] [${correlationId}]   ${index + 1}. Item ${failure.itemId} pos ${failure.eventPos}: ${failure.error}`);
-        });
-      }
-
-      return c.json({
-        success: true,
-        resolvedCount: successCount,
-        failedCount: failedMatches.length,
-        failures: failedMatches.length > 0 ? failedMatches : undefined,
-      });
-    }
-
-    // Extract accountSections and budgetCurrency for AI matching
     const { accountSections, budgetCurrency } = body;
 
-    // Otherwise, generate matches using AI (original path for copy prompt mode)
+    // Generate matches using AI
     if (!accountSections || !Array.isArray(accountSections)) {
       throw new HTTPException(400, {
         message: 'Missing required field: accountSections (array)'

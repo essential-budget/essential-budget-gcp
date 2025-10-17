@@ -50,7 +50,14 @@ export interface SubscriptionRow {
   user_id: string;
   stripe_customer_id: string | null;
   stripe_subscription_id: string | null;
-  status: 'free' | 'premium' | 'trial' | 'active' | 'canceled' | 'past_due' | 'paused';
+  status:
+    | 'free'
+    | 'premium'
+    | 'trial'
+    | 'active'
+    | 'canceled'
+    | 'past_due'
+    | 'paused';
   tier: 'free' | 'basic' | 'premium' | 'enterprise';
   source: 'stripe' | 'google_play' | 'app_store' | null;
   current_period_start: Date | null;
@@ -171,7 +178,7 @@ export interface ItemEventChangeRow {
   status: 'S' | 'P' | 'R' | 'D' | null; // Scheduled/Paid/Resolved/Deleted
   pay_on_date: Date | null;
   paid_date: Date | null;
-  is_in_history: boolean;
+  in_history: boolean;
   created_at: Date;
   updated_at: Date;
 }

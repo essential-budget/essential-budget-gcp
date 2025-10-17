@@ -147,7 +147,7 @@ export class ApiBudgetService implements BudgetService {
   }
 
   async selectBudget(budgetId: string): Promise<void> {
-    // Ensure budgets are loaded before trying to select
+    // First try to find in loaded budgets
     let budgets = await firstValueFrom(this.budgets$);
 
     // If budgets haven't loaded yet (null or empty), load them first
@@ -156,10 +156,14 @@ export class ApiBudgetService implements BudgetService {
       budgets = await firstValueFrom(this.budgets$);
     }
 
-    const budget = budgets?.find((b) => b.id === budgetId) || null;
+    let budget = budgets?.find((b) => b.id === budgetId) || null;
 
+    // If budget not in list (e.g., deep link), fetch it from API
     if (!budget) {
-      console.warn(`Budget ${budgetId} not found in loaded budgets`);
+      budget = await this.getById(budgetId);
+      if (!budget) {
+        throw new Error(`Budget ${budgetId} not found. You may not have access to this budget.`);
+      }
     }
 
     this.apiService.selectBudget(budget);
@@ -201,8 +205,17 @@ export class ApiBudgetService implements BudgetService {
   }
 
   async getById(id: string): Promise<Budget | null> {
-    const budgets = await this.getAll();
-    return budgets.find((b) => b.id === id) || null;
+    try {
+      // Fetch directly from API endpoint
+      const budget = await this.apiService.request<Budget>(
+        'GET',
+        `/api/budgets/${id}`
+      );
+      return budget;
+    } catch (error) {
+      console.error(`Failed to fetch budget ${id}:`, error);
+      return null;
+    }
   }
 
   async create(item: Budget, batch?: any): Promise<void> {
