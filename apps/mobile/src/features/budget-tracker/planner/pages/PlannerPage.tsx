@@ -541,10 +541,12 @@ const PlannerPage: React.FC = () => {
       (event): event is ItemEvent => !isItemEventHeader(event),
     );
 
-    await resolveItems(resolutions, filteredItemEvents, txns || []);
+    const result = await resolveItems(resolutions, filteredItemEvents, txns || []);
 
     // Keep dialog open so user can import more transactions if needed
     // User can close it manually when done
+
+    return result; // Return result so dialog knows which items succeeded/failed
   };
 
   const handleMaxEventsPerDayChange = async (value: number | null) => {

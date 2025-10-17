@@ -18,19 +18,21 @@ const bulkResolutionApp = new Hono<{
 // Apply auth middleware
 bulkResolutionApp.use('*', authMiddleware);
 
-// POST /api/budgets/bulk-resolve-transactions
+// POST /api/budgets/:budgetId/bulk-resolve-transactions
 bulkResolutionApp.post(
-  '/budgets/bulk-resolve-transactions',
+  '/budgets/:budgetId/bulk-resolve-transactions',
   requireBudgetAccess('edit'),
   async (c) => {
     const pgUserId = c.get('pgUserId')!;
+    const budgetId = c.get('budgetId')!; // Set by requireBudgetAccess middleware
     const correlationId = c.get('correlationId');
 
     try {
       const body = await c.req.json();
 
-      // BACKEND VALIDATION - validate again for security
-      const validationResult = BulkResolveTransactionsSchema.safeParse(body);
+      // BACKEND VALIDATION - validate matches array
+      // Note: budgetId comes from route params, not request body
+      const validationResult = BulkResolveTransactionsSchema.omit({ budgetId: true }).safeParse(body);
 
       if (!validationResult.success) {
         console.error('[Bulk Resolution] Validation failed:', validationResult.error);
@@ -43,7 +45,7 @@ bulkResolutionApp.post(
         );
       }
 
-      const { budgetId, matches } = validationResult.data;
+      const { matches } = validationResult.data;
 
       console.log(`[Bulk Resolution] [${correlationId}] Processing ${matches.length} matches for budget ${budgetId}`);
 

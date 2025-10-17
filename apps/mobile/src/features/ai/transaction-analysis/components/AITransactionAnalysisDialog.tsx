@@ -69,7 +69,12 @@ interface AITransactionAnalysisDialogProps {
   onConfirm?: (
     resolutions: any[],
     transactions?: any[],
-  ) => void | Promise<void>;
+  ) => Promise<{
+    successCount: number;
+    errorCount: number;
+    errors: string[];
+    transactionsAdded: number;
+  } | void> | void;
   onCreateBudget?: (
     budgetName: string,
     currency: string,
@@ -814,6 +819,18 @@ const AITransactionAnalysisDialog: React.FC<
               onConfirm={async (selectedMatches) => {
                 // Call the parent's onConfirm if provided
                 if (onConfirm) {
+                  // CRITICAL: Verify budget hasn't changed since dialog opened
+                  const currentBudgetId = budgetTrackerService.getCurrentBudgetId();
+                  if (existingBudgetId && currentBudgetId !== existingBudgetId) {
+                    setError(`Budget was switched from ${existingBudgetId.substring(0,8)} to ${currentBudgetId?.substring(0,8)}. Please close and reopen the planner.`);
+                    await presentToast({
+                      message: 'Budget was changed. Please reload the planner and try again.',
+                      color: 'danger',
+                      duration: 5000,
+                    });
+                    return;
+                  }
+
                   // Convert matches to the resolution format expected by the planner
                   const resolutions = selectedMatches.map((match) => ({
                     itemId: match.itemId,
@@ -821,18 +838,46 @@ const AITransactionAnalysisDialog: React.FC<
                     transactionIndex: match.transactionIndex,
                     confidence: match.confidence,
                     matchReason: match.matchReason,
+                    isTracking: match.isTracking, // Required for bulk resolution endpoint
                     transaction: match.transaction, // Include transaction data for tracking items
                   }));
 
                   try {
                     // Wait for the resolution to complete
-                    await onConfirm(resolutions, transactions);
+                    const result = await onConfirm(resolutions, transactions);
+
+                    // If result is provided, use it to determine which matches were resolved
+                    // Only remove matches that were successfully resolved
+                    let matchesToRemove: typeof selectedMatches;
+
+                    if (result && result.errorCount > 0) {
+                      // Some matches failed - only remove the successful ones
+                      // Get the list of failed item IDs
+                      const failedMatches = new Set(
+                        result.errors.map((error) => {
+                          // Error format might vary, but we can try to extract itemId
+                          // For now, we'll use a heuristic approach
+                          return null;
+                        }).filter(Boolean)
+                      );
+
+                      // If we can't determine which specific matches failed,
+                      // keep all matches in the list for user to retry
+                      console.log(`[AITransactionAnalysisDialog] ${result.errorCount} matches failed to resolve`);
+                      matchesToRemove = [];
+                    } else if (result) {
+                      // All matches succeeded - remove all selected matches
+                      matchesToRemove = selectedMatches;
+                    } else {
+                      // No result returned (legacy behavior) - assume all succeeded
+                      matchesToRemove = selectedMatches;
+                    }
 
                     // Update parent state to reflect remaining matches
-                    // Filter out the resolved matches from aiMatches
+                    // Filter out only the successfully resolved matches
                     const remainingMatches = aiMatches.filter(
                       (match) =>
-                        !selectedMatches.some(
+                        !matchesToRemove.some(
                           (selected) =>
                             selected.itemId === match.itemId &&
                             selected.eventPos === match.eventPos &&

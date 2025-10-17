@@ -33,10 +33,10 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.status as sts,
         c.pay_on_date as "payOn",
         c.paid_date as "pdOn",
-        c.is_in_history
+        c.in_history
       FROM item_event_changes c
       WHERE c.budget_id = ${budgetId}
-        ${includeInHistory ? sql`` : sql`AND c.is_in_history = false`}
+        ${includeInHistory ? sql`` : sql`AND c.in_history = false`}
       ORDER BY c.item_id, c.position
     `;
 
@@ -79,15 +79,29 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         budgetId: change.budgetId,
         itemId: change.itemId,
         pos: change.pos,
-        ...(change.nm !== null && change.nm !== undefined ? { nm: change.nm } : {}),
-        ...(change.des !== null && change.des !== undefined ? { des: change.des } : {}),
-        ...(change.cat !== null && change.cat !== undefined ? { cat: change.cat } : {}),
-        ...(change.act !== null && change.act !== undefined ? { act: change.act } : {}),
+        ...(change.nm !== null && change.nm !== undefined
+          ? { nm: change.nm }
+          : {}),
+        ...(change.des !== null && change.des !== undefined
+          ? { des: change.des }
+          : {}),
+        ...(change.cat !== null && change.cat !== undefined
+          ? { cat: change.cat }
+          : {}),
+        ...(change.act !== null && change.act !== undefined
+          ? { act: change.act }
+          : {}),
         ...(change.sort != null ? { sort: Number(change.sort) } : {}),
         ...(change.amt != null ? { amt: Number(change.amt) } : {}),
-        ...(change.sts !== null && change.sts !== undefined ? { sts: change.sts } : {}),
-        ...(change.payOn != null ? { payOn: this.normalizeDateToNoonUTC(change.payOn) } : {}),
-        ...(change.pdOn != null ? { pdOn: this.normalizeDateToNoonUTC(change.pdOn) } : {}),
+        ...(change.sts !== null && change.sts !== undefined
+          ? { sts: change.sts }
+          : {}),
+        ...(change.payOn != null
+          ? { payOn: this.normalizeDateToNoonUTC(change.payOn) }
+          : {}),
+        ...(change.pdOn != null
+          ? { pdOn: this.normalizeDateToNoonUTC(change.pdOn) }
+          : {}),
       } as ItemEventChange;
 
       const txs = transactionsByChangeId.get(change.id);
@@ -123,25 +137,42 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.paid_date as "pdOn"
       FROM item_event_changes c
       WHERE c.item_id = ${itemId}
-        AND c.is_in_history = false
+        AND c.in_history = false
       ORDER BY c.position
     `;
 
-    return changes.map((change) => ({
-      id: change.id,
-      budgetId: change.budgetId,
-      itemId: change.itemId,
-      pos: change.pos,
-      ...(change.nm !== null && change.nm !== undefined ? { nm: change.nm } : {}),
-      ...(change.des !== null && change.des !== undefined ? { des: change.des } : {}),
-      ...(change.cat !== null && change.cat !== undefined ? { cat: change.cat } : {}),
-      ...(change.act !== null && change.act !== undefined ? { act: change.act } : {}),
-      ...(change.sort != null ? { sort: Number(change.sort) } : {}),
-      ...(change.amt != null ? { amt: Number(change.amt) } : {}),
-      ...(change.sts !== null && change.sts !== undefined ? { sts: change.sts } : {}),
-      ...(change.payOn != null ? { payOn: this.normalizeDateToNoonUTC(change.payOn) } : {}),
-      ...(change.pdOn != null ? { pdOn: this.normalizeDateToNoonUTC(change.pdOn) } : {}),
-    } as ItemEventChange));
+    return changes.map(
+      (change) =>
+        ({
+          id: change.id,
+          budgetId: change.budgetId,
+          itemId: change.itemId,
+          pos: change.pos,
+          ...(change.nm !== null && change.nm !== undefined
+            ? { nm: change.nm }
+            : {}),
+          ...(change.des !== null && change.des !== undefined
+            ? { des: change.des }
+            : {}),
+          ...(change.cat !== null && change.cat !== undefined
+            ? { cat: change.cat }
+            : {}),
+          ...(change.act !== null && change.act !== undefined
+            ? { act: change.act }
+            : {}),
+          ...(change.sort != null ? { sort: Number(change.sort) } : {}),
+          ...(change.amt != null ? { amt: Number(change.amt) } : {}),
+          ...(change.sts !== null && change.sts !== undefined
+            ? { sts: change.sts }
+            : {}),
+          ...(change.payOn != null
+            ? { payOn: this.normalizeDateToNoonUTC(change.payOn) }
+            : {}),
+          ...(change.pdOn != null
+            ? { pdOn: this.normalizeDateToNoonUTC(change.pdOn) }
+            : {}),
+        }) as ItemEventChange,
+    );
   }
 
   /**
@@ -169,7 +200,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       FROM item_event_changes c
       WHERE c.item_id = ${itemId}
         AND c.position = ${position}
-        AND c.is_in_history = false
+        AND c.in_history = false
     `;
 
     if (!change) return null;
@@ -191,15 +222,29 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       budgetId: change.budgetId,
       itemId: change.itemId,
       pos: change.pos,
-      ...(change.nm !== null && change.nm !== undefined ? { nm: change.nm } : {}),
-      ...(change.des !== null && change.des !== undefined ? { des: change.des } : {}),
-      ...(change.cat !== null && change.cat !== undefined ? { cat: change.cat } : {}),
-      ...(change.act !== null && change.act !== undefined ? { act: change.act } : {}),
+      ...(change.nm !== null && change.nm !== undefined
+        ? { nm: change.nm }
+        : {}),
+      ...(change.des !== null && change.des !== undefined
+        ? { des: change.des }
+        : {}),
+      ...(change.cat !== null && change.cat !== undefined
+        ? { cat: change.cat }
+        : {}),
+      ...(change.act !== null && change.act !== undefined
+        ? { act: change.act }
+        : {}),
       ...(change.sort != null ? { sort: Number(change.sort) } : {}),
       ...(change.amt != null ? { amt: Number(change.amt) } : {}),
-      ...(change.sts !== null && change.sts !== undefined ? { sts: change.sts } : {}),
-      ...(change.payOn != null ? { payOn: this.normalizeDateToNoonUTC(change.payOn) } : {}),
-      ...(change.pdOn != null ? { pdOn: this.normalizeDateToNoonUTC(change.pdOn) } : {}),
+      ...(change.sts !== null && change.sts !== undefined
+        ? { sts: change.sts }
+        : {}),
+      ...(change.payOn != null
+        ? { payOn: this.normalizeDateToNoonUTC(change.payOn) }
+        : {}),
+      ...(change.pdOn != null
+        ? { pdOn: this.normalizeDateToNoonUTC(change.pdOn) }
+        : {}),
     } as ItemEventChange;
 
     if (transactions.length > 0) {
@@ -207,7 +252,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         id: tx.id,
         amount: Number(tx.amount),
         date: this.normalizeDateToNoonUTC(tx.date)!,
-        ...(tx.description !== null && tx.description !== undefined ? { description: tx.description } : {}),
+        ...(tx.description !== null && tx.description !== undefined
+          ? { description: tx.description }
+          : {}),
       }));
     }
 
@@ -239,7 +286,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
           status,
           pay_on_date,
           paid_date,
-          is_in_history
+          in_history
         ) VALUES (
           ${change.budgetId},
           ${change.itemId},
@@ -274,15 +321,31 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         budgetId: result.budget_id,
         itemId: result.item_id,
         pos: result.position,
-        ...(result.name !== null && result.name !== undefined ? { nm: result.name } : {}),
-        ...(result.description !== null && result.description !== undefined ? { des: result.description } : {}),
-        ...(result.category_id !== null && result.category_id !== undefined ? { cat: result.category_id } : {}),
-        ...(result.account_id !== null && result.account_id !== undefined ? { act: result.account_id } : {}),
-        ...(result.sort_order != null ? { sort: Number(result.sort_order) } : {}),
+        ...(result.name !== null && result.name !== undefined
+          ? { nm: result.name }
+          : {}),
+        ...(result.description !== null && result.description !== undefined
+          ? { des: result.description }
+          : {}),
+        ...(result.category_id !== null && result.category_id !== undefined
+          ? { cat: result.category_id }
+          : {}),
+        ...(result.account_id !== null && result.account_id !== undefined
+          ? { act: result.account_id }
+          : {}),
+        ...(result.sort_order != null
+          ? { sort: Number(result.sort_order) }
+          : {}),
         ...(result.amount != null ? { amt: Number(result.amount) } : {}),
-        ...(result.status !== null && result.status !== undefined ? { sts: result.status } : {}),
-        ...(result.pay_on_date != null ? { payOn: this.normalizeDateToNoonUTC(result.pay_on_date) } : {}),
-        ...(result.paid_date != null ? { pdOn: this.normalizeDateToNoonUTC(result.paid_date) } : {}),
+        ...(result.status !== null && result.status !== undefined
+          ? { sts: result.status }
+          : {}),
+        ...(result.pay_on_date != null
+          ? { payOn: this.normalizeDateToNoonUTC(result.pay_on_date) }
+          : {}),
+        ...(result.paid_date != null
+          ? { pdOn: this.normalizeDateToNoonUTC(result.paid_date) }
+          : {}),
       } as ItemEventChange;
 
       this.emit('change:updated', transformed);
@@ -353,15 +416,29 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       budgetId: change.budget_id,
       itemId: change.item_id,
       pos: change.position,
-      ...(change.name !== null && change.name !== undefined ? { nm: change.name } : {}),
-      ...(change.description !== null && change.description !== undefined ? { des: change.description } : {}),
-      ...(change.category_id !== null && change.category_id !== undefined ? { cat: change.category_id } : {}),
-      ...(change.account_id !== null && change.account_id !== undefined ? { act: change.account_id } : {}),
+      ...(change.name !== null && change.name !== undefined
+        ? { nm: change.name }
+        : {}),
+      ...(change.description !== null && change.description !== undefined
+        ? { des: change.description }
+        : {}),
+      ...(change.category_id !== null && change.category_id !== undefined
+        ? { cat: change.category_id }
+        : {}),
+      ...(change.account_id !== null && change.account_id !== undefined
+        ? { act: change.account_id }
+        : {}),
       ...(change.sort_order != null ? { sort: Number(change.sort_order) } : {}),
       ...(change.amount != null ? { amt: Number(change.amount) } : {}),
-      ...(change.status !== null && change.status !== undefined ? { sts: change.status } : {}),
-      ...(change.pay_on_date != null ? { payOn: this.normalizeDateToNoonUTC(change.pay_on_date) } : {}),
-      ...(change.paid_date != null ? { pdOn: this.normalizeDateToNoonUTC(change.paid_date) } : {}),
+      ...(change.status !== null && change.status !== undefined
+        ? { sts: change.status }
+        : {}),
+      ...(change.pay_on_date != null
+        ? { payOn: this.normalizeDateToNoonUTC(change.pay_on_date) }
+        : {}),
+      ...(change.paid_date != null
+        ? { pdOn: this.normalizeDateToNoonUTC(change.paid_date) }
+        : {}),
     } as ItemEventChange;
 
     if (transactions.length > 0) {
@@ -369,7 +446,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         id: tx.id,
         amount: Number(tx.amount),
         date: this.normalizeDateToNoonUTC(tx.date)!,
-        ...(tx.description !== null && tx.description !== undefined ? { description: tx.description } : {}),
+        ...(tx.description !== null && tx.description !== undefined
+          ? { description: tx.description }
+          : {}),
       }));
     }
 
@@ -510,7 +589,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
               amount: t.amount,
               date: t.date,
               description: t.description || null,
-            }))
+            })),
           )}
         `;
       }
@@ -587,7 +666,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     await this.sqlClient`
       UPDATE item_event_changes
-      SET is_in_history = true
+      SET in_history = true
       WHERE id = ${changeId}
     `;
 
@@ -618,7 +697,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     await this.sqlClient`
       UPDATE item_event_changes
-      SET is_in_history = false
+      SET in_history = false
       WHERE id = ${changeId}
     `;
 

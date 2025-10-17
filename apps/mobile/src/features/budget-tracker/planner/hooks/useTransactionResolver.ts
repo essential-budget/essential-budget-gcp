@@ -35,8 +35,8 @@ export function useTransactionResolver() {
     }
 
     // Prepare request data with full transaction objects
-    const requestData: BulkResolveTransactionsRequest = {
-      budgetId,
+    // Note: budgetId goes in URL path, not request body (matches REST pattern)
+    const requestData = {
       matches: resolutions.map(resolution => ({
         itemId: resolution.itemId,
         eventPos: resolution.eventPos,
@@ -48,7 +48,11 @@ export function useTransactionResolver() {
     };
 
     // FRONTEND VALIDATION - validate before sending
-    const validationResult = BulkResolveTransactionsSchema.safeParse(requestData);
+    // Validate the full schema including budgetId for completeness
+    const validationResult = BulkResolveTransactionsSchema.safeParse({
+      budgetId,
+      ...requestData,
+    });
 
     if (!validationResult.success) {
       console.error('[useTransactionResolver] Validation failed:', validationResult.error);
@@ -70,14 +74,14 @@ export function useTransactionResolver() {
       }))
     );
 
-    // Call NEW bulk resolution endpoint
-    const response = await fetch(buildApiUrl('/api/budgets/bulk-resolve-transactions'), {
+    // Call NEW bulk resolution endpoint (budgetId in URL path)
+    const response = await fetch(buildApiUrl(`/api/budgets/${budgetId}/bulk-resolve-transactions`), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify(validationResult.data),
+      body: JSON.stringify(requestData),
     });
 
     if (!response.ok) {

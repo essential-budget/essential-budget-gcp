@@ -398,11 +398,10 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       await this.itemChangeRepository.setBudgetId(userId, null);
       this.historyRepository.setBudgetId(userId, null);
 
+      // DO NOT auto-select any budget - let the user choose
+      // Budgets list should load without any selection
       const budgets = await firstValueFrom(this.budgets$);
-      if (budgets?.length) {
-        // this will also load the child collections
-        await this.selectBudget(budgets[0].id);
-      }
+      // budgets loaded, but no budget selected
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'initialize',
@@ -482,6 +481,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Check if we're already on this budget
       const isAlreadySelected = this.budgetId === budgetId;
 
+      // If already selected, don't reload everything
+      if (isAlreadySelected) {
+        return;
+      }
+
       this.budgetId = budgetId;
 
       // Set loading flag to prevent reactive subscriptions from triggering
@@ -495,15 +499,16 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         this.currentCalculation = undefined;
       }
 
-      // Only reset the itemEventsSubject if we're switching to a different budget
-      // This prevents component remounting when re-selecting the same budget
-      if (!isAlreadySelected) {
-        this.itemEventsSubject.next([]);
-      }
+      // Clear item events for new budget
+      this.itemEventsSubject.next([]);
+      this.selectedItemEventSubject.next(null);
 
-      // First set up all the repositories and load data
+      // CRITICAL: Must set budget FIRST before loading child data
+      // If we run these in parallel, child repositories may load data using the OLD budgetId
+      await this.budgetRepository.selectBudget(budgetId);
+
+      // Now load all child data in parallel (budgetId is already set)
       await Promise.all([
-        this.budgetRepository.selectBudget(budgetId),
         this.accountRepository.setBudgetId(this.userId, budgetId),
         this.categoryRepository.setBudgetId(this.userId, budgetId),
         this.itemRepository.setBudgetId(this.userId, budgetId),

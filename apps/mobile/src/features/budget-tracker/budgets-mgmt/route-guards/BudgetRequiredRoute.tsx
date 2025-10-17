@@ -180,6 +180,27 @@ const BudgetGuard: React.FC<{
       setCategoriesReceived(false);
       setItemsReceived(false);
 
+      // CRITICAL: Check if data is already loaded (budget was previously selected)
+      // Subscriptions already received current values, but ignored them because loadingStartedRef was false
+      // Now that loadingStartedRef is true, check current observable values
+      let currentAccounts: any = null;
+      let currentCategories: any = null;
+      let currentItems: any = null;
+
+      budgetTrackerService.accounts$.subscribe((a) => (currentAccounts = a)).unsubscribe();
+      budgetTrackerService.categories$.subscribe((c) => (currentCategories = c)).unsubscribe();
+      budgetTrackerService.items$.subscribe((i) => (currentItems = i)).unsubscribe();
+
+      if (currentAccounts !== null) {
+        setAccountsReceived(true);
+      }
+      if (currentCategories !== null) {
+        setCategoriesReceived(true);
+      }
+      if (currentItems !== null) {
+        setItemsReceived(true);
+      }
+
       // Set a timeout to ensure loading never gets stuck (10 seconds)
       if (timeoutRef.current) {
         clearTimeout(timeoutRef.current);
