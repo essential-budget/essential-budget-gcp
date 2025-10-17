@@ -13,3 +13,4 @@ export * from './item-event.schema';
 export * from './ai.schema';
 export * from './transaction.schema';
 export * from './budget-sharing.schema';
+export * from './transaction-matching.schema';

@@ -5,19 +5,21 @@ import { auth } from '@/core/config/firebase-config';
 import { buildApiUrl } from '@/config/api';
 
 import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
-import { ItemResolutionSchema, type ItemResolution } from '@my-eb-app/shared';
-
-// Export for backwards compatibility
-export { ItemResolutionSchema, type ItemResolution };
+import {
+  BulkResolveTransactionsSchema,
+  type BulkResolveTransactionsRequest,
+  type BulkResolveResponse,
+  type BulkResolutionMatch,
+} from '@my-eb-app/shared';
 
 export function useTransactionResolver() {
   const { budgetTrackerService } = useApp();
   const [presentToast] = useIonToast();
 
   const resolveItems = async (
-    resolutions: ItemResolution[],
+    resolutions: any[], // Matches with isTracking and transaction fields
     itemEvents: ItemEvent[],
-    transactions?: any[], // Transaction data from AI matching
+    transactions?: any[], // Transaction data from AI matching (deprecated, using embedded data)
   ) => {
     // Get current user token
     const currentUser = auth.currentUser;
@@ -32,32 +34,50 @@ export function useTransactionResolver() {
       throw new Error('No budget selected');
     }
 
-    // Prepare matches for backend API
-    const matchesToConfirm = resolutions.map(resolution => ({
-      itemId: resolution.itemId,
-      eventPos: resolution.eventPos,
-      transactionIndex: resolution.transactionIndex,
-      confidence: resolution.confidence,
-      matchReason: resolution.matchReason,
-    }));
+    // Prepare request data with full transaction objects
+    const requestData: BulkResolveTransactionsRequest = {
+      budgetId,
+      matches: resolutions.map(resolution => ({
+        itemId: resolution.itemId,
+        eventPos: resolution.eventPos,
+        isTracking: resolution.isTracking, // Must be included in resolution data
+        transaction: resolution.transaction, // Full transaction object
+        matchReason: resolution.matchReason,
+        confidence: resolution.confidence,
+      })),
+    };
 
-    console.log('[useTransactionResolver] Sending to backend:', matchesToConfirm.map(m => ({
-      itemId: m.itemId,
-      eventPos: m.eventPos,
-      matchReason: m.matchReason,
-    })));
+    // FRONTEND VALIDATION - validate before sending
+    const validationResult = BulkResolveTransactionsSchema.safeParse(requestData);
 
-    // Call backend API to resolve all matches atomically
-    const response = await fetch(buildApiUrl('/api/budgets/match-transactions'), {
+    if (!validationResult.success) {
+      console.error('[useTransactionResolver] Validation failed:', validationResult.error);
+      await presentToast({
+        message: `Validation error: ${validationResult.error.issues[0].message}`,
+        color: 'danger',
+        duration: 4000,
+      });
+      throw new Error('Invalid transaction data');
+    }
+
+    console.log('[useTransactionResolver] Sending to backend:',
+      validationResult.data.matches.map(m => ({
+        itemId: m.itemId,
+        eventPos: m.eventPos,
+        isTracking: m.isTracking,
+        matchReason: m.matchReason,
+        transactionAmount: m.transaction.amount,
+      }))
+    );
+
+    // Call NEW bulk resolution endpoint
+    const response = await fetch(buildApiUrl('/api/budgets/bulk-resolve-transactions'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({
-        budgetId,
-        matchesToConfirm,
-      }),
+      body: JSON.stringify(validationResult.data),
     });
 
     if (!response.ok) {
@@ -66,39 +86,55 @@ export function useTransactionResolver() {
       throw new Error(errorData.error || 'Failed to resolve matches');
     }
 
-    const result = await response.json();
+    const result: BulkResolveResponse = await response.json();
+
     console.log('[useTransactionResolver] Backend response:', {
       resolvedCount: result.resolvedCount,
+      transactionsAddedCount: result.transactionsAddedCount,
       failedCount: result.failedCount,
       failures: result.failures,
     });
 
-    const totalSuccess = result.resolvedCount || 0;
+    const totalResolved = result.resolvedCount || 0;
+    const totalAdded = result.transactionsAddedCount || 0;
     const totalErrors = result.failedCount || 0;
-    const errors = result.failures?.map((f: any) => f.error) || [];
+    const errors = result.failures?.map(f => f.error) || [];
 
     // Show result toast
-    if (totalSuccess > 0 && totalErrors === 0) {
+    if (totalResolved > 0 && totalErrors === 0) {
       await presentToast({
-        message: `Successfully resolved ${totalSuccess} transaction${totalSuccess > 1 ? 's' : ''}`,
+        message: `Successfully resolved ${totalResolved} transaction${totalResolved > 1 ? 's' : ''}${
+          totalAdded > totalResolved ? `, added ${totalAdded - totalResolved} to tracking items` : ''
+        }`,
         color: 'success',
         duration: 3000,
       });
-    } else if (totalSuccess > 0 && totalErrors > 0) {
+    } else if (totalResolved > 0 && totalErrors > 0) {
       await presentToast({
-        message: `Resolved ${totalSuccess} transaction${totalSuccess > 1 ? 's' : ''}, ${totalErrors} failed`,
+        message: `Resolved ${totalResolved}, ${totalErrors} failed`,
         color: 'warning',
         duration: 4000,
       });
+    } else if (totalAdded > 0 && totalResolved === 0 && totalErrors === 0) {
+      await presentToast({
+        message: `Added ${totalAdded} transaction${totalAdded > 1 ? 's' : ''} to tracking items`,
+        color: 'success',
+        duration: 3000,
+      });
     } else if (totalErrors > 0) {
       await presentToast({
-        message: `Failed to resolve transactions: ${errors[0]}`,
+        message: `Failed to process transactions: ${errors[0]}`,
         color: 'danger',
         duration: 4000,
       });
     }
 
-    return { successCount: totalSuccess, errorCount: totalErrors, errors };
+    return {
+      successCount: totalResolved,
+      errorCount: totalErrors,
+      errors,
+      transactionsAdded: totalAdded,
+    };
   };
 
   const updateItemSchedule = async (

@@ -696,10 +696,11 @@ export function usePlannerMode(config: PlannerModeConfig) {
             flatMatches.push({
               itemId: event.itemId,
               eventPos: event.eventPos,
-              transactionIndex: transactionIndex,
+              transactionIndex: transactionIndex, // Keep for backward compatibility
+              isTracking: event.isTracking, // Add for bulk resolution endpoint
               confidence: 95, // Default confidence since new format doesn't include it
               matchReason,
-              transaction: allTransactions[transactionIndex], // Use converted transaction with minor units
+              transaction: allTransactions[transactionIndex], // Full transaction data for bulk endpoint
             });
           }
         }

@@ -698,6 +698,281 @@ export class AtomicOperations {
       };
     });
   }
+
+  /**
+   * Bulk resolve multiple transaction matches atomically
+   * Handles both regular items (always resolve) and tracking items (resolve only if sum >= budgeted amount)
+   */
+  async bulkResolveTransactions(
+    userId: string,
+    budgetId: string,
+    matches: Array<{
+      itemId: string;
+      eventPos: number;
+      isTracking: boolean;
+      transaction: {
+        amount: number;
+        date: string;
+        description: string;
+        hash: string;
+      };
+      matchReason: string;
+      confidence: number;
+    }>,
+    correlationId?: string
+  ): Promise<{
+    success: boolean;
+    resolvedCount: number;
+    transactionsAddedCount: number;
+    failedCount: number;
+    failures: Array<{
+      itemId: string;
+      eventPos: number;
+      error: string;
+    }>;
+  }> {
+    return await transaction(async (tx) => {
+      let resolvedCount = 0;
+      let transactionsAddedCount = 0;
+      let failedCount = 0;
+      const failures: Array<{ itemId: string; eventPos: number; error: string }> = [];
+
+      for (const match of matches) {
+        try {
+          // Step 1: Find the change record and verify ownership
+          const changeResult = await tx`
+            SELECT
+              c.*,
+              i.name as item_name,
+              i.account_id,
+              i.category_id,
+              i.track_actuals,
+              a.name as account_name,
+              cat.name as category_name,
+              cat.type as category_type,
+              cat.foreground_color,
+              cat.background_color,
+              cat.icon_name
+            FROM item_event_changes c
+            JOIN items i ON c.item_id = i.id
+            LEFT JOIN accounts a ON i.account_id = a.id
+            LEFT JOIN categories cat ON i.category_id = cat.id
+            WHERE c.item_id = ${match.itemId}
+              AND c.position = ${match.eventPos}
+              AND c.budget_id = ${budgetId}
+              AND c.in_history = false
+          `;
+
+          if (changeResult.length === 0) {
+            failedCount++;
+            failures.push({
+              itemId: match.itemId,
+              eventPos: match.eventPos,
+              error: 'Change record not found',
+            });
+            continue;
+          }
+
+          const change = changeResult[0];
+          const isTrackingItem = change.track_actuals === true;
+
+          // Step 2: If tracking item, add transaction first
+          if (isTrackingItem) {
+            // Check if hash already exists (idempotency)
+            const hashExists = await tx`
+              SELECT 1 FROM transaction_hashes
+              WHERE item_id = ${match.itemId} AND hash = ${match.transaction.hash}
+            `;
+
+            if (hashExists.length === 0) {
+              // Insert transaction (links to ephemeral event by item_id + position)
+              await tx`
+                INSERT INTO transactions (
+                  item_id,
+                  position,
+                  amount,
+                  date,
+                  description
+                ) VALUES (
+                  ${match.itemId},
+                  ${match.eventPos},
+                  ${match.transaction.amount},
+                  ${match.transaction.date},
+                  ${match.transaction.description}
+                )
+              `;
+
+              // Insert hash for deduplication
+              await tx`
+                INSERT INTO transaction_hashes (
+                  item_id,
+                  hash,
+                  processed_date
+                ) VALUES (
+                  ${match.itemId},
+                  ${match.transaction.hash},
+                  ${match.transaction.date}
+                )
+                ON CONFLICT (item_id, hash) DO NOTHING
+              `;
+
+              transactionsAddedCount++;
+            }
+
+            // Step 3: Check if total transactions >= budgeted amount
+            const transactionSumResult = await tx`
+              SELECT COALESCE(SUM(ABS(amount)), 0)::INTEGER as total
+              FROM transactions
+              WHERE item_id = ${match.itemId} AND position = ${match.eventPos}
+            `;
+
+            const totalSpent = transactionSumResult[0].total;
+            const budgetedAmount = Math.abs(change.amt || 0);
+
+            // Only resolve if sum meets or exceeds budgeted amount
+            if (totalSpent < budgetedAmount) {
+              console.log(
+                `[Bulk Resolution] [${correlationId}] Item ${match.itemId} pos ${match.eventPos}: ` +
+                `Transaction added but not resolving (${totalSpent} < ${budgetedAmount})`
+              );
+              continue; // Skip resolution, only transaction was added
+            }
+
+            console.log(
+              `[Bulk Resolution] [${correlationId}] Item ${match.itemId} pos ${match.eventPos}: ` +
+              `Resolving (${totalSpent} >= ${budgetedAmount})`
+            );
+          }
+
+          // Step 4: Resolve the event (for regular items always, for tracking items only if threshold met)
+          const historyId = `${match.itemId}-${match.eventPos}-${Date.now()}`;
+
+          // Create history entry
+          await tx`
+            INSERT INTO history (
+              id,
+              budget_id,
+              item_id,
+              position,
+              status,
+              due_date,
+              name,
+              description,
+              amount,
+              budgeted_amount,
+              paid_date,
+              account_id,
+              account_name,
+              category_id,
+              category_type,
+              category_name,
+              foreground_color,
+              background_color,
+              icon_name,
+              transaction_hash,
+              change_id,
+              created_at
+            ) VALUES (
+              ${historyId},
+              ${budgetId},
+              ${match.itemId},
+              ${match.eventPos},
+              'R',
+              ${change.pay_on_date || new Date().toISOString()},
+              ${change.name || change.item_name},
+              ${change.description || null},
+              ${match.transaction.amount},
+              ${change.amt || match.transaction.amount},
+              ${match.transaction.date},
+              ${change.account_id},
+              ${change.account_name || null},
+              ${change.category_id},
+              ${change.category_type || null},
+              ${change.category_name || null},
+              ${change.foreground_color || null},
+              ${change.background_color || null},
+              ${change.icon_name || null},
+              ${match.transaction.hash},
+              ${change.id},
+              NOW()
+            )
+          `;
+
+          // Insert into item_resolved_positions
+          await tx`
+            INSERT INTO item_resolved_positions (
+              item_id,
+              position,
+              resolved_at
+            ) VALUES (
+              ${match.itemId},
+              ${match.eventPos},
+              NOW()
+            )
+            ON CONFLICT (item_id, position) DO NOTHING
+          `;
+
+          // Mark change as in history
+          await tx`
+            UPDATE item_event_changes
+            SET in_history = true,
+                history_id = ${historyId},
+                updated_at = NOW()
+            WHERE id = ${change.id}
+          `;
+
+          // Update account balance
+          if (change.account_id && match.transaction.amount) {
+            await tx`
+              UPDATE accounts
+              SET balance = balance + ${match.transaction.amount},
+                  updated_at = NOW()
+              WHERE id = ${change.account_id} AND budget_id = ${budgetId}
+            `;
+          }
+
+          resolvedCount++;
+        } catch (error) {
+          failedCount++;
+          failures.push({
+            itemId: match.itemId,
+            eventPos: match.eventPos,
+            error: error instanceof Error ? error.message : 'Unknown error',
+          });
+          console.error(
+            `[Bulk Resolution] [${correlationId}] Failed to resolve item ${match.itemId} pos ${match.eventPos}:`,
+            error
+          );
+        }
+      }
+
+      console.log(
+        `[Bulk Resolution] [${correlationId}] Final results:`,
+        { resolvedCount, transactionsAddedCount, failedCount }
+      );
+
+      return {
+        success: resolvedCount > 0 || transactionsAddedCount > 0,
+        resolvedCount,
+        transactionsAddedCount,
+        failedCount,
+        failures,
+      };
+    }).catch((error) => {
+      console.error('[Bulk Resolution] Transaction failed:', error);
+      return {
+        success: false,
+        resolvedCount: 0,
+        transactionsAddedCount: 0,
+        failedCount: matches.length,
+        failures: matches.map(m => ({
+          itemId: m.itemId,
+          eventPos: m.eventPos,
+          error: error instanceof Error ? error.message : 'Transaction failed',
+        })),
+      };
+    });
+  }
 }
 
 // Export singleton instance
