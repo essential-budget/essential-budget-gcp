@@ -74,17 +74,18 @@ budgetAIRoutes.post('/create-with-ai', requirePremium, async (c) => {
     }
 
     // Parse request body - accept parameters to generate prompt server-side
-    const { budgetName, currency, colorTheme, fileSections } = await c.req.json();
+    const { budgetName, currency, colorTheme, fileSections, scheduleStartDate } = await c.req.json();
     console.log(`[AI Create Budget] [${correlationId}] Request body parsed:`, {
       budgetName,
       currency,
       colorTheme,
-      fileSectionCount: fileSections?.length
+      fileSectionCount: fileSections?.length,
+      scheduleStartDate
     });
 
-    if (!budgetName || !currency || !colorTheme || !fileSections || !Array.isArray(fileSections)) {
+    if (!budgetName || !currency || !colorTheme || !fileSections || !Array.isArray(fileSections) || !scheduleStartDate) {
       throw new HTTPException(400, {
-        message: 'Missing required fields: budgetName, currency, colorTheme, fileSections'
+        message: 'Missing required fields: budgetName, currency, colorTheme, fileSections, scheduleStartDate'
       });
     }
 
@@ -240,13 +241,12 @@ budgetAIRoutes.post('/create-with-ai', requirePremium, async (c) => {
     // Import budget directly to database
     const backupRepo = createBackupRepository(options);
 
-    // For AI budgets, don't override the AI-generated schedule dates
-    // Pass undefined so importBudget uses each schedule's existing beg date
+    // Pass scheduleStartDate to align all recurring schedules to start from this date
     const importResult = await backupRepo.importBudget(
       pgUser.id,
       backupDataWithMetadata,
       budgetName,
-      undefined  // Let AI-selected dates be used and aligned
+      scheduleStartDate
     );
 
     console.log(`[AI Create Budget] [${correlationId}] Budget imported successfully:`, importResult.budgetId);
@@ -390,7 +390,14 @@ budgetAIRoutes.post('/match-transactions', requirePremium, async (c) => {
       const successCount = results.filter(r => r.success).length;
       const failedMatches = results.filter(r => !r.success);
 
-      console.log(`[Match Transactions] [${correlationId}] Resolved ${successCount} matches successfully`);
+      console.log(`[Match Transactions] [${correlationId}] Resolved ${successCount}/${matchesToConfirm.length} matches successfully`);
+
+      if (failedMatches.length > 0) {
+        console.error(`[Match Transactions] [${correlationId}] ${failedMatches.length} matches failed:`);
+        failedMatches.forEach((failure, index) => {
+          console.error(`[Match Transactions] [${correlationId}]   ${index + 1}. Item ${failure.itemId} pos ${failure.eventPos}: ${failure.error}`);
+        });
+      }
 
       return c.json({
         success: true,

@@ -3,7 +3,6 @@ import {
   IonContent,
   IonToast,
   IonButton,
-  IonIcon,
   IonCard,
   IonCardContent,
   IonSpinner,
@@ -11,11 +10,10 @@ import {
   IonToggle,
   IonList,
   IonItem,
-  IonLabel,
 } from '@ionic/react';
 import { useHistory } from 'react-router-dom';
-import { arrowBack } from 'ionicons/icons';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
+import FieldLabel from '@/core/components/FieldLabel';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
@@ -23,7 +21,7 @@ import {
   TransactionAnalysisService,
   type ColorTheme,
 } from '../services/TransactionAnalysisService';
-import { PromptGenerationService } from '@my-eb-app/shared';
+import { DateUtils, PromptGenerationService } from '@my-eb-app/shared';
 import { SubscriptionView } from '@/core/features/subscription/components/SubscriptionView';
 import type {
   User,
@@ -77,6 +75,7 @@ interface AITransactionAnalysisDialogProps {
     currency: string,
     colorTheme: string,
     fileSections: FileSection[],
+    scheduleStartDate: string,
   ) => Promise<void>;
   onLoadingChange?: (
     isLoading: boolean,
@@ -103,8 +102,6 @@ const AITransactionAnalysisDialog: React.FC<
   onCreateBudget,
   onLoadingChange,
 }) => {
-  const history = useHistory();
-  const { user } = useAuth();
   const { budgetTrackerService, setBudgetCreationSuccess } = useApp();
   const [presentToast] = useIonToast();
 
@@ -116,6 +113,9 @@ const AITransactionAnalysisDialog: React.FC<
   const [touched, setTouched] = useState({ name: false, cur: false });
   const [isDuplicateName, setIsDuplicateName] = useState(false);
   const [colorTheme, setColorTheme] = useState<ColorTheme>('ocean');
+  const [scheduleStartDate, setScheduleStartDate] = useState(
+    DateUtils.toDateAtNoon(new Date()).toISOString(),
+  );
 
   const service = TransactionAnalysisService.getInstance();
 
@@ -469,11 +469,8 @@ const AITransactionAnalysisDialog: React.FC<
         return;
       }
 
-      // Clear errors and close modal
+      // Clear errors but keep modal open so MatchReviewModal can display
       fileHandling.setError('');
-      if (onClose) {
-        onClose();
-      }
 
       // Use the planner mode handler for transaction matching
       // (it will handle loading state via onLoadingChange passed to the hook)
@@ -523,6 +520,7 @@ const AITransactionAnalysisDialog: React.FC<
         formData.cur,
         colorTheme,
         fileSections,
+        scheduleStartDate,
       );
     }
   };
@@ -620,6 +618,15 @@ const AITransactionAnalysisDialog: React.FC<
     );
   }
 
+  const itemStyle = {
+    display: 'flex',
+    flexDirection: 'column',
+    '--padding-start': '0',
+    '--padding-end': '0',
+    // '--padding-top': '8px',
+    '--padding-bottom': '8px',
+  };
+
   return (
     <StandardModalLayout
       isOpen={isOpen}
@@ -633,24 +640,27 @@ const AITransactionAnalysisDialog: React.FC<
         <div className="ai-budget-creation-view">
           <div className="content-wrapper">
             {/* Show AI Mode Toggle */}
-            <IonList style={{ padding: 0, margin: 0, marginBottom: '1rem' }}>
-              <IonItem
-                lines="none"
-                style={{
-                  '--padding-start': '0',
-                  '--padding-end': '0',
-                }}
-              >
-                <IonLabel>
-                  <h3>AI Mode</h3>
-                  <p>{getSubTitle()}</p>
-                </IonLabel>
-                <IonToggle
-                  slot="end"
-                  checked={useIntegratedAI}
-                  onIonChange={(e) => handleAIModeToggle(e.detail.checked)}
-                  color="primary"
-                />
+            <IonList>
+              <IonItem style={itemStyle}>
+                <div style={{ paddingTop: '16px', paddingBottom: '16px' }}>
+                  <FieldLabel label="AI Mode" stacked />
+                  <div
+                    style={{
+                      marginTop: '8px',
+                      display: 'flex',
+                      gap: '16px',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                    }}
+                  >
+                    <span>{getSubTitle()}</span>
+                    <IonToggle
+                      checked={useIntegratedAI}
+                      onIonChange={(e) => handleAIModeToggle(e.detail.checked)}
+                      color="primary"
+                    />
+                  </div>
+                </div>
               </IonItem>
             </IonList>
 
@@ -665,6 +675,7 @@ const AITransactionAnalysisDialog: React.FC<
                   colorTheme={colorTheme}
                   touched={touched}
                   isDuplicateName={isDuplicateName}
+                  scheduleStartDate={scheduleStartDate}
                   onFormChange={(field, value) => {
                     setFormData((prev) => ({ ...prev, [field]: value }));
                     if (field === 'name')
@@ -674,6 +685,7 @@ const AITransactionAnalysisDialog: React.FC<
                   onFieldBlur={(field) =>
                     setTouched((prev) => ({ ...prev, [field]: true }))
                   }
+                  onScheduleStartDateChange={setScheduleStartDate}
                 />
                 <FileUploadArea
                   fileNames={fileHandling.fileNames}
@@ -706,6 +718,7 @@ const AITransactionAnalysisDialog: React.FC<
                 />
                 <div className="action-buttons">
                   <IonButton
+                    expand="block"
                     onClick={
                       effectiveUseIntegratedAI
                         ? handleIntegratedAI
@@ -829,6 +842,15 @@ const AITransactionAnalysisDialog: React.FC<
                     );
 
                     setAiMatches(remainingMatches);
+
+                    // If no remaining matches, close the match review modal
+                    // The user can reopen the AI dialog to import more transactions if needed
+                    if (remainingMatches.length === 0) {
+                      matching.closeMatchReview();
+                      if (onClose) {
+                        onClose();
+                      }
+                    }
                   } catch (error) {
                     console.error('Error resolving transactions:', error);
                     const errorMessage =
@@ -846,6 +868,10 @@ const AITransactionAnalysisDialog: React.FC<
               }}
               onCancel={() => {
                 matching.closeMatchReview();
+                // Close the AI dialog when user cancels match review
+                if (onClose) {
+                  onClose();
+                }
               }}
             />
 

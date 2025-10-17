@@ -6,7 +6,7 @@ import type {
   ItemEvent,
   GridItemEvent,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { IntelligentTransactionParser, PromptGenerationService } from '@my-eb-app/shared';
+import { IntelligentTransactionParser, PromptGenerationService, NumberUtils } from '@my-eb-app/shared';
 import { DateUtils, TimeUnit } from '@my-eb-app/shared';
 import { buildApiUrl } from '@/config/api';
 
@@ -623,7 +623,8 @@ export function usePlannerMode(config: PlannerModeConfig) {
         }
 
         // Process the response to convert hierarchical format to flat format
-        processHierarchicalResponse(result);
+        // Pass currency to convert amounts at the data boundary
+        processHierarchicalResponse(result, config.budgetCurrency || 'USD');
       } catch (err) {
         console.error('Error processing planner AI:', err);
         const errorMessage =
@@ -646,7 +647,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
   };
 
   // Process hierarchical response format to flat format for MatchReviewModal
-  const processHierarchicalResponse = (response: any) => {
+  const processHierarchicalResponse = (response: any, currency: string) => {
     // Handle new hierarchical format
     if (response.matches && typeof response.matches === 'object') {
       // Convert hierarchical format to flat format for MatchReviewModal
@@ -671,26 +672,34 @@ export function usePlannerMode(config: PlannerModeConfig) {
             // Check if we've already added this transaction
             let transactionIndex = transactionMap.get(txKey);
             if (transactionIndex === undefined) {
+              // Convert transaction amount from major units to minor units at the data boundary
+              // This ensures all subsequent calculations use integers only
+              const decimals = NumberUtils.getDecimalPlaces(currency);
+              const conversionFactor = Math.pow(10, decimals);
+              const amountInMinorUnits = Math.round(transaction.amount * conversionFactor);
+
               // Add new transaction
               transactionIndex = allTransactions.length;
               allTransactions.push({
                 date: transaction.date,
                 description: transaction.description,
-                amount: transaction.amount,
-                type: transaction.amount < 0 ? 'debit' : 'credit',
+                amount: amountInMinorUnits, // Now in minor units (integers)
+                type: amountInMinorUnits < 0 ? 'debit' : 'credit',
                 hash: transaction.hash || '',
               });
               transactionMap.set(txKey, transactionIndex);
             }
 
             // Create a match entry
+            const matchReason = event.isTracking ? 'category_amount' : 'bank_name';
+            console.log(`[usePlannerMode] Creating match for ${event.itemId} with matchReason: ${matchReason}, isTracking: ${event.isTracking}`);
             flatMatches.push({
               itemId: event.itemId,
               eventPos: event.eventPos,
               transactionIndex: transactionIndex,
               confidence: 95, // Default confidence since new format doesn't include it
-              matchReason: event.isTracking ? 'category_match' : 'bank_name',
-              transaction: transaction, // Include transaction directly for easier access
+              matchReason,
+              transaction: allTransactions[transactionIndex], // Use converted transaction with minor units
             });
           }
         }
@@ -727,7 +736,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
       }
 
       // Process the response using shared logic
-      processHierarchicalResponse(response);
+      processHierarchicalResponse(response, config.budgetCurrency || 'USD');
     } catch (err) {
       const errorMessage =
         err instanceof Error ? err.message : 'Failed to parse AI response';
