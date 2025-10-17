@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # List all users with manually granted premium access (PRODUCTION ONLY)
-# Usage: ./scripts/list-premium.sh
+# Usage: ./scripts/database/list-premium.sh
 
 set -e
 

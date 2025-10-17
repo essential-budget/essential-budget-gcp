@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Revoke manual premium access from a user by email (LOCAL DEVELOPMENT)
-# Usage: ./scripts/revoke-premium-local.sh <user-email>
+# Usage: ./scripts/database/local/revoke-premium-local.sh <user-email>
 
 set -e
 

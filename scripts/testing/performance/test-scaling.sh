@@ -116,7 +116,7 @@ check_postgres() {
     else
         print_warning "PostgreSQL is not running"
         echo -e "  To start: ${YELLOW}brew services start postgresql@14${NC}"
-        echo -e "  Or run: ${YELLOW}./scripts/reset-local-db.sh${NC}"
+        echo -e "  Or run: ${YELLOW}./scripts/database/local/reset-local-db.sh${NC}"
         return 1
     fi
 }
