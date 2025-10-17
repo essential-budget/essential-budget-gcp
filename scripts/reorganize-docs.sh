@@ -47,6 +47,12 @@ move_file() {
     local src="$1"
     local dest="$2"
 
+    # Skip if source and destination are the same
+    if [[ "$src" == "$dest" ]]; then
+        echo "→ Already in place: $src"
+        return 0
+    fi
+
     if [[ -f "$src" ]]; then
         ensure_dir "$(dirname "$dest")"
         git mv "$src" "$dest"
