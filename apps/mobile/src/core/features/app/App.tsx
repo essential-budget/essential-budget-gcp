@@ -28,6 +28,8 @@ import TabsContainer from '@/features/budget-tracker/budgets-mgmt/components/Tab
 import LoginPage from '@/core/features/user-account/pages/LoginPage';
 import { PlatformIconProvider } from '@/core/features/platform/contexts/PlatformIconContext';
 import { ROUTES } from '@/core/features/app/Routes';
+import { useFontSize } from '@/core/hooks/useFontSize';
+import { DateFormatProvider } from '@/core/contexts/DateFormatContext';
 
 /* Core CSS required for Ionic components to work properly */
 import '@ionic/react/css/core.css';
@@ -203,6 +205,10 @@ const AppContent: React.FC = () => {
     selectedBudget,
     isMobile,
   } = useApp();
+
+  // Initialize font size accessibility setting
+  // This hook automatically applies the user's font size preference from settings
+  useFontSize();
 
   // Handle app lifecycle events to refresh data when app becomes active
   useAppLifecycle();
@@ -396,16 +402,18 @@ const App: React.FC = () => {
   return (
     <IonApp className={darkClasses.join(' ')}>
       <ThemeContext.Provider value={{ isDark, toggleTheme }}>
-        <PlatformIconProvider>
-          <AuthProvider>
-            <AppProvider>
-              <IonReactRouter>
-                <AppContent />
-                <div id="portal-root" className={darkClasses.join(' ')} />
-              </IonReactRouter>
-            </AppProvider>
-          </AuthProvider>
-        </PlatformIconProvider>
+        <DateFormatProvider>
+          <PlatformIconProvider>
+            <AuthProvider>
+              <AppProvider>
+                <IonReactRouter>
+                  <AppContent />
+                  <div id="portal-root" className={darkClasses.join(' ')} />
+                </IonReactRouter>
+              </AppProvider>
+            </AuthProvider>
+          </PlatformIconProvider>
+        </DateFormatProvider>
       </ThemeContext.Provider>
     </IonApp>
   );

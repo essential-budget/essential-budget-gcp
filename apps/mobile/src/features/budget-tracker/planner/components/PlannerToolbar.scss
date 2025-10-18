@@ -1,0 +1,45 @@
+.calendar-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+
+  .calendar-title {
+    font-size: 1.125rem; // 18px at 100%, scales from 15.3px (85%) to 22.5px (200%)
+    font-weight: 600;
+    color: var(--ion-text-color);
+    white-space: nowrap;
+    padding: 0;
+  }
+
+  // Make icons scale with font size
+  ion-buttons ion-button ion-icon {
+    font-size: 1.5rem; // 24px at 100%, scales from 20.4px (85%) to 48px (200%)
+  }
+
+  // Desktop version - shown in toolbar on large screens
+  &.calendar-navigation-desktop {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: auto;
+    z-index: 1;
+
+    @media (max-width: 1279px) {
+      display: none;
+    }
+  }
+
+  // Mobile version - shown below toolbar on small screens
+  &.calendar-navigation-mobile {
+    display: none;
+    // padding: 0.5rem 1rem;
+    background: var(--ion-toolbar-background);
+    border-bottom: 1px solid var(--ion-border-color);
+
+    @media (max-width: 1279px) {
+      display: flex;
+    }
+  }
+}

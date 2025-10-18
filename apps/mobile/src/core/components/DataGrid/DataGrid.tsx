@@ -30,9 +30,21 @@ import HistoryNameWithBadgeCellRenderer from '@/features/budget-tracker/history/
 import DueDateCellRenderer from '@/features/budget-tracker/planner/components/DueDateCellRenderer';
 import ShareIconCellRenderer from '@/features/budget-tracker/budgets-mgmt/components/ShareIconCellRenderer';
 import { useTheme } from '@/core/features/app/App';
-import { isTouchDevice } from '@/core/utils/DeviceUtils';
+import { useFontSize } from '@/core/hooks/useFontSize';
+import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
 
 import 'ag-grid-community/styles/ag-grid.css';
+
+/**
+ * Calculates scaled pixel value based on current font size setting.
+ * Converts rem to pixels using current font scale.
+ */
+function getScaledPixels(remValue: number): number {
+  const userFontScale = parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue('--user-font-scale') || '16px'
+  );
+  return remValue * userFontScale;
+}
 
 // Types and Interfaces
 export interface DataGridColumn {
@@ -161,15 +173,6 @@ const IconCellRenderer: React.FC<ICellRendererParams> = (props) => {
   );
 };
 
-// Field value formatter
-const fieldFormatter = (params: ValueFormatterParams) => {
-  if (!params.value) return '';
-  if (params.value instanceof Date) {
-    return DateUtils.formatDate(params.value);
-  }
-  return params.value;
-};
-
 // Main DataGrid Component
 export const DataGrid: React.FC<DataGridProps> = ({
   columns,
@@ -179,7 +182,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
   onRowDoubleClick,
   selectedRow,
   className = '',
-  rowHeight = 48,
+  rowHeight,
   groupHeaderRenderer,
   getRowClass,
   disableDragging = false,
@@ -189,12 +192,27 @@ export const DataGrid: React.FC<DataGridProps> = ({
   scrollToSelection = false,
 }) => {
   const { isDark } = useTheme();
+  const { fontSize } = useFontSize();
+  const { dateFormat } = useDateFormatContext();
   const [gridApi, setGridApi] = useState<GridApi | null>(null);
   const [isGridReady, setIsGridReady] = useState(false);
   const isDragging = useRef(false);
   const draggedData = useRef<OrderedEntityWithId | null>(null);
   const lastValidRowIndex = useRef<number | null>(null);
   const clickListenerCleanup = useRef<(() => void) | null>(null);
+
+  // Calculate scaled row height based on font size (3rem = 48px at 100%)
+  const scaledRowHeight = rowHeight ?? getScaledPixels(3);
+  const scaledIconWidth = getScaledPixels(3);
+
+  // Field value formatter that uses the user's date format preference
+  const fieldFormatter = (params: ValueFormatterParams) => {
+    if (!params.value) return '';
+    if (params.value instanceof Date) {
+      return DateUtils.formatDateCompact(params.value, dateFormat);
+    }
+    return params.value;
+  };
 
   // sync selectedRow data with the grid's selected row
   useEffect(() => {
@@ -225,9 +243,9 @@ export const DataGrid: React.FC<DataGridProps> = ({
       // use custom logic, not this
       rowDrag: false,
       colSpan: (params) => (params.data?.header ? columns.length + 1 : 1),
-      width: 48,
-      minWidth: 48,
-      maxWidth: 48,
+      width: scaledIconWidth,
+      minWidth: scaledIconWidth,
+      maxWidth: scaledIconWidth,
       suppressSizeToFit: true,
       suppressMovable: true,
       lockPosition: true,
@@ -326,7 +344,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
     });
 
     return [iconColumn, ...dataColumns];
-  }, [columns, disableDragging]);
+  }, [columns, disableDragging, scaledIconWidth, dateFormat, fieldFormatter]);
 
   // Default column configuration
   const defaultColDef = useMemo(
@@ -341,16 +359,16 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const gridOptions = useMemo<GridOptions>(
     () => ({
       theme: 'legacy',
-      headerHeight: 48,
-      rowHeight,
+      headerHeight: scaledRowHeight,
+      rowHeight: scaledRowHeight,
       getRowHeight: (params) => {
         // Check if this is a header row and if we're on a larger screen
         if (params.data?.header) {
           // Return a larger height for header rows on tablet/desktop
-          return 60; // Increased height to accommodate padding
+          return scaledRowHeight * 1.25; // 25% larger for header rows
         }
         // Use default row height for all other rows
-        return rowHeight;
+        return scaledRowHeight;
       },
       rowSelection: {
         mode: 'singleRow',
@@ -441,9 +459,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
         }
       },
       onRowDoubleClicked: (event: RowDoubleClickedEvent) => {
-        // Only enable double-click on non-touch devices (desktop)
-        // On mobile, double-tap triggers iOS zoom - users should use select + edit icon instead
-        if (onRowDoubleClick && !event.data.header && !isTouchDevice()) {
+        if (onRowDoubleClick && !event.data.header) {
           onRowDoubleClick(event.data);
         }
       },
@@ -456,7 +472,6 @@ export const DataGrid: React.FC<DataGridProps> = ({
       },
     }),
     [
-      rowHeight,
       disableDragging,
       getRowClass,
       onReorder,
@@ -464,6 +479,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
       onRowDoubleClick,
       infiniteScroll,
       gridId,
+      scaledRowHeight,
     ],
   );
 
@@ -588,6 +604,41 @@ export const DataGrid: React.FC<DataGridProps> = ({
       }
     };
   }, []);
+
+  // Refresh grid when font size changes to recalculate row heights and column widths
+  useEffect(() => {
+    if (gridApi) {
+      // Update column definitions with new scaled widths
+      gridApi.setGridOption('columnDefs', columnDefs);
+
+      // Force columns to apply the new widths by clearing any saved column state
+      gridApi.resetColumnState();
+
+      // Update grid properties for new row height
+      gridApi.setGridOption('headerHeight', scaledRowHeight);
+      gridApi.setGridOption('rowHeight', scaledRowHeight);
+
+      // Update getRowHeight function with new scaledRowHeight value
+      gridApi.setGridOption('getRowHeight', (params) => {
+        if (params.data?.header) {
+          return scaledRowHeight * 1.25; // 25% larger for header rows
+        }
+        return scaledRowHeight;
+      });
+
+      // Reset row heights to force recalculation of custom heights (e.g., header rows)
+      // Note: resetRowHeights only works with clientSide/serverSide row models, not infinite
+      if (!infiniteScroll) {
+        gridApi.resetRowHeights();
+      }
+
+      // Refresh header to apply height changes
+      gridApi.refreshHeader();
+
+      // Force refresh to apply changes
+      gridApi.refreshCells({ force: true });
+    }
+  }, [gridApi, fontSize, scaledRowHeight, columnDefs, infiniteScroll]);
 
   // Grid style configuration
   const gridStyle: React.CSSProperties = {

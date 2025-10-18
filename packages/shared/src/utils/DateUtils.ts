@@ -64,6 +64,15 @@ export enum TimeUnit {
   Year = 'year',
 }
 
+/**
+ * Date format types for user preferences
+ * These use the device's locale with different levels of detail:
+ * - 'short': Compact numeric format (e.g., "1/15/25" in US, "15/01/25" in UK)
+ * - 'medium': Abbreviated month (e.g., "Jan 15, 2025" in US, "15 Jan 2025" in UK)
+ * - 'long': Full month name (e.g., "January 15, 2025" in US, "15 January 2025" in UK)
+ */
+export type DateFormatType = 'short' | 'medium' | 'long';
+
 export interface DateRange {
   start: Date;
   end: Date;
@@ -83,6 +92,24 @@ export class DateUtils {
     },
   );
 
+  /** Compact date formatter using browser's locale */
+  private static readonly defaultCompactDateTimeFormat = new Intl.DateTimeFormat(
+    undefined,
+    {
+      dateStyle: 'short',
+    },
+  );
+
+  /**
+   * Gets a date formatter for the specified format type using device locale
+   */
+  private static getFormatterForStyle(formatType?: DateFormatType): Intl.DateTimeFormat {
+    const dateStyle = formatType || 'short';
+    return new Intl.DateTimeFormat(undefined, {
+      dateStyle,
+    });
+  }
+
   /**
    * Gets a locale-specific date formatter
    */
@@ -94,6 +121,18 @@ export class DateUtils {
           day: 'numeric',
         })
       : this.defaultDateTimeFormat;
+  }
+
+  /**
+   * Gets a locale-specific compact date formatter
+   * @deprecated Use getFormatterForStyle instead
+   */
+  private static getCompactFormatter(locale?: string): Intl.DateTimeFormat {
+    return locale
+      ? new Intl.DateTimeFormat(locale, {
+          dateStyle: 'short',
+        })
+      : this.defaultCompactDateTimeFormat;
   }
 
   /**
@@ -165,6 +204,86 @@ export class DateUtils {
    */
   static formatDate(date: Date, locale?: string): string {
     return this.getFormatter(locale).format(date);
+  }
+
+  /**
+   * Formats a date according to the user's format preference using device locale.
+   * Examples (US locale):
+   * - 'short': "1/15/25"
+   * - 'medium': "Jan 15, 2025"
+   * - 'long': "January 15, 2025"
+   *
+   * Examples (UK locale):
+   * - 'short': "15/01/25"
+   * - 'medium': "15 Jan 2025"
+   * - 'long': "15 January 2025"
+   *
+   * @param date - Date to format
+   * @param formatType - Date format preference ('short', 'medium', 'long'). Defaults to 'short'.
+   * @param locale - Optional specific locale string (overrides device locale if provided)
+   */
+  static formatDateCompact(date: Date, formatType?: DateFormatType, locale?: string): string {
+    // Validate formatType to ensure it's a valid dateStyle
+    const validFormats: DateFormatType[] = ['short', 'medium', 'long'];
+    const safeFormatType = formatType && validFormats.includes(formatType) ? formatType : 'short';
+
+    // If a specific locale is provided (for backwards compatibility), use the old formatter
+    if (locale && typeof locale === 'string' && locale.length > 0) {
+      return this.getCompactFormatter(locale).format(date);
+    }
+
+    // Use the new style-based formatter with device locale
+    return this.getFormatterForStyle(safeFormatType).format(date);
+  }
+
+  /**
+   * Formats a compact date range intelligently based on user's format preference.
+   * Shortens the range when dates share the same month/year.
+   *
+   * Examples (US locale, medium format):
+   * - Same month: "Jan 20-27, 2025" (instead of "Jan 20, 2025 - Jan 27, 2025")
+   * - Same year: "Jan 20 - Feb 5, 2025" (instead of "Jan 20, 2025 - Feb 5, 2025")
+   * - Different years: "Dec 20, 2024 - Jan 5, 2025"
+   *
+   * @param startDate - Start date of the range
+   * @param endDate - End date of the range
+   * @param formatType - Date format preference ('short', 'medium', 'long'). Defaults to 'short'.
+   */
+  static formatCompactDateRange(startDate: Date, endDate: Date, formatType?: DateFormatType): string {
+    const validFormats: DateFormatType[] = ['short', 'medium', 'long'];
+    const safeFormatType = formatType && validFormats.includes(formatType) ? formatType : 'short';
+
+    const startYear = startDate.getFullYear();
+    const endYear = endDate.getFullYear();
+    const startMonth = startDate.getMonth();
+    const endMonth = endDate.getMonth();
+
+    // For short format, just use the compact formatter on both dates
+    if (safeFormatType === 'short') {
+      return `${this.formatDateCompact(startDate, safeFormatType)} - ${this.formatDateCompact(endDate, safeFormatType)}`;
+    }
+
+    // For medium and long formats, use smart formatting
+    const monthFormat = safeFormatType === 'long' ? 'long' : 'short';
+
+    // Same month and year: "Jan 20-27, 2025" or "January 20-27, 2025"
+    if (startYear === endYear && startMonth === endMonth) {
+      const monthFormatter = new Intl.DateTimeFormat(undefined, { month: monthFormat });
+      const month = monthFormatter.format(startDate);
+      return `${month} ${startDate.getDate()}-${endDate.getDate()}, ${startYear}`;
+    }
+
+    // Same year, different months: "Jan 20 - Feb 5, 2025" or "January 20 - February 5, 2025"
+    if (startYear === endYear) {
+      const startMonthFormatter = new Intl.DateTimeFormat(undefined, { month: monthFormat });
+      const endMonthFormatter = new Intl.DateTimeFormat(undefined, { month: monthFormat });
+      const startMonth = startMonthFormatter.format(startDate);
+      const endMonth = endMonthFormatter.format(endDate);
+      return `${startMonth} ${startDate.getDate()} - ${endMonth} ${endDate.getDate()}, ${startYear}`;
+    }
+
+    // Different years: "Dec 20, 2024 - Jan 5, 2025" or "December 20, 2024 - January 5, 2025"
+    return `${this.formatDateCompact(startDate, safeFormatType)} - ${this.formatDateCompact(endDate, safeFormatType)}`;
   }
 
   /**

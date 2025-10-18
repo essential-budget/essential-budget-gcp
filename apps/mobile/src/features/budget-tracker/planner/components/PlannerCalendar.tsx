@@ -358,9 +358,9 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
                   <IonBadge
                     className="planner-badge"
                     style={{
-                      marginLeft: '6px',
+                      marginLeft: '0.375rem',
                       fontSize: '0.75em',
-                      padding: '2px 6px',
+                      padding: '0.125rem 0.375rem',
                       verticalAlign: 'middle',
                     }}
                   >
@@ -375,8 +375,8 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
               icon={checkmark}
               style={{
                 flexShrink: 0,
-                marginLeft: '4px',
-                fontSize: '14px',
+                marginLeft: '0.25rem',
+                fontSize: '0.875rem',
                 color: textColor,
               }}
             />
@@ -1160,13 +1160,16 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
             dayGridMonth: {
               dayMaxEvents: maxEventsPerDay ?? false,
               moreLinkClick: handleMoreLinkClick,
+              titleFormat: { year: 'numeric', month: 'short' },
             },
             dayGridWeek: {
               dayMaxEvents: 30,
               moreLinkClick: handleMoreLinkClick,
+              titleFormat: { year: 'numeric', month: 'short', day: 'numeric' },
             },
             dayGridDay: {
               dayMaxEvents: false,
+              titleFormat: { year: 'numeric', month: 'short', day: 'numeric' },
             },
           }}
         />

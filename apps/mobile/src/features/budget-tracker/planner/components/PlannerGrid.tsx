@@ -70,7 +70,7 @@ export const getColumns = (
       field: 'dueOn',
       headerName: 'Due',
       width: 140,
-      align: 'right',
+      align: 'left',
       cellRenderer: 'DueDateCellRenderer',
     },
     // TODO: Remove

@@ -155,14 +155,14 @@ ion-item {
 }
 
 ion-toolbar ion-button {
-  --padding-start: 12px;
-  --padding-end: 12px;
-  --padding-top: 12px;
-  --padding-bottom: 12px;
-  min-width: 48px;
-  min-height: 48px;
-  width: 48px;
-  height: 48px;
+  --padding-start: 0.75rem;
+  --padding-end: 0.75rem;
+  --padding-top: 0.75rem;
+  --padding-bottom: 0.75rem;
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+  width: 2.25rem;
+  height: 2.25rem;
 
   // Ensure round backgrounds for buttons with Lucide icons
   --border-radius: 50%;
@@ -253,4 +253,61 @@ ion-card .section-header {
     color: var(--ion-color-primary);
     font-weight: 600;
   }
+}
+
+/* ====================================
+       Accessibility Font Scaling
+==================================== */
+// Scale root font size based on user preference
+// This affects all rem-based units throughout the app
+html {
+  font-size: var(--user-font-scale, 16px);
+}
+
+// Tab bar (bottom navigation) - use font-size to cascade scaling
+ion-tab-bar {
+  font-size: 0.75rem; // Base font size that will scale with root
+  height: auto !important;
+  min-height: 3.75rem; // Ensure enough height for icon + label (60px at 100%, 120px at 200%)
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+
+  ion-tab-button {
+    font-size: 1em; // Inherit from parent
+    max-height: none; // Remove max-height constraint
+
+    ion-icon {
+      font-size: 2em; // 2x the button font size
+      margin-bottom: 0.125rem;
+    }
+
+    ion-label {
+      font-size: 1em; // Same as button font size
+      margin-top: 0.125rem;
+    }
+  }
+}
+
+// Segment buttons (ACCOUNTS, CATEGORIES, ITEMS)
+ion-segment {
+  ion-segment-button {
+    font-size: 0.875rem; // Will scale with root font-size
+    min-height: 2.5rem; // Will scale with root font-size
+
+    ::part(native) {
+      padding-top: 0.5rem;
+      padding-bottom: 0.5rem;
+    }
+  }
+}
+
+/* ====================================
+       Lucide Icon Padding
+==================================== */
+// Add this class to IonIcon elements using Lucide icons
+// Scales down the icon to 75% to match Ionic icon padding
+// Usage: <IonIcon className="lucide-icon" src="/assets/icons/plus.svg" />
+ion-icon.lucide-icon {
+  transform: scale(0.75);
+  display: inline-block; // Needed for transform to work
 }

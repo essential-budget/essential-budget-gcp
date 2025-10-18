@@ -36,7 +36,7 @@
       }
 
       .fc-toolbar-title {
-        font-size: 18px; // Match PlannerToolbar font size
+        font-size: 1.125rem !important; // Match PlannerToolbar font size (18px at 100%)
         font-weight: 600;
         color: var(--ion-text-color);
         line-height: 1; // Single line height for better vertical centering
@@ -44,11 +44,18 @@
         padding: 0; // Remove padding for better centering
         display: flex;
         align-items: center; // Center text vertically
+
+        // Hide on mobile screens where we show the custom navigation
+        @media (max-width: 1279px) {
+          display: none;
+        }
       }
 
-      // When toolbar has content (title is present), add margin
+      // When toolbar has content (title is present), add margin on desktop only
       &:not(:empty) {
-        margin-bottom: 10px; // 10px margin when title is present
+        @media (min-width: 1280px) {
+          margin-bottom: 10px; // 10px margin when title is present on desktop
+        }
       }
 
       // When toolbar only has empty chunks (no title), remove margin
@@ -56,9 +63,11 @@
         margin-bottom: 0;
       }
 
-      // Special case: ensure margin when title has content
+      // Special case: ensure margin when title has content on desktop only
       &:has(.fc-toolbar-title:not(:empty)) {
-        margin-bottom: 10px;
+        @media (min-width: 1280px) {
+          margin-bottom: 10px;
+        }
       }
     }
 
@@ -238,6 +247,8 @@
       cursor: grab;
       font-size: 0.9em;
       padding: 2px 4px;
+      // Prevent double-tap zoom on iOS Safari while keeping double-click on desktop
+      touch-action: manipulation;
 
       &:active {
         cursor: grabbing;
@@ -280,6 +291,8 @@
     .fc-event.fc-event-disabled {
       opacity: 0.5;
       cursor: default !important;
+      // Prevent double-tap zoom on iOS Safari while keeping double-click on desktop
+      touch-action: manipulation;
 
       &:active {
         cursor: default !important;
@@ -518,9 +531,7 @@
 
     .fc {
       .fc-toolbar {
-        .fc-toolbar-title {
-          font-size: 1em;
-        }
+        // Removed font-size override - let it inherit from main .fc-toolbar-title style
 
         .fc-button {
           padding: 4px 8px;
@@ -528,18 +539,13 @@
         }
       }
 
-      .fc-event {
-        font-size: 0.8em;
-        padding: 1px 2px;
-
-        .fc-event-amount {
-          font-size: 0.9em;
-        }
-
-        .fc-event-title {
-          display: none; // Hide title on mobile to save space
-        }
-      }
+      // Keep desktop styles for events on mobile - no overrides needed
+      // This ensures consistent height and displays both amount and name
+      // .fc-event {
+      //   .fc-event-amount {
+      //     font-size: 0.9em;
+      //   }
+      // }
 
       // Stack toolbar elements on mobile
       .fc-toolbar {
@@ -783,6 +789,8 @@
 .fc-popover {
   .fc-event {
     cursor: move !important;
+    // Prevent double-tap zoom on iOS Safari while keeping double-click on desktop
+    touch-action: manipulation;
 
     &:active {
       cursor: grabbing !important;
@@ -791,6 +799,8 @@
     // Disabled events in popover
     &.fc-event-disabled {
       cursor: default !important;
+      // Prevent double-tap zoom on iOS Safari while keeping double-click on desktop
+      touch-action: manipulation;
 
       &:active {
         cursor: default !important;

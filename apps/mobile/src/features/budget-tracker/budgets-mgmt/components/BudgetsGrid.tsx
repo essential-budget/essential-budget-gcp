@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { EntityWithId } from '@/core/types';
 import { arrowForward } from 'ionicons/icons';
+import { useFontSize } from '@/core/hooks/useFontSize';
 
 interface BudgetsGridProps {
   budgets: Budget[];
@@ -22,25 +23,28 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
   onOpen,
   onRowDoubleClick,
 }) => {
-  const columns: DataGridColumn[] = [
+  const { fontSize } = useFontSize();
+
+  // Calculate scaled column widths based on font size
+  const columns: DataGridColumn[] = useMemo(() => [
     {
       key: 'nm',
       field: 'nm',
       headerName: 'Budget',
-      width: 150,
-      minWidth: 150,
+      width: Math.round(150 * fontSize),
+      minWidth: Math.round(150 * fontSize),
       flex: 1,
     },
     {
       key: 'share-info',
       headerName: 'Sharing',
-      width: 150,
-      minWidth: 120,
+      width: Math.round(150 * fontSize),
+      minWidth: Math.round(120 * fontSize),
       cellRenderer: 'ShareIconCellRenderer',
     },
     {
       key: 'open-button',
-      width: 80,
+      width: Math.round(80 * fontSize),
       cellRenderer: 'ButtonCellRenderer',
       cellRendererParams: {
         icon: arrowForward,
@@ -48,7 +52,7 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
         onClick: onOpen,
       },
     },
-  ];
+  ], [fontSize, onOpen]);
 
   return (
     <DataGrid
@@ -59,7 +63,6 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
       onRowClick={(row) => onSelect?.(row as Budget)}
       onRowDoubleClick={(row) => onRowDoubleClick?.(row as Budget)}
       selectedRow={selectedBudget}
-      rowHeight={54}
       gridId="budgets"
     />
   );

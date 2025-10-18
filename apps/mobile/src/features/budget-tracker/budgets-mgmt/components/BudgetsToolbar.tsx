@@ -14,7 +14,6 @@ import {
   add,
   peopleOutline,
 } from 'ionicons/icons';
-import { Pencil, Trash } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { BudgetEditModal } from '@/features/budget-tracker/budgets-mgmt/components/BudgetEditModal';
@@ -223,20 +222,31 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
               data-testid="ai-budget"
             />
           </IonButton>
-          <IonButton onClick={handleAdd} title="Create Budget Manually">
+          <IonButton
+            onClick={handleAdd}
+            title="Create Budget Manually"
+            shape="round"
+          >
             <IonIcon slot="icon-only" icon={add} data-testid="add-budget" />
           </IonButton>
           <IonButton
             onClick={handleEdit}
             disabled={!canEdit}
             title="Edit Budget"
+            shape="round"
           >
-            <Pencil data-testid="edit-budget" size={20} />
+            <IonIcon
+              className="lucide-icon"
+              slot="icon-only"
+              src="/assets/icons/pencil.svg"
+              data-testid="edit-budget"
+            />
           </IonButton>
           <IonButton
             onClick={handleShare}
             disabled={!selectedBudget || !canShare}
             title="Share Budget"
+            shape="round"
           >
             <IonIcon
               slot="icon-only"
@@ -248,8 +258,14 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
             onClick={handleDelete}
             disabled={!canDelete}
             title="Delete Budget"
+            shape="round"
           >
-            <Trash data-testid="delete-budget" size={20} />
+            <IonIcon
+              className="lucide-icon"
+              slot="icon-only"
+              src="/assets/icons/trash.svg"
+              data-testid="delete-budget"
+            />
           </IonButton>
         </IonButtons>
       </IonToolbar>

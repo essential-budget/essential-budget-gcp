@@ -96,7 +96,7 @@ const IconPicker: React.FC<IconPickerProps> = ({
             color={color}
             backgroundColor={backgroundColor}
             border={true}
-            width={30}
+            width="1.875rem"
           />
           <span className="icon-picker-name">{tempIcon?.name || 'None'}</span>
         </div>
@@ -163,7 +163,7 @@ const IconPicker: React.FC<IconPickerProps> = ({
                                 icon={icon.icon as BudgetingIcons}
                                 color={color}
                                 backgroundColor={backgroundColor}
-                                width={30}
+                                width="1.875rem"
                                 border={true}
                               />
                             </div>

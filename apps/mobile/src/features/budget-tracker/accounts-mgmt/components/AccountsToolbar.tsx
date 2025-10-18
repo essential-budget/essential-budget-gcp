@@ -1,4 +1,4 @@
-import React, { useState, useImperativeHandle, forwardRef } from 'react';
+import { useState, useImperativeHandle, forwardRef } from 'react';
 import {
   IonToolbar,
   IonButtons,
@@ -7,8 +7,6 @@ import {
   useIonAlert,
   useIonToast,
 } from '@ionic/react';
-import { add } from 'ionicons/icons';
-import { Pencil, Trash } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import AccountForm from '@/features/budget-tracker/accounts-mgmt/components/AccountEditModal';
@@ -117,14 +115,14 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
       <>
         <IonToolbar data-testid="accounts-toolbar" style={{ width: '100%' }}>
           <IonButtons slot="end">
-            <IonButton onClick={handleAdd} disabled={!canEdit}>
-              <IonIcon data-testid="add-account" slot="icon-only" icon={add} />
+            <IonButton onClick={handleAdd} disabled={!canEdit} shape="round">
+              <IonIcon className="lucide-icon" data-testid="add-account" slot="icon-only" src="/assets/icons/plus.svg" />
             </IonButton>
-            <IonButton onClick={handleEdit} disabled={!canEdit}>
-              <Pencil data-testid="edit-account" size={20} />
+            <IonButton onClick={handleEdit} disabled={!canEdit} shape="round">
+              <IonIcon className="lucide-icon" data-testid="edit-account" slot="icon-only" src="/assets/icons/pencil.svg" />
             </IonButton>
-            <IonButton onClick={handleDelete} disabled={!canEdit}>
-              <Trash data-testid="delete-account" size={20} />
+            <IonButton onClick={handleDelete} disabled={!canEdit} shape="round">
+              <IonIcon className="lucide-icon" data-testid="delete-account" slot="icon-only" src="/assets/icons/trash.svg" />
             </IonButton>
           </IonButtons>
         </IonToolbar>

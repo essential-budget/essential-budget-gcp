@@ -8,8 +8,6 @@ import {
   useIonAlert,
   useIonToast,
 } from '@ionic/react';
-import { add } from 'ionicons/icons';
-import { Pencil, Trash } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
@@ -130,14 +128,14 @@ const CategoriesToolbar = forwardRef<
     <>
       <IonToolbar data-testid="categories-toolbar">
         <IonButtons slot="end">
-          <IonButton onClick={handleAdd} disabled={!canEdit}>
-            <IonIcon data-testid="add-category" slot="icon-only" icon={add} />
+          <IonButton onClick={handleAdd} disabled={!canEdit} shape="round">
+            <IonIcon className="lucide-icon" data-testid="add-category" slot="icon-only" src="/assets/icons/plus.svg" />
           </IonButton>
-          <IonButton onClick={handleEdit} disabled={!canEdit}>
-            <Pencil data-testid="edit-category" size={20} />
+          <IonButton onClick={handleEdit} disabled={!canEdit} shape="round">
+            <IonIcon className="lucide-icon" data-testid="edit-category" slot="icon-only" src="/assets/icons/pencil.svg" />
           </IonButton>
-          <IonButton onClick={handleDelete} disabled={!canEdit}>
-            <Trash data-testid="delete-category" size={20} />
+          <IonButton onClick={handleDelete} disabled={!canEdit} shape="round">
+            <IonIcon className="lucide-icon" data-testid="delete-category" slot="icon-only" src="/assets/icons/trash.svg" />
           </IonButton>
         </IonButtons>
       </IonToolbar>

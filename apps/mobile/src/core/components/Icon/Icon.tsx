@@ -18,7 +18,7 @@ export interface IconProps {
   border?: boolean;
   borderColor?: string;
   backgroundColor?: string;
-  width?: number;
+  width?: string;
   /** Allow CSS to control border color via custom properties */
   useCssBorderColor?: boolean;
 }
@@ -31,7 +31,7 @@ export const Icon: FC<IconProps> = ({
   border = true,
   borderColor = 'var(--ion-text-color)',
   backgroundColor,
-  width = '25px',
+  width = '1.5625rem', // 25px at 100%, scales from 21.25px (85%) to 50px (200%)
   useCssBorderColor = false,
 }) => {
   // const { settings } = usePlatformIcon();
@@ -72,8 +72,8 @@ export const Icon: FC<IconProps> = ({
         ? '1px solid var(--current-border-color, var(--ion-text-color))'
         : `1px solid ${borderColor}`
       : 'unset',
-    borderRadius: border ? '4px' : 'none',
-    padding: '4px',
+    borderRadius: border ? '0.25rem' : 'none', // 4px at 100%, scales from 3.4px (85%) to 8px (200%)
+    padding: '0.25rem', // 4px at 100%, scales from 3.4px (85%) to 8px (200%)
     width,
     minWidth: width,
     height: width,
