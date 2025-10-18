@@ -8,16 +8,16 @@
   .sortable-tree-header {
     display: flex;
     align-items: center;
-    height: 48px;
+    height: 3rem; // 48px at 100%, scales from 40.8px (85%) to 96px (200%) - matches DataGrid header height
     background-color: var(--ion-toolbar-background);
 
     .sortable-tree-header-text {
-      padding-left: 5px; // Match the indent of tree items which have icons
-      padding-right: 12px;
+      padding-left: 0.3125rem; // 5px at 100%, scales from 4.25px (85%) to 10px (200%)
+      padding-right: 0.75rem; // 12px at 100%, scales from 10.2px (85%) to 24px (200%)
       font-weight: 500;
       color: var(--ion-text-color);
       width: 100%;
-      margin-left: 55px;
+      margin-left: 3.4375rem; // 55px at 100%, scales from 46.75px (85%) to 110px (200%)
     }
   }
 

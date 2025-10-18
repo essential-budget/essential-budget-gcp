@@ -27,16 +27,6 @@ import {
   ellipsisVertical,
   eyeOutline,
 } from 'ionicons/icons';
-import {
-  FileSpreadsheet,
-  FileText,
-  FileDown,
-  Pencil,
-  Trash,
-  CircleCheckBig,
-  Calendar1,
-  Grid2x2,
-} from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
   ItemEvent,
@@ -50,6 +40,7 @@ import { ExportService } from '@/services/ExportService';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { setToastHandler } from '@/utils/fileSaver';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks';
+import './PlannerToolbar.scss';
 
 interface PlannerToolbarProps {
   selectedItemEvent?: ItemEvent;
@@ -205,6 +196,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     }, []);
 
     return (
+      <>
       <IonToolbar>
         <IonButtons slot="start">
           {/* View Mode Toggle - Single icon that switches between grid and calendar */}
@@ -212,11 +204,12 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
             onClick={() =>
               onViewModeChange?.(viewMode === 'grid' ? 'calendar' : 'grid')
             }
+            shape="round"
           >
             {viewMode === 'grid' ? (
               <IonIcon slot="icon-only" icon={calendarOutline} />
             ) : (
-              <Grid2x2 size={24} />
+              <IonIcon className="lucide-icon" slot="icon-only" src="/assets/icons/grid-2x2.svg" />
             )}
           </IonButton>
 
@@ -231,7 +224,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 style={{
                   '--padding-start': '12px',
                   '--padding-end': '12px',
-                  fontSize: isMobile ? '12px' : '14px',
+                  fontSize: isMobile ? '0.75rem' : '0.875rem',
                   '--border-style': 'none',
                   '--highlight-height': '0px',
                   '--ripple-color': 'transparent',
@@ -253,19 +246,9 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 </IonButton>
               )}
 
-              {/* Left chevron button */}
-              <IonButton onClick={onCalendarPrev}>
-                <IonIcon slot="icon-only" icon={chevronBack} />
-              </IonButton>
-
               {/* Calendar1 button (today button) */}
-              <IonButton onClick={onCalendarToday}>
-                <Calendar1 size={24} />
-              </IonButton>
-
-              {/* Right chevron button */}
-              <IonButton onClick={onCalendarNext}>
-                <IonIcon slot="icon-only" icon={chevronForward} />
+              <IonButton onClick={onCalendarToday} shape="round">
+                <IonIcon className="lucide-icon" slot="icon-only" src="/assets/icons/calendar-1.svg" />
               </IonButton>
             </>
           )}
@@ -288,29 +271,29 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
               </IonButton>
 
               {/* Download */}
-              <IonButton id="download-select">
-                <FileDown size={24} />
+              <IonButton id="download-select" shape="round">
+                <IonIcon className="lucide-icon" slot="icon-only" src="/assets/icons/file-down.svg" />
               </IonButton>
             </>
           )}
         </IonButtons>
 
-        {/* Calendar Title - Centered on screen width */}
-        {viewMode === 'calendar' && !isMobile && calendarTitle && (
-          <div
-            style={{
-              position: 'absolute',
-              left: '50%',
-              top: '50%',
-              transform: 'translate(-50%, -50%)',
-              fontSize: '18px',
-              fontWeight: '600',
-              color: 'var(--ion-text-color)',
-              pointerEvents: 'none',
-              zIndex: 1,
-            }}
-          >
-            {calendarTitle}
+        {/* Calendar Navigation - Desktop (in toolbar on large screens) */}
+        {viewMode === 'calendar' && calendarTitle && (
+          <div className="calendar-navigation calendar-navigation-desktop">
+            <IonButtons>
+              <IonButton onClick={onCalendarPrev}>
+                <IonIcon slot="icon-only" icon={chevronBack} />
+              </IonButton>
+            </IonButtons>
+            <div className="calendar-title">
+              {calendarTitle}
+            </div>
+            <IonButtons>
+              <IonButton onClick={onCalendarNext}>
+                <IonIcon slot="icon-only" icon={chevronForward} />
+              </IonButton>
+            </IonButtons>
           </div>
         )}
 
@@ -367,8 +350,9 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 ? 'Cannot resolve - no transactions recorded for tracked item'
                 : 'Resolve item'
             }
+            shape="round"
           >
-            <CircleCheckBig size={24} />
+            <IonIcon className="lucide-icon" slot="icon-only" src="/assets/icons/circle-check-big.svg" />
           </IonButton>
 
           {/* On Desktop: Show Edit and Delete buttons */}
@@ -377,16 +361,18 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
               <IonButton
                 disabled={!selectedItemEvent || !canEdit}
                 onClick={handleEdit}
+                shape="round"
               >
-                <Pencil size={24} />
+                <IonIcon className="lucide-icon" slot="icon-only" src="/assets/icons/pencil.svg" />
               </IonButton>
               <IonButton
                 disabled={!selectedItemEvent || !canEdit}
                 onClick={() =>
                   budgetTrackerService.deleteItemEvent(selectedItemEvent!)
                 }
+                shape="round"
               >
-                <Trash size={24} />
+                <IonIcon className="lucide-icon" slot="icon-only" src="/assets/icons/trash.svg" />
               </IonButton>
             </>
           )}
@@ -416,11 +402,11 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           <IonPopover trigger="download-select">
             <IonList>
               <IonItem button onClick={handleExcelExport}>
-                <FileSpreadsheet size={24} style={{ marginRight: '12px' }} />
+                <IonIcon className="lucide-icon" src="/assets/icons/file-spreadsheet.svg" style={{ marginRight: '12px', fontSize: '24px' }} />
                 <IonLabel>Export to Excel</IonLabel>
               </IonItem>
               <IonItem button onClick={handleCSVExport}>
-                <FileText size={24} style={{ marginRight: '12px' }} />
+                <IonIcon className="lucide-icon" src="/assets/icons/file-text.svg" style={{ marginRight: '12px', fontSize: '24px' }} />
                 <IonLabel>Export to CSV</IonLabel>
               </IonItem>
             </IonList>
@@ -508,10 +494,12 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 }}
                 lines="none"
               >
-                <Pencil
-                  size={24}
+                <IonIcon
+                  className="lucide-icon"
+                  src="/assets/icons/pencil.svg"
                   style={{
                     marginRight: '12px',
+                    fontSize: '24px',
                     opacity: selectedItemEvent && canEdit ? 1 : 0.3,
                   }}
                 />
@@ -532,10 +520,12 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 }}
                 lines="none"
               >
-                <Trash
-                  size={24}
+                <IonIcon
+                  className="lucide-icon"
+                  src="/assets/icons/trash.svg"
                   style={{
                     marginRight: '12px',
+                    fontSize: '24px',
                     color:
                       selectedItemEvent && canEdit
                         ? 'var(--ion-color-danger)'
@@ -554,6 +544,26 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           </IonPopover>
         )}
       </IonToolbar>
+
+      {/* Calendar Navigation - Mobile (below toolbar on small screens) */}
+      {viewMode === 'calendar' && calendarTitle && (
+        <div className="calendar-navigation calendar-navigation-mobile">
+          <IonButtons>
+            <IonButton onClick={onCalendarPrev}>
+              <IonIcon slot="icon-only" icon={chevronBack} />
+            </IonButton>
+          </IonButtons>
+          <div className="calendar-title">
+            {calendarTitle}
+          </div>
+          <IonButtons>
+            <IonButton onClick={onCalendarNext}>
+              <IonIcon slot="icon-only" icon={chevronForward} />
+            </IonButton>
+          </IonButtons>
+        </div>
+      )}
+      </>
     );
   },
 );

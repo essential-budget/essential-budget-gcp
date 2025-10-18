@@ -30,6 +30,7 @@ import EmptyListMessage from '@/core/components/EmptyListMessage/EmptyListMessag
 import { useHistoryDataSource } from '@/features/budget-tracker/history/hooks/useHistoryDataSource';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
 import { Preferences } from '@capacitor/preferences';
 import {
   HistoryItem,
@@ -41,6 +42,7 @@ import {
 
 const HistoryPage: React.FC = () => {
   const { currency, budgetTrackerService } = useApp();
+  const { dateFormat } = useDateFormatContext();
   const toolbarRef = useRef<HistoryToolbarRef>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
@@ -88,7 +90,7 @@ const HistoryPage: React.FC = () => {
   useEffect(() => {
     const loadPreferences = async () => {
       // Get base columns for preference loading
-      const baseColumns = getHistoryColumns(currency);
+      const baseColumns = getHistoryColumns(currency, dateFormat);
 
       if (baseColumns?.length === 0) {
         return;
@@ -197,8 +199,8 @@ const HistoryPage: React.FC = () => {
   }, []);
 
   const allColumns: DataGridColumn[] = useMemo(
-    () => getHistoryColumns(currency, undefined),
-    [currency],
+    () => getHistoryColumns(currency, dateFormat),
+    [currency, dateFormat],
   );
 
   const activeColumns = useMemo(() => {

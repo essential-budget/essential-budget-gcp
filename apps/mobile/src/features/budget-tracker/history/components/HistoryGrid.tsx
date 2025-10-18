@@ -1,14 +1,16 @@
 import React from 'react';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
 import { NumberUtils } from '@/core/utils/NumberUtils';
-import { DateUtils } from '@my-eb-app/shared';
+import { DateUtils, DateFormatType } from '@my-eb-app/shared';
 import { GridReadyEvent, IDatasource } from 'ag-grid-community';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
 import { HistoryItem } from '@my-eb-app/shared/types/budget-tracker';
 import './HistoryGrid.scss';
 
 export const getHistoryColumns = (
   currency: string,
+  dateFormat: DateFormatType,
   onShowItemInfo?: (historyItem: HistoryItem) => void,
 ): DataGridColumn[] => [
   {
@@ -81,7 +83,7 @@ export const getHistoryColumns = (
           return '';
         }
 
-        return DateUtils.formatDate(date);
+        return DateUtils.formatDateCompact(date, dateFormat);
       } catch (error) {
         return '';
       }
@@ -107,8 +109,9 @@ const HistoryItemsGrid: React.FC<HistoryItemsGridProps> = ({
   onRowDoubleClick,
 }) => {
   const { currency } = useApp();
+  const { dateFormat } = useDateFormatContext();
 
-  const columns = providedColumns || getHistoryColumns(currency, undefined);
+  const columns = providedColumns || getHistoryColumns(currency, dateFormat, undefined);
 
   return (
     <DataGrid

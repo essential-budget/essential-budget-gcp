@@ -6,8 +6,6 @@ import {
   IonIcon,
   useIonAlert,
 } from '@ionic/react';
-import { add } from 'ionicons/icons';
-import { Pencil, Trash } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
   Item,
@@ -101,14 +99,14 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
     <>
       <IonToolbar data-testid="items-toolbar">
         <IonButtons slot="end">
-          <IonButton onClick={handleAdd} disabled={!canEdit}>
-            <IonIcon data-testid="add-item" slot="icon-only" icon={add} />
+          <IonButton onClick={handleAdd} disabled={!canEdit} shape="round">
+            <IonIcon className="lucide-icon" data-testid="add-item" slot="icon-only" src="/assets/icons/plus.svg" />
           </IonButton>
-          <IonButton onClick={handleEdit} disabled={!canEdit}>
-            <Pencil data-testid="edit-item" size={20} />
+          <IonButton onClick={handleEdit} disabled={!canEdit} shape="round">
+            <IonIcon className="lucide-icon" data-testid="edit-item" slot="icon-only" src="/assets/icons/pencil.svg" />
           </IonButton>
-          <IonButton onClick={handleDelete} disabled={!canEdit}>
-            <Trash data-testid="delete-item" size={20} />
+          <IonButton onClick={handleDelete} disabled={!canEdit} shape="round">
+            <IonIcon className="lucide-icon" data-testid="delete-item" slot="icon-only" src="/assets/icons/trash.svg" />
           </IonButton>
         </IonButtons>
       </IonToolbar>

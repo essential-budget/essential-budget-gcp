@@ -11,14 +11,14 @@
     display: inline-block;
     pointer-events: none;
     padding: 0;
-    padding-left: 10px;
-    padding-top: 5px;
+    padding-left: 0.625rem; // 10px at 100%
+    padding-top: 0.3125rem; // 5px at 100%
 
     .tree-item {
-      --vertical-padding: 5px;
-      padding-right: 24px;
-      border-radius: 4px;
-      box-shadow: 0px 15px 15px 0 rgba(34, 33, 81, 0.1);
+      --vertical-padding: 0.3125rem; // 5px at 100%
+      padding-right: 1.5rem; // 24px at 100%
+      border-radius: 0.25rem; // 4px at 100%
+      box-shadow: 0px 0.9375rem 0.9375rem 0 rgba(34, 33, 81, 0.1); // 15px at 100%
     }
   }
 
@@ -33,16 +33,16 @@
       .tree-item {
         position: relative;
         padding: 0;
-        height: 8px;
+        height: 0.5rem; // 8px at 100%
 
         &:before {
           position: absolute;
-          left: -8px;
-          top: -4px;
+          left: -0.5rem; // -8px at 100%
+          top: -0.25rem; // -4px at 100%
           display: block;
           content: '';
-          width: 12px;
-          height: 12px;
+          width: 0.75rem; // 12px at 100%
+          height: 0.75rem; // 12px at 100%
           border-radius: 50%;
           border: 1px solid #2389ff;
           // background-color: #ffffff;
@@ -68,12 +68,12 @@
 }
 
 .tree-item {
-  --vertical-padding: 10px;
-  height: 48px;
+  --vertical-padding: 0.625rem; // 10px at 100%, scales from 8.5px (85%) to 20px (200%)
+  height: 3rem; // 48px at 100%, scales from 40.8px (85%) to 96px (200%) - matches DataGrid row height
   position: relative;
   display: flex;
   align-items: center;
-  padding: var(--vertical-padding) 12px;
+  padding: var(--vertical-padding) 0.75rem; // 12px at 100%, scales from 10.2px (85%) to 24px (200%)
   box-sizing: border-box;
 
   &:hover {
@@ -84,7 +84,7 @@
 
 .text {
   flex-grow: 1;
-  padding-left: 3px;
+  padding-left: 0.1875rem; // 3px at 100%
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
@@ -92,13 +92,13 @@
 
 .count {
   position: absolute;
-  top: -10px;
-  right: -10px;
+  top: -0.625rem; // -10px at 100%
+  right: -0.625rem; // -10px at 100%
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 1.5rem; // 24px at 100%
+  height: 1.5rem; // 24px at 100%
   border-radius: 50%;
   background-color: #2389ff;
   font-size: 0.8rem;
@@ -122,8 +122,8 @@
 .collapse {
   color: inherit;
   margin: 0;
-  padding: 10px;
-  width: 30px;
+  padding: 0.625rem; // 10px at 100%
+  width: 1.875rem; // 30px at 100%
 
   svg {
     transition: transform 250ms ease;

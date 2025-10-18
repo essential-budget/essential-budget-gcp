@@ -5,10 +5,9 @@ import {
   IonButton,
   IonIcon,
   IonSearchbar,
-  IonBadge,
   IonPopover,
 } from '@ionic/react';
-import { layersOutline, arrowForward, search, menu } from 'ionicons/icons';
+import { layersOutline, search, menu } from 'ionicons/icons';
 import { ReactNode, useEffect, useRef, useState, useCallback } from 'react';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -16,6 +15,7 @@ import { ThemeToggle } from '@/core/components/ThemeToggle';
 import { useHistory, useLocation } from 'react-router';
 import { ROUTES } from '@/core/features/app/Routes';
 import HamburgerMenu from '@/core/features/app/components/HamburgerMenu';
+import { ScalableBadge } from '@/core/components/ScalableBadge';
 import './AppHeader.scss';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 
@@ -39,7 +39,6 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   const [showSearch, setShowSearch] = useState(false);
   const [selectedBudget, setSelectedBudget] = useState<Budget | undefined>();
   const [showPopover, setShowPopover] = useState<any>(null);
-  const isInBudgetsRoute = location.pathname === ROUTES.BUDGET_TRACKER_BUDGETS;
   const isInHomeRoute = location.pathname === ROUTES.HOME;
   // eslint-disable-next-line no-undef
   const searchbarRef = useRef<HTMLIonSearchbarElement>(null);
@@ -190,9 +189,9 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             {onSearch && (
               <div>
                 {filteredCount > 0 && (
-                  <IonBadge className="search-count-badge">
+                  <ScalableBadge className="search-count-badge">
                     {filteredCount}
-                  </IonBadge>
+                  </ScalableBadge>
                 )}
                 <IonButton
                   className={filteredCount ? 'filtered-search-button' : ''}

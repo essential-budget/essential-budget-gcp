@@ -1,41 +1,20 @@
 import React from 'react';
 import { ICellRendererParams } from 'ag-grid-community';
-import { DateUtils, TimeUnit } from '@my-eb-app/shared';
-
-// Format a date range for display in the grid
-function formatDateRange(startDate: string, endDate: string): string {
-  // Use DateUtils to properly parse the dates to avoid timezone issues
-  const start = DateUtils.toDateAtNoon(startDate);
-  const end = DateUtils.toDateAtNoon(endDate);
-
-  const startMonth = start.toLocaleDateString('en-US', {
-    month: 'short',
-    timeZone: 'UTC',
-  });
-  const endMonth = end.toLocaleDateString('en-US', {
-    month: 'short',
-    timeZone: 'UTC',
-  });
-  const startYear = start.getUTCFullYear();
-  const endYear = end.getUTCFullYear();
-  const startDay = start.getUTCDate();
-  const endDay = end.getUTCDate();
-
-  if (startYear === endYear) {
-    if (startMonth === endMonth) {
-      // Same month and year: "Jan 11-17"
-      return `${startMonth} ${startDay}-${endDay}`;
-    } else {
-      // Different months, same year: "Jan 28 - Feb 3"
-      return `${startMonth} ${startDay} - ${endMonth} ${endDay}`;
-    }
-  } else {
-    // Different years: "Dec 28, 2024 - Jan 3, 2025"
-    return `${startMonth} ${startDay}, ${startYear} - ${endMonth} ${endDay}, ${endYear}`;
-  }
-}
+import { DateUtils, TimeUnit, DateFormatType } from '@my-eb-app/shared';
+import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
 
 const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
+  const { dateFormat } = useDateFormatContext();
+
+  // Format a date range for display in the grid using the user's date format preference
+  const formatDateRange = (startDate: string, endDate: string): string => {
+    // Use DateUtils to properly parse the dates to avoid timezone issues
+    const start = DateUtils.toDateAtNoon(startDate);
+    const end = DateUtils.toDateAtNoon(endDate);
+
+    // Use smart date range formatting that shortens ranges when dates share month/year
+    return DateUtils.formatCompactDateRange(start, end, dateFormat);
+  };
   const event = params.data;
   if (!event || !params.value) return null;
 
@@ -53,11 +32,11 @@ const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
   } else if (params.value instanceof Date) {
     // Handle Date objects - normalize to noon UTC
     const normalizedDate = DateUtils.toDateAtNoon(params.value);
-    originalDate = DateUtils.formatDate(normalizedDate);
+    originalDate = DateUtils.formatDateCompact(normalizedDate, dateFormat);
   } else {
     // Handle string values - parse and normalize
     const normalizedDate = DateUtils.toDateAtNoon(String(params.value));
-    originalDate = DateUtils.formatDate(normalizedDate);
+    originalDate = DateUtils.formatDateCompact(normalizedDate, dateFormat);
   }
 
   // If the event hasn't been moved, just return the date
@@ -82,6 +61,7 @@ const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
             textDecoration: 'line-through',
             opacity: 0.6,
             fontSize: '0.9em',
+            textAlign: 'left',
           }}
         >
           {originalDate}
@@ -122,7 +102,7 @@ const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
       DateUtils.toISO(newPeriodEnd).split('T')[0],
     );
   } else {
-    newDate = DateUtils.formatDate(payOnDate);
+    newDate = DateUtils.formatDateCompact(payOnDate, dateFormat);
   }
 
   return (
@@ -132,6 +112,7 @@ const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {
           textDecoration: 'line-through',
           opacity: 0.6,
           fontSize: '0.9em',
+          textAlign: 'left',
         }}
       >
         {originalDate}

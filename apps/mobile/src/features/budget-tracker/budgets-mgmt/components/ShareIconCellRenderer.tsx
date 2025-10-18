@@ -1,9 +1,10 @@
 import React, { useState, useRef } from 'react';
-import { IonIcon, IonBadge, IonPopover, IonContent, IonList, IonItem, IonSpinner } from '@ionic/react';
+import { IonIcon, IonPopover, IonContent, IonList, IonItem, IonSpinner } from '@ionic/react';
 import { peopleOutline, lockClosedOutline, chevronDown, globeOutline } from 'ionicons/icons';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import { BudgetShareResponse } from '@my-eb-app/shared/schemas';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { ScalableBadge } from '@/core/components/ScalableBadge';
 
 interface ShareIconCellRendererProps {
   data: Budget;
@@ -129,17 +130,17 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
           alignItems: 'center',
           justifyContent: 'space-between',
           height: '100%',
-          gap: '8px',
-          paddingLeft: '8px',
-          paddingRight: '8px',
+          gap: '0.5rem',
+          paddingLeft: '0.5rem',
+          paddingRight: '0.5rem',
           width: '100%',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1 }}>
           <div
             style={{
               position: 'relative',
-              right: '4px',
+              right: '0.25rem',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -147,32 +148,25 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
           >
             <IonIcon
               icon={displayIcon}
-              style={{ fontSize: '20px', opacity: 0.7 }}
+              style={{ fontSize: '1.25rem', opacity: 0.7 }}
             />
             {shareCount > 0 && (
-              <IonBadge
+              <ScalableBadge
                 style={{
                   position: 'absolute',
-                  top: '-10px',
-                  right: '-8px',
-                  fontSize: '10px',
-                  minWidth: '16px',
-                  height: '16px',
-                  padding: '0 4px',
+                  top: '-0.625rem',
+                  right: '-0.5rem',
                   borderRadius: '50%',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
                   pointerEvents: 'none',
                 }}
               >
                 {shareCount}
-              </IonBadge>
+              </ScalableBadge>
             )}
           </div>
           <span
             style={{
-              fontSize: '14px',
+              fontSize: '0.875rem',
               color: 'inherit',
               opacity: isSelected ? 1 : 0.8,
             }}
@@ -188,13 +182,13 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
-              padding: '4px',
+              padding: '0.25rem',
             }}
           >
             <IonIcon
               icon={chevronDown}
               style={{
-                fontSize: '16px',
+                fontSize: '1rem',
                 opacity: 0.7,
               }}
             />
@@ -223,12 +217,12 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
             {isPublic && (
               <>
                 <IonItem lines="none" style={{ '--padding-start': '12px', '--padding-top': '8px', '--padding-bottom': '4px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <IonIcon icon={globeOutline} style={{ fontSize: '20px' }} />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <IonIcon icon={globeOutline} style={{ fontSize: '1.25rem' }} />
                     <strong>Public Budget</strong>
                   </div>
                 </IonItem>
-                <IonItem lines="none" style={{ '--padding-start': '12px', '--padding-top': '2px', '--padding-bottom': '4px', fontSize: '14px', opacity: 0.8 }}>
+                <IonItem lines="none" style={{ '--padding-start': '12px', '--padding-top': '2px', '--padding-bottom': '4px', fontSize: '0.875rem', opacity: 0.8 }}>
                   This budget is publicly accessible to anyone with the link.
                   {permission === 'owner' && ' Click the budget to manage sharing settings.'}
                 </IonItem>
@@ -239,11 +233,11 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
                     <IonItem lines="none" style={{ '--padding-start': '12px', '--padding-top': '8px', '--padding-bottom': '2px', '--min-height': '32px' }}>
                       <strong>Budget Owner:</strong>
                     </IonItem>
-                    <IonItem lines="none" style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '8px', '--min-height': '28px', fontSize: '14px' }}>
+                    <IonItem lines="none" style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '8px', '--min-height': '28px', fontSize: '0.875rem' }}>
                       <div>
                         {sharingData[0].user_email || sharingData[0].shared_with_email}
                         {sharingData[0].user_name && (
-                          <div style={{ fontSize: '12px', opacity: 0.7 }}>
+                          <div style={{ fontSize: '0.75rem', opacity: 0.7 }}>
                             {sharingData[0].user_name}
                           </div>
                         )}
@@ -257,7 +251,7 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
             {/* Loading state (for non-public budgets) */}
             {!isPublic && loading && (
               <IonItem lines="none">
-                <div style={{ display: 'flex', justifyContent: 'center', width: '100%', padding: '8px' }}>
+                <div style={{ display: 'flex', justifyContent: 'center', width: '100%', padding: '0.5rem' }}>
                   <IonSpinner />
                 </div>
               </IonItem>
@@ -266,7 +260,7 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
             {/* Error state (for non-public budgets) */}
             {!isPublic && error && (
               <IonItem lines="none">
-                <div style={{ padding: '8px 12px', color: 'var(--ion-color-danger)' }}>
+                <div style={{ padding: '0.5rem 0.75rem', color: 'var(--ion-color-danger)' }}>
                   {error}
                 </div>
               </IonItem>
@@ -279,10 +273,10 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
                 <IonItem lines="none" style={{ '--padding-start': '12px', '--padding-top': '4px', '--padding-bottom': '2px', '--min-height': '32px' }}>
                   <strong>Shared by:</strong>
                 </IonItem>
-                <IonItem lines="none" style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '2px', '--min-height': '28px', fontSize: '14px' }}>
+                <IonItem lines="none" style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '2px', '--min-height': '28px', fontSize: '0.875rem' }}>
                   {(currentUserShare as any).shared_by_email || 'Unknown'}
                   {(currentUserShare as any).shared_by_name && (
-                    <div style={{ fontSize: '12px', opacity: 0.7 }}>
+                    <div style={{ fontSize: '0.75rem', opacity: 0.7 }}>
                       {(currentUserShare as any).shared_by_name}
                     </div>
                   )}
@@ -291,7 +285,7 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
                 <IonItem lines="none" style={{ '--padding-start': '12px', '--padding-top': '6px', '--padding-bottom': '2px', '--min-height': '32px' }}>
                   <strong>Shared On:</strong>
                 </IonItem>
-                <IonItem lines="none" style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '4px', '--min-height': '28px', fontSize: '14px' }}>
+                <IonItem lines="none" style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '4px', '--min-height': '28px', fontSize: '0.875rem' }}>
                   {formatDate(currentUserShare.created_at)}
                 </IonItem>
               </>
@@ -308,10 +302,10 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
                     <IonItem lines="none" style={{ '--padding-start': '12px', '--padding-top': '4px', '--padding-bottom': '2px', '--min-height': '32px' }}>
                       <strong>Shared by:</strong>
                     </IonItem>
-                    <IonItem lines="none" style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '2px', '--min-height': '28px', fontSize: '14px' }}>
+                    <IonItem lines="none" style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '2px', '--min-height': '28px', fontSize: '0.875rem' }}>
                       {(myShareInfo as any).shared_by_email || 'Unknown'}
                       {(myShareInfo as any).shared_by_name && (
-                        <div style={{ fontSize: '12px', opacity: 0.7 }}>
+                        <div style={{ fontSize: '0.75rem', opacity: 0.7 }}>
                           {(myShareInfo as any).shared_by_name}
                         </div>
                       )}
@@ -320,7 +314,7 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
                     <IonItem lines="none" style={{ '--padding-start': '12px', '--padding-top': '6px', '--padding-bottom': '2px', '--min-height': '32px' }}>
                       <strong>Shared On:</strong>
                     </IonItem>
-                    <IonItem lines="none" style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '6px', '--min-height': '28px', fontSize: '14px' }}>
+                    <IonItem lines="none" style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '6px', '--min-height': '28px', fontSize: '0.875rem' }}>
                       {formatDate(myShareInfo.created_at)}
                     </IonItem>
                   </>
@@ -336,12 +330,12 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
                       <IonItem
                         key={share.id}
                         lines="none"
-                        style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '2px', '--min-height': '28px', fontSize: '14px' }}
+                        style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '2px', '--min-height': '28px', fontSize: '0.875rem' }}
                       >
                         <div style={{ width: '100%' }}>
                           <div>{share.user_email || share.shared_with_email}</div>
                           {share.user_name && (
-                            <div style={{ fontSize: '12px', opacity: 0.7 }}>
+                            <div style={{ fontSize: '0.75rem', opacity: 0.7 }}>
                               {share.user_name}
                             </div>
                           )}
@@ -361,12 +355,12 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
                       <IonItem
                         key={share.id}
                         lines="none"
-                        style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '2px', '--min-height': '28px', fontSize: '14px' }}
+                        style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '2px', '--min-height': '28px', fontSize: '0.875rem' }}
                       >
                         <div style={{ width: '100%' }}>
                           <div>{share.user_email || share.shared_with_email}</div>
                           {share.user_name && (
-                            <div style={{ fontSize: '12px', opacity: 0.7 }}>
+                            <div style={{ fontSize: '0.75rem', opacity: 0.7 }}>
                               {share.user_name}
                             </div>
                           )}
@@ -386,12 +380,12 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
                       <IonItem
                         key={share.id}
                         lines="none"
-                        style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '2px', '--min-height': '28px', fontSize: '14px' }}
+                        style={{ '--padding-start': '24px', '--padding-top': '2px', '--padding-bottom': '2px', '--min-height': '28px', fontSize: '0.875rem' }}
                       >
                         <div style={{ width: '100%' }}>
                           <div>{share.user_email || share.shared_with_email}</div>
                           {share.user_name && (
-                            <div style={{ fontSize: '12px', opacity: 0.7 }}>
+                            <div style={{ fontSize: '0.75rem', opacity: 0.7 }}>
                               {share.user_name}
                             </div>
                           )}
@@ -406,7 +400,7 @@ const ShareIconCellRenderer: React.FC<ShareIconCellRendererProps> = ({
                  groupedShares.editors.length === 0 &&
                  groupedShares.viewers.length === 0 && (
                   <IonItem lines="none">
-                    <div style={{ padding: '8px 12px', opacity: 0.7 }}>
+                    <div style={{ padding: '0.5rem 0.75rem', opacity: 0.7 }}>
                       No sharing details available
                     </div>
                   </IonItem>

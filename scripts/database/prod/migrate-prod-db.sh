@@ -50,7 +50,7 @@ sleep 3
 export DATABASE_URL="postgresql://backend-app:${PASSWORD}@localhost:5433/my-eb-app"
 
 echo "Running migrations (only new ones will be applied)..."
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../../apps/backend"
 bun run db:migrate
 
 MIGRATION_EXIT_CODE=$?
