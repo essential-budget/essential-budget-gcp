@@ -27,6 +27,8 @@ import { ItemEvent, Category } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
+import { useFontSize } from '@/core/hooks/useFontSize';
+import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 
 interface CashFlowChartProps {
   itemEvents: ItemEvent[];
@@ -54,6 +56,10 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
   onNavigationStateChange,
 }) => {
   const [hoveredBar, setHoveredBar] = useState<string | null>(null);
+  const { fontSize } = useFontSize(); // Triggers re-render when font size changes
+
+  // Recalculate scaled font sizes when fontSize changes
+  const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
 
   // Custom legend renderer to control order: Income, Expenses, Net Flow
   const renderCustomLegend = (props: any) => {
@@ -81,7 +87,7 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
           listStyle: 'none',
           padding: 0,
           margin: 0,
-          fontSize: '14px',
+          fontSize: `${scaledFontSizes.tooltip}px`,
           flexWrap: 'wrap',
           gap: '16px',
         }}
@@ -270,16 +276,16 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
           <p style={{ margin: 0, fontWeight: 600, marginBottom: '8px' }}>
             {label}
           </p>
-          <p style={{ margin: '4px 0', fontSize: '14px', color: '#10b981' }}>
+          <p style={{ margin: '4px 0', fontSize: `${scaledFontSizes.tooltip}px`, color: '#10b981' }}>
             Income: {formatTooltipCurrency(income)}
           </p>
-          <p style={{ margin: '4px 0', fontSize: '14px', color: '#ef4444' }}>
+          <p style={{ margin: '4px 0', fontSize: `${scaledFontSizes.tooltip}px`, color: '#ef4444' }}>
             Expenses: {formatTooltipCurrency(expense)}
           </p>
           <p
             style={{
               margin: '4px 0',
-              fontSize: '14px',
+              fontSize: `${scaledFontSizes.tooltip}px`,
               fontWeight: 600,
               color: net >= 0 ? '#3b82f6' : '#ef4444',
               borderTop: '1px solid var(--ion-color-light)',
@@ -360,7 +366,7 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
           }}
         >
           <div>
-            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>
+            <h3 style={{ margin: 0, fontSize: `${scaledFontSizes.title}px`, fontWeight: 600 }}>
               {getChartTitle()}
             </h3>
           </div>
@@ -374,7 +380,7 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
             padding: '12px',
             backgroundColor: 'var(--ion-color-light)',
             borderRadius: '8px',
-            fontSize: '13px',
+            fontSize: `${scaledFontSizes.summaryValue}px`,
           }}
         >
           <div
@@ -391,7 +397,7 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
                 {formatCurrency(summaryStats.totalIncome)}
               </div>
               <div
-                style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}
+                style={{ fontSize: `${scaledFontSizes.summaryLabel}px`, color: 'var(--ion-color-medium)' }}
               >
                 Total Income
               </div>
@@ -401,7 +407,7 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
                 {formatCurrency(summaryStats.totalExpense)}
               </div>
               <div
-                style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}
+                style={{ fontSize: `${scaledFontSizes.summaryLabel}px`, color: 'var(--ion-color-medium)' }}
               >
                 Total Expenses
               </div>
@@ -416,7 +422,7 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
                 {formatCurrency(summaryStats.netFlow)}
               </div>
               <div
-                style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}
+                style={{ fontSize: `${scaledFontSizes.summaryLabel}px`, color: 'var(--ion-color-medium)' }}
               >
                 Net Flow
               </div>
@@ -469,14 +475,14 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
                   <IonIcon
                     icon={checkmarkCircle}
                     style={{
-                      fontSize: '32px',
+                      fontSize: `${scaledFontSizes.emptyStateIcon}px`,
                       color: 'var(--ion-color-success)',
                     }}
                   />
                   <p
                     style={{
                       margin: 0,
-                      fontSize: '18px',
+                      fontSize: `${scaledFontSizes.title}px`,
                       fontWeight: 600,
                       color: 'var(--ion-color-success)',
                     }}
@@ -484,7 +490,7 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
                     Zero cash flow!
                   </p>
                 </div>
-                <p style={{ margin: '8px 0 0 0', fontSize: '14px' }}>
+                <p style={{ margin: '8px 0 0 0', fontSize: `${scaledFontSizes.tooltip}px` }}>
                   No transactions recorded for{' '}
                   {getPeriodDisplayName(
                     selectedPeriod,
@@ -496,7 +502,7 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
               </>
             ) : (
               <>
-                <p style={{ margin: 0, fontSize: '16px', fontWeight: 500 }}>
+                <p style={{ margin: 0, fontSize: `${scaledFontSizes.emptyStateSubtext}px`, fontWeight: 500 }}>
                   No cash flow data for{' '}
                   {getPeriodDisplayName(
                     selectedPeriod,
@@ -505,7 +511,7 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
                     isCurrentPeriod,
                   )}
                 </p>
-                <p style={{ margin: '8px 0 0 0', fontSize: '14px' }}>
+                <p style={{ margin: '8px 0 0 0', fontSize: `${scaledFontSizes.tooltip}px` }}>
                   Try navigating to a different period or changing the view
                 </p>
               </>
@@ -524,12 +530,13 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
           >
             <ChartWrapper>
               <ComposedChart
+                key={`chart-${fontSize}`}
                 data={chartData}
                 margin={{
                   top: 20,
                   right: 30,
                   left: 20,
-                  bottom: shouldRotateLabels ? 100 : 60,
+                  bottom: Math.round((shouldRotateLabels ? 100 : 60) * fontSize),
                 }}
               >
                 <CartesianGrid
@@ -538,10 +545,10 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
                 />
                 <XAxis
                   dataKey="label"
-                  tick={{ fontSize: 11 }}
+                  tick={{ fontSize: scaledFontSizes.xAxisTick }}
                   angle={shouldRotateLabels ? -45 : 0}
                   textAnchor={shouldRotateLabels ? 'end' : 'middle'}
-                  height={shouldRotateLabels ? 80 : 40}
+                  height={Math.round((shouldRotateLabels ? 80 : 40) * fontSize)}
                   stroke="var(--ion-text-color)"
                   interval={
                     selectedPeriod === 'yearly' ? 0 : 'preserveStartEnd'
@@ -549,7 +556,7 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
                 />
                 <YAxis
                   tickFormatter={formatCurrency}
-                  tick={{ fontSize: 12 }}
+                  tick={{ fontSize: scaledFontSizes.yAxisTick }}
                   stroke="var(--ion-text-color)"
                 />
                 <Tooltip

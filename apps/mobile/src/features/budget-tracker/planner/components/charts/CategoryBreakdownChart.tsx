@@ -30,6 +30,8 @@ import { DateUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
 import { NumberUtils } from '@/core/utils/NumberUtils';
+import { useFontSize } from '@/core/hooks/useFontSize';
+import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 
 interface CategoryBreakdownChartProps {
   itemEvents: ItemEvent[];
@@ -72,6 +74,10 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
     typeof window !== 'undefined' && window.innerWidth < 768,
   );
   const [groupByParent, setGroupByParent] = useState(false);
+  const { fontSize } = useFontSize(); // Triggers re-render when font size changes
+
+  // Recalculate scaled font sizes when fontSize changes
+  const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
   const [viewLevel, setViewLevel] = useState<
     'main' | 'subcategories' | 'items'
   >('main');
@@ -703,14 +709,14 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
           <p style={{ margin: 0, fontWeight: 600, marginBottom: '4px' }}>
             {data.name}
           </p>
-          <p style={{ margin: 0, fontSize: '14px' }}>
+          <p style={{ margin: 0, fontSize: `${scaledFontSizes.tooltip}px` }}>
             {formatCurrency(data.value)} ({percentage}%)
           </p>
           {groupByParent && hasRealSubcategories ? (
             <p
               style={{
                 margin: '4px 0 0 0',
-                fontSize: '12px',
+                fontSize: `${scaledFontSizes.pieLabel}px`,
                 color: 'var(--ion-color-medium)',
               }}
             >
@@ -722,7 +728,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
               <p
                 style={{
                   margin: '4px 0 0 0',
-                  fontSize: '12px',
+                  fontSize: `${scaledFontSizes.pieLabel}px`,
                   color: 'var(--ion-color-medium)',
                 }}
               >
@@ -806,7 +812,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
           }}
         >
           <div>
-            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>
+            <h3 style={{ margin: 0, fontSize: `${scaledFontSizes.title}px`, fontWeight: 600 }}>
               {periodOffset < 0 ? 'Past ' : periodOffset > 0 ? 'Future ' : ''}
               Expense Categories
             </h3>
@@ -816,7 +822,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
               display: 'flex',
               alignItems: 'center',
               gap: '12px',
-              fontSize: '13px',
+              fontSize: `${scaledFontSizes.summaryValue}px`,
             }}
           >
             <div
@@ -857,7 +863,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                 <IonLabel
                   style={{
                     margin: 0,
-                    fontSize: '13px',
+                    fontSize: `${scaledFontSizes.summaryValue}px`,
                     fontWeight: 500,
                   }}
                 >
@@ -875,7 +881,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
               </div>
               <div
                 style={{
-                  fontSize: '11px',
+                  fontSize: `${scaledFontSizes.summaryLabel}px`,
                   color: 'var(--ion-color-medium)',
                   textAlign: 'right',
                   maxWidth: '150px',
@@ -897,7 +903,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
             padding: '12px',
             backgroundColor: 'var(--ion-color-light)',
             borderRadius: '8px',
-            fontSize: '13px',
+            fontSize: `${scaledFontSizes.summaryValue}px`,
           }}
         >
           <div
@@ -914,7 +920,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                 {formatCurrency(summaryStats.totalExpenses)}
               </div>
               <div
-                style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}
+                style={{ fontSize: `${scaledFontSizes.summaryLabel}px`, color: 'var(--ion-color-medium)' }}
               >
                 Total Expenses
               </div>
@@ -924,7 +930,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                 {summaryStats.categoryCount}
               </div>
               <div
-                style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}
+                style={{ fontSize: `${scaledFontSizes.summaryLabel}px`, color: 'var(--ion-color-medium)' }}
               >
                 Categories
               </div>
@@ -934,7 +940,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                 {formatCurrency(summaryStats.avgCategory)}
               </div>
               <div
-                style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}
+                style={{ fontSize: `${scaledFontSizes.summaryLabel}px`, color: 'var(--ion-color-medium)' }}
               >
                 Avg per Category
               </div>
@@ -945,7 +951,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                   {summaryStats.topCategory.name}
                 </div>
                 <div
-                  style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}
+                  style={{ fontSize: `${scaledFontSizes.summaryLabel}px`, color: 'var(--ion-color-medium)' }}
                 >
                   Top Category
                 </div>
@@ -982,14 +988,14 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                   <IonIcon
                     icon={checkmarkCircle}
                     style={{
-                      fontSize: '32px',
+                      fontSize: `${scaledFontSizes.emptyStateIcon}px`,
                       color: 'var(--ion-color-success)',
                     }}
                   />
                   <p
                     style={{
                       margin: 0,
-                      fontSize: '18px',
+                      fontSize: `${scaledFontSizes.title}px`,
                       fontWeight: 600,
                       color: 'var(--ion-color-success)',
                     }}
@@ -997,7 +1003,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                     No expenses!
                   </p>
                 </div>
-                <p style={{ margin: '8px 0 0 0', fontSize: '14px' }}>
+                <p style={{ margin: '8px 0 0 0', fontSize: `${scaledFontSizes.tooltip}px` }}>
                   No expenses recorded for{' '}
                   {getPeriodDisplayName(
                     selectedPeriod,
@@ -1009,7 +1015,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
               </>
             ) : (
               <>
-                <p style={{ margin: 0, fontSize: '16px', fontWeight: 500 }}>
+                <p style={{ margin: 0, fontSize: `${scaledFontSizes.emptyStateSubtext}px`, fontWeight: 500 }}>
                   No expense data for{' '}
                   {getPeriodDisplayName(
                     selectedPeriod,
@@ -1018,7 +1024,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                     isCurrentPeriod,
                   )}
                 </p>
-                <p style={{ margin: '8px 0 0 0', fontSize: '14px' }}>
+                <p style={{ margin: '8px 0 0 0', fontSize: `${scaledFontSizes.tooltip}px` }}>
                   Try navigating to a different period or changing the view
                 </p>
               </>
@@ -1078,7 +1084,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
               }}
             >
               <ChartWrapper>
-                <PieChart>
+                <PieChart key={`chart-${fontSize}`}>
                   <Pie
                     data={chartData}
                     cx="50%"
@@ -1159,7 +1165,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
             >
               {drillDownData.length > 0 && (
                 <ChartWrapper>
-                  <PieChart>
+                  <PieChart key={`chart-${fontSize}`}>
                     <Pie
                       data={drillDownData}
                       cx="50%"
@@ -1235,14 +1241,14 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                               >
                                 {data.name}
                               </p>
-                              <p style={{ margin: 0, fontSize: '14px' }}>
+                              <p style={{ margin: 0, fontSize: `${scaledFontSizes.tooltip}px` }}>
                                 {formatCurrency(data.value)} ({percentage}%)
                               </p>
                               {itemCount > 0 && (
                                 <p
                                   style={{
                                     margin: '4px 0 0 0',
-                                    fontSize: '12px',
+                                    fontSize: `${scaledFontSizes.pieLabel}px`,
                                     color: 'var(--ion-color-medium)',
                                   }}
                                 >
@@ -1283,7 +1289,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
             >
               {itemsData.length > 0 && (
                 <ChartWrapper>
-                  <PieChart>
+                  <PieChart key={`chart-${fontSize}`}>
                     <Pie
                       data={itemsData}
                       cx="50%"
@@ -1337,14 +1343,14 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                               >
                                 {data.name}
                               </p>
-                              <p style={{ margin: 0, fontSize: '14px' }}>
+                              <p style={{ margin: 0, fontSize: `${scaledFontSizes.tooltip}px` }}>
                                 {formatCurrency(data.value)} ({percentage}%)
                               </p>
                               {eventCount > 0 && (
                                 <p
                                   style={{
                                     margin: '4px 0 0 0',
-                                    fontSize: '12px',
+                                    fontSize: `${scaledFontSizes.pieLabel}px`,
                                     color: 'var(--ion-color-medium)',
                                   }}
                                 >
@@ -1373,7 +1379,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                 <div
                   style={{
                     textAlign: 'center',
-                    fontSize: '11px',
+                    fontSize: `${scaledFontSizes.summaryLabel}px`,
                     color: 'var(--ion-color-medium)',
                     marginTop: isMobile ? '-20px' : '8px',
                     marginBottom: '4px',
@@ -1390,7 +1396,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                   gap: '10px',
                   justifyContent: 'center',
                   marginTop: isMobile ? '2px' : '4px',
-                  fontSize: '12px',
+                  fontSize: `${scaledFontSizes.pieLabel}px`,
                 }}
               >
                 {chartData.map((item, index) => (
@@ -1433,7 +1439,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                 <div
                   style={{
                     textAlign: 'center',
-                    fontSize: '11px',
+                    fontSize: `${scaledFontSizes.summaryLabel}px`,
                     color: 'var(--ion-color-medium)',
                     marginTop: isMobile ? '-20px' : '8px',
                     marginBottom: '4px',
@@ -1450,7 +1456,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                   gap: '10px',
                   justifyContent: 'center',
                   marginTop: isMobile ? '2px' : '4px',
-                  fontSize: '12px',
+                  fontSize: `${scaledFontSizes.pieLabel}px`,
                 }}
               >
                 {drillDownData.map((item, index) => {
@@ -1507,7 +1513,7 @@ const CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = ({
                 gap: '10px',
                 justifyContent: 'center',
                 marginTop: isMobile ? '-15px' : '4px',
-                fontSize: '12px',
+                fontSize: `${scaledFontSizes.pieLabel}px`,
               }}
             >
               {itemsData.slice(0, 10).map((item, index) => {

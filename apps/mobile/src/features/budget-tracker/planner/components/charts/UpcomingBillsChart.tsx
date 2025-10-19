@@ -27,6 +27,8 @@ import {
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
 import { DateUtils } from '@my-eb-app/shared';
+import { useFontSize } from '@/core/hooks/useFontSize';
+import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 
 interface UpcomingBillsChartProps {
   itemEvents: ItemEvent[];
@@ -57,6 +59,10 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     typeof window !== 'undefined' && window.innerWidth < 768,
   );
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const { fontSize } = useFontSize(); // Triggers re-render when font size changes
+
+  // Recalculate scaled font sizes when fontSize changes
+  const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
 
   useEffect(() => {
     const handleResize = () => {
@@ -329,11 +335,11 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
           <p style={{ margin: 0, fontWeight: 600, marginBottom: '8px' }}>
             {data.originalName || data.name}
           </p>
-          <p style={{ margin: '4px 0', fontSize: '14px' }}>
+          <p style={{ margin: '4px 0', fontSize: `${scaledFontSizes.tooltip}px` }}>
             Amount: {formatTooltipCurrency(data.amount)}
           </p>
           {data.dueDate && (
-            <p style={{ margin: '4px 0', fontSize: '14px' }}>
+            <p style={{ margin: '4px 0', fontSize: `${scaledFontSizes.tooltip}px` }}>
               Due: {data.dueDate}
               {data.daysUntil !== undefined && (
                 <span>
@@ -351,12 +357,12 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
             </p>
           )}
           {data.category && data.category !== 'Weekly Summary' && (
-            <p style={{ margin: '4px 0', fontSize: '14px' }}>
+            <p style={{ margin: '4px 0', fontSize: `${scaledFontSizes.tooltip}px` }}>
               Category: {data.category}
             </p>
           )}
           {urgencyText && (
-            <p style={{ margin: '4px 0', fontSize: '14px', fontWeight: 600 }}>
+            <p style={{ margin: '4px 0', fontSize: `${scaledFontSizes.tooltip}px`, fontWeight: 600 }}>
               {urgencyText}
             </p>
           )}
@@ -364,7 +370,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
             <p
               style={{
                 margin: '4px 0',
-                fontSize: '14px',
+                fontSize: `${scaledFontSizes.tooltip}px`,
                 fontWeight: 600,
                 color: '#10b981',
               }}
@@ -439,7 +445,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
           }}
         >
           <div>
-            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>
+            <h3 style={{ margin: 0, fontSize: `${scaledFontSizes.title}px`, fontWeight: 600 }}>
               Upcoming Expenses
               {isGrouped
                 ? ` (${totalBills} total)`
@@ -458,7 +464,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
             padding: '12px',
             backgroundColor: 'var(--ion-color-light)',
             borderRadius: '8px',
-            fontSize: '13px',
+            fontSize: `${scaledFontSizes.summaryValue}px`,
           }}
         >
           <div
@@ -476,7 +482,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
               </div>
               <div
                 style={{
-                  fontSize: '11px',
+                  fontSize: `${scaledFontSizes.summaryLabel}px`,
                   color: 'var(--ion-color-medium)',
                 }}
               >
@@ -489,7 +495,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
               </div>
               <div
                 style={{
-                  fontSize: '11px',
+                  fontSize: `${scaledFontSizes.summaryLabel}px`,
                   color: 'var(--ion-color-medium)',
                 }}
               >
@@ -502,7 +508,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
               </div>
               <div
                 style={{
-                  fontSize: '11px',
+                  fontSize: `${scaledFontSizes.summaryLabel}px`,
                   color: 'var(--ion-color-medium)',
                 }}
               >
@@ -515,7 +521,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
               </div>
               <div
                 style={{
-                  fontSize: '11px',
+                  fontSize: `${scaledFontSizes.summaryLabel}px`,
                   color: 'var(--ion-color-medium)',
                 }}
               >
@@ -570,14 +576,14 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                   <IonIcon
                     icon={checkmarkCircle}
                     style={{
-                      fontSize: '32px',
+                      fontSize: `${scaledFontSizes.emptyStateIcon}px`,
                       color: 'var(--ion-color-success)',
                     }}
                   />
                   <p
                     style={{
                       margin: 0,
-                      fontSize: '18px',
+                      fontSize: `${scaledFontSizes.title}px`,
                       fontWeight: 600,
                       color: 'var(--ion-color-success)',
                     }}
@@ -585,7 +591,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                     You're all caught up!
                   </p>
                 </div>
-                <p style={{ margin: '8px 0 0 0', fontSize: '14px' }}>
+                <p style={{ margin: '8px 0 0 0', fontSize: `${scaledFontSizes.tooltip}px` }}>
                   No upcoming expenses for{' '}
                   {getPeriodDisplayName(
                     selectedPeriod,
@@ -597,7 +603,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
               </>
             ) : (
               <>
-                <p style={{ margin: 0, fontSize: '16px', fontWeight: 500 }}>
+                <p style={{ margin: 0, fontSize: `${scaledFontSizes.emptyStateSubtext}px`, fontWeight: 500 }}>
                   No expenses scheduled for{' '}
                   {getPeriodDisplayName(
                     selectedPeriod,
@@ -606,7 +612,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                     isCurrentPeriod,
                   )}
                 </p>
-                <p style={{ margin: '8px 0 0 0', fontSize: '14px' }}>
+                <p style={{ margin: '8px 0 0 0', fontSize: `${scaledFontSizes.tooltip}px` }}>
                   Try navigating to a different period or changing the view
                 </p>
               </>
@@ -617,12 +623,13 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
         <>
           <ChartWrapper>
             <BarChart
+              key={`chart-${fontSize}`}
               data={chartData}
               margin={{
                 top: 5,
                 right: isMobile ? 10 : 20,
                 left: isMobile ? 5 : 10,
-                bottom: isMobile ? -30 : -20,
+                bottom: isMobile ? Math.round(-30 * fontSize) : Math.round(-20 * fontSize),
               }}
             >
               <CartesianGrid
@@ -631,17 +638,17 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
               />
               <XAxis
                 dataKey="displayName"
-                tick={{ fontSize: 11 }}
+                tick={{ fontSize: scaledFontSizes.xAxisTick }}
                 angle={-45}
                 textAnchor="end"
-                height={140}
+                height={Math.round(140 * fontSize)}
                 stroke="var(--ion-text-color)"
                 interval={0}
                 allowDuplicatedCategory={false}
               />
               <YAxis
                 tickFormatter={formatCurrency}
-                tick={{ fontSize: 12 }}
+                tick={{ fontSize: scaledFontSizes.yAxisTick }}
                 stroke="var(--ion-text-color)"
               />
               <Tooltip
@@ -676,7 +683,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
           <div
             style={{
               marginTop: isGrouped ? '2px' : '8px',
-              fontSize: '12px',
+              fontSize: `${scaledFontSizes.pieLabel}px`,
               color: 'var(--ion-color-medium)',
               display: 'flex',
               flexWrap: 'wrap',
@@ -697,7 +704,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                 padding: '10px 14px',
                 border: '1px solid var(--ion-color-warning)',
                 borderRadius: '6px',
-                fontSize: '13px',
+                fontSize: `${scaledFontSizes.summaryValue}px`,
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px',
@@ -708,7 +715,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
               <IonIcon
                 icon={informationCircleOutline}
                 style={{
-                  fontSize: '18px',
+                  fontSize: `${scaledFontSizes.title}px`,
                   color: 'var(--ion-color-warning-shade)',
                   flexShrink: 0,
                 }}

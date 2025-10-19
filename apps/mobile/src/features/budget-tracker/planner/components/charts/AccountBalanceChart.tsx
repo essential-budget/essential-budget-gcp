@@ -29,6 +29,8 @@ import {
 import { DateUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
+import { useFontSize } from '@/core/hooks/useFontSize';
+import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 
 interface AccountBalanceChartProps {
   itemEvents: ItemEvent[];
@@ -58,6 +60,10 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
   onNavigationStateChange,
 }) => {
   const [hiddenLines, setHiddenLines] = useState<Set<string>>(new Set());
+  const { fontSize } = useFontSize(); // Triggers re-render when font size changes
+
+  // Recalculate scaled font sizes when fontSize changes
+  const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
 
   // Fetch and merge resolved items from history
   const {
@@ -220,7 +226,7 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
           {visiblePayload.map((entry: any, index: number) => (
             <p
               key={index}
-              style={{ margin: '4px 0', fontSize: '14px', color: entry.stroke }}
+              style={{ margin: '4px 0', fontSize: `${scaledFontSizes.tooltip}px`, color: entry.stroke }}
             >
               {entry.name}: {formatTooltipCurrency(entry.value)}
             </p>
@@ -263,7 +269,7 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
           listStyle: 'none',
           padding: 0,
           margin: 0,
-          fontSize: '14px',
+          fontSize: `${scaledFontSizes.tooltip}px`,
           flexWrap: 'wrap',
           gap: '16px',
         }}
@@ -362,7 +368,7 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
             }}
           >
             <div>
-              <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>
+              <h3 style={{ margin: 0, fontSize: `${scaledFontSizes.title}px`, fontWeight: 600 }}>
                 {periodOffset < 0 ? 'Past ' : periodOffset > 0 ? 'Future ' : ''}
                 Account Balances
               </h3>
@@ -396,14 +402,14 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                   <IonIcon
                     icon={checkmarkCircle}
                     style={{
-                      fontSize: '32px',
+                      fontSize: `${scaledFontSizes.emptyStateIcon}px`,
                       color: 'var(--ion-color-success)',
                     }}
                   />
                   <p
                     style={{
                       margin: 0,
-                      fontSize: '18px',
+                      fontSize: `${scaledFontSizes.title}px`,
                       fontWeight: 600,
                       color: 'var(--ion-color-success)',
                     }}
@@ -411,7 +417,7 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                     Accounts balanced!
                   </p>
                 </div>
-                <p style={{ margin: '8px 0 0 0', fontSize: '14px' }}>
+                <p style={{ margin: '8px 0 0 0', fontSize: `${scaledFontSizes.tooltip}px` }}>
                   No transactions recorded for{' '}
                   {getPeriodDisplayName(
                     selectedPeriod,
@@ -423,7 +429,7 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
               </>
             ) : (
               <>
-                <p style={{ margin: 0, fontSize: '16px', fontWeight: 500 }}>
+                <p style={{ margin: 0, fontSize: `${scaledFontSizes.emptyStateSubtext}px`, fontWeight: 500 }}>
                   No transactions found for{' '}
                   {getPeriodDisplayName(
                     selectedPeriod,
@@ -432,7 +438,7 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                     isCurrentPeriod,
                   )}
                 </p>
-                <p style={{ margin: '8px 0 0 0', fontSize: '14px' }}>
+                <p style={{ margin: '8px 0 0 0', fontSize: `${scaledFontSizes.tooltip}px` }}>
                   Try navigating to a different period or changing the view
                 </p>
               </>
@@ -462,7 +468,7 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
           }}
         >
           <div>
-            <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 600 }}>
+            <h3 style={{ margin: 0, fontSize: `${scaledFontSizes.title}px`, fontWeight: 600 }}>
               {periodOffset < 0 ? 'Past ' : periodOffset > 0 ? 'Future ' : ''}
               Account Balances
             </h3>
@@ -477,7 +483,7 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
             padding: '12px',
             backgroundColor: 'var(--ion-color-light)',
             borderRadius: '8px',
-            fontSize: '13px',
+            fontSize: `${scaledFontSizes.summaryValue}px`,
           }}
         >
           <div
@@ -499,7 +505,7 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                 {formatCurrency(summaryStats.totalBalance)}
               </div>
               <div
-                style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}
+                style={{ fontSize: `${scaledFontSizes.summaryLabel}px`, color: 'var(--ion-color-medium)' }}
               >
                 Total Balance
               </div>
@@ -509,7 +515,7 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                 {summaryStats.accountCount}
               </div>
               <div
-                style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}
+                style={{ fontSize: `${scaledFontSizes.summaryLabel}px`, color: 'var(--ion-color-medium)' }}
               >
                 Accounts
               </div>
@@ -519,7 +525,7 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                 {formatCurrency(summaryStats.highestBalance)}
               </div>
               <div
-                style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}
+                style={{ fontSize: `${scaledFontSizes.summaryLabel}px`, color: 'var(--ion-color-medium)' }}
               >
                 Highest Account
               </div>
@@ -534,7 +540,7 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                 {formatCurrency(summaryStats.lowestBalance)}
               </div>
               <div
-                style={{ fontSize: '11px', color: 'var(--ion-color-medium)' }}
+                style={{ fontSize: `${scaledFontSizes.summaryLabel}px`, color: 'var(--ion-color-medium)' }}
               >
                 Lowest Account
               </div>
@@ -553,12 +559,13 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       >
         <ChartWrapper>
           <LineChart
+            key={`chart-${fontSize}`}
             data={chartData}
             margin={{
               top: 20,
               right: 30,
               left: 20,
-              bottom: chartData.length > 15 ? 90 : 50,
+              bottom: Math.round((chartData.length > 15 ? 90 : 50) * fontSize),
             }}
           >
             <CartesianGrid
@@ -567,15 +574,15 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
             />
             <XAxis
               dataKey="date"
-              tick={{ fontSize: 11 }}
+              tick={{ fontSize: scaledFontSizes.xAxisTick }}
               angle={chartData.length > 15 ? -45 : 0}
               textAnchor={chartData.length > 15 ? 'end' : 'middle'}
-              height={chartData.length > 15 ? 70 : 30}
+              height={Math.round((chartData.length > 15 ? 70 : 30) * fontSize)}
               stroke="var(--ion-text-color)"
             />
             <YAxis
               tickFormatter={formatCurrency}
-              tick={{ fontSize: 12 }}
+              tick={{ fontSize: scaledFontSizes.yAxisTick }}
               stroke="var(--ion-text-color)"
             />
             <Tooltip
