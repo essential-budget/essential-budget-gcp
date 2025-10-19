@@ -8,7 +8,7 @@ import {
   canNavigateToPreviousPeriod,
   canNavigateToNextPeriod,
 } from '../../utils/chartUtils';
-import { getPeriodDisplayName } from './periodUtils';
+import { getPeriodDisplayName } from '../../utils/periodUtils';
 import {
   ItemEvent,
   ItemEventStatus,

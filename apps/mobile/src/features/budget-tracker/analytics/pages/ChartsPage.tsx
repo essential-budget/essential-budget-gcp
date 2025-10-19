@@ -14,12 +14,12 @@ import {
   Budget,
 } from '@my-eb-app/shared/types/budget-tracker';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
-import CashFlowChart from '@/features/budget-tracker/planner/components/charts/CashFlowChart';
-import CategoryBreakdown3LevelChart from '@/features/budget-tracker/planner/components/charts/CategoryBreakdown3LevelChart';
-import AccountBalanceChart from '@/features/budget-tracker/planner/components/charts/AccountBalanceChart';
-import UpcomingBillsChart from '@/features/budget-tracker/planner/components/charts/UpcomingBillsChart';
+import CashFlowChart from '../components/charts/CashFlowChart';
+import CategoryBreakdown3LevelChart from '../components/charts/CategoryBreakdown3LevelChart';
+import AccountBalanceChart from '../components/charts/AccountBalanceChart';
+import UpcomingBillsChart from '../components/charts/UpcomingBillsChart';
 import ChartToolbar from '../components/ChartToolbar';
-import { PeriodType } from '@/features/budget-tracker/planner/components/charts/PeriodSelector';
+import { PeriodType } from '../components/charts/PeriodSelector';
 import { chartTypes } from '../constants/chartTypes';
 import './ChartsPage.scss';
 

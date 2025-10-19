@@ -18,7 +18,7 @@ import {
   canNavigateToPreviousPeriod,
   canNavigateToNextPeriod,
 } from '../../utils/chartUtils';
-import { getUpcomingBills, getPeriodDisplayName } from './periodUtils';
+import { getUpcomingBills, getPeriodDisplayName } from '../../utils/periodUtils';
 import {
   ItemEvent,
   ItemEventStatus,

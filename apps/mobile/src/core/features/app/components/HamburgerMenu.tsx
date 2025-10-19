@@ -16,9 +16,9 @@ import {
   personOutline,
   informationCircleOutline,
   layersOutline,
-  trophyOutline,
-  receiptOutline,
-  cartOutline,
+  // trophyOutline,
+  // receiptOutline,
+  // cartOutline,
 } from 'ionicons/icons';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { auth } from '@/core/config/firebase-config';
@@ -141,7 +141,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
         {/* Budgets Menu */}
         <IonItem
           button
-          lines="inset"
+          lines="full"
           onClick={handleBudgetTrackerClick}
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
         >
@@ -162,7 +162,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
         </IonItem>
 
         {/* Goals Menu */}
-        <IonItem
+        {/* <IonItem
           lines="inset"
           disabled
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
@@ -181,10 +181,10 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
           >
             Goals
           </IonLabel>
-        </IonItem>
+        </IonItem> */}
 
         {/* Receipts Menu */}
-        <IonItem
+        {/* <IonItem
           lines="inset"
           disabled
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
@@ -203,10 +203,10 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
           >
             Receipts
           </IonLabel>
-        </IonItem>
+        </IonItem> */}
 
         {/* Shopping Menu */}
-        <IonItem
+        {/* <IonItem
           lines="full"
           disabled
           style={{ whiteSpace: 'nowrap', overflow: 'hidden' }}
@@ -225,7 +225,7 @@ const HamburgerMenu: React.FC<HamburgerMenuProps> = ({ onDismiss }) => {
           >
             Shopping
           </IonLabel>
-        </IonItem>
+        </IonItem> */}
 
         {/* About Menu */}
         <IonItem

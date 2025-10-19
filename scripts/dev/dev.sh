@@ -53,12 +53,18 @@ check_and_kill_port() {
     local PORT=$1
     local SERVICE=$2
 
-    # Check if port is in use
-    if lsof -Pi :$PORT -sTCP:LISTEN -t >/dev/null 2>&1; then
+    # Check if port is in use (with retry on EAGAIN)
+    local PIDS
+    PIDS=$(lsof -Pi :$PORT -sTCP:LISTEN -t 2>/dev/null) || {
+        # If lsof fails, wait and retry once
+        sleep 0.5
+        PIDS=$(lsof -Pi :$PORT -sTCP:LISTEN -t 2>/dev/null) || true
+    }
+
+    if [ -n "$PIDS" ]; then
         echo -e "${YELLOW}⚠️  Port $PORT is in use. Stopping existing $SERVICE...${NC}"
-        # Get PIDs and kill them
-        lsof -Pi :$PORT -sTCP:LISTEN -t | xargs kill -9 2>/dev/null || true
-        sleep 1
+        echo "$PIDS" | xargs kill -9 2>/dev/null || true
+        sleep 0.5
         echo -e "${GREEN}✓ Port $PORT cleared${NC}"
     fi
 }
@@ -83,26 +89,33 @@ pkill -f "firebase.*emulators" 2>/dev/null || true
 pkill -f "stripe listen" 2>/dev/null || true
 
 check_and_kill_port $BACKEND_PORT_1 "backend-1"
+sleep 0.2  # Rate-limit lsof calls to avoid EAGAIN
 if [ "$MULTI_INSTANCE" = true ]; then
     check_and_kill_port $BACKEND_PORT_2 "backend-2"
+    sleep 0.2
     check_and_kill_port $BACKEND_PORT_3 "backend-3"
+    sleep 0.2
 fi
 check_and_kill_port 4000 "frontend"
+sleep 0.2
 check_and_kill_port 4242 "Stripe CLI"
+sleep 0.2
 check_and_kill_port $FIREBASE_AUTH_PORT "Firebase Auth emulator"
 # Note: Don't kill Redis or nginx ports - they're handled by docker-compose down above
 echo ""
 
 # Check if Stripe CLI is installed
-if ! command -v stripe &> /dev/null; then
-    echo -e "${YELLOW}⚠️  Stripe CLI is not installed${NC}"
-    echo "Install with: brew install stripe/stripe-cli/stripe"
-    echo "Continuing without Stripe webhook listener..."
-    echo ""
-    SKIP_STRIPE=true
-else
-    SKIP_STRIPE=false
-fi
+# DISABLED: Stripe functionality temporarily disabled
+# if ! command -v stripe &> /dev/null; then
+#     echo -e "${YELLOW}⚠️  Stripe CLI is not installed${NC}"
+#     echo "Install with: brew install stripe/stripe-cli/stripe"
+#     echo "Continuing without Stripe webhook listener..."
+#     echo ""
+#     SKIP_STRIPE=true
+# else
+#     SKIP_STRIPE=false
+# fi
+SKIP_STRIPE=true
 
 # Check if concurrently is available
 if ! command -v concurrently &> /dev/null; then
@@ -125,31 +138,62 @@ cleanup() {
     echo ""
     echo -e "${YELLOW}Shutting down development environment...${NC}"
 
+    # Store child PIDs before they disappear
+    CHILD_PIDS=$(jobs -p 2>/dev/null || true)
+
     # Kill all child processes gracefully (SIGTERM)
-    jobs -p | xargs -r kill 2>/dev/null || true
+    if [ -n "$CHILD_PIDS" ]; then
+        echo "$CHILD_PIDS" | xargs kill 2>/dev/null || true
+    fi
+
+    # Small delay to let concurrently propagate signals
+    sleep 0.5
 
     # Stop Firebase Auth emulator
     pkill -f "firebase.*emulators" 2>/dev/null || true
 
-    # Stop Docker services
+    # Give processes time to shut down gracefully before docker operations
+    sleep 1
+
+    # Stop Docker services (this can be slow, do it after giving processes time)
     echo -e "${YELLOW}Stopping Docker services...${NC}"
     docker-compose down --remove-orphans 2>/dev/null || true
     docker-compose --profile multi-instance down --remove-orphans 2>/dev/null || true
 
-    # Give processes time to shut down gracefully
-    sleep 2
+    # Give remaining processes time to shut down gracefully
+    sleep 1
 
     # Force kill any processes that didn't stop (SIGKILL)
-    jobs -p | xargs -r kill -9 2>/dev/null || true
+    if [ -n "$CHILD_PIDS" ]; then
+        echo "$CHILD_PIDS" | xargs kill -9 2>/dev/null || true
+    fi
     pkill -9 -f "firebase.*emulators" 2>/dev/null || true
 
-    # Verify all ports are cleared
+    # Small delay before port verification to avoid EAGAIN on lsof
+    sleep 0.5
+
+    # Verify all ports are cleared (with retry on EAGAIN)
     PORTS_TO_CHECK="4000 4242 $FIREBASE_AUTH_PORT $REDIS_PORT $BACKEND_PORT_1 $BACKEND_PORT_2 $BACKEND_PORT_3 $NGINX_PORT"
     for port in $PORTS_TO_CHECK; do
-        if lsof -Pi :$port -sTCP:LISTEN -t >/dev/null 2>&1; then
-            echo -e "${YELLOW}⚠️  Port $port still in use, force clearing...${NC}"
-            lsof -Pi :$port -sTCP:LISTEN -t | xargs kill -9 2>/dev/null || true
-        fi
+        # Use timeout and retry to handle EAGAIN gracefully
+        local attempt=0
+        while [ $attempt -lt 2 ]; do
+            if lsof -Pi :$port -sTCP:LISTEN -t >/dev/null 2>&1; then
+                echo -e "${YELLOW}⚠️  Port $port still in use, force clearing...${NC}"
+                lsof -Pi :$port -sTCP:LISTEN -t 2>/dev/null | xargs kill -9 2>/dev/null || true
+                sleep 0.3
+                break
+            elif [ $? -eq 1 ]; then
+                # Port is clear
+                break
+            else
+                # Error (possibly EAGAIN), retry once
+                attempt=$((attempt + 1))
+                if [ $attempt -lt 2 ]; then
+                    sleep 0.5
+                fi
+            fi
+        done
     done
 
     echo -e "${GREEN}Development environment stopped.${NC}"
@@ -186,10 +230,18 @@ start_firebase_auth_emulator() {
 start_postgres() {
     echo -e "${CYAN}Checking PostgreSQL...${NC}"
 
-    # Check if postgres is running
+    # Check if postgres is running (handle EAGAIN errors gracefully)
     if pgrep -x "postgres" > /dev/null 2>&1; then
         echo -e "${GREEN}✓ PostgreSQL already running${NC}"
         return
+    elif [ $? -eq 35 ]; then
+        # EAGAIN error - system resources temporarily unavailable
+        echo -e "${YELLOW}⚠️  System busy, retrying PostgreSQL check...${NC}"
+        sleep 2
+        if pgrep -x "postgres" > /dev/null 2>&1; then
+            echo -e "${GREEN}✓ PostgreSQL already running${NC}"
+            return
+        fi
     fi
 
     echo -e "${YELLOW}⚠️  PostgreSQL not running, starting Postgres.app...${NC}"
@@ -203,7 +255,8 @@ start_postgres() {
 
     # Wait for postgres to start (check for process)
     for i in {1..15}; do
-        if pgrep -x "postgres" > /dev/null 2>&1; then
+        # Use lsof as fallback if pgrep fails
+        if pgrep -x "postgres" > /dev/null 2>&1 || lsof -Pi :5432 -sTCP:LISTEN -t >/dev/null 2>&1; then
             echo -e "${GREEN}✓ PostgreSQL started${NC}"
             # Give it one more second to fully initialize
             sleep 1
@@ -310,9 +363,10 @@ else
 fi
 echo "  • Frontend (http://localhost:4000)"
 echo "  • Firebase Auth Emulator (localhost:$FIREBASE_AUTH_PORT)"
-if [ "$SKIP_STRIPE" = false ]; then
-    echo "  • Stripe Webhook Listener"
-fi
+# DISABLED: Stripe functionality temporarily disabled
+# if [ "$SKIP_STRIPE" = false ]; then
+#     echo "  • Stripe Webhook Listener"
+# fi
 echo ""
 
 # Add bun to PATH
@@ -366,20 +420,21 @@ if [ "$SECRETS_MISSING" = true ]; then
 fi
 echo ""
 
-# Start services based on mode and Stripe availability
+# Start services based on mode
+# DISABLED: Stripe functionality temporarily disabled - only running without Stripe
 if [ "$MULTI_INSTANCE" = true ]; then
     # Multi-instance mode: Start 3 backend instances
-    if [ "$SKIP_STRIPE" = false ]; then
-        $CONCURRENTLY \
-            --kill-others \
-            --names 'BACKEND-1,BACKEND-2,BACKEND-3,FRONTEND,STRIPE' \
-            --prefix-colors 'yellow,yellow,yellow,cyan,magenta' \
-            "cd apps/backend && PORT=$BACKEND_PORT_1 bun run dev" \
-            "cd apps/backend && PORT=$BACKEND_PORT_2 bun run dev" \
-            "cd apps/backend && PORT=$BACKEND_PORT_3 bun run dev" \
-            "cd apps/mobile && bun run dev" \
-            "stripe listen --forward-to localhost:$NGINX_PORT/api/subscription/webhook"
-    else
+    # if [ "$SKIP_STRIPE" = false ]; then
+    #     $CONCURRENTLY \
+    #         --kill-others \
+    #         --names 'BACKEND-1,BACKEND-2,BACKEND-3,FRONTEND,STRIPE' \
+    #         --prefix-colors 'yellow,yellow,yellow,cyan,magenta' \
+    #         "cd apps/backend && PORT=$BACKEND_PORT_1 bun run dev" \
+    #         "cd apps/backend && PORT=$BACKEND_PORT_2 bun run dev" \
+    #         "cd apps/backend && PORT=$BACKEND_PORT_3 bun run dev" \
+    #         "cd apps/mobile && bun run dev" \
+    #         "stripe listen --forward-to localhost:$NGINX_PORT/api/subscription/webhook"
+    # else
         $CONCURRENTLY \
             --kill-others \
             --names 'BACKEND-1,BACKEND-2,BACKEND-3,FRONTEND' \
@@ -388,23 +443,23 @@ if [ "$MULTI_INSTANCE" = true ]; then
             "cd apps/backend && PORT=$BACKEND_PORT_2 bun run dev" \
             "cd apps/backend && PORT=$BACKEND_PORT_3 bun run dev" \
             "cd apps/mobile && bun run dev"
-    fi
+    # fi
 else
     # Single-instance mode: Original behavior
-    if [ "$SKIP_STRIPE" = false ]; then
-        $CONCURRENTLY \
-            --kill-others \
-            --names 'BACKEND,FRONTEND,STRIPE' \
-            --prefix-colors 'yellow,cyan,magenta' \
-            "cd apps/backend && bun run dev" \
-            "cd apps/mobile && bun run dev" \
-            "stripe listen --forward-to localhost:$BACKEND_PORT_1/api/subscription/webhook"
-    else
+    # if [ "$SKIP_STRIPE" = false ]; then
+    #     $CONCURRENTLY \
+    #         --kill-others \
+    #         --names 'BACKEND,FRONTEND,STRIPE' \
+    #         --prefix-colors 'yellow,cyan,magenta' \
+    #         "cd apps/backend && bun run dev" \
+    #         "cd apps/mobile && bun run dev" \
+    #         "stripe listen --forward-to localhost:$BACKEND_PORT_1/api/subscription/webhook"
+    # else
         $CONCURRENTLY \
             --kill-others \
             --names 'BACKEND,FRONTEND' \
             --prefix-colors 'yellow,cyan' \
             "cd apps/backend && bun run dev" \
             "cd apps/mobile && bun run dev"
-    fi
+    # fi
 fi

@@ -20,7 +20,7 @@ import {
 import {
   getAccountBalanceProjections,
   getPeriodDisplayName,
-} from './periodUtils';
+} from '../../utils/periodUtils';
 import {
   ItemEvent,
   Account,

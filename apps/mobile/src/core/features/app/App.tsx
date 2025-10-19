@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
 import { Redirect, Route, useHistory, Switch } from 'react-router-dom';
 import {
   IonApp,
@@ -24,12 +24,25 @@ import { AppProvider, useApp } from '@/core/features/app/contexts/AppContext';
 // Initialize subscription service early to check status on app load
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import PrivateRoute from '@/core/route-guards/PrivateRoute';
+// Eager load: Login, Budgets, and TabsContainer (needed immediately after auth)
 import TabsContainer from '@/features/budget-tracker/budgets-mgmt/components/TabsContainer';
 import LoginPage from '@/core/features/user-account/pages/LoginPage';
+import BudgetsPage from '@/features/budget-tracker/budgets-mgmt/pages/BudgetsPage';
+import PublicBudgetView from '@/features/budget-tracker/budgets-mgmt/pages/PublicBudgetView';
 import { PlatformIconProvider } from '@/core/features/platform/contexts/PlatformIconContext';
 import { ROUTES } from '@/core/features/app/Routes';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { DateFormatProvider } from '@/core/contexts/DateFormatContext';
+
+// Lazy load: Less frequently used pages
+const UserSettingsPage = lazy(() => import('../user-settings/pages/UserSettingsPage'));
+const AboutPage = lazy(() => import('../about/pages/AboutPage'));
+const AccountPage = lazy(() => import('../user-account/pages/AccountPage'));
+const AIChatPage = lazy(() => import('@/features/ai/chat/pages/AIChatPage'));
+// Receipt Scanner and Price Intelligence (ON HOLD)
+// const ReceiptScannerPage = lazy(() => import('@/features/receipt-scanner/pages/ReceiptScannerPage').then(m => ({ default: m.ReceiptScannerPage })));
+// const PriceInsightsPage = lazy(() => import('@/features/price-intelligence').then(m => ({ default: m.PriceInsightsPage })));
+const HomePage = lazy(() => import('../home/pages/HomePage'));
 
 /* Core CSS required for Ionic components to work properly */
 import '@ionic/react/css/core.css';
@@ -51,17 +64,8 @@ import '../../../theme/variables.scss';
 // Create ThemeContext
 import { createContext, useContext } from 'react';
 import { loadLocaleTranslations } from '../../../translations';
-import BudgetsPage from '@/features/budget-tracker/budgets-mgmt/pages/BudgetsPage';
-import PublicBudgetView from '@/features/budget-tracker/budgets-mgmt/pages/PublicBudgetView';
 import DelayedSpinner from '../../components/DelayedSpinner';
-import UserSettingsPage from '../user-settings/pages/UserSettingsPage';
-import AboutPage from '../about/pages/AboutPage';
-import AccountPage from '../user-account/pages/AccountPage';
 import { useAppLifecycle } from '@/hooks/useAppLifecycle';
-import AIChatPage from '@/features/ai/chat/pages/AIChatPage';
-import { ReceiptScannerPage } from '@/features/receipt-scanner/pages/ReceiptScannerPage';
-import { PriceInsightsPage } from '@/features/price-intelligence';
-import HomePage from '../home/pages/HomePage';
 
 interface ThemeContextType {
   isDark: boolean;
@@ -244,11 +248,13 @@ const AppContent: React.FC = () => {
         // Check if consent was stored (indicates redirect in progress)
         const hasRedirectConsent = sessionStorage.getItem('consentAccepted') === 'true';
 
-        // Only redirect to login if not in redirect flow
-        if (!hasRedirectConsent) {
+        // Only redirect to login if not in redirect flow and not already on login page
+        if (!hasRedirectConsent && history.location.pathname !== ROUTES.LOGIN) {
           history.replace(ROUTES.LOGIN);
         }
       }
+      // Note: We don't need to handle authenticated user on login page here
+      // The Route render function intercepts the login route and redirects if user exists
     });
 
     return () => unsubscribe();
@@ -279,13 +285,24 @@ const AppContent: React.FC = () => {
     return (
       <div id="main-content">
         <Switch>
-          <Route exact path={ROUTES.LOGIN} component={LoginPage} />
+          {/* Intercept login route: if user is authenticated, redirect to budgets immediately */}
+          <Route
+            exact
+            path={ROUTES.LOGIN}
+            render={() => {
+              if (user) {
+                console.log('[App] Intercepting login route - user authenticated, redirecting to budgets');
+                return <Redirect to={ROUTES.BUDGET_TRACKER_BUDGETS} />;
+              }
+              return <LoginPage />;
+            }}
+          />
           <Route
             exact
             path={ROUTES.BUDGET_TRACKER_PUBLIC_BUDGET}
             component={PublicBudgetView}
           />
-          <PrivateRoute exact path={ROUTES.HOME} component={HomePage} />
+          {/* <PrivateRoute exact path={ROUTES.HOME} component={HomePage} /> */}
           <PrivateRoute
             exact
             path={ROUTES.BUDGET_TRACKER_BUDGETS}
@@ -296,28 +313,65 @@ const AppContent: React.FC = () => {
             render={() => <TabsContainer />}
           />
           <Route exact path={ROUTES.BUDGET_TRACKER}>
-            <Redirect to={ROUTES.HOME} />
+            <Redirect to={ROUTES.BUDGET_TRACKER_BUDGETS} />
           </Route>
-          <Route exact path={ROUTES.ABOUT} component={AboutPage} />
-          <Route exact path={ROUTES.USER_ACCOUNT} component={AccountPage} />
+          <Route
+            exact
+            path={ROUTES.ABOUT}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <AboutPage />
+              </Suspense>
+            )}
+          />
+          <Route
+            exact
+            path={ROUTES.USER_ACCOUNT}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <AccountPage />
+              </Suspense>
+            )}
+          />
           <Route
             exact
             path={ROUTES.USER_SETTINGS}
-            component={UserSettingsPage}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <UserSettingsPage />
+              </Suspense>
+            )}
           />
-          <PrivateRoute exact path={ROUTES.AI_CHAT} component={AIChatPage} />
           <PrivateRoute
             exact
+            path={ROUTES.AI_CHAT}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <AIChatPage />
+              </Suspense>
+            )}
+          />
+          {/* Receipt Scanner and Price Intelligence (ON HOLD) */}
+          {/* <PrivateRoute
+            exact
             path={ROUTES.RECEIPT_SCANNER}
-            component={ReceiptScannerPage}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <ReceiptScannerPage />
+              </Suspense>
+            )}
           />
           <PrivateRoute
             exact
             path={ROUTES.PRICE_INSIGHTS}
-            component={PriceInsightsPage}
-          />
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <PriceInsightsPage />
+              </Suspense>
+            )}
+          /> */}
           <Route path="*">
-            <Redirect to={ROUTES.HOME} />
+            <Redirect to={ROUTES.BUDGET_TRACKER_BUDGETS} />
           </Route>
         </Switch>
       </div>

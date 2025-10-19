@@ -22,7 +22,7 @@ import {
   getEventsForPeriod,
   aggregatePeriodData,
   getPeriodDisplayName,
-} from './periodUtils';
+} from '../../utils/periodUtils';
 import { ItemEvent, Category } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';

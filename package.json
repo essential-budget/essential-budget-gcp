@@ -11,6 +11,7 @@
     "type-check": "turbo run type-check",
     "test": "turbo run test",
     "test:integration": "cd apps/backend && bun test:integration",
+    "clean": "./scripts/dev/clean.sh",
     "verify": "./scripts/dev/verify.sh",
     "dev": "./scripts/dev/dev.sh",
     "store-secret": "./scripts/security/secrets/store-secret.sh",
