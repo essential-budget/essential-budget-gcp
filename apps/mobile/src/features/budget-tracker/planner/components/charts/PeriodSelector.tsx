@@ -1,5 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { IonSelect, IonSelectOption } from '@ionic/react';
+import { useFontSize } from '@/core/hooks/useFontSize';
+import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 
 export type PeriodType =
   | 'daily'
@@ -27,6 +29,9 @@ const PeriodSelector: React.FC<PeriodSelectorProps> = ({
   const [isMobile, setIsMobile] = useState(
     typeof window !== 'undefined' && window.innerWidth < 768,
   );
+
+  const { fontSize } = useFontSize();
+  const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
 
   useEffect(() => {
     const handleResize = () => {
@@ -74,7 +79,7 @@ const PeriodSelector: React.FC<PeriodSelectorProps> = ({
         minWidth: '115px',
         '--padding-start': '20px',
         '--padding-end': '20px',
-        fontSize: isMobile ? '12px' : '14px',
+        fontSize: `${isMobile ? scaledFontSizes.pieLabel : scaledFontSizes.legend}px`,
         '--border-style': 'none',
         '--highlight-height': '0px',
         '--ripple-color': 'transparent',

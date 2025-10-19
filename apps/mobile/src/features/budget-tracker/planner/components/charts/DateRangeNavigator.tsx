@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { IonButton, IonIcon } from '@ionic/react';
 import { chevronBackOutline, chevronForwardOutline } from 'ionicons/icons';
+import { useFontSize } from '@/core/hooks/useFontSize';
+import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 
 interface DateRangeNavigatorProps {
   dateRangeText: string;
@@ -20,6 +22,9 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
   const [isMobile, setIsMobile] = useState(
     typeof window !== 'undefined' && window.innerWidth < 768,
   );
+
+  const { fontSize } = useFontSize();
+  const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
 
   useEffect(() => {
     const handleResize = () => {
@@ -57,12 +62,12 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
         display: 'flex',
         alignItems: 'center',
         gap: '0px',
-        fontSize: '14px',
+        fontSize: `${scaledFontSizes.legend}px`,
         color: 'var(--ion-color-medium)',
         // marginLeft: isMobile ? '8px' : '16px',
         flex: 1,
-        width: '250px',
-        maxWidth: '250px',
+        width: `${Math.round(250 * fontSize)}px`,
+        maxWidth: `${Math.round(250 * fontSize)}px`,
       }}
     >
       <IonButton
@@ -73,15 +78,15 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
         style={{
           '--padding-start': '0px',
           '--padding-end': '0px',
-          minWidth: isMobile ? '24px' : '28px',
-          height: isMobile ? '24px' : '28px',
+          minWidth: `${Math.round((isMobile ? 24 : 28) * fontSize)}px`,
+          height: `${Math.round((isMobile ? 24 : 28) * fontSize)}px`,
           flexShrink: 0,
           margin: 0,
         }}
       >
         <IonIcon
           icon={chevronBackOutline}
-          style={{ fontSize: isMobile ? '16px' : '20px' }}
+          style={{ fontSize: `${isMobile ? scaledFontSizes.emptyStateSubtext : Math.round(20 * fontSize)}px` }}
         />
       </IonButton>
       <span
@@ -92,7 +97,7 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
           whiteSpace: 'nowrap',
           overflow: 'hidden',
           textOverflow: 'ellipsis',
-          fontSize: isMobile ? '12px' : '14px',
+          fontSize: `${isMobile ? scaledFontSizes.pieLabel : scaledFontSizes.legend}px`,
           padding: '0 2px',
           margin: 0,
         }}
@@ -107,15 +112,15 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
         style={{
           '--padding-start': '0px',
           '--padding-end': '0px',
-          minWidth: isMobile ? '24px' : '28px',
-          height: isMobile ? '24px' : '28px',
+          minWidth: `${Math.round((isMobile ? 24 : 28) * fontSize)}px`,
+          height: `${Math.round((isMobile ? 24 : 28) * fontSize)}px`,
           flexShrink: 0,
           margin: 0,
         }}
       >
         <IonIcon
           icon={chevronForwardOutline}
-          style={{ fontSize: isMobile ? '16px' : '20px' }}
+          style={{ fontSize: `${isMobile ? scaledFontSizes.emptyStateSubtext : Math.round(20 * fontSize)}px` }}
         />
       </IonButton>
     </div>

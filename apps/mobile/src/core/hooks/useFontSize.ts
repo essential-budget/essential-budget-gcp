@@ -6,6 +6,10 @@ const MIN_FONT_SIZE = 0.85;
 const MAX_FONT_SIZE = 2.0;
 const FONT_SIZE_PREFERENCE_KEY = 'budgetAppFontSize';
 
+// Custom event for font size changes (works within same page)
+const FONT_SIZE_CHANGE_EVENT = 'fontSizeChange';
+const fontSizeEmitter = new EventTarget();
+
 interface UseFontSizeResult {
   fontSize: number;
   setFontSize: (size: number) => Promise<void>;
@@ -27,6 +31,11 @@ export function useFontSize(): UseFontSizeResult {
   const [isLoading, setIsLoading] = useState(false);
   const [fontSize, setFontSizeState] = useState<number>(DEFAULT_FONT_SIZE);
 
+  // Set CSS variable immediately on mount with default value
+  useEffect(() => {
+    applyFontSizeToDocument(DEFAULT_FONT_SIZE);
+  }, []);
+
   // Load font size from localStorage on mount
   useEffect(() => {
     const loadFontSize = async () => {
@@ -43,6 +52,15 @@ export function useFontSize(): UseFontSizeResult {
     };
 
     loadFontSize();
+
+    // Listen for font size changes from other components
+    const handleFontSizeChange = (e: Event) => {
+      const customEvent = e as CustomEvent<number>;
+      setFontSizeState(customEvent.detail);
+    };
+
+    fontSizeEmitter.addEventListener(FONT_SIZE_CHANGE_EVENT, handleFontSizeChange);
+    return () => fontSizeEmitter.removeEventListener(FONT_SIZE_CHANGE_EVENT, handleFontSizeChange);
   }, []);
 
   const setFontSize = async (size: number): Promise<void> => {
@@ -54,6 +72,11 @@ export function useFontSize(): UseFontSizeResult {
       // Update state and apply to document immediately for responsive UI
       setFontSizeState(clampedSize);
       applyFontSizeToDocument(clampedSize);
+
+      // Notify all other components using useFontSize()
+      fontSizeEmitter.dispatchEvent(
+        new CustomEvent(FONT_SIZE_CHANGE_EVENT, { detail: clampedSize }),
+      );
 
       // Persist to localStorage
       await Preferences.set({
