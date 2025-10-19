@@ -20,7 +20,7 @@ import {
 } from '@my-eb-app/shared/types/budget-tracker';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import CashFlowChart from './CashFlowChart';
-import CategoryBreakdownChart from './CategoryBreakdownChart';
+import CategoryBreakdown3LevelChart from './CategoryBreakdown3LevelChart';
 import AccountBalanceChart from './AccountBalanceChart';
 import UpcomingBillsChart from './UpcomingBillsChart';
 import { chartTypes } from '@/features/budget-tracker/charts/constants/chartTypes';
@@ -72,7 +72,7 @@ const ChartMenu: React.FC<ChartMenuProps> = ({
         );
       case 'category':
         return (
-          <CategoryBreakdownChart
+          <CategoryBreakdown3LevelChart
             itemEvents={filteredEvents}
             categories={categories}
             currency={currency}

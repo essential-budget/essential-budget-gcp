@@ -4,6 +4,8 @@ import { useParams, useHistory } from 'react-router-dom';
 import { barChart, analytics } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { ROUTES } from '@/core/features/app/Routes';
+import { useFontSize } from '@/core/hooks/useFontSize';
+import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 import {
   GridItemEvent,
   ItemEvent,
@@ -13,11 +15,12 @@ import {
 } from '@my-eb-app/shared/types/budget-tracker';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import CashFlowChart from '@/features/budget-tracker/planner/components/charts/CashFlowChart';
-import CategoryBreakdownChart from '@/features/budget-tracker/planner/components/charts/CategoryBreakdownChart';
+import CategoryBreakdown3LevelChart from '@/features/budget-tracker/planner/components/charts/CategoryBreakdown3LevelChart';
 import AccountBalanceChart from '@/features/budget-tracker/planner/components/charts/AccountBalanceChart';
 import UpcomingBillsChart from '@/features/budget-tracker/planner/components/charts/UpcomingBillsChart';
 import ChartToolbar from '../components/ChartToolbar';
 import { PeriodType } from '@/features/budget-tracker/planner/components/charts/PeriodSelector';
+import { chartTypes } from '../constants/chartTypes';
 import './ChartsPage.scss';
 
 interface RouteParams {
@@ -40,6 +43,21 @@ const ChartsPage: React.FC = () => {
   const [dateRangeText, setDateRangeText] = useState<string>('');
   const [canGoPrevious, setCanGoPrevious] = useState<boolean>(false);
   const [canGoNext, setCanGoNext] = useState<boolean>(false);
+  const [isMobile, setIsMobile] = useState(
+    typeof window !== 'undefined' && window.innerWidth < 768
+  );
+
+  const { fontSize } = useFontSize(); // Triggers re-render when font size changes
+  // Recalculate scaled fonts when fontSize changes - don't memoize to ensure updates
+  const scaledFontSizes = getScaledChartFonts();
+
+  useEffect(() => {
+    const handleResize = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   // Update URL when chart changes
   useEffect(() => {
@@ -106,6 +124,11 @@ const ChartsPage: React.FC = () => {
     (event): event is ItemEvent => !event.header,
   );
 
+  const currentChartTitle = useMemo(() => {
+    const chart = chartTypes.find((c) => c.id === selectedChart);
+    return chart?.name || '';
+  }, [selectedChart]);
+
   // Reset period offset when period type changes
   useEffect(() => {
     setPeriodOffset(0);
@@ -164,7 +187,7 @@ const ChartsPage: React.FC = () => {
         );
       case 'category':
         return (
-          <CategoryBreakdownChart
+          <CategoryBreakdown3LevelChart
             itemEvents={filteredEvents}
             categories={categories}
             currency={currency}
@@ -174,7 +197,7 @@ const ChartsPage: React.FC = () => {
             periodOffset={periodOffset}
             onPeriodOffsetChange={setPeriodOffset}
             onDateRangeChange={setDateRangeText}
-            onNavigationStateChange={(canPrev, canNext) => {
+            onNavigationStateChange={(canPrev: boolean, canNext: boolean) => {
               setCanGoPrevious(canPrev);
               setCanGoNext(canNext);
             }}
@@ -272,7 +295,21 @@ const ChartsPage: React.FC = () => {
           canGoNext={canGoNext}
           disabled={filteredEvents.length === 0}
         />
-        <div className="chart-full-container">{renderChart()}</div>
+        <div className="chart-full-container">
+          <h2
+            style={{
+              margin: 0,
+              marginBottom: '20px',
+              fontSize: `${scaledFontSizes.pageTitle}px`,
+              fontWeight: 600,
+              textAlign: isMobile ? 'center' : 'left',
+              color: 'var(--ion-text-color)',
+            }}
+          >
+            {currentChartTitle}
+          </h2>
+          {renderChart()}
+        </div>
       </IonContent>
     </IonPage>
   );

@@ -358,24 +358,6 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
           flexDirection: 'column',
         }}
       >
-        <div style={{ marginBottom: '16px' }}>
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: '8px',
-            }}
-          >
-            <div>
-              <h3 style={{ margin: 0, fontSize: `${scaledFontSizes.title}px`, fontWeight: 600 }}>
-                {periodOffset < 0 ? 'Past ' : periodOffset > 0 ? 'Future ' : ''}
-                Account Balances
-              </h3>
-            </div>
-          </div>
-        </div>
-
         <div
           style={{
             display: 'flex',
@@ -458,24 +440,6 @@ const AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         flexDirection: 'column',
       }}
     >
-      <div style={{ marginBottom: '16px' }}>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: '8px',
-          }}
-        >
-          <div>
-            <h3 style={{ margin: 0, fontSize: `${scaledFontSizes.title}px`, fontWeight: 600 }}>
-              {periodOffset < 0 ? 'Past ' : periodOffset > 0 ? 'Future ' : ''}
-              Account Balances
-            </h3>
-          </div>
-        </div>
-      </div>
-
       {summaryStats && chartData.length > 0 && (
         <div
           style={{

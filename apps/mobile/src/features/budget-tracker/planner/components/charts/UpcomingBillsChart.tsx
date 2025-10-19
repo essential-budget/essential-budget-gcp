@@ -435,28 +435,6 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
         flexDirection: 'column',
       }}
     >
-      <div style={{ marginBottom: '16px' }}>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: '8px',
-          }}
-        >
-          <div>
-            <h3 style={{ margin: 0, fontSize: `${scaledFontSizes.title}px`, fontWeight: 600 }}>
-              Upcoming Expenses
-              {isGrouped
-                ? ` (${totalBills} total)`
-                : totalBills > 0
-                  ? ` (${totalBills})`
-                  : ''}
-            </h3>
-          </div>
-        </div>
-      </div>
-
       {summaryStats && chartData.length > 0 && (
         <div
           style={{

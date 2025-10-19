@@ -1,0 +1,430 @@
+import React, { useMemo, useState, useEffect } from 'react';
+import { IonSpinner } from '@ionic/react';
+import { PeriodType } from './PeriodSelector';
+import D3SunburstChart from './D3SunburstChart';
+import {
+  getDateRangeForPeriod,
+  formatDateRange,
+  canNavigateToPreviousPeriod,
+  canNavigateToNextPeriod,
+} from '../../utils/chartUtils';
+import { getPeriodDisplayName } from './periodUtils';
+import {
+  ItemEvent,
+  ItemEventStatus,
+  Category,
+} from '@my-eb-app/shared/types/budget-tracker';
+import { DateUtils } from '@my-eb-app/shared';
+import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
+import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
+import { NumberUtils } from '@/core/utils/NumberUtils';
+import { useFontSize } from '@/core/hooks/useFontSize';
+import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
+
+interface CategoryBreakdown3LevelChartProps {
+  itemEvents: ItemEvent[];
+  categories: Category[];
+  currency: string;
+  budgetTrackerService: IBudgetTrackerService;
+  selectedPeriod?: PeriodType;
+  onPeriodChange?: (period: PeriodType) => void;
+  periodOffset?: number;
+  onPeriodOffsetChange?: (offset: number) => void;
+  onDateRangeChange?: (text: string) => void;
+  onNavigationStateChange?: (canPrev: boolean, canNext: boolean) => void;
+}
+
+const COLORS = [
+  '#3b82f6', // blue
+  '#10b981', // emerald
+  '#f59e0b', // amber
+  '#ef4444', // red
+  '#8b5cf6', // violet
+  '#ec4899', // pink
+  '#14b8a6', // teal
+  '#f97316', // orange
+];
+
+// Utility to adjust color brightness (for shading)
+const adjustColor = (color: string, percent: number): string => {
+  const num = parseInt(color.replace('#', ''), 16);
+  const amt = Math.round(2.55 * percent);
+  const R = (num >> 16) + amt;
+  const G = ((num >> 8) & 0x00ff) + amt;
+  const B = (num & 0x0000ff) + amt;
+  return `#${(
+    0x1000000 +
+    (R < 255 ? (R < 1 ? 0 : R) : 255) * 0x10000 +
+    (G < 255 ? (G < 1 ? 0 : G) : 255) * 0x100 +
+    (B < 255 ? (B < 1 ? 0 : B) : 255)
+  )
+    .toString(16)
+    .slice(1)}`;
+};
+
+const CategoryBreakdown3LevelChart: React.FC<
+  CategoryBreakdown3LevelChartProps
+> = ({
+  itemEvents,
+  categories,
+  currency,
+  budgetTrackerService,
+  selectedPeriod = 'monthly',
+  periodOffset = 0,
+  onDateRangeChange,
+  onNavigationStateChange,
+}) => {
+  const [isMobile, setIsMobile] = useState(
+    typeof window !== 'undefined' && window.innerWidth < 768,
+  );
+  const { fontSize } = useFontSize();
+  const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
+
+  useEffect(() => {
+    const handleResize = () => {
+      setIsMobile(window.innerWidth < 768);
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const {
+    events: mergedEvents,
+    isLoadingHistory,
+    error,
+  } = useChartDataWithHistory(
+    itemEvents,
+    selectedPeriod,
+    periodOffset,
+    categories,
+    budgetTrackerService,
+  );
+
+  const dateRangeText = useMemo(() => {
+    const { startDate, endDate } = getDateRangeForPeriod(
+      selectedPeriod,
+      DateUtils.toDateAtNoon(new Date()),
+      mergedEvents,
+      categories,
+      periodOffset,
+    );
+    return formatDateRange(startDate, endDate);
+  }, [selectedPeriod, mergedEvents, categories, periodOffset]);
+
+  useEffect(() => {
+    onDateRangeChange?.(dateRangeText);
+  }, [dateRangeText, onDateRangeChange]);
+
+  const canNavigatePrevious = useMemo(() => {
+    return canNavigateToPreviousPeriod(
+      mergedEvents,
+      selectedPeriod,
+      periodOffset,
+      categories,
+      { dataType: 'expenses' },
+    );
+  }, [mergedEvents, selectedPeriod, periodOffset, categories]);
+
+  const canNavigateNext = useMemo(() => {
+    return canNavigateToNextPeriod(
+      mergedEvents,
+      selectedPeriod,
+      periodOffset,
+      categories,
+      { dataType: 'expenses', checkFutureData: true },
+    );
+  }, [mergedEvents, selectedPeriod, periodOffset, categories]);
+
+  useEffect(() => {
+    onNavigationStateChange?.(canNavigatePrevious, canNavigateNext);
+  }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
+
+  // Build hierarchical data for Nivo Sunburst
+  const { sunburstData, summaryStats } = useMemo(() => {
+    const { startDate, endDate } = getDateRangeForPeriod(
+      selectedPeriod,
+      DateUtils.toDateAtNoon(new Date()),
+      mergedEvents,
+      categories,
+      periodOffset,
+    );
+
+    // Maps for aggregation (in minor units - cents)
+    // Ring 1: Top-level categories
+    const categoryTotals = new Map<string, number>();
+    // Ring 2: Subcategories and category-level items
+    const subcategoryTotals = new Map<
+      string,
+      { value: number; parentId: string }
+    >();
+    const categoryLevelItems = new Map<
+      string,
+      { value: number; categoryId: string; itemName: string }
+    >();
+    // Ring 3: Subcategory-level items
+    const subcategoryLevelItems = new Map<
+      string,
+      { value: number; subcategoryId: string; itemName: string }
+    >();
+
+    // Aggregate data in minor units (cents)
+    mergedEvents
+      .filter((event) => {
+        const eventDate = event.dueOn;
+        const category =
+          event.item?.category ||
+          categories.find((c) => c.id === event.item?.cat);
+        return (
+          event.sts !== ItemEventStatus.Deleted &&
+          category?.typ === 'E' &&
+          eventDate >= startDate &&
+          eventDate < endDate
+        );
+      })
+      .forEach((event) => {
+        const category =
+          event.item?.category ||
+          categories.find((c) => c.id === event.item?.cat);
+        if (!category) return;
+
+        // Keep amount in minor units (cents) for accurate calculations
+        const amountInMinorUnits = Math.abs(event.amt);
+        const itemName = event.item?.nm || event.displayName || 'Unknown Item';
+        const itemKey = `${category.id}-${itemName}`;
+
+        // Determine if this item belongs to a subcategory or top-level category
+        if (category.par) {
+          // Item belongs to a subcategory
+          const existing = subcategoryLevelItems.get(itemKey) || {
+            value: 0,
+            subcategoryId: category.id,
+            itemName,
+          };
+          subcategoryLevelItems.set(itemKey, {
+            value: existing.value + amountInMinorUnits,
+            subcategoryId: category.id,
+            itemName,
+          });
+
+          // Aggregate subcategory total
+          const existingSubcat = subcategoryTotals.get(category.id) || {
+            value: 0,
+            parentId: category.par,
+          };
+          subcategoryTotals.set(category.id, {
+            value: existingSubcat.value + amountInMinorUnits,
+            parentId: category.par,
+          });
+
+          // Aggregate to parent category
+          categoryTotals.set(
+            category.par,
+            (categoryTotals.get(category.par) || 0) + amountInMinorUnits,
+          );
+        } else {
+          // Item belongs directly to a top-level category
+          const existing = categoryLevelItems.get(itemKey) || {
+            value: 0,
+            categoryId: category.id,
+            itemName,
+          };
+          categoryLevelItems.set(itemKey, {
+            value: existing.value + amountInMinorUnits,
+            categoryId: category.id,
+            itemName,
+          });
+
+          // Aggregate to category
+          categoryTotals.set(
+            category.id,
+            (categoryTotals.get(category.id) || 0) + amountInMinorUnits,
+          );
+        }
+      });
+
+    const totalExpensesInMinorUnits = Array.from(categoryTotals.values()).reduce(
+      (sum, val) => sum + val,
+      0,
+    );
+
+    // Build hierarchical tree structure for D3 Sunburst
+    const categoryEntries = Array.from(categoryTotals.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([catId], index) => {
+        const cat = categories.find((c) => c.id === catId);
+        const baseColor = COLORS[index % COLORS.length];
+
+        // Get subcategories for this category
+        const subcatsForThisCategory = Array.from(subcategoryTotals.entries())
+          .filter(([_, data]) => data.parentId === catId)
+          .sort((a, b) => b[1].value - a[1].value);
+
+        // Get category-level items
+        const categoryItems = Array.from(categoryLevelItems.entries())
+          .filter(([_, data]) => data.categoryId === catId)
+          .sort((a, b) => b[1].value - a[1].value);
+
+        const children: any[] = [];
+
+        // Add subcategories as children
+        subcatsForThisCategory.forEach(([subcatId, data]) => {
+          const subcat = categories.find((c) => c.id === subcatId);
+          const subcatColor = adjustColor(baseColor, 20);
+
+          // Get items for this subcategory
+          const subcatItems = Array.from(subcategoryLevelItems.entries())
+            .filter(([_, itemData]) => itemData.subcategoryId === subcatId)
+            .sort((a, b) => b[1].value - a[1].value);
+
+          const subcatChildren = subcatItems.map(([, itemData]) => ({
+            name: itemData.itemName,
+            value: itemData.value,
+            color: adjustColor(subcatColor, 20),
+          }));
+
+          children.push({
+            name: subcat?.nm || 'Unknown',
+            color: subcatColor,
+            children: subcatChildren.length > 0 ? subcatChildren : undefined,
+          });
+        });
+
+        // Add category-level items as children
+        categoryItems.forEach(([, itemData]) => {
+          children.push({
+            name: itemData.itemName,
+            value: itemData.value,
+            color: adjustColor(baseColor, 20),
+          });
+        });
+
+        return {
+          name: cat?.nm || 'Unknown',
+          color: baseColor,
+          children: children.length > 0 ? children : undefined,
+        };
+      });
+
+    const sunburstRoot = {
+      name: 'Expenses',
+      color: 'transparent',
+      children: categoryEntries,
+    };
+
+    const avgCategoryInMinorUnits =
+      categoryEntries.length > 0 ? totalExpensesInMinorUnits / categoryEntries.length : 0;
+    const topCategory = categoryEntries.length > 0 ? categoryEntries[0] : null;
+
+    return {
+      sunburstData: sunburstRoot,
+      summaryStats: {
+        totalExpensesInMinorUnits,
+        avgCategoryInMinorUnits,
+        topCategory,
+        categoryCount: categoryEntries.length,
+      },
+    };
+  }, [mergedEvents, categories, currency, selectedPeriod, periodOffset]);
+
+  const formatCurrency = (valueInMinorUnits: number) => {
+    const valueInMajorUnits = NumberUtils.currencyToMajorUnits(
+      valueInMinorUnits,
+      currency,
+    );
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: currency,
+    }).format(valueInMajorUnits);
+  };
+
+  if (isLoadingHistory) {
+    return (
+      <div
+        style={{
+          position: 'relative',
+          height: '400px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <div style={{ textAlign: 'center' }}>
+          <IonSpinner name="crescent" />
+          <p style={{ marginTop: '16px', color: 'var(--ion-color-medium)' }}>
+            Loading resolved transactions...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    console.error('Chart history error:', error);
+  }
+
+  const today = DateUtils.toDateAtNoon(new Date());
+  const { startDate, endDate } = getDateRangeForPeriod(
+    selectedPeriod,
+    today,
+    mergedEvents,
+    categories,
+    periodOffset,
+  );
+  const isCurrentPeriod = today >= startDate && today < endDate;
+  const hasData =
+    sunburstData && sunburstData.children && sunburstData.children.length > 0;
+
+  return (
+    <div
+      style={{
+        width: '100%',
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      {!hasData ? (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            height: '400px',
+            color: 'var(--ion-color-medium)',
+            border: '1px solid var(--ion-color-light)',
+            borderRadius: '8px',
+            backgroundColor: 'var(--ion-color-light-tint)',
+          }}
+        >
+          <div style={{ textAlign: 'center' }}>
+            <p
+              style={{
+                margin: 0,
+                fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
+                fontWeight: 500,
+              }}
+            >
+              No expense data for{' '}
+              {getPeriodDisplayName(
+                selectedPeriod,
+                startDate,
+                endDate,
+                isCurrentPeriod,
+              )}
+            </p>
+          </div>
+        </div>
+      ) : (
+        <D3SunburstChart
+          data={sunburstData}
+          width={isMobile ? 350 : 500}
+          height={isMobile ? 350 : 500}
+          formatValue={(value) => formatCurrency(value)}
+          legendTitle={`Total Expenses: ${formatCurrency(summaryStats.totalExpensesInMinorUnits)}`}
+        />
+      )}
+    </div>
+  );
+};
+
+export default CategoryBreakdown3LevelChart;

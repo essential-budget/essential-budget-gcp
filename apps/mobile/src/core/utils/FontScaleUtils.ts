@@ -27,6 +27,7 @@ export function getScaledChartFonts() {
     legend: Math.round(14 * scale),
     tooltip: Math.round(14 * scale),
     title: Math.round(18 * scale),
+    pageTitle: Math.round(20 * scale),
     summaryValue: Math.round(13 * scale),
     summaryLabel: Math.round(11 * scale),
     emptyStateIcon: Math.round(32 * scale),
@@ -34,5 +35,8 @@ export function getScaledChartFonts() {
     emptyStateText: Math.round(14 * scale),
     emptyStateSubtext: Math.round(16 * scale),
     pieLabel: Math.round(12 * scale),
+    sunburstCenterName: Math.round(16 * scale),
+    sunburstCenterValue: Math.round(14 * scale),
+    sunburstCenterPercentage: Math.round(13 * scale),
   };
 }
