@@ -1,6 +1,6 @@
 /// <reference types="vitest" />
 
-import legacy from '@vitejs/plugin-legacy';
+// import legacy from '@vitejs/plugin-legacy'; // Disabled - not needed for mobile apps (always modern WebView)
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
 import path from 'path';
@@ -39,14 +39,28 @@ export default defineConfig(({ mode }) => {
   };
 
   return {
+    optimizeDeps: {
+      // Exclude D3 modules from pre-bundling to avoid hanging during build
+      // D3 modules are already ES modules and don't need optimization
+      exclude: [
+        'd3-selection',
+        'd3-hierarchy',
+        'd3-shape',
+        'd3-scale',
+        'd3-interpolate',
+        'd3-scale-chromatic',
+      ],
+    },
     server: {
       port: 4000,
       strictPort: true, // Fail if port is already in use instead of auto-incrementing
-      // Enable HTTPS for localhost to support Firebase redirect auth
-      https: mode === 'development' ? {
-        key: fs.readFileSync(path.resolve(__dirname, 'certs/localhost.key')),
-        cert: fs.readFileSync(path.resolve(__dirname, 'certs/localhost.crt')),
-      } : undefined,
+      // Enable HTTPS for localhost to support Firebase redirect auth (development only)
+      ...(mode === 'development' && fs.existsSync(path.resolve(__dirname, 'certs/localhost.key')) ? {
+        https: {
+          key: fs.readFileSync(path.resolve(__dirname, 'certs/localhost.key')),
+          cert: fs.readFileSync(path.resolve(__dirname, 'certs/localhost.crt')),
+        }
+      } : {}),
       // Proxy Firebase auth handler to firebaseapp.com
       proxy: mode === 'development' ? {
         '/__/auth': {
@@ -65,7 +79,7 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       react(),
-      legacy(),
+      // legacy(), // Disabled - not needed for mobile apps with modern WebViews
       {
         name: 'html-transform',
         transformIndexHtml(html: string) {

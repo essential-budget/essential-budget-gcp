@@ -50,11 +50,15 @@ if [ -f ~/.nvm/nvm.sh ]; then
     nvm use
 fi
 
-# Step 3: Build the frontend for production
+# Step 3: Build shared package first (required dependency)
+echo "Building shared package..."
+(cd packages/shared && bun run build)
+
+# Step 4: Build the frontend for production
 echo "Building frontend for production..."
 (cd apps/mobile && npm run build:production)
 
-# Step 4: Deploy to Firebase Hosting
+# Step 5: Deploy to Firebase Hosting
 echo "Deploying to Firebase Hosting..."
 firebase deploy --only hosting
 

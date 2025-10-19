@@ -6,7 +6,7 @@ console.log('🔍 TypeScript: Checking types...');
 
 try {
   // Run TypeScript compiler
-  execSync('tsc --noEmit --pretty', { 
+  execSync('npx tsc --noEmit --pretty', {
     stdio: 'inherit',
     cwd: process.cwd()
   });
@@ -20,7 +20,7 @@ try {
   
   // Check if these are only the known pre-existing errors
   try {
-    const output = execSync('tsc --noEmit 2>&1', { 
+    const output = execSync('npx tsc --noEmit 2>&1', { 
       encoding: 'utf8',
       cwd: process.cwd() 
     });
