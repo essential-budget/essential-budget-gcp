@@ -285,7 +285,7 @@ const AppContent: React.FC = () => {
             path={ROUTES.BUDGET_TRACKER_PUBLIC_BUDGET}
             component={PublicBudgetView}
           />
-          <PrivateRoute exact path={ROUTES.HOME} component={HomePage} />
+          {/* <PrivateRoute exact path={ROUTES.HOME} component={HomePage} /> */}
           <PrivateRoute
             exact
             path={ROUTES.BUDGET_TRACKER_BUDGETS}
@@ -296,7 +296,7 @@ const AppContent: React.FC = () => {
             render={() => <TabsContainer />}
           />
           <Route exact path={ROUTES.BUDGET_TRACKER}>
-            <Redirect to={ROUTES.HOME} />
+            <Redirect to={ROUTES.BUDGET_TRACKER_BUDGETS} />
           </Route>
           <Route exact path={ROUTES.ABOUT} component={AboutPage} />
           <Route exact path={ROUTES.USER_ACCOUNT} component={AccountPage} />
@@ -317,7 +317,7 @@ const AppContent: React.FC = () => {
             component={PriceInsightsPage}
           />
           <Route path="*">
-            <Redirect to={ROUTES.HOME} />
+            <Redirect to={ROUTES.BUDGET_TRACKER_BUDGETS} />
           </Route>
         </Switch>
       </div>
