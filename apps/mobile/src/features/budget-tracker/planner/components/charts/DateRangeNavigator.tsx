@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { IonButton, IonIcon } from '@ionic/react';
-import { chevronBackOutline, chevronForwardOutline } from 'ionicons/icons';
+import { chevronBack, chevronForward } from 'ionicons/icons';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 
@@ -63,7 +63,7 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
         alignItems: 'center',
         gap: '0px',
         fontSize: `${scaledFontSizes.legend}px`,
-        color: 'var(--ion-color-medium)',
+        color: 'var(--ion-text-color)',
         // marginLeft: isMobile ? '8px' : '16px',
         flex: 1,
         width: `${Math.round(250 * fontSize)}px`,
@@ -75,19 +75,8 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
         size="small"
         onClick={onPrevious}
         disabled={!canGoPrevious}
-        style={{
-          '--padding-start': '0px',
-          '--padding-end': '0px',
-          minWidth: `${Math.round((isMobile ? 24 : 28) * fontSize)}px`,
-          height: `${Math.round((isMobile ? 24 : 28) * fontSize)}px`,
-          flexShrink: 0,
-          margin: 0,
-        }}
       >
-        <IonIcon
-          icon={chevronBackOutline}
-          style={{ fontSize: `${isMobile ? scaledFontSizes.emptyStateSubtext : Math.round(20 * fontSize)}px` }}
-        />
+        <IonIcon slot="icon-only" icon={chevronBack} />
       </IonButton>
       <span
         style={{
@@ -109,19 +98,8 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
         size="small"
         onClick={onNext}
         disabled={!canGoNext}
-        style={{
-          '--padding-start': '0px',
-          '--padding-end': '0px',
-          minWidth: `${Math.round((isMobile ? 24 : 28) * fontSize)}px`,
-          height: `${Math.round((isMobile ? 24 : 28) * fontSize)}px`,
-          flexShrink: 0,
-          margin: 0,
-        }}
       >
-        <IonIcon
-          icon={chevronForwardOutline}
-          style={{ fontSize: `${isMobile ? scaledFontSizes.emptyStateSubtext : Math.round(20 * fontSize)}px` }}
-        />
+        <IonIcon slot="icon-only" icon={chevronForward} />
       </IonButton>
     </div>
   );

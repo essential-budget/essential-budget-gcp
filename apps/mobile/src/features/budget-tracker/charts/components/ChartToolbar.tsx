@@ -71,7 +71,7 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
           overflow: 'hidden',
         }}
       >
-        <IonButton id="chart-select" disabled={disabled}>
+        <IonButton id="chart-select">
           <IonIcon slot="icon-only" icon={barChart} />
         </IonButton>
         <IonPopover
