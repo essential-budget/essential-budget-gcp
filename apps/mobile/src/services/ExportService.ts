@@ -1,7 +1,7 @@
-import ExcelJS from 'exceljs';
 import { saveAs } from 'file-saver';
 import { format } from 'date-fns';
 import { DateUtils } from '@my-eb-app/shared';
+import type ExcelJS from 'exceljs';
 import {
   GridItemEvent,
   ItemEvent,
@@ -70,7 +70,9 @@ export class ExportService {
     currency: string = 'USD',
   ): Promise<void> {
     void accounts; // Accounts data is now extracted from activeColumns
-    const workbook = new ExcelJS.Workbook();
+    // Lazy load ExcelJS only when export is triggered
+    const ExcelJS = await import('exceljs');
+    const workbook = new ExcelJS.default.Workbook();
     const worksheet = workbook.addWorksheet(budgetName);
 
     // Build columns based on active columns

@@ -55,15 +55,8 @@ const LoginPage: React.FC = () => {
     [present],
   );
 
-  // Redirect to home if user is already authenticated
-  useEffect(() => {
-    if (user) {
-      console.log(
-        '[LoginPage] User already authenticated, redirecting to home',
-      );
-      history.push(ROUTES.HOME);
-    }
-  }, [user, history]);
+  // Note: Redirect logic is handled by the Route in App.tsx
+  // The router intercepts the login route and redirects if user is authenticated
 
   const getErrorMessage = (error: AuthError): string => {
     switch (error.code) {
@@ -105,7 +98,7 @@ const LoginPage: React.FC = () => {
 
         if (result.success && auth.currentUser) {
           // Consent will be recorded by auth state listener in AuthContext
-          history.push(ROUTES.HOME);
+          history.replace(ROUTES.BUDGET_TRACKER_BUDGETS);
         } else {
           showToast(result.error || 'Google sign-in failed', true);
           sessionStorage.removeItem('consentAccepted');

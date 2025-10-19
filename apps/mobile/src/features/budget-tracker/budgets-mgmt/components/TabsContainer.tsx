@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, lazy, Suspense } from 'react';
 import { Switch, Redirect, Route, useParams } from 'react-router-dom';
 import {
   IonIcon,
@@ -28,8 +28,11 @@ import ItemsPage from '@/features/budget-tracker/setup/pages/ItemsPage';
 import PlannerPage from '@/features/budget-tracker/planner/pages/PlannerPage';
 import MorePage from '@/features/budget-tracker/more/pages/MorePage';
 import HistoryPage from '@/features/budget-tracker/history/pages/HistoryPage';
-import ChartsPage from '@/features/budget-tracker/charts/pages/ChartsPage';
+import DelayedSpinner from '@/core/components/DelayedSpinner';
 import './TabsContainer.scss';
+
+// Lazy load ChartsPage to defer loading chart libraries (d3, recharts)
+const ChartsPage = lazy(() => import('@/features/budget-tracker/analytics/pages/ChartsPage'));
 import { useApp } from '@/core/features/app/contexts/AppContext';
 
 interface RouteParams {
@@ -144,12 +147,20 @@ const TabsContainer: React.FC = () => {
           <BudgetRequiredRoute
             exact
             path={ROUTES.BUDGET_TRACKER_ANALYTICS_CHART}
-            component={ChartsPage}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <ChartsPage />
+              </Suspense>
+            )}
           />
           <BudgetRequiredRoute
             exact
             path={ROUTES.BUDGET_TRACKER_ANALYTICS}
-            component={ChartsPage}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <ChartsPage />
+              </Suspense>
+            )}
           />
           <Redirect
             from={ROUTES.BUDGET_TRACKER_SETUP}

@@ -3,8 +3,8 @@ import {
   ItemEventStatus,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { PeriodType } from './PeriodSelector';
-import { getDateRangeForPeriod } from '../../utils/chartUtils';
+import { PeriodType } from '../components/charts/PeriodSelector';
+import { getDateRangeForPeriod } from './chartUtils';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { DateUtils, TimeUnit } from '@my-eb-app/shared';
 

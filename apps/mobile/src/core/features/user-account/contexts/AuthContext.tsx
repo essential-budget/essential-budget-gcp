@@ -110,10 +110,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, []);
 
-  if (loading) {
-    return null;
-  }
-
+  // Always render children with loading state
+  // This allows the app to show a loading spinner instead of a blank screen
   return (
     <AuthContext.Provider value={{ user, loading }}>
       {children}

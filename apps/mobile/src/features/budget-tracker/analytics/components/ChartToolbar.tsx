@@ -12,8 +12,8 @@ import {
 import { barChart } from 'ionicons/icons';
 import PeriodSelector, {
   PeriodType,
-} from '@/features/budget-tracker/planner/components/charts/PeriodSelector';
-import DateRangeNavigator from '@/features/budget-tracker/planner/components/charts/DateRangeNavigator';
+} from './charts/PeriodSelector';
+import DateRangeNavigator from './charts/DateRangeNavigator';
 import { chartTypes } from '../constants/chartTypes';
 
 

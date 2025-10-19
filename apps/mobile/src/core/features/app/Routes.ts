@@ -19,13 +19,13 @@ export const ROUTES = {
   ABOUT: '/about',
   // AI Features
   AI_CHAT: '/ai-chat',
-  // Receipt Scanner
-  RECEIPT_SCANNER: '/receipt-scanner',
-  RECEIPT_DETAILS: '/receipt/:id',
-  RECEIPT_LIST: '/receipts',
-  // Price Intelligence
-  PRICE_INSIGHTS: '/price-insights',
-  GROCERY_LIST: '/grocery-list',
+  // Receipt Scanner (ON HOLD)
+  // RECEIPT_SCANNER: '/receipt-scanner',
+  // RECEIPT_DETAILS: '/receipt/:id',
+  // RECEIPT_LIST: '/receipts',
+  // Price Intelligence / Shopping Lists (ON HOLD)
+  // PRICE_INSIGHTS: '/price-insights',
+  // GROCERY_LIST: '/grocery-list',
   // User Pages
   USER: '/user',
   USER_ACCOUNT: '/user/account',
