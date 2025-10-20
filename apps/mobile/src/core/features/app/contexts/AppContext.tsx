@@ -195,7 +195,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
             setBudgets(null); // Loading state
           } else {
             const sortedBudgets = [...newBudgets].sort(
-              (a, b) => a.sort - b.sort,
+              (a, b) => (a.sort ?? 0) - (b.sort ?? 0),
             );
             setBudgets(sortedBudgets);
           }
