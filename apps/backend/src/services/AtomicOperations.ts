@@ -862,19 +862,22 @@ export class AtomicOperations {
 
             if (hashExists.length === 0) {
               // Insert transaction (links to ephemeral event by item_id + position)
+              // Mark as bank-reconciled since it comes from bank statement matching
               await tx`
                 INSERT INTO transactions (
                   item_id,
                   position,
                   amount,
                   date,
-                  description
+                  description,
+                  source
                 ) VALUES (
                   ${match.itemId},
                   ${match.eventPos},
                   ${match.transaction.amount},
                   ${match.transaction.date},
-                  ${match.transaction.description}
+                  ${match.transaction.description},
+                  'bank-reconciled'
                 )
               `;
 

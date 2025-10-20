@@ -1466,28 +1466,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         return;
       }
 
-      // Update account balance if requested
-      // IMPORTANT: Never update balance for tracked items - the actual transactions already updated it
-      if (updateBalance && !itemEvent.item.trk) {
-        const newBalance =
-          itemEvent.item.account.bal +
-          (itemEvent.item.category.typ === INCOME_CATEGORY
-            ? itemEvent.amt
-            : -itemEvent.amt);
-
-        await this.accountRepository.updateBalance(
-          itemEvent.item.account.id,
-          newBalance,
-        );
-      }
-
-      // Add to item's resolved array
-      if (!itemEvent.item.res) {
-        itemEvent.item.res = [];
-      }
-      itemEvent.item.res.push(itemEvent.pos);
-      await this.itemRepository.saveItem(itemEvent.item, false);
-
       // Get the latest change data from in-memory (synchronous, no overhead)
       const latestChange = this.itemChangeRepository
         .getCurrentChanges()
@@ -1498,17 +1476,20 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         itemEvent.change = latestChange;
       }
 
-      // Create history record using the actual event with latest change
-      await this.historyRepository.createHistoryItem(
-        await this.createHistoryItemFromEvent(itemEvent),
-      );
+      // Use atomic endpoint to handle everything in a single ACID transaction:
+      // 1. Marks position as resolved
+      // 2. Updates account balance
+      // 3. Creates history record
+      // 4. Deletes change record
+      // 5. Publishes SSE event with [item, history, account]
+      await ApiService.getInstance().resolveItemEventAtomic(itemEvent, 'R');
 
-      // Delete any existing change
-      if (itemEvent.change) {
-        await this.itemChangeRepository.deleteChangeForPosition(
-          itemEvent.item.id,
-          itemEvent.pos,
-        );
+      // Update the in-memory item to reflect the resolved position
+      if (!itemEvent.item.res) {
+        itemEvent.item.res = [];
+      }
+      if (!itemEvent.item.res.includes(itemEvent.pos)) {
+        itemEvent.item.res.push(itemEvent.pos);
       }
     } catch (error) {
       await this.handleError(error as Error, {
@@ -1571,38 +1552,22 @@ export class BudgetTrackerService implements IBudgetTrackerService {
             continue;
           }
 
-          // Update account balance if requested (using batch)
-          // IMPORTANT: Never update balance for tracked items - the actual transactions already updated it
-          if (updateBalance && !itemEvent.item.trk) {
-            const isIncome = itemEvent.item.category.typ === 'I';
-            const newBalance =
-              itemEvent.item.account.bal +
-              (isIncome ? itemEvent.amt : -itemEvent.amt);
-
-            await this.accountRepository.updateBalance(
-              itemEvent.item.account.id,
-              newBalance,
-            );
-          }
-
-          // Add to item's resolved array
-          if (!itemEvent.item.res) {
-            itemEvent.item.res = [];
-          }
-          if (!itemEvent.item.res.includes(position)) {
-            itemEvent.item.res.push(position);
-          }
-
           // Add transaction hash if provided (for transaction matching)
           if (transactionHash) {
+            // Use the dedicated endpoint for adding transaction hash
+            await ApiService.getInstance().addTransactionHash(
+              itemEvent.item.id,
+              transactionHash,
+              new Date(),
+            );
+
+            // Update in-memory
             if (!itemEvent.item.txHsh) {
               itemEvent.item.txHsh = [];
             }
             const hashEntry = { h: transactionHash, d: new Date() };
             itemEvent.item.txHsh.push(hashEntry);
           }
-
-          await this.itemRepository.saveItem(itemEvent.item, false);
 
           // Get the latest change data from in-memory (synchronous, no overhead)
           const latestChange = this.itemChangeRepository
@@ -1616,13 +1581,21 @@ export class BudgetTrackerService implements IBudgetTrackerService {
             itemEvent.change = latestChange;
           }
 
-          // Create history record with latest change data
-          await this.historyRepository.createHistoryItem(
-            await this.createHistoryItemFromEvent(itemEvent),
-          );
+          // Use atomic endpoint to handle everything in a single ACID transaction:
+          // 1. Marks position as resolved
+          // 2. Updates account balance
+          // 3. Creates history record
+          // 4. Deletes change record
+          // 5. Publishes SSE event with [item, history, account]
+          await ApiService.getInstance().resolveItemEventAtomic(itemEvent, 'R');
 
-          // Delete any existing change (separate operation, not part of batch)
-          // This is handled separately to match the existing pattern
+          // Update the in-memory item to reflect the resolved position
+          if (!itemEvent.item.res) {
+            itemEvent.item.res = [];
+          }
+          if (!itemEvent.item.res.includes(position)) {
+            itemEvent.item.res.push(position);
+          }
 
           successCount++;
         } catch (error) {
@@ -1635,28 +1608,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         }
       }
 
-      // Commit all changes at once
-      if (successCount > 0) {
-        // Delete any existing changes after successful batch commit
-        // This is done separately to match the existing pattern
-        for (const { itemId, position } of resolutions) {
-          const itemEvent = this.getItemEventByIdAndPosition(itemId, position);
-          if (itemEvent?.change) {
-            try {
-              await this.itemChangeRepository.deleteChangeForPosition(
-                itemId,
-                position,
-              );
-            } catch (error) {
-              // Log but don't fail the whole operation since the main resolution succeeded
-              console.warn(
-                `Failed to delete change for ${itemId} at position ${position}:`,
-                error,
-              );
-            }
-          }
-        }
-      }
+      // Note: Changes are now automatically deleted by the atomic endpoint
+      // No need for separate cleanup operations
 
       return { successCount, errorCount, errors };
     } catch (error) {
@@ -2311,25 +2264,30 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Set operation in progress
       this.isOperationInProgress = true;
 
-      // Add to item's deleted array
+      // Get the latest change data from in-memory (synchronous, no overhead)
+      const latestChange = this.itemChangeRepository
+        .getCurrentChanges()
+        .find((c) => c.itemId === event.item.id && c.pos === event.pos);
+
+      // Update the event with latest change data if it exists
+      if (latestChange) {
+        event.change = latestChange;
+      }
+
+      // Use atomic endpoint to handle everything in a single ACID transaction:
+      // 1. Marks position as deleted
+      // 2. Creates history record with status 'D'
+      // 3. Deletes change record (if exists)
+      // 4. Publishes SSE event with [item, history]
+      // Note: Delete operations never affect account balance
+      await ApiService.getInstance().deleteItemEventAtomic(event);
+
+      // Update the in-memory item to reflect the deleted position
       if (!event.item.del) {
         event.item.del = [];
       }
-      event.item.del.push(event.pos);
-      await this.itemRepository.saveItem(event.item);
-
-      // Create history record for deletion BEFORE deleting the change
-      // (history references the change_id via foreign key)
-      await this.historyRepository.createHistoryItem(
-        await this.createHistoryItemFromEvent(event, true),
-      );
-
-      // Delete any existing change AFTER creating history
-      if (event.change) {
-        await this.itemChangeRepository.deleteChangeForPosition(
-          event.item.id,
-          event.pos,
-        );
+      if (!event.item.del.includes(event.pos)) {
+        event.item.del.push(event.pos);
       }
 
       // Clear the selected item event to prevent duplicate operations
@@ -2495,7 +2453,10 @@ export class BudgetTrackerService implements IBudgetTrackerService {
    * Undoes a resolved or deleted history item by reversing the actions.
    * Restores any associated change records and uses batched transactions for atomicity.
    */
-  async undoHistoryItem(historyItem: HistoryItem): Promise<void> {
+  async undoHistoryItem(
+    historyItem: HistoryItem,
+    reverseBalance: boolean = true,
+  ): Promise<void> {
     try {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
@@ -2510,11 +2471,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Call backend API to handle the undo
       // This will:
       // - Remove from item_resolved_positions or item_deleted_positions tables
-      // - Update account balance if needed
+      // - Update account balance if reverseBalance is true
       // - Restore the change record if it exists
       // - Delete the history entry
       // - Update item's res/del arrays in the database
-      await this.apiService.undoHistoryEntry(historyItem.id);
+      await this.apiService.undoHistoryEntry(historyItem.id, reverseBalance);
 
       // The API service reloads items and changes, so we just need to trigger
       // event recalculation by reloading the planner grid data

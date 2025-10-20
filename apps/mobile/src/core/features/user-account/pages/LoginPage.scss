@@ -32,7 +32,9 @@
     width: 100%;
     max-width: 480px;
     margin: 0 auto;
-    padding: 2rem;
+    padding: 1rem;
+    display: flex;
+    justify-content: center;
 
     @media (min-width: 768px) {
       max-width: 700px;
@@ -725,10 +727,11 @@
   .login-page {
     &__content {
       min-height: calc(100vh - 56px); // Account for header toolbar
+      padding: 0 !important;
     }
 
     &__container {
-      padding: 1rem;
+      padding: 0.5rem;
     }
 
     &__header {

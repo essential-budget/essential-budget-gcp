@@ -491,7 +491,7 @@ export class ApiService {
     }
 
     // Composite events affect multiple entity types
-    // affectedEntities: { budgets?: string[], items?: string[], ... }
+    // affectedEntities: { budgets?: string[], items?: string[], accounts?: string[], history?: string[], ... }
     if (!event.affectedEntities) return;
 
     const {
@@ -499,6 +499,7 @@ export class ApiService {
       accounts: accountIds,
       categories: categoryIds,
       items: itemIds,
+      history: historyIds,
     } = event.affectedEntities;
 
     // Handle budget deletions
@@ -574,6 +575,37 @@ export class ApiService {
         ) {
           this.selectedItemSubject.next(null);
         }
+      }
+    }
+
+    // Handle updates/creations - reload affected entities
+    // This handles operations like resolve/delete where multiple entities are updated
+    if (event.operation === 'updated' || event.operation === 'created') {
+      const reloadPromises: Promise<void>[] = [];
+
+      // Reload items if affected (e.g., res/del arrays updated)
+      if (itemIds && itemIds.length > 0) {
+        reloadPromises.push(this.loadItems());
+      }
+
+      // Reload accounts if affected (e.g., balance updated)
+      if (accountIds && accountIds.length > 0) {
+        reloadPromises.push(this.loadAccounts());
+      }
+
+      // Reload history if affected (e.g., new history entry created)
+      if (historyIds && historyIds.length > 0) {
+        reloadPromises.push(this.loadHistory());
+      }
+
+      // Reload changes (always reload when composite event occurs, as changes may be affected)
+      reloadPromises.push(this.loadChanges());
+
+      // Execute all reloads in parallel
+      if (reloadPromises.length > 0) {
+        Promise.all(reloadPromises).catch((error) => {
+          console.error('Error reloading entities after composite update:', error);
+        });
       }
     }
   }
@@ -982,6 +1014,190 @@ export class ApiService {
     }
   }
 
+  async markItemResolved(itemId: string, position: number): Promise<void> {
+    if (!this.budgetId) throw new Error('No budget selected');
+
+    await this.request(
+      'POST',
+      `/api/budgets/${this.budgetId}/items/${itemId}/resolve`,
+      { position },
+    );
+
+    // Optimistic update: Add position to item's resolved array
+    const items = this.itemsSubject.value;
+    if (items) {
+      const updated = items.map((i) => {
+        if (i.id === itemId) {
+          const res = i.res || [];
+          if (!res.includes(position)) {
+            return { ...i, res: [...res, position] };
+          }
+        }
+        return i;
+      });
+      this.itemsSubject.next(updated);
+
+      // Update selectedItemSubject if this is the selected item
+      if (this.selectedItemSubject.value?.id === itemId) {
+        const updatedItem = updated.find((i) => i.id === itemId);
+        this.selectedItemSubject.next(updatedItem || null);
+      }
+    }
+  }
+
+  /**
+   * Atomically resolve an item event in a single ACID transaction.
+   * This endpoint handles all resolution operations on the backend:
+   * 1. Marks position as resolved
+   * 2. Updates account balance
+   * 3. Creates history record
+   * 4. Deletes change record
+   * 5. Publishes SSE event with [item, history, account]
+   */
+  async resolveItemEventAtomic(
+    itemEvent: ItemEvent,
+    status: 'R' | 'D' = 'R',
+  ): Promise<{ success: boolean; historyId: string }> {
+    if (!this.budgetId) throw new Error('No budget selected');
+
+    const result = await this.request<{ success: boolean; historyId: string }>(
+      'POST',
+      `/api/budgets/${this.budgetId}/items/${itemEvent.item.id}/resolve-event`,
+      { itemEvent, status },
+    );
+
+    // Optimistic update: Add position to item's resolved array
+    const items = this.itemsSubject.value;
+    if (items) {
+      const updated = items.map((i) => {
+        if (i.id === itemEvent.item.id) {
+          const res = i.res || [];
+          if (!res.includes(itemEvent.pos)) {
+            return { ...i, res: [...res, itemEvent.pos] };
+          }
+        }
+        return i;
+      });
+      this.itemsSubject.next(updated);
+
+      // Update selectedItemSubject if this is the selected item
+      if (this.selectedItemSubject.value?.id === itemEvent.item.id) {
+        const updatedItem = updated.find((i) => i.id === itemEvent.item.id);
+        this.selectedItemSubject.next(updatedItem || null);
+      }
+    }
+
+    return result;
+  }
+
+  async markItemDeleted(itemId: string, position: number): Promise<void> {
+    if (!this.budgetId) throw new Error('No budget selected');
+
+    await this.request(
+      'POST',
+      `/api/budgets/${this.budgetId}/items/${itemId}/delete-position`,
+      { position },
+    );
+
+    // Optimistic update: Add position to item's deleted array
+    const items = this.itemsSubject.value;
+    if (items) {
+      const updated = items.map((i) => {
+        if (i.id === itemId) {
+          const del = i.del || [];
+          if (!del.includes(position)) {
+            return { ...i, del: [...del, position] };
+          }
+        }
+        return i;
+      });
+      this.itemsSubject.next(updated);
+
+      // Update selectedItemSubject if this is the selected item
+      if (this.selectedItemSubject.value?.id === itemId) {
+        const updatedItem = updated.find((i) => i.id === itemId);
+        this.selectedItemSubject.next(updatedItem || null);
+      }
+    }
+  }
+
+  /**
+   * Atomically delete an item event in a single ACID transaction.
+   * This endpoint handles all deletion operations on the backend:
+   * 1. Marks position as deleted
+   * 2. Creates history record with status 'D'
+   * 3. Deletes change record (if exists)
+   * 4. Publishes SSE event with [item, history]
+   * Note: Delete operations never affect account balance
+   */
+  async deleteItemEventAtomic(
+    itemEvent: ItemEvent,
+  ): Promise<{ success: boolean; historyId: string }> {
+    if (!this.budgetId) throw new Error('No budget selected');
+
+    const result = await this.request<{ success: boolean; historyId: string }>(
+      'POST',
+      `/api/budgets/${this.budgetId}/items/${itemEvent.item.id}/delete-event`,
+      { itemEvent },
+    );
+
+    // Optimistic update: Add position to item's deleted array
+    const items = this.itemsSubject.value;
+    if (items) {
+      const updated = items.map((i) => {
+        if (i.id === itemEvent.item.id) {
+          const del = i.del || [];
+          if (!del.includes(itemEvent.pos)) {
+            return { ...i, del: [...del, itemEvent.pos] };
+          }
+        }
+        return i;
+      });
+      this.itemsSubject.next(updated);
+
+      // Update selectedItemSubject if this is the selected item
+      if (this.selectedItemSubject.value?.id === itemEvent.item.id) {
+        const updatedItem = updated.find((i) => i.id === itemEvent.item.id);
+        this.selectedItemSubject.next(updatedItem || null);
+      }
+    }
+
+    return result;
+  }
+
+  async addTransactionHash(
+    itemId: string,
+    hash: string,
+    date: Date,
+  ): Promise<void> {
+    if (!this.budgetId) throw new Error('No budget selected');
+
+    await this.request(
+      'POST',
+      `/api/budgets/${this.budgetId}/items/${itemId}/transaction-hash`,
+      { hash, date },
+    );
+
+    // Optimistic update: Add hash to item's transaction hash array
+    const items = this.itemsSubject.value;
+    if (items) {
+      const updated = items.map((i) => {
+        if (i.id === itemId) {
+          const txHsh = i.txHsh || [];
+          return { ...i, txHsh: [...txHsh, { h: hash, d: date }] };
+        }
+        return i;
+      });
+      this.itemsSubject.next(updated);
+
+      // Update selectedItemSubject if this is the selected item
+      if (this.selectedItemSubject.value?.id === itemId) {
+        const updatedItem = updated.find((i) => i.id === itemId);
+        this.selectedItemSubject.next(updatedItem || null);
+      }
+    }
+  }
+
   selectItem(item: Item | null): void {
     this.selectedItemSubject.next(item);
   }
@@ -1204,7 +1420,10 @@ export class ApiService {
     }
   }
 
-  async undoHistoryEntry(historyId: string): Promise<{
+  async undoHistoryEntry(
+    historyId: string,
+    reverseBalance: boolean = true,
+  ): Promise<{
     success: boolean;
     itemId: string;
     position: number;
@@ -1217,7 +1436,9 @@ export class ApiService {
       itemId: string;
       position: number;
       changeRestored: boolean;
-    }>('POST', `/api/budgets/${this.budgetId}/history/${historyId}/undo`);
+    }>('POST', `/api/budgets/${this.budgetId}/history/${historyId}/undo`, {
+      reverseBalance,
+    });
 
     // Optimistic update - remove from history
     const history = this.historySubject.value;

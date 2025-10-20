@@ -540,13 +540,15 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         position,
         amount,
         date,
-        description
+        description,
+        source
       ) VALUES (
         ${change.itemId},
         ${change.pos},
         ${transaction.amount},
         ${transaction.date},
-        ${transaction.description || null}
+        ${transaction.description || null},
+        'manual'
       )
     `;
 
@@ -573,13 +575,24 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     if (!changeRecord) throw new Error('Change not found');
 
     await this.executeInTransaction(async (tx) => {
-      // First, clear existing transactions for this change (by item_id + position)
+      // First, get existing hashes for this change's transactions (if any)
+      const existingTransactionHashes = await tx`
+        SELECT DISTINCT th.hash
+        FROM transaction_hashes th
+        WHERE th.item_id = ${changeRecord.itemId}
+      `;
+      const existingHashSet = new Set(
+        existingTransactionHashes.map((h) => h.hash),
+      );
+
+      // Clear existing transactions for this change (by item_id + position)
       await tx`
         DELETE FROM transactions
         WHERE item_id = ${changeRecord.itemId} AND position = ${changeRecord.pos}
       `;
 
       // Insert new transactions into the normalized transactions table
+      // Set source based on whether transaction has a hash (bank-reconciled) or not (manual)
       if (transactions.length > 0) {
         await tx`
           INSERT INTO transactions ${tx(
@@ -589,45 +602,40 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
               amount: t.amount,
               date: t.date,
               description: t.description || null,
+              source: t.hash ? 'bank-reconciled' : 'manual',
             })),
           )}
         `;
       }
 
-      // Update item hash registry if hashes are provided
-      const hashesToAdd = transactions
-        .filter((t) => t.hash)
-        .map((t) => ({
-          item_id: itemId,
-          hash: t.hash!,
-          created_at: new Date(),
-        }));
+      // Determine which hashes to add and which to remove
+      const newHashSet = new Set(
+        transactions.filter((t) => t.hash).map((t) => t.hash!),
+      );
 
-      if (hashesToAdd.length > 0) {
-        // Check which hashes already exist
-        const existingHashes = await tx`
-          SELECT hash
-          FROM transaction_hashes
+      // Hashes to remove: exist in DB but not in new transactions
+      const hashesToRemove = [...existingHashSet].filter(
+        (h) => !newHashSet.has(h),
+      );
+
+      // Hashes to add: exist in new transactions but not in DB
+      const hashesToAdd = [...newHashSet].filter((h) => !existingHashSet.has(h));
+
+      // Remove orphaned hashes
+      if (hashesToRemove.length > 0) {
+        await tx`
+          DELETE FROM transaction_hashes
           WHERE item_id = ${itemId}
-            AND hash = ANY(${hashesToAdd.map((h) => h.hash)})
+            AND hash = ANY(${hashesToRemove})
         `;
+      }
 
-        const existingHashSet = new Set(existingHashes.map((h) => h.hash));
-
-        // Only insert new hashes that don't already exist
-        const newHashes = hashesToAdd.filter(
-          (h) => !existingHashSet.has(h.hash),
-        );
-
-        if (newHashes.length > 0) {
-          await tx`
-            INSERT INTO transaction_hashes (item_id, hash)
-            SELECT * FROM ${tx(newHashes.map((h) => ({ item_id: h.item_id, hash: h.hash })))}
-          `;
-        }
-
-        // No need to update items table - transaction_hashes table is the source of truth
-        // The item repository handles assembling txHsh from the transaction_hashes table
+      // Add new hashes
+      if (hashesToAdd.length > 0) {
+        await tx`
+          INSERT INTO transaction_hashes (item_id, hash)
+          SELECT * FROM ${tx(hashesToAdd.map((hash) => ({ item_id: itemId, hash })))}
+        `;
       }
     });
 

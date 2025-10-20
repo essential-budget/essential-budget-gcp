@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   IonContent,
   IonText,
@@ -7,6 +7,9 @@ import {
   IonLabel,
   IonList,
   IonNote,
+  IonButton,
+  IonSpinner,
+  IonToggle,
 } from '@ionic/react';
 import {
   warning,
@@ -21,7 +24,7 @@ import type { HistoryItem } from '@my-eb-app/shared/types/budget-tracker';
 interface HistoryUndoConfirmDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  onConfirm: () => void;
+  onConfirm: (reverseBalance: boolean) => void;
   historyItem: HistoryItem;
   isUndoing?: boolean;
 }
@@ -33,59 +36,31 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
   historyItem,
   isUndoing = false,
 }) => {
-  const handleConfirm = () => {
-    onConfirm();
-  };
-
+  const [reverseBalance, setReverseBalance] = useState(true);
   const isDeleted = historyItem.sts === 'D';
+
+  // Reset toggle when modal opens
+  useEffect(() => {
+    if (isOpen) {
+      setReverseBalance(true);
+    }
+  }, [isOpen]);
+
+  const handleConfirm = () => {
+    // For deleted events, never reverse balance (they never affected it)
+    // For resolved events, use the toggle value
+    onConfirm(isDeleted ? false : reverseBalance);
+  };
 
   return (
     <StandardModalLayout
       isOpen={isOpen}
       onClose={onClose}
-      onSave={handleConfirm}
-      title="Confirm Undo"
-      saveButtonText="Undo"
-      saveButtonColor="primary"
-      isSaving={isUndoing}
-      cancelButtonText="Cancel"
+      title={`${isDeleted ? 'Undo Deletion' : 'Undo Resolution'} of ${historyItem.nm}`}
+      showCloseIconOnly={true}
     >
       <IonContent>
         <div className="ion-padding">
-          {/* Warning Header with Icon */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '12px',
-              marginBottom: '20px',
-              padding: '16px',
-              backgroundColor: 'rgba(0, 122, 255, 0.1)',
-              borderRadius: '8px',
-              border: '1px solid rgba(0, 122, 255, 0.2)',
-            }}
-          >
-            <IonIcon
-              icon={arrowUndoOutline}
-              color="primary"
-              style={{ fontSize: '32px' }}
-            />
-            <div style={{ flex: 1 }}>
-              <IonText color="primary">
-                <h4 style={{ margin: 0, fontWeight: 600 }}>
-                  {isDeleted ? 'Undo Deletion' : 'Undo Resolution'}
-                </h4>
-              </IonText>
-              <IonText color="medium">
-                <p style={{ margin: '4px 0 0 0', fontSize: '14px' }}>
-                  {isDeleted
-                    ? `Restore "${historyItem.nm}" to the planner`
-                    : `Reverse resolution of "${historyItem.nm}"`}
-                </p>
-              </IonText>
-            </div>
-          </div>
-
           {/* What will happen */}
           <div style={{ marginBottom: '20px' }}>
             <IonText color="dark">
@@ -103,9 +78,7 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
                 <IonLabel>
                   <strong>Restore to Planner</strong>
                   <br />
-                  <IonNote>
-                    The item will be returned to your planner as an active event
-                  </IonNote>
+                  <IonNote>The event will be returned to your planner</IonNote>
                 </IonLabel>
               </IonItem>
 
@@ -115,14 +88,39 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
                     '--background': 'transparent',
                     '--padding-start': '0',
                   }}
+                  lines="none"
                 >
                   <IonIcon icon={walletOutline} color="medium" slot="start" />
                   <IonLabel>
                     <strong>Reverse Balance Change</strong>
                     <br />
                     <IonNote>
-                      Your account balance will be adjusted to reverse the
-                      transaction
+                      Adjust your account balance to reverse the transaction
+                    </IonNote>
+                  </IonLabel>
+                  <IonToggle
+                    slot="end"
+                    checked={reverseBalance}
+                    onIonChange={(e) => setReverseBalance(e.detail.checked)}
+                    disabled={isUndoing}
+                  />
+                </IonItem>
+              )}
+
+              {isDeleted && (
+                <IonItem
+                  style={{
+                    '--background': 'transparent',
+                    '--padding-start': '0',
+                  }}
+                  lines="none"
+                >
+                  <IonIcon icon={walletOutline} color="medium" slot="start" />
+                  <IonLabel>
+                    <strong>Account Balance</strong>
+                    <br />
+                    <IonNote>
+                      Your account balance will not be modified
                     </IonNote>
                   </IonLabel>
                 </IonItem>
@@ -130,36 +128,25 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
             </IonList>
           </div>
 
-          {/* Confirmation */}
-          <div
-            style={{
-              padding: '12px',
-              backgroundColor: 'rgba(52, 199, 89, 0.1)',
-              borderRadius: '8px',
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: '8px',
-              border: '1px solid rgba(52, 199, 89, 0.2)',
-            }}
+          {/* Undo Button at Bottom */}
+          <IonButton
+            expand="block"
+            color="primary"
+            onClick={handleConfirm}
+            disabled={isUndoing}
           >
-            <IonIcon
-              icon={alertCircle}
-              color="success"
-              style={{ fontSize: '20px', marginTop: '2px' }}
-            />
-            <div>
-              <IonText color="dark">
-                <strong>Item will be restored</strong>
-              </IonText>
-              <br />
-              <IonText color="medium">
-                <small>
-                  The item will appear in your planner and can be edited or
-                  resolved again.
-                </small>
-              </IonText>
-            </div>
-          </div>
+            {isUndoing ? (
+              <>
+                <IonSpinner name="crescent" slot="start" />
+                Undoing...
+              </>
+            ) : (
+              <>
+                <IonIcon icon={arrowUndoOutline} slot="start" />
+                Undo
+              </>
+            )}
+          </IonButton>
         </div>
       </IonContent>
     </StandardModalLayout>

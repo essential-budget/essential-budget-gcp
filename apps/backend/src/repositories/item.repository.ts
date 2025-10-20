@@ -289,12 +289,15 @@ export class ItemRepository extends BaseRepository<Item> {
     }
 
     return this.executeInTransaction(async () => {
-      // CRITICAL CASCADE RULE: If schedules are changing, DELETE ALL TRANSACTIONS
-      // Reason: Schedule changes cause position recalculation, making old transactions point to wrong events
+      // CRITICAL CASCADE RULE: If schedules are changing, DELETE ALL RELATED DATA
+      // Reason: Schedule changes cause position recalculation, making old data point to wrong events
       if (schedulesChanged) {
-        console.log(`[Item Update] Schedules changed for item ${itemId}, cascading delete of all transactions`);
+        console.log(`[Item Update] Schedules changed for item ${itemId}, cascading delete of all transactions and item_event_changes`);
         await this.sqlClient`
           DELETE FROM transactions WHERE item_id = ${itemId}
+        `;
+        await this.sqlClient`
+          DELETE FROM item_event_changes WHERE item_id = ${itemId}
         `;
       }
 
