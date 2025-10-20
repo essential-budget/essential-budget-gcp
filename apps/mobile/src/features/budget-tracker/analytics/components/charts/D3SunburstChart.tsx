@@ -8,6 +8,7 @@ import { interpolateRainbow } from 'd3-scale-chromatic';
 import type { HierarchyNode, HierarchyRectangularNode } from 'd3-hierarchy';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { getScaledChartFonts, getFontScale } from '@/core/utils/FontScaleUtils';
+import TreeLegend, { TreeLegendItem } from './d3/TreeLegend';
 
 interface SunburstNode {
   name: string;
@@ -26,125 +27,16 @@ interface D3SunburstChartProps {
   legendTitle?: string;
 }
 
-// Recursive legend item component
-const LegendItem: React.FC<{
-  node: HierarchyNode<SunburstNode>;
-  formatValue: (value: number) => string;
-  onHover: (node: HierarchyNode<SunburstNode> | null) => void;
-  onClick?: (node: SunburstNode) => void;
-  level: number;
-  isMobile: boolean;
-  fontSize: number;
-}> = ({ node, formatValue, onHover, onClick, level, isMobile, fontSize }) => {
-  const [isExpanded, setIsExpanded] = useState(!isMobile); // Collapse on mobile, expand on desktop
-  const hasChildren = node.children && node.children.length > 0;
-
-  return (
-    <div style={{ marginLeft: level > 0 ? '20px' : '0' }}>
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          marginBottom: '2px',
-          padding: '6px 4px',
-          borderRadius: '4px',
-          transition: 'background-color 0.2s',
-        }}
-        onMouseEnter={() => onHover(node)}
-        onMouseOver={(e) => {
-          e.currentTarget.style.backgroundColor = 'var(--ion-color-light)';
-        }}
-        onMouseOut={(e) => {
-          e.currentTarget.style.backgroundColor = 'transparent';
-        }}
-      >
-        {/* Expand/collapse icon */}
-        {hasChildren && (
-          <div
-            style={{
-              width: '16px',
-              height: '16px',
-              marginRight: '4px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '12px',
-              color: 'var(--ion-color-medium)',
-              cursor: 'pointer',
-              // Larger touch target on mobile without changing visual size
-              padding: '8px 6px', // Horizontal padding extends touch area left/right
-              margin: '-8px 0', // Negative vertical margin to offset padding
-            }}
-            onClick={(e) => {
-              e.stopPropagation();
-              setIsExpanded(!isExpanded);
-            }}
-          >
-            {isExpanded ? '▼' : '▶'}
-          </div>
-        )}
-
-        {/* Color box */}
-        <div
-          style={{
-            width: '14px',
-            height: '14px',
-            backgroundColor: node.data.color || '#999',
-            borderRadius: '3px',
-            marginRight: '8px',
-            marginLeft: hasChildren ? '4px' : '20px',
-            flexShrink: 0,
-          }}
-        />
-
-        {/* Name */}
-        <div
-          style={{
-            fontSize: `${fontSize}px`,
-            fontWeight: level === 0 ? '600' : '400',
-            color: 'var(--ion-text-color)',
-            flex: 1,
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            marginRight: '8px',
-          }}
-        >
-          {node.data.name}
-        </div>
-
-        {/* Value */}
-        <div
-          style={{
-            fontSize: `${fontSize}px`,
-            color: 'var(--ion-color-medium)',
-            fontWeight: '500',
-            flexShrink: 0,
-          }}
-        >
-          {formatValue(node.value || 0)}
-        </div>
-      </div>
-
-      {/* Children */}
-      {hasChildren && isExpanded && (
-        <div>
-          {node.children!.map((child, index) => (
-            <LegendItem
-              key={index}
-              node={child}
-              formatValue={formatValue}
-              onHover={onHover}
-              onClick={onClick}
-              level={level + 1}
-              isMobile={isMobile}
-              fontSize={fontSize}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
+// Convert HierarchyNode to TreeLegendItem
+const hierarchyToTreeLegendItem = (
+  node: HierarchyNode<SunburstNode>,
+): TreeLegendItem => {
+  return {
+    name: node.data.name,
+    value: node.value || 0,
+    color: node.data.color || '#999',
+    children: node.children?.map(hierarchyToTreeLegendItem),
+  };
 };
 
 const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
@@ -165,9 +57,17 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
   const [centerValueSelection, setCenterValueSelection] = useState<any>(null);
   const [centerPercentageSelection, setCenterPercentageSelection] =
     useState<any>(null);
+  const [hoveredLegendItem, setHoveredLegendItem] =
+    useState<TreeLegendItem | null>(null);
   const [isMobile, setIsMobile] = useState(
     typeof window !== 'undefined' && window.innerWidth < 768,
   );
+
+  // Convert partitioned data to TreeLegendItem format for the legend
+  const legendItems = useMemo<TreeLegendItem[]>(() => {
+    if (!partitionedData || !partitionedData.children) return [];
+    return partitionedData.children.map(hierarchyToTreeLegendItem);
+  }, [partitionedData]);
 
   const { fontSize } = useFontSize(); // Triggers re-render when font size changes
 
@@ -320,30 +220,66 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
       centerValue.text('');
       centerPercentage.text('');
     });
-  }, [data, width, height, onSegmentClick, formatValue, showLegend, scaledFontSizes]);
+  }, [
+    data,
+    width,
+    height,
+    onSegmentClick,
+    formatValue,
+    showLegend,
+    scaledFontSizes,
+  ]);
 
-  // Handler for legend hover
-  const handleLegendHover = (node: HierarchyNode<SunburstNode> | null) => {
+  // Effect to handle legend item hover
+  useEffect(() => {
     if (
       !pathSelection ||
       !centerNameSelection ||
       !centerValueSelection ||
-      !centerPercentageSelection
+      !centerPercentageSelection ||
+      !partitionedData
     )
       return;
 
-    if (node) {
-      // Highlight the corresponding segment
-      pathSelection.style('opacity', (p: any) => (p === node ? 1 : 0.3));
+    if (hoveredLegendItem) {
+      // Find the matching HierarchyNode by name
+      const findNodeByName = (
+        node: HierarchyNode<SunburstNode>,
+        name: string,
+      ): HierarchyNode<SunburstNode> | null => {
+        if (node.data.name === name) return node;
+        if (node.children) {
+          for (const child of node.children) {
+            const found = findNodeByName(child, name);
+            if (found) return found;
+          }
+        }
+        return null;
+      };
 
-      // Update center text with name, value, and percentage on separate lines
-      if (rootRef.current) {
-        const percentage = rootRef.current.value
-          ? (((node.value || 0) / rootRef.current.value) * 100).toFixed(1)
-          : '0';
-        centerNameSelection.text(node.data.name);
-        centerValueSelection.text(formatValue(node.value || 0));
-        centerPercentageSelection.text(`${percentage}%`);
+      const matchingNode = findNodeByName(
+        partitionedData,
+        hoveredLegendItem.name,
+      );
+
+      if (matchingNode) {
+        // Highlight the corresponding segment
+        pathSelection.style('opacity', (p: any) =>
+          p === matchingNode ? 1 : 0.3,
+        );
+
+        // Update center text with name, value, and percentage on separate lines
+        if (rootRef.current) {
+          const percentage = rootRef.current.value
+            ? (
+                ((matchingNode.value || 0) / rootRef.current.value) *
+                100
+              ).toFixed(1)
+            : '0';
+          centerNameSelection.text(matchingNode.data.name);
+          centerValueSelection.text(formatValue(matchingNode.value || 0));
+          centerPercentageSelection.text(`${percentage}%`);
+        }
       }
     } else {
       // Restore
@@ -352,7 +288,15 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
       centerValueSelection.text('');
       centerPercentageSelection.text('');
     }
-  };
+  }, [
+    hoveredLegendItem,
+    pathSelection,
+    centerNameSelection,
+    centerValueSelection,
+    centerPercentageSelection,
+    partitionedData,
+    formatValue,
+  ]);
 
   return (
     <div
@@ -360,23 +304,44 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
         display: 'flex',
         justifyContent: 'center',
         width: '100%',
-        padding: isMobile ? '0 16px' : '0',
+        height: '100%',
       }}
     >
       <div
         style={{
           display: 'flex',
           flexDirection: isMobile ? 'column' : 'row',
-          gap: '20px',
+          gap: '50px',
           alignItems: isMobile ? 'stretch' : 'center',
-          width: 'fit-content',
+          justifyContent: isMobile ? 'flex-start' : 'center',
+          width: isMobile ? '100%' : 'fit-content',
+          flex: '1 1 auto',
+          minHeight: 0,
+          overflow: isMobile ? 'visible' : 'hidden',
         }}
       >
+        {/* Chart Container */}
         <div
-          style={{ display: 'flex', justifyContent: 'center', flexShrink: 0 }}
+          style={{
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            flexShrink: 0,
+            flex: isMobile ? '0 0 calc(60vh - 180px)' : 'none',
+            overflow: 'hidden',
+          }}
         >
-          <svg ref={svgRef} width={width} height={height} />
+          <svg
+            ref={svgRef}
+            width={width}
+            height={height}
+            style={{
+              maxWidth: '100%',
+              maxHeight: '100%',
+            }}
+          />
         </div>
+        {/* Legend Container */}
         {showLegend && partitionedData && (
           <div
             style={{
@@ -384,6 +349,8 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
               flexDirection: 'column',
               width: isMobile ? '100%' : `${legendWidth}px`,
               height: isMobile ? 'auto' : `${height}px`,
+              flex: 'none',
+              flexShrink: 0,
             }}
           >
             {legendTitle && (
@@ -402,27 +369,18 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
             )}
             <div
               style={{
-                padding: '12px',
-                backgroundColor: 'var(--ion-color-light-tint)',
-                borderRadius: '8px',
                 overflowY: 'auto',
                 flex: 1,
                 minHeight: 0,
               }}
-              onMouseLeave={() => handleLegendHover(null)}
             >
-              {partitionedData.children?.map((child, index) => (
-                <LegendItem
-                  key={index}
-                  node={child}
-                  formatValue={formatValue}
-                  onHover={handleLegendHover}
-                  onClick={onSegmentClick}
-                  level={0}
-                  isMobile={isMobile}
-                  fontSize={scaledFontSizes.summaryValue}
-                />
-              ))}
+              <TreeLegend
+                items={legendItems}
+                formatValue={formatValue}
+                onItemHover={setHoveredLegendItem}
+                isMobile={isMobile}
+                fontSize={scaledFontSizes.summaryValue}
+              />
             </div>
           </div>
         )}

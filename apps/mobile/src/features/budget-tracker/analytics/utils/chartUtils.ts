@@ -6,6 +6,56 @@ import {
 import { PeriodType } from '../components/charts/PeriodSelector';
 import { DateUtils, TimeUnit } from '@my-eb-app/shared';
 
+/**
+ * DATE RANGE CONVENTION
+ *
+ * This module uses a consistent "noon convention" for all date ranges:
+ *
+ * INTERNAL REPRESENTATION:
+ * - All dates are set to 12:00 PM (noon) UTC using DateUtils.toDateAtNoon()
+ * - Start dates: Inclusive (e.g., Oct 19 at noon)
+ * - End dates: Exclusive (e.g., Oct 26 at noon - not part of the period)
+ *
+ * DISPLAY REPRESENTATION:
+ * - formatDateRange() subtracts 1 day from the end date for display
+ * - This shows the last day that's actually included in the period
+ * - Example: Internal "Oct 19 noon to Oct 26 noon" displays as "Oct 19 - Oct 25"
+ *
+ * WHY NOON INSTEAD OF MIDNIGHT?
+ * 1. Timezone safety: Noon never crosses DST boundaries (which occur at 2am)
+ * 2. Consistency: All dates in the app (events, schedules) use noon
+ * 3. Simplicity: Avoids confusion between "end of day" (11:59:59 PM) vs "start of next day" (12:00 AM)
+ *
+ * DATE COMPARISONS:
+ * All date range filtering uses: event.dueOn >= startDate && event.dueOn < endDate
+ * - This works correctly because events also use the noon convention
+ * - The exclusive end ensures no overlap between adjacent periods
+ *
+ * EXAMPLE:
+ * Week 1 internal: Oct 19 (noon) to Oct 26 (noon) — exclusive end
+ * Week 1 display:  "Oct 19 - Oct 25"
+ * Week 2 internal: Oct 26 (noon) to Nov 2 (noon) — exclusive end
+ * Week 2 display:  "Oct 26 - Nov 1"
+ *
+ * Event on Oct 26 at noon: Falls in Week 2 only (since Oct 26 noon >= Oct 26 noon is true,
+ *                          but Oct 26 noon < Oct 26 noon is false for Week 1)
+ *
+ * NO OVERLAP: Each date belongs to exactly one period, both internally and in display.
+ */
+
+/**
+ * Gets the date range for a given period type and offset.
+ *
+ * Returns dates using the noon convention (see DATE RANGE CONVENTION above).
+ * The returned endDate is exclusive - it represents the start of the next period.
+ *
+ * @param period - The period type (daily, weekly, monthly, etc.)
+ * @param baseDate - The base date to calculate from (defaults to today at noon)
+ * @param itemEvents - Item events for pay period calculation
+ * @param categories - Categories for determining income events
+ * @param offset - Number of periods to offset (negative = past, positive = future)
+ * @returns Object with startDate (inclusive) and endDate (exclusive)
+ */
 export function getDateRangeForPeriod(
   period: PeriodType,
   baseDate: Date = DateUtils.toDateAtNoon(new Date()),
@@ -65,23 +115,101 @@ export function getDateRangeForPeriod(
           (a, b) => a.getTime() - b.getTime(),
         );
 
+
         if (allIncomeDates.length === 0) {
           // No income events, default to monthly periods
           startDate.setDate(startDate.getDate() + offset * 30);
           endDate.setDate(endDate.getDate() + offset * 30 + 30);
         } else {
-          // Find the current period (most recent income date <= today)
+          // Find the current period (the period that contains today)
+          // A period starts at income date i and ends at income date i+1
           let currentPeriodIndex = -1;
           for (let i = allIncomeDates.length - 1; i >= 0; i--) {
-            if (allIncomeDates[i] <= today) {
+            const periodStart = allIncomeDates[i];
+            const periodEnd = i + 1 < allIncomeDates.length
+              ? allIncomeDates[i + 1]
+              : new Date(8640000000000000); // Max date if this is the last period
+
+
+            // Check if today falls within this period [start, end)
+            if (today >= periodStart && today < periodEnd) {
               currentPeriodIndex = i;
               break;
             }
           }
 
-          // If today is before all income dates, start from first income
+          // If today is before all income dates, we're in a "period -1" (before the first income)
+          if (currentPeriodIndex === -1 && today < allIncomeDates[0]) {
+            // Calculate the period length from first two income dates
+            const avgDays = allIncomeDates.length > 1
+              ? (allIncomeDates[1].getTime() - allIncomeDates[0].getTime()) / (24 * 60 * 60 * 1000)
+              : 14; // Default to 14 days (bi-weekly)
+
+            // Create a synthetic period that ends at the first income date
+            // and starts avgDays before it
+            const syntheticStart = DateUtils.toDateAtNoon(
+              DateUtils.addTime(allIncomeDates[0], -Math.round(avgDays), TimeUnit.Day)
+            );
+
+            // Treat this as "period -1" - before the first income period
+            currentPeriodIndex = -1;
+
+            // Apply offset from this virtual period -1
+            const targetIndex = currentPeriodIndex + offset;
+
+            if (targetIndex === -1) {
+              // Still in the synthetic period
+              startDate.setTime(syntheticStart.getTime());
+              startDate.setHours(0, 0, 0, 0);
+              endDate.setTime(allIncomeDates[0].getTime());
+              endDate.setHours(0, 0, 0, 0);
+              return { startDate, endDate };
+            } else if (targetIndex >= 0 && targetIndex < allIncomeDates.length) {
+              // Navigated forward into a real period
+              startDate.setTime(allIncomeDates[targetIndex].getTime());
+              startDate.setHours(0, 0, 0, 0);
+
+              if (targetIndex + 1 < allIncomeDates.length) {
+                endDate.setTime(allIncomeDates[targetIndex + 1].getTime());
+                endDate.setHours(0, 0, 0, 0);
+              } else {
+                // Last period - estimate end date
+                const adjustedEnd = DateUtils.toDateAtNoon(
+                  DateUtils.addTime(startDate, Math.round(avgDays), TimeUnit.Day)
+                );
+                endDate.setTime(adjustedEnd.getTime());
+              }
+              return { startDate, endDate };
+            } else if (targetIndex < -1) {
+              // Navigated backward before the synthetic period
+              const periodsBack = Math.abs(targetIndex + 1);
+              const adjustedStart = DateUtils.toDateAtNoon(
+                DateUtils.addTime(syntheticStart, -periodsBack * Math.round(avgDays), TimeUnit.Day)
+              );
+              const adjustedEnd = DateUtils.toDateAtNoon(
+                DateUtils.addTime(adjustedStart, Math.round(avgDays), TimeUnit.Day)
+              );
+              startDate.setTime(adjustedStart.getTime());
+              endDate.setTime(adjustedEnd.getTime());
+              return { startDate, endDate };
+            } else {
+              // targetIndex >= allIncomeDates.length - navigated way into the future
+              const periodsAfterLast = targetIndex - (allIncomeDates.length - 1);
+              const lastIncomeDate = allIncomeDates[allIncomeDates.length - 1];
+              const adjustedStart = DateUtils.toDateAtNoon(
+                DateUtils.addTime(lastIncomeDate, (periodsAfterLast - 1) * Math.round(avgDays), TimeUnit.Day)
+              );
+              const adjustedEnd = DateUtils.toDateAtNoon(
+                DateUtils.addTime(adjustedStart, Math.round(avgDays), TimeUnit.Day)
+              );
+              startDate.setTime(adjustedStart.getTime());
+              endDate.setTime(adjustedEnd.getTime());
+              return { startDate, endDate };
+            }
+          }
+          // If today is after all defined periods, use the last period
           if (currentPeriodIndex === -1) {
-            currentPeriodIndex = 0;
+            currentPeriodIndex = allIncomeDates.length - 1;
           }
 
           // Apply offset
@@ -267,8 +395,32 @@ export function filterEventsByPeriod(
   });
 }
 
+/**
+ * Formats a date range for display.
+ *
+ * Converts internal date ranges (using noon convention with exclusive end dates)
+ * into user-friendly display strings.
+ *
+ * INTERNAL vs DISPLAY:
+ * - Internal: startDate (noon, inclusive) to endDate (noon, exclusive)
+ * - Display: Shows last day actually included in the period
+ *
+ * EXAMPLES:
+ * - Full year: "2025" (Jan 1 2025 noon to Jan 1 2026 noon)
+ * - Quarter: "Q4 2025" (Oct 1 noon to Jan 1 noon)
+ * - Month: "Oct 2025" (Oct 1 noon to Nov 1 noon)
+ * - Week: "Oct 19 - Oct 25, 2025" (Oct 19 noon to Oct 26 noon)
+ * - Custom: "Oct 19 - Nov 2, 2025" (Oct 19 noon to Nov 3 noon)
+ *
+ * The function subtracts 1 day from the exclusive endDate to show the inclusive
+ * last day of the period. This ensures no visual overlap between adjacent periods.
+ *
+ * @param startDate - Start of the period (inclusive, at noon)
+ * @param endDate - End of the period (exclusive, at noon - represents start of next period)
+ * @returns Formatted date range string
+ */
 export function formatDateRange(startDate: Date, endDate: Date): string {
-  // Check if this is a full year (Jan 1 to Dec 31)
+  // Check if this is a full year (Jan 1 to Jan 1 of next year)
   const isFullYear =
     startDate.getMonth() === 0 &&
     startDate.getDate() === 1 &&
@@ -307,9 +459,11 @@ export function formatDateRange(startDate: Date, endDate: Date): string {
     return `${monthName} ${startDate.getFullYear()}`;
   }
 
-  // Adjust end date for display (subtract 1ms to show inclusive end date)
+  // Adjust end date for display (subtract 1 day to show inclusive end date)
+  // Since endDate is exclusive (the start of the next period), we subtract 1 day
+  // to show the last day that's actually included in this period
   const adjustedEndDate = DateUtils.toDateAtNoon(
-    DateUtils.addTime(endDate, -1, TimeUnit.Hour),
+    DateUtils.addTime(endDate, -1, TimeUnit.Day),
   );
 
   // Check if it's a single day
