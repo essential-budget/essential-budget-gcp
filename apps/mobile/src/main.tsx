@@ -10,9 +10,12 @@ import {
   RowDragModule,
   RowSelectionModule,
   ColumnApiModule,
+  ColumnAutoSizeModule,
   RenderApiModule,
+  RowApiModule,
   RowStyleModule,
   EventApiModule,
+  ValidationModule,
 } from 'ag-grid-community';
 import './main.scss';
 
@@ -27,10 +30,13 @@ const root = createRoot(container!);
 // RowDragModule: For manual row reordering
 // RowSelectionModule: For single row selection
 // ColumnApiModule: For column state management (getColumnState, applyColumnState)
+// ColumnAutoSizeModule: For auto-sizing columns (sizeColumnsToFit)
 // RenderApiModule: For rendering methods (refreshCells, refreshHeader)
+// RowApiModule: For row node access (getRowNode, ensureNodeVisible)
 // RowStyleModule: For row styling (getRowClass, getRowHeight)
 // EventApiModule: For event listeners (addEventListener)
-ModuleRegistry.registerModules([
+// ValidationModule: Only in development for detailed error messages
+const modules = [
   ClientSideRowModelModule,
   ClientSideRowModelApiModule,
   InfiniteRowModelModule,
@@ -38,10 +44,19 @@ ModuleRegistry.registerModules([
   RowDragModule,
   RowSelectionModule,
   ColumnApiModule,
+  ColumnAutoSizeModule,
   RenderApiModule,
+  RowApiModule,
   RowStyleModule,
   EventApiModule,
-]);
+];
+
+// Add ValidationModule only in development
+if (import.meta.env.DEV) {
+  modules.push(ValidationModule);
+}
+
+ModuleRegistry.registerModules(modules);
 
 // Ensure the same CSS on iPhone, Android and Desktop
 setupIonicReact({

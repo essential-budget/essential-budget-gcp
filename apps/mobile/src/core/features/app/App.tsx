@@ -33,9 +33,16 @@ import { useFontSize } from '@/core/hooks/useFontSize';
 import { DateFormatProvider } from '@/core/contexts/DateFormatContext';
 
 // Lazy load: Pages loaded after auth (use AppContext, loaded on demand)
-const BudgetsPage = lazy(() => import('@/features/budget-tracker/budgets-mgmt/pages/BudgetsPage'));
-const TabsContainer = lazy(() => import('@/features/budget-tracker/budgets-mgmt/components/TabsContainer'));
-const UserSettingsPage = lazy(() => import('../user-settings/pages/UserSettingsPage'));
+const BudgetsPage = lazy(
+  () => import('@/features/budget-tracker/budgets-mgmt/pages/BudgetsPage'),
+);
+const TabsContainer = lazy(
+  () =>
+    import('@/features/budget-tracker/budgets-mgmt/components/TabsContainer'),
+);
+const UserSettingsPage = lazy(
+  () => import('../user-settings/pages/UserSettingsPage'),
+);
 const AboutPage = lazy(() => import('../about/pages/AboutPage'));
 const AccountPage = lazy(() => import('../user-account/pages/AccountPage'));
 const AIChatPage = lazy(() => import('@/features/ai/chat/pages/AIChatPage'));
@@ -87,58 +94,42 @@ const getInitialTheme = async (): Promise<boolean> => {
 
 // Enhanced status bar configuration using both EdgeToEdge and StatusBar plugins
 const configureStatusBar = async (isDark: boolean) => {
-  console.log(
-    '>>> StatusBar: Configuring with both plugins...',
-    isDark ? 'dark' : 'light',
-  );
-
   // Check if running on a native platform
   if (!isPlatform('hybrid') || !Capacitor.isPluginAvailable('StatusBar')) {
-    console.log('>>> StatusBar: Not running on native platform, skipping');
     return;
   }
 
   if (!isPlatform('android')) {
-    console.log(
-      '>>> StatusBar: iOS detected, using standard StatusBar plugin only',
-    );
-
     // On iOS, just use the standard plugin
     try {
       await StatusBar.setStyle({
         style: isDark ? Style.Dark : Style.Light,
       });
-      console.log('>>> StatusBar: iOS configuration completed');
     } catch (error) {
-      console.error('>>> StatusBar: iOS configuration failed:', error);
+      console.error('StatusBar: iOS configuration failed:', error);
     }
     return;
   }
 
   try {
     // Get device info for debugging
-    const deviceInfo = await Device.getInfo();
-    console.log('>>> Device info:', deviceInfo);
+    // const deviceInfo = await Device.getInfo();
+    // console.log('>>> Device info:', deviceInfo);
 
     // Step 1: Enable edge-to-edge mode (this handles Android 15 properly)
     await EdgeToEdge.enable();
-    console.log('>>> StatusBar: Edge-to-edge enabled');
+    // console.log('>>> StatusBar: Edge-to-edge enabled');
 
     // Step 2: Set background color using EdgeToEdge plugin
     await EdgeToEdge.setBackgroundColor({
       color: isDark ? '#1a1a1a' : '#ffffff',
     });
-    console.log('>>> StatusBar: Background color set via EdgeToEdge plugin');
+    // console.log('>>> StatusBar: Background color set via EdgeToEdge plugin');
 
     // Step 3: Set icon style using official StatusBar plugin
     await StatusBar.setStyle({
       style: isDark ? Style.Dark : Style.Light,
     });
-    console.log('>>> StatusBar: Icon style set via StatusBar plugin');
-
-    console.log(
-      '>>> StatusBar: Both plugins configuration completed successfully',
-    );
   } catch (error) {
     console.error('>>> StatusBar: Configuration failed:', error);
   }
@@ -146,14 +137,8 @@ const configureStatusBar = async (isDark: boolean) => {
 
 // For immediate theme switching without delays
 const configureStatusBarImmediate = async (isDark: boolean) => {
-  console.log(
-    '>>> StatusBar: Immediate theme change...',
-    isDark ? 'dark' : 'light',
-  );
-
   // Check if running on a native platform
   if (!isPlatform('hybrid') || !Capacitor.isPluginAvailable('StatusBar')) {
-    console.log('>>> StatusBar: Not running on native platform, skipping immediate update');
     return;
   }
 
@@ -163,7 +148,6 @@ const configureStatusBarImmediate = async (isDark: boolean) => {
       await StatusBar.setStyle({
         style: isDark ? Style.Dark : Style.Light,
       });
-      console.log('>>> StatusBar: iOS immediate update completed');
     } catch (error) {
       console.error('>>> StatusBar: iOS immediate update failed:', error);
     }
@@ -179,8 +163,6 @@ const configureStatusBarImmediate = async (isDark: boolean) => {
     await StatusBar.setStyle({
       style: isDark ? Style.Dark : Style.Light,
     });
-
-    console.log('>>> StatusBar: Immediate theme change completed');
   } catch (error) {
     console.error('>>> StatusBar: Immediate theme change failed:', error);
   }
@@ -189,9 +171,7 @@ const configureStatusBarImmediate = async (isDark: boolean) => {
 const AppContent: React.FC = () => {
   const history = useHistory();
   const { user, loading } = useAuth();
-  const {
-    budgetTrackerService,
-  } = useApp();
+  const { budgetTrackerService } = useApp();
 
   // Initialize font size accessibility setting
   // This hook automatically applies the user's font size preference from settings
@@ -229,7 +209,8 @@ const AppContent: React.FC = () => {
       if (!user) {
         // Don't redirect if we might be processing a redirect result
         // Check if consent was stored (indicates redirect in progress)
-        const hasRedirectConsent = sessionStorage.getItem('consentAccepted') === 'true';
+        const hasRedirectConsent =
+          sessionStorage.getItem('consentAccepted') === 'true';
 
         // Only redirect to login if not in redirect flow and not already on login page
         if (!hasRedirectConsent && history.location.pathname !== ROUTES.LOGIN) {
@@ -247,7 +228,10 @@ const AppContent: React.FC = () => {
   const renderBudgetsPage = useCallback(() => {
     return (
       <IonPage>
-        <IonContent fullscreen style={{ '--padding-top': '0', '--padding-bottom': '0' }}>
+        <IonContent
+          fullscreen
+          style={{ '--padding-top': '0', '--padding-bottom': '0' }}
+        >
           <Suspense fallback={<DelayedSpinner delay={0} />}>
             <BudgetsPage />
           </Suspense>
@@ -276,7 +260,9 @@ const AppContent: React.FC = () => {
             path={ROUTES.LOGIN}
             render={() => {
               if (user) {
-                console.log('[App] Intercepting login route - user authenticated, redirecting to budgets');
+                console.log(
+                  '[App] Intercepting login route - user authenticated, redirecting to budgets',
+                );
                 return <Redirect to={ROUTES.BUDGET_TRACKER_BUDGETS} />;
               }
               return <LoginPage />;

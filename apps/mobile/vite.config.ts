@@ -4,6 +4,7 @@
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig, loadEnv } from 'vite';
+import { visualizer } from 'rollup-plugin-visualizer';
 import path from 'path';
 import fs from 'fs';
 
@@ -107,8 +108,13 @@ export default defineConfig(({ mode }) => {
               return 'icons';
             }
 
+            // AG Grid - separate chunk (grid library)
+            if (id.includes('ag-grid-community') || id.includes('ag-grid-react')) {
+              return 'ag-grid';
+            }
+
             // Everything else goes to vendor chunk
-            // This includes: React, Ionic, Router, AG Grid, and other dependencies
+            // This includes: React, Ionic, Router, and other dependencies
             // These MUST stay together because they have circular dependencies
             return 'vendor';
           },
@@ -275,6 +281,13 @@ export default defineConfig(({ mode }) => {
           return transformedHtml;
         },
       },
+      // Bundle analyzer - generates stats.html after build
+      visualizer({
+        filename: 'dist/stats.html',
+        open: false,
+        gzipSize: true,
+        brotliSize: false,
+      }),
     ],
     test: {
       globals: true,

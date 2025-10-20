@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { AgGridReact } from 'ag-grid-react';
 import {
   ColDef,
@@ -205,13 +205,13 @@ export const DataGrid: React.FC<DataGridProps> = ({
   const scaledIconWidth = getScaledPixels(3);
 
   // Field value formatter that uses the user's date format preference
-  const fieldFormatter = (params: ValueFormatterParams) => {
+  const fieldFormatter = useCallback((params: ValueFormatterParams) => {
     if (!params.value) return '';
     if (params.value instanceof Date) {
       return DateUtils.formatDateCompact(params.value, dateFormat);
     }
     return params.value;
-  };
+  }, [dateFormat]);
 
   // sync selectedRow data with the grid's selected row
   useEffect(() => {
@@ -532,7 +532,19 @@ export const DataGrid: React.FC<DataGridProps> = ({
 
         if (!restored) {
           // No saved state, size columns to fit on first load
-          params.api.sizeColumnsToFit();
+          // Use setTimeout to ensure grid is fully rendered with valid dimensions
+          setTimeout(() => {
+            try {
+              // Only size columns if grid container has valid dimensions
+              const gridElement = document.querySelector('.ag-root-wrapper') as HTMLElement;
+              if (gridElement && gridElement.offsetWidth > 0) {
+                params.api.sizeColumnsToFit();
+              }
+            } catch (error) {
+              // Silently fail if grid not ready yet
+              console.debug(`[DataGrid ${gridId}] Grid not ready for sizeColumnsToFit yet`);
+            }
+          }, 0);
         }
 
         // Setup auto-save for column state changes
@@ -547,11 +559,18 @@ export const DataGrid: React.FC<DataGridProps> = ({
       } catch (error) {
         console.error(`[DataGrid ${gridId}] Error loading column state:`, error);
         // Even if column state fails, size columns to fit
-        try {
-          params.api.sizeColumnsToFit();
-        } catch (sizeError) {
-          console.error(`[DataGrid ${gridId}] Error sizing columns:`, sizeError);
-        }
+        // Use setTimeout to ensure grid is fully rendered with valid dimensions
+        setTimeout(() => {
+          try {
+            // Only size columns if grid container has valid dimensions
+            const gridElement = document.querySelector('.ag-root-wrapper') as HTMLElement;
+            if (gridElement && gridElement.offsetWidth > 0) {
+              params.api.sizeColumnsToFit();
+            }
+          } catch (sizeError) {
+            console.error(`[DataGrid ${gridId}] Error sizing columns:`, sizeError);
+          }
+        }, 0);
       } finally {
         // Always set grid as ready, even if column state fails
         console.log(`[DataGrid ${gridId}] Setting grid ready`);
@@ -569,22 +588,9 @@ export const DataGrid: React.FC<DataGridProps> = ({
     }
   }, [isDark, gridApi]);
 
-  // Preserve column state when rows change
-  useEffect(() => {
-    if (gridApi && isGridReady && rows) {
-      // Save current column state before updating
-      const currentState = gridApi.getColumnState();
-
-      // AG Grid will automatically update rows via the rowData prop
-      // We just need to restore the column state after render
-      setTimeout(() => {
-        gridApi.applyColumnState({
-          state: currentState,
-          applyOrder: true,
-        });
-      }, 0);
-    }
-  }, [rows, gridApi, isGridReady]);
+  // Note: Column state is automatically saved by ColumnStateService.setupAutoSave()
+  // No need to manually save/restore on every row change - that was causing issues
+  // where column state would reset when selecting rows
 
   // Apply column definitions only when columns actually change (add/remove)
   const prevColCount = useRef<number>(0);
@@ -649,7 +655,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
       // Force refresh to apply changes
       gridApi.refreshCells({ force: true });
     }
-  }, [gridApi, fontSize, scaledRowHeight, columnDefs, infiniteScroll]);
+  }, [gridApi, fontSize, scaledRowHeight, infiniteScroll, columnDefs]);
 
   // Grid style configuration
   const gridStyle: React.CSSProperties = {
