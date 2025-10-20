@@ -16,7 +16,7 @@ import {
   IonRange,
 } from '@ionic/react';
 import { settings, mail, timeOutline, accessibility } from 'ionicons/icons';
-import { useTheme } from '@/core/features/app/App';
+import { useTheme } from '@/core/contexts/ThemeContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';

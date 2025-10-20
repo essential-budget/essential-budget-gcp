@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { IonButton } from '@ionic/react';
 import './GoogleSignInButton.scss';
-import { useTheme } from '@/core/features/app/App';
+import { useTheme } from '@/core/contexts/ThemeContext';
 
 interface GoogleSignInButtonProps {
   onClick: () => void;

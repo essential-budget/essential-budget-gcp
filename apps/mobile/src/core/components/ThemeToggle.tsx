@@ -1,6 +1,6 @@
 import { IonButton, IonIcon } from '@ionic/react';
 import { sunny, moon } from 'ionicons/icons';
-import { useTheme } from '@/core/features/app/App';
+import { useTheme } from '@/core/contexts/ThemeContext';
 
 interface ThemeToggleProps {
   slot?: string;

@@ -24,17 +24,17 @@ import { AppProvider, useApp } from '@/core/features/app/contexts/AppContext';
 // Initialize subscription service early to check status on app load
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import PrivateRoute from '@/core/route-guards/PrivateRoute';
-// Eager load: Login, Budgets, and TabsContainer (needed immediately after auth)
-import TabsContainer from '@/features/budget-tracker/budgets-mgmt/components/TabsContainer';
+// Eager load: Login and PublicBudgetView only (no dependency on AppContext)
 import LoginPage from '@/core/features/user-account/pages/LoginPage';
-import BudgetsPage from '@/features/budget-tracker/budgets-mgmt/pages/BudgetsPage';
 import PublicBudgetView from '@/features/budget-tracker/budgets-mgmt/pages/PublicBudgetView';
 import { PlatformIconProvider } from '@/core/features/platform/contexts/PlatformIconContext';
 import { ROUTES } from '@/core/features/app/Routes';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { DateFormatProvider } from '@/core/contexts/DateFormatContext';
 
-// Lazy load: Less frequently used pages
+// Lazy load: Pages loaded after auth (use AppContext, loaded on demand)
+const BudgetsPage = lazy(() => import('@/features/budget-tracker/budgets-mgmt/pages/BudgetsPage'));
+const TabsContainer = lazy(() => import('@/features/budget-tracker/budgets-mgmt/components/TabsContainer'));
 const UserSettingsPage = lazy(() => import('../user-settings/pages/UserSettingsPage'));
 const AboutPage = lazy(() => import('../about/pages/AboutPage'));
 const AccountPage = lazy(() => import('../user-account/pages/AccountPage'));
@@ -61,23 +61,10 @@ import '@ionic/react/css/display.css';
 import '@ionic/react/css/palettes/dark.class.css';
 /* Theme variables */
 import '../../../theme/variables.scss';
-// Create ThemeContext
-import { createContext, useContext } from 'react';
 import { loadLocaleTranslations } from '../../../translations';
 import DelayedSpinner from '../../components/DelayedSpinner';
 import { useAppLifecycle } from '@/hooks/useAppLifecycle';
-
-interface ThemeContextType {
-  isDark: boolean;
-  toggleTheme: () => void;
-}
-
-const ThemeContext = createContext<ThemeContextType>({
-  isDark: false,
-  toggleTheme: () => {},
-});
-
-export const useTheme = (): ThemeContextType => useContext(ThemeContext);
+import { ThemeContext } from '@/core/contexts/ThemeContext';
 
 setupIonicReact();
 
@@ -204,10 +191,6 @@ const AppContent: React.FC = () => {
   const { user, loading } = useAuth();
   const {
     budgetTrackerService,
-    preferences,
-    budgets,
-    selectedBudget,
-    isMobile,
   } = useApp();
 
   // Initialize font size accessibility setting
@@ -264,12 +247,14 @@ const AppContent: React.FC = () => {
   const renderBudgetsPage = useCallback(() => {
     return (
       <IonPage>
-        <IonContent>
-          <BudgetsPage budgets={budgets} selectedBudget={selectedBudget} />
+        <IonContent fullscreen style={{ '--padding-top': '0', '--padding-bottom': '0' }}>
+          <Suspense fallback={<DelayedSpinner delay={0} />}>
+            <BudgetsPage />
+          </Suspense>
         </IonContent>
       </IonPage>
     );
-  }, [budgets, selectedBudget]);
+  }, []);
 
   if (loading) {
     return (
@@ -310,7 +295,11 @@ const AppContent: React.FC = () => {
           />
           <Route
             path={ROUTES.BUDGET_TRACKER_TABS}
-            render={() => <TabsContainer />}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <TabsContainer />
+              </Suspense>
+            )}
           />
           <Route exact path={ROUTES.BUDGET_TRACKER}>
             <Redirect to={ROUTES.BUDGET_TRACKER_BUDGETS} />

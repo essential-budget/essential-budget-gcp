@@ -36,7 +36,7 @@ import { sortableTreeKeyboardCoordinates } from './keyboardCoordinates';
 import { SortableTreeItem } from '.';
 import { useIonToast } from '@ionic/react';
 import './SortableTree.scss';
-import { useTheme } from '@/core/features/app/App';
+import { useTheme } from '@/core/contexts/ThemeContext';
 import { Icon } from '../Icon';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 

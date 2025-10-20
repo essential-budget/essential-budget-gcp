@@ -29,7 +29,7 @@ import NameWithBadgeCellRenderer from '@/features/budget-tracker/planner/compone
 import HistoryNameWithBadgeCellRenderer from '@/features/budget-tracker/history/components/HistoryNameWithBadgeCellRenderer';
 import DueDateCellRenderer from '@/features/budget-tracker/planner/components/DueDateCellRenderer';
 import ShareIconCellRenderer from '@/features/budget-tracker/budgets-mgmt/components/ShareIconCellRenderer';
-import { useTheme } from '@/core/features/app/App';
+import { useTheme } from '@/core/contexts/ThemeContext';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
 
@@ -40,9 +40,8 @@ import 'ag-grid-community/styles/ag-grid.css';
  * Converts rem to pixels using current font scale.
  */
 function getScaledPixels(remValue: number): number {
-  const userFontScale = parseFloat(
-    getComputedStyle(document.documentElement).getPropertyValue('--user-font-scale') || '16px'
-  );
+  const cssValue = getComputedStyle(document.documentElement).getPropertyValue('--user-font-scale') || '16px';
+  const userFontScale = parseFloat(cssValue);
   return remValue * userFontScale;
 }
 

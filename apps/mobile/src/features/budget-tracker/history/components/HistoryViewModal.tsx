@@ -20,7 +20,7 @@ import {
 } from '@my-eb-app/shared/types/budget-tracker';
 import { Icon } from '@/core/components/Icon';
 import FieldLabel from '@/core/components/FieldLabel';
-import { useTheme } from '@/core/features/app/App';
+import { useTheme } from '@/core/contexts/ThemeContext';
 import { formatScheduleSummary } from '@/features/budget-tracker/utils/ScheduleUtils';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import HistoryUndoConfirmDialog from './HistoryUndoConfirmDialog';

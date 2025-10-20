@@ -41,20 +41,14 @@ import { useAIBudgetCreation } from '../hooks/useAIBudgetCreation';
 import '../components/BudgetMethodSelector.scss';
 import './BudgetsPage.scss';
 
-interface BudgetsPageProps {
-  budgets?: Budget[] | null;
-  selectedBudget?: Budget | null;
-}
-
-const BudgetsPage: React.FC<BudgetsPageProps> = ({
-  budgets = null,
-  selectedBudget = null,
-}) => {
+const BudgetsPage: React.FC = () => {
   const {
     budgetTrackerService,
     budgetCreationSuccess,
     setBudgetCreationSuccess,
     settings,
+    budgets,
+    selectedBudget,
   } = useApp();
   const history = useHistory();
   const location = useLocation();
@@ -75,9 +69,6 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
     setAiError,
     createBudget,
   } = useAIBudgetCreation();
-
-  // when budgets is no longer null, the data is loaded
-  // console.log('>>> budgets in BudgetsPage', budgets);
 
   // Use the simplified search hook
   const {
@@ -175,25 +166,22 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
 
   if (!budgets) {
     return (
-      <IonPage>
+      <>
         <AppHeader />
-        <IonContent>
-          <DelayedSpinner delay={500} />
-        </IonContent>
-      </IonPage>
+        <DelayedSpinner delay={500} />
+      </>
     );
   }
 
   return (
-    <IonPage>
+    <>
       <AppHeader
         onSearch={handleSearch}
         searchQuery={searchQuery}
         filteredCount={filteredCount}
       />
-      <IonContent scrollY={true}>
-        <div className="page-layout">
-          <BudgetsToolbar
+      <div className="page-layout" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+            <BudgetsToolbar
             selectedBudget={selectedBudget ?? undefined}
             autoOpenModal={shouldOpenModal}
             onModalOpened={() => setShouldOpenModal(false)}
@@ -220,7 +208,7 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
             )
           ) : (
             <>
-              <div className="grid-container">
+              <div className="grid-container" style={{ flex: '1 1 auto', minHeight: 0 }}>
                 <BudgetsGrid
                   budgets={budgetsToDisplay}
                   selectedBudget={selectedBudget ?? undefined}
@@ -279,9 +267,8 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
           isPremium={true}
           mode="budget"
         />
-      </IonContent>
 
-      {/* Budget Creation Success Modal */}
+        {/* Budget Creation Success Modal */}
       <IonModal
         isOpen={!!budgetCreationSuccess}
         onDidDismiss={() => setBudgetCreationSuccess(null)}
@@ -432,7 +419,7 @@ const BudgetsPage: React.FC<BudgetsPageProps> = ({
           </div>
         </IonContent>
       </IonModal>
-    </IonPage>
+    </>
   );
 };
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import { IonButton } from '@ionic/react';
 import './AppleSignInButton.scss';
-import { useTheme } from '@/core/features/app/App';
+import { useTheme } from '@/core/contexts/ThemeContext';
 
 interface AppleSignInButtonProps {
   onClick: () => void;
