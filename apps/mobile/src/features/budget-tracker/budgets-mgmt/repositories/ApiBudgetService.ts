@@ -56,6 +56,7 @@ export class ApiBudgetService implements BudgetService {
   /**
    * Extract updateable fields from a Budget object
    * Matches UpdateBudgetSchema - single source of truth
+   * Note: sort is no longer updateable via this method - use changeBudgetSort instead
    */
   private extractUpdateableFields(budget: Budget): Partial<Budget> {
     const updates: Partial<Budget> = {};
@@ -65,12 +66,6 @@ export class ApiBudgetService implements BudgetService {
     if (budget.cur !== undefined) updates.cur = budget.cur;
 
     // Optional fields - only include if present
-    if (budget.sort !== undefined) {
-      // Normalize sort to number
-      updates.sort = typeof budget.sort === 'number'
-        ? budget.sort
-        : parseFloat(budget.sort);
-    }
     if (budget.ddt !== undefined) updates.ddt = budget.ddt;
     if (budget.ai !== undefined) updates.ai = budget.ai;
     if (budget.int !== undefined) updates.int = budget.int;
@@ -82,8 +77,7 @@ export class ApiBudgetService implements BudgetService {
 
   async saveBudget(budget: Budget, batch?: any, select?: boolean): Promise<void> {
     if (!budget.id) {
-      // Create new budget
-      budget.sort = budget.sort || 1;
+      // Create new budget (sort order automatically created by database trigger)
       const created = await this.apiService.createBudget(budget);
       if (select) {
         this.apiService.selectBudget(created);
@@ -108,8 +102,9 @@ export class ApiBudgetService implements BudgetService {
 
     // Filter budgets with valid sort values and sort them
     // Budgets without sort values are treated as having sort = 0
+    // IMPORTANT: Convert sort to number (it may be a string from the API)
     const sortedBudgets = [...allBudgets]
-      .map((b) => ({ ...b, sort: b.sort ?? 0 }))
+      .map((b) => ({ ...b, sort: typeof b.sort === 'number' ? b.sort : parseFloat(String(b.sort)) || 0 }))
       .sort((a, b) => a.sort - b.sort);
 
     const draggedBudget = sortedBudgets.find((b) => b.id === budgetId);
@@ -142,8 +137,17 @@ export class ApiBudgetService implements BudgetService {
       newSort = (prevSort + nextSort) / 2;
     }
 
-    // Update only the dragged budget
-    await this.apiService.updateBudget(budgetId, { sort: newSort });
+    // Update user's sort preference using new endpoint
+    // This only requires view access, not edit permission
+    await this.apiService.request(
+      'PATCH',
+      `/api/budgets/${budgetId}/my-sort`,
+      { sort: newSort }
+    );
+
+    // Manually update sort order in local state for immediate UI feedback
+    // SSE will eventually sync this, but we update immediately for responsiveness
+    this.apiService.updateBudgetSort(budgetId, newSort);
   }
 
   async selectBudget(budgetId: string): Promise<void> {

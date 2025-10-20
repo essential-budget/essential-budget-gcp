@@ -47,21 +47,21 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
   /**
    * Load all budgets for a user (owned and shared)
-   * Returns data in exact frontend format
+   * Returns data in exact frontend format, sorted by user's custom sort order
    */
   async findByUserId(userId: string): Promise<Budget[]> {
     // Auto-accept any pending invitations for this user
     await this.autoAcceptPendingInvitations(userId);
 
     // Query normalized tables and assemble into frontend format
-    const budgets = await this.sqlClient<Array<BudgetRow & { share_count: number; user_permission: string; share_details_visible_to_all: boolean; is_public: boolean }>>`
+    // Join with user_budget_sort to get user-specific sort order
+    const budgets = await this.sqlClient<Array<BudgetRow & { sort_order: number; share_count: number; user_permission: string; share_details_visible_to_all: boolean; is_public: boolean }>>`
       WITH budget_list AS (
         SELECT
           b.id,
           b.user_id,
           b.name,
           b.currency,
-          b.sort_order,
           b.is_ai_generated,
           b.is_integrated_ai,
           b.share_details_visible_to_all,
@@ -77,7 +77,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.user_id,
           b.name,
           b.currency,
-          b.sort_order,
           b.is_ai_generated,
           b.is_integrated_ai,
           b.share_details_visible_to_all,
@@ -95,7 +94,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.user_id,
           b.name,
           b.currency,
-          b.sort_order,
           b.is_ai_generated,
           b.is_integrated_ai,
           b.share_details_visible_to_all,
@@ -108,6 +106,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       )
       SELECT
         bl.*,
+        COALESCE(ubs.sort_order, 999999) as sort_order,
         COALESCE(
           (
             SELECT COUNT(*)::int
@@ -118,7 +117,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
           0
         ) as share_count
       FROM budget_list bl
-      ORDER BY bl.sort_order, bl.name
+      LEFT JOIN user_budget_sort ubs ON ubs.budget_id = bl.id AND ubs.user_id = ${userId}
+      ORDER BY sort_order, bl.name
     `;
 
     // Transform to frontend format
@@ -174,6 +174,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
   /**
    * Find a single budget by ID
+   * Note: Does NOT include user-specific sort order - use findByUserId for that
    */
   async findById(budgetId: string): Promise<Budget | null> {
     const [budget] = await this.sqlClient<Array<{
@@ -181,26 +182,34 @@ export class BudgetRepository extends BaseRepository<Budget> {
       user_id: string;
       name: string;
       currency: string;
-      sort_order: number;
       is_ai_generated: boolean | null;
       is_integrated_ai: boolean | null;
       share_details_visible_to_all: boolean | null;
       is_public: boolean | null;
     }>>`
-      SELECT * FROM budgets WHERE id = ${budgetId}
+      SELECT
+        id,
+        user_id,
+        name,
+        currency,
+        is_ai_generated,
+        is_integrated_ai,
+        share_details_visible_to_all,
+        is_public
+      FROM budgets
+      WHERE id = ${budgetId}
     `;
 
     if (!budget) {
       return null;
     }
 
-    // Transform to frontend format
+    // Transform to frontend format (no sort field when fetching by ID)
     const transformed = {
       id: budget.id,
       usr: budget.user_id,
       nm: budget.name,
       cur: budget.currency,
-      sort: budget.sort_order,
       ...(budget.is_ai_generated && { ai: true }),
       ...(budget.is_integrated_ai && { int: true }),
       shrVis: budget.share_details_visible_to_all || false,
@@ -215,20 +224,20 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
   /**
    * Create a new budget
+   * Note: User-specific sort order is automatically created by database trigger
    */
-  async create(userId: string, data: { nm: string; cur?: string; so: number }): Promise<Budget> {
+  async create(userId: string, data: { nm: string; cur?: string }): Promise<Budget> {
     console.log('🔵 [BUDGET CREATE] Starting budget creation - userId:', userId, 'name:', data.nm, 'correlationId:', this.correlationId);
 
     return this.executeInTransaction(async () => {
       console.log('🔵 [BUDGET CREATE] Inside transaction - transactionClient:', !!this.transactionClient, 'sqlClient:', this.sqlClient.constructor.name);
 
-      // Insert budget directly (sort calculated by caller)
+      // Insert budget (sort_order no longer stored on budget)
       const [created] = await this.sqlClient<Array<{
         id: string;
         user_id: string;
         name: string;
         currency: string;
-        sort_order: number;
         is_ai_generated: boolean;
         is_integrated_ai: boolean;
       }>>`
@@ -236,14 +245,12 @@ export class BudgetRepository extends BaseRepository<Budget> {
           user_id,
           name,
           currency,
-          sort_order,
           is_ai_generated,
           is_integrated_ai
         ) VALUES (
           ${userId},
           ${data.nm},
           ${data.cur || 'USD'},
-          ${data.so},
           false,
           false
         )
@@ -264,7 +271,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
         usr: created.user_id,
         nm: created.name,
         cur: created.currency,
-        sort: created.sort_order,
         ...(created.is_ai_generated && { ai: true }),
         ...(created.is_integrated_ai && { int: true })
       };
@@ -296,8 +302,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
   /**
    * Update a budget
    * All fields are optional - only provided fields will be updated
+   * Note: sort order is now managed separately via user_budget_sort table
    */
-  async update(userId: string, budgetId: string, updates: Partial<{ nm: string; cur: string; sort: number; ai?: boolean; int?: boolean; shrVis?: boolean }>): Promise<Budget | null> {
+  async update(userId: string, budgetId: string, updates: Partial<{ nm: string; cur: string; ai?: boolean; int?: boolean; shrVis?: boolean }>): Promise<Budget | null> {
     return this.executeInTransaction(async () => {
       // Use database function for safe updates (single UPDATE statement)
       await this.sqlClient`
@@ -306,7 +313,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
           ${budgetId}::uuid,
           ${updates.nm || null}::text,
           ${updates.cur || null}::text,
-          ${updates.sort ?? null}::integer,
           ${updates.ai ?? null}::boolean,
           ${updates.int ?? null}::boolean,
           ${updates.shrVis ?? null}::boolean
@@ -382,52 +388,21 @@ export class BudgetRepository extends BaseRepository<Budget> {
   }
 
   /**
-   * Update budget sort order
+   * Update user's sort order for a budget
+   * This is a user preference and does NOT require budget edit permission
    */
-  async updateSortOrder(userId: string, budgetId: string, newSort: number): Promise<void> {
-    // Direct SQL update for sort order (doesn't need stored procedure)
+  async updateUserBudgetSort(userId: string, budgetId: string, newSort: number): Promise<void> {
+    // Use database function which verifies user has view access
     await this.sqlClient`
-      UPDATE budgets
-      SET sort_order = ${newSort}, updated_at = NOW()
-      WHERE id = ${budgetId}::uuid AND user_id = ${userId}::uuid
-    `;
-
-    // Emit event for SSE distribution
-    const budget = await this.findById(budgetId);
-    if (budget) {
-      this.emit('budget:sort-updated', budget);
-    }
-  }
-
-  /**
-   * Batch update multiple budgets (for sort order changes)
-   */
-  async batchUpdateSortOrders(updates: Array<{ id: string; sort: number }>, userId: string): Promise<void> {
-    // Update each budget's sort order
-    for (const update of updates) {
-      await this.sqlClient`
-        UPDATE budgets
-        SET sort_order = ${update.sort}, updated_at = NOW()
-        WHERE id = ${update.id}::uuid AND user_id = ${userId}::uuid
-      `;
-    }
-
-    this.emit('budgets:sort-updated', updates);
-  }
-
-  /**
-   * Reorder budgets
-   */
-  async reorderBudgets(userId: string, budgetIds: string[]): Promise<void> {
-    await this.sqlClient`
-      SELECT fn_reorder_budgets(
+      SELECT fn_update_user_budget_sort(
         ${userId}::uuid,
-        ${budgetIds}::uuid[]
+        ${budgetId}::uuid,
+        ${newSort}::numeric
       )
     `;
 
-    // Don't publish bulk events for reordering - handled client-side
-    // this.emit('budgets:reordered', { userId, budgetIds });
+    // Note: No SSE event needed - sort order is per-user preference
+    // Other users don't need to know about this user's sort changes
   }
 
   /**
@@ -874,7 +849,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
       user_id: string;
       name: string;
       currency: string;
-      sort_order: number;
       is_ai_generated: boolean | null;
       is_integrated_ai: boolean | null;
       is_public: boolean;
@@ -884,7 +858,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
         user_id,
         name,
         currency,
-        sort_order,
         is_ai_generated,
         is_integrated_ai,
         is_public
@@ -902,7 +875,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
       usr: budget.user_id,
       nm: budget.name,
       cur: budget.currency,
-      sort: budget.sort_order,
       ...(budget.is_ai_generated && { ai: true }),
       ...(budget.is_integrated_ai && { int: true }),
       isPub: true

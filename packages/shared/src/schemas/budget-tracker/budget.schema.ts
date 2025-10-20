@@ -17,8 +17,8 @@ export const BudgetBaseSchema = z.object({
   nm: nameSchema,
   // Currency code (3 uppercase letters)
   cur: currencyCodeSchema.default('USD'),
-  // Sort order
-  sort: sortOrderSchema,
+  // Sort order (optional - only present when fetching user's budget list)
+  sort: sortOrderSchema.optional(),
   // Date it was soft deleted
   ddt: z.string().optional(),
   // AI-generated budget indicator (exists for both copy prompt and integrated AI)
@@ -41,17 +41,17 @@ export const BudgetSchema = BudgetBaseSchema.extend({
 });
 
 // Budget creation schema (for API)
+// Note: sort order is managed separately in user_budget_sort table
 export const CreateBudgetSchema = z.object({
   nm: z.string().min(1, 'Budget name is required'),
   cur: currencyCodeSchema.optional().default('USD'),
-  sort: z.number().optional(),
 });
 
 // Budget update schema (for API)
+// Note: sort order is managed separately via PATCH /api/budgets/:id/my-sort
 export const UpdateBudgetSchema = z.object({
   nm: z.string().min(1).optional(),
   cur: currencyCodeSchema.optional(),
-  sort: z.number().optional(),
   ddt: z.string().optional(),
   ai: z.boolean().optional(),
   int: z.boolean().optional(),

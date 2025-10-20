@@ -110,11 +110,11 @@ budgetRoutes.post('/', async (c) => {
 
     const budgetRepository = createBudgetRepository(options);
 
-    // Create budget with validated data (sort defaults to 100 if not provided)
+    // Create budget with validated data
+    // User-specific sort order is automatically created by database trigger
     const budget = await budgetRepository.create(_pgUser.id, {
       nm: validated.nm,
       cur: validated.cur,
-      so: validated.sort ?? 100,
     });
 
     logger.info('Budget created successfully', { budgetId: budget.id });
@@ -209,8 +209,9 @@ budgetRoutes.patch('/:id', requireBudgetAccess('edit'), async (c) => {
   }
 });
 
-// PATCH /api/budgets/:id/sort - Update budget sort order
-budgetRoutes.patch('/:id/sort', requireBudgetAccess('edit'), async (c) => {
+// PATCH /api/budgets/:id/my-sort - Update user's sort order for a budget
+// This is a user preference and only requires VIEW access, not EDIT
+budgetRoutes.patch('/:id/my-sort', requireBudgetAccess('view'), async (c) => {
   const budgetId = c.get('budgetId');
   const pgUserId = c.get('pgUserId');
 
@@ -223,10 +224,10 @@ budgetRoutes.patch('/:id/sort', requireBudgetAccess('edit'), async (c) => {
     }
 
     const budgetRepository = createBudgetRepository(options);
-    await budgetRepository.updateSortOrder(pgUserId, budgetId, sort);
+    await budgetRepository.updateUserBudgetSort(pgUserId, budgetId, sort);
     return c.json({ success: true });
   } catch (error) {
-    console.error('Error updating sort order:', error);
+    console.error('Error updating user budget sort:', error);
     return c.json({ error: 'Failed to update sort order' }, 500);
   }
 });

@@ -406,11 +406,10 @@ export class BackupRepository extends BaseRepository<unknown> {
       const categoryRepo = createCategoryRepository(suppressedOptions);
       const itemRepo = createItemRepository(suppressedOptions);
 
-      // Create the budget (override AI sort with 100)
+      // Create the budget (sort order automatically managed by database trigger)
       const budget = await budgetRepo.create(userId, {
         nm: newBudgetName,
         cur: validatedData.budget.cur,
-        so: 100,
       });
 
       const budgetId = budget.id;

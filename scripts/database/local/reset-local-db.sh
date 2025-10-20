@@ -65,7 +65,7 @@ run_migrations() {
 
     # Get script directory
     SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-    MIGRATIONS_DIR="$SCRIPT_DIR/../../migrations"
+    MIGRATIONS_DIR="$SCRIPT_DIR/../../../apps/backend/migrations"
 
     if [ ! -d "$MIGRATIONS_DIR" ]; then
         log_error "Migrations directory not found: $MIGRATIONS_DIR"

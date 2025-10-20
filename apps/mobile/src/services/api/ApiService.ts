@@ -605,7 +605,7 @@ export class ApiService {
         'GET',
         '/api/budgets',
       );
-      const sortedBudgets = response.budgets.sort((a, b) => a.sort - b.sort);
+      const sortedBudgets = response.budgets.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
       this.budgetsSubject.next(sortedBudgets);
     } catch (error) {
       console.error('Failed to load budgets:', error);
@@ -639,6 +639,20 @@ export class ApiService {
         const updatedBudget = updated.find((b) => b.id === id);
         this.selectedBudgetSubject.next(updatedBudget || null);
       }
+    }
+  }
+
+  /**
+   * Update user's sort preference for a budget (optimistic update only)
+   * The actual API call is made by ApiBudgetService.changeBudgetSort()
+   */
+  updateBudgetSort(id: string, newSort: number): void {
+    const budgets = this.budgetsSubject.value;
+    if (budgets) {
+      const updated = budgets.map((b) =>
+        b.id === id ? { ...b, sort: newSort } : b,
+      );
+      this.budgetsSubject.next(updated);
     }
   }
 

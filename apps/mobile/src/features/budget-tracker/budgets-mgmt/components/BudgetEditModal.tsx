@@ -112,7 +112,8 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
         id: budget?.id || '',
         nm: formData.name.trim(),
         cur: formData.cur,
-        sort: budget?.sort ?? Math.max(...budgets.map(b => b.sort), 99) + 1,
+        // Sort is now managed separately on the backend
+        sort: budget?.sort ?? Math.max(...budgets.map(b => b.sort ?? 0), 99) + 1,
       };
 
       await onSave(budgetData);
