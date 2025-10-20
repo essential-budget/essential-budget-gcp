@@ -675,6 +675,13 @@ export function getUpcomingBills(
 
   const today = DateUtils.toDateAtNoon(new Date());
 
+  if (period === 'payperiod' && offset === 0) {
+    const waterBill = itemEvents.find(e => e.nm?.includes('Water'));
+    if (waterBill) {
+      // Water Bill event object for debugging if needed
+    }
+  }
+
   const bills = itemEvents
     .filter((event) => {
       if (event.sts === ItemEventStatus.Deleted) return false;
@@ -685,24 +692,26 @@ export function getUpcomingBills(
         event.item?.category ||
         categories.find((c) => c.id === event.item?.cat);
       if (category?.typ === 'I') return false; // Only expenses
-      const eventDate = event.dueOn;
 
-      // For current period (offset === 0), only show future bills from today onwards
-      // But if the entire period is in the future, show all bills in the period
+      // Use payOn date (which includes user adjustments) instead of dueOn
+      const eventDate = event.payOn;
+
+      // For current period (offset === 0), show overdue bills + bills in period
       if (offset === 0) {
-        // If the period start is in the future, show all bills in the period
-        if (startDate >= today) {
-          return eventDate >= startDate && eventDate < endDate;
+        // Include overdue bills (before today) that haven't been resolved
+        if (eventDate < today) {
+          return true; // Show all overdue bills
         }
-        // Otherwise only show bills from today onwards
-        return eventDate >= today && eventDate < endDate;
+        // Include bills in the current period range
+        return eventDate >= startDate && eventDate < endDate;
       }
 
       // For other periods, show all bills in the period
       return eventDate >= startDate && eventDate < endDate;
     })
     .map((event) => {
-      const eventDate = event.dueOn;
+      // Use payOn date for all calculations and display
+      const eventDate = event.payOn;
 
       // Calculate actual days from today for urgency determination
       const actualDaysFromToday = Math.ceil(
@@ -717,7 +726,7 @@ export function getUpcomingBills(
         amount: NumberUtils.currencyToMajorUnits(Math.abs(event.amt), currency),
         daysUntil: displayDays,
         eventDate: eventDate,
-        dueDate: event.dueOn.toLocaleDateString('en-US', {
+        dueDate: eventDate.toLocaleDateString('en-US', {
           month: 'short',
           day: 'numeric',
         }),
@@ -727,11 +736,13 @@ export function getUpcomingBills(
             categories.find((c) => c.id === event.item?.cat)
           )?.nm || 'Uncategorized',
         urgency:
-          actualDaysFromToday <= 3
-            ? 'critical'
-            : actualDaysFromToday <= 7
-              ? 'warning'
-              : 'normal',
+          actualDaysFromToday < 0
+            ? 'overdue'
+            : actualDaysFromToday <= 3
+              ? 'critical'
+              : actualDaysFromToday <= 7
+                ? 'warning'
+                : 'normal',
         isPaid:
           event.sts === ItemEventStatus.Paid ||
           event.sts === ItemEventStatus.Resolved,

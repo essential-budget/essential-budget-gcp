@@ -18,7 +18,10 @@ import {
   canNavigateToPreviousPeriod,
   canNavigateToNextPeriod,
 } from '../../utils/chartUtils';
-import { getUpcomingBills, getPeriodDisplayName } from '../../utils/periodUtils';
+import {
+  getUpcomingBills,
+  getPeriodDisplayName,
+} from '../../utils/periodUtils';
 import {
   ItemEvent,
   ItemEventStatus,
@@ -335,11 +338,21 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
           <p style={{ margin: 0, fontWeight: 600, marginBottom: '8px' }}>
             {data.originalName || data.name}
           </p>
-          <p style={{ margin: '4px 0', fontSize: `${scaledFontSizes.tooltip}px` }}>
+          <p
+            style={{
+              margin: '4px 0',
+              fontSize: `${scaledFontSizes.tooltip}px`,
+            }}
+          >
             Amount: {formatTooltipCurrency(data.amount)}
           </p>
           {data.dueDate && (
-            <p style={{ margin: '4px 0', fontSize: `${scaledFontSizes.tooltip}px` }}>
+            <p
+              style={{
+                margin: '4px 0',
+                fontSize: `${scaledFontSizes.tooltip}px`,
+              }}
+            >
               Due: {data.dueDate}
               {data.daysUntil !== undefined && (
                 <span>
@@ -357,12 +370,23 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
             </p>
           )}
           {data.category && data.category !== 'Weekly Summary' && (
-            <p style={{ margin: '4px 0', fontSize: `${scaledFontSizes.tooltip}px` }}>
+            <p
+              style={{
+                margin: '4px 0',
+                fontSize: `${scaledFontSizes.tooltip}px`,
+              }}
+            >
               Category: {data.category}
             </p>
           )}
           {urgencyText && (
-            <p style={{ margin: '4px 0', fontSize: `${scaledFontSizes.tooltip}px`, fontWeight: 600 }}>
+            <p
+              style={{
+                margin: '4px 0',
+                fontSize: `${scaledFontSizes.tooltip}px`,
+                fontWeight: 600,
+              }}
+            >
               {urgencyText}
             </p>
           )}
@@ -569,7 +593,12 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                     You're all caught up!
                   </p>
                 </div>
-                <p style={{ margin: '8px 0 0 0', fontSize: `${scaledFontSizes.tooltip}px` }}>
+                <p
+                  style={{
+                    margin: '8px 0 0 0',
+                    fontSize: `${scaledFontSizes.tooltip}px`,
+                  }}
+                >
                   No upcoming expenses for{' '}
                   {getPeriodDisplayName(
                     selectedPeriod,
@@ -581,7 +610,13 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
               </>
             ) : (
               <>
-                <p style={{ margin: 0, fontSize: `${scaledFontSizes.emptyStateSubtext}px`, fontWeight: 500 }}>
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
+                    fontWeight: 500,
+                  }}
+                >
                   No expenses scheduled for{' '}
                   {getPeriodDisplayName(
                     selectedPeriod,
@@ -590,7 +625,12 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                     isCurrentPeriod,
                   )}
                 </p>
-                <p style={{ margin: '8px 0 0 0', fontSize: `${scaledFontSizes.tooltip}px` }}>
+                <p
+                  style={{
+                    margin: '8px 0 0 0',
+                    fontSize: `${scaledFontSizes.tooltip}px`,
+                  }}
+                >
                   Try navigating to a different period or changing the view
                 </p>
               </>
@@ -607,7 +647,9 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                 top: 5,
                 right: isMobile ? 10 : 20,
                 left: isMobile ? 5 : 10,
-                bottom: isMobile ? Math.round(-30 * fontSize) : Math.round(-20 * fontSize),
+                bottom: isMobile
+                  ? Math.round(-30 * fontSize)
+                  : Math.round(-20 * fontSize),
               }}
             >
               <CartesianGrid
@@ -671,7 +713,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
           >
             <span style={{ color: '#ef4444' }}>● Due within 3 days</span>
             <span style={{ color: '#f59e0b' }}>● Due within 7 days</span>
-            <span style={{ color: '#3b82f6' }}>● Due later</span>
+            <span style={{ color: '#3b82f6' }}>● Not due</span>
           </div>
 
           {isGrouped && (

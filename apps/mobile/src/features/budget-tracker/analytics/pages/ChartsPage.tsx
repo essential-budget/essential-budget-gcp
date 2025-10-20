@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { IonPage, IonContent, IonText, IonIcon } from '@ionic/react';
 import { useParams, useHistory } from 'react-router-dom';
 import { barChart, analytics } from 'ionicons/icons';
@@ -17,7 +17,7 @@ import AppHeader from '@/core/components/AppHeader/AppHeader';
 import CashFlowChart from '../components/charts/CashFlowChart';
 import CategoryBreakdown3LevelChart from '../components/charts/CategoryBreakdown3LevelChart';
 import AccountBalanceChart from '../components/charts/AccountBalanceChart';
-import UpcomingBillsChart from '../components/charts/UpcomingBillsChart';
+import UpcomingBillsChart from '../components/charts/D3UpcomingBillsChart';
 import ChartToolbar from '../components/ChartToolbar';
 import { PeriodType } from '../components/charts/PeriodSelector';
 import { chartTypes } from '../constants/chartTypes';
@@ -120,8 +120,9 @@ const ChartsPage: React.FC = () => {
     return () => subscriptions.forEach((sub) => sub.unsubscribe());
   }, [budgetTrackerService]);
 
-  const filteredEvents = itemEvents.filter(
-    (event): event is ItemEvent => !event.header,
+  const filteredEvents = useMemo(
+    () => itemEvents.filter((event): event is ItemEvent => !event.header),
+    [itemEvents],
   );
 
   const currentChartTitle = useMemo(() => {
@@ -164,6 +165,12 @@ const ChartsPage: React.FC = () => {
       return currentOffset + 1;
     });
   };
+
+  // Memoize navigation state change handler to prevent infinite re-renders
+  const handleNavigationStateChange = useCallback((canPrev: boolean, canNext: boolean) => {
+    setCanGoPrevious(canPrev);
+    setCanGoNext(canNext);
+  }, []);
 
   const renderChart = () => {
     switch (selectedChart) {
@@ -228,16 +235,12 @@ const ChartsPage: React.FC = () => {
             itemEvents={filteredEvents}
             categories={categories}
             currency={currency}
-            budgetTrackerService={budgetTrackerService}
             selectedPeriod={selectedPeriod}
             onPeriodChange={setSelectedPeriod}
             periodOffset={periodOffset}
             onPeriodOffsetChange={setPeriodOffset}
             onDateRangeChange={setDateRangeText}
-            onNavigationStateChange={(canPrev, canNext) => {
-              setCanGoPrevious(canPrev);
-              setCanGoNext(canNext);
-            }}
+            onNavigationStateChange={handleNavigationStateChange}
           />
         );
       default:
@@ -283,19 +286,20 @@ const ChartsPage: React.FC = () => {
     <IonPage>
       <AppHeader />
       <IonContent className="charts-content">
-        <ChartToolbar
-          selectedChart={selectedChart}
-          onChartSelect={setSelectedChart}
-          selectedPeriod={selectedPeriod}
-          onPeriodChange={setSelectedPeriod}
-          dateRangeText={dateRangeText}
-          onPreviousPeriod={handlePreviousPeriod}
-          onNextPeriod={handleNextPeriod}
-          canGoPrevious={canGoPrevious}
-          canGoNext={canGoNext}
-          disabled={filteredEvents.length === 0}
-        />
-        <div className="chart-full-container">
+        <div className="page-layout">
+          <ChartToolbar
+            selectedChart={selectedChart}
+            onChartSelect={setSelectedChart}
+            selectedPeriod={selectedPeriod}
+            onPeriodChange={setSelectedPeriod}
+            dateRangeText={dateRangeText}
+            onPreviousPeriod={handlePreviousPeriod}
+            onNextPeriod={handleNextPeriod}
+            canGoPrevious={canGoPrevious}
+            canGoNext={canGoNext}
+            disabled={filteredEvents.length === 0}
+          />
+          <div className="chart-full-container">
           <h2
             style={{
               margin: 0,
@@ -309,6 +313,7 @@ const ChartsPage: React.FC = () => {
             {currentChartTitle}
           </h2>
           {renderChart()}
+        </div>
         </div>
       </IonContent>
     </IonPage>

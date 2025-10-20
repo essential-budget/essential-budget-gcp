@@ -17,15 +17,15 @@ export const chartTypes: ChartType[] = [
   },
   {
     id: 'category',
-    name: 'Category Breakdown',
+    name: 'All Expenses by Category',
     icon: <PieChart size={20} />,
-    description: 'See spending by category',
+    description: 'All expenses (paid & unpaid) by category',
   },
   {
     id: 'upcoming-bills',
-    name: 'Upcoming Expenses',
+    name: 'Unpaid Expenses',
     icon: <Calendar size={20} />,
-    description: 'Expenses that are coming due',
+    description: 'Expenses not yet paid',
   },
   {
     id: 'cashflow',

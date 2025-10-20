@@ -1,12 +1,19 @@
 .charts-content {
   --background: var(--ion-background-color);
-  
-  .chart-full-container {
-    padding: 16px;
-    min-height: calc(100vh - 150px); // Account for header and toolbar
+
+  .page-layout {
+    height: 100%;
     display: flex;
     flex-direction: column;
-    overflow-y: auto;
+
+    .chart-full-container {
+      padding: 16px;
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+    }
   }
 }
 

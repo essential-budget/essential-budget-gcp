@@ -242,10 +242,9 @@ const CategoryBreakdown3LevelChart: React.FC<
         }
       });
 
-    const totalExpensesInMinorUnits = Array.from(categoryTotals.values()).reduce(
-      (sum, val) => sum + val,
-      0,
-    );
+    const totalExpensesInMinorUnits = Array.from(
+      categoryTotals.values(),
+    ).reduce((sum, val) => sum + val, 0);
 
     // Build hierarchical tree structure for D3 Sunburst
     const categoryEntries = Array.from(categoryTotals.entries())
@@ -312,7 +311,9 @@ const CategoryBreakdown3LevelChart: React.FC<
     };
 
     const avgCategoryInMinorUnits =
-      categoryEntries.length > 0 ? totalExpensesInMinorUnits / categoryEntries.length : 0;
+      categoryEntries.length > 0
+        ? totalExpensesInMinorUnits / categoryEntries.length
+        : 0;
     const topCategory = categoryEntries.length > 0 ? categoryEntries[0] : null;
 
     return {
@@ -381,6 +382,8 @@ const CategoryBreakdown3LevelChart: React.FC<
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
+        flex: '1 1 auto',
+        minHeight: 0,
       }}
     >
       {!hasData ? (

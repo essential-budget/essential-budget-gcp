@@ -22,14 +22,14 @@ export function getFontScale(): number {
 export function getScaledChartFonts() {
   const scale = getFontScale();
   return {
-    xAxisTick: Math.round(11 * scale),
-    yAxisTick: Math.round(12 * scale),
+    xAxisTick: Math.round(13 * scale),
+    yAxisTick: Math.round(13 * scale),
     legend: Math.round(14 * scale),
     tooltip: Math.round(14 * scale),
     title: Math.round(18 * scale),
     pageTitle: Math.round(20 * scale),
     summaryValue: Math.round(13 * scale),
-    summaryLabel: Math.round(11 * scale),
+    summaryLabel: Math.round(13 * scale),
     emptyStateIcon: Math.round(32 * scale),
     emptyStateTitle: Math.round(18 * scale),
     emptyStateText: Math.round(14 * scale),
