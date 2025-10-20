@@ -44,104 +44,95 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         output: {
           // Manual chunk splitting for optimal loading
+          // IMPORTANT: Only split chunks that DON'T depend on each other
+          // Modules with circular dependencies MUST be in the same chunk
           manualChunks: (id) => {
-            // Chart libraries should be bundled with charts-pages, not split separately
-            // Skip them in this vendor splitting so they get bundled with the code that imports them
+            // Skip non-node_modules (app code will be split by dynamic imports)
+            if (!id.includes('node_modules')) {
+              return;
+            }
 
-            // Vendor libraries in separate chunks
-            if (id.includes('node_modules')) {
-              // Skip chart libraries - they'll be bundled with charts-pages when lazy loaded
-              if (id.includes('d3-') || id.includes('d3/') || id.includes('/d3.') || id.includes('recharts')) {
-                // Return nothing to let Vite bundle them with the importing module (charts-pages)
-                return;
-              }
-              // Firebase and Google APIs
-              if (id.includes('firebase') || id.includes('@firebase')) {
-                return 'firebase';
-              }
-              // Ionic framework - split into smaller chunks for better parallel loading
-              if (id.includes('@ionic')) {
-                // Ionic React bindings and hooks (smaller, loads first)
-                if (id.includes('@ionic/react') && !id.includes('@ionic/react-router')) {
-                  return 'ionic-react';
-                }
-                // Ionic Router (separate since not all pages need it immediately)
-                if (id.includes('@ionic/react-router')) {
-                  return 'ionic-router';
-                }
-                // Ionic Core components (the bulk of the framework)
-                return 'ionic-core';
-              }
-              // React and core dependencies
-              if (id.includes('react') || id.includes('react-dom') || id.includes('react-router')) {
-                return 'react';
-              }
-              // Capacitor plugins
-              if (id.includes('@capacitor')) {
-                return 'capacitor';
-              }
-              // AG Grid (large data grid library)
-              if (id.includes('ag-grid')) {
-                return 'ag-grid';
-              }
-              // ExcelJS (large Excel library)
-              if (id.includes('exceljs')) {
-                return 'excel';
-              }
-              // FullCalendar
-              if (id.includes('@fullcalendar')) {
-                return 'calendar';
-              }
-              // DnD Kit
-              if (id.includes('@dnd-kit')) {
-                return 'dnd';
-              }
-              // Floating UI
-              if (id.includes('@floating-ui')) {
-                return 'floating-ui';
-              }
-              // Icons
-              if (id.includes('lucide') || id.includes('ionicons')) {
-                return 'icons';
-              }
-              // Date utilities
-              if (id.includes('date-fns')) {
-                return 'date-utils';
-              }
-              // RxJS
-              if (id.includes('rxjs')) {
-                return 'rxjs';
-              }
-              // Zod validation
-              if (id.includes('zod')) {
-                return 'zod';
-              }
-              // Other vendor code
-              return 'vendor';
+            // Chart libraries - bundle with the page that imports them (lazy loaded)
+            if (id.includes('d3-') || id.includes('d3/') || id.includes('/d3.') || id.includes('recharts')) {
+              return; // Let Vite bundle with analytics chunk
             }
-            // Analytics in separate chunk (lazy loaded with chart libraries)
-            // Includes: charts pages, future reports, and analytics features
-            if (
-              id.includes('src/features/budget-tracker/charts') ||
-              id.includes('src/features/budget-tracker/analytics') ||
-              id.includes('src/features/budget-tracker/reports')
-            ) {
-              return 'analytics';
+
+            // ExcelJS (large, lazy loaded with export feature)
+            if (id.includes('exceljs')) {
+              return 'excel';
             }
+
+            // FullCalendar (large, lazy loaded with planner)
+            if (id.includes('@fullcalendar')) {
+              return 'calendar';
+            }
+
+            // Firebase - separate chunk (used throughout app but not critical path)
+            if (id.includes('firebase') || id.includes('@firebase')) {
+              return 'firebase';
+            }
+
+            // Capacitor - separate chunk (native bridge)
+            if (id.includes('@capacitor')) {
+              return 'capacitor';
+            }
+
+            // Date utilities - separate chunk (used in many places)
+            if (id.includes('date-fns')) {
+              return 'date-utils';
+            }
+
+            // RxJS - separate chunk (state management)
+            if (id.includes('rxjs')) {
+              return 'rxjs';
+            }
+
+            // Zod - separate chunk (validation)
+            if (id.includes('zod')) {
+              return 'zod';
+            }
+
+            // DnD Kit - separate chunk (drag and drop)
+            if (id.includes('@dnd-kit')) {
+              return 'dnd';
+            }
+
+            // Floating UI - separate chunk (tooltips/popovers)
+            if (id.includes('@floating-ui')) {
+              return 'floating-ui';
+            }
+
+            // Lucide icons - separate chunk (only imported icons are bundled via tree-shaking)
+            if (id.includes('lucide-react') || id.includes('lucide/')) {
+              return 'icons';
+            }
+
+            // Everything else goes to vendor chunk
+            // This includes: React, Ionic, Router, AG Grid, and other dependencies
+            // These MUST stay together because they have circular dependencies
+            return 'vendor';
           },
         },
       },
     },
     optimizeDeps: {
-      // Exclude D3 modules from pre-bundling to avoid hanging during build
-      // D3 modules are already ES modules and don't need optimization
+      // Exclude modules from pre-bundling to avoid overhead during dev
+      // These are either already ESM, large and rarely used, or dynamically imported
       exclude: [
+        // D3 modules - already ES modules, don't need optimization
         'd3-selection',
         'd3-hierarchy',
         'd3-shape',
         'd3-scale',
         'd3-interpolate',
         'd3-scale-chromatic',
+        // ExcelJS - large (940 kB) and dynamically imported, skip pre-bundling
+        'exceljs',
+        // FullCalendar - large (209 kB) and lazy-loaded via PlannerPage, skip pre-bundling
+        '@fullcalendar/core',
+        '@fullcalendar/react',
+        '@fullcalendar/daygrid',
+        '@fullcalendar/interaction',
       ],
     },
     server: {
@@ -173,9 +164,12 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       // legacy(), // Disabled - not needed for mobile apps with modern WebViews
-      // PWA plugin for service worker and auto-update
+      // PWA plugin - DISABLED to avoid service worker cache issues
+      // Service workers cause deployment problems where users don't get latest code
+      // Modern browsers cache resources efficiently without service workers
       VitePWA({
-        registerType: 'autoUpdate', // Automatically update when new version is available
+        registerType: 'autoUpdate',
+        disable: true, // Disable service worker completely
         workbox: {
           // Cache all assets
           globPatterns: ['**/*.{js,css,html,ico,png,svg,json,woff,woff2}'],
@@ -183,6 +177,8 @@ export default defineConfig(({ mode }) => {
           // maximumFileSizeToCacheInBytes: 2 * 1024 * 1024, // 2 MB (default)
           // Clean old caches
           cleanupOutdatedCaches: true,
+          // Exclude Firebase auth URLs from service worker
+          navigateFallbackDenylist: [/^\/__\/auth\/.*/],
           // Runtime caching for API calls
           runtimeCaching: [
             {

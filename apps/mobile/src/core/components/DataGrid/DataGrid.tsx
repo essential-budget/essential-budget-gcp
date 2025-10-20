@@ -524,30 +524,42 @@ export const DataGrid: React.FC<DataGridProps> = ({
     }
 
     const loadColumnState = async () => {
-      const restored = await columnStateService.restoreColumnState(
-        gridId,
-        params.api,
-      );
+      try {
+        const restored = await columnStateService.restoreColumnState(
+          gridId,
+          params.api,
+        );
 
-      if (!restored) {
-        // No saved state, size columns to fit on first load
-        params.api.sizeColumnsToFit();
+        if (!restored) {
+          // No saved state, size columns to fit on first load
+          params.api.sizeColumnsToFit();
+        }
+
+        // Setup auto-save for column state changes
+        const cleanup = columnStateService.setupAutoSave(gridId, params.api);
+
+        // Update cleanup function
+        const existingCleanup = clickListenerCleanup.current;
+        clickListenerCleanup.current = () => {
+          cleanup();
+          existingCleanup?.();
+        };
+      } catch (error) {
+        console.error(`[DataGrid ${gridId}] Error loading column state:`, error);
+        // Even if column state fails, size columns to fit
+        try {
+          params.api.sizeColumnsToFit();
+        } catch (sizeError) {
+          console.error(`[DataGrid ${gridId}] Error sizing columns:`, sizeError);
+        }
+      } finally {
+        // Always set grid as ready, even if column state fails
+        console.log(`[DataGrid ${gridId}] Setting grid ready`);
+        setIsGridReady(true);
       }
-
-      // Setup auto-save for column state changes
-      const cleanup = columnStateService.setupAutoSave(gridId, params.api);
-
-      // Update cleanup function
-      const existingCleanup = clickListenerCleanup.current;
-      clickListenerCleanup.current = () => {
-        cleanup();
-        existingCleanup?.();
-      };
-
-      setIsGridReady(true);
     };
 
-    loadColumnState().catch(console.error);
+    loadColumnState();
   };
 
   // Theme change cell refresh

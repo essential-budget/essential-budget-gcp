@@ -36,7 +36,6 @@ import {
   Item,
 } from '@my-eb-app/shared/types/budget-tracker';
 import ItemEventEditModal from './ItemEventEditModal';
-import { ExportService } from '@/services/ExportService';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { setToastHandler } from '@/utils/fileSaver';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks';
@@ -94,7 +93,6 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     const [categories, setCategories] = useState<Category[]>([]);
     const [budget, setBudget] = useState<any>(null);
     const [present] = useIonToast();
-    const exportService = ExportService.getInstance();
     const [showActionsMenu, setShowActionsMenu] = useState<any>(null);
 
     // Set up toast handler
@@ -134,6 +132,9 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         if (!itemEvents || !activeColumns || !budget || !accountsToUse) {
           throw new Error('Missing required data for export');
         }
+        // Lazy load ExportService only when user triggers export (saves ~940 kB initial bundle)
+        const { ExportService } = await import('@/services/ExportService');
+        const exportService = ExportService.getInstance();
         await exportService.exportPlannerToExcel(
           itemEvents,
           accountsToUse,
@@ -156,6 +157,9 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
         if (!itemEvents || !activeColumns || !budget || !accountsToUse) {
           throw new Error('Missing required data for export');
         }
+        // Lazy load ExportService only when user triggers export
+        const { ExportService } = await import('@/services/ExportService');
+        const exportService = ExportService.getInstance();
         await exportService.exportPlannerToCSV(
           itemEvents,
           accountsToUse,

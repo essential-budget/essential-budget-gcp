@@ -207,7 +207,7 @@ ion-popover ion-item ion-icon[slot='start'] {
 .page-layout {
   display: flex;
   flex-direction: column;
-  min-height: 100%; // Changed from height: 100% to min-height to allow content to grow
+  height: 100%; // Must be height (not min-height) for grids to have proper height
   width: 100%;
 }
 

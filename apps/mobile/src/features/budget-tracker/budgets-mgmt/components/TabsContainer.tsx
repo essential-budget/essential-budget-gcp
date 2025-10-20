@@ -25,7 +25,6 @@ import BudgetRequiredRoute from '@/features/budget-tracker/budgets-mgmt/route-gu
 import AccountsPage from '@/features/budget-tracker/setup/pages/AccountsPage';
 import CategoriesPage from '@/features/budget-tracker/setup/pages/CategoriesPage';
 import ItemsPage from '@/features/budget-tracker/setup/pages/ItemsPage';
-import PlannerPage from '@/features/budget-tracker/planner/pages/PlannerPage';
 import MorePage from '@/features/budget-tracker/more/pages/MorePage';
 import HistoryPage from '@/features/budget-tracker/history/pages/HistoryPage';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
@@ -33,6 +32,8 @@ import './TabsContainer.scss';
 
 // Lazy load ChartsPage to defer loading chart libraries (d3, recharts)
 const ChartsPage = lazy(() => import('@/features/budget-tracker/analytics/pages/ChartsPage'));
+// Lazy load PlannerPage to defer loading ExportService (saves ~940 kB initial bundle)
+const PlannerPage = lazy(() => import('@/features/budget-tracker/planner/pages/PlannerPage'));
 import { useApp } from '@/core/features/app/contexts/AppContext';
 
 interface RouteParams {
@@ -133,7 +134,11 @@ const TabsContainer: React.FC = () => {
           <BudgetRequiredRoute
             exact
             path={ROUTES.BUDGET_TRACKER_PLANNER}
-            component={PlannerPage}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <PlannerPage />
+              </Suspense>
+            )}
           />
           <BudgetRequiredRoute
             exact
