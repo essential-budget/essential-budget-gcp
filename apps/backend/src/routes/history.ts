@@ -146,12 +146,14 @@ historyApp.post('/budgets/:budgetId/history', requireBudgetAccess('edit'), async
 historyApp.post('/budgets/:budgetId/history/:id/undo', requireBudgetAccess('edit'), async (c) => {
   const historyId = c.req.param('id');
   const pgUserId = c.get('pgUserId');
+  const body = await c.req.json();
+  const reverseBalance = body.reverseBalance !== undefined ? body.reverseBalance : true;
 
   try {
     const options = getRepositoryOptions(c);
     const historyRepository = createHistoryRepository(options);
 
-    const result = await historyRepository.undoHistoryItem(pgUserId, historyId);
+    const result = await historyRepository.undoHistoryItem(pgUserId, historyId, reverseBalance);
     return c.json(result);
   } catch (error) {
     console.error('Error undoing history item:', error);

@@ -1,7 +1,7 @@
 /**
  * Utility class for generating consistent hashes of any object.
  * Completely generic and reusable across different applications.
- * Works in both browser (Web Crypto API) and Node.js (crypto module).
+ * Uses Web Crypto API (available in browsers and Node.js 16+/Bun).
  */
 export class EntityHasher {
   /**
@@ -163,28 +163,18 @@ export class EntityHasher {
 
   /**
    * Creates a consistent hash from any data object.
-   * Works in both browser (Web Crypto API) and Node.js (crypto module).
+   * Uses Web Crypto API (available in browsers and Node.js 16+/Bun).
    * Assumes the input data has already been cleaned and sorted.
    */
   private static async createHash(data: any): Promise<string> {
     // Create deterministic JSON string (data should already be sorted)
     const jsonString = JSON.stringify(data);
 
-    // Check if we're in a browser environment
-    if (typeof crypto !== 'undefined' && crypto.subtle) {
-      // Browser: Use Web Crypto API
-      const encoder = new TextEncoder();
-      const dataBuffer = encoder.encode(jsonString);
-      const hashBuffer = await crypto.subtle.digest('SHA-256', dataBuffer);
-      const hashArray = Array.from(new Uint8Array(hashBuffer));
-      return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
-    } else {
-      // Node.js: Use crypto module
-      // @ts-ignore - Node.js crypto module
-      const cryptoModule = await import('crypto');
-      const hash = cryptoModule.createHash('sha256');
-      hash.update(jsonString);
-      return hash.digest('hex');
-    }
+    // Use Web Crypto API (available in browsers and Node.js 16+/Bun)
+    const encoder = new TextEncoder();
+    const dataBuffer = encoder.encode(jsonString);
+    const hashBuffer = await crypto.subtle.digest('SHA-256', dataBuffer);
+    const hashArray = Array.from(new Uint8Array(hashBuffer));
+    return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
   }
 }

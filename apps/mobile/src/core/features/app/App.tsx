@@ -72,6 +72,7 @@ import { loadLocaleTranslations } from '../../../translations';
 import DelayedSpinner from '../../components/DelayedSpinner';
 import { useAppLifecycle } from '@/hooks/useAppLifecycle';
 import { ThemeContext } from '@/core/contexts/ThemeContext';
+import { startVersionChecking } from '@/core/utils/VersionUtils';
 
 setupIonicReact();
 
@@ -400,6 +401,13 @@ const App: React.FC = () => {
       configureStatusBar(isDark);
     }
   }, [isDark]);
+
+  // Start version checking on app initialization (web only)
+  useEffect(() => {
+    if (!isPlatform('hybrid')) {
+      startVersionChecking();
+    }
+  }, []);
 
   // Enhanced toggle theme function with immediate status bar updates
   const toggleTheme = async () => {

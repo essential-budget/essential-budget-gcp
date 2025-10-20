@@ -1,10 +1,10 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
-import { createItemRepository } from '../repositories';
+import { createItemRepository, createHistoryRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { ZodError } from 'zod';
-import { CreateItemSchema, UpdateItemSchema, MarkPositionSchema, AddTransactionHashSchema } from '@my-eb-app/shared';
+import { CreateItemSchema, UpdateItemSchema, MarkPositionSchema, AddTransactionHashSchema, ItemEventStatus } from '@my-eb-app/shared';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 
 const itemsApp = new Hono<{ Variables: { user: DecodedIdToken; pgUserId: string; budgetId: string } }>();
@@ -258,7 +258,7 @@ itemsApp.patch('/budgets/:budgetId/items/:id', requireBudgetAccess('edit'), asyn
   }
 });
 
-// POST /api/budgets/:budgetId/items/:id/resolve - Mark item position as resolved
+// POST /api/budgets/:budgetId/items/:id/resolve - Mark item position as resolved (deprecated, use /resolve-event)
 itemsApp.post('/budgets/:budgetId/items/:id/resolve', requireBudgetAccess('edit'), async (c) => {
   const itemId = c.req.param('id');
 
@@ -276,7 +276,46 @@ itemsApp.post('/budgets/:budgetId/items/:id/resolve', requireBudgetAccess('edit'
   }
 });
 
-// POST /api/budgets/:budgetId/items/:id/delete-position - Mark item position as deleted
+// POST /api/budgets/:budgetId/items/:id/resolve-event - Atomically resolve item event
+// This endpoint performs all resolution operations in a single ACID transaction:
+// 1. Marks position as resolved
+// 2. Updates account balance
+// 3. Creates history record
+// 4. Marks change record as in_history (if exists)
+itemsApp.post('/budgets/:budgetId/items/:id/resolve-event', requireBudgetAccess('edit'), async (c) => {
+  const _itemId = c.req.param('id');
+  const budgetId = c.req.param('budgetId');
+  const pgUserId = c.get('pgUserId');
+
+  try {
+    const body = await c.req.json();
+    // Body contains the full ItemEvent data needed for history creation
+    const { itemEvent, status } = body;
+
+    const options = getRepositoryOptions(c);
+    const historyRepository = createHistoryRepository(options);
+
+    // This single call does everything in one transaction:
+    // - Inserts into item_resolved_positions
+    // - Updates account balance
+    // - Creates history record
+    // - Marks change as in_history if exists
+    // - Publishes SSE event with [item, history, account]
+    const historyId = await historyRepository.createHistoryEntry(
+      budgetId,
+      pgUserId,
+      itemEvent,
+      status || ItemEventStatus.Resolved,
+    );
+
+    return c.json({ success: true, historyId });
+  } catch (error) {
+    console.error('Error resolving item event:', error);
+    return c.json({ error: 'Failed to resolve item event' }, 500);
+  }
+});
+
+// POST /api/budgets/:budgetId/items/:id/delete-position - Mark item position as deleted (deprecated, use /delete-event)
 itemsApp.post('/budgets/:budgetId/items/:id/delete-position', requireBudgetAccess('edit'), async (c) => {
   const itemId = c.req.param('id');
 
@@ -291,6 +330,45 @@ itemsApp.post('/budgets/:budgetId/items/:id/delete-position', requireBudgetAcces
   } catch (error) {
     console.error('Error marking item as deleted:', error);
     return c.json({ error: 'Failed to mark item as deleted' }, 500);
+  }
+});
+
+// POST /api/budgets/:budgetId/items/:id/delete-event - Atomically delete item event
+// This endpoint performs all deletion operations in a single ACID transaction:
+// 1. Marks position as deleted
+// 2. Creates history record (with status 'D')
+// 3. Marks change record as in_history (if exists)
+// 4. Publishes SSE event with [item, history]
+// Note: Delete operations never affect account balance
+itemsApp.post('/budgets/:budgetId/items/:id/delete-event', requireBudgetAccess('edit'), async (c) => {
+  const _itemId = c.req.param('id');
+  const budgetId = c.req.param('budgetId');
+  const pgUserId = c.get('pgUserId');
+
+  try {
+    const body = await c.req.json();
+    // Body contains the full ItemEvent data needed for history creation
+    const { itemEvent } = body;
+
+    const options = getRepositoryOptions(c);
+    const historyRepository = createHistoryRepository(options);
+
+    // This single call does everything in one transaction:
+    // - Inserts into item_deleted_positions
+    // - Creates history record with status 'D'
+    // - Marks change as in_history if exists
+    // - Publishes SSE event with [item, history] (no account since balance not affected)
+    const historyId = await historyRepository.createHistoryEntry(
+      budgetId,
+      pgUserId,
+      itemEvent,
+      ItemEventStatus.Deleted, // Status 'D' for deleted
+    );
+
+    return c.json({ success: true, historyId });
+  } catch (error) {
+    console.error('Error deleting item event:', error);
+    return c.json({ error: 'Failed to delete item event' }, 500);
   }
 });
 

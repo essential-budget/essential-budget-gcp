@@ -108,12 +108,12 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
     }
   };
 
-  const handleUndoConfirm = async () => {
+  const handleUndoConfirm = async (reverseBalance: boolean) => {
     if (!historyItem) return;
 
     setIsUndoing(true);
     try {
-      await budgetTrackerService.undoHistoryItem(historyItem);
+      await budgetTrackerService.undoHistoryItem(historyItem, reverseBalance);
       onUndoSuccess?.(); // Notify parent of successful undo
       onClose(); // Close modal after successful undo
     } catch (error) {

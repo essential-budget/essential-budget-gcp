@@ -2,7 +2,6 @@
 
 // import legacy from '@vitejs/plugin-legacy'; // Disabled - not needed for mobile apps (always modern WebView)
 import react from '@vitejs/plugin-react';
-import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig, loadEnv } from 'vite';
 import { visualizer } from 'rollup-plugin-visualizer';
 import path from 'path';
@@ -42,8 +41,14 @@ export default defineConfig(({ mode }) => {
 
   return {
     build: {
+      // Modern caching strategy: Content-addressed assets with hash in filename
+      // This allows long-term caching while ensuring users always get latest code
       rollupOptions: {
         output: {
+          // Add hash to asset filenames for cache busting
+          entryFileNames: 'assets/[name].[hash].js',
+          chunkFileNames: 'assets/[name].[hash].js',
+          assetFileNames: 'assets/[name].[hash].[ext]',
           // Manual chunk splitting for optimal loading
           // IMPORTANT: Only split chunks that DON'T depend on each other
           // Modules with circular dependencies MUST be in the same chunk
@@ -170,96 +175,25 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       // legacy(), // Disabled - not needed for mobile apps with modern WebViews
-      // PWA plugin - DISABLED to avoid service worker cache issues
-      // Service workers cause deployment problems where users don't get latest code
-      // Modern browsers cache resources efficiently without service workers
-      VitePWA({
-        registerType: 'autoUpdate',
-        disable: true, // Disable service worker completely
-        workbox: {
-          // Cache all assets
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,json,woff,woff2}'],
-          // Keep default 2 MB limit - chunks should be under this for optimal PWA performance
-          // maximumFileSizeToCacheInBytes: 2 * 1024 * 1024, // 2 MB (default)
-          // Clean old caches
-          cleanupOutdatedCaches: true,
-          // Exclude Firebase auth URLs from service worker
-          navigateFallbackDenylist: [/^\/__\/auth\/.*/],
-          // Runtime caching for API calls
-          runtimeCaching: [
-            {
-              urlPattern: /^https:\/\/.*\.firebaseapp\.com\/.*/i,
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'firebase-cache',
-                expiration: {
-                  maxEntries: 50,
-                  maxAgeSeconds: 60 * 60 * 24 * 7, // 7 days
-                },
-              },
-            },
-            {
-              urlPattern: /^https:\/\/.*\.googleapis\.com\/.*/i,
-              handler: 'StaleWhileRevalidate',
-              options: {
-                cacheName: 'google-apis-cache',
-                expiration: {
-                  maxEntries: 50,
-                  maxAgeSeconds: 60 * 60 * 24 * 7, // 7 days
-                },
-              },
-            },
-          ],
+      {
+        name: 'version-file-generator',
+        writeBundle() {
+          // Generate version.json after build completes
+          if (mode === 'production') {
+            const packageJson = JSON.parse(
+              fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8'),
+            );
+            const version = {
+              version: packageJson.version || '1.0.0',
+              buildTime: new Date().toISOString(),
+            };
+
+            const versionFilePath = path.resolve(__dirname, 'dist', 'version.json');
+            fs.writeFileSync(versionFilePath, JSON.stringify(version, null, 2));
+            console.log(`✅ Generated version.json (v${version.version})`);
+          }
         },
-        manifest: {
-          name: 'Essential Budget',
-          short_name: 'Essential Budget',
-          description: 'The easiest way to manage your budget',
-          theme_color: '#ffffff',
-          background_color: '#ffffff',
-          display: 'standalone',
-          orientation: 'any',
-          icons: [
-            {
-              src: '/favicon-32x32.png',
-              type: 'image/png',
-              sizes: '32x32',
-            },
-            {
-              src: '/apple-touch-icon.png',
-              type: 'image/png',
-              sizes: '180x180',
-            },
-            {
-              src: '/android-chrome-192x192.png',
-              type: 'image/png',
-              sizes: '192x192',
-            },
-            {
-              src: '/android-chrome-512x512.png',
-              type: 'image/png',
-              sizes: '512x512',
-            },
-            {
-              src: '/maskable-icon-192x192.png',
-              type: 'image/png',
-              sizes: '192x192',
-              purpose: 'maskable',
-            },
-            {
-              src: '/maskable-icon-512x512.png',
-              type: 'image/png',
-              sizes: '512x512',
-              purpose: 'maskable',
-            },
-          ],
-        },
-        // Disable service worker in Capacitor native apps (they don't support it)
-        injectRegister: mode === 'production' ? 'auto' : null,
-        devOptions: {
-          enabled: false, // Don't enable PWA in development
-        },
-      }),
+      },
       {
         name: 'html-transform',
         transformIndexHtml(html: string) {

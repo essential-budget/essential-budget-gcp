@@ -229,8 +229,10 @@ const LoginPage: React.FC = () => {
                   />
                   <IonLabel className="ion-text-wrap">
                     <IonText>
-                      I confirm that I am <strong>18 years or older</strong>,
-                      and accept the{' '}
+                      I confirm that I am <strong>18 years or older</strong>, a{' '}
+                      <strong>United States resident</strong>, understand that{' '}
+                      <strong>all currency values are in USD</strong>, and accept
+                      the{' '}
                       <a
                         href="https://eb.app/terms-of-service.html"
                         target="_blank"

@@ -452,15 +452,15 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         FROM categories WHERE id = ${change?.cat || item.cat || null}
       `;
 
-      // If there's a change record, mark it as in history
+      // If there's a change record, mark it as in_history
       let changeId = null;
       if (change?.id) {
+        changeId = change.id;
         await this.sqlClient`
           UPDATE item_event_changes
           SET in_history = true
           WHERE id = ${change.id}
         `;
-        changeId = change.id;
       }
 
       // Insert history record
@@ -585,16 +585,64 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         `;
       }
 
+      // Archive transactions: Copy to history_transactions, then delete from transactions
+      // This preserves transaction data even if the item is later deleted
+      const transactions = await this.sqlClient`
+        SELECT id, item_id, position, amount, date, description, source
+        FROM transactions
+        WHERE item_id = ${item.id} AND position = ${itemEvent.pos}
+      `;
+
+      if (transactions.length > 0) {
+        // Copy to history_transactions (including source field)
+        await this.sqlClient`
+          INSERT INTO history_transactions (history_id, item_id, position, amount, date, description, source)
+          SELECT ${history.id}, item_id, position, amount, date, description, source
+          FROM transactions
+          WHERE item_id = ${item.id} AND position = ${itemEvent.pos}
+        `;
+
+        // Delete from transactions
+        await this.sqlClient`
+          DELETE FROM transactions
+          WHERE item_id = ${item.id} AND position = ${itemEvent.pos}
+        `;
+
+        // Smart hash deletion: Only delete hashes on DELETE (not RESOLVE)
+        // and only for bank-reconciled transactions (not manual)
+        // This allows bank transactions to be re-matched to different events
+        if (status === ItemEventStatus.Deleted) {
+          const bankReconciledTransactions = transactions.filter(
+            (t) => t.source === 'bank-reconciled',
+          );
+
+          if (bankReconciledTransactions.length > 0) {
+            // Delete transaction hashes for bank-reconciled transactions
+            // This allows these bank transactions to be matched to other events
+            await this.sqlClient`
+              DELETE FROM transaction_hashes
+              WHERE item_id = ${item.id}
+            `;
+          }
+        }
+      }
+
       this.emit('history:created', { historyId: history.id, status });
 
       // Publish composite event for resolution/deletion
+      // Include account in the event if balance was updated
+      const entities = [
+        { entityType: 'item', entityId: item.id },
+        { entityType: 'history', entityId: history.id },
+      ];
+      if (status === ItemEventStatus.Resolved && account) {
+        entities.push({ entityType: 'account', entityId: account.id });
+      }
+
       await this.publishEvent(
         createCompositeEvent(
           status === ItemEventStatus.Resolved ? 'itemResolved' : 'itemDeleted',
-          [
-            { entityType: 'item', entityId: item.id },
-            { entityType: 'history', entityId: history.id },
-          ],
+          entities,
           budgetId,
           userId,
           this.correlationId,
@@ -627,6 +675,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
   async undoHistoryItem(
     userId: string,
     historyId: string,
+    reverseBalance: boolean = true,
   ): Promise<{
     success: boolean;
     itemId: string;
@@ -659,8 +708,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           WHERE item_id = ${history.item_id} AND position = ${history.position}
         `;
 
-        // Reverse the account balance change
-        if (history.account_id) {
+        // Reverse the account balance change (if requested)
+        if (reverseBalance && history.account_id) {
           const balanceChange =
             history.category_type === 'I' ? -history.amount : history.amount;
 
@@ -675,17 +724,79 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           DELETE FROM item_deleted_positions
           WHERE item_id = ${history.item_id} AND position = ${history.position}
         `;
+
+        // Note: Deleted events never affected the balance, so we don't reverse it
       }
 
-      // Remove transaction hash if exists
-      if (history.transaction_hash) {
+      // Conflict detection for deleted events with bank-reconciled transactions
+      // When an event was deleted, transaction hashes were removed (allowing re-matching)
+      // Before undo, we check if those transactions have been matched to other events
+      if (history.status === ItemEventStatus.Deleted) {
+        // Get archived bank-reconciled transactions with their original hashes
+        const bankReconciledHashes = await this.sqlClient`
+          SELECT DISTINCT
+            ht.item_id,
+            encode(sha256(concat(
+              ht.item_id::text,
+              ht.date::text,
+              ht.amount::text,
+              COALESCE(ht.description, '')
+            )::bytea), 'hex') as hash
+          FROM history_transactions ht
+          WHERE ht.history_id = ${historyId}
+            AND ht.source = 'bank-reconciled'
+        `;
+
+        if (bankReconciledHashes.length > 0) {
+          const hashes = bankReconciledHashes.map((h) => h.hash);
+
+          // Check if any of these hashes have been re-matched to different items
+          const conflicts = await this.sqlClient`
+            SELECT th.item_id, th.hash
+            FROM transaction_hashes th
+            WHERE th.hash = ANY(${hashes})
+              AND th.item_id != ${history.item_id}
+          `;
+
+          if (conflicts.length > 0) {
+            throw new Error(
+              'Cannot undo: Bank transactions have been matched to other events. ' +
+                'Please remove those matches before undoing this deletion.',
+            );
+          }
+
+          // No conflicts - restore the transaction hashes for this item
+          // Use ON CONFLICT DO NOTHING in case hashes already exist
+          if (hashes.length > 0) {
+            await this.sqlClient`
+              INSERT INTO transaction_hashes (item_id, hash)
+              SELECT ${history.item_id}, unnest(${hashes}::text[])
+              ON CONFLICT (item_id, hash) DO NOTHING
+            `;
+          }
+        }
+      }
+
+      // Restore transactions: Copy from history_transactions back to transactions
+      // This restores the event to its original state with all transaction data
+      const archivedTransactions = await this.sqlClient`
+        SELECT item_id, position, amount, date, description, source
+        FROM history_transactions
+        WHERE history_id = ${historyId}
+      `;
+
+      if (archivedTransactions.length > 0) {
+        // Restore to transactions table (including source field)
         await this.sqlClient`
-          DELETE FROM transaction_hashes
-          WHERE item_id = ${history.item_id} AND hash = ${history.transaction_hash}
+          INSERT INTO transactions (item_id, position, amount, date, description, source)
+          SELECT item_id, position, amount, date, description, source
+          FROM history_transactions
+          WHERE history_id = ${historyId}
+          ON CONFLICT (item_id, position, date, amount, description) DO NOTHING
         `;
       }
 
-      // Delete the history record
+      // Delete the history record (CASCADE will delete history_transactions)
       await this.sqlClient`
         DELETE FROM history WHERE id = ${historyId}
       `;
@@ -700,13 +811,19 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       this.emit('history:undone', result);
 
       // Publish composite event for undo
+      // Include account in the event if balance was reversed
+      const undoEntities = [
+        { entityType: 'history', entityId: historyId },
+        { entityType: 'item', entityId: history.item_id },
+      ];
+      if (reverseBalance && history.account_id) {
+        undoEntities.push({ entityType: 'account', entityId: history.account_id });
+      }
+
       await this.publishEvent(
         createCompositeEvent(
           'historyUndone',
-          [
-            { entityType: 'history', entityId: historyId },
-            { entityType: 'item', entityId: history.item_id },
-          ],
+          undoEntities,
           history.budget_id,
           userId,
           this.correlationId,

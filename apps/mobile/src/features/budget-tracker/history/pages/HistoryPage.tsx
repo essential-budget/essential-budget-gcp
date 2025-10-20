@@ -13,7 +13,7 @@ import {
   IonItem,
   IonLabel,
   IonIcon,
-  IonAlert,
+  useIonToast,
 } from '@ionic/react';
 import { checkmark } from 'ionicons/icons';
 import { GridApi, GridReadyEvent } from 'ag-grid-community';
@@ -25,6 +25,7 @@ import HistoryToolbar, {
   HistoryToolbarRef,
 } from '@/features/budget-tracker/history/components/HistoryToolbar';
 import HistoryViewModal from '@/features/budget-tracker/history/components/HistoryViewModal';
+import HistoryUndoConfirmDialog from '@/features/budget-tracker/history/components/HistoryUndoConfirmDialog';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import EmptyListMessage from '@/core/components/EmptyListMessage/EmptyListMessage';
 import { useHistoryDataSource } from '@/features/budget-tracker/history/hooks/useHistoryDataSource';
@@ -43,6 +44,7 @@ import {
 const HistoryPage: React.FC = () => {
   const { currency, budgetTrackerService } = useApp();
   const { dateFormat } = useDateFormatContext();
+  const [present] = useIonToast();
   const toolbarRef = useRef<HistoryToolbarRef>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
@@ -59,7 +61,7 @@ const HistoryPage: React.FC = () => {
   const [isEmpty, setIsEmpty] = useState(false);
   const [canUndo, setCanUndo] = useState(false);
   const [showUndoAlert, setShowUndoAlert] = useState(false);
-  const [, setIsUndoing] = useState(false);
+  const [isUndoing, setIsUndoing] = useState(false);
   const [currentItems, setCurrentItems] = useState<Item[]>([]);
   const [currentAccounts, setCurrentAccounts] = useState<Account[]>([]);
   const [currentCategories, setCurrentCategories] = useState<Category[]>([]);
@@ -296,20 +298,32 @@ const HistoryPage: React.FC = () => {
     setShowUndoAlert(true);
   }, []);
 
-  const handleUndoConfirm = useCallback(async () => {
+  const handleUndoConfirm = useCallback(async (reverseBalance: boolean) => {
     if (!selectedHistoryItem) return;
 
     setIsUndoing(true);
     try {
-      await budgetTrackerService.undoHistoryItem(selectedHistoryItem);
+      await budgetTrackerService.undoHistoryItem(selectedHistoryItem, reverseBalance);
       handleUndoSuccess();
     } catch (error) {
       console.error('Undo failed:', error);
+
+      // Display error message to user
+      const errorMessage = error instanceof Error
+        ? error.message
+        : 'Failed to undo history item. Please try again.';
+
+      present({
+        message: errorMessage,
+        duration: 5000,
+        color: 'danger',
+        position: 'top',
+      });
     } finally {
       setIsUndoing(false);
       setShowUndoAlert(false);
     }
-  }, [selectedHistoryItem, budgetTrackerService, handleUndoSuccess]);
+  }, [selectedHistoryItem, budgetTrackerService, handleUndoSuccess, present]);
 
   // Handle all datasource updates (search and status changes)
   const prevDatasourceRef = useRef(datasource);
@@ -548,28 +562,16 @@ const HistoryPage: React.FC = () => {
         onUndoSuccess={handleUndoSuccess}
       />
 
-      {/* Undo Confirmation Alert */}
-      <IonAlert
-        isOpen={showUndoAlert}
-        onDidDismiss={() => setShowUndoAlert(false)}
-        header="Confirm Undo"
-        message={
-          selectedHistoryItem?.sts === 'D'
-            ? `Are you sure you want to undo the deletion of "${selectedHistoryItem?.nm}"? This will restore the item to the planner.`
-            : `Are you sure you want to undo the resolution of "${selectedHistoryItem?.nm}"? This will reverse the account balance change and restore the item to the planner.`
-        }
-        buttons={[
-          {
-            text: 'Cancel',
-            role: 'cancel',
-          },
-          {
-            text: 'Undo',
-            role: 'confirm',
-            handler: handleUndoConfirm,
-          },
-        ]}
-      />
+      {/* Undo Confirmation Dialog */}
+      {selectedHistoryItem && (
+        <HistoryUndoConfirmDialog
+          isOpen={showUndoAlert}
+          onClose={() => setShowUndoAlert(false)}
+          onConfirm={handleUndoConfirm}
+          historyItem={selectedHistoryItem}
+          isUndoing={isUndoing}
+        />
+      )}
     </IonPage>
   );
 };
