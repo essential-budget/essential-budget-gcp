@@ -1,11 +1,12 @@
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Capacitor } from '@capacitor/core';
 import { saveAs } from 'file-saver';
-import { useIonToast } from '@ionic/react';
 
 let toastHandler: ((message: string, color?: string) => void) | null = null;
 
-export function setToastHandler(handler: (message: string, color?: string) => void) {
+export function setToastHandler(
+  handler: (message: string, color?: string) => void,
+) {
   toastHandler = handler;
 }
 
@@ -18,12 +19,13 @@ async function showToast(message: string, color: string = 'success') {
 export async function saveFile(
   data: Blob | ArrayBuffer,
   fileName: string,
-  mimeType: string
+  mimeType: string,
 ): Promise<void> {
   if (Capacitor.isNativePlatform()) {
     await saveFileToMobile(data, fileName, mimeType);
   } else {
-    const blob = data instanceof Blob ? data : new Blob([data], { type: mimeType });
+    const blob =
+      data instanceof Blob ? data : new Blob([data], { type: mimeType });
     saveAs(blob, fileName);
   }
 }
@@ -31,7 +33,7 @@ export async function saveFile(
 async function saveFileToMobile(
   data: Blob | ArrayBuffer,
   fileName: string,
-  mimeType: string
+  mimeType: string,
 ): Promise<void> {
   try {
     let base64Data: string;
@@ -40,16 +42,15 @@ async function saveFileToMobile(
     } else {
       base64Data = arrayBufferToBase64(data);
     }
-    
+
     const result = await Filesystem.writeFile({
       path: fileName,
       data: base64Data,
       directory: Directory.Documents,
-      recursive: true
+      recursive: true,
     });
-    
+
     await showToast(`File saved to Documents/${fileName}`);
-    
   } catch (error) {
     console.error('Error saving file:', error);
     throw new Error('Failed to save file');
@@ -71,6 +72,6 @@ function blobToBase64(blob: Blob): Promise<string> {
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
   let binary = '';
-  bytes.forEach(byte => binary += String.fromCharCode(byte));
+  bytes.forEach((byte) => (binary += String.fromCharCode(byte)));
   return btoa(binary);
 }
