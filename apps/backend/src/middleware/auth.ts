@@ -50,8 +50,14 @@ export const requireAuth = createMiddleware<{
 
     // ✅ CRITICAL: Set user context for RLS (Row-Level Security)
     // Use SET LOCAL so it only applies to current transaction (safe with connection pooling)
-    // Note: PostgreSQL SET commands don't support parameterized queries, so we use sql.unsafe()
-    // This is safe because pgUser.id is a validated UUID from the database
+    // Note: SET LOCAL doesn't support parameterized queries, must use string interpolation
+    // Security: pgUser.id is validated as UUID from database (not user input)
+    // Validate UUID format to prevent any potential injection
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!uuidRegex.test(pgUser.id)) {
+      throw new Error('Invalid user ID format');
+    }
+    // sql-injection-ignore: SET LOCAL doesn't support $1 placeholders, UUID validated above
     await sql.unsafe(`SET LOCAL app.user_id = '${pgUser.id}'`);
 
     // Store PostgreSQL user ID in context for route handlers
@@ -119,8 +125,14 @@ export const requirePremium = createMiddleware<{
 
   // ✅ CRITICAL: Set user context for RLS (Row-Level Security)
   // Use SET LOCAL so it only applies to current transaction (safe with connection pooling)
-  // Note: PostgreSQL SET commands don't support parameterized queries, so we use sql.unsafe()
-  // This is safe because pgUser.id is a validated UUID from the database
+  // Note: SET LOCAL doesn't support parameterized queries, must use string interpolation
+  // Security: pgUser.id is validated as UUID from database (not user input)
+  // Validate UUID format to prevent any potential injection
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuidRegex.test(pgUser.id)) {
+    throw new Error('Invalid user ID format');
+  }
+  // sql-injection-ignore: SET LOCAL doesn't support $1 placeholders, UUID validated above
   await sql.unsafe(`SET LOCAL app.user_id = '${pgUser.id}'`);
 
   // Store PostgreSQL user ID in context for route handlers

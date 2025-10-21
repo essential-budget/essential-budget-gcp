@@ -48,7 +48,6 @@ const TabsContainer: React.FC = () => {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [categories, setCategories] = useState<Category[] | null>(null);
   const [items, setItems] = useState<Item[] | null>(null);
-  const [hasHistoryItems, setHasHistoryItems] = useState<boolean>(false);
 
   useEffect(() => {
     // Central subscriptions for both tab state and component data
@@ -80,18 +79,6 @@ const TabsContainer: React.FC = () => {
         },
         error: (error) => {
           console.error('Error subscribing to items:', error);
-        },
-      }),
-
-      // History items subscription - only check if there are items for the tab
-      budgetTrackerService.historyItems$.subscribe({
-        next: (newHistoryItems) => {
-          setHasHistoryItems(
-            newHistoryItems !== null && newHistoryItems.length > 0,
-          );
-        },
-        error: (error) => {
-          console.error('Error subscribing to history items:', error);
         },
       }),
     ];

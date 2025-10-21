@@ -1,0 +1,67 @@
+.connection-toast {
+  --background: var(--ion-color-warning);
+  --color: var(--ion-color-warning-contrast);
+  --border-radius: 8px;
+  --box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  --min-height: auto;
+  --padding: 16px;
+  --max-width: 600px;
+
+  .connection-toast-content {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .connection-toast-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 16px;
+  }
+
+  .connection-toast-icon {
+    font-size: 20px;
+  }
+
+  .connection-toast-message {
+    flex: 1;
+  }
+
+  .connection-toast-close {
+    background: none;
+    border: none;
+    color: var(--ion-color-warning-contrast);
+    font-size: 24px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0;
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &:hover {
+      opacity: 0.8;
+    }
+  }
+
+  .connection-toast-submessage {
+    font-size: 14px;
+    opacity: 0.9;
+  }
+
+  .connection-toast-actions {
+    display: flex;
+    gap: 8px;
+
+    ion-button {
+      --color: var(--ion-color-warning-contrast);
+      --border-color: var(--ion-color-warning-contrast);
+      font-size: 14px;
+    }
+  }
+}

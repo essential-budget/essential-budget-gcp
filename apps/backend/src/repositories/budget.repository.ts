@@ -529,6 +529,31 @@ export class BudgetRepository extends BaseRepository<Budget> {
     `;
 
     this.emit('budget:shared', { budgetId, sharedWithEmail: email, permission, sharedWithUserId });
+
+    // Publish SSE event to notify owner and newly shared user
+    if (!this.firebaseUid) {
+      throw new Error('[SHARE BUDGET] Missing firebaseUid! Cannot route SSE events.');
+    }
+
+    // Fetch the budget to include in event
+    const budget = await this.findById(budgetId);
+    if (budget) {
+      // Get all shared users (including the newly added one)
+      const sharedUsers = await this.getSharedUserIds(budgetId);
+
+      // Publish budget update event to all users with access
+      await this.publishEvent(
+        createBudgetChangeEvent(
+          'updated',
+          this.firebaseUid,
+          budgetId,
+          budget,
+          sharedUsers,
+          this.correlationId
+        )
+      );
+    }
+
     return share;
   }
 
@@ -568,6 +593,30 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
     if (updated) {
       this.emit('budget:share-updated', { budgetId, sharedWithUserId, permission });
+
+      // Publish SSE event to notify owner and affected user
+      if (!this.firebaseUid) {
+        throw new Error('[UPDATE SHARE PERMISSION] Missing firebaseUid! Cannot route SSE events.');
+      }
+
+      // Fetch the budget to include in event
+      const budget = await this.findById(budgetId);
+      if (budget) {
+        // Get all shared users
+        const sharedUsers = await this.getSharedUserIds(budgetId);
+
+        // Publish budget update event to all users with access
+        await this.publishEvent(
+          createBudgetChangeEvent(
+            'updated',
+            this.firebaseUid,
+            budgetId,
+            budget,
+            sharedUsers,
+            this.correlationId
+          )
+        );
+      }
     }
 
     return updated;
@@ -586,6 +635,34 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
     if (deleted) {
       this.emit('budget:share-revoked', { budgetId, sharedWithUserId });
+
+      // Publish SSE event to notify owner and removed user
+      if (!this.firebaseUid) {
+        throw new Error('[REVOKE SHARE] Missing firebaseUid! Cannot route SSE events.');
+      }
+
+      // Fetch the budget to include in event
+      const budget = await this.findById(budgetId);
+      if (budget) {
+        // Get current shared users (after deletion)
+        const sharedUsersAfter = await this.getSharedUserIds(budgetId);
+
+        // Include the removed user in the notification so they get the event
+        const recipientUserIds = [...sharedUsersAfter, sharedWithUserId];
+
+        // Send budget-deleted event to removed user, budget-updated to others
+        // The removed user should see the budget disappear from their list
+        await this.publishEvent(
+          createBudgetChangeEvent(
+            'deleted',
+            this.firebaseUid,
+            budgetId,
+            budget,
+            recipientUserIds,
+            this.correlationId
+          )
+        );
+      }
     }
 
     return deleted;
@@ -939,6 +1016,10 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
     if (deleted) {
       this.emit('budget:share-revoked', { budgetId, email });
+
+      // Note: For pending invitations (no user_id yet), we can't send SSE events
+      // because SSE requires a Firebase UID for routing. The user will see the
+      // updated state when they next load the app or if they accept after revocation.
     }
 
     return !!deleted;

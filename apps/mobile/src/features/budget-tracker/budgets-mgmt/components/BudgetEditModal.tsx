@@ -4,8 +4,6 @@ import {
   IonList,
   IonItem,
   IonInput,
-  IonSelect,
-  IonSelectOption,
   useIonToast,
 } from '@ionic/react';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -208,44 +206,14 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
 
           <IonItem>
             <div style={{ width: '100%' }}>
-              <FieldLabel label="Currency" required={!isReadOnly && isAddMode} />
-              {isAddMode ? (
-                isReadOnly ? (
-                  <div style={{ padding: '10px 0', fontSize: '16px' }}>
-                    {getSupportedCurrencies().find((c) => c.code === formData.cur)?.label} ({formData.cur})
-                  </div>
-                ) : (
-                  <>
-                    <IonSelect
-                      interface="popover"
-                      value={formData.cur}
-                      onIonChange={(e) => {
-                        setFormData((prev) => ({
-                          ...prev,
-                          cur: e.detail.value ?? '',
-                        }));
-                      }}
-                      placeholder="Select currency"
-                      disabled={isSaving}
-                      required
-                    >
-                      {getSupportedCurrencies().map(({ code, label }) => (
-                        <IonSelectOption key={code} value={code}>
-                          {label} ({code})
-                        </IonSelectOption>
-                      ))}
-                    </IonSelect>
-                    <FormError
-                      message="Required"
-                      show={touched.cur && !formData.cur.trim()}
-                    />
-                  </>
-                )
-              ) : (
-                <div style={{ padding: '10px 0', fontSize: '16px' }}>
-                  {formData.cur}
-                </div>
-              )}
+              <FieldLabel
+                label="Currency"
+                info="Due to legal requirements, Essential Budget is currently available only to United States residents and supports USD exclusively. While our platform is designed to support multiple currencies, we must restrict access at this time. We apologize for any inconvenience and hope to expand availability to additional countries in the future."
+                infoTriggerId="currency-restriction-info"
+              />
+              <div style={{ padding: '10px 0', fontSize: '16px', color: 'var(--ion-color-medium)' }}>
+                {getSupportedCurrencies().find((c) => c.code === formData.cur)?.label} ({formData.cur})
+              </div>
             </div>
           </IonItem>
         </IonList>

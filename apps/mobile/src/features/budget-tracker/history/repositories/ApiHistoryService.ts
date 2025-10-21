@@ -12,7 +12,7 @@ import {
   HistoryItem,
   ItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { Observable, firstValueFrom } from 'rxjs';
+import { Observable, of } from 'rxjs';
 import { ApiService } from '@/services/api/ApiService';
 
 export class ApiHistoryService implements HistoryService {
@@ -23,28 +23,21 @@ export class ApiHistoryService implements HistoryService {
   }
 
   public get history$(): Observable<HistoryItem[] | null> {
-    return this.apiService.history$;
+    // History data is no longer maintained in-memory
+    // AG-Grid uses server-side datasource via getHistoryItemsWithCursor
+    return of(null);
   }
 
   public get selectedHistoryItem$(): Observable<HistoryItem | null> {
     return this.apiService.selectedHistoryItem$;
   }
 
-  setBudgetId(_userId: string, budgetId: string | null): void {
-    if (budgetId) {
-      this.loadHistory({
-        limit: 10,
-        status: [ItemEventStatus.Resolved, ItemEventStatus.Deleted],
-      });
-    }
+  setBudgetId(_userId: string, _budgetId: string | null): void {
+    // History data is fetched on-demand by AG-Grid, no need to pre-load
   }
 
-  async loadHistory(options?: HistoryOptions): Promise<void> {
-    await this.apiService.loadHistory({
-      status: options?.status as string | string[] | undefined,
-      searchText: options?.searchText,
-      limit: options?.limit,
-    });
+  async loadHistory(_options?: HistoryOptions): Promise<void> {
+    // History data is fetched on-demand by AG-Grid, no need to pre-load
   }
 
   async getHistoryItemsWithCursor(
@@ -53,20 +46,22 @@ export class ApiHistoryService implements HistoryService {
     pageLimit: number,
     statusFilter?: ItemEventStatus[],
   ): Promise<HistoryDataSourceResult> {
-    await this.loadHistory({
-      searchText: searchText || undefined,
-      status: statusFilter,
-      limit: pageLimit,
-    });
+    try {
+      const items = await this.apiService.getHistory({
+        status: statusFilter,
+        searchText: searchText || undefined,
+        limit: pageLimit,
+      });
 
-    const history = await firstValueFrom(this.history$);
-    const items = history || [];
-
-    return {
-      items,
-      hasMoreRows: items.length >= pageLimit,
-      cursor: null,
-    };
+      return {
+        items: items || [],
+        hasMoreRows: (items || []).length >= pageLimit,
+        cursor: null,
+      };
+    } catch (error) {
+      console.error('Error fetching history items:', error);
+      return { items: [], hasMoreRows: false, cursor: null };
+    }
   }
 
   async createHistoryItem(item: HistoryItem): Promise<void> {
@@ -96,8 +91,12 @@ export class ApiHistoryService implements HistoryService {
     searchText: string,
     options?: HistoryOptions,
   ): Promise<HistoryItem[] | null> {
-    await this.loadHistory({ ...options, searchText });
-    return firstValueFrom(this.history$);
+    const items = await this.apiService.getHistory({
+      status: options?.status,
+      searchText,
+      limit: options?.limit,
+    });
+    return items;
   }
 
   async getByItemId(itemId: string): Promise<HistoryItem[]> {
@@ -110,9 +109,9 @@ export class ApiHistoryService implements HistoryService {
   }
 
   async selectHistoryItem(historyItemId: string): Promise<void> {
-    const history = await firstValueFrom(this.history$);
-    const items = history || [];
-    const item = items.find((h) => h.id === historyItemId);
+    // Fetch current history from API
+    const items = await this.apiService.getHistory({ limit: 1000 });
+    const item = items.find((h: HistoryItem) => h.id === historyItemId);
     this.apiService.selectHistoryItem(item ?? null);
   }
 

@@ -175,7 +175,7 @@ export class AccountRepository extends BaseRepository<Account> {
         sort_order: number;
       }>>`
         UPDATE accounts
-        SET ${sql(updateFields)}, updated_at = NOW()
+        SET ${sql(updateFields)}, updated_at = NOW() /* sql-injection-ignore: postgres.js helper - safe */
         WHERE id = ${accountId}
         RETURNING *
       `;

@@ -306,7 +306,7 @@ export class ItemRepository extends BaseRepository<Item> {
         const { sql } = await import('../db/config');
         const [updated] = await this.sqlClient`
           UPDATE items
-          SET ${sql(updateData)}, updated_at = NOW()
+          SET ${sql(updateData)}, updated_at = NOW() /* sql-injection-ignore: postgres.js helper - safe */
           WHERE id = ${itemId}
           RETURNING *
         `;
@@ -661,6 +661,7 @@ export class ItemRepository extends BaseRepository<Item> {
     `;
 
     const { sql } = await import('../db/config');
+    // sql-injection-ignore: queryText uses $1, $2 placeholders built above; values properly parameterized
     const result = await sql.unsafe(queryText, values);
     return result[0] || null;
   }

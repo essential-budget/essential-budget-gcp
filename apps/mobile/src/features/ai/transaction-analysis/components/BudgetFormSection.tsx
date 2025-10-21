@@ -2,8 +2,6 @@ import React from 'react';
 import {
   IonItem,
   IonInput,
-  IonSelect,
-  IonSelectOption,
   IonList,
 } from '@ionic/react';
 import FormError from '@/core/components/FormError';
@@ -93,19 +91,15 @@ export const BudgetFormSection: React.FC<BudgetFormSectionProps> = ({
 
       <IonItem style={itemStyle}>
         <div style={{ width: '100%' }}>
-          <FieldLabel label="Currency" stacked />
-          <IonSelect
-            interface="popover"
-            value={formData.cur}
-            onIonChange={(e) => onFormChange('cur', e.detail.value ?? 'USD')}
-            placeholder="Select currency"
-          >
-            {getSupportedCurrencies().map(({ code, label }) => (
-              <IonSelectOption key={code} value={code}>
-                {label} ({code})
-              </IonSelectOption>
-            ))}
-          </IonSelect>
+          <FieldLabel
+            label="Currency"
+            info="Due to legal requirements, Essential Budget is currently available only to United States residents and supports USD exclusively. While our platform is designed to support multiple currencies, we must restrict access at this time. We apologize for any inconvenience and hope to expand availability to additional countries in the future."
+            infoTriggerId="currency-restriction-info-ai"
+            stacked
+          />
+          <div style={{ padding: '10px 0', fontSize: '16px', color: 'var(--ion-color-medium)' }}>
+            {getSupportedCurrencies().find((c) => c.code === formData.cur)?.label} ({formData.cur})
+          </div>
         </div>
       </IonItem>
 

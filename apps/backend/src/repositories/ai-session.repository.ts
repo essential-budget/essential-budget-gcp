@@ -79,7 +79,7 @@ export class AISessionRepository {
       }));
 
       await sql`
-        INSERT INTO ai_messages ${sql(messageValues)}
+        INSERT INTO ai_messages ${sql(messageValues)} /* sql-injection-ignore: postgres.js helper - safe */
       `;
     }
 
@@ -178,6 +178,7 @@ export class AISessionRepository {
       ...Object.values(updateFields) as (string | Date | number | null)[]
     ];
 
+    // sql-injection-ignore: setClause built from controlled updateFields keys (see comment on line 169); values properly parameterized with $1, $2, etc.
     await sql.unsafe(
       `UPDATE ai_sessions SET ${setClause} WHERE id = $1`,
       values
@@ -202,7 +203,7 @@ export class AISessionRepository {
       }));
 
       await sql`
-        INSERT INTO ai_messages ${sql(messageValues)}
+        INSERT INTO ai_messages ${sql(messageValues)} /* sql-injection-ignore: postgres.js helper - safe */
       `;
     }
   }

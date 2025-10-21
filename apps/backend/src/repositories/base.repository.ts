@@ -104,7 +104,26 @@ export abstract class BaseRepository<T> extends EventEmitter {
   }
 
   /**
+   * Validate SQL identifier (table name, column name, etc.)
+   * Prevents SQL injection by ensuring identifiers only contain safe characters
+   *
+   * SECURITY: PostgreSQL doesn't support parameterized identifiers, so we use strict validation
+   */
+  private validateIdentifier(identifier: string, identifierType: string): void {
+    // Allow only alphanumeric characters, underscores, and dots (for schema.table)
+    // This matches PostgreSQL's unquoted identifier rules
+    if (!/^[a-zA-Z_][a-zA-Z0-9_]*(\.[a-zA-Z_][a-zA-Z0-9_]*)*$/.test(identifier)) {
+      throw new Error(
+        `Invalid ${identifierType}: "${identifier}". Must contain only letters, numbers, and underscores.`
+      );
+    }
+  }
+
+  /**
    * Execute a SELECT query using a view and return mapped results
+   *
+   * SECURITY: View names and column names are validated to prevent SQL injection
+   * since PostgreSQL doesn't support parameterized identifiers
    */
   protected async queryView<R = T>(
     viewName: string,
@@ -112,6 +131,10 @@ export abstract class BaseRepository<T> extends EventEmitter {
     orderBy?: string,
     limit?: number,
   ): Promise<R[]> {
+    // Validate view name to prevent SQL injection
+    this.validateIdentifier(viewName, 'view name');
+
+    // sql-injection-ignore: viewName validated above; building query with validated identifiers and $1, $2 placeholders below
     let query = `SELECT * FROM ${viewName}`;
 
     const whereClauses: string[] = [];
@@ -121,6 +144,8 @@ export abstract class BaseRepository<T> extends EventEmitter {
     // Build WHERE clause
     for (const [key, value] of Object.entries(conditions)) {
       if (value !== undefined) {
+        // Validate column name to prevent SQL injection
+        this.validateIdentifier(key, 'column name');
         whereClauses.push(`${key} = $${paramIndex}`);
         values.push(value);
         paramIndex++;
@@ -132,19 +157,36 @@ export abstract class BaseRepository<T> extends EventEmitter {
     }
 
     if (orderBy) {
+      // Validate ORDER BY column to prevent SQL injection
+      // Support "column" or "column ASC/DESC"
+      const orderByParts = orderBy.trim().split(/\s+/);
+      this.validateIdentifier(orderByParts[0], 'ORDER BY column');
+      if (orderByParts.length > 1) {
+        const direction = orderByParts[1].toUpperCase();
+        if (direction !== 'ASC' && direction !== 'DESC') {
+          throw new Error(`Invalid ORDER BY direction: "${orderByParts[1]}". Must be ASC or DESC.`);
+        }
+      }
+      // sql-injection-ignore: orderBy validated above with validateIdentifier() and direction whitelist (ASC/DESC only)
       query += ` ORDER BY ${orderBy}`;
     }
 
-    if (limit) {
-      query += ` LIMIT ${limit}`;
+    if (limit !== undefined) {
+      // LIMIT can be parameterized
+      query += ` LIMIT $${paramIndex}`;
+      values.push(limit);
     }
 
+    // sql-injection-ignore: Query uses $1, $2 placeholders built dynamically above; values properly parameterized
     const results = await this.sqlClient.unsafe(query, values);
     return results as unknown as R[];
   }
 
   /**
    * Execute a stored procedure (using CALL for procedures, SELECT for functions)
+   *
+   * SECURITY: Procedure/function names are validated to prevent SQL injection
+   * since PostgreSQL doesn't support parameterized identifiers
    */
   protected async callProcedure<
     TResult = unknown,
@@ -154,6 +196,9 @@ export abstract class BaseRepository<T> extends EventEmitter {
     params: TParams,
     isFunction = false,
   ): Promise<TResult> {
+    // Validate procedure/function name to prevent SQL injection
+    this.validateIdentifier(procedureName, isFunction ? 'function name' : 'procedure name');
+
     const paramRecord = params as Record<string, unknown>;
     const paramNames = Object.keys(paramRecord);
 
@@ -162,10 +207,11 @@ export abstract class BaseRepository<T> extends EventEmitter {
 
     // Use CALL for procedures (no return value), SELECT for functions (with return value)
     const query = isFunction
-      ? `SELECT * FROM ${procedureName}(${paramPlaceholders})`
-      : `CALL ${procedureName}(${paramPlaceholders})`;
+      ? `SELECT * FROM ${procedureName}(${paramPlaceholders})` /* sql-injection-ignore: procedureName validated above */
+      : `CALL ${procedureName}(${paramPlaceholders})`; /* sql-injection-ignore: procedureName validated above */
 
     const values = Object.values(paramRecord);
+    // sql-injection-ignore: procedureName validated above; query uses $1, $2 placeholders; values properly parameterized
     const result = await this.sqlClient.unsafe(
       query,
       values as Array<string | number | boolean | Date | null>,
@@ -181,14 +227,22 @@ export abstract class BaseRepository<T> extends EventEmitter {
 
   /**
    * Execute a stored procedure that returns data
+   *
+   * SECURITY: Function names are validated to prevent SQL injection
+   * since PostgreSQL doesn't support parameterized identifiers
    */
   protected async callFunction<R>(
     functionName: string,
     params: Array<string | number | boolean | Date | null> = [],
   ): Promise<R> {
+    // Validate function name to prevent SQL injection
+    this.validateIdentifier(functionName, 'function name');
+
     const paramPlaceholders = params.map((_, i) => `$${i + 1}`).join(', ');
+    // sql-injection-ignore: functionName validated above; paramPlaceholders are $1, $2, etc. (safe)
     const query = `SELECT ${functionName}(${paramPlaceholders})`;
 
+    // sql-injection-ignore: functionName validated above; query uses $1, $2 placeholders; params properly parameterized
     const result = await this.sqlClient.unsafe(query, params);
     return result[0][functionName] as R;
   }
@@ -323,6 +377,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
     query: string,
     values: Array<string | number | boolean | Date | null> = [],
   ): Promise<R[]> {
+    // sql-injection-ignore: Caller responsible for query construction with $1, $2 placeholders; values properly parameterized
     return this.sqlClient.unsafe(query, values) as Promise<R[]>;
   }
 

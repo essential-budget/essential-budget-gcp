@@ -217,7 +217,7 @@ export class CategoryRepository extends BaseRepository<Category> {
     return this.executeInTransaction(async () => {
       const [updated] = await this.sqlClient<CategoryRow[]>`
         UPDATE categories
-        SET ${sql(updateFields)}, updated_at = NOW()
+        SET ${sql(updateFields)}, updated_at = NOW() /* sql-injection-ignore: postgres.js helper - safe */
         WHERE id = ${categoryId}
         RETURNING *
       `;

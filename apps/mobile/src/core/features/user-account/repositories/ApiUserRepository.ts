@@ -8,6 +8,7 @@ import { User as FirebaseUser } from 'firebase/auth';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { auth } from '@/core/config/firebase-config';
 import { buildApiUrl } from '@/config/api';
+import { AuthService } from '../services/AuthService';
 
 export class ApiUserRepository implements UserRepository {
   private userSubject = new BehaviorSubject<User | null>(null);
@@ -62,8 +63,26 @@ export class ApiUserRepository implements UserRepository {
     });
 
     if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`API error: ${response.status} - ${error}`);
+      const errorText = await response.text();
+
+      // Handle 401 AUTH_INVALID by signing out (triggers redirect to login)
+      if (response.status === 401) {
+        try {
+          const errorData = JSON.parse(errorText);
+          if (errorData.code === 'AUTH_INVALID' || errorData.code === 'AUTH_REQUIRED') {
+            console.log('[ApiUserRepository] Auth invalid, signing out user');
+            // Sign out - this will trigger AuthContext to set user to null
+            // which will cause PrivateRoute to redirect to login
+            await AuthService.logout();
+            // Don't throw - let the auth flow handle the redirect
+            throw new Error('Session expired');
+          }
+        } catch (parseError) {
+          // If JSON parse fails, continue with normal error handling
+        }
+      }
+
+      throw new Error(`API error: ${response.status} - ${errorText}`);
     }
 
     return response.json();
