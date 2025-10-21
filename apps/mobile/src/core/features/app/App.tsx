@@ -70,8 +70,11 @@ import '../../../theme/variables.scss';
 import { loadLocaleTranslations } from '../../../translations';
 import DelayedSpinner from '../../components/DelayedSpinner';
 import { useAppLifecycle } from '@/hooks/useAppLifecycle';
+import { useConnectionManager } from '@/hooks/useConnectionManager';
 import { ThemeContext } from '@/core/contexts/ThemeContext';
 import { startVersionChecking } from '@/core/utils/VersionUtils';
+import { ConnectionToast } from '../../components/ConnectionToast';
+import { dataSyncSSE } from '@/services/DataSyncSSEService';
 
 setupIonicReact();
 
@@ -179,6 +182,33 @@ const AppContent: React.FC = () => {
 
   // Handle app lifecycle events to refresh data when app becomes active
   useAppLifecycle();
+
+  // Handle connection management (tab visibility + inactivity detection)
+  useConnectionManager();
+
+  // Connection toast state management
+  const [showConnectionToast, setShowConnectionToast] = useState(false);
+  const [connectionInfo, setConnectionInfo] = useState({
+    disconnectedSince: null as Date | null,
+    attemptCount: 0,
+  });
+
+  // Subscribe to connection state events for toast
+  useEffect(() => {
+    const unsubscribe = dataSyncSSE.subscribe('system.connection-state', (data: any) => {
+      if (data.state === 'reconnecting-notify') {
+        setShowConnectionToast(true);
+        setConnectionInfo({
+          disconnectedSince: data.disconnectedSince,
+          attemptCount: data.attemptCount,
+        });
+      } else if (data.state === 'connected') {
+        setShowConnectionToast(false);
+      }
+    });
+
+    return unsubscribe;
+  }, []);
 
   // The subscription service already checks status on auth state change
   // No need to duplicate the call here
@@ -345,7 +375,20 @@ const AppContent: React.FC = () => {
   };
 
   // Always render the same structure to prevent remounting
-  return renderPage();
+  return (
+    <>
+      {renderPage()}
+      {/* Connection status toast */}
+      <ConnectionToast
+        isOpen={showConnectionToast}
+        disconnectedSince={connectionInfo.disconnectedSince}
+        attemptCount={connectionInfo.attemptCount}
+        onRetry={() => dataSyncSSE.connect()}
+        onRefresh={() => window.location.reload()}
+        onDismiss={() => setShowConnectionToast(false)}
+      />
+    </>
+  );
 };
 
 const App: React.FC = () => {

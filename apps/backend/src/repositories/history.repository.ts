@@ -576,13 +576,22 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       // If resolved, update account balance
       if (status === ItemEventStatus.Resolved && account) {
+        // Use the resolved amount (which includes change.amt if it exists)
         const balanceChange =
-          category?.type === 'I' ? itemEvent.amt || 0 : -(itemEvent.amt || 0);
+          category?.type === 'I' ? amount : -amount;
+        console.log('[HISTORY] Updating account balance:', {
+          accountId: account.id,
+          accountName: account.name,
+          categoryType: category?.type,
+          amount,
+          balanceChange
+        });
         await this.sqlClient`
           UPDATE accounts
           SET balance = balance + ${balanceChange}
           WHERE id = ${account.id}
         `;
+        console.log('[HISTORY] Account balance updated successfully');
       }
 
       // Archive transactions: Copy to history_transactions, then delete from transactions
@@ -629,6 +638,60 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       this.emit('history:created', { historyId: history.id, status });
 
+      // Fetch updated entity data to include in SSE event
+      // CRITICAL for scalability: prevents N clients from making M fetches each
+      const [updatedItem] = await this.sqlClient`
+        SELECT * FROM v_items WHERE id = ${item.id}
+      `;
+
+      const [historyRecord] = await this.sqlClient`
+        SELECT
+          h.id,
+          h.status as sts,
+          h.created_at as dt,
+          h.item_id as "itmId",
+          h.position as pos,
+          h.due_date as due,
+          h.name as nm,
+          h.description as des,
+          h.amount as amt,
+          h.budgeted_amount as "bgtAmt",
+          h.paid_date as pd,
+          h.account_id as "actId",
+          h.account_name as "actNm",
+          h.category_id as "catId",
+          h.category_type as "catTyp",
+          h.category_name as "catNm"
+        FROM history h
+        WHERE h.id = ${history.id}
+      `;
+
+      const historyItem = historyRecord ? {
+        id: historyRecord.id,
+        sts: historyRecord.sts,
+        dt: this.normalizeDateToNoonUTC(historyRecord.dt)!,
+        itmId: historyRecord.itmId,
+        pos: historyRecord.pos,
+        due: this.normalizeDateToNoonUTC(historyRecord.due)!,
+        nm: historyRecord.nm,
+        ...(historyRecord.des && { des: historyRecord.des }),
+        amt: Number(historyRecord.amt),
+        ...(historyRecord.pd && { pd: this.normalizeDateToNoonUTC(historyRecord.pd) }),
+        ...(historyRecord.bgtAmt && { bgtAmt: Number(historyRecord.bgtAmt) }),
+        ...(historyRecord.actNm && { actNm: historyRecord.actNm }),
+        catId: historyRecord.catId || '',
+        catTyp: historyRecord.catTyp,
+        catNm: historyRecord.catNm,
+      } : null;
+
+      let updatedAccount = null;
+      if (status === ItemEventStatus.Resolved && account) {
+        const [acct] = await this.sqlClient`
+          SELECT * FROM v_accounts WHERE id = ${account.id}
+        `;
+        updatedAccount = acct;
+      }
+
       // Publish composite event for resolution/deletion
       // Include account in the event if balance was updated
       const entities = [
@@ -637,6 +700,12 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       ];
       if (status === ItemEventStatus.Resolved && account) {
         entities.push({ entityType: 'account', entityId: account.id });
+        console.log('[HISTORY] Publishing SSE event with account:', {
+          eventType: 'itemResolved',
+          accountId: account.id,
+          balanceChange: category?.type === 'I' ? amount : -amount,
+          entities: entities.map(e => `${e.entityType}:${e.entityId}`)
+        });
       }
 
       await this.publishEvent(
@@ -646,6 +715,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           budgetId,
           userId,
           this.correlationId,
+          {
+            items: updatedItem ? [updatedItem] : [],
+            history: historyItem ? [historyItem] : [],
+            accounts: updatedAccount ? [updatedAccount] : [],
+          },
         ),
       );
 

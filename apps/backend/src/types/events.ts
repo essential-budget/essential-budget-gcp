@@ -152,6 +152,16 @@ export interface CompositeChangeEvent extends BaseChangeEvent {
     categories?: string[]; // Category IDs affected
     changeRecords?: string[]; // Change records deleted
   };
+  // Actual entity data included in the event to avoid additional fetches
+  // CRITICAL for scalability: prevents N clients from making M requests each
+  data?: {
+    budgets?: unknown[];
+    items?: unknown[];
+    itemEvents?: unknown[];
+    history?: unknown[];
+    accounts?: unknown[];
+    categories?: unknown[];
+  };
   context: {
     action:
       | 'resolve-event'
@@ -495,10 +505,11 @@ export function createCompositeEvent(
   operation: string,
   affectedEntities:
     | CompositeChangeEvent['affectedEntities']
-    | Array<{ entityType: string; entityId: string }>,
+    | Array<{ entityType: string; entityId: string; data?: unknown }>,
   budgetId?: string,
   userId?: string,
   correlationId?: string,
+  entityData?: CompositeChangeEvent['data'],
 ): CompositeChangeEvent {
   // Convert the simple array format to the expected format
   const formattedEntities: CompositeChangeEvent['affectedEntities'] = {};
@@ -541,15 +552,18 @@ export function createCompositeEvent(
     primaryEntityId: budgetId || '',
   };
 
-  return createCompositeChangeEvent(
-    validOperation,
-    formattedEntities,
-    context,
-    userId,
-    budgetId,
-    undefined, // sharedUserIds
-    correlationId,
-  );
+  return {
+    ...createCompositeChangeEvent(
+      validOperation,
+      formattedEntities,
+      context,
+      userId,
+      budgetId,
+      undefined, // sharedUserIds
+      correlationId,
+    ),
+    data: entityData,
+  };
 }
 
 /**

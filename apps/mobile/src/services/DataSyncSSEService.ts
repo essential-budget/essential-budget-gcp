@@ -244,7 +244,10 @@ export class DataSyncSSEService {
   private connectionId: string | null = null;
   private isConnectedFlag = false;
   private reconnectAttempts = 0;
-  private maxReconnectAttempts = 10; // Stop after 10 failed attempts
+  private disconnectReason: 'user-action' | 'tab-hidden' | 'inactivity' | 'error' | null = null;
+  private disconnectedSince: Date | null = null;
+  private connectionState: 'connected' | 'reconnecting-silent' | 'reconnecting-notify' = 'connected';
+  private readonly TOAST_THRESHOLD_MS = 2 * 60 * 1000; // 2 minutes
 
   constructor(baseUrl?: string) {
     this.baseUrl = baseUrl || getApiBaseUrl();
@@ -332,6 +335,17 @@ export class DataSyncSSEService {
             this.isConnecting = false;
             this.reconnectDelay = 1000;
             this.reconnectAttempts = 0;
+            this.disconnectReason = null; // Clear disconnect reason
+            this.disconnectedSince = null; // Clear disconnection timestamp
+            this.connectionState = 'connected';
+
+            // Emit connection state change (will auto-dismiss toast if shown)
+            this.notifyListeners('system.connection-state', {
+              state: 'connected',
+              disconnectedSince: null,
+              attemptCount: 0,
+            });
+
             return Promise.resolve(); // Connection successful
           } else if (
             response.status >= 400 &&
@@ -352,18 +366,23 @@ export class DataSyncSSEService {
         },
 
         onmessage: (msg: EventSourceMessage) => {
+          console.log('!!! [SSE] onmessage received:', { event: msg.event, id: msg.id, data: msg.data?.substring(0, 100) });
           try {
             // Skip empty messages (like heartbeats)
             if (!msg.data || msg.data.trim() === '') {
+              console.log('!!! [SSE] Skipping empty message');
               return;
             }
 
             const data = JSON.parse(msg.data);
+            console.log('!!! [SSE] Parsed message data:', JSON.stringify(data, null, 2));
 
             // Handle based on event type
             if (msg.event) {
+              console.log('!!! [SSE] Has event type, calling handleEventMessage:', msg.event);
               this.handleEventMessage(msg.event, data);
             } else {
+              console.log('!!! [SSE] No event type, calling handleMessage');
               this.handleMessage(data);
             }
           } catch (error) {
@@ -501,23 +520,27 @@ export class DataSyncSSEService {
       '!!! [SSE] DataSyncSSEService: received event:',
       event.eventType,
       event.operation,
-      event,
+      JSON.stringify(event, null, 2)
     );
 
     // Notify general listeners for this event type
+    console.log(`!!! [SSE] Notifying listeners for pattern: ${event.eventType}`);
     this.notifyListeners(event.eventType, event);
 
     // Notify specific listeners for this operation
+    console.log(`!!! [SSE] Notifying listeners for pattern: ${event.eventType}.${event.operation}`);
     this.notifyListeners(`${event.eventType}.${event.operation}`, event);
 
     // For events with entityId, notify entity-specific listeners
     if (event.entityId) {
+      console.log(`!!! [SSE] Notifying listeners for pattern: ${event.eventType}.${event.entityId}`);
       this.notifyListeners(`${event.eventType}.${event.entityId}`, event);
     }
 
     // For budget-related events, also notify budget-specific listeners
     if ('budgetId' in event && (event as any).budgetId) {
       const budgetId = (event as any).budgetId;
+      console.log(`!!! [SSE] Notifying listeners for pattern: budget.${budgetId}.${event.eventType}`);
       this.notifyListeners(`budget.${budgetId}.${event.eventType}`, event);
     }
   }
@@ -558,13 +581,19 @@ export class DataSyncSSEService {
    * Notify all listeners for a pattern
    */
   private notifyListeners(pattern: string, data: any): void {
-    this.listeners.get(pattern)?.forEach((handler) => {
-      try {
-        handler(data);
-      } catch (error) {
-        console.error(`Error in SSE listener for ${pattern}:`, error);
-      }
-    });
+    const handlers = this.listeners.get(pattern);
+    if (handlers && handlers.size > 0) {
+      console.log(`!!! [SSE] Found ${handlers.size} handler(s) for pattern: ${pattern}`);
+      handlers.forEach((handler) => {
+        try {
+          handler(data);
+        } catch (error) {
+          console.error(`Error in SSE listener for ${pattern}:`, error);
+        }
+      });
+    } else {
+      console.log(`!!! [SSE] No handlers registered for pattern: ${pattern}`);
+    }
   }
 
   /**
@@ -590,17 +619,32 @@ export class DataSyncSSEService {
       return;
     }
 
-    // Check max attempts
+    // Track when disconnection started
+    if (!this.disconnectedSince) {
+      this.disconnectedSince = new Date();
+    }
+
+    const disconnectedDuration = Date.now() - this.disconnectedSince.getTime();
+
+    // Track reconnection attempts for logging
     this.reconnectAttempts++;
-    if (this.reconnectAttempts > this.maxReconnectAttempts) {
-      console.error(
-        `!!! [SSE] Max reconnection attempts (${this.maxReconnectAttempts}) exceeded. Stopping reconnection. Reload page or wait for online event.`,
-      );
-      return;
+
+    // Don't show toast if disconnect was intentional (tab hidden or inactivity)
+    const intentionalDisconnect = ['tab-hidden', 'inactivity'].includes(this.disconnectReason || '');
+
+    if (!intentionalDisconnect && disconnectedDuration > this.TOAST_THRESHOLD_MS) {
+      this.connectionState = 'reconnecting-notify';
+      this.notifyListeners('system.connection-state', {
+        state: this.connectionState,
+        disconnectedSince: this.disconnectedSince,
+        attemptCount: this.reconnectAttempts,
+      });
+    } else {
+      this.connectionState = 'reconnecting-silent';
     }
 
     console.log(
-      `!!! [SSE] Scheduling reconnection attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts} in ${this.reconnectDelay}ms`,
+      `!!! [SSE] Scheduling reconnection attempt ${this.reconnectAttempts} in ${this.reconnectDelay}ms (reason: ${this.disconnectReason})`,
     );
 
     this.reconnectTimer = setTimeout(() => {
@@ -621,8 +665,10 @@ export class DataSyncSSEService {
   /**
    * Disconnect from SSE
    */
-  disconnect(): void {
-    console.log('!!! [SSE] Disconnecting...');
+  disconnect(reason: 'user-action' | 'tab-hidden' | 'inactivity' | 'error' = 'user-action'): void {
+    console.log(`!!! [SSE] Disconnecting (reason: ${reason})...`);
+
+    this.disconnectReason = reason;
 
     if (this.abortController) {
       this.abortController.abort();
@@ -637,7 +683,12 @@ export class DataSyncSSEService {
 
     this.isConnectedFlag = false;
     this.isConnecting = false;
-    this.reconnectDelay = 1000; // Reset for next connection
+
+    // Reset reconnection delay if this is an intentional disconnect
+    if (reason === 'tab-hidden' || reason === 'inactivity') {
+      this.reconnectDelay = 1000; // Reset to 1 second for quick reconnection
+      this.reconnectAttempts = 0;
+    }
   }
 
   /**

@@ -286,11 +286,23 @@ itemsApp.post('/budgets/:budgetId/items/:id/resolve-event', requireBudgetAccess(
   const _itemId = c.req.param('id');
   const budgetId = c.req.param('budgetId');
   const pgUserId = c.get('pgUserId');
+  const firebaseUser = c.get('user');
+  const firebaseUid = firebaseUser?.uid;
 
   try {
     const body = await c.req.json();
     // Body contains the full ItemEvent data needed for history creation
     const { itemEvent, status } = body;
+
+    console.log('[RESOLVE-EVENT] Starting resolve operation:', {
+      itemId: itemEvent.item.id,
+      position: itemEvent.pos,
+      amount: itemEvent.amt,
+      accountId: itemEvent.item.act || itemEvent.change?.act,
+      budgetId,
+      firebaseUid,
+      pgUserId
+    });
 
     const options = getRepositoryOptions(c);
     const historyRepository = createHistoryRepository(options);
@@ -301,13 +313,15 @@ itemsApp.post('/budgets/:budgetId/items/:id/resolve-event', requireBudgetAccess(
     // - Creates history record
     // - Marks change as in_history if exists
     // - Publishes SSE event with [item, history, account]
+    // NOTE: Pass firebaseUid for SSE routing, pgUserId for database operations
     const historyId = await historyRepository.createHistoryEntry(
-      pgUserId,
+      firebaseUid!,
       budgetId,
       itemEvent,
       status || ItemEventStatus.Resolved,
     );
 
+    console.log('[RESOLVE-EVENT] Resolve operation completed successfully, historyId:', historyId);
     return c.json({ success: true, historyId });
   } catch (error) {
     console.error('Error resolving item event:', error);
@@ -341,9 +355,9 @@ itemsApp.post('/budgets/:budgetId/items/:id/delete-position', requireBudgetAcces
 // 4. Publishes SSE event with [item, history]
 // Note: Delete operations never affect account balance
 itemsApp.post('/budgets/:budgetId/items/:id/delete-event', requireBudgetAccess('edit'), async (c) => {
-  const _itemId = c.req.param('id');
   const budgetId = c.req.param('budgetId');
-  const pgUserId = c.get('pgUserId');
+  const firebaseUser = c.get('user');
+  const firebaseUid = firebaseUser?.uid;
 
   try {
     const body = await c.req.json();
@@ -358,8 +372,9 @@ itemsApp.post('/budgets/:budgetId/items/:id/delete-event', requireBudgetAccess('
     // - Creates history record with status 'D'
     // - Marks change as in_history if exists
     // - Publishes SSE event with [item, history] (no account since balance not affected)
+    // NOTE: Pass firebaseUid for SSE routing, pgUserId for database operations
     const historyId = await historyRepository.createHistoryEntry(
-      pgUserId,
+      firebaseUid!,
       budgetId,
       itemEvent,
       ItemEventStatus.Deleted, // Status 'D' for deleted

@@ -201,6 +201,11 @@ export class ApiService {
    * Set up SSE listeners for all entity types
    */
   private setupSSEListeners(): void {
+    console.log('[SSE] Setting up SSE listeners');
+
+    // Subscribe to system events
+    dataSyncSSE.subscribe('system.connected', this.handleReconnection.bind(this));
+
     // Subscribe to all entity updates
     dataSyncSSE.subscribe('budget', this.handleBudgetUpdate.bind(this));
     dataSyncSSE.subscribe('account', this.handleAccountUpdate.bind(this));
@@ -209,6 +214,45 @@ export class ApiService {
     dataSyncSSE.subscribe('item-event', this.handleItemEventUpdate.bind(this));
     dataSyncSSE.subscribe('history', this.handleHistoryUpdate.bind(this));
     dataSyncSSE.subscribe('composite', this.handleCompositeUpdate.bind(this));
+    console.log('[SSE] SSE listeners setup complete, isConnected:', dataSyncSSE.isConnected());
+  }
+
+  /**
+   * Handle SSE reconnection - refetch current budget data
+   */
+  private async handleReconnection(data: any): Promise<void> {
+    console.log('[SSE] Connection (re)established:', data.connectionId);
+
+    // Get the currently selected budget
+    const currentBudget = this.selectedBudgetSubject.value;
+    if (!currentBudget) {
+      console.log('[SSE] No budget selected, skipping reconnection refetch');
+      return;
+    }
+
+    console.log('[SSE] Refetching data for budget:', currentBudget.id);
+
+    try {
+      // Refetch all core data for the current budget
+      await Promise.all([
+        this.loadBudgets(),      // Reload budget list
+        this.loadAccounts(),     // Reload accounts
+        this.loadCategories(),   // Reload categories
+        this.loadItems(),        // Reload items
+        this.loadChanges(),      // Reload item event changes
+      ]);
+
+      // Only reload history if it's currently loaded (indicates history tab is open)
+      if (this.historySubject.value && this.historySubject.value.length > 0) {
+        console.log('[SSE] History data exists, reloading history');
+        await this.loadHistory();
+      }
+
+      console.log('[SSE] Reconnection refetch completed successfully');
+    } catch (error) {
+      console.error('[SSE] Error during reconnection refetch:', error);
+      // Don't throw - let the app continue with cached data
+    }
   }
 
   private handleBudgetUpdate(event: any): void {
@@ -478,17 +522,14 @@ export class ApiService {
       event,
     );
 
-    // Ignore events from our own requests to prevent visual glitches
-    if (
-      event.correlationId &&
-      this.pendingCorrelationIds.has(event.correlationId)
-    ) {
-      // console.log(
-      //   '!!! [SSE] Ignoring self-generated composite event:',
-      //   event.correlationId,
-      // );
-      return;
-    }
+    // Note: We DO NOT ignore composite events even if they have our correlationId
+    // because they are the authoritative source of truth from the database.
+    // If the optimistic update was correct, the values will be the same and no
+    // re-render will occur. If it was wrong, the SSE event corrects it.
+    // Composite events also include multiple entities that may not have been
+    // optimistically updated (e.g., history entries).
+
+    console.log('[SSE] Processing composite event, correlationId:', event.correlationId);
 
     // Composite events affect multiple entity types
     // affectedEntities: { budgets?: string[], items?: string[], accounts?: string[], history?: string[], ... }
@@ -578,34 +619,101 @@ export class ApiService {
       }
     }
 
-    // Handle updates/creations - reload affected entities
+    // Handle updates/creations - use data from event if available, otherwise fetch
     // This handles operations like resolve/delete where multiple entities are updated
     if (event.operation === 'updated' || event.operation === 'created') {
-      const reloadPromises: Promise<void>[] = [];
+      console.log('[SSE] Composite event - affected entities:', JSON.stringify({
+        items: itemIds,
+        accounts: accountIds,
+        history: historyIds,
+        categories: categoryIds,
+        budgets: budgetIds,
+        hasData: !!event.data
+      }, null, 2));
 
-      // Reload items if affected (e.g., res/del arrays updated)
-      if (itemIds && itemIds.length > 0) {
-        reloadPromises.push(this.loadItems());
-      }
+      // If event includes data, update state directly (SCALABILITY: prevents N clients × M requests)
+      if (event.data) {
+        console.log('[SSE] Event includes data, updating state directly without fetching');
 
-      // Reload accounts if affected (e.g., balance updated)
-      if (accountIds && accountIds.length > 0) {
-        reloadPromises.push(this.loadAccounts());
-      }
+        // Update items from event data
+        if (event.data.items && event.data.items.length > 0) {
+          const items = this.itemsSubject.value;
+          if (items) {
+            const updated = items.map((i) => {
+              const eventItem = event.data.items.find((ei: any) => ei.id === i.id);
+              return eventItem || i;
+            });
+            this.itemsSubject.next(updated);
+            console.log('[SSE] Updated', event.data.items.length, 'items from event data');
+          }
+        }
 
-      // Reload history if affected (e.g., new history entry created)
-      if (historyIds && historyIds.length > 0) {
-        reloadPromises.push(this.loadHistory());
-      }
+        // Update accounts from event data
+        if (event.data.accounts && event.data.accounts.length > 0) {
+          const accounts = this.accountsSubject.value;
+          if (accounts) {
+            const updated = accounts.map((a) => {
+              const eventAccount = event.data.accounts.find((ea: any) => ea.id === a.id);
+              return eventAccount || a;
+            });
+            this.accountsSubject.next(updated);
+            console.log('[SSE] Updated', event.data.accounts.length, 'accounts from event data');
+          }
+        }
 
-      // Reload changes (always reload when composite event occurs, as changes may be affected)
-      reloadPromises.push(this.loadChanges());
+        // Update history from event data
+        if (event.data.history && event.data.history.length > 0) {
+          const history = this.historySubject.value || [];
+          // Add new history items (they don't exist yet)
+          const newHistory = [...history];
+          event.data.history.forEach((h: any) => {
+            if (!newHistory.find((existing) => existing.id === h.id)) {
+              newHistory.unshift(h); // Add to beginning (most recent first)
+            }
+          });
+          this.historySubject.next(newHistory);
+          console.log('[SSE] Added', event.data.history.length, 'history items from event data');
+        }
 
-      // Execute all reloads in parallel
-      if (reloadPromises.length > 0) {
-        Promise.all(reloadPromises).catch((error) => {
-          console.error('Error reloading entities after composite update:', error);
+        // Always reload changes (not included in event data yet)
+        console.log('[SSE] Reloading changes for composite event');
+        this.loadChanges().catch((error) => {
+          console.error('Error reloading changes after composite update:', error);
         });
+      } else {
+        // Fallback: event doesn't include data, fetch from API (legacy behavior)
+        console.log('[SSE] Event does NOT include data, falling back to API fetches');
+        const reloadPromises: Promise<void>[] = [];
+
+        // Reload items if affected (e.g., res/del arrays updated)
+        if (itemIds && itemIds.length > 0) {
+          console.log('[SSE] Reloading items for composite event');
+          reloadPromises.push(this.loadItems());
+        }
+
+        // Reload accounts if affected (e.g., balance updated)
+        if (accountIds && accountIds.length > 0) {
+          console.log('[SSE] Reloading accounts for composite event, accountIds:', accountIds);
+          reloadPromises.push(this.loadAccounts());
+        }
+
+        // Reload history if affected (e.g., new history entry created)
+        if (historyIds && historyIds.length > 0) {
+          console.log('[SSE] Reloading history for composite event');
+          reloadPromises.push(this.loadHistory());
+        }
+
+        // Reload changes (always reload when composite event occurs, as changes may be affected)
+        console.log('[SSE] Reloading changes for composite event');
+        reloadPromises.push(this.loadChanges());
+
+        // Execute all reloads in parallel
+        if (reloadPromises.length > 0) {
+          console.log('[SSE] Executing', reloadPromises.length, 'reload promises');
+          Promise.all(reloadPromises).catch((error) => {
+            console.error('Error reloading entities after composite update:', error);
+          });
+        }
       }
     }
   }
@@ -722,6 +830,8 @@ export class ApiService {
       return;
     }
 
+    console.log('[API] loadAccounts() called - fetching latest account data');
+
     // Clear old data immediately to prevent stale data issues when switching budgets
     this.accountsSubject.next(null);
 
@@ -730,8 +840,10 @@ export class ApiService {
         'GET',
         `/api/budgets/${this.budgetId}/accounts`,
       );
+      console.log('[API] Received accounts data:', response.accounts.length, 'accounts');
       const sortedAccounts = response.accounts.sort((a, b) => a.sort - b.sort);
       this.accountsSubject.next(sortedAccounts);
+      console.log('[API] Accounts updated in subject');
     } catch (error) {
       console.error('Failed to load accounts:', error);
       this.accountsSubject.next(null);
@@ -1060,11 +1172,20 @@ export class ApiService {
   ): Promise<{ success: boolean; historyId: string }> {
     if (!this.budgetId) throw new Error('No budget selected');
 
+    console.log('[API] Resolving item event:', {
+      itemId: itemEvent.item.id,
+      position: itemEvent.pos,
+      amount: itemEvent.amt,
+      accountId: itemEvent.item.act || itemEvent.change?.act
+    });
+
     const result = await this.request<{ success: boolean; historyId: string }>(
       'POST',
       `/api/budgets/${this.budgetId}/items/${itemEvent.item.id}/resolve-event`,
       { itemEvent, status },
     );
+
+    console.log('[API] Resolve event response:', JSON.stringify(result, null, 2));
 
     // Optimistic update: Add position to item's resolved array
     const items = this.itemsSubject.value;
@@ -1084,6 +1205,41 @@ export class ApiService {
       if (this.selectedItemSubject.value?.id === itemEvent.item.id) {
         const updatedItem = updated.find((i) => i.id === itemEvent.item.id);
         this.selectedItemSubject.next(updatedItem || null);
+      }
+    }
+
+    // Optimistic update: Update account balance
+    const accountId = itemEvent.change?.act || itemEvent.item.act;
+    const categoryType = itemEvent.change?.cat ?
+      this.categoriesSubject.value?.find(c => c.id === itemEvent.change?.cat)?.typ :
+      this.categoriesSubject.value?.find(c => c.id === itemEvent.item.cat)?.typ;
+
+    if (accountId && status === 'R') {
+      const accounts = this.accountsSubject.value;
+      if (accounts) {
+        const amount = itemEvent.change?.amt ?? itemEvent.amt ?? 0;
+        const balanceChange = categoryType === 'I' ? amount : -amount;
+
+        console.log('[API] Optimistic account balance update:', {
+          accountId,
+          amount,
+          categoryType,
+          balanceChange
+        });
+
+        const updated = accounts.map((a) => {
+          if (a.id === accountId) {
+            return { ...a, bal: a.bal + balanceChange };
+          }
+          return a;
+        });
+        this.accountsSubject.next(updated);
+
+        // Update selectedAccountSubject if this is the selected account
+        if (this.selectedAccountSubject.value?.id === accountId) {
+          const updatedAccount = updated.find((a) => a.id === accountId);
+          this.selectedAccountSubject.next(updatedAccount || null);
+        }
       }
     }
 

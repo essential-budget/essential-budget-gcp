@@ -274,29 +274,31 @@ export class SSEConnectionManager {
     userId: string,
     event: DataChangeEvent,
   ): Promise<void> {
+    console.log(`[SSE-MANAGER] broadcastToUser called for userId: ${userId}, eventType: ${event.eventType}`);
     const userConnections = this.connections.get(userId);
     if (!userConnections || userConnections.size === 0) {
-      // console.log(`!!! [BACKEND SSE] No connections found for user ${userId}`);
+      console.log(`[SSE-MANAGER] No connections found for user ${userId}`);
+      console.log(`[SSE-MANAGER] Available user IDs:`, Array.from(this.connections.keys()));
       return;
     }
 
-    // console.log(`!!! [BACKEND SSE] Broadcasting to ${userConnections.size} connections for user ${userId}`);
+    console.log(`[SSE-MANAGER] Broadcasting to ${userConnections.size} connections for user ${userId}`);
 
     const deadConnections = new Set<SSEConnection>();
 
     for (const connection of userConnections) {
       try {
-        // console.log(
-        //   `!!! [BACKEND SSE] Sending event to connection ${connection.connectionId}`,
-        // );
+        console.log(
+          `[SSE-MANAGER] Sending event to connection ${connection.connectionId}`,
+        );
         await this.sendToConnection(connection, event);
         connection.lastActivity = new Date();
-      } catch {
+      } catch (error) {
         // Failed to send to connection - mark as dead
-        // console.error(
-        //   `!!! [BACKEND SSE] Failed to send to connection ${connection.connectionId}:`,
-        //   error,
-        // );
+        console.error(
+          `[SSE-MANAGER] Failed to send to connection ${connection.connectionId}:`,
+          error,
+        );
         deadConnections.add(connection);
       }
     }
@@ -316,6 +318,13 @@ export class SSEConnectionManager {
   ): Promise<void> {
     const message = JSON.stringify(data);
     const eventData = data as { eventType?: string; eventId?: string };
+
+    console.log('[SSE-MANAGER] Sending SSE event:', {
+      eventType: eventData.eventType,
+      connectionId: connection.connectionId,
+      userId: connection.userId,
+      dataPreview: message.substring(0, 200)
+    });
 
     await connection.stream.writeSSE({
       data: message,
@@ -343,6 +352,8 @@ export class SSEConnectionManager {
           event: 'heartbeat',
           data: '',
         });
+        // Update activity timestamp on successful heartbeat
+        connection.lastActivity = new Date();
       } catch {
         // Connection is dead
         deadConnections.add(connectionId);
