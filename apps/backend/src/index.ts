@@ -95,15 +95,10 @@ app.use('*', async (c, next) => {
   await next();
 });
 
-// Health check (root level)
-app.get('/health', (c) =>
-  c.json({
-    status: 'ok',
-    timestamp: new Date().toISOString(),
-  }),
-);
-
 // Mount sub-applications (Hono convention: use route() for sub-apps)
+// IMPORTANT: Mount geolocation FIRST before apps with wildcard auth middleware
+app.route('/api/geolocation', geolocationApp); // UNAUTHENTICATED - must be before auth routes
+
 app.route('/api', authApp);
 app.route('/api/subscription', subscriptionApp);
 app.route('/api/chat', chatApp);
@@ -130,9 +125,6 @@ app.route('/internal', internalApp); // Routes are /internal/*
 // Mount legal/compliance and backup routes
 app.route('/api/legal', legalApp); // Routes are /api/legal/*
 app.route('/api/backup', backupApp); // Routes are /api/backup/*
-
-// Mount geolocation route (UNAUTHENTICATED - used before user signs in)
-app.route('/api/geolocation', geolocationApp); // Routes are /api/geolocation
 
 // Legacy routes (to be refactored)
 app.route('/api/receipts', receiptsRoutes);

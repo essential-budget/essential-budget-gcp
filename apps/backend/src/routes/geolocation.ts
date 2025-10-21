@@ -71,6 +71,15 @@ const app = new Hono();
  * to determine whether to show the attestation modal for non-US IPs.
  */
 app.get('/', (c) => {
+  // In local development, always return US to allow testing
+  if (process.env.NODE_ENV !== 'production') {
+    return c.json({
+      country: 'US',
+      region: 'ca',
+      city: 'localhost',
+    });
+  }
+
   // Google Cloud Run automatically adds these headers based on client IP
   const country = c.req.header('X-AppEngine-Country') || 'US';
   const region = c.req.header('X-AppEngine-Region') || null;
