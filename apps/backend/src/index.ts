@@ -1,4 +1,6 @@
-// Load environment variables first (only in development)
+// Load environment variables ONLY in local development
+// In production (Cloud Run), all env vars are set via backend.env.yaml and Dockerfile
+// The Dockerfile sets ENV NODE_ENV=production, so this block never runs in production
 if (process.env.NODE_ENV !== 'production') {
   const dotenv = await import('dotenv');
   dotenv.config({ path: '.env.local' });

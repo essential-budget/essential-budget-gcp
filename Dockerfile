@@ -15,6 +15,10 @@ RUN bun install --no-save
 # Copy source code
 COPY . .
 
+# Remove any .env files that might have been copied despite .dockerignore
+# This ensures .env.local never accidentally loads in production
+RUN find /app -name ".env*" -type f -delete
+
 # Build shared package
 WORKDIR /app/packages/shared
 RUN bun run build
