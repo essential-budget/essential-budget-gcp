@@ -149,13 +149,13 @@ export function useAIBudgetCreation() {
         // Handle timeout errors
         if (fetchError.name === 'AbortError') {
           console.error('Request timeout after 5 minutes');
-          throw new Error('Request timed out after 5 minutes - please ensure the backend server is running on port 3000');
+          throw new Error('AI processing took too long and timed out after 5 minutes. Please try with fewer transactions or a shorter date range.');
         }
 
         // Handle network errors
         if (fetchError instanceof TypeError && fetchError.message.includes('fetch')) {
-          console.error('Network error - backend server may not be running');
-          throw new Error('Cannot connect to backend server - please ensure the backend server is running on port 3000');
+          console.error('Network error - cannot connect to backend');
+          throw new Error('Cannot connect to the backend server. Please check your internet connection and try again.');
         }
 
         // Re-throw other errors
@@ -185,10 +185,17 @@ export function useAIBudgetCreation() {
           isRetryable: false,
           originalError: errorMessage,
         };
-      } else if (errorMessage.includes('Connection timeout') || errorMessage.includes('Cannot connect to backend')) {
+      } else if (errorMessage.includes('timed out after 5 minutes')) {
         errorInfo = {
-          title: 'Backend Server Not Running',
-          message: 'Unable to connect to the AI backend server. Please start the backend server by running "npm run dev:backend" or "npm run dev" in the project root, then try again.',
+          title: 'AI Processing Timeout',
+          message: 'The AI processing took too long to complete. This usually means you have too many transactions. Please try uploading files with fewer transactions or a shorter date range (we recommend 3-6 months maximum).',
+          isRetryable: true,
+          originalError: errorMessage,
+        };
+      } else if (errorMessage.includes('Cannot connect to')) {
+        errorInfo = {
+          title: 'Connection Error',
+          message: 'Unable to connect to the server. Please check your internet connection and try again.',
           isRetryable: true,
           originalError: errorMessage,
         };

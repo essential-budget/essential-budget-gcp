@@ -36,11 +36,11 @@ fi
 
 USER_EMAIL="$1"
 
-# Get DATABASE_URL from .env.local
-ENV_FILE="$(dirname "$0")/../../.env.local"
+# Get DATABASE_URL from apps/backend/.env.local
+ENV_FILE="$(dirname "$0")/../../../apps/backend/.env.local"
 
 if [ ! -f "$ENV_FILE" ]; then
-    print_error ".env.local not found at $ENV_FILE"
+    print_error "apps/backend/.env.local not found at $ENV_FILE"
     exit 1
 fi
 
@@ -48,11 +48,11 @@ fi
 DATABASE_URL=$(grep -m 1 "^DATABASE_URL=" "$ENV_FILE" | cut -d '=' -f 2- | tr -d '"' | tr -d "'")
 
 if [ -z "$DATABASE_URL" ]; then
-    print_error "DATABASE_URL not found in .env.local"
+    print_error "DATABASE_URL not found in apps/backend/.env.local"
     exit 1
 fi
 
-print_info "Using local database from .env.local"
+print_info "Using local database from apps/backend/.env.local"
 
 # Confirm action with user
 echo ""

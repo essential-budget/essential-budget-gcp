@@ -29,6 +29,7 @@ import usersApp from './routes/users';
 import legalApp from './routes/legal';
 import backupApp from './routes/backup';
 import bulkResolutionApp from './routes/bulk-resolution';
+import geolocationApp from './routes/geolocation';
 
 // Import placeholder apps (to be implemented)
 import { receiptsRoutes } from './routes/receipts';
@@ -129,6 +130,9 @@ app.route('/internal', internalApp); // Routes are /internal/*
 // Mount legal/compliance and backup routes
 app.route('/api/legal', legalApp); // Routes are /api/legal/*
 app.route('/api/backup', backupApp); // Routes are /api/backup/*
+
+// Mount geolocation route (UNAUTHENTICATED - used before user signs in)
+app.route('/api/geolocation', geolocationApp); // Routes are /api/geolocation
 
 // Legacy routes (to be refactored)
 app.route('/api/receipts', receiptsRoutes);
