@@ -7,28 +7,28 @@
  *
  * ### GET /api/geolocation
  * Returns the user's country based on their IP address.
- * Uses Google Cloud Run headers (X-AppEngine-*) for geolocation.
+ * Uses Google Cloud Load Balancer custom headers for geolocation.
  *
  * **UNAUTHENTICATED** - This endpoint must be accessible before user signs in
  * because it's used to determine whether to show the attestation modal.
  *
  * Returns:
  * - country: ISO 3166-1 alpha-2 country code (e.g., 'US', 'DE', 'FR')
- * - region: State/region code (e.g., 'CA', 'TX', 'BE')
- * - city: City name (lowercase)
+ * - region: State/province code (e.g., 'USWY', 'CAQC')
+ * - city: City name (e.g., 'Casper', 'Berlin')
  *
  * ### GET /api/geolocation/debug
  * **DEVELOPMENT ONLY** - Returns all headers for debugging.
  * Disabled in production for security.
  *
- * ## CLOUD RUN HEADERS
+ * ## GOOGLE CLOUD LOAD BALANCER HEADERS
  *
- * Google Cloud Run automatically adds these headers to every request:
- * - X-AppEngine-Country: ISO country code
- * - X-AppEngine-Region: State/region code
- * - X-AppEngine-City: City name
+ * Google Cloud Load Balancer adds custom geolocation headers via backend service config:
+ * - X-Client-Region: ISO country code (e.g., 'US', 'DE')
+ * - X-Client-City: City name (e.g., 'Casper')
+ * - X-Client-Region-Subdivision: State/province (e.g., 'USWY')
  *
- * These headers are set based on the client's IP address.
+ * These headers are set based on the client's IP address (free, US-based service).
  *
  * ## FALLBACK BEHAVIOR
  *
@@ -53,7 +53,7 @@
  *
  * Backend (in ensurePostgresUser):
  * ```typescript
- * const country = c.req.header('X-AppEngine-Country') || 'US';
+ * const country = c.req.header('X-Client-Region') || 'US';
  * if (!userExists && country !== 'US') {
  *   // Reject new signup from non-US IP
  * }
@@ -71,24 +71,21 @@ const app = new Hono();
  * to determine whether to show the attestation modal for non-US IPs.
  */
 app.get('/', (c) => {
-  // In local development, always return US to allow testing
-  if (process.env.NODE_ENV !== 'production') {
-    return c.json({
-      country: 'US',
-      region: 'ca',
-      city: 'localhost',
-    });
-  }
+  // Google Cloud Load Balancer adds custom geolocation headers
+  // These are configured via: gcloud compute backend-services update --custom-request-header
+  const clientRegion = c.req.header('X-Client-Region');
+  const regionSubdivision = c.req.header('X-Client-Region-Subdivision') || null;
+  const city = c.req.header('X-Client-City') || null;
 
-  // Google Cloud Run automatically adds these headers based on client IP
-  const country = c.req.header('X-AppEngine-Country') || 'US';
-  const region = c.req.header('X-AppEngine-Region') || null;
-  const city = c.req.header('X-AppEngine-City') || null;
+  // Check if fallback is needed BEFORE applying it
+  const isFallback = !clientRegion;
+  const country = clientRegion || 'US';
 
   return c.json({
     country,
-    region,
+    region: regionSubdivision,
     city,
+    isFallback,
   });
 });
 
@@ -106,9 +103,9 @@ app.get('/debug', (c) => {
 
   // Return all geolocation-related headers
   const geoHeaders = {
-    'X-AppEngine-Country': c.req.header('X-AppEngine-Country'),
-    'X-AppEngine-Region': c.req.header('X-AppEngine-Region'),
-    'X-AppEngine-City': c.req.header('X-AppEngine-City'),
+    'X-Client-Region': c.req.header('X-Client-Region'),
+    'X-Client-City': c.req.header('X-Client-City'),
+    'X-Client-Region-Subdivision': c.req.header('X-Client-Region-Subdivision'),
     'X-Forwarded-For': c.req.header('X-Forwarded-For'),
     'X-Real-IP': c.req.header('X-Real-IP'),
     'X-Cloud-Trace-Context': c.req.header('X-Cloud-Trace-Context'),
