@@ -89,6 +89,14 @@ budgetAIRoutes.post('/create-with-ai', requirePremium, async (c) => {
       });
     }
 
+    // Enforce USD currency for legal compliance
+    // The app is only released in USD markets until legal restrictions are lifted
+    if (currency !== 'USD') {
+      throw new HTTPException(400, {
+        message: 'Only USD currency is supported at this time'
+      });
+    }
+
     // Generate prompt server-side using shared PromptGenerationService
     // This prevents users from sending custom prompts and ensures consistency
     const fileSectionsTyped = fileSections as FileSection[];

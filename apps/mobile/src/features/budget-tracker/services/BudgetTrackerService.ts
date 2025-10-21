@@ -106,8 +106,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   public readonly itemEvents$: Observable<GridItemEvent[]>;
   public readonly selectedItemEvent$: Observable<ItemEvent | null>;
   public readonly itemChanges$: Observable<ItemEventChange[] | null>;
-  public readonly historyItems$: Observable<HistoryItem[] | null>;
   public readonly selectedHistoryItem$: Observable<HistoryItem | null>;
+  public readonly historyRefreshTrigger$: Observable<number>;
   private currentCalculation?: Subscription;
 
   private constructor(
@@ -137,8 +137,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.itemEvents$ = this.itemEventsSubject.asObservable();
     this.selectedItemEvent$ = this.selectedItemEventSubject.asObservable();
     this.itemChanges$ = this.itemChangeRepository.changes$;
-    this.historyItems$ = this.historyRepository.history$;
     this.selectedHistoryItem$ = this.historyRepository.selectedHistoryItem$;
+    this.historyRefreshTrigger$ = this.apiService.historyRefreshTrigger$;
 
     // Load permission when budget changes
     this.selectedBudget$.subscribe(async (budget) => {
@@ -2490,34 +2490,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
-  /**
-   * Search history with pagination support
-   */
-  async searchHistory(
-    searchText: string,
-    options?: HistoryOptions,
-  ): Promise<void> {
-    try {
-      if (!this.budgetId) {
-        throw new Error('Budget ID not set. Select a budget first.');
-      }
-
-      // Default limit if not provided
-      const searchOptions = {
-        ...options,
-        limit: options?.limit || 10,
-      };
-
-      await this.historyRepository.search(searchText, searchOptions);
-    } catch (error) {
-      await this.handleError(error as Error, {
-        operation: 'searchHistory',
-        entity: 'History',
-        data: { searchText, options },
-      });
-    }
-  }
-
   async getHistoryItemsWithCursor(
     searchText: string,
     options?: HistoryOptions,
@@ -2573,58 +2545,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
   // Add this property to the class
   private lastHistoryRequestTime: number | null = null;
-
-  /**
-   * Load more history items (for pagination)
-   */
-  async loadMoreHistory(options?: HistoryOptions): Promise<void> {
-    try {
-      if (!this.budgetId) {
-        throw new Error('Budget ID not set. Select a budget first.');
-      }
-
-      // If we're in a search context, use search with lastDoc
-      if (options?.searchText) {
-        await this.historyRepository.search(options.searchText, options);
-      } else {
-        // Otherwise load regular history with lastDoc
-        await this.historyRepository.loadHistory(options);
-      }
-    } catch (error) {
-      await this.handleError(error as Error, {
-        operation: 'loadMoreHistory',
-        entity: 'History',
-        data: { options },
-      });
-    }
-  }
-
-  /**
-   * Get the last document for pagination
-   */
-  getHistoryLastDocument(): PaginationCursor | null {
-    return this.historyRepository.getLastDocument();
-  }
-
-  /**
-   * Clear history search and load default items
-   */
-  async clearHistorySearch(limit?: number): Promise<void> {
-    try {
-      if (!this.budgetId) {
-        throw new Error('Budget ID not set. Select a budget first.');
-      }
-
-      await this.historyRepository.loadHistory({
-        limit: limit || 10,
-      });
-    } catch (error) {
-      await this.handleError(error as Error, {
-        operation: 'clearHistorySearch',
-        entity: 'History',
-      });
-    }
-  }
 
   /**
    * Utility Operations

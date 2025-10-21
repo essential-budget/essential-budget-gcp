@@ -634,7 +634,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       if (hashesToAdd.length > 0) {
         await tx`
           INSERT INTO transaction_hashes (item_id, hash)
-          SELECT * FROM ${tx(hashesToAdd.map((hash) => ({ item_id: itemId, hash })))}
+          SELECT * FROM ${tx(hashesToAdd.map((hash) => ({ item_id: itemId, hash })))} /* sql-injection-ignore: postgres.js helper - safe */
         `;
       }
     });

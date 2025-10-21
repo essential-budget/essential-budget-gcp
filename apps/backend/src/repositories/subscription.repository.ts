@@ -1,4 +1,7 @@
 import { sql } from '../db/config';
+import { BaseRepository } from './base.repository';
+import { createBaseEvent } from '../types/events';
+import type { SubscriptionChangeEvent } from '../types/events';
 
 export interface Subscription {
   id: string;
@@ -50,13 +53,17 @@ interface SubscriptionData {
   email?: string;
 }
 
-export class SubscriptionRepository {
+export class SubscriptionRepository extends BaseRepository<Subscription> {
   async findByUserId(userId: string): Promise<Subscription | null> {
     const subscription = await this.queryFindByUserId(userId);
     return subscription ? this.transformToFrontend(subscription) : null;
   }
 
   async upsert(data: SubscriptionData): Promise<Subscription | null> {
+    // Check if subscription exists to determine if this is create or update
+    const existing = await this.findByUserId((data.user_id || data.userId) as string);
+    const operation = existing ? 'updated' : 'created';
+
     const dbData = {
       user_id: (data.user_id || data.userId) as string,
       stripe_customer_id: data.stripe_customer_id || data.stripeCustomerId,
@@ -73,7 +80,34 @@ export class SubscriptionRepository {
     };
 
     const subscription = await this.queryUpsert(dbData);
-    return this.transformToFrontend(subscription);
+    const transformedSubscription = this.transformToFrontend(subscription);
+
+    // Publish SSE event to notify all user devices
+    // We need to look up the Firebase UID from the PostgreSQL user ID
+    if (transformedSubscription) {
+      try {
+        // Get the user's Firebase UID from PostgreSQL
+        const [user] = await this.sqlClient<Array<{ firebase_uid: string }>>`
+          SELECT firebase_uid FROM users WHERE id = ${transformedSubscription.userId}::uuid
+        `;
+
+        if (user?.firebase_uid) {
+          const event: SubscriptionChangeEvent = {
+            ...createBaseEvent('subscription', operation, user.firebase_uid, undefined, this.correlationId),
+            eventType: 'subscription',
+            entityId: transformedSubscription.id,
+            data: transformedSubscription,
+          };
+
+          await this.publishEvent(event);
+        }
+      } catch (error) {
+        // Log error but don't fail the subscription update
+        console.error('[SUBSCRIPTION] Failed to publish SSE event:', error);
+      }
+    }
+
+    return transformedSubscription;
   }
 
   async updateStripeInfo(

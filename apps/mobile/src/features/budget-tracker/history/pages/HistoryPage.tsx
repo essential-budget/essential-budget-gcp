@@ -169,6 +169,27 @@ const HistoryPage: React.FC = () => {
     };
   }, [budgetTrackerService]);
 
+  // Subscribe to history refresh trigger (SSE events)
+  useEffect(() => {
+    const refreshSubscription = budgetTrackerService.historyRefreshTrigger$.subscribe({
+      next: (trigger: number) => {
+        // Skip the initial value (0)
+        if (trigger === 0) return;
+
+        // Refresh the AG-Grid datasource to refetch from API with current filters
+        if (gridApiRef.current && !gridApiRef.current.isDestroyed()) {
+          console.log('[HISTORY] SSE event triggered grid refresh');
+          gridApiRef.current.purgeInfiniteCache();
+        }
+      },
+      error: (error: Error) => console.error('Error in history refresh trigger:', error),
+    });
+
+    return () => {
+      refreshSubscription.unsubscribe();
+    };
+  }, [budgetTrackerService]);
+
   const toggleColumn = async (key: string) => {
     setVisibleColumns((prev) => {
       const next = new Set(prev);

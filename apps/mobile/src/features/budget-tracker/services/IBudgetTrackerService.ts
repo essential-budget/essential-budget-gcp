@@ -39,7 +39,6 @@ export interface IBudgetTrackerService {
   readonly itemEvents$: Observable<GridItemEvent[]>;
   readonly selectedItemEvent$: Observable<ItemEvent | null>;
   readonly itemChanges$: Observable<ItemEventChange[] | null>;
-  readonly historyItems$: Observable<HistoryItem[] | null>;
   readonly selectedHistoryItem$: Observable<HistoryItem | null>;
   readonly headerType$: Observable<PlannerHeaderType>;
 
@@ -156,10 +155,6 @@ export interface IBudgetTrackerService {
 
   // History Operations
   selectHistoryItem(historyItemId: string | null): void;
-  searchHistory(searchText: string, options?: HistoryOptions): Promise<void>;
-  loadMoreHistory(options?: HistoryOptions): Promise<void>;
-  getHistoryLastDocument(): PaginationCursor | null;
-  clearHistorySearch(limit?: number): Promise<void>;
   // createHistoryItem(event: ItemEvent, deleted?: boolean): Promise<void>;
 
   recalculateItemEvents(

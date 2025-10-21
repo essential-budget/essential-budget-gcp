@@ -53,27 +53,6 @@ command_exists() {
     command -v "$1" >/dev/null 2>&1
 }
 
-# Load password from macOS keychain
-load_password_from_keychain() {
-    if ! command_exists security; then
-        log_error "macOS security command not available"
-        return 1
-    fi
-
-    log_info "Loading password from keychain..."
-    DB_PASSWORD=$(security find-generic-password -w -a "$USER" -s "DATABASE_PASSWORD" 2>/dev/null || echo "")
-
-    if [ -z "$DB_PASSWORD" ]; then
-        log_error "Password 'DATABASE_PASSWORD' not found in keychain"
-        echo ""
-        echo "To add the password to keychain, run:"
-        echo "  security add-generic-password -a \"$USER\" -s \"DATABASE_PASSWORD\" -w"
-        return 1
-    fi
-
-    log_success "Password loaded from keychain"
-    return 0
-}
 
 # Check prerequisites
 check_prerequisites() {
@@ -100,45 +79,43 @@ check_prerequisites() {
     log_success "All prerequisites installed"
 }
 
-# Check and refresh gcloud authentication
-check_gcloud_auth() {
-    log_info "Checking gcloud authentication..."
+# Authenticate with Google Cloud
+authenticate_gcloud() {
+    log_info "Authenticating with Google Cloud..."
+    log_info "Opening browser for sign-in..."
 
-    # Set the project
-    gcloud config set project "$PROJECT_ID" >/dev/null 2>&1
-
-    # Try to use gcloud to test if auth is valid
-    if gcloud projects describe "$PROJECT_ID" >/dev/null 2>&1; then
-        log_success "Authentication is valid"
-        return 0
-    fi
-
-    log_warning "Authentication tokens expired or invalid"
-    log_info "Refreshing authentication tokens..."
-    log_info "Running: gcloud auth login"
-
-    # Run interactive login for regular credentials (needed for gcloud sql commands)
-    if gcloud auth login; then
-        log_success "Authentication successful"
-
-        # Also set up application default credentials for Cloud SQL Proxy
-        log_info "Setting up application default credentials..."
-        if gcloud auth application-default login; then
-            log_success "Application default credentials configured"
-            return 0
-        else
-            log_warning "Application default credentials failed, but regular auth succeeded"
-            log_info "Cloud SQL Proxy may still work with regular credentials"
-            return 0
-        fi
-    else
+    if ! gcloud auth login --update-adc --quiet; then
         log_error "Failed to authenticate with gcloud"
-        echo ""
-        echo "Please run manually:"
-        echo "  gcloud auth login"
-        echo "  gcloud config set project $PROJECT_ID"
         return 1
     fi
+
+    # Set the project
+    gcloud config set project "$PROJECT_ID" --quiet
+    log_success "Authentication successful"
+
+    return 0
+}
+
+# Get password from Secret Manager
+get_password_from_secret_manager() {
+    log_info "Verifying Secret Manager access..."
+
+    if ! gcloud secrets versions access latest --secret=DATABASE_PASSWORD --project="$PROJECT_ID" &>/dev/null; then
+        log_error "Unable to access Secret Manager"
+        echo "You may need to grant your account the 'Secret Manager Secret Accessor' role"
+        return 1
+    fi
+
+    log_info "Retrieving password from Secret Manager..."
+    DB_PASSWORD=$(gcloud secrets versions access latest --secret=DATABASE_PASSWORD --project="$PROJECT_ID")
+
+    if [ -z "$DB_PASSWORD" ]; then
+        log_error "Could not retrieve password from Secret Manager"
+        return 1
+    fi
+
+    log_success "Password retrieved from Secret Manager"
+    return 0
 }
 
 # Verify instance exists
@@ -161,15 +138,68 @@ verify_instance() {
     log_success "Instance found: $INSTANCE_VERSION in $INSTANCE_REGION"
 }
 
+# Enable public IP temporarily
+enable_public_ip() {
+    log_info "Temporarily enabling public IP for migration..."
+
+    gcloud sql instances patch "$INSTANCE_ID" \
+        --project="$PROJECT_ID" \
+        --assign-ip \
+        --quiet
+
+    log_info "Waiting for public IP to be assigned (30 seconds)..."
+    sleep 30
+
+    log_success "Public IP enabled"
+}
+
+# Disable public IP for security
+disable_public_ip() {
+    log_info "Disabling public IP for security..."
+
+    gcloud sql instances patch "$INSTANCE_ID" \
+        --project="$PROJECT_ID" \
+        --no-assign-ip \
+        --quiet 2>/dev/null || {
+        log_warning "Failed to disable public IP - please disable manually!"
+        return 1
+    }
+
+    # Verify public IP is actually disabled
+    log_info "Verifying public IP is disabled..."
+    sleep 2  # Give GCP a moment to apply the change
+
+    PUBLIC_IP_ENABLED=$(gcloud sql instances describe "$INSTANCE_ID" \
+        --project="$PROJECT_ID" \
+        --format="value(settings.ipConfiguration.ipv4Enabled)" 2>/dev/null)
+
+    if [ "$PUBLIC_IP_ENABLED" = "True" ]; then
+        log_error "SECURITY ALERT: Public IP is still enabled!"
+        echo "Please manually disable it with:"
+        echo "  gcloud sql instances patch $INSTANCE_ID --project=$PROJECT_ID --no-assign-ip --quiet"
+        return 1
+    elif [ "$PUBLIC_IP_ENABLED" = "False" ]; then
+        log_success "Verified: Public IP is disabled"
+    else
+        log_warning "Could not verify public IP status. Please check manually."
+    fi
+
+    return 0
+}
+
 # Start Cloud SQL Proxy
 start_proxy() {
     log_info "Starting Cloud SQL Proxy on port $PROXY_PORT..."
 
     # Kill any existing proxy on this port
-    if lsof -ti:$PROXY_PORT >/dev/null 2>&1; then
-        log_warning "Port $PROXY_PORT is in use, killing existing process..."
-        lsof -ti:$PROXY_PORT | xargs kill -9 || true
-        sleep 2
+    pkill -f "cloud-sql-proxy.*$PROXY_PORT" 2>/dev/null || true
+    sleep 1
+
+    # Verify port is free
+    if lsof -i :$PROXY_PORT >/dev/null 2>&1; then
+        log_error "Port $PROXY_PORT is still in use. Please kill the process and try again:"
+        lsof -i :$PROXY_PORT
+        return 1
     fi
 
     # Get connection name
@@ -180,22 +210,29 @@ start_proxy() {
     log_info "Connection name: $CONNECTION_NAME"
 
     # Start proxy in background
-    cloud-sql-proxy --port $PROXY_PORT "$CONNECTION_NAME" > /tmp/cloud-sql-proxy.log 2>&1 &
+    cloud-sql-proxy "$CONNECTION_NAME" --port $PROXY_PORT > /tmp/cloud-sql-proxy.log 2>&1 &
     PROXY_PID=$!
 
     # Wait for proxy to be ready
     log_info "Waiting for proxy to be ready..."
-    for i in {1..30}; do
-        if nc -z localhost $PROXY_PORT 2>/dev/null; then
-            log_success "Cloud SQL Proxy is ready (PID: $PROXY_PID)"
-            return 0
-        fi
-        sleep 1
-    done
+    sleep 3
 
-    log_error "Cloud SQL Proxy failed to start"
-    cat /tmp/cloud-sql-proxy.log
-    return 1
+    # Check if the proxy process is still running
+    if ! kill -0 $PROXY_PID 2>/dev/null; then
+        log_error "Cloud SQL Proxy failed to start"
+        cat /tmp/cloud-sql-proxy.log
+        return 1
+    fi
+
+    # Verify proxy is listening on port
+    if ! lsof -i :$PROXY_PORT >/dev/null 2>&1; then
+        log_error "Cloud SQL Proxy is not listening on port $PROXY_PORT"
+        kill $PROXY_PID 2>/dev/null || true
+        return 1
+    fi
+
+    log_success "Cloud SQL Proxy is ready (PID: $PROXY_PID)"
+    return 0
 }
 
 # Stop Cloud SQL Proxy
@@ -206,9 +243,7 @@ stop_proxy() {
     fi
 
     # Also kill any other proxies on this port
-    if lsof -ti:$PROXY_PORT >/dev/null 2>&1; then
-        lsof -ti:$PROXY_PORT | xargs kill -9 || true
-    fi
+    pkill -f "cloud-sql-proxy.*$PROXY_PORT" 2>/dev/null || true
 }
 
 # Test database connection
@@ -392,7 +427,27 @@ confirm_action() {
 
 # Cleanup function
 cleanup() {
+    local exit_code=$?
+
+    echo ""
+    log_info "Cleaning up..."
+
+    # Stop the proxy
     stop_proxy
+
+    # CRITICAL: Always disable public IP for security
+    if ! disable_public_ip; then
+        log_error "Failed to disable public IP during cleanup"
+        exit_code=1
+    fi
+
+    if [ $exit_code -eq 0 ]; then
+        log_success "Cleanup completed successfully"
+    else
+        log_warning "Script failed but security cleanup attempted"
+    fi
+
+    exit $exit_code
 }
 
 # Set up trap to ensure cleanup on exit
@@ -408,13 +463,13 @@ main() {
     # Check prerequisites
     check_prerequisites
 
-    # Check and refresh authentication
-    if ! check_gcloud_auth; then
+    # Authenticate with Google Cloud
+    if ! authenticate_gcloud; then
         exit 1
     fi
 
-    # Load password
-    if ! load_password_from_keychain; then
+    # Get password from Secret Manager
+    if ! get_password_from_secret_manager; then
         exit 1
     fi
 
@@ -423,6 +478,9 @@ main() {
 
     # Get confirmation BEFORE starting proxy
     confirm_action
+
+    # Enable public IP temporarily
+    enable_public_ip
 
     # Start proxy
     if ! start_proxy; then

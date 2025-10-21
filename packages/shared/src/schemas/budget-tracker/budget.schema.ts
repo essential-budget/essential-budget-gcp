@@ -42,16 +42,18 @@ export const BudgetSchema = BudgetBaseSchema.extend({
 
 // Budget creation schema (for API)
 // Note: sort order is managed separately in user_budget_sort table
+// Note: Currency is restricted to USD for legal compliance until restrictions are lifted
 export const CreateBudgetSchema = z.object({
   nm: z.string().min(1, 'Budget name is required'),
-  cur: currencyCodeSchema.optional().default('USD'),
+  cur: z.literal('USD').optional().default('USD'),
 });
 
 // Budget update schema (for API)
 // Note: sort order is managed separately via PATCH /api/budgets/:id/my-sort
+// Note: Currency is restricted to USD for legal compliance until restrictions are lifted
 export const UpdateBudgetSchema = z.object({
   nm: z.string().min(1).optional(),
-  cur: currencyCodeSchema.optional(),
+  cur: z.literal('USD').optional(),
   ddt: z.string().optional(),
   ai: z.boolean().optional(),
   int: z.boolean().optional(),

@@ -3,24 +3,32 @@
 -- ============================================================================
 -- This migration contains all database objects for the budget management feature:
 -- - Budget creation and sharing
+-- - User-specific budget sort order (migration 010)
 -- - Accounts and categories
 -- - Budget items with schedules
--- - Item event changes and transactions
--- - History tracking for resolved/deleted items
+-- - Item event changes and transactions (updated schema from migration 004)
+-- - Transaction source tracking (migrations 013-014)
+-- - History tracking for resolved/deleted items (migration 012)
 -- - Full-text search for history
 -- - Row-level security policies
+
+-- ============================================================================
+-- ENUMS
+-- ============================================================================
+
+-- Create enum for transaction source (from migration 013)
+CREATE TYPE transaction_source AS ENUM ('manual', 'bank-reconciled');
 
 -- ============================================================================
 -- TABLES
 -- ============================================================================
 
--- Budgets table
+-- Budgets table (sort_order removed per migration 011)
 CREATE TABLE budgets (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   currency TEXT NOT NULL DEFAULT 'USD',
-  sort_order NUMERIC(15, 8) NOT NULL DEFAULT 100,
   is_ai_generated BOOLEAN DEFAULT false,
   is_integrated_ai BOOLEAN DEFAULT false,
   share_details_visible_to_all BOOLEAN NOT NULL DEFAULT FALSE,
@@ -37,9 +45,25 @@ If TRUE, all shared users can see the complete sharing list.';
 COMMENT ON COLUMN budgets.is_public IS
   'Whether this budget is publicly accessible via link. Public budgets have unlimited subscribers with view-only access. Only the owner can set this flag.';
 
-CREATE INDEX idx_budgets_user_sort ON budgets(user_id, sort_order);
+CREATE INDEX idx_budgets_user_id ON budgets(user_id);
 CREATE INDEX idx_budgets_created_desc ON budgets(created_at DESC);
 CREATE INDEX idx_budgets_public ON budgets(is_public) WHERE is_public = true;
+
+-- User budget sort table (from migration 010)
+-- Each user maintains their own sort order for budgets (owned, shared, public)
+CREATE TABLE user_budget_sort (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  budget_id UUID NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
+  sort_order NUMERIC(15, 8) NOT NULL DEFAULT 100,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  -- Each user can have each budget in their list only once
+  CONSTRAINT user_budget_sort_unique UNIQUE (user_id, budget_id)
+);
+
+CREATE INDEX idx_user_budget_sort_user_id_sort ON user_budget_sort(user_id, sort_order);
+CREATE INDEX idx_user_budget_sort_budget_id ON user_budget_sort(budget_id);
 
 -- Accounts table
 CREATE TABLE accounts (
@@ -153,8 +177,9 @@ CREATE TABLE schedule_weekdays (
 );
 
 -- Item event changes (persisted changes to calculated events)
--- Changes remain in this table even when resolved/deleted (marked with is_in_history flag)
--- On undo, the is_in_history flag is set back to false and history record is deleted
+-- Changes remain in this table even when resolved/deleted (marked with in_history flag)
+-- On undo, the in_history flag is set back to false and history record is deleted
+-- NOTE: Column renamed from is_in_history to in_history per migration 005
 CREATE TABLE item_event_changes (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   budget_id UUID NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
@@ -169,7 +194,7 @@ CREATE TABLE item_event_changes (
   status CHAR(1) CHECK (status IN ('S', 'P', 'R', 'D')), -- Scheduled/Paid/Resolved/Deleted
   pay_on_date DATE,
   paid_date DATE,
-  is_in_history BOOLEAN DEFAULT false,  -- True when associated with a history record (resolved or deleted)
+  in_history BOOLEAN DEFAULT false,  -- True when associated with a history record (resolved or deleted)
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT unique_item_position UNIQUE (item_id, position)
@@ -178,20 +203,32 @@ CREATE TABLE item_event_changes (
 CREATE INDEX idx_event_changes_item_pos ON item_event_changes(item_id, position);
 CREATE INDEX idx_event_changes_budget_id ON item_event_changes(budget_id);
 CREATE INDEX idx_event_changes_pay_date ON item_event_changes(pay_on_date) WHERE pay_on_date IS NOT NULL;
-CREATE INDEX idx_event_changes_active ON item_event_changes(item_id, is_in_history) WHERE is_in_history = false;
+CREATE INDEX idx_event_changes_active ON item_event_changes(item_id, in_history) WHERE in_history = false;
 
--- Transactions for tracking actual spending (normalized from ItemEventChange.txs[])
+-- Transactions for tracking actual spending (updated schema from migration 004)
+-- Links directly to items via item_id + position instead of item_event_change_id
 CREATE TABLE transactions (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  item_event_change_id UUID NOT NULL REFERENCES item_event_changes(id) ON DELETE CASCADE,
-  amount INTEGER NOT NULL, -- Amount in minor units (cents)
+  item_id UUID NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL, -- Event position within the item's schedule
+  amount INTEGER NOT NULL, -- Amount in minor units (cents), negative for expenses
   date DATE NOT NULL,
   description TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  source transaction_source NOT NULL DEFAULT 'manual', -- Added in migration 013
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  -- Prevent duplicate transactions for the same item event
+  CONSTRAINT unique_transaction UNIQUE(item_id, position, date, amount, description)
 );
 
-CREATE INDEX idx_transactions_event_id ON transactions(item_event_change_id);
+CREATE INDEX idx_transactions_item_pos ON transactions(item_id, position);
 CREATE INDEX idx_transactions_date ON transactions(date);
+CREATE INDEX idx_transactions_item_id ON transactions(item_id);
+CREATE INDEX idx_transactions_source ON transactions(source); -- Added in migration 013
+
+COMMENT ON TABLE transactions IS 'Stores actual transactions matched to budget item events for tracking spending';
+COMMENT ON COLUMN transactions.position IS 'Position of the item event this transaction resolves (calculated from schedules)';
+COMMENT ON COLUMN transactions.amount IS 'Transaction amount in minor units (cents), negative for expenses';
+COMMENT ON COLUMN transactions.source IS 'Source of transaction: manual (user-entered) or bank-reconciled (matched from bank statement)';
 
 -- Transaction hashes for deduplication (normalized from Item.txHsh[])
 CREATE TABLE transaction_hashes (
@@ -314,12 +351,40 @@ CREATE INDEX idx_history_change_id ON history(change_id);
 -- Full-text search index using GIN for efficient text search
 CREATE INDEX idx_history_search ON history USING GIN(search_vector);
 
+-- History transactions table (from migration 012)
+-- Stores transaction data when events are resolved/deleted
+-- Allows restoring transactions when history is undone
+CREATE TABLE history_transactions (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  history_id UUID NOT NULL REFERENCES history(id) ON DELETE CASCADE,
+  item_id UUID NOT NULL,  -- Denormalized for queries, no FK (item may be deleted)
+  position INTEGER NOT NULL,
+  amount INTEGER NOT NULL, -- Amount in minor units (cents), negative for expenses
+  date DATE NOT NULL,
+  description TEXT,
+  source transaction_source NOT NULL DEFAULT 'manual', -- Added in migration 014
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_history_transactions_history_id ON history_transactions(history_id);
+CREATE INDEX idx_history_transactions_item_pos ON history_transactions(item_id, position);
+CREATE INDEX idx_history_transactions_date ON history_transactions(date);
+CREATE INDEX idx_history_transactions_source ON history_transactions(source); -- Added in migration 014
+
+COMMENT ON TABLE history_transactions IS 'Archives transaction data when events are resolved/deleted. Restored on undo, deleted with history record.';
+COMMENT ON COLUMN history_transactions.history_id IS 'Links to history record, CASCADE deletes when history is deleted';
+COMMENT ON COLUMN history_transactions.item_id IS 'Denormalized item_id (no FK) - item may be deleted but we keep transaction history';
+COMMENT ON COLUMN history_transactions.position IS 'Position of the event this transaction belonged to';
+COMMENT ON COLUMN history_transactions.source IS 'Source of archived transaction: manual (user-entered) or bank-reconciled (matched from bank statement)';
+
 -- ============================================================================
 -- TRIGGERS
 -- ============================================================================
 
--- Apply update triggers (using fn_trigger_update_updated_at from 001_initial_schema.sql)
+-- Apply update triggers (using fn_trigger_update_updated_at from 001_shared.sql)
 CREATE TRIGGER update_budgets_updated_at BEFORE UPDATE ON budgets
+  FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
+CREATE TRIGGER update_user_budget_sort_updated_at BEFORE UPDATE ON user_budget_sort
   FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
 CREATE TRIGGER update_accounts_updated_at BEFORE UPDATE ON accounts
   FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
@@ -330,6 +395,8 @@ CREATE TRIGGER update_items_updated_at BEFORE UPDATE ON items
 CREATE TRIGGER update_schedules_updated_at BEFORE UPDATE ON schedules
   FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
 CREATE TRIGGER update_item_event_changes_updated_at BEFORE UPDATE ON item_event_changes
+  FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
+CREATE TRIGGER trigger_update_public_budget_users_updated_at BEFORE UPDATE ON public_budget_users
   FOR EACH ROW EXECUTE FUNCTION fn_trigger_update_updated_at();
 
 -- ============================================================================
@@ -511,14 +578,13 @@ $$ LANGUAGE plpgsql;
 -- VIEWS FOR READ OPERATIONS WITH FIELD MAPPINGS
 -- ============================================================================
 
--- View for budgets with field mappings
+-- View for budgets with field mappings (sort removed per migration 011)
 CREATE OR REPLACE VIEW v_budgets AS
 SELECT
   b.id AS id,
   b.user_id AS usr,
   b.name AS nm,
   b.currency AS cur,
-  b.sort_order AS sort,
   b.is_ai_generated AS ai,
   b.is_integrated_ai AS "int",
   b.is_public AS "isPub"
@@ -609,6 +675,7 @@ SELECT
 FROM items i;
 
 -- View for item event changes with field mappings
+-- NOTE: Uses in_history column (renamed from is_in_history per migration 005)
 CREATE OR REPLACE VIEW v_item_event_changes AS
 SELECT
   iec.id AS id,
@@ -625,19 +692,20 @@ SELECT
   iec.pay_on_date AS "payOn",
   iec.paid_date AS "pdOn",
 
-  -- Transactions array
+  -- Transactions array (updated schema from migration 004)
   (SELECT json_agg(
     json_build_object(
       'id', t.id,
       'amount', t.amount,
       'date', t.date,
-      'description', t.description
+      'description', t.description,
+      'source', t.source
     ) ORDER BY t.date
   ) FROM transactions t
-   WHERE t.item_event_change_id = iec.id) AS txs
+   WHERE t.item_id = iec.item_id AND t.position = iec.position) AS txs
 
 FROM item_event_changes iec
-WHERE iec.is_in_history = false; -- Only show active changes
+WHERE iec.in_history = false; -- Only show active changes
 
 -- View for history items with field mappings
 CREATE OR REPLACE VIEW v_history AS
@@ -706,13 +774,13 @@ JOIN budgets b ON bs.budget_id = b.id
 JOIN users u ON bs.shared_by_user_id = u.id;
 
 -- View for user's accessible budgets (owned or shared)
+-- Updated to exclude sort from budgets per migration 011
 CREATE OR REPLACE VIEW v_user_accessible_budgets AS
 SELECT
   b.id,
   b.usr,
   b.nm,
   b.cur,
-  b.sort,
   b.ai,
   b."int",
   u.id AS viewer_user_id,
@@ -728,7 +796,6 @@ SELECT
   b.usr,
   b.nm,
   b.cur,
-  b.sort,
   b.ai,
   b."int",
   bs.shared_with_user_id AS viewer_user_id,
@@ -873,13 +940,12 @@ $$;
 -- BUDGET FUNCTIONS
 -- ============================================================================
 
--- Update budget
+-- Update budget (sort_order removed per migration 011)
 CREATE OR REPLACE FUNCTION fn_update_budget(
   p_user_id UUID,
   p_budget_id UUID,
   p_name TEXT DEFAULT NULL,
   p_currency TEXT DEFAULT NULL,
-  p_sort_order INTEGER DEFAULT NULL,
   p_is_ai_generated BOOLEAN DEFAULT NULL,
   p_is_integrated_ai BOOLEAN DEFAULT NULL,
   p_share_details_visible_to_all BOOLEAN DEFAULT NULL
@@ -898,12 +964,37 @@ BEGIN
   SET
     name = COALESCE(p_name, name),
     currency = COALESCE(p_currency, currency),
-    sort_order = COALESCE(p_sort_order, sort_order),
     is_ai_generated = COALESCE(p_is_ai_generated, is_ai_generated),
     is_integrated_ai = COALESCE(p_is_integrated_ai, is_integrated_ai),
     share_details_visible_to_all = COALESCE(p_share_details_visible_to_all, share_details_visible_to_all),
     updated_at = NOW()
   WHERE id = p_budget_id;
+END;
+$$;
+
+-- Update user's budget sort order (from migration 011)
+-- This does NOT require budget edit permission - it's a user preference
+CREATE OR REPLACE FUNCTION fn_update_user_budget_sort(
+  p_user_id UUID,
+  p_budget_id UUID,
+  p_sort_order NUMERIC(15, 8)
+)
+RETURNS void
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  -- Verify user has access to the budget (view permission is sufficient)
+  IF NOT fn_user_can_access_budget(p_user_id, p_budget_id, 'view') THEN
+    RAISE EXCEPTION 'User does not have access to this budget';
+  END IF;
+
+  -- Insert or update the user's sort preference
+  INSERT INTO user_budget_sort (user_id, budget_id, sort_order)
+  VALUES (p_user_id, p_budget_id, p_sort_order)
+  ON CONFLICT (user_id, budget_id)
+  DO UPDATE SET
+    sort_order = p_sort_order,
+    updated_at = NOW();
 END;
 $$;
 
@@ -927,28 +1018,93 @@ BEGIN
 END;
 $$;
 
--- Reorder budgets
-CREATE OR REPLACE FUNCTION fn_reorder_budgets(
-  p_user_id UUID,
-  p_budget_ids UUID[]
-)
-RETURNS void
+-- ============================================================================
+-- USER BUDGET SORT TRIGGER FUNCTIONS (from migration 010)
+-- ============================================================================
+
+-- Automatically add sort record when a budget is created
+CREATE OR REPLACE FUNCTION fn_create_user_budget_sort_on_budget_create()
+RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
 DECLARE
-  v_budget_id UUID;
-  v_index INTEGER := 0;
+  max_sort NUMERIC(15, 8);
 BEGIN
-  FOREACH v_budget_id IN ARRAY p_budget_ids
-  LOOP
-    UPDATE budgets
-    SET sort_order = v_index, updated_at = NOW()
-    WHERE id = v_budget_id AND user_id = p_user_id;
+  -- Get max sort_order for this user (default to 0 if none exist)
+  SELECT COALESCE(MAX(sort_order), 0) INTO max_sort
+  FROM user_budget_sort
+  WHERE user_id = NEW.user_id;
 
-    v_index := v_index + 1;
-  END LOOP;
+  -- Create sort record for the budget owner
+  INSERT INTO user_budget_sort (user_id, budget_id, sort_order)
+  VALUES (NEW.user_id, NEW.id, max_sort + 1)
+  ON CONFLICT (user_id, budget_id) DO NOTHING;
+
+  RETURN NEW;
 END;
 $$;
+
+CREATE TRIGGER trigger_create_user_budget_sort_on_budget_create
+  AFTER INSERT ON budgets
+  FOR EACH ROW
+  EXECUTE FUNCTION fn_create_user_budget_sort_on_budget_create();
+
+-- Automatically add sort record when a budget is shared
+CREATE OR REPLACE FUNCTION fn_create_user_budget_sort_on_share()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  max_sort NUMERIC(15, 8);
+BEGIN
+  -- Only proceed if share was accepted and recipient user ID is set
+  IF NEW.accepted_at IS NOT NULL AND NEW.shared_with_user_id IS NOT NULL THEN
+    -- Get max sort_order for the recipient user (default to 0 if none exist)
+    SELECT COALESCE(MAX(sort_order), 0) INTO max_sort
+    FROM user_budget_sort
+    WHERE user_id = NEW.shared_with_user_id;
+
+    -- Create sort record for recipient (append to end of their list)
+    INSERT INTO user_budget_sort (user_id, budget_id, sort_order)
+    VALUES (NEW.shared_with_user_id, NEW.budget_id, max_sort + 1)
+    ON CONFLICT (user_id, budget_id) DO NOTHING;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trigger_create_user_budget_sort_on_share
+  AFTER INSERT OR UPDATE ON budget_shares
+  FOR EACH ROW
+  EXECUTE FUNCTION fn_create_user_budget_sort_on_share();
+
+-- Automatically add sort record when subscribing to public budget
+CREATE OR REPLACE FUNCTION fn_create_user_budget_sort_on_public_subscribe()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  max_sort NUMERIC(15, 8);
+BEGIN
+  -- Get max sort_order for this user (default to 0 if none exist)
+  SELECT COALESCE(MAX(sort_order), 0) INTO max_sort
+  FROM user_budget_sort
+  WHERE user_id = NEW.user_id;
+
+  -- Create sort record (append to end of user's list)
+  INSERT INTO user_budget_sort (user_id, budget_id, sort_order)
+  VALUES (NEW.user_id, NEW.budget_id, max_sort + 1)
+  ON CONFLICT (user_id, budget_id) DO NOTHING;
+
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trigger_create_user_budget_sort_on_public_subscribe
+  AFTER INSERT ON public_budget_users
+  FOR EACH ROW
+  EXECUTE FUNCTION fn_create_user_budget_sort_on_public_subscribe();
 
 -- ============================================================================
 -- BUDGET SHARING LIMIT (Enforces 100 user maximum for direct sharing)
@@ -1106,18 +1262,13 @@ $$;
 COMMENT ON FUNCTION fn_get_public_budget_user_count IS
   'Get the number of users who have added a public budget to their list.';
 
--- Trigger: Update updated_at timestamp for public_budget_users
-CREATE TRIGGER trigger_update_public_budget_users_updated_at
-  BEFORE UPDATE ON public_budget_users
-  FOR EACH ROW
-  EXECUTE FUNCTION fn_trigger_update_updated_at();
-
 -- ============================================================================
 -- ROW-LEVEL SECURITY POLICIES
 -- ============================================================================
 
 -- Enable RLS on budget tables
 ALTER TABLE budgets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_budget_sort ENABLE ROW LEVEL SECURITY;
 ALTER TABLE budget_shares ENABLE ROW LEVEL SECURITY;
 ALTER TABLE accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE categories ENABLE ROW LEVEL SECURITY;
@@ -1131,6 +1282,7 @@ ALTER TABLE item_event_changes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE transaction_hashes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE history_transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public_budget_users ENABLE ROW LEVEL SECURITY;
 
 -- Budgets (owned or shared)
@@ -1158,6 +1310,24 @@ CREATE POLICY "Users update accessible budgets" ON budgets
   WITH CHECK ((SELECT fn_user_can_access_budget(current_user_id(), id, 'edit')));
 
 CREATE POLICY "Users delete own budgets" ON budgets
+  FOR DELETE
+  USING (user_id = current_user_id());
+
+-- User budget sort
+CREATE POLICY "Users view own budget sort" ON user_budget_sort
+  FOR SELECT
+  USING (user_id = current_user_id());
+
+CREATE POLICY "Users insert own budget sort" ON user_budget_sort
+  FOR INSERT
+  WITH CHECK (user_id = current_user_id());
+
+CREATE POLICY "Users update own budget sort" ON user_budget_sort
+  FOR UPDATE
+  USING (user_id = current_user_id())
+  WITH CHECK (user_id = current_user_id());
+
+CREATE POLICY "Users delete own budget sort" ON user_budget_sort
   FOR DELETE
   USING (user_id = current_user_id());
 
@@ -1321,23 +1491,23 @@ CREATE POLICY "Users delete changes" ON item_event_changes
   FOR DELETE
   USING ((SELECT fn_user_can_access_budget(current_user_id(), budget_id, 'edit')));
 
--- Transactions
+-- Transactions (updated RLS for new schema from migration 004)
 CREATE POLICY "Users view accessible transactions" ON transactions
   FOR SELECT
-  USING ((SELECT fn_user_can_access_budget(current_user_id(), (SELECT budget_id FROM item_event_changes WHERE id = item_event_change_id), 'view')));
+  USING ((SELECT fn_user_can_access_budget(current_user_id(), (SELECT budget_id FROM items WHERE id = item_id), 'view')));
 
 CREATE POLICY "Users insert transactions" ON transactions
   FOR INSERT
-  WITH CHECK ((SELECT fn_user_can_access_budget(current_user_id(), (SELECT budget_id FROM item_event_changes WHERE id = item_event_change_id), 'edit')));
+  WITH CHECK ((SELECT fn_user_can_access_budget(current_user_id(), (SELECT budget_id FROM items WHERE id = item_id), 'edit')));
 
 CREATE POLICY "Users update transactions" ON transactions
   FOR UPDATE
-  USING ((SELECT fn_user_can_access_budget(current_user_id(), (SELECT budget_id FROM item_event_changes WHERE id = item_event_change_id), 'edit')))
-  WITH CHECK ((SELECT fn_user_can_access_budget(current_user_id(), (SELECT budget_id FROM item_event_changes WHERE id = item_event_change_id), 'edit')));
+  USING ((SELECT fn_user_can_access_budget(current_user_id(), (SELECT budget_id FROM items WHERE id = item_id), 'edit')))
+  WITH CHECK ((SELECT fn_user_can_access_budget(current_user_id(), (SELECT budget_id FROM items WHERE id = item_id), 'edit')));
 
 CREATE POLICY "Users delete transactions" ON transactions
   FOR DELETE
-  USING ((SELECT fn_user_can_access_budget(current_user_id(), (SELECT budget_id FROM item_event_changes WHERE id = item_event_change_id), 'edit')));
+  USING ((SELECT fn_user_can_access_budget(current_user_id(), (SELECT budget_id FROM items WHERE id = item_id), 'edit')));
 
 -- Transaction hashes
 CREATE POLICY "Users view transaction hashes" ON transaction_hashes
@@ -1360,6 +1530,34 @@ CREATE POLICY "Users view accessible history" ON history
 CREATE POLICY "Users insert history" ON history
   FOR INSERT
   WITH CHECK ((SELECT fn_user_can_access_budget(current_user_id(), budget_id, 'edit')));
+
+-- History transactions (from migration 012)
+CREATE POLICY "Users view accessible history_transactions" ON history_transactions
+  FOR SELECT
+  USING (
+    history_id IN (
+      SELECT h.id FROM history h
+      WHERE (SELECT fn_user_can_access_budget(current_user_id(), h.budget_id, 'view'))
+    )
+  );
+
+CREATE POLICY "Users insert accessible history_transactions" ON history_transactions
+  FOR INSERT
+  WITH CHECK (
+    history_id IN (
+      SELECT h.id FROM history h
+      WHERE (SELECT fn_user_can_access_budget(current_user_id(), h.budget_id, 'edit'))
+    )
+  );
+
+CREATE POLICY "Users delete accessible history_transactions" ON history_transactions
+  FOR DELETE
+  USING (
+    history_id IN (
+      SELECT h.id FROM history h
+      WHERE (SELECT fn_user_can_access_budget(current_user_id(), h.budget_id, 'edit'))
+    )
+  );
 
 -- Public budget users
 CREATE POLICY "Users view own public budget subscriptions" ON public_budget_users

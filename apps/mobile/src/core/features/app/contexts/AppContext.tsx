@@ -260,13 +260,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           }
         } catch (error) {
           console.error('Error setting user:', JSON.stringify(error, null, 2));
-          presentToast({
-            message: `Error setting user: ${
-              error instanceof Error ? error.message : 'Unknown error'
-            }`,
-            duration: 3000,
-            color: 'danger',
-          });
+          // Don't show toast for session expired errors - auth flow handles redirect
+          const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+          if (!errorMessage.includes('Session expired') && !errorMessage.includes('AUTH_INVALID')) {
+            presentToast({
+              message: `Error setting user: ${errorMessage}`,
+              duration: 3000,
+              color: 'danger',
+            });
+          }
         }
       }
     };

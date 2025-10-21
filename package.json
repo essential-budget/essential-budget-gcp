@@ -14,6 +14,7 @@
     "clean": "./scripts/dev/clean.sh",
     "verify": "./scripts/dev/verify.sh",
     "dev": "./scripts/dev/dev.sh",
+    "security:scan-sql": "bun scripts/security/scan-sql-injection.ts",
     "store-secret": "./scripts/security/secrets/store-secret.sh",
     "setup-secrets": "./scripts/security/secrets/setup-secrets.sh",
     "deploy:frontend": "./scripts/deploy/deploy-frontend.sh",
