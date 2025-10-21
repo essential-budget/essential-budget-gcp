@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { IonIcon } from '@ionic/react';
+import { chevronDown, chevronForward } from 'ionicons/icons';
 
 export interface TreeLegendItem {
   name: string;
@@ -24,13 +26,13 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
   isMobile,
   fontSize,
 }) => {
-  const [isExpanded, setIsExpanded] = useState(!isMobile); // Collapse on mobile, expand on desktop
+  const [isExpanded, setIsExpanded] = useState(level === 0 && !isMobile); // Only expand level 0 on desktop
   const hasChildren = item.children && item.children.length > 0;
 
   // Update expansion state when isMobile changes
   useEffect(() => {
-    setIsExpanded(!isMobile);
-  }, [isMobile]);
+    setIsExpanded(level === 0 && !isMobile);
+  }, [isMobile, level]);
 
   return (
     <div style={{ marginLeft: level > 0 ? '20px' : '0' }}>
@@ -55,25 +57,35 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
         {hasChildren && (
           <div
             style={{
-              width: '16px',
-              height: '16px',
+              width: '20px',
+              height: '20px',
               marginRight: '4px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: '12px',
               color: 'var(--ion-color-medium)',
               cursor: 'pointer',
-              // Larger touch target on mobile without changing visual size
-              padding: '8px 6px', // Horizontal padding extends touch area left/right
-              margin: '-8px 0', // Negative vertical margin to offset padding
+              position: 'relative',
             }}
             onClick={(e) => {
               e.stopPropagation();
               setIsExpanded(!isExpanded);
             }}
           >
-            {isExpanded ? '▼' : '▶'}
+            {/* Expanded touch target using ::before pseudo-element equivalent */}
+            <div
+              style={{
+                position: 'absolute',
+                top: '-12px',
+                left: '-12px',
+                right: '-12px',
+                bottom: '-12px',
+              }}
+            />
+            <IonIcon
+              icon={isExpanded ? chevronDown : chevronForward}
+              style={{ fontSize: '20px', position: 'relative', zIndex: 1 }}
+            />
           </div>
         )}
 

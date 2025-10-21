@@ -26,33 +26,35 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
   const { fontSize } = useFontSize();
 
   // Calculate scaled column widths based on font size
-  const columns: DataGridColumn[] = useMemo(() => [
-    {
-      key: 'nm',
-      field: 'nm',
-      headerName: 'Budget',
-      width: Math.round(150 * fontSize),
-      minWidth: Math.round(150 * fontSize),
-      flex: 1,
-    },
-    {
-      key: 'share-info',
-      headerName: 'Sharing',
-      width: Math.round(150 * fontSize),
-      minWidth: Math.round(120 * fontSize),
-      cellRenderer: 'ShareIconCellRenderer',
-    },
-    {
-      key: 'open-button',
-      width: Math.round(80 * fontSize),
-      cellRenderer: 'ButtonCellRenderer',
-      cellRendererParams: {
-        icon: arrowForward,
-        ariaLabel: 'Open Budget',
-        onClick: onOpen,
+  const columns: DataGridColumn[] = useMemo(
+    () => [
+      {
+        key: 'nm',
+        field: 'nm',
+        headerName: 'Budget',
+        minWidth: 150,
+        flex: 1,
       },
-    },
-  ], [fontSize, onOpen]);
+      {
+        key: 'share-info',
+        headerName: 'Sharing',
+        width: 150,
+        minWidth: 120,
+        cellRenderer: 'ShareIconCellRenderer',
+      },
+      {
+        key: 'open-button',
+        width: 80,
+        cellRenderer: 'ButtonCellRenderer',
+        cellRendererParams: {
+          icon: arrowForward,
+          ariaLabel: 'Open Budget',
+          onClick: onOpen,
+        },
+      },
+    ],
+    [fontSize, onOpen],
+  );
 
   return (
     <DataGrid

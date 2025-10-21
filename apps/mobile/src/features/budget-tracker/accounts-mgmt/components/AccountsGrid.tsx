@@ -30,7 +30,6 @@ const AccountsGrid: React.FC<AccountsGridProps> = ({
       key: 'nm',
       field: 'nm',
       headerName: 'Account',
-      width: 150,
       minWidth: 150,
       flex: 1,
     },

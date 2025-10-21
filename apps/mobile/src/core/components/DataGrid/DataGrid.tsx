@@ -525,6 +525,9 @@ export const DataGrid: React.FC<DataGridProps> = ({
 
     const loadColumnState = async () => {
       try {
+        // Register column definitions so the service knows which columns have flex
+        columnStateService.registerColumnDefs(gridId, columnDefs);
+
         const restored = await columnStateService.restoreColumnState(
           gridId,
           params.api,
@@ -601,6 +604,9 @@ export const DataGrid: React.FC<DataGridProps> = ({
       if (prevColCount.current !== newColCount) {
         prevColCount.current = newColCount;
         gridApi.setGridOption('columnDefs', columnDefs);
+
+        // Re-register column definitions to update flex column tracking
+        columnStateService.registerColumnDefs(gridId, columnDefs);
 
         // Restore state after column structure changes
         setTimeout(() => {

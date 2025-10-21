@@ -6,17 +6,12 @@
 import { auth } from '@/core/config/firebase-config';
 import type { User } from 'firebase/auth';
 import { BehaviorSubject, Observable } from 'rxjs';
-import {
-  PREMIUM_FEATURES,
-  PremiumFeature,
-  FEATURE_IDS,
-} from '@my-eb-app/shared';
 import { buildApiUrl } from '@/config/api';
 import {
   dataSyncSSE,
   isSubscriptionChangeEvent,
 } from '@/services/DataSyncSSEService';
-import type { SubscriptionData, SubscriptionTier } from '../types';
+import type { SubscriptionTier } from '../types';
 
 interface SubscriptionStatus {
   tier: SubscriptionTier;
@@ -294,60 +289,6 @@ export class SubscriptionService {
    */
   async refreshSubscriptionStatus(): Promise<void> {
     await this.fetchSubscriptionStatus();
-  }
-
-  /**
-   * Get list of premium features with availability status
-   */
-  getPremiumFeatures(): PremiumFeature[] {
-    const status = this.subscriptionStatus$.value;
-    const isPremium = status?.tier === 'premium';
-
-    // Development bypass for testing premium features
-    const bypassEnabled =
-      import.meta.env.VITE_DEV_BYPASS_SUBSCRIPTION === 'true' &&
-      window.location.hostname === 'localhost';
-
-    // Map shared premium features to include runtime availability based on subscription status
-    return PREMIUM_FEATURES.map((feature) => {
-      // Check if feature is enabled based on feature key mapping
-      let isAvailable = bypassEnabled || isPremium;
-
-      // Map feature IDs to subscription status feature flags for more granular control if needed
-      if (!bypassEnabled && status?.features) {
-        switch (feature.id) {
-          case FEATURE_IDS.AI_AUTOMATION:
-            isAvailable = status.features.aiAssistant || false;
-            break;
-          case FEATURE_IDS.CHARTS:
-            isAvailable = status.features.advancedCharts || false;
-            break;
-          case 'EXPORT':
-            isAvailable = status.features.dataExport || false;
-            break;
-          case FEATURE_IDS.PRICE_INTELLIGENCE:
-            isAvailable = status.features.priceIntelligence || false;
-            break;
-          case 'UNLIMITED_BUDGETS':
-            isAvailable = status.features.unlimitedBudgets || false;
-            break;
-          case FEATURE_IDS.RECEIPT_SCANNING:
-            isAvailable = status.features.receiptScanning || false;
-            break;
-          case FEATURE_IDS.TRANSACTION_HISTORY:
-            // Transaction history doesn't have a specific flag, use premium status
-            isAvailable = isPremium;
-            break;
-          default:
-            isAvailable = isPremium;
-        }
-      }
-
-      return {
-        ...feature,
-        available: isAvailable,
-      };
-    });
   }
 
   /**

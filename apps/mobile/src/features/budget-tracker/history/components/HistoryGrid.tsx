@@ -38,8 +38,7 @@ export const getHistoryColumns = (
     key: 'nm',
     field: 'nm',
     headerName: 'Item',
-    width: 150,
-    minWidth: 150,
+    minWidth: 50,
     flex: 1,
     cellRenderer: 'HistoryNameWithBadgeCellRenderer',
   },
@@ -76,7 +75,8 @@ export const getHistoryColumns = (
       if (!params.value) return '';
 
       try {
-        const date = params.value instanceof Date ? params.value : new Date(params.value);
+        const date =
+          params.value instanceof Date ? params.value : new Date(params.value);
 
         // Check if date is valid
         if (isNaN(date.getTime())) {
@@ -111,7 +111,8 @@ const HistoryItemsGrid: React.FC<HistoryItemsGridProps> = ({
   const { currency } = useApp();
   const { dateFormat } = useDateFormatContext();
 
-  const columns = providedColumns || getHistoryColumns(currency, dateFormat, undefined);
+  const columns =
+    providedColumns || getHistoryColumns(currency, dateFormat, undefined);
 
   return (
     <DataGrid

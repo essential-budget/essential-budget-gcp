@@ -45,7 +45,6 @@ const UserSettingsPage = lazy(
 );
 const AboutPage = lazy(() => import('../about/pages/AboutPage'));
 const AccountPage = lazy(() => import('../user-account/pages/AccountPage'));
-const AIChatPage = lazy(() => import('@/features/ai/chat/pages/AIChatPage'));
 // Receipt Scanner and Price Intelligence (ON HOLD)
 // const ReceiptScannerPage = lazy(() => import('@/features/receipt-scanner/pages/ReceiptScannerPage').then(m => ({ default: m.ReceiptScannerPage })));
 // const PriceInsightsPage = lazy(() => import('@/features/price-intelligence').then(m => ({ default: m.PriceInsightsPage })));
@@ -315,15 +314,6 @@ const AppContent: React.FC = () => {
             render={() => (
               <Suspense fallback={<DelayedSpinner delay={0} />}>
                 <UserSettingsPage />
-              </Suspense>
-            )}
-          />
-          <PrivateRoute
-            exact
-            path={ROUTES.AI_CHAT}
-            render={() => (
-              <Suspense fallback={<DelayedSpinner delay={0} />}>
-                <AIChatPage />
               </Suspense>
             )}
           />

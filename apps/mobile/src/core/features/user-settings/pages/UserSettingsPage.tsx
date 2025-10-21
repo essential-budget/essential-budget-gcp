@@ -324,7 +324,7 @@ export const UserSettingsPage: React.FC = () => {
                   </IonLabel>
 
                   <IonRange
-                    min={0.85}
+                    min={0.75}
                     max={2.0}
                     step={0.05}
                     value={localFontSize}

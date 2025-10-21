@@ -28,7 +28,12 @@ import {
   sparklesOutline,
   card,
   arrowForward,
+  timeOutline,
+  barChartOutline,
+  peopleOutline,
+  globeOutline,
 } from 'ionicons/icons';
+import { Bot } from 'lucide-react';
 import { PREMIUM_FEATURES } from '@my-eb-app/shared';
 import { subscriptionService } from '../services/SubscriptionService';
 import { stripeService } from '../services/StripeService';
@@ -53,6 +58,19 @@ interface SubscriptionStatus {
     priceId?: string;
   };
 }
+
+/**
+ * Maps icon string identifiers to actual ionicon objects
+ */
+const getIconForFeature = (iconName: string): string | undefined => {
+  const iconMap: Record<string, string> = {
+    'time-outline': timeOutline,
+    'bar-chart-outline': barChartOutline,
+    'people-outline': peopleOutline,
+    'globe-outline': globeOutline,
+  };
+  return iconMap[iconName];
+};
 
 export const WebSubscriptionManagement: React.FC = () => {
   const [status, setStatus] = useState<SubscriptionStatus | null>(null);
@@ -380,43 +398,83 @@ export const WebSubscriptionManagement: React.FC = () => {
             </IonText>
           )}
 
-          <IonGrid style={{ padding: 0 }}>
-            {getPremiumFeatures().map((feature) => (
-              <IonRow key={feature.id} style={{ marginTop: '12px' }}>
-                <IonCol
-                  size="1"
-                  style={{ display: 'flex', alignItems: 'center' }}
+          <div style={{ padding: 0 }}>
+            {getPremiumFeatures().map((feature) => {
+              const iconComponent = getIconForFeature(feature.icon);
+              const isCustomBot = feature.icon === 'bot';
+
+              return (
+                <div
+                  key={feature.id}
+                  style={{
+                    display: 'flex',
+                    gap: '1rem',
+                    marginTop: '1rem',
+                    alignItems: 'flex-start',
+                  }}
                 >
-                  <IonIcon
-                    icon={feature.icon}
-                    color={feature.available ? 'success' : 'medium'}
-                    style={{ fontSize: '24px' }}
-                  />
-                </IonCol>
-                <IonCol size="11">
-                  <IonText color={feature.available ? undefined : 'medium'}>
-                    <h3 style={{ margin: '0 0 4px 0', fontWeight: 600 }}>
-                      {feature.name}
-                      {feature.available && (
-                        <IonIcon
-                          icon={checkmarkCircle}
-                          color="success"
-                          style={{
-                            marginLeft: '8px',
-                            fontSize: '16px',
-                            verticalAlign: 'middle',
-                          }}
-                        />
-                      )}
-                    </h3>
-                    <p style={{ margin: 0, fontSize: '14px' }}>
-                      {feature.description}
-                    </p>
-                  </IonText>
-                </IonCol>
-              </IonRow>
-            ))}
-          </IonGrid>
+                  <div
+                    style={{
+                      fontSize: '2rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {isCustomBot ? (
+                      <Bot
+                        size="1em"
+                        color={
+                          feature.available
+                            ? 'var(--ion-color-success)'
+                            : 'var(--ion-color-medium)'
+                        }
+                      />
+                    ) : iconComponent ? (
+                      <IonIcon
+                        icon={iconComponent}
+                        color={feature.available ? 'success' : 'medium'}
+                        style={{ fontSize: '1em' }}
+                      />
+                    ) : null}
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <IonText color={feature.available ? undefined : 'medium'}>
+                      <h3 style={{ margin: '0 0 4px 0', fontWeight: 600 }}>
+                        {feature.name}
+                        {feature.available && (
+                          <IonIcon
+                            icon={checkmarkCircle}
+                            color="success"
+                            style={{
+                              marginLeft: '0.5em',
+                              fontSize: '1em',
+                              verticalAlign: 'middle',
+                            }}
+                          />
+                        )}
+                      </h3>
+                      <p style={{ margin: 0 }}>
+                        {feature.description}
+                      </p>
+                    </IonText>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <IonText color="medium">
+            <p
+              style={{
+                fontStyle: 'italic',
+                textAlign: 'center',
+                marginTop: '20px',
+              }}
+            >
+              More exciting premium features are on the roadmap!
+            </p>
+          </IonText>
 
           {!isPremium && (
             <IonButton

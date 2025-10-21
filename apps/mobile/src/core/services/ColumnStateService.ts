@@ -7,6 +7,8 @@ export class ColumnStateService {
   private completeColumnState = new Map<string, any[]>();
   // Track all column IDs from initial load
   private allColumnIds = new Map<string, string[]>();
+  // Track flex column IDs (columns with flex: 1 that should not save/restore width)
+  private flexColumnIds = new Map<string, Set<string>>();
 
   private constructor() {}
 
@@ -15,6 +17,19 @@ export class ColumnStateService {
       ColumnStateService.instance = new ColumnStateService();
     }
     return ColumnStateService.instance;
+  }
+
+  /**
+   * Registers column definitions to identify flex columns
+   */
+  registerColumnDefs(gridId: string, columnDefs: any[]): void {
+    const flexCols = new Set<string>();
+    columnDefs.forEach(col => {
+      if (col.flex === 1 && col.colId) {
+        flexCols.add(col.colId);
+      }
+    });
+    this.flexColumnIds.set(gridId, flexCols);
   }
 
   /**
@@ -33,20 +48,33 @@ export class ColumnStateService {
       try {
         // Get the current visible column state
         const visibleState = gridApi.getColumnState();
+
+        // Get flex column IDs for this grid
+        const flexCols = this.flexColumnIds.get(gridId) || new Set<string>();
+
+        // Remove width from flex columns before saving and preserve flex property
+        const stateToSave = visibleState.map(col => {
+          if (flexCols.has(col.colId)) {
+            // Remove width property for flex columns and ensure flex is set
+            const { width, ...restOfCol } = col;
+            return { ...restOfCol, flex: 1 };
+          }
+          return col;
+        });
         
         // Get the previously saved complete state
-        const previousComplete = this.completeColumnState.get(gridId) || visibleState;
-        
+        const previousComplete = this.completeColumnState.get(gridId) || stateToSave;
+
         // Build a map of current visible columns with their latest state
-        const visibleMap = new Map(visibleState.map(col => [col.colId, col]));
-        const visibleIds = new Set(visibleState.map(col => col.colId));
+        const visibleMap = new Map(stateToSave.map(col => [col.colId, col]));
+        const visibleIds = new Set(stateToSave.map(col => col.colId));
         
         // Build the new complete state preserving current visible order
         const newCompleteState: any[] = [];
         const processedIds = new Set<string>();
-        
+
         // First, add all visible columns in their current order (respecting user reordering)
-        for (const col of visibleState) {
+        for (const col of stateToSave) {
           newCompleteState.push(col);
           processedIds.add(col.colId);
         }
@@ -113,32 +141,54 @@ export class ColumnStateService {
     try {
       const key = `grid-state-${gridId}`;
       const savedState = localStorage.getItem(key);
-      
+
       if (!savedState) {
         return false; // No saved state
       }
 
       const state = JSON.parse(savedState);
-      
+
       // Store the complete state for future use
       this.completeColumnState.set(gridId, state);
-      
+
       // Initialize known column IDs from saved state
       const columnIds = state.map((c: any) => c.colId);
       this.allColumnIds.set(gridId, columnIds);
-      
-      // Remove hide property from state before applying
-      // AG Grid will use current visibility, we just want to restore order and widths
+
+      // Get flex column IDs for this grid
+      const flexCols = this.flexColumnIds.get(gridId) || new Set<string>();
+
+      // Remove hide and width (for flex columns) properties from state before applying
+      // AG Grid will use current visibility, we just want to restore order and widths (except for flex columns)
       const stateWithoutHide = state.map((col: any) => {
         const { hide, ...restOfCol } = col;
+        // Also remove width for flex columns and restore flex property
+        if (flexCols.has(col.colId)) {
+          const { width, ...withoutWidth } = restOfCol;
+          return { ...withoutWidth, flex: 1 };
+        }
         return restOfCol;
       });
-      
+
       // Apply the saved state without hide flags
       gridApi.applyColumnState({
         state: stateWithoutHide,
         applyOrder: true,
       });
+
+      // If there are flex columns, trigger a resize to ensure they fill available space
+      if (flexCols.size > 0) {
+        // Use setTimeout to ensure grid is fully rendered before sizing
+        setTimeout(() => {
+          try {
+            if (!gridApi.isDestroyed()) {
+              gridApi.sizeColumnsToFit();
+            }
+          } catch (error) {
+            console.debug(`[ColumnStateService] Error sizing columns after restore:`, error);
+          }
+        }, 0);
+      }
 
       return true; // State was restored
     } catch (error) {

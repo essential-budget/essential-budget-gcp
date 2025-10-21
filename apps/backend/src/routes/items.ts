@@ -302,8 +302,8 @@ itemsApp.post('/budgets/:budgetId/items/:id/resolve-event', requireBudgetAccess(
     // - Marks change as in_history if exists
     // - Publishes SSE event with [item, history, account]
     const historyId = await historyRepository.createHistoryEntry(
-      budgetId,
       pgUserId,
+      budgetId,
       itemEvent,
       status || ItemEventStatus.Resolved,
     );
@@ -359,8 +359,8 @@ itemsApp.post('/budgets/:budgetId/items/:id/delete-event', requireBudgetAccess('
     // - Marks change as in_history if exists
     // - Publishes SSE event with [item, history] (no account since balance not affected)
     const historyId = await historyRepository.createHistoryEntry(
-      budgetId,
       pgUserId,
+      budgetId,
       itemEvent,
       ItemEventStatus.Deleted, // Status 'D' for deleted
     );

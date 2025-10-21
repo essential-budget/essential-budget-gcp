@@ -14,14 +14,15 @@ export interface PremiumFeature {
 export const FEATURE_IDS = {
   AI_AUTOMATION: 'AI_AUTOMATION',
   TRANSACTION_HISTORY: 'TRANSACTION_HISTORY',
-  CHARTS: 'CHARTS',
-  RECEIPT_SCANNING: 'RECEIPT_SCANNING',
-  PRICE_INTELLIGENCE: 'PRICE_INTELLIGENCE',
-  PLANNER: 'PLANNER',
-  DASHBOARD: 'DASHBOARD',
+  BUDGET_SHARING: 'BUDGET_SHARING',
+  PUBLIC_BUDGETS: 'PUBLIC_BUDGETS',
+  // RECEIPT_SCANNING: 'RECEIPT_SCANNING',
+  // PRICE_INTELLIGENCE: 'PRICE_INTELLIGENCE',
+  // PLANNER: 'PLANNER', // Not a premium feature - always available
+  // DASHBOARD: 'DASHBOARD',
 } as const;
 
-export type FeatureId = typeof FEATURE_IDS[keyof typeof FEATURE_IDS];
+export type FeatureId = (typeof FEATURE_IDS)[keyof typeof FEATURE_IDS];
 
 /**
  * Single source of truth for all premium features in the Essential Budget app.
@@ -42,38 +43,50 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
     isPremium: true,
   },
   {
+    id: FEATURE_IDS.BUDGET_SHARING,
+    name: 'Budget Sharing',
+    title: 'Budget Sharing',
+    description:
+      'Share your budget privately with up to 100 people with varying permission levels',
+    icon: 'people-outline',
+    isPremium: true,
+  },
+  {
+    id: FEATURE_IDS.PUBLIC_BUDGETS,
+    name: 'Public Budgets',
+    title: 'Public Budgets',
+    description:
+      'Create public budgets that anyone can access (read-only) with a link',
+    icon: 'globe-outline',
+    isPremium: true,
+  },
+  {
     id: FEATURE_IDS.TRANSACTION_HISTORY,
-    name: 'Transaction History',
-    title: 'Transaction History',
-    description: 'View and analyze all your past transactions',
+    name: '5 Year Transaction History',
+    title: '5 Year Transaction History',
+    description:
+      'View and analyze all of your resolved events and transactions for the past 5 years',
     icon: 'time-outline',
     isPremium: true,
   },
-  {
-    id: FEATURE_IDS.CHARTS,
-    name: 'Advanced Charts',
-    title: 'Advanced Charts',
-    description: 'Visualize your spending with detailed analytics',
-    icon: 'bar-chart-outline',
-    isPremium: true,
-  },
-  {
-    id: FEATURE_IDS.RECEIPT_SCANNING,
-    name: 'Receipt Scanning',
-    title: 'Receipt Scanning',
-    description:
-      'Scan receipts, track price trends, and generate optimized shopping lists',
-    icon: 'camera',
-    isPremium: true,
-  },
-  {
-    id: FEATURE_IDS.PRICE_INTELLIGENCE,
-    name: 'Price Intelligence',
-    title: 'Price Intelligence',
-    description: 'Get smart shopping recommendations and price tracking',
-    icon: 'pricetag',
-    isPremium: true,
-  },
+  // Receipt scanning and price intelligence features are in development
+  // {
+  //   id: FEATURE_IDS.RECEIPT_SCANNING,
+  //   name: 'Receipt Scanning',
+  //   title: 'Receipt Scanning',
+  //   description:
+  //     'Scan receipts, track price trends, and generate optimized shopping lists',
+  //   icon: 'camera',
+  //   isPremium: true,
+  // },
+  // {
+  //   id: FEATURE_IDS.PRICE_INTELLIGENCE,
+  //   name: 'Price Intelligence',
+  //   title: 'Price Intelligence',
+  //   description: 'Get smart shopping recommendations and price tracking',
+  //   icon: 'pricetag',
+  //   isPremium: true,
+  // },
 ];
 
 /**

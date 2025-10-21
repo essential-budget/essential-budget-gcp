@@ -26,8 +26,7 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
       key: 'nm',
       field: 'nm',
       headerName: 'Item',
-      width: 150,
-      minWidth: 150,
+      minWidth: 50,
       flex: 1,
     },
     {

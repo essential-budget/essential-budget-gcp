@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Preferences } from '@capacitor/preferences';
 
 const DEFAULT_FONT_SIZE = 1.0;
-const MIN_FONT_SIZE = 0.85;
+const MIN_FONT_SIZE = 0.75;
 const MAX_FONT_SIZE = 2.0;
 const FONT_SIZE_PREFERENCE_KEY = 'budgetAppFontSize';
 
@@ -22,7 +22,7 @@ interface UseFontSizeResult {
  *
  * This is a device-only setting (not synced across devices).
  *
- * Font size scale range: 0.85 (smallest) to 2.0 (largest)
+ * Font size scale range: 0.75 (smallest) to 2.0 (largest)
  * Default: 1.0 (base size from main.scss)
  *
  * @returns Font size value, setter, and loading state
@@ -102,7 +102,7 @@ export function useFontSize(): UseFontSizeResult {
  * Applies font size scale to the document root element.
  * This scales all rem-based units throughout the app.
  *
- * @param scale - Font size scale (0.85-2.0)
+ * @param scale - Font size scale (0.75-2.0)
  */
 function applyFontSizeToDocument(scale: number): void {
   const baseFontSize = 16; // Base font size in pixels

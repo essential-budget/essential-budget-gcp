@@ -17,8 +17,6 @@ export const ROUTES = {
   BUDGET_TRACKER_ANALYTICS: '/tracker/budget/:budgetId/analytics',
   BUDGET_TRACKER_ANALYTICS_CHART: '/tracker/budget/:budgetId/analytics/charts/:chartName',
   ABOUT: '/about',
-  // AI Features
-  AI_CHAT: '/ai-chat',
   // Receipt Scanner (ON HOLD)
   // RECEIPT_SCANNER: '/receipt-scanner',
   // RECEIPT_DETAILS: '/receipt/:id',
