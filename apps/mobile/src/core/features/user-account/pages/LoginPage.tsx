@@ -295,11 +295,11 @@ const LoginPage: React.FC = () => {
                           fontSize: '24px',
                           marginTop: '2px',
                           flexShrink: 0,
-                          color: 'white',
+                          color: 'black',
                         }}
                       />
                       <div style={{ flex: 1 }}>
-                        <IonText color="light">
+                        <IonText color="dark">
                           <strong
                             style={{ display: 'block', marginBottom: '0.5rem' }}
                           >
@@ -308,25 +308,10 @@ const LoginPage: React.FC = () => {
                           <p style={{ margin: '0 0 0.75rem 0', fontSize: '0.9rem' }}>
                             {geoBlockingError.message}. Your account has been removed.
                           </p>
-                          <p style={{ margin: 0, fontSize: '0.85rem', opacity: 0.9 }}>
+                          <p style={{ margin: 0, fontSize: '0.85rem', opacity: 0.8 }}>
                             If you believe this is an error, please contact support.
                           </p>
                         </IonText>
-                        <button
-                          onClick={dismissGeoBlockingError}
-                          style={{
-                            marginTop: '0.75rem',
-                            padding: '0.5rem 1rem',
-                            backgroundColor: 'white',
-                            color: 'var(--ion-color-danger)',
-                            border: 'none',
-                            borderRadius: '4px',
-                            fontWeight: 'bold',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Dismiss
-                        </button>
                       </div>
                     </div>
                   </IonCardContent>
