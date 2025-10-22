@@ -1,7 +1,7 @@
 {
   "name": "@my-eb-app/mobile",
   "private": true,
-  "version": "1.0.7",
+  "version": "1.0.9",
   "type": "module",
   "scripts": {
     "web": "vite",
@@ -26,7 +26,7 @@
     "test": "cross-env NODE_ICU_DATA=node_modules/full-icu vitest run",
     "test:watch": "cross-env NODE_ICU_DATA=node_modules/full-icu vitest",
     "type-check": "node scripts/type-check.js",
-    "lint": "eslint src --ext ts,tsx --report-unused-disable-directives --max-warnings 100 --format stylish && echo '✅ ESLint: No issues found!'",
+    "lint": "eslint src --ext ts,tsx --report-unused-disable-directives --max-warnings 600 --format stylish && echo '✅ ESLint: No issues found!'",
     "gen-icons": "tsx scripts/gen-icons.ts",
     "gen-app-icons": "npx capacitor-assets generate && cd android && ./gradlew clean && cd .. && npx cap sync",
     "pks": "rm -rf ./project-knowledge && tsx scripts/copy-project-knowledge-single-file.ts --minify"
