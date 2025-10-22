@@ -1907,32 +1907,66 @@ export class ApiService {
   async markItemResolved(itemId: string, position: number): Promise<void> {
     if (!this.budgetId) throw new Error('No budget selected');
 
-    await this.request(
-      'POST',
-      `/api/budgets/${this.budgetId}/items/${itemId}/resolve`,
-      { position },
-    );
+    const currentItems = this.itemsSubject.value ?? [];
+    const currentItem = currentItems.find((i) => i.id === itemId);
+    const currentSelectedItem = this.selectedItemSubject.value;
 
-    // Optimistic update: Add position to item's resolved array
-    const items = this.itemsSubject.value;
-    if (items) {
-      const updated = items.map((i) => {
-        if (i.id === itemId) {
-          const res = i.res || [];
-          if (!res.includes(position)) {
-            return { ...i, res: [...res, position] };
-          }
-        }
-        return i;
-      });
-      this.itemsSubject.next(updated);
-
-      // Update selectedItemSubject if this is the selected item
-      if (this.selectedItemSubject.value?.id === itemId) {
-        const updatedItem = updated.find((i) => i.id === itemId);
-        this.selectedItemSubject.next(updatedItem || null);
-      }
+    if (!currentItem) {
+      console.error('[markItemResolved] Item not found:', itemId);
+      throw new Error('Item not found');
     }
+
+    await this.enhancedMutationService.executeMutation(
+      'item',
+      `budget:${this.budgetId}:item:${itemId}`,
+      {
+        operation: `mark-item-resolved:${itemId}:${position}`,
+
+        optimisticUpdate: () => {
+          console.log(`[OPTIMISTIC:mark-item-resolved] Marking item ${itemId} position ${position} as resolved`);
+
+          const updated = currentItems.map((i) => {
+            if (i.id === itemId) {
+              const res = i.res || [];
+              if (!res.includes(position)) {
+                return { ...i, res: [...res, position] };
+              }
+            }
+            return i;
+          });
+
+          this.itemsSubject.next(updated);
+
+          // Update selectedItemSubject if this is the selected item
+          if (currentSelectedItem?.id === itemId) {
+            const updatedItem = updated.find((i) => i.id === itemId);
+            this.selectedItemSubject.next(updatedItem || null);
+          }
+
+          return undefined;
+        },
+
+        apiCall: async () => {
+          console.log(`[API:mark-item-resolved] Calling backend for item ${itemId} position ${position}`);
+          await this.request(
+            'POST',
+            `/api/budgets/${this.budgetId}/items/${itemId}/resolve`,
+            { position },
+          );
+          console.log(`[API:mark-item-resolved] Success`);
+        },
+
+        rollback: () => {
+          console.log(`[ROLLBACK:mark-item-resolved] Rolling back item ${itemId} position ${position}`);
+          this.itemsSubject.next(currentItems);
+
+          // Restore selectedItemSubject if needed
+          if (currentSelectedItem?.id === itemId) {
+            this.selectedItemSubject.next(currentSelectedItem);
+          }
+        },
+      },
+    );
   }
 
   /**
@@ -1950,109 +1984,185 @@ export class ApiService {
   ): Promise<{ success: boolean; historyId: string }> {
     if (!this.budgetId) throw new Error('No budget selected');
 
-    console.log('[API] Resolving item event:', {
+    // Capture current state for rollback (multi-entity: item + account)
+    const currentItems = this.itemsSubject.value ?? [];
+    const currentAccounts = this.accountsSubject.value ?? [];
+    const currentSelectedItem = this.selectedItemSubject.value;
+    const currentSelectedAccount = this.selectedAccountSubject.value;
+
+    // Pre-calculate account update details
+    const accountId = itemEvent.change?.act || itemEvent.item.act;
+    const categoryType = itemEvent.change?.cat
+      ? this.categoriesSubject.value?.find((c) => c.id === itemEvent.change?.cat)?.typ
+      : this.categoriesSubject.value?.find((c) => c.id === itemEvent.item.cat)?.typ;
+
+    console.log('[resolveItemEventAtomic] Starting atomic resolution:', {
       itemId: itemEvent.item.id,
       position: itemEvent.pos,
       amount: itemEvent.amt,
-      accountId: itemEvent.item.act || itemEvent.change?.act
+      accountId,
+      categoryType,
+      status,
     });
 
-    const result = await this.request<{ success: boolean; historyId: string }>(
-      'POST',
-      `/api/budgets/${this.budgetId}/items/${itemEvent.item.id}/resolve-event`,
-      { itemEvent, status },
+    return await this.enhancedMutationService.executeMutation(
+      'item',
+      `budget:${this.budgetId}:item:${itemEvent.item.id}`,
+      {
+        operation: `resolve-item-event-atomic:${itemEvent.item.id}:${itemEvent.pos}:${status}`,
+
+        optimisticUpdate: () => {
+          console.log(
+            `[OPTIMISTIC:resolve-item-event-atomic] Updating item ${itemEvent.item.id} position ${itemEvent.pos} and account ${accountId}`,
+          );
+
+          // Update item: Add position to resolved array
+          const updatedItems = currentItems.map((i) => {
+            if (i.id === itemEvent.item.id) {
+              const res = i.res || [];
+              if (!res.includes(itemEvent.pos)) {
+                return { ...i, res: [...res, itemEvent.pos] };
+              }
+            }
+            return i;
+          });
+          this.itemsSubject.next(updatedItems);
+
+          // Update selectedItemSubject if this is the selected item
+          if (currentSelectedItem?.id === itemEvent.item.id) {
+            const updatedItem = updatedItems.find((i) => i.id === itemEvent.item.id);
+            this.selectedItemSubject.next(updatedItem || null);
+          }
+
+          // Update account balance (only if status is 'R' - resolved)
+          if (accountId && status === 'R') {
+            const amount = itemEvent.change?.amt ?? itemEvent.amt ?? 0;
+            const balanceChange = categoryType === 'I' ? amount : -amount;
+
+            console.log('[OPTIMISTIC:resolve-item-event-atomic] Updating account balance:', {
+              accountId,
+              amount,
+              categoryType,
+              balanceChange,
+            });
+
+            const updatedAccounts = currentAccounts.map((a) => {
+              if (a.id === accountId) {
+                return { ...a, bal: a.bal + balanceChange };
+              }
+              return a;
+            });
+            this.accountsSubject.next(updatedAccounts);
+
+            // Update selectedAccountSubject if this is the selected account
+            if (currentSelectedAccount?.id === accountId) {
+              const updatedAccount = updatedAccounts.find((a) => a.id === accountId);
+              this.selectedAccountSubject.next(updatedAccount || null);
+            }
+          }
+
+          return undefined;
+        },
+
+        apiCall: async () => {
+          console.log(
+            `[API:resolve-item-event-atomic] Calling backend for item ${itemEvent.item.id} position ${itemEvent.pos}`,
+          );
+          const result = await this.request<{ success: boolean; historyId: string }>(
+            'POST',
+            `/api/budgets/${this.budgetId}/items/${itemEvent.item.id}/resolve-event`,
+            { itemEvent, status },
+          );
+          console.log('[API:resolve-item-event-atomic] Success:', result);
+          return result;
+        },
+
+        rollback: () => {
+          console.log(
+            `[ROLLBACK:resolve-item-event-atomic] Rolling back item ${itemEvent.item.id} and account ${accountId}`,
+          );
+
+          // Rollback item state
+          this.itemsSubject.next(currentItems);
+          if (currentSelectedItem?.id === itemEvent.item.id) {
+            this.selectedItemSubject.next(currentSelectedItem);
+          }
+
+          // Rollback account state (only if we updated it)
+          if (accountId && status === 'R') {
+            this.accountsSubject.next(currentAccounts);
+            if (currentSelectedAccount?.id === accountId) {
+              this.selectedAccountSubject.next(currentSelectedAccount);
+            }
+          }
+        },
+      },
     );
-
-    console.log('[API] Resolve event response:', JSON.stringify(result, null, 2));
-
-    // Optimistic update: Add position to item's resolved array
-    const items = this.itemsSubject.value;
-    if (items) {
-      const updated = items.map((i) => {
-        if (i.id === itemEvent.item.id) {
-          const res = i.res || [];
-          if (!res.includes(itemEvent.pos)) {
-            return { ...i, res: [...res, itemEvent.pos] };
-          }
-        }
-        return i;
-      });
-      this.itemsSubject.next(updated);
-
-      // Update selectedItemSubject if this is the selected item
-      if (this.selectedItemSubject.value?.id === itemEvent.item.id) {
-        const updatedItem = updated.find((i) => i.id === itemEvent.item.id);
-        this.selectedItemSubject.next(updatedItem || null);
-      }
-    }
-
-    // Optimistic update: Update account balance
-    const accountId = itemEvent.change?.act || itemEvent.item.act;
-    const categoryType = itemEvent.change?.cat ?
-      this.categoriesSubject.value?.find(c => c.id === itemEvent.change?.cat)?.typ :
-      this.categoriesSubject.value?.find(c => c.id === itemEvent.item.cat)?.typ;
-
-    if (accountId && status === 'R') {
-      const accounts = this.accountsSubject.value;
-      if (accounts) {
-        const amount = itemEvent.change?.amt ?? itemEvent.amt ?? 0;
-        const balanceChange = categoryType === 'I' ? amount : -amount;
-
-        console.log('[API] Optimistic account balance update:', {
-          accountId,
-          amount,
-          categoryType,
-          balanceChange
-        });
-
-        const updated = accounts.map((a) => {
-          if (a.id === accountId) {
-            return { ...a, bal: a.bal + balanceChange };
-          }
-          return a;
-        });
-        this.accountsSubject.next(updated);
-
-        // Update selectedAccountSubject if this is the selected account
-        if (this.selectedAccountSubject.value?.id === accountId) {
-          const updatedAccount = updated.find((a) => a.id === accountId);
-          this.selectedAccountSubject.next(updatedAccount || null);
-        }
-      }
-    }
-
-    return result;
   }
 
   async markItemDeleted(itemId: string, position: number): Promise<void> {
     if (!this.budgetId) throw new Error('No budget selected');
 
-    await this.request(
-      'POST',
-      `/api/budgets/${this.budgetId}/items/${itemId}/delete-position`,
-      { position },
-    );
+    const currentItems = this.itemsSubject.value ?? [];
+    const currentItem = currentItems.find((i) => i.id === itemId);
+    const currentSelectedItem = this.selectedItemSubject.value;
 
-    // Optimistic update: Add position to item's deleted array
-    const items = this.itemsSubject.value;
-    if (items) {
-      const updated = items.map((i) => {
-        if (i.id === itemId) {
-          const del = i.del || [];
-          if (!del.includes(position)) {
-            return { ...i, del: [...del, position] };
-          }
-        }
-        return i;
-      });
-      this.itemsSubject.next(updated);
-
-      // Update selectedItemSubject if this is the selected item
-      if (this.selectedItemSubject.value?.id === itemId) {
-        const updatedItem = updated.find((i) => i.id === itemId);
-        this.selectedItemSubject.next(updatedItem || null);
-      }
+    if (!currentItem) {
+      console.error('[markItemDeleted] Item not found:', itemId);
+      throw new Error('Item not found');
     }
+
+    await this.enhancedMutationService.executeMutation(
+      'item',
+      `budget:${this.budgetId}:item:${itemId}`,
+      {
+        operation: `mark-item-deleted:${itemId}:${position}`,
+
+        optimisticUpdate: () => {
+          console.log(`[OPTIMISTIC:mark-item-deleted] Marking item ${itemId} position ${position} as deleted`);
+
+          const updated = currentItems.map((i) => {
+            if (i.id === itemId) {
+              const del = i.del || [];
+              if (!del.includes(position)) {
+                return { ...i, del: [...del, position] };
+              }
+            }
+            return i;
+          });
+
+          this.itemsSubject.next(updated);
+
+          // Update selectedItemSubject if this is the selected item
+          if (currentSelectedItem?.id === itemId) {
+            const updatedItem = updated.find((i) => i.id === itemId);
+            this.selectedItemSubject.next(updatedItem || null);
+          }
+
+          return undefined;
+        },
+
+        apiCall: async () => {
+          console.log(`[API:mark-item-deleted] Calling backend for item ${itemId} position ${position}`);
+          await this.request(
+            'POST',
+            `/api/budgets/${this.budgetId}/items/${itemId}/delete-position`,
+            { position },
+          );
+          console.log(`[API:mark-item-deleted] Success`);
+        },
+
+        rollback: () => {
+          console.log(`[ROLLBACK:mark-item-deleted] Rolling back item ${itemId} position ${position}`);
+          this.itemsSubject.next(currentItems);
+
+          // Restore selectedItemSubject if needed
+          if (currentSelectedItem?.id === itemId) {
+            this.selectedItemSubject.next(currentSelectedItem);
+          }
+        },
+      },
+    );
   }
 
   /**
@@ -2069,34 +2179,70 @@ export class ApiService {
   ): Promise<{ success: boolean; historyId: string }> {
     if (!this.budgetId) throw new Error('No budget selected');
 
-    const result = await this.request<{ success: boolean; historyId: string }>(
-      'POST',
-      `/api/budgets/${this.budgetId}/items/${itemEvent.item.id}/delete-event`,
-      { itemEvent },
-    );
+    const currentItems = this.itemsSubject.value ?? [];
+    const currentSelectedItem = this.selectedItemSubject.value;
 
-    // Optimistic update: Add position to item's deleted array
-    const items = this.itemsSubject.value;
-    if (items) {
-      const updated = items.map((i) => {
-        if (i.id === itemEvent.item.id) {
-          const del = i.del || [];
-          if (!del.includes(itemEvent.pos)) {
-            return { ...i, del: [...del, itemEvent.pos] };
+    console.log('[deleteItemEventAtomic] Starting atomic deletion:', {
+      itemId: itemEvent.item.id,
+      position: itemEvent.pos,
+    });
+
+    return await this.enhancedMutationService.executeMutation(
+      'item',
+      `budget:${this.budgetId}:item:${itemEvent.item.id}`,
+      {
+        operation: `delete-item-event-atomic:${itemEvent.item.id}:${itemEvent.pos}`,
+
+        optimisticUpdate: () => {
+          console.log(
+            `[OPTIMISTIC:delete-item-event-atomic] Marking item ${itemEvent.item.id} position ${itemEvent.pos} as deleted`,
+          );
+
+          const updated = currentItems.map((i) => {
+            if (i.id === itemEvent.item.id) {
+              const del = i.del || [];
+              if (!del.includes(itemEvent.pos)) {
+                return { ...i, del: [...del, itemEvent.pos] };
+              }
+            }
+            return i;
+          });
+
+          this.itemsSubject.next(updated);
+
+          if (currentSelectedItem?.id === itemEvent.item.id) {
+            const updatedItem = updated.find((i) => i.id === itemEvent.item.id);
+            this.selectedItemSubject.next(updatedItem || null);
           }
-        }
-        return i;
-      });
-      this.itemsSubject.next(updated);
 
-      // Update selectedItemSubject if this is the selected item
-      if (this.selectedItemSubject.value?.id === itemEvent.item.id) {
-        const updatedItem = updated.find((i) => i.id === itemEvent.item.id);
-        this.selectedItemSubject.next(updatedItem || null);
-      }
-    }
+          return undefined;
+        },
 
-    return result;
+        apiCall: async () => {
+          console.log(
+            `[API:delete-item-event-atomic] Calling backend for item ${itemEvent.item.id} position ${itemEvent.pos}`,
+          );
+          const result = await this.request<{ success: boolean; historyId: string }>(
+            'POST',
+            `/api/budgets/${this.budgetId}/items/${itemEvent.item.id}/delete-event`,
+            { itemEvent },
+          );
+          console.log('[API:delete-item-event-atomic] Success:', result);
+          return result;
+        },
+
+        rollback: () => {
+          console.log(
+            `[ROLLBACK:delete-item-event-atomic] Rolling back item ${itemEvent.item.id} position ${itemEvent.pos}`,
+          );
+          this.itemsSubject.next(currentItems);
+
+          if (currentSelectedItem?.id === itemEvent.item.id) {
+            this.selectedItemSubject.next(currentSelectedItem);
+          }
+        },
+      },
+    );
   }
 
   async addTransactionHash(
