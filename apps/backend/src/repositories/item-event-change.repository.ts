@@ -33,7 +33,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.status as sts,
         c.pay_on_date as "payOn",
         c.paid_date as "pdOn",
-        c.in_history
+        c.in_history,
+        c.updated_at
       FROM item_event_changes c
       WHERE c.budget_id = ${budgetId}
         ${includeInHistory ? sql`` : sql`AND c.in_history = false`}
@@ -102,6 +103,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         ...(change.pdOn != null
           ? { pdOn: this.normalizeDateToNoonUTC(change.pdOn) }
           : {}),
+        upd: (change as { updated_at: Date }).updated_at.toISOString(),
       } as ItemEventChange;
 
       const txs = transactionsByChangeId.get(change.id);
@@ -134,7 +136,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.amount as amt,
         c.status as sts,
         c.pay_on_date as "payOn",
-        c.paid_date as "pdOn"
+        c.paid_date as "pdOn",
+        c.updated_at
       FROM item_event_changes c
       WHERE c.item_id = ${itemId}
         AND c.in_history = false
@@ -171,6 +174,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
           ...(change.pdOn != null
             ? { pdOn: this.normalizeDateToNoonUTC(change.pdOn) }
             : {}),
+          upd: (change as { updated_at: Date }).updated_at.toISOString(),
         }) as ItemEventChange,
     );
   }
@@ -196,7 +200,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.amount as amt,
         c.status as sts,
         c.pay_on_date as "payOn",
-        c.paid_date as "pdOn"
+        c.paid_date as "pdOn",
+        c.updated_at
       FROM item_event_changes c
       WHERE c.item_id = ${itemId}
         AND c.position = ${position}
@@ -245,6 +250,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       ...(change.pdOn != null
         ? { pdOn: this.normalizeDateToNoonUTC(change.pdOn) }
         : {}),
+      upd: (change as { updated_at: Date }).updated_at.toISOString(),
     } as ItemEventChange;
 
     if (transactions.length > 0) {
@@ -346,6 +352,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         ...(result.paid_date != null
           ? { pdOn: this.normalizeDateToNoonUTC(result.paid_date) }
           : {}),
+        upd: result.updated_at.toISOString(),
       } as ItemEventChange;
 
       this.emit('change:updated', transformed);
@@ -392,7 +399,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.amount,
         c.status,
         c.pay_on_date,
-        c.paid_date
+        c.paid_date,
+        c.updated_at
       FROM item_event_changes c
       WHERE c.id = ${changeId}
     `;
@@ -439,6 +447,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       ...(change.paid_date != null
         ? { pdOn: this.normalizeDateToNoonUTC(change.paid_date) }
         : {}),
+      upd: change.updated_at.toISOString(),
     } as ItemEventChange;
 
     if (transactions.length > 0) {

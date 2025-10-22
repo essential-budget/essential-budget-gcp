@@ -27,7 +27,8 @@ export class AccountRepository extends BaseRepository<Account> {
         foreground_color,
         background_color,
         icon_name,
-        sort_order
+        sort_order,
+        updated_at
       FROM accounts
       WHERE budget_id = ${budgetId}
       ORDER BY sort_order, name
@@ -43,6 +44,7 @@ export class AccountRepository extends BaseRepository<Account> {
       ...(account.background_color && { bg: account.background_color }),
       ...(account.icon_name && { icn: account.icon_name }),
       sort: Number(account.sort_order),
+      upd: account.updated_at.toISOString(),
     }));
   }
 
@@ -60,7 +62,8 @@ export class AccountRepository extends BaseRepository<Account> {
         foreground_color,
         background_color,
         icon_name,
-        sort_order
+        sort_order,
+        updated_at
       FROM accounts
       WHERE id = ${accountId}
     `;
@@ -77,13 +80,14 @@ export class AccountRepository extends BaseRepository<Account> {
       ...(account.background_color && { bg: account.background_color }),
       ...(account.icon_name && { icn: account.icon_name }),
       sort: Number(account.sort_order),
+      upd: account.updated_at.toISOString(),
     };
   }
 
   /**
    * Create a new account
    */
-  async create(userId: string, account: Omit<Account, 'id'>): Promise<Account> {
+  async create(userId: string, account: Omit<Account, 'id' | 'upd'>): Promise<Account> {
     return this.executeInTransaction(async () => {
       const [created] = await this.sqlClient<Array<{
         id: string;
@@ -95,6 +99,7 @@ export class AccountRepository extends BaseRepository<Account> {
         background_color: string | null;
         icon_name: string | null;
         sort_order: number;
+        updated_at: Date;
       }>>`
         INSERT INTO accounts (
           budget_id,
@@ -128,6 +133,7 @@ export class AccountRepository extends BaseRepository<Account> {
         ...(created.background_color && { bg: created.background_color }),
         ...(created.icon_name && { icn: created.icon_name }),
         sort: Number(created.sort_order),
+        upd: created.updated_at.toISOString(),
       };
 
       // Get shared users for SSE event distribution
@@ -147,7 +153,7 @@ export class AccountRepository extends BaseRepository<Account> {
   /**
    * Update an account
    */
-  async update(userId: string, accountId: string, updates: Partial<Omit<Account, 'id' | 'bgt'>>): Promise<Account | null> {
+  async update(userId: string, accountId: string, updates: Partial<Omit<Account, 'id' | 'bgt' | 'upd'>>): Promise<Account | null> {
     const updateFields: Record<string, unknown> = {};
 
     if (updates.nm !== undefined) updateFields.name = updates.nm;
@@ -173,6 +179,7 @@ export class AccountRepository extends BaseRepository<Account> {
         background_color: string | null;
         icon_name: string | null;
         sort_order: number;
+        updated_at: Date;
       }>>`
         UPDATE accounts
         SET ${sql(updateFields)}, updated_at = NOW() /* sql-injection-ignore: postgres.js helper - safe */
@@ -192,6 +199,7 @@ export class AccountRepository extends BaseRepository<Account> {
         ...(updated.background_color && { bg: updated.background_color }),
         ...(updated.icon_name && { icn: updated.icon_name }),
         sort: Number(updated.sort_order),
+        upd: updated.updated_at.toISOString(),
       };
 
       // Emit event for SSE

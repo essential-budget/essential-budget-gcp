@@ -48,6 +48,7 @@ interface SearchHistoryRow {
   category_hash: string | null;
   transaction_hash: string | null;
   change_id: string | null;
+  updated_at: Date | string;
   chg_id: string | null;
   chg_budget_id: string | null;
   chg_item_id: string | null;
@@ -85,6 +86,7 @@ interface HistoryRow {
   actHash: string | null;
   catHash: string | null;
   txHsh: string | null;
+  updated_at: Date | string;
   chg_id: string | null;
   chg_budgetId: string | null;
   chg_itemId: string | null;
@@ -185,6 +187,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.category_hash as "catHash",
         h.transaction_hash as "txHsh",
         h.change_id,
+        h.updated_at,
         c.id as "chg_id",
         c.budget_id as "chg_budgetId",
         c.item_id as "chg_itemId",
@@ -297,6 +300,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         ...(h.category_hash && { catHash: h.category_hash }),
         ...(h.transaction_hash && { txHsh: h.transaction_hash }),
         ...(chg && { chg }),
+        upd: (typeof h.updated_at === 'string' ? new Date(h.updated_at) : h.updated_at).toISOString(),
       };
 
       return item;
@@ -362,6 +366,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         ...(h.catHash && { catHash: h.catHash }),
         ...(h.txHsh && { txHsh: h.txHsh }),
         ...(chg && { chg }),
+        upd: (typeof h.updated_at === 'string' ? new Date(h.updated_at) : h.updated_at).toISOString(),
         // Note: fullTextIndex removed - search is now handled by PostgreSQL FTS
       };
 
@@ -661,7 +666,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           h.account_name as "actNm",
           h.category_id as "catId",
           h.category_type as "catTyp",
-          h.category_name as "catNm"
+          h.category_name as "catNm",
+          h.updated_at
         FROM history h
         WHERE h.id = ${history.id}
       `;
@@ -682,6 +688,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         catId: historyRecord.catId || '',
         catTyp: historyRecord.catTyp,
         catNm: historyRecord.catNm,
+        upd: (historyRecord as { updated_at: Date }).updated_at.toISOString(),
       } : null;
 
       let updatedAccount = null;
@@ -926,7 +933,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.paid_date as pd,
         h.account_name as "actNm",
         h.category_name as "catNm",
-        h.category_type as "catTyp"
+        h.category_type as "catTyp",
+        h.updated_at
       FROM history h
       WHERE h.item_id = ${itemId}
       ORDER BY h.created_at DESC
@@ -948,6 +956,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       catId: '', // Not available in this query
       catTyp: h.catTyp,
       catNm: h.catNm,
+      upd: (h as { updated_at: Date }).updated_at.toISOString(),
     }));
   }
 
@@ -971,7 +980,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.budgeted_amount as "bgtAmt",
         h.category_id as "catId",
         h.category_type as "catTyp",
-        h.category_name as "catNm"
+        h.category_name as "catNm",
+        h.updated_at
       FROM history h
       WHERE h.budget_id = ${budgetId}
         AND h.status = ${ItemEventStatus.Resolved}
@@ -993,6 +1003,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       catId: h.catId,
       catTyp: h.catTyp,
       catNm: h.catNm,
+      upd: (h as { updated_at: Date }).updated_at.toISOString(),
     }));
   }
 }

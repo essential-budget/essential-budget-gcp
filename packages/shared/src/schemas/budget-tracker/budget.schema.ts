@@ -35,9 +35,11 @@ export const BudgetBaseSchema = z.object({
   isPub: z.boolean().optional(),
 });
 
-// Runtime budget schema (includes ID)
+// Runtime budget schema (includes ID and timestamp)
 export const BudgetSchema = BudgetBaseSchema.extend({
   id: z.string(),
+  // Updated at timestamp (ISO 8601 string from database)
+  upd: z.string(),
 });
 
 // Budget creation schema (for API)

@@ -839,6 +839,7 @@ export class ItemRepository extends BaseRepository<Item> {
       res: item.resolved_positions || [],
       txHsh: txHsh.length > 0 ? txHsh : undefined,
       sch: schedules,
+      upd: item.updated_at.toISOString(),
     } as Item;
   }
 

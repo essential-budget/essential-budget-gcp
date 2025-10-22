@@ -556,6 +556,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       sch: formData.sch as any, // Type cast: schedules without IDs will get IDs from the database
       account,
       category,
+      upd: new Date().toISOString(),
     };
 
     // Apply the chosen strategy

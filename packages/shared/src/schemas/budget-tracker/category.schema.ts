@@ -39,16 +39,19 @@ export interface Category extends CategoryBase {
   id: string;
   // The budget id
   bgt: string;
+  // Updated at timestamp (ISO 8601 string from database)
+  upd: string;
   // If par is undefined, search other categories that reference this
   // category with the par property, then add them to this array.
   // This array is for runtime use only, it is not persisted to the database.
   children?: Category[];
 }
 
-// Runtime category schema (includes ID and bgt)
+// Runtime category schema (includes ID, bgt, and timestamp)
 export const CategorySchema: z.ZodType<Category> = CategoryBaseSchema.extend({
   id: z.string(),
   bgt: z.string(),
+  upd: z.string(),
   children: z.lazy((): z.ZodType<Category[]> => z.array(CategorySchema)).optional(),
 }) as any;
 

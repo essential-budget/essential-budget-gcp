@@ -28,12 +28,16 @@ import type {
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { CreateHistoryEntry } from '@my-eb-app/shared/schemas';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
+import { EnhancedApiMutationService } from './EnhancedApiMutationService';
 
 /**
  * Unified API Service that handles all entity types
  */
 export class ApiService {
   private static instance: ApiService;
+
+  // Enhanced mutation service for optimistic updates
+  private enhancedMutationService = new EnhancedApiMutationService();
 
   // Observable subjects for each entity type
   private budgetsSubject = new BehaviorSubject<Budget[] | null>(null);
@@ -80,6 +84,10 @@ export class ApiService {
 
   // Track pending correlationIds to ignore self-generated SSE events
   private pendingCorrelationIds = new Set<string>();
+
+  // Track last SSE event timestamp for out-of-order detection
+  private lastEventTimestamp = 0;
+  private isRefreshing = false;
 
   private constructor() {
     this.setupSSEListeners();
@@ -271,6 +279,36 @@ export class ApiService {
     }
   }
 
+  /**
+   * Force refetch all data for current budget
+   * Called when out-of-order SSE event detected
+   */
+  private async refetchCurrentBudget(): Promise<void> {
+    if (!this.budgetId || this.isRefreshing) return;
+
+    this.isRefreshing = true;
+    console.log('[SSE] Refetching all budget data due to out-of-order event');
+
+    try {
+      // Parallel fetch all data
+      await Promise.all([
+        this.loadAccounts(),
+        this.loadCategories(),
+        this.loadItems(),
+        this.loadChanges(),
+        // Note: History uses AG-Grid infinite scroll, manually trigger refresh
+      ]);
+
+      // Reset timestamp after successful refresh
+      this.lastEventTimestamp = Date.now();
+      console.log('[SSE] Budget data refetch complete');
+    } catch (error) {
+      console.error('[SSE] Refetch failed:', error);
+    } finally {
+      this.isRefreshing = false;
+    }
+  }
+
   private handleBudgetUpdate(event: any): void {
     // Ignore events from our own requests to prevent visual glitches
     if (
@@ -317,6 +355,47 @@ export class ApiService {
   }
 
   private handleAccountUpdate(event: any): void {
+    console.log('[SSE] Account event received:', {
+      eventBudgetId: event.budgetId,
+      selectedBudgetId: this.budgetId,
+      operation: event.operation,
+      entityId: event.entityId,
+      timestamp: event.timestamp,
+      lastEventTimestamp: new Date(this.lastEventTimestamp).toISOString()
+    });
+
+    // CRITICAL: Ignore events for non-selected budgets
+    if (event.budgetId !== this.budgetId) {
+      console.log('[SSE] Ignoring account event - different budget');
+      return;
+    }
+
+    // Ignore events during refresh
+    if (this.isRefreshing) {
+      console.log('[SSE] Ignoring event - currently refreshing');
+      return;
+    }
+
+    // Out-of-order detection
+    if (event.timestamp) {
+      const eventTime = new Date(event.timestamp).getTime();
+
+      if (eventTime < this.lastEventTimestamp) {
+        console.warn('[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget', {
+          eventTime: new Date(eventTime).toISOString(),
+          lastEventTime: new Date(this.lastEventTimestamp).toISOString(),
+          timeDiff: this.lastEventTimestamp - eventTime
+        });
+
+        // Force full refresh - guarantees consistency
+        this.refetchCurrentBudget();
+        return;
+      }
+
+      // Update timestamp tracker
+      this.lastEventTimestamp = Math.max(this.lastEventTimestamp, eventTime);
+    }
+
     // Ignore events from our own requests to prevent visual glitches
     if (
       event.correlationId &&
@@ -362,6 +441,47 @@ export class ApiService {
   }
 
   private handleCategoryUpdate(event: any): void {
+    console.log('[SSE] Category event received:', {
+      eventBudgetId: event.budgetId,
+      selectedBudgetId: this.budgetId,
+      operation: event.operation,
+      entityId: event.entityId,
+      timestamp: event.timestamp,
+      lastEventTimestamp: new Date(this.lastEventTimestamp).toISOString()
+    });
+
+    // CRITICAL: Ignore events for non-selected budgets
+    if (event.budgetId !== this.budgetId) {
+      console.log('[SSE] Ignoring category event - different budget');
+      return;
+    }
+
+    // Ignore events during refresh
+    if (this.isRefreshing) {
+      console.log('[SSE] Ignoring event - currently refreshing');
+      return;
+    }
+
+    // Out-of-order detection
+    if (event.timestamp) {
+      const eventTime = new Date(event.timestamp).getTime();
+
+      if (eventTime < this.lastEventTimestamp) {
+        console.warn('[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget', {
+          eventTime: new Date(eventTime).toISOString(),
+          lastEventTime: new Date(this.lastEventTimestamp).toISOString(),
+          timeDiff: this.lastEventTimestamp - eventTime
+        });
+
+        // Force full refresh - guarantees consistency
+        this.refetchCurrentBudget();
+        return;
+      }
+
+      // Update timestamp tracker
+      this.lastEventTimestamp = Math.max(this.lastEventTimestamp, eventTime);
+    }
+
     // Ignore events from our own requests to prevent visual glitches
     if (
       event.correlationId &&
@@ -407,6 +527,47 @@ export class ApiService {
   }
 
   private handleItemUpdate(event: any): void {
+    console.log('[SSE] Item event received:', {
+      eventBudgetId: event.budgetId,
+      selectedBudgetId: this.budgetId,
+      operation: event.operation,
+      entityId: event.entityId,
+      timestamp: event.timestamp,
+      lastEventTimestamp: new Date(this.lastEventTimestamp).toISOString()
+    });
+
+    // CRITICAL: Ignore events for non-selected budgets
+    if (event.budgetId !== this.budgetId) {
+      console.log('[SSE] Ignoring item event - different budget');
+      return;
+    }
+
+    // Ignore events during refresh
+    if (this.isRefreshing) {
+      console.log('[SSE] Ignoring event - currently refreshing');
+      return;
+    }
+
+    // Out-of-order detection
+    if (event.timestamp) {
+      const eventTime = new Date(event.timestamp).getTime();
+
+      if (eventTime < this.lastEventTimestamp) {
+        console.warn('[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget', {
+          eventTime: new Date(eventTime).toISOString(),
+          lastEventTime: new Date(this.lastEventTimestamp).toISOString(),
+          timeDiff: this.lastEventTimestamp - eventTime
+        });
+
+        // Force full refresh - guarantees consistency
+        this.refetchCurrentBudget();
+        return;
+      }
+
+      // Update timestamp tracker
+      this.lastEventTimestamp = Math.max(this.lastEventTimestamp, eventTime);
+    }
+
     // Ignore events from our own requests to prevent visual glitches
     if (
       event.correlationId &&
@@ -450,11 +611,47 @@ export class ApiService {
   }
 
   private handleItemEventUpdate(event: any): void {
-    console.log(
-      '!!! [SSE] handleItemEventUpdate received:',
-      event.operation,
-      JSON.stringify(event.data),
-    );
+    console.log('[SSE] Item event change received:', {
+      eventBudgetId: event.budgetId,
+      selectedBudgetId: this.budgetId,
+      operation: event.operation,
+      entityId: event.entityId,
+      itemId: event.itemId,
+      timestamp: event.timestamp,
+      lastEventTimestamp: new Date(this.lastEventTimestamp).toISOString()
+    });
+
+    // CRITICAL: Ignore events for non-selected budgets
+    if (event.budgetId !== this.budgetId) {
+      console.log('[SSE] Ignoring item event change - different budget');
+      return;
+    }
+
+    // Ignore events during refresh
+    if (this.isRefreshing) {
+      console.log('[SSE] Ignoring event - currently refreshing');
+      return;
+    }
+
+    // Out-of-order detection
+    if (event.timestamp) {
+      const eventTime = new Date(event.timestamp).getTime();
+
+      if (eventTime < this.lastEventTimestamp) {
+        console.warn('[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget', {
+          eventTime: new Date(eventTime).toISOString(),
+          lastEventTime: new Date(this.lastEventTimestamp).toISOString(),
+          timeDiff: this.lastEventTimestamp - eventTime
+        });
+
+        // Force full refresh - guarantees consistency
+        this.refetchCurrentBudget();
+        return;
+      }
+
+      // Update timestamp tracker
+      this.lastEventTimestamp = Math.max(this.lastEventTimestamp, eventTime);
+    }
 
     // Ignore events from our own requests to prevent visual glitches
     if (
@@ -528,6 +725,47 @@ export class ApiService {
   }
 
   private handleHistoryUpdate(event: any): void {
+    console.log('[SSE] History event received:', {
+      eventBudgetId: event.budgetId,
+      selectedBudgetId: this.budgetId,
+      operation: event.operation,
+      entityId: event.entityId,
+      timestamp: event.timestamp,
+      lastEventTimestamp: new Date(this.lastEventTimestamp).toISOString()
+    });
+
+    // CRITICAL: Ignore events for non-selected budgets
+    if (event.budgetId !== this.budgetId) {
+      console.log('[SSE] Ignoring history event - different budget');
+      return;
+    }
+
+    // Ignore events during refresh
+    if (this.isRefreshing) {
+      console.log('[SSE] Ignoring event - currently refreshing');
+      return;
+    }
+
+    // Out-of-order detection
+    if (event.timestamp) {
+      const eventTime = new Date(event.timestamp).getTime();
+
+      if (eventTime < this.lastEventTimestamp) {
+        console.warn('[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget', {
+          eventTime: new Date(eventTime).toISOString(),
+          lastEventTime: new Date(this.lastEventTimestamp).toISOString(),
+          timeDiff: this.lastEventTimestamp - eventTime
+        });
+
+        // Force full refresh - guarantees consistency
+        this.refetchCurrentBudget();
+        return;
+      }
+
+      // Update timestamp tracker
+      this.lastEventTimestamp = Math.max(this.lastEventTimestamp, eventTime);
+    }
+
     // History uses AG-Grid infinite scroll with server-side pagination and filtering.
     // We can't modify historySubject directly because:
     // 1. The grid uses its own datasource that fetches from API with filters
@@ -536,14 +774,52 @@ export class ApiService {
     //
     // Instead, we trigger a refresh of the grid's datasource so it refetches
     // from the API with the current filters applied.
-    console.log('[SSE] History update received, triggering grid refresh:', event);
 
     // Increment the trigger to signal that the history grid should refresh
     this.historyRefreshTriggerSubject.next(this.historyRefreshTriggerSubject.value + 1);
   }
 
   private handleBulkUpdate(event: any): void {
-    console.log('[SSE] handleBulkUpdate received:', event);
+    console.log('[SSE] Bulk event received:', {
+      eventBudgetId: event.budgetId,
+      selectedBudgetId: this.budgetId,
+      operation: event.operation,
+      changeCount: event.changes?.length || 0,
+      timestamp: event.timestamp,
+      lastEventTimestamp: new Date(this.lastEventTimestamp).toISOString()
+    });
+
+    // CRITICAL: Ignore events for non-selected budgets
+    if (event.budgetId && event.budgetId !== this.budgetId) {
+      console.log('[SSE] Ignoring bulk event - different budget');
+      return;
+    }
+
+    // Ignore events during refresh
+    if (this.isRefreshing) {
+      console.log('[SSE] Ignoring event - currently refreshing');
+      return;
+    }
+
+    // Out-of-order detection - check all entity timestamps
+    if (event.timestamp) {
+      const eventTime = new Date(event.timestamp).getTime();
+
+      if (eventTime < this.lastEventTimestamp) {
+        console.warn('[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget', {
+          eventTime: new Date(eventTime).toISOString(),
+          lastEventTime: new Date(this.lastEventTimestamp).toISOString(),
+          timeDiff: this.lastEventTimestamp - eventTime
+        });
+
+        // Force full refresh - guarantees consistency
+        this.refetchCurrentBudget();
+        return;
+      }
+
+      // Update timestamp tracker
+      this.lastEventTimestamp = Math.max(this.lastEventTimestamp, eventTime);
+    }
 
     // Bulk events contain multiple changes to process efficiently
     // event.changes is an array of { entityType, entityId, data }
@@ -635,11 +911,49 @@ export class ApiService {
   }
 
   private handleCompositeUpdate(event: any): void {
-    console.log(
-      '!!! [SSE] handleCompositeUpdate received:',
-      event.operation,
-      event,
-    );
+    console.log('[SSE] Composite event received:', {
+      eventBudgetId: event.budgetId,
+      selectedBudgetId: this.budgetId,
+      operation: event.operation,
+      correlationId: event.correlationId,
+      affectedEntities: event.affectedEntities,
+      timestamp: event.timestamp,
+      lastEventTimestamp: new Date(this.lastEventTimestamp).toISOString()
+    });
+
+    // CRITICAL: Ignore events for non-selected budgets
+    // Note: Composite events for budget deletion don't have budgetId set (the budget is being deleted)
+    // so we need to handle that case specially
+    if (event.budgetId && event.budgetId !== this.budgetId) {
+      console.log('[SSE] Ignoring composite event - different budget');
+      return;
+    }
+
+    // Ignore events during refresh
+    if (this.isRefreshing) {
+      console.log('[SSE] Ignoring event - currently refreshing');
+      return;
+    }
+
+    // Out-of-order detection
+    if (event.timestamp) {
+      const eventTime = new Date(event.timestamp).getTime();
+
+      if (eventTime < this.lastEventTimestamp) {
+        console.warn('[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget', {
+          eventTime: new Date(eventTime).toISOString(),
+          lastEventTime: new Date(this.lastEventTimestamp).toISOString(),
+          timeDiff: this.lastEventTimestamp - eventTime
+        });
+
+        // Force full refresh - guarantees consistency
+        this.refetchCurrentBudget();
+        return;
+      }
+
+      // Update timestamp tracker
+      this.lastEventTimestamp = Math.max(this.lastEventTimestamp, eventTime);
+    }
 
     // Note: We DO NOT ignore composite events even if they have our correlationId
     // because they are the authoritative source of truth from the database.
@@ -647,8 +961,6 @@ export class ApiService {
     // re-render will occur. If it was wrong, the SSE event corrects it.
     // Composite events also include multiple entities that may not have been
     // optimistically updated (e.g., history entries).
-
-    console.log('[SSE] Processing composite event, correlationId:', event.correlationId);
 
     // Composite events affect multiple entity types
     // affectedEntities: { budgets?: string[], items?: string[], accounts?: string[], history?: string[], ... }
@@ -908,8 +1220,18 @@ export class ApiService {
   }
 
   selectBudget(budget: Budget | null): void {
+    const oldBudgetId = this.budgetId;
     this.selectedBudgetSubject.next(budget);
     this.budgetId = budget?.id ?? null;
+
+    console.log('[ApiService] Budget switched:', {
+      from: oldBudgetId,
+      to: this.budgetId
+    });
+
+    // Reset timestamp tracking for new budget
+    this.lastEventTimestamp = 0;
+    this.isRefreshing = false;
 
     // Clear all child collections when switching budgets to prevent stale data
     this.accountsSubject.next(null);
@@ -926,7 +1248,9 @@ export class ApiService {
   // ============= ACCOUNT OPERATIONS =============
 
   async loadAccounts(): Promise<void> {
-    if (!this.budgetId) {
+    const budgetId = this.budgetId; // Capture at start
+    if (!budgetId) {
+      this.accountsSubject.next([]);
       return;
     }
 
@@ -938,15 +1262,25 @@ export class ApiService {
     try {
       const response = await this.request<{ accounts: Account[] }>(
         'GET',
-        `/api/budgets/${this.budgetId}/accounts`,
+        `/api/budgets/${budgetId}/accounts`,
       );
+
+      // ✅ CRITICAL: Verify budget is still selected
+      if (this.budgetId !== budgetId) {
+        console.log('[API] Ignoring stale loadAccounts response - budget changed');
+        return;
+      }
+
       console.log('[API] Received accounts data:', response.accounts.length, 'accounts');
       const sortedAccounts = response.accounts.sort((a, b) => a.sort - b.sort);
       this.accountsSubject.next(sortedAccounts);
       console.log('[API] Accounts updated in subject');
     } catch (error) {
-      console.error('Failed to load accounts:', error);
-      this.accountsSubject.next(null);
+      // Only update error state if budget still selected
+      if (this.budgetId === budgetId) {
+        console.error('Failed to load accounts:', error);
+        this.accountsSubject.next([]);
+      }
     }
   }
 
@@ -1013,7 +1347,9 @@ export class ApiService {
   // ============= CATEGORY OPERATIONS =============
 
   async loadCategories(): Promise<void> {
-    if (!this.budgetId) {
+    const budgetId = this.budgetId; // Capture at start
+    if (!budgetId) {
+      this.categoriesSubject.next([]);
       return;
     }
 
@@ -1023,15 +1359,25 @@ export class ApiService {
     try {
       const response = await this.request<{ categories: Category[] }>(
         'GET',
-        `/api/budgets/${this.budgetId}/categories`,
+        `/api/budgets/${budgetId}/categories`,
       );
+
+      // ✅ CRITICAL: Verify budget is still selected
+      if (this.budgetId !== budgetId) {
+        console.log('[API] Ignoring stale loadCategories response - budget changed');
+        return;
+      }
+
       const sortedCategories = response.categories.sort(
         (a, b) => (a.sort ?? 0) - (b.sort ?? 0),
       );
       this.categoriesSubject.next(sortedCategories);
     } catch (error) {
-      console.error('Failed to load categories:', error);
-      this.categoriesSubject.next(null);
+      // Only update error state if budget still selected
+      if (this.budgetId === budgetId) {
+        console.error('Failed to load categories:', error);
+        this.categoriesSubject.next([]);
+      }
     }
   }
 
@@ -1154,7 +1500,9 @@ export class ApiService {
   // ============= ITEM OPERATIONS =============
 
   async loadItems(): Promise<void> {
-    if (!this.budgetId) {
+    const budgetId = this.budgetId; // Capture at start
+    if (!budgetId) {
+      this.itemsSubject.next([]);
       return;
     }
 
@@ -1164,12 +1512,22 @@ export class ApiService {
     try {
       const response = await this.request<{ items: Item[] }>(
         'GET',
-        `/api/budgets/${this.budgetId}/items`,
+        `/api/budgets/${budgetId}/items`,
       );
+
+      // ✅ CRITICAL: Verify budget is still selected
+      if (this.budgetId !== budgetId) {
+        console.log('[API] Ignoring stale loadItems response - budget changed');
+        return;
+      }
+
       this.itemsSubject.next(response.items);
     } catch (error) {
-      console.error('Failed to load items:', error);
-      this.itemsSubject.next(null);
+      // Only update error state if budget still selected
+      if (this.budgetId === budgetId) {
+        console.error('Failed to load items:', error);
+        this.itemsSubject.next([]);
+      }
     }
   }
 
@@ -1461,7 +1819,11 @@ export class ApiService {
   // ============= ITEM EVENT CHANGE OPERATIONS =============
 
   async loadChanges(): Promise<void> {
-    if (!this.budgetId) return;
+    const budgetId = this.budgetId; // Capture at start
+    if (!budgetId) {
+      this.changesSubject.next([]);
+      return;
+    }
 
     // Clear old data immediately to prevent stale data issues when switching budgets
     this.changesSubject.next(null);
@@ -1469,13 +1831,22 @@ export class ApiService {
     try {
       const response = await this.request<ItemEventChange[]>(
         'GET',
-        `/api/budgets/${this.budgetId}/changes`,
+        `/api/budgets/${budgetId}/changes`,
       );
+
+      // ✅ CRITICAL: Verify budget is still selected
+      if (this.budgetId !== budgetId) {
+        console.log('[API] Ignoring stale loadChanges response - budget changed');
+        return;
+      }
 
       this.changesSubject.next(response);
     } catch (error) {
-      console.error('Failed to load changes:', error);
-      this.changesSubject.next(null);
+      // Only update error state if budget still selected
+      if (this.budgetId === budgetId) {
+        console.error('Failed to load changes:', error);
+        this.changesSubject.next([]);
+      }
     }
   }
 

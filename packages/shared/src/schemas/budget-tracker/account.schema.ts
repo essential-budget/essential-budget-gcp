@@ -32,12 +32,14 @@ export const AccountBaseSchema = z.object({
   sort: sortOrderSchema,
 });
 
-// Runtime account schema (includes ID and bgt)
+// Runtime account schema (includes ID, bgt, and timestamp)
 export const AccountSchema = AccountBaseSchema.extend({
   // The account id (firebase uid)
   id: z.string(),
   // The budget id
   bgt: z.string(),
+  // Updated at timestamp (ISO 8601 string from database)
+  upd: z.string(),
 });
 
 // Account creation schema (for API)

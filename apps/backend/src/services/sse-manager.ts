@@ -433,6 +433,7 @@ export class SSEConnectionManager {
         usr: userId,
         cur: 'USD',
         sort: 0,
+        upd: new Date().toISOString(),
       },
       timestamp: new Date().toISOString(),
     };

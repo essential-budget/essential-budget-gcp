@@ -53,10 +53,12 @@ export const ItemEventChangeBaseSchema = z.object({
   txs: z.array(TransactionSchema).optional(),
 });
 
-// Runtime change schema (includes ID and budgetId)
+// Runtime change schema (includes ID, budgetId, and timestamp)
 export const ItemEventChangeSchema = ItemEventChangeBaseSchema.extend({
   id: z.string(),
   budgetId: z.string(),
+  // Updated at timestamp (ISO 8601 string from database)
+  upd: z.string(),
 });
 
 // Change creation/update schema (for API)

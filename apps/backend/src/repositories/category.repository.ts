@@ -28,7 +28,8 @@ export class CategoryRepository extends BaseRepository<Category> {
         icon_name,
         foreground_color,
         background_color,
-        sort_order
+        sort_order,
+        updated_at
       FROM categories
       WHERE budget_id = ${budgetId}
       ORDER BY sort_order, name
@@ -47,6 +48,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       sort: Number(cat.sort_order),
       ...(cat.parent_id && { par: cat.parent_id }),
       children: [] as Category[],
+      upd: cat.updated_at.toISOString(),
     }));
 
     // Build hierarchy - set children references
@@ -79,7 +81,8 @@ export class CategoryRepository extends BaseRepository<Category> {
         icon_name,
         foreground_color,
         background_color,
-        sort_order
+        sort_order,
+        updated_at
       FROM categories
       WHERE id = ${categoryId}
     `;
@@ -105,6 +108,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       sort: Number(child.sort_order),
       par: categoryId,
       children: [] as Category[],
+      upd: child.updated_at.toISOString(),
     }));
 
     return {
@@ -119,13 +123,14 @@ export class CategoryRepository extends BaseRepository<Category> {
       sort: Number(category.sort_order),
       ...(category.parent_id && { par: category.parent_id }),
       children: transformedChildren,
+      upd: category.updated_at.toISOString(),
     };
   }
 
   /**
    * Create a new category
    */
-  async create(userId: string, category: Omit<Category, 'id' | 'children'>): Promise<Category> {
+  async create(userId: string, category: Omit<Category, 'id' | 'children' | 'upd'>): Promise<Category> {
     return this.executeInTransaction(async () => {
       const result = await this.sqlClient`
         INSERT INTO categories (
@@ -163,6 +168,7 @@ export class CategoryRepository extends BaseRepository<Category> {
         foreground_color: string | null;
         background_color: string | null;
         sort_order: number;
+        updated_at: Date;
       };
 
       const categoryResult = {
@@ -177,6 +183,7 @@ export class CategoryRepository extends BaseRepository<Category> {
         sort: Number(created.sort_order),
         ...(created.parent_id && { par: created.parent_id }),
         children: [],
+        upd: created.updated_at.toISOString(),
       };
 
       this.emit('category:created', categoryResult);
@@ -198,7 +205,7 @@ export class CategoryRepository extends BaseRepository<Category> {
   /**
    * Update a category
    */
-  async update(userId: string, categoryId: string, updates: Partial<Omit<Category, 'id' | 'bgt' | 'children'>>): Promise<Category | null> {
+  async update(userId: string, categoryId: string, updates: Partial<Omit<Category, 'id' | 'bgt' | 'children' | 'upd'>>): Promise<Category | null> {
     const updateFields: Record<string, unknown> = {};
 
     if (updates.typ !== undefined) updateFields.type = updates.typ;
@@ -243,6 +250,7 @@ export class CategoryRepository extends BaseRepository<Category> {
         sort: Number(child.sort_order),
         par: categoryId,
         children: [] as Category[],
+        upd: child.updated_at.toISOString(),
       }));
 
       const result = {
@@ -257,6 +265,7 @@ export class CategoryRepository extends BaseRepository<Category> {
         sort: Number(updated.sort_order),
         ...(updated.parent_id && { par: updated.parent_id }),
         children: transformedChildren,
+        upd: updated.updated_at.toISOString(),
       };
 
       this.emit('category:updated', result);
@@ -368,6 +377,7 @@ export class CategoryRepository extends BaseRepository<Category> {
       sort: Number(cat.sort_order),
       par: parentId,
       children: [],
+      upd: cat.updated_at.toISOString(),
     }));
   }
 

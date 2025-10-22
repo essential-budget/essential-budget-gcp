@@ -46,9 +46,11 @@ export const HistoryItemBaseSchema = z.object({
   icn: z.string().optional(),
 });
 
-// Runtime history schema (includes ID)
+// Runtime history schema (includes ID and timestamp)
 export const HistoryItemSchema = HistoryItemBaseSchema.extend({
   id: z.string(),
+  // Updated at timestamp (ISO 8601 string from database)
+  upd: z.string(),
 });
 
 // History query schema (for API)
