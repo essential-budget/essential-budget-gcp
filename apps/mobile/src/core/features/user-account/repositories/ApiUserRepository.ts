@@ -73,24 +73,42 @@ export class ApiUserRepository implements UserRepository {
     if (!response.ok) {
       const errorText = await response.text();
 
+      // Try to parse error response as JSON
+      let errorData: any;
+      try {
+        errorData = JSON.parse(errorText);
+      } catch {
+        // Not JSON, use raw text
+      }
+
       // Handle 401 AUTH_INVALID by signing out (triggers redirect to login)
       if (response.status === 401) {
-        try {
-          const errorData = JSON.parse(errorText);
-          if (errorData.code === 'AUTH_INVALID' || errorData.code === 'AUTH_REQUIRED') {
-            console.log('[ApiUserRepository] Auth invalid, signing out user');
-            // Sign out - this will trigger AuthContext to set user to null
-            // which will cause PrivateRoute to redirect to login
-            await AuthService.logout();
-            // Don't throw - let the auth flow handle the redirect
-            throw new Error('Session expired');
-          }
-        } catch (parseError) {
-          // If JSON parse fails, continue with normal error handling
+        if (errorData?.code === 'AUTH_INVALID' || errorData?.code === 'AUTH_REQUIRED') {
+          console.log('[ApiUserRepository] Auth invalid, signing out user');
+          // Sign out - this will trigger AuthContext to set user to null
+          // which will cause PrivateRoute to redirect to login
+          await AuthService.logout();
+          // Don't throw - let the auth flow handle the redirect
+          throw new Error('Session expired');
         }
       }
 
-      throw new Error(`API error: ${response.status} - ${errorText}`);
+      // Handle 403 geo-blocking errors by signing out and showing clear message
+      if (response.status === 403) {
+        if (errorData?.code === 'GEO_BLOCKED_NEW_NON_US') {
+          console.log('[ApiUserRepository] Geo-blocking: New signup from non-US location blocked');
+          await AuthService.logout();
+          throw new Error('New signups are only available from the United States. Your account has been removed.');
+        } else if (errorData?.code === 'GEO_BLOCKED_EXISTING_NON_US') {
+          console.log('[ApiUserRepository] Geo-blocking: Non-US account detected and removed');
+          await AuthService.logout();
+          throw new Error('Account not eligible for access. Your account has been removed.');
+        }
+      }
+
+      // Generic error
+      const errorMessage = errorData?.error || errorText;
+      throw new Error(`API error: ${response.status} - ${errorMessage}`);
     }
 
     return response.json();
