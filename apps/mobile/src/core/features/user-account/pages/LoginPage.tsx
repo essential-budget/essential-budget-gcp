@@ -37,6 +37,7 @@ const LoginPage: React.FC = () => {
   const [geolocationLoading, setGeolocationLoading] = useState(true);
   const [userCountry, setUserCountry] = useState<string | null>(null);
   const [attestationId, setAttestationId] = useState<string | null>(null);
+  const [geoBlockingError, setGeoBlockingError] = useState<{ code: string; message: string } | null>(null);
   const history = useHistory();
   const [present] = useIonToast();
   const { user } = useAuth();
@@ -62,6 +63,26 @@ const LoginPage: React.FC = () => {
   // Note: Redirect logic is handled by the Route in App.tsx
   // The router intercepts the login route and redirects if user is authenticated
 
+  // Check for geo-blocking error on mount
+  useEffect(() => {
+    const storedError = localStorage.getItem('geoBlockingError');
+    if (storedError) {
+      try {
+        const errorData = JSON.parse(storedError);
+        // Only show error if it's recent (within last 5 minutes)
+        if (Date.now() - errorData.timestamp < 5 * 60 * 1000) {
+          setGeoBlockingError(errorData);
+        } else {
+          // Clear old error
+          localStorage.removeItem('geoBlockingError');
+        }
+      } catch (error) {
+        console.error('Failed to parse geo-blocking error:', error);
+        localStorage.removeItem('geoBlockingError');
+      }
+    }
+  }, []);
+
   // Fetch user's geolocation on mount
   useEffect(() => {
     const fetchGeolocation = async () => {
@@ -85,6 +106,11 @@ const LoginPage: React.FC = () => {
     };
 
     fetchGeolocation();
+  }, []);
+
+  const dismissGeoBlockingError = useCallback(() => {
+    setGeoBlockingError(null);
+    localStorage.removeItem('geoBlockingError');
   }, []);
 
   const getErrorMessage = (error: AuthError): string => {
@@ -252,122 +278,187 @@ const LoginPage: React.FC = () => {
             </div>
 
             <IonCardContent className="login-page__body">
-              {/* Beta Warning */}
-              <IonCard color="warning" style={{ margin: '0 0 1rem 0' }}>
-                <IonCardContent style={{ padding: '1rem' }}>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: '0.75rem',
-                    }}
-                  >
-                    <IonIcon
-                      icon={warningOutline}
+              {/* Geo-Blocking Error (takes priority over all other messages) */}
+              {geoBlockingError && (
+                <IonCard color="danger" style={{ margin: '0 0 1rem 0' }}>
+                  <IonCardContent style={{ padding: '1rem' }}>
+                    <div
                       style={{
-                        fontSize: '24px',
-                        marginTop: '2px',
-                        flexShrink: 0,
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: '0.75rem',
                       }}
-                    />
-                    <div style={{ flex: 1 }}>
-                      <IonText>
-                        <strong
-                          style={{ display: 'block', marginBottom: '0.5rem' }}
+                    >
+                      <IonIcon
+                        icon={warningOutline}
+                        style={{
+                          fontSize: '24px',
+                          marginTop: '2px',
+                          flexShrink: 0,
+                          color: 'white',
+                        }}
+                      />
+                      <div style={{ flex: 1 }}>
+                        <IonText color="light">
+                          <strong
+                            style={{ display: 'block', marginBottom: '0.5rem' }}
+                          >
+                            Access Denied
+                          </strong>
+                          <p style={{ margin: '0 0 0.75rem 0', fontSize: '0.9rem' }}>
+                            {geoBlockingError.message}. Your account has been removed.
+                          </p>
+                          <p style={{ margin: 0, fontSize: '0.85rem', opacity: 0.9 }}>
+                            If you believe this is an error, please contact support.
+                          </p>
+                        </IonText>
+                        <button
+                          onClick={dismissGeoBlockingError}
+                          style={{
+                            marginTop: '0.75rem',
+                            padding: '0.5rem 1rem',
+                            backgroundColor: 'white',
+                            color: 'var(--ion-color-danger)',
+                            border: 'none',
+                            borderRadius: '4px',
+                            fontWeight: 'bold',
+                            cursor: 'pointer',
+                          }}
                         >
-                          Beta Software Notice
-                        </strong>
-                        <p style={{ margin: 0, fontSize: '0.9rem' }}>
-                          This is beta software under active development. All
-                          user data will be deleted before the official launch.
-                          Please do not rely on this service for critical
-                          financial planning during the beta period.
-                        </p>
-                      </IonText>
-                    </div>
-                  </div>
-                </IonCardContent>
-              </IonCard>
-
-              <div className="login-page__consent-section">
-                {/* Geo-blocking notice for non-US users */}
-                {!geolocationLoading && userCountry && userCountry !== 'US' && (
-                  <IonCard color="warning" style={{ margin: '0 0 1rem 0' }}>
-                    <IonCardContent style={{ padding: '1rem' }}>
-                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
-                        <IonIcon icon={warningOutline} style={{ fontSize: '24px', marginTop: '2px', flexShrink: 0 }} />
-                        <div style={{ flex: 1 }}>
-                          <IonText>
-                            <strong style={{ display: 'block', marginBottom: '0.5rem' }}>
-                              Non-US Location Detected
-                            </strong>
-                            <p style={{ margin: 0, fontSize: '0.9rem' }}>
-                              New signups are only available from the United States. If you are a US resident traveling abroad and already have an account, you may sign in. By checking the box below, you attest that you are a United States resident.
-                            </p>
-                          </IonText>
-                        </div>
+                          Dismiss
+                        </button>
                       </div>
-                    </IonCardContent>
-                  </IonCard>
-                )}
+                    </div>
+                  </IonCardContent>
+                </IonCard>
+              )}
 
-                {/* Combined Consent */}
-                <IonItem lines="none" className="login-page__consent-item">
-                  <IonCheckbox
-                    slot="start"
-                    checked={consentAccepted}
-                    onIonChange={(e) => setConsentAccepted(e.detail.checked)}
-                    disabled={geolocationLoading}
-                  />
-                  <IonLabel className="ion-text-wrap">
-                    <IonText>
-                      I confirm that I am <strong>18 years or older</strong>, a{' '}
-                      <strong>United States resident</strong>, understand that{' '}
-                      <strong>all currency values are in USD</strong>, and accept
-                      the{' '}
-                      <a
-                        href="https://eb.app/terms-of-service.html"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Terms of Service
-                      </a>{' '}
-                      and{' '}
-                      <a
-                        href="https://eb.app/privacy-policy.html"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Privacy Policy
-                      </a>
-                    </IonText>
-                  </IonLabel>
-                </IonItem>
-              </div>
+              {/* Beta Warning */}
+              {!geoBlockingError && (
+                <IonCard color="warning" style={{ margin: '0 0 1rem 0' }}>
+                  <IonCardContent style={{ padding: '1rem' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: '0.75rem',
+                      }}
+                    >
+                      <IonIcon
+                        icon={warningOutline}
+                        style={{
+                          fontSize: '24px',
+                          marginTop: '2px',
+                          flexShrink: 0,
+                        }}
+                      />
+                      <div style={{ flex: 1 }}>
+                        <IonText>
+                          <strong
+                            style={{ display: 'block', marginBottom: '0.5rem' }}
+                          >
+                            Beta Software Notice
+                          </strong>
+                          <p style={{ margin: 0, fontSize: '0.9rem' }}>
+                            This is beta software under active development. All
+                            user data will be deleted before the official launch.
+                            Please do not rely on this service for critical
+                            financial planning during the beta period.
+                          </p>
+                        </IonText>
+                      </div>
+                    </div>
+                  </IonCardContent>
+                </IonCard>
+              )}
 
-              <div className="login-page__divider">Sign in with</div>
+              {/* Hide consent section if there's a geo-blocking error */}
+              {!geoBlockingError && (
+                <div className="login-page__consent-section">
+                  {/* Geo-blocking notice for non-US users */}
+                  {!geolocationLoading && userCountry && userCountry !== 'US' && (
+                    <IonCard color="warning" style={{ margin: '0 0 1rem 0' }}>
+                      <IonCardContent style={{ padding: '1rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
+                          <IonIcon icon={warningOutline} style={{ fontSize: '24px', marginTop: '2px', flexShrink: 0 }} />
+                          <div style={{ flex: 1 }}>
+                            <IonText>
+                              <strong style={{ display: 'block', marginBottom: '0.5rem' }}>
+                                Non-US Location Detected
+                              </strong>
+                              <p style={{ margin: 0, fontSize: '0.9rem' }}>
+                                New signups are only available from the United States. If you are a US resident traveling abroad and already have an account, you may sign in. By checking the box below, you attest that you are a United States resident.
+                              </p>
+                            </IonText>
+                          </div>
+                        </div>
+                      </IonCardContent>
+                    </IonCard>
+                  )}
 
-              <div className="login-page__sign-in-section">
-                <GoogleSignInButton
-                  onClick={handleGoogleSignIn}
-                  disabled={loading || geolocationLoading}
-                  loading={loading || geolocationLoading}
-                  size="large"
-                  expand="block"
-                  className="login-page__google-button"
-                />
+                  {/* Combined Consent */}
+                  <IonItem lines="none" className="login-page__consent-item">
+                    <IonCheckbox
+                      slot="start"
+                      checked={consentAccepted}
+                      onIonChange={(e) => setConsentAccepted(e.detail.checked)}
+                      disabled={geolocationLoading}
+                    />
+                    <IonLabel className="ion-text-wrap">
+                      <IonText>
+                        I confirm that I am <strong>18 years or older</strong>, a{' '}
+                        <strong>United States resident</strong>, understand that{' '}
+                        <strong>all currency values are in USD</strong>, and accept
+                        the{' '}
+                        <a
+                          href="https://eb.app/terms-of-service.html"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          Terms of Service
+                        </a>{' '}
+                        and{' '}
+                        <a
+                          href="https://eb.app/privacy-policy.html"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          Privacy Policy
+                        </a>
+                      </IonText>
+                    </IonLabel>
+                  </IonItem>
+                </div>
+              )}
 
-                {/* {PlatformService.supportsAppleSignIn() && (
-                  <AppleSignInButton
-                    onClick={handleAppleSignIn}
-                    disabled={loading}
-                    loading={loading}
-                    size="large"
-                    expand="block"
-                    className="ion-margin-top"
-                  />
-                )} */}
-              </div>
+              {/* Hide sign-in section if there's a geo-blocking error */}
+              {!geoBlockingError && (
+                <>
+                  <div className="login-page__divider">Sign in with</div>
+
+                  <div className="login-page__sign-in-section">
+                    <GoogleSignInButton
+                      onClick={handleGoogleSignIn}
+                      disabled={loading || geolocationLoading}
+                      loading={loading || geolocationLoading}
+                      size="large"
+                      expand="block"
+                      className="login-page__google-button"
+                    />
+
+                    {/* {PlatformService.supportsAppleSignIn() && (
+                      <AppleSignInButton
+                        onClick={handleAppleSignIn}
+                        disabled={loading}
+                        loading={loading}
+                        size="large"
+                        expand="block"
+                        className="ion-margin-top"
+                      />
+                    )} */}
+                  </div>
+                </>
+              )}
             </IonCardContent>
 
             <div className="login-page__features">

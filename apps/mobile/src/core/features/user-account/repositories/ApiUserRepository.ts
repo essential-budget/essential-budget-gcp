@@ -93,14 +93,26 @@ export class ApiUserRepository implements UserRepository {
         }
       }
 
-      // Handle 403 geo-blocking errors by signing out and showing clear message
+      // Handle 403 geo-blocking errors by signing out and storing error for LoginPage
       if (response.status === 403) {
         if (errorData?.code === 'GEO_BLOCKED_NEW_NON_US') {
           console.log('[ApiUserRepository] Geo-blocking: New signup from non-US location blocked');
+          // Store error in localStorage so LoginPage can display it
+          localStorage.setItem('geoBlockingError', JSON.stringify({
+            code: 'GEO_BLOCKED_NEW_NON_US',
+            message: 'New signups are only available from the United States',
+            timestamp: Date.now()
+          }));
           await AuthService.logout();
           throw new Error('New signups are only available from the United States. Your account has been removed.');
         } else if (errorData?.code === 'GEO_BLOCKED_EXISTING_NON_US') {
           console.log('[ApiUserRepository] Geo-blocking: Non-US account detected and removed');
+          // Store error in localStorage so LoginPage can display it
+          localStorage.setItem('geoBlockingError', JSON.stringify({
+            code: 'GEO_BLOCKED_EXISTING_NON_US',
+            message: 'Your account is not eligible for access',
+            timestamp: Date.now()
+          }));
           await AuthService.logout();
           throw new Error('Account not eligible for access. Your account has been removed.');
         }
