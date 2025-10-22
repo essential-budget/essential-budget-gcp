@@ -10,7 +10,7 @@ const usersApp = new Hono<{ Variables: { user: DecodedIdToken } }>();
 // Apply auth middleware to all routes
 usersApp.use('*', authMiddleware);
 
-// POST /api/users/login - Set/update user on login
+// POST /api/users/login - Set/update user on login with geo-blocking enforcement
 usersApp.post('/login', async (c) => {
   const fbUser = c.get('user');
   if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
@@ -19,24 +19,126 @@ usersApp.post('/login', async (c) => {
 
   try {
     const userRepository = createUserRepository(options);
+
     // Get timezone from request header
     const timezone = c.req.header('X-Timezone');
 
-    // Find or create user
-    let pgUser = await userRepository.findOrCreate(
+    // Get geolocation data from Load Balancer headers
+    const clientCountry = c.req.header('X-Client-Region') || 'US';
+    const clientIP = c.req.header('X-Forwarded-For')?.split(',')[0]?.trim() ||
+                     c.req.header('X-Real-IP') ||
+                     'unknown';
+    const attestationId = c.req.header('X-Attestation-ID');
+
+    // Check if user already exists
+    const existingUser = await userRepository.findByFirebaseUid(fbUser.uid);
+
+    if (existingUser) {
+      // EXISTING USER - Check if they signed up from US
+      if (existingUser.signup_country === 'US') {
+        // US resident traveling - allow access
+        console.log(`[GEO-BLOCKING] Existing US user ${existingUser.id} accessing from ${clientCountry} - ALLOWED`);
+
+        // Update login timestamp
+        const updatedUser = await userRepository.updateLogin(
+          existingUser.id,
+          fbUser.name,
+          fbUser.firebase?.sign_in_provider,
+        );
+
+        return c.json(updatedUser || existingUser);
+      } else {
+        // Non-US signup_country - should not exist, delete and reject
+        console.error(`[GEO-BLOCKING] Non-US user ${existingUser.id} found with signup_country=${existingUser.signup_country} - DELETING`);
+
+        // Delete the user from our database
+        await userRepository.delete(existingUser.id);
+
+        // Delete Firebase user
+        const { deleteUser } = await import('../lib/firebase-admin');
+        try {
+          await deleteUser(fbUser.uid);
+        } catch (fbError) {
+          console.error('[GEO-BLOCKING] Failed to delete Firebase user:', fbError);
+        }
+
+        return c.json(
+          {
+            error: 'Account not eligible for access',
+            code: 'GEO_BLOCKED_EXISTING_NON_US'
+          },
+          403
+        );
+      }
+    }
+
+    // NEW USER SIGNUP - Enforce US-only policy
+    if (clientCountry !== 'US') {
+      console.error(`[GEO-BLOCKING] New signup attempt from ${clientCountry} - REJECTED`);
+
+      // Update attestation record if present
+      if (attestationId) {
+        try {
+          const { sql } = await import('../db/config');
+          await sql`
+            UPDATE attestations
+            SET resulted_in_signup = false,
+                firebase_uid = ${fbUser.uid},
+                existing_user = false,
+                rejection_reason = 'Non-US IP for new signup'
+            WHERE attestation_id = ${attestationId}
+          `;
+        } catch (attestError) {
+          console.error('[GEO-BLOCKING] Failed to update attestation:', attestError);
+        }
+      }
+
+      // Delete Firebase user (they should not have been able to sign up)
+      const { deleteUser } = await import('../lib/firebase-admin');
+      try {
+        await deleteUser(fbUser.uid);
+      } catch (fbError) {
+        console.error('[GEO-BLOCKING] Failed to delete Firebase user:', fbError);
+      }
+
+      return c.json(
+        {
+          error: 'New signups are only available from the United States',
+          code: 'GEO_BLOCKED_NEW_NON_US'
+        },
+        403
+      );
+    }
+
+    // NEW US USER - Create account
+    console.log(`[GEO-BLOCKING] New US signup from ${clientCountry} - ALLOWED`);
+
+    const pgUser = await userRepository.create(
       fbUser.uid,
       fbUser.email || '',
       fbUser.name,
       timezone,
+      clientCountry,
+      clientIP,
+      !!attestationId // attested_us_resident = true if attestation exists
     );
 
-    // Update login timestamp, name, and provider (only updates these fields, not profile data)
-    pgUser =
-      (await userRepository.updateLogin(
-        pgUser.id,
-        fbUser.name,
-        fbUser.firebase?.sign_in_provider,
-      )) || pgUser;
+    // Update attestation record if present
+    if (attestationId) {
+      try {
+        const { sql } = await import('../db/config');
+        await sql`
+          UPDATE attestations
+          SET resulted_in_signup = true,
+              firebase_uid = ${fbUser.uid},
+              user_id = ${pgUser.id},
+              existing_user = false
+          WHERE attestation_id = ${attestationId}
+        `;
+      } catch (attestError) {
+        console.error('[GEO-BLOCKING] Failed to update attestation:', attestError);
+      }
+    }
 
     return c.json(pgUser);
   } catch (error) {

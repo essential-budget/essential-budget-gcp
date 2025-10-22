@@ -22,6 +22,9 @@ export const UserBaseSchema = z.object({
     .date()
     .or(z.string().transform((val) => new Date(val)))
     .optional(), // Deletion date (for soft deletes)
+  signup_country: z.string().length(2).optional(), // ISO 3166-1 alpha-2 country code where user signed up
+  signup_ip_address: z.string().optional(), // IP address at signup time
+  attested_us_resident: z.boolean().optional(), // Whether user explicitly attested to being a US resident
 });
 
 // Runtime user schema (includes ID)
