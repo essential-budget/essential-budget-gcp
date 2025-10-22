@@ -41,7 +41,7 @@ async function enforceGeoBlocking(
   c: Context,
   firebaseUid: string,
   email: string,
-  existingUser: (User & { signup_country?: string | null }) | null
+  existingUser: (User & { signup_country?: string | null }) | null,
 ): Promise<{ allowed: boolean; country: string; ipAddress: string }> {
   const country = getClientCountry(c);
   const ipAddress = getClientIP(c);
@@ -117,7 +117,7 @@ export const requireAuth = createMiddleware<{
         code: 'AUTH_REQUIRED',
         message: 'Please sign in to access this feature.',
       },
-      401
+      401,
     );
   }
 
@@ -132,14 +132,16 @@ export const requireAuth = createMiddleware<{
     const userRepository = createUserRepository();
 
     // Check if user already exists
-    const existingUser = await userRepository.findByFirebaseUid(decodedToken.uid);
+    const existingUser = await userRepository.findByFirebaseUid(
+      decodedToken.uid,
+    );
 
     // Enforce geo-blocking policy
     const { country, ipAddress } = await enforceGeoBlocking(
       c,
       decodedToken.uid,
       decodedToken.email || '',
-      existingUser
+      existingUser,
     );
 
     let pgUser;
@@ -159,7 +161,7 @@ export const requireAuth = createMiddleware<{
         timezone,
         country, // signup_country
         ipAddress, // signup_ip_address
-        !!attestationId // attested_us_resident (true if attestation exists)
+        !!attestationId, // attested_us_resident (true if attestation exists)
       );
 
       // Update attestation record if it exists
@@ -184,7 +186,8 @@ export const requireAuth = createMiddleware<{
     // Note: SET LOCAL doesn't support parameterized queries, must use string interpolation
     // Security: pgUser.id is validated as UUID from database (not user input)
     // Validate UUID format to prevent any potential injection
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const uuidRegex =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (!uuidRegex.test(pgUser.id)) {
       throw new Error('Invalid user ID format');
     }
@@ -203,7 +206,7 @@ export const requireAuth = createMiddleware<{
         code: 'AUTH_INVALID',
         message: 'Your session has expired. Please sign in again.',
       },
-      401
+      401,
     );
   }
 });
@@ -223,7 +226,7 @@ export const requirePremium = createMiddleware<{
         code: 'AUTH_REQUIRED',
         message: 'Please sign in to access this feature.',
       },
-      401
+      401,
     );
   }
 
@@ -240,7 +243,7 @@ export const requirePremium = createMiddleware<{
         code: 'AUTH_INVALID',
         message: 'Your session has expired. Please sign in again.',
       },
-      401
+      401,
     );
   }
 
@@ -256,7 +259,7 @@ export const requirePremium = createMiddleware<{
     c,
     decodedToken.uid,
     decodedToken.email || '',
-    existingUser
+    existingUser,
   );
 
   let pgUser;
@@ -276,7 +279,7 @@ export const requirePremium = createMiddleware<{
       timezone,
       country, // signup_country
       ipAddress, // signup_ip_address
-      !!attestationId // attested_us_resident (true if attestation exists)
+      !!attestationId, // attested_us_resident (true if attestation exists)
     );
 
     // Update attestation record if it exists
@@ -301,7 +304,8 @@ export const requirePremium = createMiddleware<{
   // Note: SET LOCAL doesn't support parameterized queries, must use string interpolation
   // Security: pgUser.id is validated as UUID from database (not user input)
   // Validate UUID format to prevent any potential injection
-  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const uuidRegex =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if (!uuidRegex.test(pgUser.id)) {
     throw new Error('Invalid user ID format');
   }
@@ -311,7 +315,9 @@ export const requirePremium = createMiddleware<{
   // Store PostgreSQL user ID in context for route handlers
   c.set('pgUserId', pgUser.id);
 
-  const subscriptionStatus = await subscriptionService.getSubscriptionStatus(pgUser.id);
+  const subscriptionStatus = await subscriptionService.getSubscriptionStatus(
+    pgUser.id,
+  );
 
   if (!subscriptionStatus.isPremium) {
     return c.json(
@@ -322,7 +328,7 @@ export const requirePremium = createMiddleware<{
         isPremium: false,
         subscriptionTier: subscriptionStatus.tier,
       },
-      403
+      403,
     );
   }
 

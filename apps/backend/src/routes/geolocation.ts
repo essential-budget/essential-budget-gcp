@@ -72,7 +72,7 @@ const AttestationSchema = z.object({
   ipCountry: z.string().length(2),
   ipRegion: z.string().nullable().optional(),
   ipCity: z.string().nullable().optional(),
-  ipAddress: z.string(),
+  ipAddress: z.string().optional(), // Optional - backend will extract from headers if 'auto'
   checkboxText: z.string().min(10),
   userAgent: z.string().optional(),
 });
@@ -124,11 +124,20 @@ app.post('/attest', async (c) => {
           error: 'Invalid attestation data',
           details: validation.error.issues,
         },
-        400
+        400,
       );
     }
 
     const data = validation.data;
+
+    // Extract real IP address from headers if not provided or if set to 'auto'
+    let ipAddress = data.ipAddress;
+    if (!ipAddress || ipAddress === 'auto') {
+      ipAddress =
+        c.req.header('X-Forwarded-For')?.split(',')[0]?.trim() ||
+        c.req.header('X-Real-IP') ||
+        '127.0.0.1'; // Use localhost IP for local development
+    }
 
     // Insert attestation record
     await sql`
@@ -143,7 +152,7 @@ app.post('/attest', async (c) => {
         created_at
       ) VALUES (
         ${data.attestationId},
-        ${data.ipAddress},
+        ${ipAddress},
         ${data.ipCountry},
         ${data.ipRegion || null},
         ${data.ipCity || null},
@@ -164,7 +173,7 @@ app.post('/attest', async (c) => {
         error: 'Failed to log attestation',
         message: error instanceof Error ? error.message : 'Unknown error',
       },
-      500
+      500,
     );
   }
 });

@@ -4,16 +4,52 @@ import { createUserRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { SettingsSchema, UpdateUserSchema } from '@my-eb-app/shared/schemas';
+import { verifyAuth } from '../lib/firebase-admin';
 
-const usersApp = new Hono<{ Variables: { user: DecodedIdToken } }>();
+const usersApp = new Hono<{
+  Variables: { user: DecodedIdToken; pgUserId: string };
+}>();
 
-// Apply auth middleware to all routes
-usersApp.use('*', authMiddleware);
+// Apply auth middleware to all routes EXCEPT /login
+usersApp.use('*', async (c, next) => {
+  // Skip middleware for /login endpoint
+  if (c.req.path.endsWith('/login') && c.req.method === 'POST') {
+    return next();
+  }
+  // Apply authMiddleware for all other routes
+  return authMiddleware(c, next);
+});
 
 // POST /api/users/login - Set/update user on login with geo-blocking enforcement
+// NOTE: This route does NOT use authMiddleware because it handles geo-blocking inline
+// and needs to return proper error codes for the frontend to display
 usersApp.post('/login', async (c) => {
-  const fbUser = c.get('user');
-  if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
+  // Manually verify Firebase token (don't use authMiddleware which has its own geo-blocking)
+  const authHeader = c.req.header('Authorization');
+  if (!authHeader?.startsWith('Bearer ')) {
+    return c.json(
+      {
+        error: 'Authentication required',
+        code: 'AUTH_REQUIRED',
+      },
+      401,
+    );
+  }
+
+  const token = authHeader.substring(7);
+  let fbUser: DecodedIdToken;
+  try {
+    fbUser = await verifyAuth(token);
+  } catch (error) {
+    console.error('Token verification failed:', error);
+    return c.json(
+      {
+        error: 'Invalid authentication',
+        code: 'AUTH_INVALID',
+      },
+      401,
+    );
+  }
 
   const options = getRepositoryOptions(c);
 
@@ -25,9 +61,10 @@ usersApp.post('/login', async (c) => {
 
     // Get geolocation data from Load Balancer headers
     const clientCountry = c.req.header('X-Client-Region') || 'US';
-    const clientIP = c.req.header('X-Forwarded-For')?.split(',')[0]?.trim() ||
-                     c.req.header('X-Real-IP') ||
-                     'unknown';
+    const clientIP =
+      c.req.header('X-Forwarded-For')?.split(',')[0]?.trim() ||
+      c.req.header('X-Real-IP') ||
+      '127.0.0.1'; // Use localhost IP for local development
     const attestationId = c.req.header('X-Attestation-ID');
 
     // Check if user already exists
@@ -37,7 +74,9 @@ usersApp.post('/login', async (c) => {
       // EXISTING USER - Check if they signed up from US
       if (existingUser.signup_country === 'US') {
         // US resident traveling - allow access
-        console.log(`[GEO-BLOCKING] Existing US user ${existingUser.id} accessing from ${clientCountry} - ALLOWED`);
+        console.log(
+          `[GEO-BLOCKING] Existing US user ${existingUser.id} accessing from ${clientCountry} - ALLOWED`,
+        );
 
         // Update login timestamp
         const updatedUser = await userRepository.updateLogin(
@@ -49,7 +88,9 @@ usersApp.post('/login', async (c) => {
         return c.json(updatedUser || existingUser);
       } else {
         // Non-US signup_country - should not exist, delete and reject
-        console.error(`[GEO-BLOCKING] Non-US user ${existingUser.id} found with signup_country=${existingUser.signup_country} - DELETING`);
+        console.error(
+          `[GEO-BLOCKING] Non-US user ${existingUser.id} found with signup_country=${existingUser.signup_country} - DELETING`,
+        );
 
         // Delete the user from our database
         await userRepository.delete(existingUser.id);
@@ -59,22 +100,27 @@ usersApp.post('/login', async (c) => {
         try {
           await deleteUser(fbUser.uid);
         } catch (fbError) {
-          console.error('[GEO-BLOCKING] Failed to delete Firebase user:', fbError);
+          console.error(
+            '[GEO-BLOCKING] Failed to delete Firebase user:',
+            fbError,
+          );
         }
 
         return c.json(
           {
             error: 'Account not eligible for access',
-            code: 'GEO_BLOCKED_EXISTING_NON_US'
+            code: 'GEO_BLOCKED_EXISTING_NON_US',
           },
-          403
+          403,
         );
       }
     }
 
     // NEW USER SIGNUP - Enforce US-only policy
     if (clientCountry !== 'US') {
-      console.error(`[GEO-BLOCKING] New signup attempt from ${clientCountry} - REJECTED`);
+      console.error(
+        `[GEO-BLOCKING] New signup attempt from ${clientCountry} - REJECTED`,
+      );
 
       // Update attestation record if present
       if (attestationId) {
@@ -89,7 +135,10 @@ usersApp.post('/login', async (c) => {
             WHERE attestation_id = ${attestationId}
           `;
         } catch (attestError) {
-          console.error('[GEO-BLOCKING] Failed to update attestation:', attestError);
+          console.error(
+            '[GEO-BLOCKING] Failed to update attestation:',
+            attestError,
+          );
         }
       }
 
@@ -98,15 +147,18 @@ usersApp.post('/login', async (c) => {
       try {
         await deleteUser(fbUser.uid);
       } catch (fbError) {
-        console.error('[GEO-BLOCKING] Failed to delete Firebase user:', fbError);
+        console.error(
+          '[GEO-BLOCKING] Failed to delete Firebase user:',
+          fbError,
+        );
       }
 
       return c.json(
         {
           error: 'New signups are only available from the United States',
-          code: 'GEO_BLOCKED_NEW_NON_US'
+          code: 'GEO_BLOCKED_NEW_NON_US',
         },
-        403
+        403,
       );
     }
 
@@ -120,7 +172,7 @@ usersApp.post('/login', async (c) => {
       timezone,
       clientCountry,
       clientIP,
-      !!attestationId // attested_us_resident = true if attestation exists
+      !!attestationId, // attested_us_resident = true if attestation exists
     );
 
     // Update attestation record if present
@@ -136,7 +188,10 @@ usersApp.post('/login', async (c) => {
           WHERE attestation_id = ${attestationId}
         `;
       } catch (attestError) {
-        console.error('[GEO-BLOCKING] Failed to update attestation:', attestError);
+        console.error(
+          '[GEO-BLOCKING] Failed to update attestation:',
+          attestError,
+        );
       }
     }
 
