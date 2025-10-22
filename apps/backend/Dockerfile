@@ -5,19 +5,22 @@ FROM oven/bun:1-alpine
 WORKDIR /app
 
 # Copy package files for better caching
-COPY package.json bun.lockb ./
-COPY bunfig.toml ./
+COPY package.json bun.lock ./
 COPY apps/backend/package.json ./apps/backend/
 COPY packages/shared/package.json ./packages/shared/
 
-# Install dependencies with frozen lockfile
-RUN bun install --frozen-lockfile
+# Install dependencies
+RUN bun install
 
 # Copy source code
 COPY apps/backend ./apps/backend
 COPY packages/shared ./packages/shared
 
-# Build the application
+# Build shared package first
+WORKDIR /app/packages/shared
+RUN bun run build
+
+# Build the backend application
 WORKDIR /app/apps/backend
 RUN bun build src/index.ts --target=bun --outdir=dist
 

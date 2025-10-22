@@ -52,13 +52,21 @@ export class ApiUserRepository implements UserRepository {
     const token = await this.getAuthToken();
     const url = buildApiUrl(path);
 
+    // Include attestation ID if present (for geo-blocking)
+    const attestationId = localStorage.getItem('attestationId');
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      'X-Timezone': this.getUserTimezone(),
+    };
+
+    if (attestationId) {
+      headers['X-Attestation-ID'] = attestationId;
+    }
+
     const response = await fetch(url, {
       method,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-        'X-Timezone': this.getUserTimezone(),
-      },
+      headers,
       body: body ? JSON.stringify(body) : undefined,
     });
 

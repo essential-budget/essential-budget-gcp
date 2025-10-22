@@ -32,7 +32,7 @@ export const getColumns = (
       key: 'nm',
       field: 'displayName',
       headerName: 'Name',
-      minWidth: 50,
+      minWidth: 100,
       flex: 1,
       cellRenderer: 'NameWithBadgeCellRenderer',
     },

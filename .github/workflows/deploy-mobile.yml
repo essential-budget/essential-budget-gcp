@@ -1,0 +1,94 @@
+name: Deploy Mobile App
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/mobile/**'
+      - 'packages/shared/**'
+      - '.github/workflows/deploy-mobile.yml'
+  workflow_dispatch: # Allow manual trigger
+
+env:
+  NODE_ENV: production
+
+jobs:
+  deploy:
+    name: Build and Deploy Mobile App
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write # Required to commit version bump back to repo
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          # Fetch full history so we can commit and push
+          fetch-depth: 0
+          # Use PAT or GITHUB_TOKEN with write permissions
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build shared package
+        run: |
+          cd packages/shared
+          bun run build
+
+      - name: Build mobile app (production)
+        run: |
+          cd apps/mobile
+          bun run build:production
+        env:
+          VITE_BACKEND_URL: ${{ secrets.VITE_BACKEND_URL }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+
+      - name: Commit version bump
+        run: |
+          # Run the commit script
+          bash apps/mobile/scripts/commit-version-bump.sh
+
+          # Push the commit (will not trigger another build due to [skip ci])
+          git push origin main || echo "⚠️  No changes to push (version might already be committed)"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-build-${{ github.sha }}
+          path: apps/mobile/dist/
+          retention-days: 30
+
+      # TODO: Add deployment steps for your hosting platform
+      # Examples:
+      # - Firebase Hosting
+      # - Vercel
+      # - Netlify
+      # - Cloud Storage + CDN
+
+      # Example for Firebase Hosting (uncomment when ready):
+      # - name: Deploy to Firebase Hosting
+      #   uses: FirebaseExtended/action-hosting-deploy@v0
+      #   with:
+      #     repoToken: ${{ secrets.GITHUB_TOKEN }}
+      #     firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      #     projectId: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+      #     channelId: live
+
+      - name: Deployment Summary
+        run: |
+          NEW_VERSION=$(grep '"version"' apps/mobile/package.json | head -1 | cut -d'"' -f4)
+          echo "✅ Mobile app successfully built!"
+          echo "Version: ${NEW_VERSION}"
+          echo "Build artifacts uploaded to GitHub Actions"
+          echo ""
+          echo "Next steps:"
+          echo "1. Download artifacts and deploy to hosting platform"
+          echo "2. Or configure automatic deployment in this workflow"
