@@ -15,6 +15,7 @@ import { buildApiUrl } from '@/config/api';
 import { dataSyncSSE } from '../DataSyncSSEService';
 import { BehaviorSubject } from 'rxjs';
 import { DateUtils } from '@my-eb-app/shared';
+import { v4 as uuidv4 } from 'uuid';
 import type {
   Budget,
   Account,
@@ -27,7 +28,7 @@ import type {
   User,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { CreateHistoryEntry } from '@my-eb-app/shared/schemas';
-import { BudgetSchema, AccountSchema } from '@my-eb-app/shared/schemas';
+import { BudgetSchema, AccountSchema, CategorySchema } from '@my-eb-app/shared/schemas';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
 import { EnhancedApiMutationService } from './EnhancedApiMutationService';
 
@@ -1467,112 +1468,237 @@ export class ApiService {
   async createCategory(category: Category): Promise<Category> {
     if (!this.budgetId) throw new Error('No budget selected');
 
-    const created = await this.request<Category>(
-      'POST',
-      `/api/budgets/${this.budgetId}/categories`,
-      category,
+    const tempId = `temp-${uuidv4()}`;
+    const optimisticCategory = { ...category, id: tempId };
+    const currentCategories = this.categoriesSubject.value ?? [];
+
+    return this.enhancedMutationService.executeMutation(
+      'category',
+      `budget:${this.budgetId}:category:${tempId}`,
+      {
+        operation: `create-category:${category.nm}`,
+
+        validate: (value: Category) => {
+          const result = CategorySchema.safeParse(value);
+          if (!result.success) {
+            console.error('[OPTIMISTIC:create-category] Validation failed:', result.error);
+            return false;
+          }
+          return true;
+        },
+
+        optimisticUpdate: () => {
+          console.log(`[OPTIMISTIC:create-category] Adding category with temp ID: ${tempId}`);
+
+          // Add category to flat array with hierarchy rebuild
+          const updated = [
+            ...currentCategories,
+            { ...optimisticCategory, children: [] as Category[] },
+          ].map((c) => ({ ...c, children: [] as Category[] }));
+
+          // Sort by sort field (same as loadCategories)
+          updated.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+
+          // Rebuild the hierarchy - same logic as backend
+          for (const cat of updated) {
+            if (cat.par) {
+              const parent = updated.find((c) => c.id === cat.par);
+              if (parent) {
+                parent.children!.push(cat);
+              }
+            }
+          }
+
+          this.categoriesSubject.next(updated);
+          return optimisticCategory;
+        },
+
+        apiCall: async () => {
+          console.log(`[API:create-category] Calling backend...`);
+          const created = await this.request<Category>(
+            'POST',
+            `/api/budgets/${this.budgetId}/categories`,
+            category,
+          );
+          console.log(`[API:create-category] Response:`, created.id);
+
+          // Replace temp ID with real ID (with hierarchy rebuild)
+          const updated = this.categoriesSubject.value!.map((c) =>
+            c.id === tempId
+              ? { ...created, children: [] as Category[] }
+              : { ...c, children: [] as Category[] },
+          );
+
+          // Sort by sort field
+          updated.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+
+          // Rebuild the hierarchy
+          for (const cat of updated) {
+            if (cat.par) {
+              const parent = updated.find((c) => c.id === cat.par);
+              if (parent) {
+                parent.children!.push(cat);
+              }
+            }
+          }
+
+          this.categoriesSubject.next(updated);
+          return created;
+        },
+
+        rollback: () => {
+          console.log(`[ROLLBACK:create-category] Removing temp category: ${tempId}`);
+          this.categoriesSubject.next(currentCategories);
+        },
+      },
     );
-
-    // Update local state with hierarchy rebuild
-    const current = this.categoriesSubject.value ?? [];
-    const updated = [
-      ...current,
-      { ...created, children: [] as Category[] },
-    ].map((c) => ({ ...c, children: [] as Category[] }));
-
-    // Sort by sort field (same as loadCategories)
-    updated.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
-
-    // Rebuild the hierarchy - same logic as backend
-    for (const cat of updated) {
-      if (cat.par) {
-        const parent = updated.find((c) => c.id === cat.par);
-        if (parent) {
-          parent.children!.push(cat);
-        }
-      }
-    }
-
-    this.categoriesSubject.next(updated);
-
-    return created;
   }
 
   async updateCategory(id: string, updates: Partial<Category>): Promise<void> {
     if (!this.budgetId) throw new Error('No budget selected');
 
-    await this.request(
-      'PUT',
-      `/api/budgets/${this.budgetId}/categories/${id}`,
-      updates,
-    );
+    const currentCategories = this.categoriesSubject.value ?? [];
+    const currentCategory = currentCategories.find((c) => c.id === id);
+    const currentSelectedCategory = this.selectedCategorySubject.value;
 
-    // Optimistic update with hierarchy rebuild
-    const categories = this.categoriesSubject.value;
-    if (categories) {
-      // Update the category in the flat array
-      const updated = categories.map((c) =>
-        c.id === id
-          ? { ...c, ...updates, children: [] as Category[] }
-          : { ...c, children: [] as Category[] },
-      );
-
-      // Sort by sort field (same as loadCategories)
-      updated.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
-
-      // Rebuild the hierarchy - same logic as backend
-      for (const category of updated) {
-        if (category.par) {
-          const parent = updated.find((c) => c.id === category.par);
-          if (parent) {
-            parent.children!.push(category);
-          }
-        }
-      }
-
-      this.categoriesSubject.next(updated);
-
-      // Update selectedCategorySubject if this is the selected category
-      if (this.selectedCategorySubject.value?.id === id) {
-        const updatedCategory = updated.find((c) => c.id === id);
-        this.selectedCategorySubject.next(updatedCategory || null);
-      }
+    if (!currentCategory) {
+      console.error('[updateCategory] Category not found:', id);
+      throw new Error('Category not found');
     }
+
+    await this.enhancedMutationService.executeMutation(
+      'category',
+      `budget:${this.budgetId}:category:${id}`,
+      {
+        operation: `update-category:${id}`,
+
+        validate: (value: Category) => {
+          const result = CategorySchema.safeParse(value);
+          if (!result.success) {
+            console.error('[OPTIMISTIC:update-category] Validation failed:', result.error);
+            return false;
+          }
+          return true;
+        },
+
+        optimisticUpdate: () => {
+          console.log(`[OPTIMISTIC:update-category] Updating category ${id}`);
+          const optimisticCategory = { ...currentCategory, ...updates };
+
+          // Update the category in the flat array with hierarchy rebuild
+          const updated = currentCategories.map((c) =>
+            c.id === id
+              ? { ...optimisticCategory, children: [] as Category[] }
+              : { ...c, children: [] as Category[] },
+          );
+
+          // Sort by sort field (same as loadCategories)
+          updated.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+
+          // Rebuild the hierarchy - same logic as backend
+          for (const category of updated) {
+            if (category.par) {
+              const parent = updated.find((c) => c.id === category.par);
+              if (parent) {
+                parent.children!.push(category);
+              }
+            }
+          }
+
+          this.categoriesSubject.next(updated);
+
+          // Update selectedCategorySubject if this is the selected category
+          if (currentSelectedCategory?.id === id) {
+            const updatedCategory = updated.find((c) => c.id === id);
+            this.selectedCategorySubject.next(updatedCategory || null);
+          }
+
+          return optimisticCategory;
+        },
+
+        apiCall: async () => {
+          console.log(`[API:update-category] Calling backend for category ${id}`);
+          await this.request(
+            'PUT',
+            `/api/budgets/${this.budgetId}/categories/${id}`,
+            updates,
+          );
+          console.log(`[API:update-category] Success`);
+        },
+
+        rollback: () => {
+          console.log(`[ROLLBACK:update-category] Rolling back category ${id}`);
+          this.categoriesSubject.next(currentCategories);
+
+          // Restore selectedCategorySubject if needed
+          if (currentSelectedCategory?.id === id) {
+            this.selectedCategorySubject.next(currentSelectedCategory);
+          }
+        },
+      },
+    );
   }
 
   async deleteCategory(id: string): Promise<void> {
     if (!this.budgetId) throw new Error('No budget selected');
 
-    await this.request(
-      'DELETE',
-      `/api/budgets/${this.budgetId}/categories/${id}`,
-    );
+    const currentCategories = this.categoriesSubject.value ?? [];
+    const currentSelectedCategory = this.selectedCategorySubject.value;
 
-    // Optimistic update with hierarchy rebuild
-    const categories = this.categoriesSubject.value;
-    if (categories) {
-      const updated = categories
-        .filter((c) => c.id !== id)
-        .map((c) => ({ ...c, children: [] as Category[] }));
+    await this.enhancedMutationService.executeMutation(
+      'category',
+      `budget:${this.budgetId}:category:${id}`,
+      {
+        operation: `delete-category:${id}`,
 
-      // Rebuild the hierarchy - same logic as backend
-      for (const cat of updated) {
-        if (cat.par) {
-          const parent = updated.find((c) => c.id === cat.par);
-          if (parent) {
-            parent.children!.push(cat);
+        optimisticUpdate: () => {
+          console.log(`[OPTIMISTIC:delete-category] Removing category ${id}`);
+
+          // Remove category and rebuild hierarchy
+          const updated = currentCategories
+            .filter((c) => c.id !== id)
+            .map((c) => ({ ...c, children: [] as Category[] }));
+
+          // Rebuild the hierarchy - same logic as backend
+          for (const cat of updated) {
+            if (cat.par) {
+              const parent = updated.find((c) => c.id === cat.par);
+              if (parent) {
+                parent.children!.push(cat);
+              }
+            }
           }
-        }
-      }
 
-      this.categoriesSubject.next(updated);
+          this.categoriesSubject.next(updated);
 
-      // Update selectedCategorySubject if this is the selected category
-      if (this.selectedCategorySubject.value?.id === id) {
-        const updatedCategory = updated.find((c) => c.id === id);
-        this.selectedCategorySubject.next(updatedCategory || null);
-      }
-    }
+          // Clear selectedCategorySubject if this is the selected category
+          if (currentSelectedCategory?.id === id) {
+            this.selectedCategorySubject.next(null);
+          }
+
+          return undefined;
+        },
+
+        apiCall: async () => {
+          console.log(`[API:delete-category] Calling backend for category ${id}`);
+          await this.request(
+            'DELETE',
+            `/api/budgets/${this.budgetId}/categories/${id}`,
+          );
+          console.log(`[API:delete-category] Success`);
+        },
+
+        rollback: () => {
+          console.log(`[ROLLBACK:delete-category] Restoring category ${id}`);
+          this.categoriesSubject.next(currentCategories);
+
+          // Restore selectedCategorySubject if needed
+          if (currentSelectedCategory?.id === id) {
+            this.selectedCategorySubject.next(currentSelectedCategory);
+          }
+        },
+      },
+    );
   }
 
   selectCategory(category: Category | null, index: number = 0): void {
