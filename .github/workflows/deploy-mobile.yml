@@ -66,13 +66,12 @@ jobs:
           retention-days: 30
 
       - name: Deploy to Firebase Hosting
-        uses: FirebaseExtended/action-hosting-deploy@v0
-        with:
-          repoToken: ${{ secrets.GITHUB_TOKEN }}
-          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          projectId: your-firebase-app
-          channelId: live
-          entryPoint: apps/mobile
+        run: |
+          cd apps/mobile
+          npm install -g firebase-tools
+          firebase deploy --only hosting --project your-firebase-app --token "${{ secrets.FIREBASE_TOKEN }}"
+        env:
+          FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
 
       - name: Deployment Summary
         run: |
