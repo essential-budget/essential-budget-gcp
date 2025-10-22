@@ -368,7 +368,12 @@ export class DataSyncSSEService {
         onmessage: (msg: EventSourceMessage) => {
           console.log('!!! [SSE] onmessage received:', { event: msg.event, id: msg.id, data: msg.data?.substring(0, 100) });
           try {
-            // Skip empty messages (like heartbeats)
+            // Skip heartbeats - they're expected keepalives
+            if (msg.event === 'heartbeat') {
+              return;
+            }
+
+            // Skip empty messages
             if (!msg.data || msg.data.trim() === '') {
               console.log('!!! [SSE] Skipping empty message');
               return;

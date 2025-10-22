@@ -38,7 +38,7 @@ export const getHistoryColumns = (
     key: 'nm',
     field: 'nm',
     headerName: 'Item',
-    minWidth: 50,
+    minWidth: 100,
     flex: 1,
     cellRenderer: 'HistoryNameWithBadgeCellRenderer',
   },

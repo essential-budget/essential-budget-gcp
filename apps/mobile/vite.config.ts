@@ -6,6 +6,7 @@ import { defineConfig, loadEnv } from 'vite';
 import { visualizer } from 'rollup-plugin-visualizer';
 import path from 'path';
 import fs from 'fs';
+import { execSync } from 'child_process';
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
@@ -86,6 +87,11 @@ export default defineConfig(({ mode }) => {
             // Date utilities - separate chunk (used in many places)
             if (id.includes('date-fns')) {
               return 'date-utils';
+            }
+
+            // Decimal.js - separate chunk (financial calculations)
+            if (id.includes('decimal.js')) {
+              return 'decimal';
             }
 
             // RxJS - separate chunk (state management)
@@ -179,6 +185,20 @@ export default defineConfig(({ mode }) => {
       // legacy(), // Disabled - not needed for mobile apps with modern WebViews
       {
         name: 'version-file-generator',
+        buildStart() {
+          // Auto-increment version before production build
+          if (mode === 'production') {
+            try {
+              execSync('node scripts/increment-version.js', {
+                cwd: __dirname,
+                stdio: 'inherit'
+              });
+            } catch (error) {
+              console.error('❌ Version increment failed:', error);
+              throw error;
+            }
+          }
+        },
         writeBundle() {
           // Generate version.json after build completes
           if (mode === 'production') {

@@ -144,9 +144,20 @@ const PlannerPage: React.FC = () => {
     viewModeRef.current = viewMode;
   }, [viewMode]);
 
+  // Extract totals signature to use as stable dependency
+  // Only changes when accounts are added/removed, not when headers change
+  const totalsSignature = useMemo(() => {
+    const firstEvent = itemEvents.find(
+      (event) => !isItemEventHeader(event),
+    ) as ItemEvent | undefined;
+    return firstEvent?.totals?.map((t) => t.nm).join(',') || '';
+  }, [itemEvents]);
+
+  // Only recalculate columns when totals structure or currency changes
+  // NOT when itemEvents changes (which happens when headers are added/removed)
   const allColumns: DataGridColumn[] = useMemo(
     () => getColumns(itemEvents, currency),
-    [itemEvents, currency],
+    [totalsSignature, currency],
   );
   const [menuColumns, setMenuColumns] = useState<DataGridColumn[]>([]);
 

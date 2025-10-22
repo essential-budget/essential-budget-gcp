@@ -32,7 +32,7 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
         key: 'nm',
         field: 'nm',
         headerName: 'Budget',
-        minWidth: 150,
+        minWidth: 100,
         flex: 1,
       },
       {
