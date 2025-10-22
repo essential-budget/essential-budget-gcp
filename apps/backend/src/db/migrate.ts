@@ -47,7 +47,8 @@ export async function runMigrations() {
   for (const file of sqlFiles) {
     if (!executedNames.has(file)) {
       console.log(`📝 Running migration: ${file}`);
-      const content = await readFile(join(migrationsDir, file), 'utf-8');
+      const buffer = await readFile(join(migrationsDir, file));
+      const content = buffer.toString('utf-8');
 
       // Execute the migration in a transaction
       await sql.begin(async sql => {

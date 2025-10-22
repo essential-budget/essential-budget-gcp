@@ -59,6 +59,20 @@ export async function verifyIdToken(token: string) {
   }
 }
 
+/**
+ * Delete a Firebase user by UID
+ * Used for geo-blocking enforcement when non-US signups are rejected
+ */
+export async function deleteUser(uid: string): Promise<void> {
+  try {
+    await adminAuth.deleteUser(uid);
+    console.log(`[Firebase Admin] User deleted: ${uid}`);
+  } catch (error) {
+    console.error(`[Firebase Admin] Failed to delete user ${uid}:`, error);
+    throw error;
+  }
+}
+
 export async function verifyAuth(token: string) {
   // Special handling for test mode with emulator
   if (USE_EMULATOR && process.env.IS_TEST_ENVIRONMENT === 'true') {

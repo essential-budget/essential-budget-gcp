@@ -1,15 +1,104 @@
 import { createMiddleware } from 'hono/factory';
-import { verifyAuth } from '../lib/firebase-admin';
+import { verifyAuth, deleteUser } from '../lib/firebase-admin';
 import { subscriptionService } from '../lib/services/subscription.service';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { sql } from '../db/config';
 import { createUserRepository } from '../repositories/user.repository';
+import { HTTPException } from 'hono/http-exception';
+import type { Context } from 'hono';
+import type { User } from '../types/frontend-types';
 
 export interface AuthenticatedUser {
   uid: string;
   email?: string;
   isPremium: boolean;
   subscriptionTier: string;
+}
+
+/**
+ * Helper function to get client's country from Load Balancer headers
+ */
+function getClientCountry(c: Context): string {
+  return c.req.header('X-Client-Region') || 'US';
+}
+
+/**
+ * Helper function to get client's IP address
+ */
+function getClientIP(c: Context): string {
+  return (
+    c.req.header('X-Forwarded-For')?.split(',')[0]?.trim() ||
+    c.req.header('X-Real-IP') ||
+    'unknown'
+  );
+}
+
+/**
+ * Enforce geo-blocking policy for new user signups
+ * Returns true if signup is allowed, throws HTTPException if blocked
+ */
+async function enforceGeoBlocking(
+  c: Context,
+  firebaseUid: string,
+  email: string,
+  existingUser: (User & { signup_country?: string | null }) | null
+): Promise<{ allowed: boolean; country: string; ipAddress: string }> {
+  const country = getClientCountry(c);
+  const ipAddress = getClientIP(c);
+
+  // If user already exists, check their signup_country
+  if (existingUser) {
+    // Existing user with US signup_country can access from anywhere (traveling)
+    if (existingUser.signup_country === 'US') {
+      return { allowed: true, country, ipAddress };
+    }
+
+    // Existing user with non-US signup_country should not exist (legacy data)
+    // Delete Firebase user and reject
+    try {
+      await deleteUser(firebaseUid);
+    } catch (error) {
+      console.error('Failed to delete Firebase user:', error);
+    }
+
+    throw new HTTPException(403, {
+      message: 'Account not eligible for access',
+    });
+  }
+
+  // New user signup - enforce US-only policy
+  if (country !== 'US') {
+    // Delete the Firebase user that was just created
+    try {
+      await deleteUser(firebaseUid);
+    } catch (error) {
+      console.error('Failed to delete Firebase user:', error);
+    }
+
+    // Try to update attestation record if it exists
+    const attestationId = c.req.header('X-Attestation-ID');
+    if (attestationId) {
+      try {
+        await sql`
+          UPDATE attestations
+          SET resulted_in_signup = false,
+              firebase_uid = ${firebaseUid},
+              existing_user = false,
+              rejection_reason = 'Non-US IP for new signup'
+          WHERE attestation_id = ${attestationId}
+        `;
+      } catch (error) {
+        console.error('Failed to update attestation:', error);
+      }
+    }
+
+    throw new HTTPException(403, {
+      message: 'New signups are only available from the United States',
+    });
+  }
+
+  // US IP, new signup - allowed
+  return { allowed: true, country, ipAddress };
 }
 
 // Hono convention: use createMiddleware for type-safe middleware
@@ -38,15 +127,57 @@ export const requireAuth = createMiddleware<{
     const decodedToken = await verifyAuth(token);
     c.set('user', decodedToken);
 
-    // Get or create PostgreSQL user record
+    // Get or create PostgreSQL user record with geo-blocking enforcement
     const timezone = c.req.header('X-Timezone');
     const userRepository = createUserRepository();
-    const pgUser = await userRepository.findOrCreate(
+
+    // Check if user already exists
+    const existingUser = await userRepository.findByFirebaseUid(decodedToken.uid);
+
+    // Enforce geo-blocking policy
+    const { country, ipAddress } = await enforceGeoBlocking(
+      c,
       decodedToken.uid,
       decodedToken.email || '',
-      decodedToken.name,
-      timezone
+      existingUser
     );
+
+    let pgUser;
+
+    if (existingUser) {
+      // User exists - update login timestamp
+      pgUser = existingUser;
+      await userRepository.updateLogin(pgUser.id, decodedToken.name);
+    } else {
+      // New user - create with geo-blocking fields
+      const attestationId = c.req.header('X-Attestation-ID');
+
+      pgUser = await userRepository.create(
+        decodedToken.uid,
+        decodedToken.email || '',
+        decodedToken.name,
+        timezone,
+        country, // signup_country
+        ipAddress, // signup_ip_address
+        !!attestationId // attested_us_resident (true if attestation exists)
+      );
+
+      // Update attestation record if it exists
+      if (attestationId) {
+        try {
+          await sql`
+            UPDATE attestations
+            SET resulted_in_signup = true,
+                firebase_uid = ${decodedToken.uid},
+                user_id = ${pgUser.id},
+                existing_user = false
+            WHERE attestation_id = ${attestationId}
+          `;
+        } catch (error) {
+          console.error('Failed to update attestation:', error);
+        }
+      }
+    }
 
     // ✅ CRITICAL: Set user context for RLS (Row-Level Security)
     // Use SET LOCAL so it only applies to current transaction (safe with connection pooling)
@@ -113,15 +244,57 @@ export const requirePremium = createMiddleware<{
     );
   }
 
-  // Get or create PostgreSQL user record
+  // Get or create PostgreSQL user record with geo-blocking enforcement
   const timezone = c.req.header('X-Timezone');
   const userRepository = createUserRepository();
-  const pgUser = await userRepository.findOrCreate(
+
+  // Check if user already exists
+  const existingUser = await userRepository.findByFirebaseUid(decodedToken.uid);
+
+  // Enforce geo-blocking policy
+  const { country, ipAddress } = await enforceGeoBlocking(
+    c,
     decodedToken.uid,
     decodedToken.email || '',
-    decodedToken.name,
-    timezone
+    existingUser
   );
+
+  let pgUser;
+
+  if (existingUser) {
+    // User exists - update login timestamp
+    pgUser = existingUser;
+    await userRepository.updateLogin(pgUser.id, decodedToken.name);
+  } else {
+    // New user - create with geo-blocking fields
+    const attestationId = c.req.header('X-Attestation-ID');
+
+    pgUser = await userRepository.create(
+      decodedToken.uid,
+      decodedToken.email || '',
+      decodedToken.name,
+      timezone,
+      country, // signup_country
+      ipAddress, // signup_ip_address
+      !!attestationId // attested_us_resident (true if attestation exists)
+    );
+
+    // Update attestation record if it exists
+    if (attestationId) {
+      try {
+        await sql`
+          UPDATE attestations
+          SET resulted_in_signup = true,
+              firebase_uid = ${decodedToken.uid},
+              user_id = ${pgUser.id},
+              existing_user = false
+          WHERE attestation_id = ${attestationId}
+        `;
+      } catch (error) {
+        console.error('Failed to update attestation:', error);
+      }
+    }
+  }
 
   // ✅ CRITICAL: Set user context for RLS (Row-Level Security)
   // Use SET LOCAL so it only applies to current transaction (safe with connection pooling)
