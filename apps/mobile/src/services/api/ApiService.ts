@@ -27,6 +27,7 @@ import type {
   User,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { CreateHistoryEntry } from '@my-eb-app/shared/schemas';
+import { BudgetSchema, AccountSchema } from '@my-eb-app/shared/schemas';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
 import { EnhancedApiMutationService } from './EnhancedApiMutationService';
 
@@ -1177,22 +1178,63 @@ export class ApiService {
   }
 
   async updateBudget(id: string, updates: Partial<Budget>): Promise<void> {
-    await this.request('PUT', `/api/budgets/${id}`, updates);
+    const currentBudgets = this.budgetsSubject.value ?? [];
+    const currentBudget = currentBudgets.find((b) => b.id === id);
+    const currentSelectedBudget = this.selectedBudgetSubject.value;
 
-    // Optimistic update
-    const budgets = this.budgetsSubject.value;
-    if (budgets) {
-      const updated = budgets.map((b) =>
-        b.id === id ? { ...b, ...updates } : b,
-      );
-      this.budgetsSubject.next(updated);
-
-      // Update selectedBudgetSubject if this is the selected budget
-      if (this.selectedBudgetSubject.value?.id === id) {
-        const updatedBudget = updated.find((b) => b.id === id);
-        this.selectedBudgetSubject.next(updatedBudget || null);
-      }
+    if (!currentBudget) {
+      console.error('[updateBudget] Budget not found:', id);
+      throw new Error('Budget not found');
     }
+
+    await this.enhancedMutationService.executeMutation(
+      'budget',
+      `budget:${id}`,
+      {
+        operation: `update-budget:${id}`,
+
+        validate: (value: Budget) => {
+          const result = BudgetSchema.safeParse(value);
+          if (!result.success) {
+            console.error('[OPTIMISTIC:update-budget] Validation failed:', result.error);
+            return false;
+          }
+          return true;
+        },
+
+        optimisticUpdate: () => {
+          console.log(`[OPTIMISTIC:update-budget] Updating budget ${id}`);
+          const optimisticBudget = { ...currentBudget, ...updates };
+          const updatedBudgets = currentBudgets.map((b) =>
+            b.id === id ? optimisticBudget : b,
+          );
+          this.budgetsSubject.next(updatedBudgets);
+
+          // Update selectedBudgetSubject if this is the selected budget
+          if (currentSelectedBudget?.id === id) {
+            this.selectedBudgetSubject.next(optimisticBudget);
+          }
+
+          return optimisticBudget;
+        },
+
+        apiCall: async () => {
+          console.log(`[API:update-budget] Calling backend for budget ${id}`);
+          await this.request('PUT', `/api/budgets/${id}`, updates);
+          console.log(`[API:update-budget] Success`);
+        },
+
+        rollback: () => {
+          console.log(`[ROLLBACK:update-budget] Rolling back budget ${id}`);
+          this.budgetsSubject.next(currentBudgets);
+
+          // Restore selectedBudgetSubject if needed
+          if (currentSelectedBudget?.id === id) {
+            this.selectedBudgetSubject.next(currentSelectedBudget);
+          }
+        },
+      },
+    );
   }
 
   /**
@@ -1303,26 +1345,67 @@ export class ApiService {
   async updateAccount(id: string, updates: Partial<Account>): Promise<void> {
     if (!this.budgetId) throw new Error('No budget selected');
 
-    await this.request(
-      'PUT',
-      `/api/budgets/${this.budgetId}/accounts/${id}`,
-      updates,
-    );
+    const currentAccounts = this.accountsSubject.value ?? [];
+    const currentAccount = currentAccounts.find((a) => a.id === id);
+    const currentSelectedAccount = this.selectedAccountSubject.value;
 
-    // Optimistic update
-    const accounts = this.accountsSubject.value;
-    if (accounts) {
-      const updated = accounts.map((a) =>
-        a.id === id ? { ...a, ...updates } : a,
-      );
-      this.accountsSubject.next(updated);
-
-      // Update selectedAccountSubject if this is the selected account
-      if (this.selectedAccountSubject.value?.id === id) {
-        const updatedAccount = updated.find((a) => a.id === id);
-        this.selectedAccountSubject.next(updatedAccount || null);
-      }
+    if (!currentAccount) {
+      console.error('[updateAccount] Account not found:', id);
+      throw new Error('Account not found');
     }
+
+    await this.enhancedMutationService.executeMutation(
+      'account',
+      `budget:${this.budgetId}:account:${id}`,
+      {
+        operation: `update-account:${id}`,
+
+        validate: (value: Account) => {
+          const result = AccountSchema.safeParse(value);
+          if (!result.success) {
+            console.error('[OPTIMISTIC:update-account] Validation failed:', result.error);
+            return false;
+          }
+          return true;
+        },
+
+        optimisticUpdate: () => {
+          console.log(`[OPTIMISTIC:update-account] Updating account ${id}`);
+          const optimisticAccount = { ...currentAccount, ...updates };
+          const updatedAccounts = currentAccounts.map((a) =>
+            a.id === id ? optimisticAccount : a,
+          );
+          this.accountsSubject.next(updatedAccounts);
+
+          // Update selectedAccountSubject if this is the selected account
+          if (currentSelectedAccount?.id === id) {
+            this.selectedAccountSubject.next(optimisticAccount);
+          }
+
+          return optimisticAccount;
+        },
+
+        apiCall: async () => {
+          console.log(`[API:update-account] Calling backend for account ${id}`);
+          await this.request(
+            'PUT',
+            `/api/budgets/${this.budgetId}/accounts/${id}`,
+            updates,
+          );
+          console.log(`[API:update-account] Success`);
+        },
+
+        rollback: () => {
+          console.log(`[ROLLBACK:update-account] Rolling back account ${id}`);
+          this.accountsSubject.next(currentAccounts);
+
+          // Restore selectedAccountSubject if needed
+          if (currentSelectedAccount?.id === id) {
+            this.selectedAccountSubject.next(currentSelectedAccount);
+          }
+        },
+      },
+    );
   }
 
   async deleteAccount(id: string): Promise<void> {
