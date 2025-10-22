@@ -612,7 +612,6 @@ export class ApiService {
 
     const changes = this.changesSubject.value;
     if (!changes) {
-      // console.log('!!! [SSE] No changes loaded yet, skipping');
       return;
     }
 
@@ -627,12 +626,8 @@ export class ApiService {
             (c) => c.itemId === convertedData.itemId && c.pos === convertedData.pos,
           )
         ) {
-          // console.log('!!! [SSE] Adding new change to array');
           this.changesSubject.next([...changes, convertedData]);
         }
-        // } else {
-        //   console.log('!!! [SSE] Change already exists, skipping');
-        // }
         break;
 
       case 'updated': {
@@ -641,7 +636,6 @@ export class ApiService {
           (c) => c.itemId === convertedData.itemId && c.pos === convertedData.pos,
         );
         if (existingIndex >= 0) {
-          // console.log('!!! [SSE] Updating existing change in array');
           this.changesSubject.next(
             changes.map((c) =>
               c.itemId === convertedData.itemId && c.pos === convertedData.pos
@@ -650,7 +644,6 @@ export class ApiService {
             ),
           );
         } else {
-          // console.log('!!! [SSE] Change not found, adding to array (upsert)');
           this.changesSubject.next([...changes, convertedData]);
         }
         break;
@@ -658,7 +651,6 @@ export class ApiService {
 
       case 'deleted':
         // Remove by itemId + position
-        // console.log('!!! [SSE] Removing change from array');
         this.changesSubject.next(
           changes.filter(
             (c) => !(c.itemId === event.itemId && c.pos === convertedData.pos),
@@ -666,10 +658,6 @@ export class ApiService {
         );
         break;
     }
-    // console.log(
-    //   '!!! [SSE] changesSubject.next() called, new length:',
-    //   this.changesSubject.value?.length,
-    // );
   }
 
   private handleHistoryUpdate(event: any): void {
