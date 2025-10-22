@@ -28,7 +28,7 @@ import type {
   User,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { CreateHistoryEntry } from '@my-eb-app/shared/schemas';
-import { BudgetSchema, AccountSchema, CategorySchema } from '@my-eb-app/shared/schemas';
+import { BudgetSchema, AccountSchema, CategorySchema, ItemSchema } from '@my-eb-app/shared/schemas';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
 import { EnhancedApiMutationService } from './EnhancedApiMutationService';
 
@@ -1743,54 +1743,165 @@ export class ApiService {
   async createItem(item: Item): Promise<Item> {
     if (!this.budgetId) throw new Error('No budget selected');
 
-    const created = await this.request<Item>(
-      'POST',
-      `/api/budgets/${this.budgetId}/items`,
-      item,
+    const tempId = `temp-${uuidv4()}`;
+    const optimisticItem = { ...item, id: tempId };
+    const currentItems = this.itemsSubject.value ?? [];
+
+    return this.enhancedMutationService.executeMutation(
+      'item',
+      `budget:${this.budgetId}:item:${tempId}`,
+      {
+        operation: `create-item:${item.nm}`,
+
+        validate: (value: Item) => {
+          const result = ItemSchema.safeParse(value);
+          if (!result.success) {
+            console.error('[OPTIMISTIC:create-item] Validation failed:', result.error);
+            return false;
+          }
+          return true;
+        },
+
+        optimisticUpdate: () => {
+          console.log(`[OPTIMISTIC:create-item] Adding item with temp ID: ${tempId}`);
+          this.itemsSubject.next([...currentItems, optimisticItem]);
+          return optimisticItem;
+        },
+
+        apiCall: async () => {
+          console.log(`[API:create-item] Calling backend...`);
+          const created = await this.request<Item>(
+            'POST',
+            `/api/budgets/${this.budgetId}/items`,
+            item,
+          );
+          console.log(`[API:create-item] Response:`, created.id);
+
+          // Replace temp ID with real ID
+          const updated = this.itemsSubject.value!.map((i) =>
+            i.id === tempId ? created : i,
+          );
+          this.itemsSubject.next(updated);
+
+          return created;
+        },
+
+        rollback: () => {
+          console.log(`[ROLLBACK:create-item] Removing temp item: ${tempId}`);
+          this.itemsSubject.next(currentItems);
+        },
+      },
     );
-
-    // Update local state
-    const current = this.itemsSubject.value ?? [];
-    this.itemsSubject.next([...current, created]);
-
-    return created;
   }
 
   async updateItem(id: string, updates: Partial<Item>): Promise<void> {
     if (!this.budgetId) throw new Error('No budget selected');
 
-    await this.request(
-      'PUT',
-      `/api/budgets/${this.budgetId}/items/${id}`,
-      updates,
-    );
+    const currentItems = this.itemsSubject.value ?? [];
+    const currentItem = currentItems.find((i) => i.id === id);
+    const currentSelectedItem = this.selectedItemSubject.value;
 
-    // Optimistic update
-    const items = this.itemsSubject.value;
-    if (items) {
-      const updated = items.map((i) =>
-        i.id === id ? { ...i, ...updates } : i,
-      );
-      this.itemsSubject.next(updated);
-
-      // Update selectedItemSubject if this is the selected item
-      if (this.selectedItemSubject.value?.id === id) {
-        const updatedItem = updated.find((i) => i.id === id);
-        this.selectedItemSubject.next(updatedItem || null);
-      }
+    if (!currentItem) {
+      console.error('[updateItem] Item not found:', id);
+      throw new Error('Item not found');
     }
+
+    await this.enhancedMutationService.executeMutation(
+      'item',
+      `budget:${this.budgetId}:item:${id}`,
+      {
+        operation: `update-item:${id}`,
+
+        validate: (value: Item) => {
+          const result = ItemSchema.safeParse(value);
+          if (!result.success) {
+            console.error('[OPTIMISTIC:update-item] Validation failed:', result.error);
+            return false;
+          }
+          return true;
+        },
+
+        optimisticUpdate: () => {
+          console.log(`[OPTIMISTIC:update-item] Updating item ${id}`);
+          const optimisticItem = { ...currentItem, ...updates };
+          const updatedItems = currentItems.map((i) =>
+            i.id === id ? optimisticItem : i,
+          );
+          this.itemsSubject.next(updatedItems);
+
+          // Update selectedItemSubject if this is the selected item
+          if (currentSelectedItem?.id === id) {
+            this.selectedItemSubject.next(optimisticItem);
+          }
+
+          return optimisticItem;
+        },
+
+        apiCall: async () => {
+          console.log(`[API:update-item] Calling backend for item ${id}`);
+          await this.request(
+            'PUT',
+            `/api/budgets/${this.budgetId}/items/${id}`,
+            updates,
+          );
+          console.log(`[API:update-item] Success`);
+        },
+
+        rollback: () => {
+          console.log(`[ROLLBACK:update-item] Rolling back item ${id}`);
+          this.itemsSubject.next(currentItems);
+
+          // Restore selectedItemSubject if needed
+          if (currentSelectedItem?.id === id) {
+            this.selectedItemSubject.next(currentSelectedItem);
+          }
+        },
+      },
+    );
   }
 
   async deleteItem(id: string): Promise<void> {
     if (!this.budgetId) throw new Error('No budget selected');
 
-    await this.request('DELETE', `/api/budgets/${this.budgetId}/items/${id}`);
+    const currentItems = this.itemsSubject.value ?? [];
+    const currentSelectedItem = this.selectedItemSubject.value;
 
-    // Optimistic update
-    const items = this.itemsSubject.value;
-    if (items) {
-      this.itemsSubject.next(items.filter((i) => i.id !== id));
-    }
+    await this.enhancedMutationService.executeMutation(
+      'item',
+      `budget:${this.budgetId}:item:${id}`,
+      {
+        operation: `delete-item:${id}`,
+
+        optimisticUpdate: () => {
+          console.log(`[OPTIMISTIC:delete-item] Removing item ${id}`);
+          const updatedItems = currentItems.filter((i) => i.id !== id);
+          this.itemsSubject.next(updatedItems);
+
+          // Clear selectedItemSubject if this is the selected item
+          if (currentSelectedItem?.id === id) {
+            this.selectedItemSubject.next(null);
+          }
+
+          return undefined;
+        },
+
+        apiCall: async () => {
+          console.log(`[API:delete-item] Calling backend for item ${id}`);
+          await this.request('DELETE', `/api/budgets/${this.budgetId}/items/${id}`);
+          console.log(`[API:delete-item] Success`);
+        },
+
+        rollback: () => {
+          console.log(`[ROLLBACK:delete-item] Restoring item ${id}`);
+          this.itemsSubject.next(currentItems);
+
+          // Restore selectedItemSubject if needed
+          if (currentSelectedItem?.id === id) {
+            this.selectedItemSubject.next(currentSelectedItem);
+          }
+        },
+      },
+    );
   }
 
   async markItemResolved(itemId: string, position: number): Promise<void> {
