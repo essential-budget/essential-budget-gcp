@@ -12,7 +12,14 @@
 
 import { auth } from '@/core/config/firebase-config';
 import { buildApiUrl } from '@/config/api';
-import { dataSyncSSE } from '../DataSyncSSEService';
+import {
+  dataSyncSSE,
+  type BudgetChangeEvent,
+  type AccountChangeEvent,
+  type CategoryChangeEvent,
+  type ItemChangeEvent,
+  type ItemEventChangeEvent,
+} from '../DataSyncSSEService';
 import { BehaviorSubject } from 'rxjs';
 import { DateUtils } from '@my-eb-app/shared';
 import { v4 as uuidv4 } from 'uuid';
@@ -84,9 +91,6 @@ export class ApiService {
   private budgetId: string | null = null;
   private unsubscribeSSE?: () => void;
 
-  // Track pending correlationIds to ignore self-generated SSE events
-  private pendingCorrelationIds = new Set<string>();
-
   // Track last SSE event timestamp for out-of-order detection
   private lastEventTimestamp = 0;
   private isRefreshing = false;
@@ -114,13 +118,6 @@ export class ApiService {
   }
 
   /**
-   * Generate a unique correlation ID for tracking requests
-   */
-  private generateCorrelationId(): string {
-    return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-  }
-
-  /**
    * Get user's timezone using browser API
    */
   private getUserTimezone(): string {
@@ -142,14 +139,8 @@ export class ApiService {
     const token = await this.getAuthToken();
     const url = buildApiUrl(path);
 
-    // Generate correlationId and track it to ignore self-generated SSE events
-    const correlationId = this.generateCorrelationId();
-    this.pendingCorrelationIds.add(correlationId);
-
-    // Auto-cleanup after 10 seconds (SSE events should arrive within this time)
-    setTimeout(() => {
-      this.pendingCorrelationIds.delete(correlationId);
-    }, 10000);
+    // Generate correlationId for backend tracing (no longer tracked for SSE filtering)
+    const correlationId = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 
     const response = await fetch(url, {
       method,
@@ -311,16 +302,7 @@ export class ApiService {
     }
   }
 
-  private handleBudgetUpdate(event: any): void {
-    // Ignore events from our own requests to prevent visual glitches
-    if (
-      event.correlationId &&
-      this.pendingCorrelationIds.has(event.correlationId)
-    ) {
-      // console.log('!!! [SSE] Ignoring self-generated budget event:', event.correlationId);
-      return;
-    }
-
+  private handleBudgetUpdate(event: BudgetChangeEvent): void {
     const budgets = this.budgetsSubject.value;
     if (!budgets) return;
 
@@ -356,7 +338,7 @@ export class ApiService {
     }
   }
 
-  private handleAccountUpdate(event: any): void {
+  private handleAccountUpdate(event: AccountChangeEvent): void {
     console.log('[SSE] Account event received:', {
       eventBudgetId: event.budgetId,
       selectedBudgetId: this.budgetId,
@@ -398,15 +380,6 @@ export class ApiService {
       this.lastEventTimestamp = Math.max(this.lastEventTimestamp, eventTime);
     }
 
-    // Ignore events from our own requests to prevent visual glitches
-    if (
-      event.correlationId &&
-      this.pendingCorrelationIds.has(event.correlationId)
-    ) {
-      // console.log('!!! [SSE] Ignoring self-generated account event:', event.correlationId);
-      return;
-    }
-
     const accounts = this.accountsSubject.value;
     if (!accounts) return;
 
@@ -442,7 +415,7 @@ export class ApiService {
     }
   }
 
-  private handleCategoryUpdate(event: any): void {
+  private handleCategoryUpdate(event: CategoryChangeEvent): void {
     console.log('[SSE] Category event received:', {
       eventBudgetId: event.budgetId,
       selectedBudgetId: this.budgetId,
@@ -484,15 +457,6 @@ export class ApiService {
       this.lastEventTimestamp = Math.max(this.lastEventTimestamp, eventTime);
     }
 
-    // Ignore events from our own requests to prevent visual glitches
-    if (
-      event.correlationId &&
-      this.pendingCorrelationIds.has(event.correlationId)
-    ) {
-      // console.log('!!! [SSE] Ignoring self-generated category event:', event.correlationId);
-      return;
-    }
-
     const categories = this.categoriesSubject.value;
     if (!categories) return;
 
@@ -528,7 +492,7 @@ export class ApiService {
     }
   }
 
-  private handleItemUpdate(event: any): void {
+  private handleItemUpdate(event: ItemChangeEvent): void {
     console.log('[SSE] Item event received:', {
       eventBudgetId: event.budgetId,
       selectedBudgetId: this.budgetId,
@@ -570,15 +534,6 @@ export class ApiService {
       this.lastEventTimestamp = Math.max(this.lastEventTimestamp, eventTime);
     }
 
-    // Ignore events from our own requests to prevent visual glitches
-    if (
-      event.correlationId &&
-      this.pendingCorrelationIds.has(event.correlationId)
-    ) {
-      // console.log('!!! [SSE] Ignoring self-generated item event:', event.correlationId);
-      return;
-    }
-
     const items = this.itemsSubject.value;
     if (!items) return;
 
@@ -612,7 +567,7 @@ export class ApiService {
     }
   }
 
-  private handleItemEventUpdate(event: any): void {
+  private handleItemEventUpdate(event: ItemEventChangeEvent): void {
     console.log('[SSE] Item event change received:', {
       eventBudgetId: event.budgetId,
       selectedBudgetId: this.budgetId,
@@ -653,15 +608,6 @@ export class ApiService {
 
       // Update timestamp tracker
       this.lastEventTimestamp = Math.max(this.lastEventTimestamp, eventTime);
-    }
-
-    // Ignore events from our own requests to prevent visual glitches
-    if (
-      event.correlationId &&
-      this.pendingCorrelationIds.has(event.correlationId)
-    ) {
-      // console.log('!!! [SSE] Ignoring self-generated item-event:', event.correlationId);
-      return;
     }
 
     const changes = this.changesSubject.value;
@@ -957,8 +903,7 @@ export class ApiService {
       this.lastEventTimestamp = Math.max(this.lastEventTimestamp, eventTime);
     }
 
-    // Note: We DO NOT ignore composite events even if they have our correlationId
-    // because they are the authoritative source of truth from the database.
+    // Composite events are the authoritative source of truth from the database.
     // If the optimistic update was correct, the values will be the same and no
     // re-render will occur. If it was wrong, the SSE event corrects it.
     // Composite events also include multiple entities that may not have been
