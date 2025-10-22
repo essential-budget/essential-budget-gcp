@@ -2375,14 +2375,36 @@ export class ApiService {
   async deleteChange(changeId: string): Promise<void> {
     if (!this.budgetId) throw new Error('No budget selected');
 
-    await this.request(
-      'DELETE',
-      `/api/budgets/${this.budgetId}/changes/${changeId}`,
-    );
+    const currentChanges = this.changesSubject.value || [];
 
-    // Optimistic update
-    const changes = this.changesSubject.value || [];
-    this.changesSubject.next(changes.filter((c) => c.id !== changeId));
+    await this.enhancedMutationService.executeMutation(
+      'change',
+      `budget:${this.budgetId}:change:${changeId}`,
+      {
+        operation: `delete-change:${changeId}`,
+
+        optimisticUpdate: () => {
+          console.log(`[OPTIMISTIC:delete-change] Deleting change ${changeId}`);
+          const updated = currentChanges.filter((c) => c.id !== changeId);
+          this.changesSubject.next(updated);
+          return undefined;
+        },
+
+        apiCall: async () => {
+          console.log(`[API:delete-change] Calling backend for change ${changeId}`);
+          await this.request(
+            'DELETE',
+            `/api/budgets/${this.budgetId}/changes/${changeId}`,
+          );
+          console.log(`[API:delete-change] Success`);
+        },
+
+        rollback: () => {
+          console.log(`[ROLLBACK:delete-change] Rolling back change ${changeId}`);
+          this.changesSubject.next(currentChanges);
+        },
+      },
+    );
   }
 
   async deleteChangeByPosition(
@@ -2391,15 +2413,43 @@ export class ApiService {
   ): Promise<void> {
     if (!this.budgetId) throw new Error('No budget selected');
 
-    await this.request(
-      'DELETE',
-      `/api/budgets/${this.budgetId}/items/${itemId}/changes/${position}`,
-    );
+    const currentChanges = this.changesSubject.value || [];
 
-    // Optimistic update
-    const changes = this.changesSubject.value || [];
-    this.changesSubject.next(
-      changes.filter((c) => !(c.itemId === itemId && c.pos === position)),
+    await this.enhancedMutationService.executeMutation(
+      'change',
+      `budget:${this.budgetId}:item:${itemId}:change:${position}`,
+      {
+        operation: `delete-change-by-position:${itemId}:${position}`,
+
+        optimisticUpdate: () => {
+          console.log(
+            `[OPTIMISTIC:delete-change-by-position] Deleting change for item ${itemId} position ${position}`,
+          );
+          const updated = currentChanges.filter(
+            (c) => !(c.itemId === itemId && c.pos === position),
+          );
+          this.changesSubject.next(updated);
+          return undefined;
+        },
+
+        apiCall: async () => {
+          console.log(
+            `[API:delete-change-by-position] Calling backend for item ${itemId} position ${position}`,
+          );
+          await this.request(
+            'DELETE',
+            `/api/budgets/${this.budgetId}/items/${itemId}/changes/${position}`,
+          );
+          console.log(`[API:delete-change-by-position] Success`);
+        },
+
+        rollback: () => {
+          console.log(
+            `[ROLLBACK:delete-change-by-position] Rolling back item ${itemId} position ${position}`,
+          );
+          this.changesSubject.next(currentChanges);
+        },
+      },
     );
   }
 
@@ -2474,21 +2524,72 @@ export class ApiService {
   async createHistoryEntry(entry: CreateHistoryEntry): Promise<string> {
     if (!this.budgetId) throw new Error('No budget selected');
 
-    const response = await this.request<{ id: string }>(
-      'POST',
-      `/api/budgets/${this.budgetId}/history`,
-      entry,
-    );
+    const currentRefreshCount = this.historyRefreshTriggerSubject.value;
 
-    return response.id;
+    return await this.enhancedMutationService.executeMutation(
+      'history',
+      `budget:${this.budgetId}:history:create`,
+      {
+        operation: `create-history-entry`,
+
+        optimisticUpdate: () => {
+          console.log(`[OPTIMISTIC:create-history-entry] Triggering AG-Grid refresh`);
+          // AG-Grid pattern: Increment refresh trigger instead of updating historySubject
+          this.historyRefreshTriggerSubject.next(currentRefreshCount + 1);
+          return undefined;
+        },
+
+        apiCall: async () => {
+          console.log(`[API:create-history-entry] Calling backend`);
+          const response = await this.request<{ id: string }>(
+            'POST',
+            `/api/budgets/${this.budgetId}/history`,
+            entry,
+          );
+          console.log(`[API:create-history-entry] Success, ID: ${response.id}`);
+          return response.id;
+        },
+
+        rollback: () => {
+          console.log(`[ROLLBACK:create-history-entry] Rolling back AG-Grid refresh`);
+          this.historyRefreshTriggerSubject.next(currentRefreshCount);
+        },
+      },
+    );
   }
 
   async deleteHistoryEntry(historyId: string): Promise<void> {
     if (!this.budgetId) throw new Error('No budget selected');
 
-    await this.request(
-      'DELETE',
-      `/api/budgets/${this.budgetId}/history/${historyId}`,
+    const currentRefreshCount = this.historyRefreshTriggerSubject.value;
+
+    await this.enhancedMutationService.executeMutation(
+      'history',
+      `budget:${this.budgetId}:history:${historyId}`,
+      {
+        operation: `delete-history-entry:${historyId}`,
+
+        optimisticUpdate: () => {
+          console.log(`[OPTIMISTIC:delete-history-entry] Triggering AG-Grid refresh`);
+          // AG-Grid pattern: Increment refresh trigger instead of updating historySubject
+          this.historyRefreshTriggerSubject.next(currentRefreshCount + 1);
+          return undefined;
+        },
+
+        apiCall: async () => {
+          console.log(`[API:delete-history-entry] Calling backend for history ${historyId}`);
+          await this.request(
+            'DELETE',
+            `/api/budgets/${this.budgetId}/history/${historyId}`,
+          );
+          console.log(`[API:delete-history-entry] Success`);
+        },
+
+        rollback: () => {
+          console.log(`[ROLLBACK:delete-history-entry] Rolling back AG-Grid refresh`);
+          this.historyRefreshTriggerSubject.next(currentRefreshCount);
+        },
+      },
     );
   }
 
@@ -2503,22 +2604,46 @@ export class ApiService {
   }> {
     if (!this.budgetId) throw new Error('No budget selected');
 
-    const result = await this.request<{
-      success: boolean;
-      itemId: string;
-      position: number;
-      changeRestored: boolean;
-    }>('POST', `/api/budgets/${this.budgetId}/history/${historyId}/undo`, {
-      reverseBalance,
-    });
+    const currentRefreshCount = this.historyRefreshTriggerSubject.value;
 
-    // Reload items and changes to reflect the undo
-    await Promise.all([
-      this.loadItems(),
-      this.loadChanges(),
-    ]);
+    return await this.enhancedMutationService.executeMutation(
+      'history',
+      `budget:${this.budgetId}:history:${historyId}:undo`,
+      {
+        operation: `undo-history-entry:${historyId}`,
 
-    return result;
+        optimisticUpdate: () => {
+          console.log(`[OPTIMISTIC:undo-history-entry] Triggering AG-Grid refresh`);
+          // AG-Grid pattern: Increment refresh trigger instead of updating historySubject
+          this.historyRefreshTriggerSubject.next(currentRefreshCount + 1);
+          return undefined;
+        },
+
+        apiCall: async () => {
+          console.log(`[API:undo-history-entry] Calling backend for history ${historyId}`);
+          const result = await this.request<{
+            success: boolean;
+            itemId: string;
+            position: number;
+            changeRestored: boolean;
+          }>('POST', `/api/budgets/${this.budgetId}/history/${historyId}/undo`, {
+            reverseBalance,
+          });
+
+          console.log(`[API:undo-history-entry] Success, reloading items and changes`);
+
+          // Reload items and changes to reflect the undo
+          await Promise.all([this.loadItems(), this.loadChanges()]);
+
+          return result;
+        },
+
+        rollback: () => {
+          console.log(`[ROLLBACK:undo-history-entry] Rolling back AG-Grid refresh`);
+          this.historyRefreshTriggerSubject.next(currentRefreshCount);
+        },
+      },
+    );
   }
 
   selectHistoryItem(historyItem: HistoryItem | null): void {
