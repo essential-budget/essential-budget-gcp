@@ -131,12 +131,14 @@ export default defineConfig(({ mode }) => {
       // These are either already ESM, large and rarely used, or dynamically imported
       exclude: [
         // D3 modules - already ES modules, don't need optimization
-        'd3-selection',
+        'd3-axis',
         'd3-hierarchy',
-        'd3-shape',
-        'd3-scale',
         'd3-interpolate',
+        'd3-scale',
         'd3-scale-chromatic',
+        'd3-selection',
+        'd3-shape',
+        'd3-transition',
         // ExcelJS - large (940 kB) and dynamically imported, skip pre-bundling
         'exceljs',
         // FullCalendar - large (209 kB) and lazy-loaded via PlannerPage, skip pre-bundling

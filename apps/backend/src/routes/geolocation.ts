@@ -61,8 +61,21 @@
  */
 
 import { Hono } from 'hono';
+import { sql } from '../db/config';
+import { z } from 'zod';
 
 const app = new Hono();
+
+// Zod schema for attestation logging
+const AttestationSchema = z.object({
+  attestationId: z.string().uuid(),
+  ipCountry: z.string().length(2),
+  ipRegion: z.string().nullable().optional(),
+  ipCity: z.string().nullable().optional(),
+  ipAddress: z.string(),
+  checkboxText: z.string().min(10),
+  userAgent: z.string().optional(),
+});
 
 /**
  * Get user's geolocation from Cloud Run headers
@@ -87,6 +100,73 @@ app.get('/', (c) => {
     city,
     isFallback,
   });
+});
+
+/**
+ * Log user attestation of US residency
+ *
+ * This endpoint is UNAUTHENTICATED - called before user signs in with Google.
+ * Stores a record that the user attested to being a US resident, which provides
+ * legal protection for GDPR compliance.
+ *
+ * The attestation ID is generated on the client and stored in localStorage,
+ * then included in the first API request after authentication to link the
+ * attestation to the user account.
+ */
+app.post('/attest', async (c) => {
+  try {
+    const body = await c.req.json();
+    const validation = AttestationSchema.safeParse(body);
+
+    if (!validation.success) {
+      return c.json(
+        {
+          error: 'Invalid attestation data',
+          details: validation.error.issues,
+        },
+        400
+      );
+    }
+
+    const data = validation.data;
+
+    // Insert attestation record
+    await sql`
+      INSERT INTO attestations (
+        attestation_id,
+        ip_address,
+        ip_country,
+        ip_region,
+        ip_city,
+        checkbox_text,
+        user_agent,
+        created_at
+      ) VALUES (
+        ${data.attestationId},
+        ${data.ipAddress},
+        ${data.ipCountry},
+        ${data.ipRegion || null},
+        ${data.ipCity || null},
+        ${data.checkboxText},
+        ${data.userAgent || null},
+        NOW()
+      )
+    `;
+
+    return c.json({
+      success: true,
+      attestationId: data.attestationId,
+    });
+  } catch (error) {
+    console.error('Error logging attestation:', error);
+    return c.json(
+      {
+        error: 'Failed to log attestation',
+        message: error instanceof Error ? error.message : 'Unknown error',
+      },
+      500
+    );
+  }
 });
 
 /**

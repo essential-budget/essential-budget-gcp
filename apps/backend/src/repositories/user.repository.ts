@@ -52,10 +52,22 @@ export class UserRepository extends BaseRepository<User> {
   }
 
   /**
-   * Create new user with preferences
+   * Create new user with preferences and geo-blocking enforcement
    */
-  async create(firebaseUid: string, email: string, displayName?: string, timezone?: string): Promise<User> {
-    const params: CreateUserParams = {
+  async create(
+    firebaseUid: string,
+    email: string,
+    displayName?: string,
+    timezone?: string,
+    signupCountry?: string,
+    signupIpAddress?: string,
+    attestedUsResident?: boolean
+  ): Promise<User> {
+    const params: CreateUserParams & {
+      p_signup_country?: string;
+      p_signup_ip_address?: string;
+      p_attested_us_resident?: boolean;
+    } = {
       p_firebase_uid: firebaseUid,
       p_email: email,
       p_display_name: displayName || null,
@@ -68,10 +80,13 @@ export class UserRepository extends BaseRepository<User> {
         svcUpdates: false,
         features: false
       }),
-      p_ai_preferences: null
+      p_ai_preferences: null,
+      p_signup_country: signupCountry || 'US',
+      p_signup_ip_address: signupIpAddress || undefined,
+      p_attested_us_resident: attestedUsResident !== undefined ? attestedUsResident : true
     };
 
-    const result = await this.callProcedure<CreateUserResult[], CreateUserParams>('fn_create_user', params, true);
+    const result = await this.callProcedure<CreateUserResult[], typeof params>('fn_create_user', params, true);
     const userId = result[0].p_user_id;
 
     const user = await this.findById(userId);
