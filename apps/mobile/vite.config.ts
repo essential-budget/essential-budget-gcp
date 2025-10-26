@@ -4,6 +4,7 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
 import { visualizer } from 'rollup-plugin-visualizer';
+import removeConsole from 'vite-plugin-remove-console';
 import path from 'path';
 import fs from 'fs';
 import { execSync } from 'child_process';
@@ -182,6 +183,8 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       react(),
+      // Remove console statements in production builds (reduces bundle size and improves performance)
+      ...(mode === 'production' ? [removeConsole()] : []),
       // legacy(), // Disabled - not needed for mobile apps with modern WebViews
       {
         name: 'version-file-generator',
