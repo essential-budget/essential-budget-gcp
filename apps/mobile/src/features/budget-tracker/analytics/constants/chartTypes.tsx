@@ -22,7 +22,7 @@ export const chartTypes: ChartType[] = [
     description: 'All expenses (paid & unpaid) by category',
   },
   {
-    id: 'upcoming-bills',
+    id: 'unpaid-expenses',
     name: 'Unpaid Expenses',
     icon: <Calendar size={20} />,
     description: 'Expenses not yet paid',

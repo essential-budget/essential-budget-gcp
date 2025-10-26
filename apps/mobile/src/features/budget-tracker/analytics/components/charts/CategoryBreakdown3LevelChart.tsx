@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { IonSpinner } from '@ionic/react';
 import { PeriodType } from './PeriodSelector';
 import D3SunburstChart from './D3SunburstChart';
@@ -19,7 +19,8 @@ import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudge
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useFontSize } from '@/core/hooks/useFontSize';
-import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
+import { getScaledChartFonts, getFontScale } from '@/core/utils/FontScaleUtils';
+import { useApp } from '@/core/features/app/contexts/AppContext';
 
 interface CategoryBreakdown3LevelChartProps {
   itemEvents: ItemEvent[];
@@ -74,19 +75,53 @@ const CategoryBreakdown3LevelChart: React.FC<
   onDateRangeChange,
   onNavigationStateChange,
 }) => {
-  const [isMobile, setIsMobile] = useState(
-    typeof window !== 'undefined' && window.innerWidth < 768,
-  );
+  const { isMobile } = useApp();
   const { fontSize } = useFontSize();
   const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [dimensions, setDimensions] = useState({ width: 500, height: 500 });
 
+  // Handle container resize for chart dimensions
   useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth < 768);
+    const updateDimensions = () => {
+      if (!containerRef.current) return;
+
+      const { width, height } = containerRef.current.getBoundingClientRect();
+      if (width > 0 && height > 0) {
+        if (isMobile) {
+          // Mobile: chart is stacked above legend, so use full width
+          const size = Math.min(width, height);
+          setDimensions({ width: size, height: size });
+        } else {
+          // Desktop: chart and legend are side-by-side
+          // Account for legend width (300px scaled) + gap (50px)
+          const fontScale = getFontScale();
+          const legendWidth = Math.round(300 * fontScale);
+          const gap = 50;
+          const availableWidth = width - legendWidth - gap;
+
+          // Use the smaller of available width or height to keep it square
+          const size = Math.min(availableWidth, height);
+          setDimensions({ width: size, height: size });
+        }
+      }
     };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+
+    // Initial measurement
+    updateDimensions();
+
+    // Observe container size changes
+    const resizeObserver = new ResizeObserver(() => {
+      // Use requestAnimationFrame to batch updates and avoid layout thrashing
+      requestAnimationFrame(updateDimensions);
+    });
+
+    if (containerRef.current) {
+      resizeObserver.observe(containerRef.current);
+    }
+
+    return () => resizeObserver.disconnect();
+  }, [isMobile, fontSize]);
 
   const {
     events: mergedEvents,
@@ -377,6 +412,7 @@ const CategoryBreakdown3LevelChart: React.FC<
 
   return (
     <div
+      ref={containerRef}
       style={{
         width: '100%',
         height: '100%',
@@ -420,8 +456,8 @@ const CategoryBreakdown3LevelChart: React.FC<
       ) : (
         <D3SunburstChart
           data={sunburstData}
-          width={isMobile ? 350 : 500}
-          height={isMobile ? 350 : 500}
+          width={dimensions.width}
+          height={dimensions.height}
           formatValue={(value) => formatCurrency(value)}
           legendTitle={`Total Expenses: ${formatCurrency(summaryStats.totalExpensesInMinorUnits)}`}
         />

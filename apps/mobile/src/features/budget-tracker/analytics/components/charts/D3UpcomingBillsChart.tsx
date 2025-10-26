@@ -4,6 +4,7 @@ import { axisBottom, axisLeft } from 'd3-axis';
 import 'd3-transition'; // Import to add .transition() to selections
 import { IonSpinner, IonIcon } from '@ionic/react';
 import { checkmarkCircle, informationCircleOutline } from 'ionicons/icons';
+import { useApp } from '@/core/features/app/contexts/AppContext';
 import { PeriodType } from './PeriodSelector';
 import {
   getDateRangeForPeriod,
@@ -69,35 +70,23 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   onDateRangeChange,
   onNavigationStateChange,
 }) => {
+  const { isMobile } = useApp();
   const svgRef = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const [dimensions, setDimensions] = useState({ width: 800, height: 400 });
+  const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
+  const [svgWidth, setSvgWidth] = useState(800); // Track actual SVG width for scrolling
   const [hoveredBar, setHoveredBar] = useState<number | null>(null);
   const [hoveredLegendItem, setHoveredLegendItem] = useState<TreeLegendItem | null>(null);
   const [tooltipData, setTooltipData] = useState<{
     visible: boolean;
     position: TooltipPosition;
     data: ChartDataItem | null;
-  }>({ visible: false, position: { x: 0, y: 0 }, data: null });
-  const [isMobile, setIsMobile] = useState(
-    typeof window !== 'undefined' && window.innerWidth < 768,
-  );
+  }>({ visible: false, position: { x: 0, y: 0 }, data: null});
 
   const { fontSize } = useFontSize(); // Triggers re-render when font size changes
 
   // Recalculate scaled font sizes when fontSize changes
   const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
-
-  // Handle window resize for mobile detection
-  useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth < 768);
-    };
-
-    handleResize();
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
 
   // Handle container resize for chart dimensions
   useEffect(() => {
@@ -115,7 +104,6 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
     // Observe container size changes
     const resizeObserver = new ResizeObserver(() => {
-      // Use requestAnimationFrame to batch updates and avoid layout thrashing
       requestAnimationFrame(updateDimensions);
     });
 
@@ -176,15 +164,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     }
   }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
 
-  const { chartData, totalBills, isGrouped } = useMemo(() => {
-    const { startDate } = getDateRangeForPeriod(
-      selectedPeriod,
-      DateUtils.toDateAtNoon(new Date()),
-      itemEvents,
-      categories,
-      periodOffset,
-    );
-
+  const { chartData, totalBills } = useMemo(() => {
     const { bills: allBills } = getUpcomingBills(
       itemEvents,
       categories,
@@ -195,85 +175,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
     const totalBills = allBills.length;
 
-    if (totalBills > 20 && selectedPeriod !== 'daily') {
-      const isWeeklyView = selectedPeriod === 'weekly';
-      const groups = new Map<
-        string,
-        {
-          name: string;
-          amount: number;
-          count: number;
-          urgency: string;
-          daysUntil: number;
-          displayName: string;
-          dueDate: string;
-        }
-      >();
-
-      allBills.forEach((bill) => {
-        let groupKey: string;
-        let groupName: string;
-
-        if (isWeeklyView) {
-          const billDate = DateUtils.toDateAtNoon(bill.event.dueOn);
-          const dayName = DateUtils.formatDate(billDate, 'EEE');
-          groupKey = bill.dueDate;
-          groupName = `${dayName} ${bill.dueDate}`;
-        } else {
-          const periodStartDate = DateUtils.toDateAtNoon(startDate);
-          const billDate = DateUtils.toDateAtNoon(bill.event.dueOn);
-          const daysFromPeriodStart = Math.floor(
-            (billDate.getTime() - periodStartDate.getTime()) /
-              (24 * 60 * 60 * 1000),
-          );
-          const weekNum = Math.floor(daysFromPeriodStart / 7);
-          groupKey = `week_${weekNum}`;
-          groupName = `Week ${weekNum + 1}`;
-        }
-
-        if (!groups.has(groupKey)) {
-          groups.set(groupKey, {
-            name: groupName,
-            amount: 0,
-            count: 0,
-            urgency: 'normal',
-            daysUntil: bill.daysUntil,
-            displayName: groupName,
-            dueDate: isWeeklyView ? groupKey : '',
-          });
-        }
-
-        const group = groups.get(groupKey)!;
-        group.amount += bill.amount;
-        group.count += 1;
-
-        if (bill.daysUntil < group.daysUntil) {
-          group.daysUntil = bill.daysUntil;
-        }
-
-        if (bill.urgency === 'critical' || group.urgency === 'critical') {
-          group.urgency = 'critical';
-        } else if (bill.urgency === 'warning' || group.urgency === 'warning') {
-          group.urgency = 'warning';
-        }
-      });
-
-      const groupedData = Array.from(groups.values())
-        .sort((a, b) => a.daysUntil - b.daysUntil)
-        .map((group) => ({
-          ...group,
-          name: `${group.name} (${group.count} bills)`,
-          displayName: group.displayName,
-          category: isWeeklyView ? 'Daily Summary' : 'Weekly Summary',
-        }));
-
-      return {
-        chartData: groupedData,
-        totalBills,
-        isGrouped: true,
-      };
-    }
-
+    // Sort bills chronologically by event date
     const sortedBills = [...allBills].sort((a, b) => {
       const aDate = (a as any).eventDate
         ? (a as any).eventDate.getTime()
@@ -284,9 +186,10 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       return aDate - bDate;
     });
 
+    // Track duplicate names to make them unique
     const nameCount = new Map<string, number>();
 
-    const displayData = sortedBills.slice(0, 15).map((bill, index) => {
+    const displayData = sortedBills.map((bill, index) => {
       const count = nameCount.get(bill.name) || 0;
       nameCount.set(bill.name, count + 1);
       const uniqueDisplayName =
@@ -300,22 +203,9 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       };
     });
 
-    const finalData = [...displayData].sort((a, b) => {
-      if (a.sortIndex !== undefined && b.sortIndex !== undefined) {
-        return a.sortIndex - b.sortIndex;
-      }
-      const aDate = (a as any).eventDate?.getTime() || 0;
-      const bDate = (b as any).eventDate?.getTime() || 0;
-      if (aDate && bDate) {
-        return aDate - bDate;
-      }
-      return a.daysUntil - b.daysUntil;
-    });
-
     return {
-      chartData: finalData,
+      chartData: displayData,
       totalBills,
-      isGrouped: false,
     };
   }, [itemEvents, categories, currency, selectedPeriod, periodOffset]);
 
@@ -343,7 +233,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
         const total = items.reduce((sum, item) => sum + item.amount, 0);
         const children: TreeLegendItem[] = items.map((item) => ({
-          name: ('originalName' in item && item.originalName) ? item.originalName : item.name,
+          name: item.displayName, // Use displayName to show unique instances
           value: item.amount,
           color: getBarColor(urgency),
         }));
@@ -367,6 +257,17 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
     const svg = select(svgRef.current);
     const isMobile = dimensions.width < 768;
+
+    // Minimum bar width for horizontal scrolling
+    const MIN_BAR_WIDTH = 50; // Minimum width per bar in pixels
+    const BAR_PADDING = 0.2; // Padding between bars (20%)
+
+    // Calculate required width based on number of bars
+    const numBars = chartData.length;
+    const totalBarWidth = numBars * MIN_BAR_WIDTH;
+
+    // Use either container width or calculated width (whichever is larger)
+    const chartWidth = Math.max(dimensions.width, totalBarWidth);
 
     // Truncate long labels to prevent cropping
     const MAX_LABEL_LENGTH = isMobile ? 12 : 15;
@@ -414,10 +315,13 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     };
 
     const dims = calculateDimensions(
-      dimensions.width,
+      chartWidth, // Use calculated chart width instead of container width
       dimensions.height,
       margins,
     );
+
+    // Update SVG width state for horizontal scrolling
+    setSvgWidth(chartWidth);
 
     // Clear previous content
     svg.selectAll('*').remove();
@@ -433,7 +337,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     const xScale = createBandScale(
       chartData.map((d) => d.displayName),
       [0, dims.innerWidth],
-      0.2,
+      BAR_PADDING,
     );
 
     const yScale = createLinearScale(
@@ -570,6 +474,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
     // Build set of highlighted indices
     const highlightedIndices = new Set<number>();
+    let scrollToIndex: number | null = null;
 
     // If hovering a legend item
     if (hoveredLegendItem) {
@@ -577,10 +482,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       if (hoveredLegendItem.children) {
         hoveredLegendItem.children.forEach((child) => {
           const index = chartData.findIndex(
-            (chartItem) => {
-              const itemName = ('originalName' in chartItem && chartItem.originalName) ? chartItem.originalName : chartItem.name;
-              return itemName === child.name;
-            },
+            (chartItem) => chartItem.displayName === child.name,
           );
           if (index !== -1) {
             highlightedIndices.add(index);
@@ -589,13 +491,11 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       } else {
         // Single item hover
         const index = chartData.findIndex(
-          (chartItem) => {
-            const itemName = ('originalName' in chartItem && chartItem.originalName) ? chartItem.originalName : chartItem.name;
-            return itemName === hoveredLegendItem.name;
-          },
+          (chartItem) => chartItem.displayName === hoveredLegendItem.name,
         );
         if (index !== -1) {
           highlightedIndices.add(index);
+          scrollToIndex = index; // Scroll to this bar
         }
       }
     }
@@ -609,6 +509,33 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       .attr('fill-opacity', (_d: any, i: number) =>
         highlightedIndices.size === 0 || highlightedIndices.has(i) ? 1 : 0.3,
       );
+
+    // Scroll the highlighted bar into view
+    if (scrollToIndex !== null && containerRef.current) {
+      const bar = svg.selectAll('.bar').nodes()[scrollToIndex] as SVGRectElement;
+      if (bar) {
+        const barBBox = bar.getBBox();
+        const barX = barBBox.x;
+        const barWidth = barBBox.width;
+        const containerScrollLeft = containerRef.current.scrollLeft;
+        const containerWidth = containerRef.current.clientWidth;
+
+        // Calculate if bar is outside the visible area
+        const barLeft = barX;
+        const barRight = barX + barWidth;
+        const visibleLeft = containerScrollLeft;
+        const visibleRight = containerScrollLeft + containerWidth;
+
+        // Scroll to center the bar if it's not fully visible
+        if (barLeft < visibleLeft || barRight > visibleRight) {
+          const scrollTarget = barLeft - containerWidth / 2 + barWidth / 2;
+          containerRef.current.scrollTo({
+            left: Math.max(0, scrollTarget),
+            behavior: 'smooth',
+          });
+        }
+      }
+    }
   }, [hoveredBar, hoveredLegendItem, chartData]);
 
   const hasData = chartData.length > 0;
@@ -741,25 +668,69 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
             }}
           >
             <div
-              ref={containerRef}
               style={{
                 position: 'relative',
                 width: '100%',
                 height: '100%',
               }}
             >
-              <svg
-                ref={svgRef}
-                width={dimensions.width}
-                height={dimensions.height}
-                style={{ display: 'block' }}
-              />
-              <D3Tooltip
-                visible={tooltipData.visible}
-                position={tooltipData.position}
-                containerWidth={dimensions.width}
-                containerHeight={dimensions.height}
+              {/* Chart scroll container */}
+              <div
+                ref={containerRef}
+                style={{
+                  position: 'relative',
+                  width: '100%',
+                  height: '100%',
+                  overflowX: 'auto', // Enable horizontal scrolling
+                  overflowY: 'hidden',
+                }}
               >
+                <svg
+                  ref={svgRef}
+                  width={svgWidth} // Use calculated width for scrolling
+                  height={dimensions.height}
+                  style={{ display: 'block', minWidth: dimensions.width }}
+                />
+              </div>
+
+              {/* Scroll indicators - fade gradients on edges */}
+              {svgWidth > dimensions.width && (
+                <>
+                  {/* Left scroll indicator */}
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      top: 0,
+                      bottom: 0,
+                      width: '40px',
+                      background: 'linear-gradient(to right, var(--ion-background-color), transparent)',
+                      pointerEvents: 'none',
+                      zIndex: 1,
+                    }}
+                  />
+                  {/* Right scroll indicator */}
+                  <div
+                    style={{
+                      position: 'absolute',
+                      right: 0,
+                      top: 0,
+                      bottom: 0,
+                      width: '40px',
+                      background: 'linear-gradient(to left, var(--ion-background-color), transparent)',
+                      pointerEvents: 'none',
+                      zIndex: 1,
+                    }}
+                  />
+                </>
+              )}
+            </div>
+            <D3Tooltip
+              visible={tooltipData.visible}
+              position={tooltipData.position}
+              containerWidth={dimensions.width}
+              containerHeight={dimensions.height}
+            >
                 {tooltipData.data && (
                   <>
                     <p
@@ -852,8 +823,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                     )}
                   </>
                 )}
-              </D3Tooltip>
-            </div>
+            </D3Tooltip>
           </div>
 
           {/* Sidebar: Summary Stats and Legend */}
@@ -873,6 +843,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                 display: 'flex',
                 flexDirection: 'column',
                 flex: isMobile ? 'none' : 'auto',
+                minHeight: 0,
               }}
             >
               {/* Legend Title */}
@@ -889,44 +860,25 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                 Total Unpaid: {formatCurrency(chartData.reduce((sum, item) => sum + item.amount, 0), currency)}
               </div>
 
-              {/* Legend Container */}
-              <TreeLegend
-                items={legendItems}
-                formatValue={(value) => formatCurrency(value, currency)}
-                onItemHover={setHoveredLegendItem}
-                isMobile={isMobile}
-                fontSize={scaledFontSizes.summaryValue}
-              />
-            </div>
-
-            {/* Grouped Info */}
-            {isGrouped && (
+              {/* Legend Container - Scrollable */}
               <div
                 style={{
-                  padding: '10px 14px',
-                  border: '1px solid var(--ion-color-warning)',
-                  borderRadius: '6px',
-                  fontSize: `${scaledFontSizes.summaryValue}px`,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
+                  overflowY: 'auto',
+                  overflowX: 'hidden',
+                  flex: '1 1 auto',
+                  minHeight: 0,
                 }}
               >
-                <IonIcon
-                  icon={informationCircleOutline}
-                  style={{
-                    fontSize: `${scaledFontSizes.title}px`,
-                    color: 'var(--ion-color-warning-shade)',
-                    flexShrink: 0,
-                  }}
+                <TreeLegend
+                  items={legendItems}
+                  formatValue={(value) => formatCurrency(value, currency)}
+                  onItemHover={setHoveredLegendItem}
+                  isMobile={isMobile}
+                  fontSize={scaledFontSizes.summaryValue}
                 />
-                <span>
-                  <strong>{totalBills} expenses</strong> were found. They have
-                  been grouped by {selectedPeriod === 'weekly' ? 'day' : 'week'}{' '}
-                  for better visualization.
-                </span>
               </div>
-            )}
+            </div>
+
           </div>
         </div>
       )}
