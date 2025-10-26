@@ -29,10 +29,12 @@ interface RouteParams {
 }
 
 const ChartsPage: React.FC = () => {
-  const { budgetTrackerService } = useApp();
+  const { budgetTrackerService, isMobile } = useApp();
   const { budgetId, chartName } = useParams<RouteParams>();
   const history = useHistory();
-  const [selectedChart, setSelectedChart] = useState<string>(chartName || 'account-balance');
+  const [selectedChart, setSelectedChart] = useState<string>(
+    chartName || 'account-balance',
+  );
   const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('monthly');
   const [periodOffset, setPeriodOffset] = useState<number>(0);
   const [itemEvents, setItemEvents] = useState<GridItemEvent[]>([]);
@@ -43,28 +45,18 @@ const ChartsPage: React.FC = () => {
   const [dateRangeText, setDateRangeText] = useState<string>('');
   const [canGoPrevious, setCanGoPrevious] = useState<boolean>(false);
   const [canGoNext, setCanGoNext] = useState<boolean>(false);
-  const [isMobile, setIsMobile] = useState(
-    typeof window !== 'undefined' && window.innerWidth < 768
-  );
 
   const { fontSize } = useFontSize(); // Triggers re-render when font size changes
   // Recalculate scaled fonts when fontSize changes - don't memoize to ensure updates
   const scaledFontSizes = getScaledChartFonts();
 
-  useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth < 768);
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
-
   // Update URL when chart changes
   useEffect(() => {
     if (budgetId && selectedChart) {
-      const newRoute = ROUTES.BUDGET_TRACKER_ANALYTICS_CHART
-        .replace(':budgetId', budgetId)
-        .replace(':chartName', selectedChart);
+      const newRoute = ROUTES.BUDGET_TRACKER_ANALYTICS_CHART.replace(
+        ':budgetId',
+        budgetId,
+      ).replace(':chartName', selectedChart);
       history.replace(newRoute);
     }
   }, [selectedChart, budgetId, history]);
@@ -167,10 +159,13 @@ const ChartsPage: React.FC = () => {
   };
 
   // Memoize navigation state change handler to prevent infinite re-renders
-  const handleNavigationStateChange = useCallback((canPrev: boolean, canNext: boolean) => {
-    setCanGoPrevious(canPrev);
-    setCanGoNext(canNext);
-  }, []);
+  const handleNavigationStateChange = useCallback(
+    (canPrev: boolean, canNext: boolean) => {
+      setCanGoPrevious(canPrev);
+      setCanGoNext(canNext);
+    },
+    [],
+  );
 
   const renderChart = () => {
     switch (selectedChart) {
@@ -229,7 +224,7 @@ const ChartsPage: React.FC = () => {
             }}
           />
         );
-      case 'upcoming-bills':
+      case 'unpaid-expenses':
         return (
           <UpcomingBillsChart
             itemEvents={filteredEvents}
@@ -300,20 +295,20 @@ const ChartsPage: React.FC = () => {
             disabled={filteredEvents.length === 0}
           />
           <div className="chart-full-container">
-          <h2
-            style={{
-              margin: 0,
-              marginBottom: '20px',
-              fontSize: `${scaledFontSizes.pageTitle}px`,
-              fontWeight: 600,
-              textAlign: isMobile ? 'center' : 'left',
-              color: 'var(--ion-text-color)',
-            }}
-          >
-            {currentChartTitle}
-          </h2>
-          {renderChart()}
-        </div>
+            <h2
+              style={{
+                margin: 0,
+                marginBottom: '20px',
+                fontSize: `${scaledFontSizes.pageTitle}px`,
+                fontWeight: 600,
+                textAlign: isMobile ? 'center' : 'left',
+                color: 'var(--ion-text-color)',
+              }}
+            >
+              {currentChartTitle}
+            </h2>
+            {renderChart()}
+          </div>
         </div>
       </IonContent>
     </IonPage>

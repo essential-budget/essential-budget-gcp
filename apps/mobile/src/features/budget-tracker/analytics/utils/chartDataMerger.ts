@@ -184,6 +184,7 @@ export function mergeResolvedItemsIntoEvents(
         bg: historyItem.bg || '',
         icn: historyItem.icn || '',
         sort: 999,
+        upd: new Date().toISOString(),
       };
     }
 
@@ -225,6 +226,7 @@ export function mergeResolvedItemsIntoEvents(
         bgt: '',
         des: '',
         sort: 999,
+        upd: new Date().toISOString(),
       };
     }
 

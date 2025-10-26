@@ -55,7 +55,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
     // Query normalized tables and assemble into frontend format
     // Join with user_budget_sort to get user-specific sort order
-    const budgets = await this.sqlClient<Array<BudgetRow & { sort_order: number; share_count: number; user_permission: string; share_details_visible_to_all: boolean; is_public: boolean }>>`
+    const budgets = await this.sqlClient<Array<BudgetRow & { sort_order: number; share_count: number; user_permission: string; share_details_visible_to_all: boolean; is_public: boolean; updated_at: Date }>>`
       WITH budget_list AS (
         SELECT
           b.id,
@@ -66,6 +66,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.is_integrated_ai,
           b.share_details_visible_to_all,
           b.is_public,
+          b.updated_at,
           'owner'::text as user_permission
         FROM budgets b
         WHERE b.user_id = ${userId}
@@ -81,6 +82,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.is_integrated_ai,
           b.share_details_visible_to_all,
           b.is_public,
+          b.updated_at,
           bs.permission::text as user_permission
         FROM budgets b
         INNER JOIN budget_shares bs ON b.id = bs.budget_id
@@ -98,6 +100,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           b.is_integrated_ai,
           b.share_details_visible_to_all,
           b.is_public,
+          b.updated_at,
           'view'::text as user_permission
         FROM budgets b
         INNER JOIN public_budget_users pbu ON b.id = pbu.budget_id
@@ -133,7 +136,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ...(b.share_count > 0 && { shrCnt: b.share_count }),
       perm: b.user_permission as 'owner' | 'edit' | 'view',
       shrVis: b.share_details_visible_to_all || false,
-      ...(b.is_public && { isPub: true })
+      ...(b.is_public && { isPub: true }),
+      upd: b.updated_at.toISOString()
     }));
 
     // Don't publish events for read operations
@@ -186,6 +190,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       is_integrated_ai: boolean | null;
       share_details_visible_to_all: boolean | null;
       is_public: boolean | null;
+      updated_at: Date;
     }>>`
       SELECT
         id,
@@ -195,7 +200,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
         is_ai_generated,
         is_integrated_ai,
         share_details_visible_to_all,
-        is_public
+        is_public,
+        updated_at
       FROM budgets
       WHERE id = ${budgetId}
     `;
@@ -213,7 +219,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ...(budget.is_ai_generated && { ai: true }),
       ...(budget.is_integrated_ai && { int: true }),
       shrVis: budget.share_details_visible_to_all || false,
-      ...(budget.is_public && { isPub: true })
+      ...(budget.is_public && { isPub: true }),
+      upd: budget.updated_at.toISOString()
     };
 
     // Don't publish events for read operations
@@ -240,6 +247,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         currency: string;
         is_ai_generated: boolean;
         is_integrated_ai: boolean;
+        updated_at: Date;
       }>>`
         INSERT INTO budgets (
           user_id,
@@ -272,7 +280,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
         nm: created.name,
         cur: created.currency,
         ...(created.is_ai_generated && { ai: true }),
-        ...(created.is_integrated_ai && { int: true })
+        ...(created.is_integrated_ai && { int: true }),
+        upd: created.updated_at.toISOString()
       };
 
       console.log('🔵 [BUDGET CREATE] About to publishEvent - eventType: budget:created');
@@ -929,6 +938,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       is_ai_generated: boolean | null;
       is_integrated_ai: boolean | null;
       is_public: boolean;
+      updated_at: Date;
     }>>`
       SELECT
         id,
@@ -937,7 +947,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
         currency,
         is_ai_generated,
         is_integrated_ai,
-        is_public
+        is_public,
+        updated_at
       FROM budgets
       WHERE id = ${budgetId}::uuid
         AND is_public = true
@@ -954,7 +965,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
       cur: budget.currency,
       ...(budget.is_ai_generated && { ai: true }),
       ...(budget.is_integrated_ai && { int: true }),
-      isPub: true
+      isPub: true,
+      upd: budget.updated_at.toISOString()
     };
   }
 

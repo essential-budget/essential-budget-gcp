@@ -34,6 +34,7 @@ describe('chartDataMerger', () => {
               nm: 'Test Category',
               typ: 'E',
               bgt: '',
+              upd: new Date().toISOString(),
             } as Category,
             bgt: 'budget1',
           } as any,
@@ -71,6 +72,7 @@ describe('chartDataMerger', () => {
               nm: 'Housing',
               typ: 'E',
               bgt: '',
+              upd: new Date().toISOString(),
             } as Category,
             bgt: 'budget1',
           } as any,
@@ -97,6 +99,7 @@ describe('chartDataMerger', () => {
           bgtId: 'budget1',
           usrId: 'user1',
           dt: new Date('2025-09-03'),
+          upd: new Date('2025-09-03').toISOString(),
         } as HistoryItem,
       ];
 
@@ -134,6 +137,7 @@ describe('chartDataMerger', () => {
               nm: 'Groceries',
               typ: 'E',
               bgt: '',
+              upd: new Date().toISOString(),
             } as Category,
             bgt: 'budget1',
           } as any,
@@ -161,6 +165,7 @@ describe('chartDataMerger', () => {
           bgtId: 'budget1',
           usrId: 'user1',
           dt: new Date('2025-09-03'),
+          upd: new Date('2025-09-03').toISOString(),
         } as HistoryItem,
         {
           id: 'history2',
@@ -179,11 +184,12 @@ describe('chartDataMerger', () => {
           bgtId: 'budget1',
           usrId: 'user1',
           dt: new Date('2025-09-03'),
+          upd: new Date('2025-09-03').toISOString(),
         } as HistoryItem,
       ];
 
       const categories: Category[] = [
-        { id: 'cat2', nm: 'Groceries', typ: 'E', bgt: '', sort: 100 },
+        { id: 'cat2', nm: 'Groceries', typ: 'E', bgt: '', sort: 100, upd: new Date().toISOString() },
         // Note: Housing category is NOT in current categories (deleted)
       ];
 
@@ -240,6 +246,7 @@ describe('chartDataMerger', () => {
           bgtId: 'budget1',
           usrId: 'user1',
           dt: new Date('2025-09-01'),
+          upd: new Date('2025-09-01').toISOString(),
         } as HistoryItem,
       ];
 
@@ -291,6 +298,7 @@ describe('chartDataMerger', () => {
               nm: 'Category 1',
               typ: 'E',
               bgt: '',
+              upd: new Date().toISOString(),
             } as Category,
             bgt: 'budget1',
           } as any,
@@ -315,6 +323,7 @@ describe('chartDataMerger', () => {
           bgtId: 'budget1',
           usrId: 'user1',
           dt: new Date('2025-09-02'),
+          upd: new Date('2025-09-02').toISOString(),
         } as HistoryItem,
         // New resolved item not in events
         {
@@ -331,6 +340,7 @@ describe('chartDataMerger', () => {
           bgtId: 'budget1',
           usrId: 'user1',
           dt: new Date('2025-09-01'),
+          upd: new Date('2025-09-01').toISOString(),
         } as HistoryItem,
       ];
 

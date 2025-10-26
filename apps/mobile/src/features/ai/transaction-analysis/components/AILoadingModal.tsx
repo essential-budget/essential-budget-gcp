@@ -45,7 +45,7 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
             <Bot
               size={80}
               style={{
-                color: 'var(--ion-color-success)',
+                color: 'var(--ion-color-primary)',
               }}
             />
             {/* Rotating circle animation */}
@@ -56,9 +56,9 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
                 left: '-10px',
                 right: '-10px',
                 bottom: '-10px',
-                border: '3px solid var(--ion-color-success-tint)',
+                border: '3px solid var(--ion-color-primary-tint)',
                 borderRadius: '50%',
-                borderTopColor: 'var(--ion-color-success)',
+                borderTopColor: 'var(--ion-color-primary)',
                 animation: 'spin 1s linear infinite',
               }}
             />

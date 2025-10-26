@@ -37,6 +37,7 @@ const defaultCategory: Category = {
   sort: 0,
   // not editable in this form - user must drag new category to parent
   par: '',
+  upd: new Date().toISOString(),
 };
 
 interface CategoryEditModalProps {
@@ -102,6 +103,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
         icn: (category.icn as BudgetingIcons) || BudgetingIcons.FolderKanban,
         sort: category.sort ?? 0,
         par: category.par || '',
+        upd: category.upd || new Date().toISOString(),
       });
     } else {
       setFormData(defaultCategory);
@@ -169,6 +171,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
         icn: formData.icn,
         sort: isEditing ? (category!.sort ?? 100) : Math.max(...categories.map(c => c.sort ?? 100), 99) + 1,
         par: formData.par || undefined,
+        upd: new Date().toISOString(),
       };
 
       await onSave(categoryToSave);

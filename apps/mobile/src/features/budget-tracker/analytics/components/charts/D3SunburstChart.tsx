@@ -6,6 +6,7 @@ import { scaleOrdinal } from 'd3-scale';
 import { quantize } from 'd3-interpolate';
 import { interpolateRainbow } from 'd3-scale-chromatic';
 import type { HierarchyNode, HierarchyRectangularNode } from 'd3-hierarchy';
+import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { getScaledChartFonts, getFontScale } from '@/core/utils/FontScaleUtils';
 import TreeLegend, { TreeLegendItem } from './d3/TreeLegend';
@@ -59,9 +60,8 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     useState<any>(null);
   const [hoveredLegendItem, setHoveredLegendItem] =
     useState<TreeLegendItem | null>(null);
-  const [isMobile, setIsMobile] = useState(
-    typeof window !== 'undefined' && window.innerWidth < 768,
-  );
+
+  const { isMobile } = useApp();
 
   // Convert partitioned data to TreeLegendItem format for the legend
   const legendItems = useMemo<TreeLegendItem[]>(() => {
@@ -79,14 +79,6 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     const scale = getFontScale();
     return Math.round(300 * scale);
   }, [fontSize]);
-
-  useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth < 768);
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
 
   useEffect(() => {
     if (!svgRef.current || !data) return;

@@ -46,12 +46,14 @@ export const ItemBaseSchema = z.object({
   sch: z.array(ScheduleBaseSchema), // schedules
 });
 
-// Runtime item schema (includes ID and bgt)
+// Runtime item schema (includes ID, bgt, and timestamp)
 export const ItemSchema = ItemBaseSchema.extend({
   // The item id
   id: z.string(),
   // The budget id
   bgt: z.string(),
+  // Updated at timestamp (ISO 8601 string from database)
+  upd: z.string(),
   sch: z.array(ScheduleSchema), // schedules with IDs
 });
 

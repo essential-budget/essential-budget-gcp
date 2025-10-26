@@ -970,6 +970,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       clr: '#ccc',
       bg: '#f5f5f5',
       icn: 'folder',
+      upd: new Date().toISOString(),
     };
   }
 
@@ -1862,6 +1863,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           itemId: event.item.id,
           pos: event.pos,
           txs: [],
+          upd: new Date().toISOString(),
         } as ItemEventChange;
       }
 
@@ -1932,6 +1934,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           catId: event.item.category.id || '',
           catTyp: event.item.category.typ || 'E',
           catNm: event.item.category.nm || '',
+          upd: new Date().toISOString(),
         };
         await this.historyRepository.createHistoryItem(historyItem);
       }
@@ -2168,6 +2171,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         pos: existingChange?.pos || event.pos,
         // Apply new changes (will override existing fields if present)
         ...eventChange,
+        // Update timestamp
+        upd: existingChange?.upd || new Date().toISOString(),
       };
 
       // Remove fields explicitly set to undefined (for field deletion)
@@ -2442,6 +2447,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       chg: event.change || undefined,
       // Transaction hash if this resolution was from transaction matching
       txHsh: transactionHash,
+      upd: new Date().toISOString(),
     };
   }
 

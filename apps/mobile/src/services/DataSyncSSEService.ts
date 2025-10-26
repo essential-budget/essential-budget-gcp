@@ -287,10 +287,7 @@ export class DataSyncSSEService {
    * Connect to the SSE endpoint using fetch-event-source with Authorization header
    */
   async connect(): Promise<void> {
-    // console.log('!!! [SSE] connect() called, isConnecting:', this.isConnecting, 'connected:', this.isConnectedFlag);
-
     if (this.abortController || this.isConnecting) {
-      // console.log('!!! [SSE] Already connected or connecting, skipping');
       return;
     }
 
@@ -300,14 +297,11 @@ export class DataSyncSSEService {
 
       const user = auth.currentUser;
       if (!user) {
-        // console.warn('!!! [SSE] No authenticated user, skipping SSE connection');
         this.isConnecting = false;
         return;
       }
 
-      // console.log('!!! [SSE] Getting Firebase ID token...');
       const token = await user.getIdToken();
-      // console.log('!!! [SSE] Token obtained, length:', token.length);
 
       // Create abort controller for this connection
       this.abortController = new AbortController();

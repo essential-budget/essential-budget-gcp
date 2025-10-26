@@ -156,6 +156,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
         bg: formData.bg,
         icn: formData.icn,
         sort: isEditing ? account!.sort : Math.max(...accounts.map(a => a.sort), 99) + 1,
+        upd: new Date().toISOString(),
       };
 
       await onSave(accountToSave);
