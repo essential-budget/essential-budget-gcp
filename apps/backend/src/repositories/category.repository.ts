@@ -131,6 +131,11 @@ export class CategoryRepository extends BaseRepository<Category> {
    * Create a new category
    */
   async create(userId: string, category: Omit<Category, 'id' | 'children' | 'upd'>): Promise<Category> {
+    // If creating a category with a parent, validate no circular reference would be created
+    if (category.par) {
+      await this.validateNoCircularReferenceForBudget(category.bgt, category.par, undefined);
+    }
+
     return this.executeInTransaction(async () => {
       const result = await this.sqlClient`
         INSERT INTO categories (
@@ -206,6 +211,21 @@ export class CategoryRepository extends BaseRepository<Category> {
    * Update a category
    */
   async update(userId: string, categoryId: string, updates: Partial<Omit<Category, 'id' | 'bgt' | 'children' | 'upd'>>): Promise<Category | null> {
+    // If trying to set a parent, check if this category has children
+    if (updates.par !== undefined && updates.par !== null) {
+      const children = await this.sqlClient<CategoryRow[]>`
+        SELECT id FROM categories
+        WHERE parent_id = ${categoryId}
+        LIMIT 1
+      `;
+      if (children.length > 0) {
+        throw new Error('Cannot set parent on a category that has subcategories. Please move or delete subcategories first.');
+      }
+
+      // Validate no circular reference: check if the new parent is a descendant
+      await this.validateNoCircularReference(categoryId, updates.par);
+    }
+
     const updateFields: Record<string, unknown> = {};
 
     if (updates.typ !== undefined) updateFields.type = updates.typ;
@@ -379,6 +399,63 @@ export class CategoryRepository extends BaseRepository<Category> {
       children: [],
       upd: cat.updated_at.toISOString(),
     }));
+  }
+
+  /**
+   * Validate that setting a parent doesn't create a circular reference
+   * Prevents: A -> B -> C -> A (where trying to set A's parent to C)
+   * Optimized: Fetches all categories once and validates in memory
+   */
+  private async validateNoCircularReference(categoryId: string, newParentId: string): Promise<void> {
+    // Get the category to find its budget_id
+    const [category] = await this.sqlClient<Array<{ budget_id: string }>>`
+      SELECT budget_id FROM categories WHERE id = ${categoryId}
+    `;
+    if (!category) {
+      throw new Error('Category not found');
+    }
+
+    await this.validateNoCircularReferenceForBudget(category.budget_id, newParentId, categoryId);
+  }
+
+  /**
+   * Validate circular reference for a budget (used by both create and update)
+   * @param budgetId - The budget to check
+   * @param newParentId - The proposed parent category ID
+   * @param categoryId - The category being updated (undefined for new categories)
+   */
+  private async validateNoCircularReferenceForBudget(
+    budgetId: string,
+    newParentId: string,
+    categoryId?: string,
+  ): Promise<void> {
+    // Fetch all categories in the budget once (efficient single query)
+    const allCategories = await this.sqlClient<Array<{ id: string; parent_id: string | null }>>`
+      SELECT id, parent_id FROM categories WHERE budget_id = ${budgetId}
+    `;
+
+    // Build parent lookup map for O(1) access
+    const parentMap = new Map<string, string | null>();
+    for (const cat of allCategories) {
+      parentMap.set(cat.id, cat.parent_id);
+    }
+
+    // Walk up the parent chain in memory to ensure we don't encounter the category being updated
+    const visited = new Set<string>();
+    let currentId: string | null = newParentId;
+
+    while (currentId) {
+      // Check if we've looped back to the category we're updating (circular reference)
+      if (categoryId && currentId === categoryId) {
+        throw new Error('Cannot set parent: this would create a circular reference.');
+      }
+      // Check if we've visited this node before (circular reference in existing hierarchy)
+      if (visited.has(currentId)) {
+        throw new Error('Cannot set parent: circular reference detected in existing hierarchy.');
+      }
+      visited.add(currentId);
+      currentId = parentMap.get(currentId) || null;
+    }
   }
 
   /**

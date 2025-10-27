@@ -1485,8 +1485,27 @@ export class ApiService {
     if (!this.budgetId) throw new Error('No budget selected');
 
     const tempId = `temp-${uuidv4()}`;
-    const optimisticCategory = { ...category, id: tempId };
+    const optimisticCategory = {
+      ...category,
+      id: tempId,
+      // Ensure upd is always a string (not a Date object)
+      upd: new Date().toISOString()
+    };
     const currentCategories = this.categoriesSubject.value ?? [];
+
+    // Validate: No circular references when creating with a parent
+    if (category.par) {
+      const visited = new Set<string>();
+      let currentId: string | null | undefined = category.par;
+      while (currentId) {
+        if (visited.has(currentId)) {
+          throw new Error('Cannot set parent: circular reference detected in existing hierarchy.');
+        }
+        visited.add(currentId);
+        const parent = currentCategories.find((c) => c.id === currentId);
+        currentId = parent?.par;
+      }
+    }
 
     return this.enhancedMutationService.executeMutation(
       'category',
@@ -1563,6 +1582,29 @@ export class ApiService {
       throw new Error('Category not found');
     }
 
+    // Validate: Category with children cannot have a parent set
+    if (updates.par !== undefined && updates.par !== null) {
+      const hasChildren = currentCategories.some((c) => c.par === id);
+      if (hasChildren) {
+        throw new Error('Cannot set parent on a category that has subcategories. Please move or delete subcategories first.');
+      }
+
+      // Validate: No circular references
+      const visited = new Set<string>();
+      let currentId: string | null | undefined = updates.par;
+      while (currentId) {
+        if (currentId === id) {
+          throw new Error('Cannot set parent: this would create a circular reference.');
+        }
+        if (visited.has(currentId)) {
+          throw new Error('Cannot set parent: circular reference detected in existing hierarchy.');
+        }
+        visited.add(currentId);
+        const parent = currentCategories.find((c) => c.id === currentId);
+        currentId = parent?.par;
+      }
+    }
+
     await this.enhancedMutationService.executeMutation(
       'category',
       `budget:${this.budgetId}:category:${id}`,
@@ -1580,7 +1622,12 @@ export class ApiService {
 
         optimisticUpdate: () => {
           console.log(`[OPTIMISTIC:update-category] Updating category ${id}`);
-          const optimisticCategory = { ...currentCategory, ...updates };
+          const optimisticCategory = {
+            ...currentCategory,
+            ...updates,
+            // Ensure upd is always a string (not a Date object)
+            upd: new Date().toISOString()
+          };
 
           // Update the category in the flat array with hierarchy rebuild
           const updated = currentCategories.map((c) =>

@@ -202,6 +202,8 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
       }
     } catch (error) {
       console.error('Error updating categories:', error);
+      // Re-throw so SortableTree can revert optimistic update
+      throw error;
     }
   };
 

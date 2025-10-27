@@ -76,6 +76,11 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
   const [categories, setCategories] = useState<Category[]>([]);
   const [isDuplicateName, setIsDuplicateName] = useState(false);
 
+  // Check if the current category has children
+  const hasChildren = isEditing && category
+    ? categories.some((c) => c.par === category.id)
+    : false;
+
   // Ref for name input field
   const nameInputRef = useRef<HTMLIonInputElement>(null);
   const isClosingRef = useRef(false);
@@ -373,7 +378,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
                   }))
                 }
                 interface="popover"
-                disabled={isSaving || isReadOnly}
+                disabled={isSaving || isReadOnly || hasChildren}
                 placeholder="None (Top-level)"
               >
                 <IonSelectOption value="none">None (Top-level)</IonSelectOption>

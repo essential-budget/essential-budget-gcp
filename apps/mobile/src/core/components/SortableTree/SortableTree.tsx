@@ -61,7 +61,7 @@ interface Props {
     parentId: string | null,
     overId: string | null,
     items: TreeItem[],
-  ) => void;
+  ) => void | Promise<void>;
   onChange?: (items: TreeItem[]) => void; // Added to handle item state changes
 }
 
@@ -372,12 +372,30 @@ export function SortableTree({
       setOptimisticItems(newItems);
 
       onChange?.(newItems);
-      onDrop?.(
-        active.id.toString(),
-        parentId?.toString() ?? null,
-        over.id.toString(),
-        newItems,
-      );
+
+      // Call onDrop and handle errors by reverting optimistic update
+      if (onDrop) {
+        const dropResult = onDrop(
+          active.id.toString(),
+          parentId?.toString() ?? null,
+          over.id.toString(),
+          newItems,
+        );
+
+        // If onDrop returns a promise, wait for it and revert on error
+        if (dropResult && typeof dropResult === 'object' && 'catch' in dropResult) {
+          (dropResult as Promise<void>).catch((error: Error) => {
+            console.error('[SortableTree] Drop failed, reverting optimistic update:', error);
+            setOptimisticItems(null);
+            presentToast({
+              message: error.message || 'Failed to update category',
+              duration: 3000,
+              position: 'bottom',
+              color: 'danger',
+            });
+          });
+        }
+      }
     }
   }
 
