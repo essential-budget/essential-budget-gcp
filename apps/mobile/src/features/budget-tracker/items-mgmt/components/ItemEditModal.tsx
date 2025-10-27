@@ -129,6 +129,8 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const [hasAttemptedSave, setHasAttemptedSave] = useState(false);
   const contentRef = useRef<HTMLIonContentElement>(null);
   const accordionGroup = useRef<HTMLIonAccordionGroupElement>(null);
+  const firstInputRef = useRef<HTMLIonInputElement>(null);
+  const isClosingRef = useRef(false);
   const [isDuplicateName, setIsDuplicateName] = useState(false);
   const [loadedItems, setLoadedItems] = useState<Item[]>([]);
   const [justSaved, setJustSaved] = useState(false);
@@ -151,6 +153,16 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
 
+  // Focus name input when modal opens (with slight delay for modal animation)
+  useEffect(() => {
+    if (isOpen && !isReadOnly) {
+      const timer = setTimeout(() => {
+        firstInputRef.current?.setFocus();
+      }, 300);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen, isReadOnly]);
+
   // Use loadedItems if items prop is empty
   const itemsToCheck = items.length > 0 ? items : loadedItems;
 
@@ -164,6 +176,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   // Reset form when props change
   useEffect(() => {
     if (isOpen) {
+      isClosingRef.current = false; // Reset the closing flag when modal opens
       setIsFormInitialized(false); // Reset initialization flag
       if (item) {
         setIsEditing(true);
@@ -206,7 +219,13 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       // Mark form as initialized after a brief delay to ensure state updates are complete
       setTimeout(() => setIsFormInitialized(true), 50);
     } else {
-      // Modal is closing
+      // Modal is closing - reset all validation state
+      setTouched({
+        nm: false,
+        cat: false,
+        act: false,
+      });
+      setIsDuplicateName(false);
       if (justSaved) {
         // Clear the flag when modal closes after a save
         setJustSaved(false);
@@ -216,8 +235,8 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
 
   // Check for duplicate name across all items
   useEffect(() => {
-    // Don't check for duplicates if we just saved or are currently saving
-    if (justSaved || isSaving) {
+    // Skip validation when modal is not open, just saved, or currently saving
+    if (!isOpen || justSaved || isSaving) {
       return;
     }
 
@@ -231,12 +250,15 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       // Skip if it's the same item we're editing
       if (isEditing && i.id === item?.id) return false;
 
+      // Skip optimistically-added items with temp IDs
+      if (i.id.startsWith('temp-')) return false;
+
       // Check if name matches (case-insensitive)
       return i.nm.toLowerCase() === formData.nm.trim().toLowerCase();
     });
 
     setIsDuplicateName(duplicate);
-  }, [formData.nm, itemsToCheck, isEditing, item, justSaved, isSaving]);
+  }, [formData.nm, itemsToCheck, isEditing, item, justSaved, isSaving, isOpen]);
 
   const scrollToAccordion = (id: string) => {
     setTimeout(() => {
@@ -585,6 +607,14 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     // Mark that we just saved to prevent duplicate check false positives
     setJustSaved(true);
 
+    // Reset validation state BEFORE closing to prevent errors from showing
+    setTouched({
+      nm: false,
+      cat: false,
+      act: false,
+    });
+    setIsDuplicateName(false);
+
     onClose();
   };
 
@@ -626,18 +656,33 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     }
   };
 
+  const handleModalClose = () => {
+    // Set ref immediately (synchronous) to prevent validation errors during close
+    isClosingRef.current = true;
+
+    // Reset validation state
+    setTouched({
+      nm: false,
+      cat: false,
+      act: false,
+    });
+    setIsDuplicateName(false);
+
+    onClose();
+  };
+
   return (
     <StandardModalLayout
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={handleModalClose}
       onSave={isReadOnly ? undefined : handleSave}
       title={isEditing ? (isReadOnly ? 'View Item' : 'Edit Item') : 'Add Item'}
       isSaving={isSaving}
       isValid={isFormValid}
     >
       <IonContent ref={contentRef} className="item-edit-modal">
-        {/* Item Details Form */}
-        <IonList className="eb-form" inset={true}>
+          {/* Item Details Form */}
+          <IonList className="eb-form" inset={true}>
           <IonItem>
             <div style={{ width: '100%' }}>
               <FieldLabel
@@ -647,13 +692,17 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                 infoTriggerId="item-name-info"
               />
               <IonInput
+                ref={firstInputRef}
                 className="no-underline"
                 value={formData.nm}
                 onIonInput={(e) => {
                   setFormData((prev) => ({ ...prev, nm: e.detail.value! }));
                   setTouched((prev) => ({ ...prev, nm: true }));
                 }}
-                onIonBlur={() => setTouched((prev) => ({ ...prev, nm: true }))}
+                onIonBlur={() => {
+                  // Don't mark as touched on blur - only on input
+                  // This prevents validation errors when clicking close button causes blur
+                }}
                 placeholder="Enter item name"
                 maxlength={50}
                 counterFormatter={(inputLength, maxLength) =>
@@ -662,7 +711,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                 required={true}
                 disabled={isSaving}
                 readonly={isReadOnly}
-                autofocus={!isReadOnly}
                 autocorrect="off"
                 autocapitalize="off"
               />
@@ -674,7 +722,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                       ? `An item named "${formData.nm.trim()}" already exists`
                       : ''
                 }
-                show={touched.nm && (!formData.nm.trim() || isDuplicateName)}
+                show={!isClosingRef.current && isOpen && touched.nm && (!formData.nm.trim() || isDuplicateName)}
               />
             </div>
           </IonItem>
@@ -793,7 +841,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                   </div>
                   <FormError
                     message="Required"
-                    show={touched.cat && !formData.cat}
+                    show={!isClosingRef.current && isOpen && touched.cat && !formData.cat}
                   />
                 </>
               )}
@@ -884,7 +932,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                   </div>
                   <FormError
                     message="Required"
-                    show={touched.act && !formData.act}
+                    show={!isClosingRef.current && isOpen && touched.act && !formData.act}
                   />
                 </>
               )}

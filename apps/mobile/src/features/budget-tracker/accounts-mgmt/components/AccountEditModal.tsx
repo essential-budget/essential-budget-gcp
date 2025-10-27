@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   IonContent,
   IonList,
@@ -71,31 +71,43 @@ const AccountForm: React.FC<AccountFormProps> = ({
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [isDuplicateName, setIsDuplicateName] = useState(false);
+  const nameInputRef = useRef<HTMLIonInputElement>(null);
+  const isClosingRef = useRef(false);
 
   // Reset form when props change
   useEffect(() => {
-    if (isEditing && account) {
-      // Format the balance for display
-      const bal = NumberUtils.formatCurrency(account.bal, currency);
+    if (isOpen) {
+      isClosingRef.current = false;
+      if (isEditing && account) {
+        // Format the balance for display
+        const bal = NumberUtils.formatCurrency(account.bal, currency);
 
-      setFormData({
-        id: account.id,
-        bgt: account.bgt || '',
-        nm: account.nm,
-        des: account.des || '',
-        bal,
-        clr: account.clr || 'white',
-        bg: account.bg || 'navy',
-        icn: (account.icn as BudgetingIcons) || BudgetingIcons.Landmark,
-        sort: account.sort,
+        setFormData({
+          id: account.id,
+          bgt: account.bgt || '',
+          nm: account.nm,
+          des: account.des || '',
+          bal,
+          clr: account.clr || 'white',
+          bg: account.bg || 'navy',
+          icn: (account.icn as BudgetingIcons) || BudgetingIcons.Landmark,
+          sort: account.sort,
+        });
+      } else {
+        setFormData(defaultAccount);
+      }
+      setTouched({
+        nm: false,
+        bal: false,
       });
     } else {
-      setFormData(defaultAccount);
+      // Modal is closing - reset all validation state to prevent errors from showing
+      setTouched({
+        nm: false,
+        bal: false,
+      });
+      setIsDuplicateName(false);
     }
-    setTouched({
-      nm: false,
-      bal: false,
-    });
   }, [isOpen, isEditing, account, currency]);
 
   // Subscribe to accounts
@@ -110,8 +122,23 @@ const AccountForm: React.FC<AccountFormProps> = ({
     return () => subscription.unsubscribe();
   }, [budgetTrackerService, selectedBudget]);
 
+  // Focus name input when modal opens (with slight delay for modal animation)
+  useEffect(() => {
+    if (isOpen && !isReadOnly) {
+      const timer = setTimeout(() => {
+        nameInputRef.current?.setFocus();
+      }, 300);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen, isReadOnly]);
+
   // Check for duplicate name
   useEffect(() => {
+    // Skip validation when modal is not open
+    if (!isOpen) {
+      return;
+    }
+
     if (formData.nm?.trim()) {
       const duplicate = accounts.some(
         (a) =>
@@ -122,7 +149,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
     } else {
       setIsDuplicateName(false);
     }
-  }, [formData.nm, accounts, isEditing, account]);
+  }, [formData.nm, accounts, isEditing, account, isOpen]);
 
   // Validate the form before saving
   const validateForm = async (): Promise<boolean> => {
@@ -197,10 +224,17 @@ const AccountForm: React.FC<AccountFormProps> = ({
     }
   };
 
+  const handleModalClose = () => {
+    isClosingRef.current = true;
+    setTouched({ nm: false, bal: false });
+    setIsDuplicateName(false);
+    onClose();
+  };
+
   return (
     <StandardModalLayout
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={handleModalClose}
       onSave={isReadOnly ? undefined : handleFormSave}
       title={isEditing ? (isReadOnly ? 'View Account' : 'Edit Account') : 'New Account'}
       isSaving={isSaving}
@@ -214,13 +248,16 @@ const AccountForm: React.FC<AccountFormProps> = ({
             <div style={{ width: '100%' }}>
               <FieldLabel label="Account Name" required={!isReadOnly} />
               <IonInput
+                ref={nameInputRef}
                 className="no-underline"
                 value={formData.nm}
                 onIonInput={(e) => {
                   setFormData((prev) => ({ ...prev, nm: e.detail.value! }));
                   setTouched((prev) => ({ ...prev, nm: true }));
                 }}
-                onIonBlur={() => setTouched((prev) => ({ ...prev, nm: true }))}
+                onIonBlur={() => {
+                  // Don't mark as touched on blur
+                }}
                 placeholder="Enter account name"
                 maxlength={50}
                 counterFormatter={(inputLength, maxLength) =>
@@ -228,7 +265,6 @@ const AccountForm: React.FC<AccountFormProps> = ({
                 }
                 disabled={isSaving}
                 readonly={isReadOnly}
-                autofocus={!isReadOnly}
                 required={true}
                 autocorrect="off"
                 autocapitalize="off"
@@ -241,7 +277,7 @@ const AccountForm: React.FC<AccountFormProps> = ({
                       ? `An account named "${formData.nm.trim()}" already exists`
                       : ''
                 }
-                show={touched.nm && (!formData.nm.trim() || isDuplicateName)}
+                show={!isClosingRef.current && isOpen && touched.nm && (!formData.nm.trim() || isDuplicateName)}
               />
             </div>
           </IonItem>
@@ -262,7 +298,9 @@ const AccountForm: React.FC<AccountFormProps> = ({
                       bal: e.detail.value,
                     }));
                   }}
-                  onIonBlur={() => setTouched((prev) => ({ ...prev, bal: true }))}
+                  onIonBlur={() => {
+                    // Don't mark as touched on blur
+                  }}
                   required={true}
                   disabled={isSaving}
                   currency={currency}

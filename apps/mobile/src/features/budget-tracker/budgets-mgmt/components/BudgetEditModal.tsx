@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import {
   IonContent,
   IonList,
@@ -49,6 +49,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   const { isReadOnly } = useBudgetPermission();
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [isDuplicateName, setIsDuplicateName] = useState(false);
+  const isClosingRef = useRef(false);
 
   const clearForm = useCallback(() => {
     setFormData({
@@ -60,10 +61,17 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   }, [budget?.cur, budget?.nm]);
 
   useEffect(() => {
-    const isNew = !budget;
-    setIsAddMode(isNew);
-    clearForm();
-  }, [budget, clearForm]);
+    if (isOpen) {
+      isClosingRef.current = false;
+      const isNew = !budget;
+      setIsAddMode(isNew);
+      clearForm();
+    } else {
+      // Modal is closing - reset all validation state to prevent errors from showing
+      setTouched({ name: false, cur: false });
+      setIsDuplicateName(false);
+    }
+  }, [budget, clearForm, isOpen]);
 
   // Subscribe to budgets
   useEffect(() => {
@@ -77,8 +85,14 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
 
   // Check for duplicate name
   useEffect(() => {
-    // Only check for duplicates if the modal is open and the name field has been touched
-    if (isOpen && touched.name && formData.name?.trim()) {
+    // Skip validation when modal is not open
+    if (!isOpen) {
+      setIsDuplicateName(false);
+      return;
+    }
+
+    // Only check for duplicates if the name field has been touched
+    if (touched.name && formData.name?.trim()) {
       const duplicate = budgets.some(
         (b) =>
           b.nm.toLowerCase() === formData.name.trim().toLowerCase() &&
@@ -139,6 +153,9 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   };
 
   const handleClose = () => {
+    isClosingRef.current = true;
+    setTouched({ name: false, cur: false });
+    setIsDuplicateName(false);
     setIsSaving(false);
     setIsAddMode(true);
     clearForm();
@@ -174,12 +191,9 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                   }));
                   setTouched((prev) => ({ ...prev, name: true }));
                 }}
-                onIonBlur={() =>
-                  setTouched((prev) => ({
-                    ...prev,
-                    name: true,
-                  }))
-                }
+                onIonBlur={() => {
+                  // Don't mark as touched on blur
+                }}
                 maxlength={50}
                 placeholder="Enter budget name"
                 required
@@ -199,7 +213,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                       : ''
                 }
                 show={
-                  touched.name && (!formData.name.trim() || isDuplicateName)
+                  !isClosingRef.current && isOpen && touched.name && (!formData.name.trim() || isDuplicateName)
                 }
               />
             </div>

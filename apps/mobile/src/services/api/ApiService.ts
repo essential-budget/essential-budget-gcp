@@ -465,30 +465,112 @@ export class ApiService {
 
     switch (event.operation) {
       case 'created':
-        if (convertedData && !categories.find((c) => c.id === convertedData.id)) {
-          this.categoriesSubject.next([...categories, convertedData]);
+        if (convertedData) {
+          // Check if this might be replacing a temp ID from an optimistic update
+          const hasTempId = categories.some((c) => c.id.startsWith('temp-'));
+          const alreadyExists = categories.find((c) => c.id === convertedData.id);
+
+          if (hasTempId && !alreadyExists) {
+            console.log('[SSE] Replacing temp ID with real ID from created event');
+            // Replace the first temp ID category with the real one (with hierarchy rebuild)
+            const tempCategory = categories.find((c) => c.id.startsWith('temp-'));
+            const updated = categories.map((c) =>
+              c.id === tempCategory?.id
+                ? { ...convertedData, children: [] as Category[] }
+                : { ...c, children: [] as Category[] },
+            );
+
+            // Sort by sort field (same as loadCategories)
+            updated.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+
+            // Rebuild the hierarchy - same logic as backend
+            for (const cat of updated) {
+              if (cat.par) {
+                const parent = updated.find((c) => c.id === cat.par);
+                if (parent) {
+                  parent.children!.push(cat);
+                }
+              }
+            }
+
+            this.categoriesSubject.next(updated);
+          } else if (!alreadyExists) {
+            // No temp ID - this is a create from another source, add it with hierarchy rebuild
+            console.log('[SSE] Adding category from created event (no temp ID)');
+            const updated = [...categories, { ...convertedData, children: [] as Category[] }]
+              .map((c) => ({ ...c, children: [] as Category[] }));
+
+            // Sort by sort field
+            updated.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+
+            // Rebuild the hierarchy
+            for (const cat of updated) {
+              if (cat.par) {
+                const parent = updated.find((c) => c.id === cat.par);
+                if (parent) {
+                  parent.children!.push(cat);
+                }
+              }
+            }
+
+            this.categoriesSubject.next(updated);
+          }
+          // else: already exists, do nothing (prevents duplicates)
         }
         break;
 
       case 'updated':
         if (convertedData) {
-          this.categoriesSubject.next(
-            categories.map((c) => (c.id === convertedData.id ? convertedData : c)),
+          // Update with hierarchy rebuild
+          const updated = categories.map((c) =>
+            c.id === convertedData.id
+              ? { ...convertedData, children: [] as Category[] }
+              : { ...c, children: [] as Category[] },
           );
+
+          // Sort by sort field
+          updated.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+
+          // Rebuild the hierarchy
+          for (const cat of updated) {
+            if (cat.par) {
+              const parent = updated.find((c) => c.id === cat.par);
+              if (parent) {
+                parent.children!.push(cat);
+              }
+            }
+          }
+
+          this.categoriesSubject.next(updated);
+
           if (this.selectedCategorySubject.value?.id === convertedData.id) {
             this.selectedCategorySubject.next(convertedData);
           }
         }
         break;
 
-      case 'deleted':
-        this.categoriesSubject.next(
-          categories.filter((c) => c.id !== event.entityId),
-        );
+      case 'deleted': {
+        // Delete with hierarchy rebuild
+        const updated = categories.filter((c) => c.id !== event.entityId)
+          .map((c) => ({ ...c, children: [] as Category[] }));
+
+        // Rebuild the hierarchy
+        for (const cat of updated) {
+          if (cat.par) {
+            const parent = updated.find((c) => c.id === cat.par);
+            if (parent) {
+              parent.children!.push(cat);
+            }
+          }
+        }
+
+        this.categoriesSubject.next(updated);
+
         if (this.selectedCategorySubject.value?.id === event.entityId) {
           this.selectedCategorySubject.next(null);
         }
         break;
+      }
     }
   }
 
@@ -1455,27 +1537,8 @@ export class ApiService {
           );
           console.log(`[API:create-category] Response:`, created.id);
 
-          // Replace temp ID with real ID (with hierarchy rebuild)
-          const updated = this.categoriesSubject.value!.map((c) =>
-            c.id === tempId
-              ? { ...created, children: [] as Category[] }
-              : { ...c, children: [] as Category[] },
-          );
-
-          // Sort by sort field
-          updated.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
-
-          // Rebuild the hierarchy
-          for (const cat of updated) {
-            if (cat.par) {
-              const parent = updated.find((c) => c.id === cat.par);
-              if (parent) {
-                parent.children!.push(cat);
-              }
-            }
-          }
-
-          this.categoriesSubject.next(updated);
+          // Don't update state here - let SSE event handle the temp ID replacement
+          // This prevents race conditions where both apiCall and SSE handler update state
           return created;
         },
 

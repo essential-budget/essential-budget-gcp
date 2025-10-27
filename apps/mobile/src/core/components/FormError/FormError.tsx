@@ -13,7 +13,9 @@ const FormError: React.FC<FormErrorProps> = ({
   show = true,
   className = '',
 }) => {
-  if (!show || !message) return null;
+  if (!show || !message) {
+    return null;
+  }
 
   return <IonNote className={`form-error ${className}`}>{message}</IonNote>;
 };

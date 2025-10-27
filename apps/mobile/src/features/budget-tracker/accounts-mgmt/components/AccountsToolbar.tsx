@@ -99,6 +99,11 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
         // });
 
         setIsModalOpen(false);
+
+        // Delay resetting isSaving to prevent duplicate validation error during optimistic update
+        setTimeout(() => {
+          setIsSaving(false);
+        }, 1000);
       } catch (error) {
         console.error('Error saving account:', error);
         await presentToast({
@@ -106,7 +111,6 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
           color: 'danger',
           duration: 3000,
         });
-      } finally {
         setIsSaving(false);
       }
     };

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   IonContent,
   IonList,
@@ -157,6 +157,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
   const [originalTransactions, setOriginalTransactions] = useState<
     Transaction[]
   >([]);
+  const isClosingRef = useRef(false);
   const [transactionTouched, setTransactionTouched] = useState({
     amount: false,
     date: false,
@@ -165,6 +166,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
   // Reset form when modal opens
   useEffect(() => {
     if (isOpen) {
+      isClosingRef.current = false;
       if (itemEvent) {
         const formattedAmt = NumberUtils.formatCurrency(
           itemEvent.amt,
@@ -203,6 +205,15 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         setTransactions([]);
         setOriginalTransactions([]);
       }
+      setTouched({
+        nm: false,
+        amt: false,
+        payOn: false,
+        act: false,
+        cat: false,
+      });
+    } else {
+      // Modal is closing - reset touched state to prevent validation errors from showing
       setTouched({
         nm: false,
         amt: false,
@@ -815,7 +826,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                 />
                 <FormError
                   message="Required"
-                  show={touched.nm && !formData.nm.trim()}
+                  show={!isClosingRef.current && touched.nm && !formData.nm.trim()}
                 />
               </div>
             </IonItem>
@@ -872,7 +883,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                     />
                     <FormError
                       message="Required"
-                      show={touched.payOn && !formData.payOn}
+                      show={!isClosingRef.current && touched.payOn && !formData.payOn}
                     />
                   </>
                 )}
@@ -909,7 +920,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                     </IonSelect>
                     <FormError
                       message="Required"
-                      show={touched.act && !formData.act}
+                      show={!isClosingRef.current && touched.act && !formData.act}
                     />
                   </>
                 )}
@@ -946,7 +957,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                     </IonSelect>
                     <FormError
                       message="Required"
-                      show={touched.cat && !formData.cat}
+                      show={!isClosingRef.current && touched.cat && !formData.cat}
                     />
                   </>
                 )}

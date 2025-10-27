@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   IonContent,
   IonList,
@@ -6,6 +6,8 @@ import {
   IonInput,
   IonButton,
   IonIcon,
+  IonSelect,
+  IonSelectOption,
   useIonToast,
 } from '@ionic/react';
 import { trash } from 'ionicons/icons';
@@ -46,6 +48,7 @@ interface CategoryEditModalProps {
   onSave: (category: Category) => Promise<void>;
   isEditing: boolean;
   category?: Category;
+  parentCategory?: Category; // Parent category when creating a new subcategory
   isSaving: boolean;
 }
 
@@ -59,6 +62,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
   onSave,
   isEditing,
   category,
+  parentCategory,
   isSaving,
 }) => {
   // Form state
@@ -71,6 +75,10 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
   const { isReadOnly } = useBudgetPermission();
   const [categories, setCategories] = useState<Category[]>([]);
   const [isDuplicateName, setIsDuplicateName] = useState(false);
+
+  // Ref for name input field
+  const nameInputRef = useRef<HTMLIonInputElement>(null);
+  const isClosingRef = useRef(false);
 
   // Delete confirmation dialog state
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
@@ -91,40 +99,74 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
 
   // Reset form when props change
   useEffect(() => {
-    if (isEditing && category) {
-      setFormData({
-        id: category.id,
-        bgt: category.bgt,
-        nm: category.nm,
-        des: category.des || '',
-        typ: category.typ || EXPENSE_CATEGORY,
-        clr: category.clr || 'white',
-        bg: category.bg || 'navy',
-        icn: (category.icn as BudgetingIcons) || BudgetingIcons.FolderKanban,
-        sort: category.sort ?? 0,
-        par: category.par || '',
-        upd: category.upd || new Date().toISOString(),
-      });
+    if (isOpen) {
+      isClosingRef.current = false;
+      if (isEditing && category) {
+        setFormData({
+          id: category.id,
+          bgt: category.bgt,
+          nm: category.nm,
+          des: category.des || '',
+          typ: category.typ || EXPENSE_CATEGORY,
+          clr: category.clr || 'white',
+          bg: category.bg || 'navy',
+          icn: (category.icn as BudgetingIcons) || BudgetingIcons.FolderKanban,
+          sort: category.sort ?? 0,
+          par: category.par || '',
+          upd: category.upd || new Date().toISOString(),
+        });
+      } else {
+        // When adding a new category, set parent based on selection
+        let parentId = '';
+        if (parentCategory) {
+          // If selected category is a subcategory, use its parent
+          // Otherwise, make the new category a child of the selected category
+          parentId = parentCategory.par || parentCategory.id;
+        }
+
+        setFormData({
+          ...defaultCategory,
+          par: parentId,
+        });
+      }
+      setTouched({ nm: false });
+      setIsDuplicateName(false);
     } else {
-      setFormData(defaultCategory);
+      // Modal is closing - reset all validation state to prevent errors from showing
+      setTouched({ nm: false });
+      setIsDuplicateName(false);
     }
-    setTouched({ nm: false });
-    setIsDuplicateName(false);
-  }, [isOpen, isEditing, category, category?.nm]);
+  }, [isOpen, isEditing, category, category?.nm, parentCategory]);
+
+  // Focus name input when modal opens (with slight delay for modal animation)
+  useEffect(() => {
+    if (isOpen && !isReadOnly) {
+      const timer = setTimeout(() => {
+        nameInputRef.current?.setFocus();
+      }, 300);
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen, isReadOnly]);
 
   // Check for duplicate name
   useEffect(() => {
+    // Skip validation when modal is not open or while saving
+    if (!isOpen || isSaving) {
+      return;
+    }
+
     if (formData.nm?.trim()) {
       const duplicate = categories.some(
         (c) =>
           c.nm.toLowerCase() === formData.nm.trim().toLowerCase() &&
-          (!isEditing || c.id !== category?.id),
+          (!isEditing || c.id !== category?.id) &&
+          !c.id.startsWith('temp-'), // Exclude optimistically-added categories with temp IDs
       );
       setIsDuplicateName(duplicate);
     } else {
       setIsDuplicateName(false);
     }
-  }, [formData.nm, categories, isEditing, category]);
+  }, [formData.nm, categories, isEditing, category, isSaving, isOpen]);
 
   // Validate the form before saving
   const validateForm = async (): Promise<boolean> => {
@@ -220,10 +262,17 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
     }
   };
 
+  const handleModalClose = () => {
+    isClosingRef.current = true;
+    setTouched({ nm: false });
+    setIsDuplicateName(false);
+    onClose();
+  };
+
   return (
     <StandardModalLayout
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={handleModalClose}
       onSave={isReadOnly ? undefined : handleFormSave}
       title={isEditing ? (isReadOnly ? 'View Category' : 'Edit Category') : 'New Category'}
       isSaving={isSaving}
@@ -235,13 +284,17 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
             <div style={{ width: '100%' }}>
               <FieldLabel label="Category Name" required={!isReadOnly} />
               <IonInput
+                ref={nameInputRef}
                 className="no-underline"
                 value={formData.nm}
                 onIonInput={(e) => {
                   setFormData((prev) => ({ ...prev, nm: e.detail.value! }));
                   setTouched((prev) => ({ ...prev, nm: true }));
                 }}
-                onIonBlur={() => setTouched((prev) => ({ ...prev, nm: true }))}
+                onIonBlur={() => {
+                  // Don't mark as touched on blur - only on input
+                  // This prevents validation errors when clicking close button causes blur
+                }}
                 placeholder="Enter category name"
                 maxlength={50}
                 counterFormatter={(inputLength, maxLength) =>
@@ -249,7 +302,6 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
                 }
                 disabled={isSaving}
                 readonly={isReadOnly}
-                autofocus={!isReadOnly}
                 required={true}
                 autocorrect="off"
                 autocapitalize="off"
@@ -262,7 +314,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
                       ? `A category named "${formData.nm.trim()}" already exists`
                       : ''
                 }
-                show={touched.nm && (!formData.nm.trim() || isDuplicateName)}
+                show={!isClosingRef.current && isOpen && touched.nm && (!formData.nm.trim() || isDuplicateName)}
               />
             </div>
           </IonItem>
@@ -306,6 +358,40 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
                   disabled={isReadOnly}
                 />
               </div>
+            </div>
+          </IonItem>
+
+          <IonItem>
+            <div style={{ width: '100%' }}>
+              <FieldLabel label="Parent Category" required={false} />
+              <IonSelect
+                value={formData.par || 'none'}
+                onIonChange={(e) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    par: e.detail.value === 'none' ? '' : e.detail.value,
+                  }))
+                }
+                interface="popover"
+                disabled={isSaving || isReadOnly}
+                placeholder="None (Top-level)"
+              >
+                <IonSelectOption value="none">None (Top-level)</IonSelectOption>
+                {categories
+                  .filter((c) => {
+                    // Don't show the category itself as a parent option
+                    if (isEditing && category && c.id === category.id) {
+                      return false;
+                    }
+                    // Only show top-level categories (no parent) as options
+                    return !c.par;
+                  })
+                  .map((c) => (
+                    <IonSelectOption key={c.id} value={c.id}>
+                      {c.nm}
+                    </IonSelectOption>
+                  ))}
+              </IonSelect>
             </div>
           </IonItem>
 

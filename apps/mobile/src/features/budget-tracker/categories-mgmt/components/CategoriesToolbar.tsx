@@ -112,6 +112,11 @@ const CategoriesToolbar = forwardRef<
       // });
 
       setIsModalOpen(false);
+
+      // Delay resetting isSaving to prevent duplicate validation error during optimistic update
+      setTimeout(() => {
+        setIsSaving(false);
+      }, 1000);
     } catch (error) {
       console.error('Error saving category:', error);
       await presentToast({
@@ -119,7 +124,6 @@ const CategoriesToolbar = forwardRef<
         color: 'danger',
         duration: 3000,
       });
-    } finally {
       setIsSaving(false);
     }
   };
@@ -146,6 +150,7 @@ const CategoriesToolbar = forwardRef<
         onSave={handleSave}
         isEditing={isEditing}
         category={isEditing ? selectedCategory : undefined}
+        parentCategory={!isEditing ? selectedCategory : undefined}
         isSaving={isSaving}
       />
 
