@@ -35,7 +35,8 @@ import type {
   User,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { CreateHistoryEntry } from '@my-eb-app/shared/schemas';
-import { BudgetSchema, AccountSchema, CategorySchema, ItemSchema } from '@my-eb-app/shared/schemas';
+import { BudgetSchema, AccountSchema, CategorySchema, ItemSchema, ScheduleBaseSchema } from '@my-eb-app/shared/schemas';
+import { z } from 'zod';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
 import { EnhancedApiMutationService } from './EnhancedApiMutationService';
 
@@ -1750,7 +1751,13 @@ export class ApiService {
         operation: `create-item:${item.nm}`,
 
         validate: (value: Item) => {
-          const result = ItemSchema.safeParse(value);
+          // For create operations, use a schema that allows schedules without IDs
+          // since the backend assigns IDs when saving
+          const createItemValidationSchema = ItemSchema.omit({ sch: true }).extend({
+            sch: z.array(ScheduleBaseSchema),
+          }).partial({ id: true, bgt: true, upd: true });
+
+          const result = createItemValidationSchema.safeParse(value);
           if (!result.success) {
             console.error('[OPTIMISTIC:create-item] Validation failed:', result.error);
             return false;
@@ -1809,7 +1816,13 @@ export class ApiService {
         operation: `update-item:${id}`,
 
         validate: (value: Item) => {
-          const result = ItemSchema.safeParse(value);
+          // For update operations, use a schema that allows schedules without IDs
+          // since new schedules being added don't have IDs yet (backend assigns them)
+          const updateItemValidationSchema = ItemSchema.omit({ sch: true }).extend({
+            sch: z.array(ScheduleBaseSchema),
+          });
+
+          const result = updateItemValidationSchema.safeParse(value);
           if (!result.success) {
             console.error('[OPTIMISTIC:update-item] Validation failed:', result.error);
             return false;
