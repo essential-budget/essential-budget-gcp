@@ -231,7 +231,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
           </IonButton>
           <IonButton
             onClick={handleEdit}
-            disabled={!canEdit}
+            disabled={!selectedBudget || !canEdit}
             title="Edit Budget"
             shape="round"
           >
@@ -256,7 +256,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
           </IonButton>
           <IonButton
             onClick={handleDelete}
-            disabled={!canDelete}
+            disabled={!selectedBudget || !canDelete}
             title="Delete Budget"
             shape="round"
           >
