@@ -3,6 +3,8 @@
 // Add wrapper styles for theme handling
 .sortable-tree-wrapper {
   width: 100%;
+  height: 100%;
+  overflow-y: auto;
 
   // Header styles to match DataGrid headers
   .sortable-tree-header {
@@ -10,6 +12,9 @@
     align-items: center;
     height: 3rem; // 48px at 100%, scales from 40.8px (85%) to 96px (200%) - matches DataGrid header height
     background-color: var(--ion-toolbar-background);
+    position: sticky;
+    top: 0;
+    z-index: 10;
 
     .sortable-tree-header-text {
       padding-left: 0.3125rem; // 5px at 100%, scales from 4.25px (85%) to 10px (200%)
