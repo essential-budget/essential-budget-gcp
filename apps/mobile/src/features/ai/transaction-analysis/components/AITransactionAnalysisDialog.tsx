@@ -603,7 +603,6 @@ const AITransactionAnalysisDialog: React.FC<
         isOpen={isOpen}
         onClose={onClose}
         title={getTitle()}
-        cancelButtonText="Close"
         breakpoints={[0, 1]}
         initialBreakpoint={1}
       >
@@ -632,14 +631,27 @@ const AITransactionAnalysisDialog: React.FC<
     '--padding-bottom': '8px',
   };
 
+  const handleSave = () => {
+    if (effectiveUseIntegratedAI) {
+      handleIntegratedAI();
+    } else {
+      handleGeneratePrompt();
+    }
+  };
+
+  const isSaveDisabled =
+    !fileHandling.transactionText.trim() ||
+    (mode === 'budget' && (!formData.name.trim() || isDuplicateName));
+
   return (
     <StandardModalLayout
       isOpen={isOpen}
       onClose={onClose}
       title={getTitle()}
-      cancelButtonText="Close"
       breakpoints={[0, 1]}
       initialBreakpoint={1}
+      onSave={handleSave}
+      saveDisabled={isSaveDisabled}
     >
       <IonContent className="ai-dialog-content">
         <div className="ai-budget-creation-view">
@@ -721,30 +733,6 @@ const AITransactionAnalysisDialog: React.FC<
                   onDragLeave={fileHandling.handleDragLeave}
                   onDrop={fileHandling.handleDrop}
                 />
-                <div className="action-buttons">
-                  <IonButton
-                    expand="block"
-                    onClick={
-                      effectiveUseIntegratedAI
-                        ? handleIntegratedAI
-                        : handleGeneratePrompt
-                    }
-                    disabled={
-                      !fileHandling.transactionText.trim() ||
-                      (mode === 'budget' &&
-                        (!formData.name.trim() || isDuplicateName))
-                    }
-                    color="primary"
-                  >
-                    {effectiveUseIntegratedAI
-                      ? mode === 'planner'
-                        ? 'Match Transactions'
-                        : mode === 'accounts'
-                          ? 'Import Accounts'
-                          : 'Create Budget'
-                      : 'Generate AI Prompt'}
-                  </IonButton>
-                </div>
               </div>
             ) : step === 'prompt' ? (
               <PromptCopySection
@@ -820,11 +808,18 @@ const AITransactionAnalysisDialog: React.FC<
                 // Call the parent's onConfirm if provided
                 if (onConfirm) {
                   // CRITICAL: Verify budget hasn't changed since dialog opened
-                  const currentBudgetId = budgetTrackerService.getCurrentBudgetId();
-                  if (existingBudgetId && currentBudgetId !== existingBudgetId) {
-                    setError(`Budget was switched from ${existingBudgetId.substring(0,8)} to ${currentBudgetId?.substring(0,8)}. Please close and reopen the planner.`);
+                  const currentBudgetId =
+                    budgetTrackerService.getCurrentBudgetId();
+                  if (
+                    existingBudgetId &&
+                    currentBudgetId !== existingBudgetId
+                  ) {
+                    setError(
+                      `Budget was switched from ${existingBudgetId.substring(0, 8)} to ${currentBudgetId?.substring(0, 8)}. Please close and reopen the planner.`,
+                    );
                     await presentToast({
-                      message: 'Budget was changed. Please reload the planner and try again.',
+                      message:
+                        'Budget was changed. Please reload the planner and try again.',
                       color: 'danger',
                       duration: 5000,
                     });
@@ -854,16 +849,20 @@ const AITransactionAnalysisDialog: React.FC<
                       // Some matches failed - only remove the successful ones
                       // Get the list of failed item IDs
                       const failedMatches = new Set(
-                        result.errors.map((error) => {
-                          // Error format might vary, but we can try to extract itemId
-                          // For now, we'll use a heuristic approach
-                          return null;
-                        }).filter(Boolean)
+                        result.errors
+                          .map((error) => {
+                            // Error format might vary, but we can try to extract itemId
+                            // For now, we'll use a heuristic approach
+                            return null;
+                          })
+                          .filter(Boolean),
                       );
 
                       // If we can't determine which specific matches failed,
                       // keep all matches in the list for user to retry
-                      console.log(`[AITransactionAnalysisDialog] ${result.errorCount} matches failed to resolve`);
+                      console.log(
+                        `[AITransactionAnalysisDialog] ${result.errorCount} matches failed to resolve`,
+                      );
                       matchesToRemove = [];
                     } else if (result) {
                       // All matches succeeded - remove all selected matches

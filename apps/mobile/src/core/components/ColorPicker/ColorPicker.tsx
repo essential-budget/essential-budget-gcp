@@ -102,6 +102,22 @@ const ColorPicker: React.FC<ColorPickerProps> = ({
     setExpandedGroup(null);
   };
 
+  const handleToggle = () => {
+    if (!disabled) {
+      setIsOpen(!isOpen);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleToggle();
+    } else if (e.key === 'Escape' && isOpen) {
+      e.preventDefault();
+      handleClose();
+    }
+  };
+
   return (
     <div className="color-picker">
       {label && (
@@ -114,12 +130,15 @@ const ColorPicker: React.FC<ColorPickerProps> = ({
         id={triggerId}
         ref={triggerRef as React.RefObject<HTMLDivElement>}
         className={clsx('color-picker-select', disabled && 'disabled')}
-        onClick={() => !disabled && setIsOpen(!isOpen)}
+        onClick={handleToggle}
+        onKeyDown={handleKeyDown}
+        tabIndex={disabled ? -1 : 0}
         style={{ position: 'relative' }}
         role="button"
         aria-haspopup="true"
         aria-expanded={isOpen}
         aria-disabled={disabled}
+        aria-label={label || 'Select color'}
       >
         <div className="color-picker-preview">
           <ColorCircle color={selectedColor} />

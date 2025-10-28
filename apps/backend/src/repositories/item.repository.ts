@@ -118,40 +118,6 @@ export class ItemRepository extends BaseRepository<Item> {
   }
 
   /**
-   * Find items by account ID and return in frontend format
-   */
-  async findByAccountId(budgetId: string, accountId: string) {
-    const items = await this.queryFindByAccountId(budgetId, accountId);
-
-    // Get all relations for each item
-    const itemsWithRelations = await Promise.all(
-      items.map(item => this.getItemWithRelationsHelper((item as { id: string }).id))
-    );
-
-    // Transform to frontend format
-    return itemsWithRelations
-      .filter(item => item !== null)
-      .map(item => this.transformToFrontend(item));
-  }
-
-  /**
-   * Find items by category ID and return in frontend format
-   */
-  async findByCategoryId(budgetId: string, categoryId: string) {
-    const items = await this.queryFindByCategoryId(budgetId, categoryId);
-
-    // Get all relations for each item
-    const itemsWithRelations = await Promise.all(
-      items.map(item => this.getItemWithRelationsHelper((item as { id: string }).id))
-    );
-
-    // Transform to frontend format
-    return itemsWithRelations
-      .filter(item => item !== null)
-      .map(item => this.transformToFrontend(item));
-  }
-
-  /**
    * Create a new item with schedules
    */
   async create(userId: string, budgetId: string, data: FrontendItemData) {
@@ -860,7 +826,6 @@ export class ItemRepository extends BaseRepository<Item> {
   }
 }
 
-export const itemRepository = new ItemRepository();
 
 // Factory function to create repository with options
 export function createItemRepository(options?: RepositoryOptions): ItemRepository {

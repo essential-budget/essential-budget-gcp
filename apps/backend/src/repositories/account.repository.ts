@@ -1,7 +1,7 @@
 import { sql } from '../db/config';
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
-import { createAccountEvent, createBulkEvent } from '../types/events';
+import { createAccountEvent } from '../types/events';
 import type { AccountRow } from '../db/types.generated';
 
 /**
@@ -49,9 +49,9 @@ export class AccountRepository extends BaseRepository<Account> {
   }
 
   /**
-   * Find a single account by ID
+   * Find a single account by ID (internal use only)
    */
-  async findById(accountId: string): Promise<Account | null> {
+  private async findById(accountId: string): Promise<Account | null> {
     const [account] = await this.sqlClient<AccountRow[]>`
       SELECT
         id,
@@ -220,62 +220,6 @@ export class AccountRepository extends BaseRepository<Account> {
   }
 
   /**
-   * Update account balance
-   */
-  async updateBalance(userId: string, accountId: string, newBalance: number): Promise<void> {
-    await this.executeInTransaction(async () => {
-      await this.sqlClient`
-        UPDATE accounts
-        SET balance = ${newBalance}, updated_at = NOW()
-        WHERE id = ${accountId}
-      `;
-
-      const account = await this.findById(accountId);
-      if (account) {
-        this.emit('account:balance-updated', account);
-
-        // Get shared users for SSE event distribution
-        const sharedUsers = await this.getSharedUserIds(account.bgt);
-
-        // Publish event (will be queued in transaction)
-        // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
-        if (!this.firebaseUid) {
-          throw new Error(`[ACCOUNT UPDATE BALANCE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
-        }
-        await this.publishEvent(createAccountEvent('update', this.firebaseUid, account.bgt, accountId, account, this.correlationId, sharedUsers));
-      }
-    });
-  }
-
-  /**
-   * Update account sort order
-   */
-  async updateSortOrder(userId: string, accountId: string, newSort: number): Promise<void> {
-    await this.executeInTransaction(async () => {
-      await this.sqlClient`
-        UPDATE accounts
-        SET sort_order = ${newSort}, updated_at = NOW()
-        WHERE id = ${accountId}
-      `;
-
-      const account = await this.findById(accountId);
-      if (account) {
-        this.emit('account:sort-updated', account);
-
-        // Get shared users for SSE event distribution
-        const sharedUsers = await this.getSharedUserIds(account.bgt);
-
-        // Publish event (will be queued in transaction)
-        // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
-        if (!this.firebaseUid) {
-          throw new Error(`[ACCOUNT UPDATE SORT] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
-        }
-        await this.publishEvent(createAccountEvent('update', this.firebaseUid, account.bgt, accountId, account, this.correlationId, sharedUsers));
-      }
-    });
-  }
-
-  /**
    * Delete an account
    */
   async delete(userId: string, accountId: string): Promise<void> {
@@ -304,40 +248,6 @@ export class AccountRepository extends BaseRepository<Account> {
   }
 
   /**
-   * Batch update multiple accounts (for sort order changes)
-   */
-  async batchUpdateSortOrders(updates: Array<{ id: string; sort: number }>): Promise<void> {
-    await this.executeInTransaction(async (tx) => {
-      for (const update of updates) {
-        await tx`
-          UPDATE accounts
-          SET sort_order = ${update.sort}, updated_at = NOW()
-          WHERE id = ${update.id}
-        `;
-      }
-    });
-
-    this.emit('accounts:sort-updated', updates);
-
-    // Get budget ID from first account
-    if (updates.length > 0) {
-      const firstAccount = await this.findById(updates[0].id);
-      if (firstAccount) {
-        // Publish bulk event
-        await this.publishEvent(createBulkEvent(
-          'account',
-          'updateSortOrders',
-          firstAccount.bgt,
-          updates.map(u => u.id),
-          { updates },
-          '',  // userId not available in this context
-          this.correlationId || undefined
-        ));
-      }
-    }
-  }
-
-  /**
    * Get list of user IDs that have access to a budget (for event distribution)
    */
   private async getSharedUserIds(budgetId: string): Promise<string[]> {
@@ -353,9 +263,6 @@ export class AccountRepository extends BaseRepository<Account> {
     return shares.map(s => s.shared_with_user_id);
   }
 }
-
-// Export singleton instance
-export const accountRepository = new AccountRepository();
 
 // Factory function to create repository with options
 export function createAccountRepository(options?: RepositoryOptions): AccountRepository {

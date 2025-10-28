@@ -18,7 +18,7 @@ import {
   IonItem,
   IonLabel,
 } from '@ionic/react';
-import { alertCircle, checkmarkCircle, close } from 'ionicons/icons';
+import { alertCircle, ellipse, close } from 'ionicons/icons';
 import BudgetsGrid from '@/features/budget-tracker/budgets-mgmt/components/BudgetsGrid';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -38,6 +38,7 @@ import AITransactionAnalysisDialog from '@/features/ai/transaction-analysis/comp
 import { AILoadingModal } from '@/features/ai/transaction-analysis/components/AILoadingModal';
 import { AIErrorModal } from '@/features/ai/transaction-analysis/components/AIErrorModal';
 import { useAIBudgetCreation } from '../hooks/useAIBudgetCreation';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 import '../components/BudgetMethodSelector.scss';
 import './BudgetsPage.scss';
 
@@ -269,134 +270,62 @@ const BudgetsPage: React.FC = () => {
         />
 
         {/* Budget Creation Success Modal */}
-      <IonModal
+      <StandardModalLayout
         isOpen={!!budgetCreationSuccess}
-        onDidDismiss={() => setBudgetCreationSuccess(null)}
-        className="budget-success-modal"
+        onClose={() => setBudgetCreationSuccess(null)}
+        title="Budget Created Successfully!"
       >
-        <IonHeader>
-          <IonToolbar>
-            <IonTitle>Budget Created Successfully!</IonTitle>
-            <IonButtons slot="end">
-              <IonButton
-                onClick={() => {
-                  setBudgetCreationSuccess(null);
-                }}
-                fill="clear"
-              >
-                <IonIcon icon={close} style={{ fontSize: '28px' }} />
-              </IonButton>
-            </IonButtons>
-          </IonToolbar>
-        </IonHeader>
-        <IonContent className="ion-padding" scrollY={true}>
-          {/* Success Message */}
-          <IonCard>
-            <IonCardHeader>
-              <IonCardTitle style={{ textAlign: 'center' }}>
-                Your Budget is Ready!
-              </IonCardTitle>
-            </IonCardHeader>
-            <IonCardContent>
-              <p>
-                <strong>{budgetCreationSuccess?.budgetName}</strong> has been
-                created with:
-              </p>
-              <IonList>
-                <IonItem lines="none">
-                  <IonIcon
-                    icon={checkmarkCircle}
-                    slot="start"
-                    style={{ color: 'var(--ion-color-success)' }}
-                  />
-                  <IonLabel>
-                    <strong>{budgetCreationSuccess?.categoryCount}</strong>{' '}
-                    Categories
-                  </IonLabel>
-                </IonItem>
-                <IonItem lines="none">
-                  <IonIcon
-                    icon={checkmarkCircle}
-                    slot="start"
-                    style={{ color: 'var(--ion-color-success)' }}
-                  />
-                  <IonLabel>
-                    <strong>{budgetCreationSuccess?.itemCount}</strong> Budget
-                    Items
-                  </IonLabel>
-                </IonItem>
-                <IonItem lines="none">
-                  <IonIcon
-                    icon={checkmarkCircle}
-                    slot="start"
-                    style={{ color: 'var(--ion-color-success)' }}
-                  />
-                  <IonLabel>
-                    <strong>{budgetCreationSuccess?.accountCount}</strong>{' '}
-                    Accounts
-                  </IonLabel>
-                </IonItem>
-              </IonList>
-            </IonCardContent>
-          </IonCard>
-
-          {/* Important Review Notice */}
-          <IonCard
-            style={{
-              borderLeft: '4px solid var(--ion-color-warning)',
-              '--background': 'var(--ion-card-background)',
-              marginTop: '1.5rem',
-            }}
-          >
-            <IonCardHeader>
-              <IonCardTitle>
+        <IonContent>
+          <div className="ion-padding">
+            <p style={{ fontSize: '16px', lineHeight: '1.5', marginTop: 0 }}>
+              <strong>{budgetCreationSuccess?.budgetName}</strong> has been
+              created with:
+            </p>
+            <IonList>
+              <IonItem lines="none">
                 <IonIcon
-                  icon={alertCircle}
-                  style={{
-                    marginRight: '0.5rem',
-                    color: 'var(--ion-color-warning)',
-                  }}
+                  icon={ellipse}
+                  slot="start"
+                  style={{ color: 'var(--ion-color-medium)', fontSize: '8px' }}
                 />
-                Important: Review Required
-              </IonCardTitle>
-            </IonCardHeader>
-            <IonCardContent>
-              <p style={{ marginBottom: '1rem' }}>
-                <strong>AI generation is not 100% accurate</strong> and doesn't
-                know your personal preferences for organizing finances. Please
-                review and adjust:
-              </p>
-              <ol style={{ paddingLeft: '1.5rem', margin: 0 }}>
-                <li style={{ marginBottom: '0.8rem' }}>
-                  <strong>Update account balances</strong> to reflect current
-                  amounts
-                </li>
-                <li style={{ marginBottom: '0.8rem' }}>
-                  <strong>Review all categories</strong> and rename as needed
-                </li>
-                <li style={{ marginBottom: '0.8rem' }}>
-                  <strong>Verify budget amounts</strong> match your expectations
-                </li>
-                <li style={{ marginBottom: '0.8rem' }}>
-                  <strong>Remove any items</strong> that don't apply to your
-                  situation
-                </li>
-              </ol>
-            </IonCardContent>
-          </IonCard>
+                <IonLabel>
+                  <strong>{budgetCreationSuccess?.categoryCount}</strong>{' '}
+                  Categories
+                </IonLabel>
+              </IonItem>
+              <IonItem lines="none">
+                <IonIcon
+                  icon={ellipse}
+                  slot="start"
+                  style={{ color: 'var(--ion-color-medium)', fontSize: '8px' }}
+                />
+                <IonLabel>
+                  <strong>{budgetCreationSuccess?.itemCount}</strong> Budget
+                  Items
+                </IonLabel>
+              </IonItem>
+              <IonItem lines="none">
+                <IonIcon
+                  icon={ellipse}
+                  slot="start"
+                  style={{ color: 'var(--ion-color-medium)', fontSize: '8px' }}
+                />
+                <IonLabel>
+                  <strong>{budgetCreationSuccess?.accountCount}</strong>{' '}
+                  Accounts
+                </IonLabel>
+              </IonItem>
+            </IonList>
+            <p style={{ fontSize: '16px', lineHeight: '1.5', marginTop: '1rem', marginBottom: 0 }}>
+              Please review and adjust account balances, categories, and budget amounts to match your needs.
+            </p>
+          </div>
 
-          {/* Action Buttons */}
-          <div
-            style={{
-              marginTop: '2rem',
-              marginBottom: '2rem',
-              display: 'flex',
-              justifyContent: 'center',
-              padding: '0 1rem',
-            }}
-          >
+          {/* Action Button */}
+          <div className="action-buttons">
             <IonButton
-              color="success"
+              expand="block"
+              className="responsive-button"
               onClick={() => {
                 if (budgetCreationSuccess?.budgetId) {
                   history.push(
@@ -408,17 +337,12 @@ const BudgetsPage: React.FC = () => {
                 }
                 setBudgetCreationSuccess(null);
               }}
-              style={{
-                marginTop: '0.5rem',
-                maxWidth: '400px',
-                width: '100%',
-              }}
             >
               Review Budget Setup
             </IonButton>
           </div>
         </IonContent>
-      </IonModal>
+      </StandardModalLayout>
     </>
   );
 };

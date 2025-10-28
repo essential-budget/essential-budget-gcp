@@ -177,11 +177,10 @@ const AppHeader: React.FC<AppHeaderProps> = ({
 
           <div className="right-buttons">
             {!isInHomeRoute && (
-              <IonButton onClick={goToBudgets} aria-label={'All Budgets'}>
+              <IonButton onClick={goToBudgets} aria-label="All Budgets" title="All Budgets">
                 <IonIcon
                   slot="icon-only"
                   icon={layersOutline}
-                  title="All Budgets"
                 />
               </IonButton>
             )}
@@ -196,7 +195,8 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                 <IonButton
                   className={filteredCount ? 'filtered-search-button' : ''}
                   onClick={() => setShowSearch(!showSearch)}
-                  aria-label="Show or hide search bar"
+                  aria-label="Search"
+                  title="Search"
                 >
                   <IonIcon slot="icon-only" icon={search} />
                 </IonButton>
@@ -204,7 +204,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             )}
             <ThemeToggle />
             {user && (
-              <IonButton onClick={handleMenuToggle} aria-label="Open menu">
+              <IonButton onClick={handleMenuToggle} aria-label="Menu" title="Menu">
                 <IonIcon slot="icon-only" icon={menu} />
               </IonButton>
             )}

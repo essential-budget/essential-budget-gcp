@@ -29,38 +29,6 @@ itemsApp.get('/budgets/:budgetId/items', requireBudgetAccess(), async (c) => {
 
 // IMPORTANT: Specific routes MUST come before generic :id routes
 
-// GET /api/budgets/:budgetId/items/by-account/:accountId - Get items by account
-itemsApp.get('/budgets/:budgetId/items/by-account/:accountId', requireBudgetAccess(), async (c) => {
-  const budgetId = c.get('budgetId');
-  const accountId = c.req.param('accountId');
-
-  try {
-    const options = getRepositoryOptions(c);
-    const itemRepository = createItemRepository(options);
-    const items = await itemRepository.findByAccountId(budgetId, accountId);
-    return c.json(items);
-  } catch (error) {
-    console.error('Error fetching items by account:', error);
-    return c.json({ error: 'Failed to fetch items by account' }, 500);
-  }
-});
-
-// GET /api/budgets/:budgetId/items/by-category/:categoryId - Get items by category
-itemsApp.get('/budgets/:budgetId/items/by-category/:categoryId', requireBudgetAccess(), async (c) => {
-  const budgetId = c.get('budgetId');
-  const categoryId = c.req.param('categoryId');
-
-  try {
-    const options = getRepositoryOptions(c);
-    const itemRepository = createItemRepository(options);
-    const items = await itemRepository.findByCategoryId(budgetId, categoryId);
-    return c.json(items);
-  } catch (error) {
-    console.error('Error fetching items by category:', error);
-    return c.json({ error: 'Failed to fetch items by category' }, 500);
-  }
-});
-
 // PUT /api/budgets/:budgetId/items/reorder - Reorder items
 itemsApp.put('/budgets/:budgetId/items/reorder', requireBudgetAccess('edit'), async (c) => {
   const budgetId = c.get('budgetId');
@@ -364,6 +332,24 @@ itemsApp.post('/budgets/:budgetId/items/:id/delete-event', requireBudgetAccess('
     // Body contains the full ItemEvent data needed for history creation
     const { itemEvent } = body;
 
+    console.log('[DELETE-EVENT] Starting delete operation:', {
+      itemId: itemEvent?.item?.id,
+      position: itemEvent?.pos,
+      budgetId,
+      firebaseUid,
+      hasChange: !!itemEvent?.change,
+    });
+
+    if (!itemEvent) {
+      console.error('[DELETE-EVENT] Missing itemEvent in request body');
+      return c.json({ error: 'Missing itemEvent in request body' }, 400);
+    }
+
+    if (!firebaseUid) {
+      console.error('[DELETE-EVENT] Missing firebaseUid');
+      return c.json({ error: 'Unauthorized' }, 401);
+    }
+
     const options = getRepositoryOptions(c);
     const historyRepository = createHistoryRepository(options);
 
@@ -372,17 +358,23 @@ itemsApp.post('/budgets/:budgetId/items/:id/delete-event', requireBudgetAccess('
     // - Creates history record with status 'D'
     // - Marks change as in_history if exists
     // - Publishes SSE event with [item, history] (no account since balance not affected)
-    // NOTE: Pass firebaseUid for SSE routing, pgUserId for database operations
+    // NOTE: Pass firebaseUid for SSE routing
     const historyId = await historyRepository.createHistoryEntry(
-      firebaseUid!,
+      firebaseUid,
       budgetId,
       itemEvent,
       ItemEventStatus.Deleted, // Status 'D' for deleted
     );
 
+    console.log('[DELETE-EVENT] Delete operation completed successfully, historyId:', historyId);
     return c.json({ success: true, historyId });
   } catch (error) {
-    console.error('Error deleting item event:', error);
+    console.error('[DELETE-EVENT] Error deleting item event:', error);
+    console.error('[DELETE-EVENT] Error stack:', error instanceof Error ? error.stack : 'No stack trace');
+    console.error('[DELETE-EVENT] Error details:', {
+      name: error instanceof Error ? error.name : 'Unknown',
+      message: error instanceof Error ? error.message : String(error),
+    });
     return c.json({ error: 'Failed to delete item event' }, 500);
   }
 });

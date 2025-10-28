@@ -4,8 +4,8 @@
  */
 
 import Stripe from 'stripe';
-import { subscriptionRepository } from '../../repositories/subscription.repository';
-import { userRepository } from '../../repositories/user.repository';
+import { createSubscriptionRepository } from '../../repositories/subscription.repository';
+import { createUserRepository } from '../../repositories/user.repository';
 
 let _stripe: Stripe | null = null;
 
@@ -53,9 +53,15 @@ export const verifyWebhookSignature = (
 export const getOrCreateCustomer = async (
   userId: string,
   email: string,
+  userRepo?: import('../../repositories/user.repository').UserRepository,
+  subscriptionRepo?: import('../../repositories/subscription.repository').SubscriptionRepository,
   metadata?: Record<string, string>
 ): Promise<Stripe.Customer> => {
   const stripe = getStripeClient();
+
+  // Use provided repositories or create defaults
+  const userRepository = userRepo || createUserRepository();
+  const subscriptionRepository = subscriptionRepo || createSubscriptionRepository();
 
   // Get user from PostgreSQL
   const user = await userRepository.findByFirebaseUid(userId);

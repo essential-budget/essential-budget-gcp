@@ -4,6 +4,7 @@ import {
   IonList,
   IonItem,
   IonInput,
+  IonButton,
   useIonToast,
 } from '@ionic/react';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -166,14 +167,13 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     <StandardModalLayout
       title={isAddMode ? 'Create Budget' : isReadOnly ? 'View Budget' : 'Edit Budget'}
       isOpen={isOpen}
-      onSave={isReadOnly ? undefined : handleSave}
       onClose={handleClose}
-      saveButtonText="Save"
-      isSaving={isSaving}
-      isValid={
-        !!formData.name?.trim() &&
-        (!!formData.cur || !isAddMode) &&
-        !isDuplicateName
+      onSave={!isReadOnly ? handleSave : undefined}
+      saveDisabled={
+        isSaving ||
+        !formData.name?.trim() ||
+        (!formData.cur && isAddMode) ||
+        isDuplicateName
       }
     >
       <IonContent>

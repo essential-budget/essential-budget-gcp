@@ -675,10 +675,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     <StandardModalLayout
       isOpen={isOpen}
       onClose={handleModalClose}
-      onSave={isReadOnly ? undefined : handleSave}
       title={isEditing ? (isReadOnly ? 'View Item' : 'Edit Item') : 'Add Item'}
-      isSaving={isSaving}
-      isValid={isFormValid}
+      onSave={!isReadOnly ? handleSave : undefined}
+      saveDisabled={isSaving || !isFormValid}
     >
       <IonContent ref={contentRef} className="item-edit-modal">
           {/* Item Details Form */}
@@ -822,7 +821,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                         />
                       )}
                     <IonSelect
-                      interface="popover"
+                      interface="alert"
                       value={formData.cat}
                       onIonChange={(e) => {
                         setFormData((prev) => ({ ...prev, cat: e.detail.value! }));
@@ -913,7 +912,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                         />
                       )}
                     <IonSelect
-                      interface="popover"
+                      interface="alert"
                       value={formData.act}
                       onIonChange={(e) => {
                         setFormData((prev) => ({ ...prev, act: e.detail.value! }));
@@ -1109,22 +1108,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
             <IonIcon icon={add} slot="start" />
             <IonLabel>Add Schedule</IonLabel>
           </IonItem>
-        )}
-
-        {/* Delete Item Button - only show when editing and not read-only */}
-        {isEditing && !isReadOnly && (
-          <div className="ion-padding" style={{ marginTop: '16px' }}>
-            <IonButton
-              expand="block"
-              fill="clear"
-              color="danger"
-              onClick={handleDeleteItem}
-              disabled={isSaving}
-            >
-              <IonIcon icon={trash} slot="start" />
-              Delete Item
-            </IonButton>
-          </div>
         )}
       </IonContent>
 

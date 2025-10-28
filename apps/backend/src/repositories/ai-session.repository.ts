@@ -334,4 +334,11 @@ export class AISessionRepository {
   }
 }
 
-export const aiSessionRepository = new AISessionRepository();
+/**
+ * Factory function to create a new AISessionRepository instance
+ * PREFERRED: Use this in routes/services for proper request isolation
+ */
+export function createAISessionRepository(_options?: import('./base.repository').RepositoryOptions): AISessionRepository {
+  // AISessionRepository doesn't extend BaseRepository and doesn't need options
+  return new AISessionRepository();
+}

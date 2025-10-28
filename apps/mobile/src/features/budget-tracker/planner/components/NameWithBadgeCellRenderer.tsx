@@ -1,8 +1,8 @@
 import React from 'react';
 import { ICellRendererParams } from 'ag-grid-community';
-import { IonBadge } from '@ionic/react';
 import ProgressBar from '@/core/components/ProgressBar';
 import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
+import PositionBadge from '@/features/budget-tracker/components/PositionBadge';
 
 const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
   const displayName = params.value || '';
@@ -31,15 +31,7 @@ const NameWithBadgeCellRenderer: React.FC<ICellRendererParams> = (params) => {
   const nameElement = match ? (
     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
       <span>{match[1].trim()}</span>
-      <IonBadge
-        className="planner-badge"
-        style={{
-          fontSize: '0.75em',
-          padding: '2px 6px',
-        }}
-      >
-        {match[2]}
-      </IonBadge>
+      <PositionBadge position={match[2]} />
     </div>
   ) : (
     <span>{displayName}</span>

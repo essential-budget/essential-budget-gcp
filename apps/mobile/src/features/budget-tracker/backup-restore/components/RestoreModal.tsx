@@ -570,10 +570,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
       isOpen={isOpen}
       onClose={onDismiss}
       onSave={step === 'confirm' ? handleRestore : handleContinue}
-      saveButtonText={step === 'confirm' ? 'Restore' : 'Continue'}
-      cancelButtonText="Cancel"
-      isSaving={isLoading}
-      isValid={canContinue()}
+      saveDisabled={isLoading || !canContinue()}
     >
       <IonContent>
         {isLoading && step === 'file' ? (

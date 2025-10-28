@@ -6,12 +6,19 @@
  */
 
 import { aiProvider as baseAIProvider } from '../ai-providers';
-import { aiUsageRepository } from '../../repositories/ai-usage.repository';
+import { createAIUsageRepository, type AIUsageRepository } from '../../repositories/ai-usage.repository';
 import { calculateTokenCost, getMonthlyTokenLimit } from '../config/gemini-pricing.config';
 import { HTTPException } from 'hono/http-exception';
+import type { RepositoryOptions } from '../../repositories/base.repository';
 import type { AIMessage, AIResponse, ReasoningLevel, StreamChunk } from '../ai-providers';
 
 export class TrackedAIProvider {
+  private repository: AIUsageRepository;
+
+  constructor(repository?: AIUsageRepository) {
+    this.repository = repository || createAIUsageRepository();
+  }
+
   /**
    * Get provider configuration for reasoning level
    */
@@ -26,7 +33,7 @@ export class TrackedAIProvider {
    */
   private async checkTokenLimit(userId: string): Promise<void> {
     const limit = getMonthlyTokenLimit();
-    const usage = await aiUsageRepository.getUserMonthlyUsage(userId);
+    const usage = await this.repository.getUserMonthlyUsage(userId);
 
     if (usage.totalTokens >= limit) {
       const remainingDays = this.getDaysUntilMonthEnd();
@@ -78,7 +85,7 @@ export class TrackedAIProvider {
       );
 
       // Record usage
-      await aiUsageRepository.recordUsage({
+      await this.repository.recordUsage({
         userId,
         endpoint,
         model: response.model,
@@ -98,7 +105,7 @@ export class TrackedAIProvider {
       });
 
       // Check if this request pushed user over limit
-      const postUsage = await aiUsageRepository.getUserMonthlyUsage(userId);
+      const postUsage = await this.repository.getUserMonthlyUsage(userId);
       const limit = getMonthlyTokenLimit();
       if (postUsage.totalTokens >= limit) {
         console.warn(`[AI Usage] User ${userId} exceeded monthly limit with this request`);
@@ -109,7 +116,7 @@ export class TrackedAIProvider {
       const responseTime = Date.now() - startTime;
 
       // Record failed request
-      await aiUsageRepository.recordUsage({
+      await this.repository.recordUsage({
         userId,
         endpoint,
         model: 'unknown',
@@ -170,7 +177,7 @@ export class TrackedAIProvider {
           const responseTime = Date.now() - startTime;
           const costs = calculateTokenCost(model || 'gemini-1.5-flash', totalTokens.prompt, totalTokens.completion);
 
-          await aiUsageRepository.recordUsage({
+          await this.repository.recordUsage({
             userId,
             endpoint,
             model: model || 'gemini-1.5-flash',
@@ -195,7 +202,7 @@ export class TrackedAIProvider {
       const responseTime = Date.now() - startTime;
 
       // Record failed request
-      await aiUsageRepository.recordUsage({
+      await this.repository.recordUsage({
         userId,
         endpoint,
         model: model || 'unknown',
@@ -236,7 +243,7 @@ export class TrackedAIProvider {
     requests: number;
   }> {
     const limit = getMonthlyTokenLimit();
-    const usage = await aiUsageRepository.getUserMonthlyUsage(userId);
+    const usage = await this.repository.getUserMonthlyUsage(userId);
     const remaining = Math.max(0, limit - usage.totalTokens);
     const percentUsed = (usage.totalTokens / limit) * 100;
 
@@ -281,4 +288,10 @@ export class TrackedAIProvider {
   }
 }
 
-export const trackedAIProvider = new TrackedAIProvider();
+/**
+ * Factory function to create TrackedAIProvider with proper repository context
+ */
+export function createTrackedAIProvider(options?: RepositoryOptions): TrackedAIProvider {
+  const repository = createAIUsageRepository(options);
+  return new TrackedAIProvider(repository);
+}

@@ -8,7 +8,7 @@ import {
   EntityHasher,
 } from '@my-eb-app/shared';
 import { createCompositeEvent } from '../types/events';
-import { itemRepository } from './item.repository';
+import { createItemRepository } from './item.repository';
 
 // Backend-specific types
 interface HistoryOptions {
@@ -383,8 +383,17 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
    * This allows undo even when amounts or other non-timing properties change.
    */
   private async generateItemHash(itemId: string): Promise<string> {
+    // Create item repository with the same transaction context
+    // This ensures the query runs within the same transaction and has proper correlation ID
+    const itemRepo = createItemRepository({
+      correlationId: this.correlationId,
+      firebaseUid: this.firebaseUid,
+      transactionClient: this.transactionClient,
+      eventQueue: this.eventQueue,
+    });
+
     // Fetch the full item with schedules
-    const fullItem = await itemRepository.findById(itemId);
+    const fullItem = await itemRepo.findById(itemId);
     if (!fullItem) {
       // If item not found, return empty hash (should not happen in practice)
       return '';
@@ -667,7 +676,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           h.category_id as "catId",
           h.category_type as "catTyp",
           h.category_name as "catNm",
-          h.updated_at
+          h.created_at
         FROM history h
         WHERE h.id = ${history.id}
       `;
@@ -688,7 +697,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         catId: historyRecord.catId || '',
         catTyp: historyRecord.catTyp,
         catNm: historyRecord.catNm,
-        upd: (historyRecord as { updated_at: Date }).updated_at.toISOString(),
+        upd: (historyRecord as { created_at: Date }).created_at.toISOString(),
       } : null;
 
       let updatedAccount = null;
@@ -1009,7 +1018,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 }
 
 // Export singleton instance
-export const historyRepository = new HistoryRepository();
 
 // Factory function to create repository with options
 export function createHistoryRepository(

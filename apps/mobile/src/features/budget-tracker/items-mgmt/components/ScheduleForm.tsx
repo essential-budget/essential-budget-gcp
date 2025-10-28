@@ -826,7 +826,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                 ) : (
                   <>
                     <IonSelect
-                      interface="popover"
+                      interface="alert"
                       value={
                         isCustomFrequency
                           ? 'custom'
@@ -878,7 +878,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                           style={{ width: '40px' }}
                         />
                         <IonSelect
-                          interface="popover"
+                          interface="alert"
                           value={formState.periodType}
                           onIonChange={(e) => {
                             handlePeriodTypeChange(e.detail.value);
@@ -932,7 +932,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                   ) : (
                     <>
                       <IonSelect
-                        interface="popover"
+                        interface="alert"
                         aria-label="Dates of the month selection"
                         placeholder="Select the dates"
                         multiple={true}
@@ -1011,7 +1011,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
                   ) : (
                     <>
                       <IonSelect
-                        interface="popover"
+                        interface="alert"
                         aria-label="Days of the week selection"
                         placeholder="Select the days"
                         multiple={true}

@@ -250,5 +250,11 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
   }
 }
 
-// Export singleton instance
-export const subscriptionRepository = new SubscriptionRepository();
+/**
+ * Factory function to create a new SubscriptionRepository instance
+ */
+export function createSubscriptionRepository(options?: import('./base.repository').RepositoryOptions): SubscriptionRepository {
+  return new SubscriptionRepository(options);
+}
+
+// Singleton instance - will be removed after migration

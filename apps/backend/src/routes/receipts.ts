@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { requirePremium } from '../middleware/auth';
 import { ReceiptPostgresService } from '../lib/features/receipt-scanner/receipt-postgres.service';
-import { rateLimiter } from '../lib/security/rate-limiter';
 import type { AuthenticatedUser } from '../middleware/auth';
 
 // Type-safe Hono app
@@ -19,19 +18,6 @@ const app = new Hono<{ Variables: Variables }>();
 app.get('/', requirePremium, async (c) => {
   const user = c.get('user');
   const userId = user.uid;
-
-  // Check rate limit
-  const isAllowed = await rateLimiter.checkLimit(
-    userId,
-    'receipts-read',
-    { maxRequests: 100, windowMs: 24 * 60 * 60 * 1000 }
-  );
-
-  if (!isAllowed) {
-    throw new HTTPException(429, {
-      message: 'Rate limit exceeded. Maximum 100 receipt reads per day.'
-    });
-  }
 
   try {
     // Parse query parameters
@@ -64,19 +50,6 @@ app.get('/', requirePremium, async (c) => {
 app.post('/', requirePremium, async (c) => {
   const user = c.get('user');
   const userId = user.uid;
-
-  // Check rate limit
-  const isAllowed = await rateLimiter.checkLimit(
-    userId,
-    'receipts-create',
-    { maxRequests: 50, windowMs: 24 * 60 * 60 * 1000 }
-  );
-
-  if (!isAllowed) {
-    throw new HTTPException(429, {
-      message: 'Rate limit exceeded. Maximum 50 receipt creations per day.'
-    });
-  }
 
   try {
     const body = await c.req.json();
@@ -187,19 +160,6 @@ app.delete('/:id', requirePremium, async (c) => {
 app.post('/search', requirePremium, async (c) => {
   const user = c.get('user');
   const userId = user.uid;
-
-  // Check rate limit
-  const isAllowed = await rateLimiter.checkLimit(
-    userId,
-    'receipts-search',
-    { maxRequests: 50, windowMs: 24 * 60 * 60 * 1000 }
-  );
-
-  if (!isAllowed) {
-    throw new HTTPException(429, {
-      message: 'Rate limit exceeded. Maximum 50 searches per day.'
-    });
-  }
 
   try {
     const body = await c.req.json();

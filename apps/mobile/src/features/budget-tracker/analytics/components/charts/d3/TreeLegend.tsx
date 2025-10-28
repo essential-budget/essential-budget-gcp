@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { IonIcon } from '@ionic/react';
 import { chevronDown, chevronForward } from 'ionicons/icons';
+import PositionBadge from '@/features/budget-tracker/components/PositionBadge';
 
 export interface TreeLegendItem {
+  id: string;
   name: string;
   value: number;
   color: string;
@@ -16,6 +18,7 @@ interface TreeLegendItemProps {
   level: number;
   isMobile: boolean;
   fontSize: number;
+  hoveredItemId: string | null;
 }
 
 const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
@@ -25,14 +28,21 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
   level,
   isMobile,
   fontSize,
+  hoveredItemId,
 }) => {
   const [isExpanded, setIsExpanded] = useState(level === 0 && !isMobile); // Only expand level 0 on desktop
   const hasChildren = item.children && item.children.length > 0;
+  const isHovered = hoveredItemId === item.id;
 
   // Update expansion state when isMobile changes
   useEffect(() => {
     setIsExpanded(level === 0 && !isMobile);
   }, [isMobile, level]);
+
+  // Extract position badge from name like "Food (1)" -> ["Food", "1"]
+  const match = item.name ? item.name.match(/^(.+?)\s*\((\d+)\)$/) : null;
+  const displayName = match ? match[1].trim() : (item.name || '');
+  const positionBadge = match ? match[2] : null;
 
   return (
     <div style={{ marginLeft: level > 0 ? '20px' : '0' }}>
@@ -44,13 +54,13 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
           padding: '6px 4px',
           borderRadius: '4px',
           transition: 'background-color 0.2s',
+          backgroundColor: isHovered ? 'var(--ion-color-light)' : 'transparent',
         }}
-        onMouseEnter={() => onHover(item)}
-        onMouseOver={(e) => {
-          e.currentTarget.style.backgroundColor = 'var(--ion-color-light)';
+        onMouseEnter={() => {
+          onHover(item);
         }}
-        onMouseOut={(e) => {
-          e.currentTarget.style.backgroundColor = 'transparent';
+        onMouseLeave={() => {
+          onHover(null);
         }}
       >
         {/* Expand/collapse icon */}
@@ -71,6 +81,8 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
               e.stopPropagation();
               setIsExpanded(!isExpanded);
             }}
+            onMouseEnter={(e) => e.stopPropagation()}
+            onMouseLeave={(e) => e.stopPropagation()}
           >
             {/* Expanded touch target using ::before pseudo-element equivalent */}
             <div
@@ -109,13 +121,25 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
             fontWeight: level === 0 ? '600' : '400',
             color: 'var(--ion-text-color)',
             flex: 1,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
             whiteSpace: 'nowrap',
             overflow: 'hidden',
-            textOverflow: 'ellipsis',
             marginRight: '8px',
           }}
         >
-          {item.name}
+          <span
+            style={{
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {displayName}
+          </span>
+          {positionBadge && (
+            <PositionBadge position={positionBadge} style={{ flexShrink: 0 }} />
+          )}
         </div>
 
         {/* Value */}
@@ -134,15 +158,16 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
       {/* Children */}
       {hasChildren && isExpanded && (
         <div>
-          {item.children!.map((child, index) => (
+          {item.children!.map((child) => (
             <TreeLegendItemComponent
-              key={index}
+              key={child.id}
               item={child}
               formatValue={formatValue}
               onHover={onHover}
               level={level + 1}
               isMobile={isMobile}
               fontSize={fontSize}
+              hoveredItemId={hoveredItemId}
             />
           ))}
         </div>
@@ -166,6 +191,13 @@ const TreeLegend: React.FC<TreeLegendProps> = ({
   isMobile,
   fontSize,
 }) => {
+  const [hoveredItemId, setHoveredItemId] = useState<string | null>(null);
+
+  const handleItemHover = (item: TreeLegendItem | null) => {
+    setHoveredItemId(item?.id || null);
+    onItemHover(item);
+  };
+
   return (
     <div
       style={{
@@ -173,17 +205,18 @@ const TreeLegend: React.FC<TreeLegendProps> = ({
         backgroundColor: 'var(--ion-color-light-tint)',
         borderRadius: '8px',
       }}
-      onMouseLeave={() => onItemHover(null)}
+      onMouseLeave={() => handleItemHover(null)}
     >
-      {items.map((item, index) => (
+      {items.map((item) => (
         <TreeLegendItemComponent
-          key={index}
+          key={item.id}
           item={item}
           formatValue={formatValue}
-          onHover={onItemHover}
+          onHover={handleItemHover}
           level={0}
           isMobile={isMobile}
           fontSize={fontSize}
+          hoveredItemId={hoveredItemId}
         />
       ))}
     </div>

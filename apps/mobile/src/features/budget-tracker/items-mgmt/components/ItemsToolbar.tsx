@@ -99,13 +99,13 @@ const ItemsToolbar: React.FC<ItemsToolbarProps> = ({
     <>
       <IonToolbar data-testid="items-toolbar">
         <IonButtons slot="end">
-          <IonButton onClick={handleAdd} disabled={!canEdit} shape="round">
+          <IonButton onClick={handleAdd} disabled={!canEdit} shape="round" title="Add Item" aria-label="Add Item">
             <IonIcon className="lucide-icon" data-testid="add-item" slot="icon-only" src="/assets/icons/plus.svg" />
           </IonButton>
-          <IonButton onClick={handleEdit} disabled={!canEdit} shape="round">
+          <IonButton onClick={handleEdit} disabled={!canEdit || !selectedItem} shape="round" title="Edit Item" aria-label="Edit Item">
             <IonIcon className="lucide-icon" data-testid="edit-item" slot="icon-only" src="/assets/icons/pencil.svg" />
           </IonButton>
-          <IonButton onClick={handleDelete} disabled={!canEdit} shape="round">
+          <IonButton onClick={handleDelete} disabled={!canEdit || !selectedItem} shape="round" title="Delete Item" aria-label="Delete Item">
             <IonIcon className="lucide-icon" data-testid="delete-item" slot="icon-only" src="/assets/icons/trash.svg" />
           </IonButton>
         </IonButtons>

@@ -2,9 +2,10 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { getStripeClient } from '../lib/services/stripe-client';
 import { requireAuth, requirePremium } from '../middleware/auth';
-import { subscriptionRepository } from '../repositories/subscription.repository';
-import { userRepository } from '../repositories/user.repository';
-import { subscriptionService } from '../lib/services/subscription.service';
+import { createSubscriptionRepository } from '../repositories/subscription.repository';
+import { createUserRepository } from '../repositories/user.repository';
+import { createSubscriptionService } from '../lib/services/subscription.service';
+import { getRepositoryOptions } from '../utils/repository-helpers';
 import type Stripe from 'stripe';
 import type { AuthenticatedUser } from '../middleware/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
@@ -83,7 +84,8 @@ app.post('/webhook', async (c) => {
         const billingPeriodEnd = subscriptionItem?.current_period_end;
 
         // Get user from PostgreSQL
-        const user = await userRepository.findByFirebaseUid(userId);
+        const userRepo = createUserRepository();
+        const user = await userRepo.findByFirebaseUid(userId);
         if (!user) {
           console.error('User not found in PostgreSQL:', userId);
           break;
@@ -102,7 +104,8 @@ app.post('/webhook', async (c) => {
         };
 
         // Create or update subscription in PostgreSQL
-        await subscriptionRepository.upsert(subscriptionData);
+        const subscriptionRepo = createSubscriptionRepository();
+        await subscriptionRepo.upsert(subscriptionData);
         console.log('Created/updated subscription for:', userId);
         break;
       }
@@ -127,7 +130,8 @@ app.post('/webhook', async (c) => {
         const billingPeriodEnd = subscriptionItem?.current_period_end;
 
         // Get user from PostgreSQL
-        const user = await userRepository.findByFirebaseUid(userId);
+        const userRepo = createUserRepository();
+        const user = await userRepo.findByFirebaseUid(userId);
         if (!user) {
           console.error('User not found in PostgreSQL:', userId);
           break;
@@ -157,7 +161,8 @@ app.post('/webhook', async (c) => {
         }
 
         // Update subscription in PostgreSQL
-        await subscriptionRepository.upsert(updateData);
+        const subscriptionRepo = createSubscriptionRepository();
+        await subscriptionRepo.upsert(updateData);
         console.log('Updated subscription for user:', userId, 'Status:', subscription.status, 'Cancel at period end:', subscription.cancel_at_period_end);
         break;
       }
@@ -179,14 +184,16 @@ app.post('/webhook', async (c) => {
         }
 
         // Get user from PostgreSQL
-        const user = await userRepository.findByFirebaseUid(userId);
+        const userRepo3 = createUserRepository();
+        const user = await userRepo3.findByFirebaseUid(userId);
         if (!user) {
           console.error('User not found in PostgreSQL:', userId);
           break;
         }
 
         // Update subscription in PostgreSQL
-        await subscriptionRepository.upsert({
+        const subscriptionRepo3 = createSubscriptionRepository();
+        await subscriptionRepo3.upsert({
           user_id: user.id,
           status: 'canceled',
           tier: 'free',
@@ -221,15 +228,17 @@ app.post('/webhook', async (c) => {
         }
 
         // Get user from PostgreSQL
-        const user = await userRepository.findByFirebaseUid(userId);
-        if (!user) {
+        const userRepo4 = createUserRepository();
+        const user2 = await userRepo4.findByFirebaseUid(userId);
+        if (!user2) {
           console.error('User not found in PostgreSQL:', userId);
           break;
         }
 
         // Update subscription in PostgreSQL
-        await subscriptionRepository.upsert({
-          user_id: user.id,
+        const subscriptionRepo4 = createSubscriptionRepository();
+        await subscriptionRepo4.upsert({
+          user_id: user2.id,
           status: 'past_due',
         });
         console.log('Set subscription to past_due for user:', userId);
@@ -258,16 +267,20 @@ app.post('/checkout', requireAuth, async (c) => {
   }
 
   try {
+    const options = getRepositoryOptions(c);
+    const userRepo = createUserRepository(options);
+    const subscriptionRepo = createSubscriptionRepository(options);
+
     let customerId: string;
 
     // Get user from PostgreSQL
-    const dbUser = await userRepository.findByFirebaseUid(user.uid);
+    const dbUser = await userRepo.findByFirebaseUid(user.uid);
     if (!dbUser) {
       throw new HTTPException(404, { message: 'User not found' });
     }
 
     // Check subscriptions table for existing customer ID
-    const subscription = await subscriptionRepository.findByUserId(dbUser.id);
+    const subscription = await subscriptionRepo.findByUserId(dbUser.id);
 
     if (subscription?.stripeCustomerId) {
       customerId = subscription.stripeCustomerId;
@@ -281,7 +294,7 @@ app.post('/checkout', requireAuth, async (c) => {
       customerId = customer.id;
 
       // Store customer ID in PostgreSQL
-      await subscriptionRepository.upsert({
+      await subscriptionRepo.upsert({
         user_id: dbUser.id,
         stripeCustomerId: customerId,
         email: user.email,
@@ -320,14 +333,18 @@ app.post('/portal', requirePremium, async (c) => {
   const user = c.get('user');
 
   try {
+    const options = getRepositoryOptions(c);
+    const userRepo = createUserRepository(options);
+    const subscriptionRepo = createSubscriptionRepository(options);
+
     // Get user from PostgreSQL
-    const dbUser = await userRepository.findByFirebaseUid(user.uid);
+    const dbUser = await userRepo.findByFirebaseUid(user.uid);
     if (!dbUser) {
       throw new HTTPException(404, { message: 'User not found' });
     }
 
     // Get subscription from PostgreSQL
-    const subscription = await subscriptionRepository.findByUserId(dbUser.id);
+    const subscription = await subscriptionRepo.findByUserId(dbUser.id);
     if (!subscription?.stripeCustomerId) {
       throw new HTTPException(404, { message: 'No subscription found' });
     }
@@ -349,8 +366,12 @@ app.get('/status', requireAuth, async (c) => {
   const user = c.get('user');
 
   try {
+    const options = getRepositoryOptions(c);
+    const userRepo = createUserRepository(options);
+    const subscriptionRepo = createSubscriptionRepository(options);
+
     // Get user from PostgreSQL
-    const dbUser = await userRepository.findByFirebaseUid(user.uid);
+    const dbUser = await userRepo.findByFirebaseUid(user.uid);
     if (!dbUser) {
       // No user means free tier
       return c.json({
@@ -362,10 +383,11 @@ app.get('/status', requireAuth, async (c) => {
     }
 
     // Use SubscriptionService to get premium status (handles manual override)
+    const subscriptionService = createSubscriptionService();
     const { isPremium, tier } = await subscriptionService.getSubscriptionStatus(dbUser.id);
 
     // Get subscription details from repository for additional info
-    const subscription = await subscriptionRepository.findByUserId(dbUser.id);
+    const subscription = await subscriptionRepo.findByUserId(dbUser.id);
 
     return c.json({
       subscriptionStatus: subscription?.status || 'none',

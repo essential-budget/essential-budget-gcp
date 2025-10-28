@@ -213,7 +213,7 @@ export const COLOR_THEMES: Record<ColorTheme, ColorThemeConfig> = {
     ],
   },
   earth: {
-    name: 'Earth Tones',
+    name: 'Earthy',
     description: 'Natural colors with strong contrast',
     examples: [
       {
@@ -1049,7 +1049,9 @@ export class PromptGenerationService {
     if (fileSections && fileSections.length > 0) {
       accountNamesArray = fileSections.map((a) => a.accountName);
       accountsList = accountNamesArray.map((name) => `"${name}"`).join(', ');
-      accountsInstruction = `${fileSections.length} account${fileSections.length > 1 ? 's' : ''}: ${accountsList}`;
+      accountsInstruction = `${fileSections.length} account${
+        fileSections.length > 1 ? 's' : ''
+      }: ${accountsList}`;
 
       transactionSections = '\n\n🚨 CRITICAL ACCOUNT INFORMATION 🚨\n';
       transactionSections += `You MUST create EXACTLY ${fileSections.length} account(s) with these EXACT names:\n`;
@@ -1161,7 +1163,9 @@ ${getBackupSchemaPrompt()}
 ${getBackupSchemaReminders()}
 
 🚨 CRITICAL ACCOUNT CREATION RULES 🚨:
-- You MUST create EXACTLY ${fileSections?.length || 1} account(s) - no more, no less
+- You MUST create EXACTLY ${
+      fileSections?.length || 1
+    } account(s) - no more, no less
 - Account names MUST BE EXACTLY: ${accountsList}
 - DO NOT create accounts with ANY other names
 - DO NOT modify, abbreviate, or change these account names in ANY way
@@ -1396,7 +1400,9 @@ Before outputting your JSON, carefully review and verify that:
 3. Every single validation rule and requirement has been followed
 4. EVERY item's "des" field includes reasoning about how the schedule was determined
 5. Credit card/loan payments with multiple transactions are averaged into ONE monthly item
-6. 🚨 ACCOUNT NAMES: Verify you have EXACTLY ${fileSections?.length || 1} account(s) with names: ${accountsList}
+6. 🚨 ACCOUNT NAMES: Verify you have EXACTLY ${
+      fileSections?.length || 1
+    } account(s) with names: ${accountsList}
 7. 🚨 BUDGET NAME: Verify budget.nm is EXACTLY "${budgetName}"
 8. 🚨 CURRENCY: Verify budget.cur is EXACTLY "${currency}"
 
@@ -1426,7 +1432,19 @@ ${
     ? section.scheduledItems
         .map(
           (item: any, index: number) =>
-            `${index + 1}. ${item.itemName || item.nm || 'Unknown'} - Amount: $${((item.amount || item.amt || 0) / 100).toFixed(2)} - Date: ${item.date} - ItemID: ${item.itemId} - Position: ${item.pos}${item.trk ? ' - TRACKS SPENDING (trk=true)' : ''}${item.frequency ? ` - Frequency: ${item.frequency}` : ''}${item.periodStart && item.periodEnd ? ` - Period: ${item.periodStart} to ${item.periodEnd}` : ''}`,
+            `${index + 1}. ${
+              item.itemName || item.nm || 'Unknown'
+            } - Amount: $${((item.amount || item.amt || 0) / 100).toFixed(
+              2,
+            )} - Date: ${item.date} - ItemID: ${item.itemId} - Position: ${
+              item.pos
+            }${item.trk ? ' - TRACKS SPENDING (trk=true)' : ''}${
+              item.frequency ? ` - Frequency: ${item.frequency}` : ''
+            }${
+              item.periodStart && item.periodEnd
+                ? ` - Period: ${item.periodStart} to ${item.periodEnd}`
+                : ''
+            }`,
         )
         .join('\n')
     : 'No scheduled items found for this account'

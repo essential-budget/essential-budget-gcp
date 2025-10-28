@@ -15,6 +15,8 @@ export const ThemeToggle: React.FC<ThemeToggleProps> = ({ slot }) => {
         toggleTheme();
       }}
       slot={slot}
+      title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+      aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
     >
       <IonIcon slot="icon-only" icon={isDark ? sunny : moon} />
     </IonButton>

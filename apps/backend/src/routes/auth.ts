@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { requireAuth } from '../middleware/auth';
-import { subscriptionService } from '../lib/services/subscription.service';
+import { createSubscriptionService } from '../lib/services/subscription.service';
 import { sql } from '../db/config';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
@@ -53,6 +53,7 @@ app.get('/auth-verify-9m2p4v', requireAuth, async (c) => {
   const pgUserId = c.get('pgUserId');
 
   try {
+    const subscriptionService = createSubscriptionService();
     const subscriptionStatus = await subscriptionService.getSubscriptionStatus(pgUserId);
 
     return c.json({

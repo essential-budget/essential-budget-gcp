@@ -34,7 +34,7 @@ const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
       <IonToolbar>
         <IonButtons slot="start">
           {/* Select Columns */}
-          <IonButton id="history-column-select">
+          <IonButton id="history-column-select" title="Select Columns" aria-label="Select Columns">
             <IonIcon
               slot="icon-only"
               icon={reorderFourSharp}
@@ -43,12 +43,12 @@ const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
           </IonButton>
 
           {/* Status Filter Button */}
-          <IonButton id="history-status-filter">
+          <IonButton id="history-status-filter" title="Filter by Status" aria-label="Filter by Status">
             <IonIcon slot="icon-only" icon={funnel} />
           </IonButton>
 
           {/* View Button */}
-          <IonButton disabled={!selectedHistoryItem} onClick={handleView}>
+          <IonButton disabled={!selectedHistoryItem} onClick={handleView} title="View History Item" aria-label="View History Item">
             <IonIcon slot="icon-only" icon={eye} />
           </IonButton>
         </IonButtons>
@@ -62,6 +62,8 @@ const HistoryToolbar = forwardRef<HistoryToolbarRef, HistoryToolbarProps>(
               selectedHistoryItem &&
               onUndoItem(selectedHistoryItem)
             }
+            title="Undo Action"
+            aria-label="Undo Action"
           >
             <IonIcon slot="icon-only" icon={arrowUndoOutline} />
           </IonButton>

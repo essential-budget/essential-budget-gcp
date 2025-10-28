@@ -3,8 +3,9 @@ import { streamSSE } from 'hono/streaming';
 import { HTTPException } from 'hono/http-exception';
 import { requirePremium } from '../middleware/auth';
 import { aiProvider, type AIMessage, type ReasoningLevel } from '../lib/ai-providers';
-import { sessionManager } from '../lib/session-manager';
+import { createSessionManager } from '../lib/session-manager';
 import type { AuthenticatedUser } from '../middleware/auth';
+import { getRepositoryOptions } from '../utils/repository-helpers';
 
 // Type definitions
 interface ChatRequest {
@@ -26,6 +27,8 @@ app.get('/', requirePremium, async (c) => {
   const userId = user.uid;
 
   try {
+    const options = getRepositoryOptions(c);
+    const sessionManager = createSessionManager(options);
     const sessions = await sessionManager.getUserSessions(userId);
     return c.json({
       sessions,
@@ -50,6 +53,8 @@ app.post('/', requirePremium, async (c) => {
   }
 
   try {
+    const options = getRepositoryOptions(c);
+    const sessionManager = createSessionManager(options);
     const sessionId = body.sessionId || crypto.randomUUID();
 
     const contextualizedMessages = sessionManager.getContextualizedMessages(
@@ -99,6 +104,9 @@ app.post('/stream', requirePremium, async (c) => {
   if (!body.messages || !Array.isArray(body.messages) || body.messages.length === 0) {
     throw new HTTPException(400, { message: 'Messages array is required' });
   }
+
+  const options = getRepositoryOptions(c);
+  const sessionManager = createSessionManager(options);
 
   // Use Hono's SSE streaming helper
   return streamSSE(c, async (stream) => {

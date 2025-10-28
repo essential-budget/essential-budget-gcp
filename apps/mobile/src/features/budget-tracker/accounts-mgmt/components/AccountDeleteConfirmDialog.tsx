@@ -6,6 +6,7 @@ import {
   IonSelectOption,
   IonItem,
   IonLabel,
+  IonButton,
 } from '@ionic/react';
 import { firstValueFrom, timeout } from 'rxjs';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -115,22 +116,14 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
       <StandardModalLayout
         isOpen={isOpen}
         onClose={onClose}
-        onSave={handleConfirm}
         title="Delete Account"
-        saveButtonText="Delete"
-        saveButtonColor="danger"
-        isSaving={false}
-        isValid={false}
       >
         <IonContent>
           <div className="ion-padding">
-            <IonText color="danger">
-              <h3>Analyzing account...</h3>
-            </IonText>
             <IonText>
               <p>
                 Please wait while we analyze the impact of deleting this
-                account.
+                account...
               </p>
             </IonText>
           </div>
@@ -143,50 +136,26 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
     <StandardModalLayout
       isOpen={isOpen}
       onClose={onClose}
-      onSave={handleConfirm}
       title="Delete Account"
-      saveButtonText="Delete"
-      saveButtonColor="danger"
-      isSaving={false}
-      isValid={canProceed}
     >
       <IonContent>
         <div className="ion-padding">
-          {/* Warning Header */}
+          {/* Warning */}
           <IonText color="danger">
-            <h3>Are you sure you want to delete "{account.nm}"?</h3>
+            <p style={{ marginBottom: '1rem' }}>
+              Are you sure you want to permanently delete "{account.nm}"?
+            </p>
           </IonText>
-
-          {/* Impact when items exist */}
-          {analysis.affectedItemsCount > 0 && (
-            <div className="ion-margin-top">
-              <IonText color="warning">
-                <strong>This will affect:</strong>
-              </IonText>
-              <ul style={{ margin: '4px 0', paddingLeft: '20px' }}>
-                <li>
-                  {analysis.affectedItemsCount} item
-                  {analysis.affectedItemsCount !== 1 ? 's' : ''} currently using
-                  this account
-                </li>
-                <li>Your planner calculations</li>
-              </ul>
-            </div>
-          )}
 
           {/* Replacement Selection */}
           {!analysis.canDeleteWithoutReplacement && (
-            <div className="ion-margin-top">
-              <IonText color="danger">
-                <strong>Choose a replacement account:</strong>
-              </IonText>
+            <>
               <IonText>
                 <p>
-                  Since {analysis.affectedItemsCount} item
-                  {analysis.affectedItemsCount !== 1 ? 's' : ''}{' '}
+                  {analysis.affectedItemsCount} item
+                  {analysis.affectedItemsCount !== 1 ? 's' : ''} currently{' '}
                   {analysis.affectedItemsCount === 1 ? 'uses' : 'use'} this
-                  account, please choose where to move{' '}
-                  {analysis.affectedItemsCount === 1 ? 'it' : 'them'}.
+                  account. Choose a replacement account:
                 </p>
               </IonText>
 
@@ -195,7 +164,7 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
                 <IonSelect
                   value={selectedReplacementId}
                   onIonChange={(e) => setSelectedReplacementId(e.detail.value)}
-                  placeholder="Select replacement account"
+                  placeholder="Select account"
                 >
                   {availableAccounts.map((acc) => (
                     <IonSelectOption key={acc.id} value={acc.id}>
@@ -207,23 +176,25 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
 
               {!selectedReplacementId && (
                 <IonText color="danger">
-                  <p>
-                    <small>Please select an account to continue.</small>
+                  <p style={{ fontSize: '0.9rem', marginTop: '0.5rem' }}>
+                    Please select a replacement account.
                   </p>
                 </IonText>
               )}
-            </div>
+            </>
           )}
 
-          {/* Final warning */}
-          <div className="ion-margin-top">
-            <IonText color="medium">
-              <p>
-                <strong>This action cannot be undone.</strong>
-                {!analysis.canDeleteWithoutReplacement &&
-                  ` ${analysis.affectedItemsCount === 1 ? 'The' : 'All'} ${analysis.affectedItemsCount} item${analysis.affectedItemsCount !== 1 ? 's' : ''} will be moved to the selected account.`}
-              </p>
-            </IonText>
+          {/* Delete button */}
+          <div style={{ marginTop: '2rem' }}>
+            <IonButton
+              expand="block"
+              className="responsive-button"
+              color="danger"
+              onClick={handleConfirm}
+              disabled={!canProceed}
+            >
+              Confirm Delete
+            </IonButton>
           </div>
         </div>
       </IonContent>

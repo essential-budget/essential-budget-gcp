@@ -56,6 +56,13 @@ body.ion-palette-dark {
 /* ====================================
        Responsive Button Styles
 ==================================== */
+// Common action button wrapper styles
+.action-buttons,
+.modal-action-buttons {
+  margin-top: 2rem;
+  padding: 0 1rem;
+}
+
 // Buttons should only be full-width on mobile devices
 @media (min-width: 768px) {
   ion-button.responsive-button {
@@ -64,7 +71,8 @@ body.ion-palette-dark {
     display: inline-block;
   }
 
-  .action-buttons {
+  .action-buttons,
+  .modal-action-buttons {
     display: flex;
     justify-content: center;
     gap: 1rem;
@@ -83,7 +91,8 @@ body.ion-palette-dark {
     width: 100%;
   }
 
-  .action-buttons {
+  .action-buttons,
+  .modal-action-buttons {
     display: flex;
     flex-direction: column;
     gap: 0.75rem;

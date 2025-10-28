@@ -76,6 +76,13 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
     }
   };
 
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleChooseFile();
+    }
+  };
+
   const usingIntegratedAI = useIntegratedAI;
 
   return (
@@ -143,7 +150,7 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
                       onIonChange={(e) => {
                         onAccountNameChange(fileName, e.detail.value);
                       }}
-                      interface="popover"
+                      interface="alert"
                       style={{
                         maxWidth: '200px',
                         '--padding-start': '8px',
@@ -215,10 +222,18 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
         <>
           <div
             className={`file-upload-area ${isDragging ? 'dragging' : ''} ${fileNames.length > 0 ? 'compact' : ''}`}
+            role="button"
+            tabIndex={0}
+            aria-label={
+              fileNames.length === 0
+                ? 'Upload bank transaction files. Press Enter or Space to choose files.'
+                : `Add more files. ${3 - fileNames.length} remaining. Press Enter or Space to choose files.`
+            }
             onDragOver={onDragOver}
             onDragLeave={onDragLeave}
             onDrop={onDrop}
             onClick={handleChooseFile}
+            onKeyDown={handleKeyDown}
             style={{
               border: `2px dashed ${isDragging ? 'var(--ion-color-primary)' : 'var(--ion-color-medium)'}`,
               borderRadius: '12px',
@@ -235,7 +250,8 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
               justifyContent: 'center',
               alignItems: 'center',
               marginTop: '16px',
-              marginBottom: '24px',
+              marginBottom: '8px',
+              outline: 'none',
             }}
           >
             <input

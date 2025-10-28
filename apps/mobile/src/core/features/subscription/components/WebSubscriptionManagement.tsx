@@ -25,9 +25,7 @@ import {
 import {
   checkmarkCircle,
   closeCircle,
-  sparklesOutline,
   card,
-  arrowForward,
   timeOutline,
   barChartOutline,
   peopleOutline,
@@ -36,7 +34,6 @@ import {
 import { Bot } from 'lucide-react';
 import { PREMIUM_FEATURES } from '@my-eb-app/shared';
 import { subscriptionService } from '../services/SubscriptionService';
-import { stripeService } from '../services/StripeService';
 import type { SubscriptionTier } from '../types';
 
 interface SubscriptionStatus {
@@ -75,8 +72,6 @@ const getIconForFeature = (iconName: string): string | undefined => {
 export const WebSubscriptionManagement: React.FC = () => {
   const [status, setStatus] = useState<SubscriptionStatus | null>(null);
   const [loading, setLoading] = useState(true);
-  const [upgrading, setUpgrading] = useState(false);
-  const [managing, setManaging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showSuccessAlert, setShowSuccessAlert] = useState(false);
   const [showCancelAlert, setShowCancelAlert] = useState(false);
@@ -113,35 +108,10 @@ export const WebSubscriptionManagement: React.FC = () => {
       );
     });
 
-    // Check URL params for Stripe redirect
+    // Check URL params for success/cancel
     const urlParams = new URLSearchParams(window.location.search);
-    const sessionId = urlParams.get('session_id');
 
-    if (sessionId) {
-      // Process checkout success with fallback
-      setLoading(true);
-      stripeService
-        .processCheckoutSuccess(sessionId)
-        .then(() => {
-          setShowSuccessAlert(true);
-          // Refresh subscription status
-          return subscriptionService.refreshSubscriptionStatus();
-        })
-        .catch((err) => {
-          console.error('Failed to process checkout:', err);
-          // Still try to refresh status in case webhook worked
-          subscriptionService.refreshSubscriptionStatus();
-        })
-        .finally(() => {
-          setLoading(false);
-          // Clean up URL
-          window.history.replaceState(
-            {},
-            document.title,
-            window.location.pathname,
-          );
-        });
-    } else if (urlParams.get('success') === 'true') {
+    if (urlParams.get('success') === 'true') {
       setShowSuccessAlert(true);
       // Refresh subscription status after successful checkout
       setTimeout(() => {
@@ -157,82 +127,6 @@ export const WebSubscriptionManagement: React.FC = () => {
       errorSubscription.unsubscribe();
     };
   }, []);
-
-  const handleUpgrade = async () => {
-    setUpgrading(true);
-    setError(null);
-
-    try {
-      // Get price ID from environment
-      const priceId = import.meta.env.VITE_STRIPE_PRICE_ID;
-      if (!priceId) {
-        throw new Error('Stripe price ID not configured');
-      }
-
-      // Redirect to Stripe checkout
-      await stripeService.redirectToCheckout(priceId);
-    } catch (err) {
-      console.error('Failed to start checkout:', err);
-      setError(err instanceof Error ? err.message : 'Failed to start checkout');
-    } finally {
-      setUpgrading(false);
-    }
-  };
-
-  const handleManageSubscription = async () => {
-    console.log('[WebSubscriptionManagement] Starting manage subscription...');
-    console.log('[WebSubscriptionManagement] Current status:', status);
-
-    setManaging(true);
-    setError(null);
-
-    try {
-      console.log(
-        '[WebSubscriptionManagement] Calling stripeService.redirectToPortal()...',
-      );
-      // Redirect to Stripe customer portal
-      await stripeService.redirectToPortal();
-      console.log(
-        '[WebSubscriptionManagement] Portal redirect should have happened (if we get here, something is wrong)',
-      );
-    } catch (err) {
-      console.error(
-        '[WebSubscriptionManagement] Failed to open customer portal:',
-        err,
-      );
-      console.error('[WebSubscriptionManagement] Error type:', typeof err);
-      console.error(
-        '[WebSubscriptionManagement] Error instance:',
-        err instanceof Error,
-      );
-
-      // Check if the error is due to missing subscription
-      const errorMessage =
-        err instanceof Error ? err.message : 'Failed to open customer portal';
-      console.log('[WebSubscriptionManagement] Error message:', errorMessage);
-
-      if (
-        errorMessage.includes('No subscription found') ||
-        errorMessage.includes('404')
-      ) {
-        setError(
-          'No active subscription found. Please subscribe first to access the customer portal.',
-        );
-      } else if (errorMessage.includes('No such customer')) {
-        setError(
-          'Your subscription data is outdated. Please contact support or create a new subscription.',
-        );
-      } else {
-        setError(errorMessage);
-      }
-    } finally {
-      // Always reset the managing state, even if there's an unexpected error
-      console.log(
-        '[WebSubscriptionManagement] Resetting managing state to false (in finally block)',
-      );
-      setManaging(false);
-    }
-  };
 
   const getPremiumFeatures = () => {
     // Map the shared features to include runtime availability status
@@ -256,7 +150,6 @@ export const WebSubscriptionManagement: React.FC = () => {
   }
 
   const isPremium = status?.tier === 'premium';
-  const isActive = status?.status === 'active';
 
   return (
     <>
@@ -284,18 +177,6 @@ export const WebSubscriptionManagement: React.FC = () => {
 
             {isPremium && (
               <>
-                <IonItem>
-                  <IonLabel>
-                    <h3>Status</h3>
-                    <p>{status?.status}</p>
-                  </IonLabel>
-                  <IonIcon
-                    icon={isActive ? checkmarkCircle : closeCircle}
-                    color={isActive ? 'success' : 'danger'}
-                    slot="end"
-                  />
-                </IonItem>
-
                 {status?.billing?.nextBillingDate && (
                   <IonItem>
                     <IonLabel>
@@ -321,7 +202,6 @@ export const WebSubscriptionManagement: React.FC = () => {
               </>
             )}
           </IonList>
-
           {error && (
             <div
               style={{
@@ -336,50 +216,13 @@ export const WebSubscriptionManagement: React.FC = () => {
               <strong>Error:</strong> {error}
             </div>
           )}
-
-          {/* Action Buttons */}
-          <div style={{ marginTop: '20px' }}>
-            {!isPremium ? (
-              <IonButton
-                expand="block"
-                color="primary"
-                onClick={handleUpgrade}
-                disabled={upgrading}
-              >
-                {upgrading ? (
-                  <>
-                    <IonSpinner name="dots" />
-                    <span style={{ marginLeft: '8px' }}>Loading...</span>
-                  </>
-                ) : (
-                  <>
-                    <IonIcon icon={sparklesOutline} slot="start" />
-                    Upgrade to Premium - $9.99/month
-                  </>
-                )}
-              </IonButton>
-            ) : (
-              // Show manage button for premium users
-              // If they don't have a Stripe subscription, they'll see an appropriate error
-              <IonButton
-                expand="block"
-                fill="outline"
-                onClick={handleManageSubscription}
-                disabled={managing}
-              >
-                {managing ? (
-                  <>
-                    <IonSpinner name="dots" />
-                    <span style={{ marginLeft: '8px' }}>Loading...</span>
-                  </>
-                ) : (
-                  <>
-                    <IonIcon icon={card} slot="start" />
-                    Manage Subscription
-                  </>
-                )}
-              </IonButton>
-            )}
+          {/* Beta Notice */}
+          <div style={{ marginTop: '20px', textAlign: 'center' }}>
+            <IonText color="medium">
+              <p style={{ fontStyle: 'italic' }}>
+                Subscription management will be available here after the beta period.
+              </p>
+            </IonText>
           </div>
         </IonCardContent>
       </IonCard>
@@ -442,21 +285,21 @@ export const WebSubscriptionManagement: React.FC = () => {
                     <IonText color={feature.available ? undefined : 'medium'}>
                       <h3 style={{ margin: '0 0 4px 0', fontWeight: 600 }}>
                         {feature.name}
-                        {feature.available && (
+                        {/* {feature.available && (
                           <IonIcon
                             icon={checkmarkCircle}
                             color="success"
                             style={{
                               marginLeft: '0.5em',
+                              position: 'relative',
+                              top: '-3px',
                               fontSize: '1em',
                               verticalAlign: 'middle',
                             }}
                           />
-                        )}
+                        )} */}
                       </h3>
-                      <p style={{ margin: 0 }}>
-                        {feature.description}
-                      </p>
+                      <p style={{ margin: 0 }}>{feature.description}</p>
                     </IonText>
                   </div>
                 </div>
@@ -475,19 +318,6 @@ export const WebSubscriptionManagement: React.FC = () => {
               More exciting premium features are on the roadmap!
             </p>
           </IonText>
-
-          {!isPremium && (
-            <IonButton
-              expand="block"
-              color="primary"
-              onClick={handleUpgrade}
-              disabled={upgrading}
-              style={{ marginTop: '20px' }}
-            >
-              <IonIcon icon={arrowForward} slot="end" />
-              Get Premium Now
-            </IonButton>
-          )}
         </IonCardContent>
       </IonCard>
 

@@ -5,7 +5,8 @@
  * ALL routes are PREMIUM by default unless explicitly marked as free.
  */
 
-import { subscriptionRepository } from '../../repositories/subscription.repository';
+import { createSubscriptionRepository, type SubscriptionRepository } from '../../repositories/subscription.repository';
+import type { RepositoryOptions } from '../../repositories/base.repository';
 
 export type SubscriptionTier = 'free' | 'premium';
 
@@ -20,6 +21,12 @@ export interface UserSubscription {
 }
 
 class SubscriptionService {
+  private repository: SubscriptionRepository;
+
+  constructor(repository?: SubscriptionRepository) {
+    this.repository = repository || createSubscriptionRepository();
+  }
+
   /**
    * Get user's subscription status
    * Returns free tier if no subscription found
@@ -39,7 +46,7 @@ class SubscriptionService {
 
     try {
       // Get subscription from PostgreSQL
-      const subscription = await subscriptionRepository.findByUserId(userId);
+      const subscription = await this.repository.findByUserId(userId);
 
       if (!subscription) {
         return {
@@ -121,4 +128,10 @@ class SubscriptionService {
   }
 }
 
-export const subscriptionService = new SubscriptionService();
+/**
+ * Factory function to create SubscriptionService with proper repository context
+ */
+export function createSubscriptionService(options?: RepositoryOptions): SubscriptionService {
+  const repository = createSubscriptionRepository(options);
+  return new SubscriptionService(repository);
+}

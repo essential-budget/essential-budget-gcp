@@ -12,6 +12,7 @@ import { getScaledChartFonts, getFontScale } from '@/core/utils/FontScaleUtils';
 import TreeLegend, { TreeLegendItem } from './d3/TreeLegend';
 
 interface SunburstNode {
+  id: string;
   name: string;
   value?: number;
   children?: SunburstNode[];
@@ -33,6 +34,7 @@ const hierarchyToTreeLegendItem = (
   node: HierarchyNode<SunburstNode>,
 ): TreeLegendItem => {
   return {
+    id: node.data.id,
     name: node.data.name,
     value: node.value || 0,
     color: node.data.color || '#999',
@@ -234,24 +236,24 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
       return;
 
     if (hoveredLegendItem) {
-      // Find the matching HierarchyNode by name
-      const findNodeByName = (
+      // Find the matching HierarchyNode by ID
+      const findNodeById = (
         node: HierarchyNode<SunburstNode>,
-        name: string,
+        id: string,
       ): HierarchyNode<SunburstNode> | null => {
-        if (node.data.name === name) return node;
+        if (node.data.id === id) return node;
         if (node.children) {
           for (const child of node.children) {
-            const found = findNodeByName(child, name);
+            const found = findNodeById(child, id);
             if (found) return found;
           }
         }
         return null;
       };
 
-      const matchingNode = findNodeByName(
+      const matchingNode = findNodeById(
         partitionedData,
-        hoveredLegendItem.name,
+        hoveredLegendItem.id,
       );
 
       if (matchingNode) {
@@ -309,7 +311,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
           width: isMobile ? '100%' : 'fit-content',
           flex: '1 1 auto',
           minHeight: 0,
-          overflow: isMobile ? 'visible' : 'hidden',
+          overflow: 'hidden',
         }}
       >
         {/* Chart Container */}
@@ -341,6 +343,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
               flexDirection: 'column',
               width: isMobile ? '100%' : `${legendWidth}px`,
               height: isMobile ? 'auto' : `${height}px`,
+              maxHeight: isMobile ? 'calc(40vh - 100px)' : undefined,
               flex: 'none',
               flexShrink: 0,
             }}
@@ -362,9 +365,12 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
             <div
               style={{
                 overflowY: 'auto',
+                overflowX: 'hidden',
                 flex: 1,
                 minHeight: 0,
+                WebkitOverflowScrolling: 'touch',
               }}
+              onTouchMove={(e) => e.stopPropagation()}
             >
               <TreeLegend
                 items={legendItems}
