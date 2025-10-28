@@ -116,12 +116,11 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
   useEffect(() => {
     if (isOpen && budget) {
       loadShares();
-      // Initialize shareVisibility and isPublic from budget when modal opens
       const initialShareVisibility = (budget as any).shrVis || false;
       const initialIsPublic = (budget as any).isPub || false;
       setShareVisibility(initialShareVisibility);
       setIsPublic(initialIsPublic);
-    } else {
+    } else if (!isOpen) {
       // Reset form when modal closes
       setNewShare({ email: '', permission: 'view' });
       setTouched(false);
@@ -166,9 +165,8 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
       setNewShare({ email: '', permission: 'view' });
       setTouched(false);
 
-      // Reload shares in modal and budgets list
+      // Reload shares in modal
       await loadShares();
-      await budgetTrackerService.loadBudgets();
     } catch (err: any) {
       console.error('Failed to share budget:', err);
       const errorMessage = err?.message || 'Failed to share budget';
@@ -256,9 +254,8 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
                 color: 'success',
               });
 
-              // Reload shares and budgets list
+              // Reload shares
               await loadShares();
-              await budgetTrackerService.loadBudgets();
             } catch (err: any) {
               console.error('Failed to revoke share:', err);
               presentToast({
@@ -273,42 +270,17 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
     });
   };
 
-  const handleToggleShareVisibility = async (enabled: boolean) => {
-    if (!budget?.id || !validateBudgetId(budget.id)) return;
-
-    // Optimistically update UI immediately
+  const handleToggleShareVisibility = (enabled: boolean) => {
+    // Just update local state - no need to save immediately
     setShareVisibility(enabled);
 
-    try {
-      // Update the budget with the new shrVis value
-      const updatedBudget = {
-        ...budget,
-        shrVis: enabled,
-      } as any;
-
-      await budgetTrackerService.saveBudget(updatedBudget);
-
-      // Reload budgets to ensure the store has the updated value
-      // This is important so when the modal reopens, it shows the correct state
-      await budgetTrackerService.loadBudgets();
-
-      presentToast({
-        message: enabled
-          ? 'Full sharing details now visible to all'
-          : 'Sharing details now limited to owners only',
-        duration: 2000,
-        color: 'success',
-      });
-    } catch (err: any) {
-      console.error('Failed to update sharing visibility:', err);
-      // Revert on error
-      setShareVisibility(!enabled);
-      presentToast({
-        message: err?.message || 'Failed to update visibility setting',
-        duration: 3000,
-        color: 'danger',
-      });
-    }
+    presentToast({
+      message: enabled
+        ? 'Full sharing details now visible to all'
+        : 'Sharing details now limited to owners only',
+      duration: 2000,
+      color: 'success',
+    });
   };
 
   const handleMakeBudgetPublic = async () => {
@@ -352,8 +324,7 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
                 color: 'success',
               });
 
-              // Reload budgets and shares
-              await budgetTrackerService.loadBudgets();
+              // Reload shares
               await loadShares();
             } catch (err: any) {
               console.error('Failed to make budget public:', err);
@@ -395,9 +366,6 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
                 duration: 2000,
                 color: 'success',
               });
-
-              // Reload budgets
-              await budgetTrackerService.loadBudgets();
             } catch (err: any) {
               console.error('Failed to make budget private:', err);
               presentToast({
@@ -436,25 +404,11 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
     }
   };
 
-  const getPermissionLabel = (permission: PermissionLevel): string => {
-    switch (permission) {
-      case 'view':
-        return 'View Only';
-      case 'edit':
-        return 'Can Edit';
-      case 'owner':
-        return 'Owner';
-      default:
-        return permission;
-    }
-  };
-
   return (
     <StandardModalLayout
       isOpen={isOpen}
       onClose={onClose}
       title={`Share "${budget?.nm || 'Budget'}"`}
-      showCloseIconOnly={true}
     >
       <IonContent className="budget-sharing-modal">
         <div className="sharing-container">
@@ -568,7 +522,7 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
                         onIonChange={(e) =>
                           handleUpdatePermission(share, e.detail.value)
                         }
-                        interface="popover"
+                        interface="alert"
                         className="permission-select"
                       >
                         <IonSelectOption value="view">
@@ -726,7 +680,7 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
                 </div>
                 <IonButton
                   expand="block"
-                  color="warning"
+                  color="primary"
                   onClick={handleMakeBudgetPublic}
                 >
                   <IonIcon slot="start" icon={globeOutline} />

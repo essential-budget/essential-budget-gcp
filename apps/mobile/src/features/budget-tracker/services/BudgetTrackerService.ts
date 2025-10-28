@@ -483,9 +483,11 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // If already selected, don't reload everything
       if (isAlreadySelected) {
+        console.log('[BudgetTrackerService] Budget already selected, skipping reload:', budgetId);
         return;
       }
 
+      console.log('[BudgetTrackerService] Selecting new budget:', budgetId);
       this.budgetId = budgetId;
 
       // Set loading flag to prevent reactive subscriptions from triggering
@@ -518,10 +520,12 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Clear loading flag before recalculation
       this.isLoadingBudget = false;
 
+      console.log('[BudgetTrackerService] Data loaded, recalculating events');
       // After all data is loaded, recalculate events
       await this.recalculateItemEvents(
         this.headerTypeSubject.value ?? PlannerHeaderType.None,
       );
+      console.log('[BudgetTrackerService] Budget selection fully complete');
 
       // move into promise.all above when implemented and returns a promise
       this.historyRepository.setBudgetId(this.userId, budgetId);

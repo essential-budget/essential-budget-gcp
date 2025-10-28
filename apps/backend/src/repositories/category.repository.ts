@@ -305,34 +305,6 @@ export class CategoryRepository extends BaseRepository<Category> {
   }
 
   /**
-   * Update category sort order
-   */
-  async updateSortOrder(userId: string, categoryId: string, newSort: number): Promise<void> {
-    await this.executeInTransaction(async () => {
-      await this.sqlClient`
-        UPDATE categories
-        SET sort_order = ${newSort}, updated_at = NOW()
-        WHERE id = ${categoryId}
-      `;
-
-      const category = await this.findById(categoryId);
-      if (category) {
-        this.emit('category:sort-updated', category);
-
-        // Get shared users for SSE event distribution
-        const sharedUsers = await this.getSharedUserIds(category.bgt);
-
-        // Publish event (will be queued in transaction)
-        // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
-        if (!this.firebaseUid) {
-          throw new Error(`[CATEGORY UPDATE SORT] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
-        }
-        await this.publishEvent(createCategoryEvent('update', this.firebaseUid, category.bgt, categoryId, category, this.correlationId, sharedUsers));
-      }
-    });
-  }
-
-  /**
    * Delete a category and all its children
    */
   async delete(userId: string, categoryId: string): Promise<void> {
@@ -365,40 +337,6 @@ export class CategoryRepository extends BaseRepository<Category> {
       }
       await this.publishEvent(createCategoryEvent('delete', this.firebaseUid, category.bgt, categoryId, {} as Category, this.correlationId, sharedUsers));
     });
-  }
-
-  /**
-   * Get root categories (no parent)
-   */
-  async findRootCategories(budgetId: string): Promise<Category[]> {
-    const categories = await this.findByBudgetId(budgetId);
-    return categories.filter(c => !c.par);
-  }
-
-  /**
-   * Get children of a category
-   */
-  async findChildren(parentId: string): Promise<Category[]> {
-    const result = await this.sqlClient<CategoryRow[]>`
-      SELECT * FROM categories
-      WHERE parent_id = ${parentId}
-      ORDER BY sort_order, name
-    `;
-
-    return result.map(cat => ({
-      id: cat.id,
-      bgt: cat.budget_id,
-      typ: cat.type as "E" | "I",
-      nm: cat.name,
-      ...(cat.description && { des: cat.description }),
-      ...(cat.icon_name && { icn: cat.icon_name }),
-      ...(cat.foreground_color && { clr: cat.foreground_color }),
-      ...(cat.background_color && { bg: cat.background_color }),
-      sort: Number(cat.sort_order),
-      par: parentId,
-      children: [],
-      upd: cat.updated_at.toISOString(),
-    }));
   }
 
   /**
@@ -476,7 +414,6 @@ export class CategoryRepository extends BaseRepository<Category> {
 }
 
 // Export singleton instance
-export const categoryRepository = new CategoryRepository();
 
 // Factory function to create repository with options
 export function createCategoryRepository(options?: RepositoryOptions): CategoryRepository {

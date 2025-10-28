@@ -235,11 +235,13 @@ const AccountForm: React.FC<AccountFormProps> = ({
     <StandardModalLayout
       isOpen={isOpen}
       onClose={handleModalClose}
-      onSave={isReadOnly ? undefined : handleFormSave}
       title={isEditing ? (isReadOnly ? 'View Account' : 'Edit Account') : 'New Account'}
-      isSaving={isSaving}
-      isValid={
-        !!formData.nm?.trim() && !!formData.bal?.trim() && !isDuplicateName
+      onSave={!isReadOnly ? handleFormSave : undefined}
+      saveDisabled={
+        isSaving ||
+        !formData.nm?.trim() ||
+        !formData.bal?.trim() ||
+        isDuplicateName
       }
     >
       <IonContent>
@@ -375,22 +377,6 @@ const AccountForm: React.FC<AccountFormProps> = ({
             />
           </IonItem>
         </IonList>
-
-        {/* Delete Account Button - only show when editing and not read-only */}
-        {isEditing && !isReadOnly && (
-          <div className="ion-padding">
-            <IonButton
-              expand="block"
-              fill="clear"
-              color="danger"
-              onClick={handleDeleteAccount}
-              disabled={isSaving}
-            >
-              <IonIcon icon={trash} slot="start" />
-              Delete Account
-            </IonButton>
-          </div>
-        )}
       </IonContent>
 
       {/* Account Delete Confirmation Dialog */}

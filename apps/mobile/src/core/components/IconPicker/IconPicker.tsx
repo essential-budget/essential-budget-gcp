@@ -7,6 +7,7 @@ import {
   IonCol,
   IonItem,
   IonContent,
+  IonButton,
 } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import {
@@ -74,11 +75,29 @@ const IconPicker: React.FC<IconPickerProps> = ({
     }, {});
   }, [searchText]);
 
+  const handleOpen = () => {
+    if (!disabled) {
+      setIsIconPickerOpen(true);
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleOpen();
+    }
+  };
+
   return (
     <>
       <div
         className="icon-picker"
-        onClick={() => !disabled && setIsIconPickerOpen(true)}
+        onClick={handleOpen}
+        onKeyDown={handleKeyDown}
+        tabIndex={disabled ? -1 : 0}
+        role="button"
+        aria-label={label || 'Select icon'}
+        aria-disabled={disabled}
       >
         {label && (
           <IonLabel position="stacked" className="icon-picker-label">
@@ -104,18 +123,17 @@ const IconPicker: React.FC<IconPickerProps> = ({
 
       <StandardModalLayout
         isOpen={isIconPickerOpen}
-        saveButtonText="Ok"
         onClose={() => {
           setIsIconPickerOpen(false);
         }}
+        title="Select Icon"
         onSave={() => {
           if (tempIcon) {
             onIconChange(tempIcon);
           }
           setIsIconPickerOpen(false);
         }}
-        title="Select Icon"
-        isValid={!!tempIcon}
+        saveDisabled={!tempIcon}
       >
         <IonContent>
           <div className="icon-picker-content">

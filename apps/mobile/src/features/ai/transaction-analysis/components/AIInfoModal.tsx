@@ -1,9 +1,5 @@
 import React from 'react';
 import {
-  IonModal,
-  IonHeader,
-  IonToolbar,
-  IonTitle,
   IonContent,
   IonButton,
   IonIcon,
@@ -14,6 +10,7 @@ import {
   checkmarkCircleOutline,
   alertCircleOutline,
 } from 'ionicons/icons';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 
 interface AIInfoModalProps {
   isOpen: boolean;
@@ -53,18 +50,12 @@ export const AIInfoModal: React.FC<AIInfoModalProps> = ({
   };
 
   return (
-    <IonModal
+    <StandardModalLayout
       isOpen={isOpen}
-      onDidDismiss={onClose}
-      backdropDismiss={false}
-      showBackdrop={true}
+      onClose={onClose}
+      title={title}
+      canDismiss={false}
     >
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle>{title}</IonTitle>
-        </IonToolbar>
-      </IonHeader>
-
       <IonContent className="ion-padding">
         <div
           style={{
@@ -108,22 +99,19 @@ export const AIInfoModal: React.FC<AIInfoModalProps> = ({
             </IonText>
           )}
         </div>
-      </IonContent>
 
-      {/* Footer with Close button */}
-      <div style={{
-        padding: '16px',
-        borderTop: '1px solid var(--ion-color-light-shade)',
-        background: 'var(--ion-background-color)'
-      }}>
-        <IonButton
-          expand="block"
-          onClick={onClose}
-          color={type === 'success' ? 'success' : 'primary'}
-        >
-          Close
-        </IonButton>
-      </div>
-    </IonModal>
+        {/* Close button */}
+        <div className="modal-action-buttons">
+          <IonButton
+            expand="block"
+            className="responsive-button"
+            onClick={onClose}
+            color={type === 'success' ? 'success' : 'primary'}
+          >
+            Close
+          </IonButton>
+        </div>
+      </IonContent>
+    </StandardModalLayout>
   );
 };

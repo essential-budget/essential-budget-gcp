@@ -107,4 +107,18 @@
     background: transparent;
     --ion-background-color: transparent;
   }
+
+  // File upload area accessibility
+  .file-upload-area {
+    &:focus {
+      outline: 2px solid var(--ion-color-primary);
+      outline-offset: 2px;
+      box-shadow: 0 0 0 4px rgba(var(--ion-color-primary-rgb), 0.2);
+    }
+
+    &:focus:not(:focus-visible) {
+      outline: none;
+      box-shadow: none;
+    }
+  }
 }

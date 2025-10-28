@@ -74,7 +74,7 @@ const PeriodSelector: React.FC<PeriodSelectorProps> = ({
     <IonSelect
       value={value}
       onIonChange={(e) => handleChange(e.detail.value)}
-      interface="popover"
+      interface="alert"
       style={{
         minWidth: '115px',
         '--padding-start': '20px',

@@ -3,9 +3,8 @@ import { HTTPException } from 'hono/http-exception';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { createUserRepository, createBackupRepository } from '../repositories';
 import { requirePremium } from '../middleware/auth';
-import { trackedAIProvider } from '../lib/services/ai-provider-tracked.service';
+import { createTrackedAIProvider } from '../lib/services/ai-provider-tracked.service';
 import type { AIMessage } from '../lib/ai-providers';
-import { rateLimiter } from '../lib/security/rate-limiter';
 import { PromptGenerationService, type FileSection } from '@my-eb-app/shared';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
@@ -59,19 +58,6 @@ budgetAIRoutes.post('/create-with-ai', requirePremium, async (c) => {
     // Get PostgreSQL user early - needed for AI usage tracking
     const options = getRepositoryOptions(c);
     const pgUser = await ensurePostgresUser(user.uid, user.email, options);
-
-    // Check rate limit (100 budget creations per day)
-    const isAllowed = await rateLimiter.checkLimit(
-      userId,
-      'ai-create-budget',
-      { maxRequests: 100, windowMs: 24 * 60 * 60 * 1000 }
-    );
-
-    if (!isAllowed) {
-      throw new HTTPException(429, {
-        message: 'Rate limit exceeded. Maximum 100 AI budget creations per day.'
-      });
-    }
 
     // Parse request body - accept parameters to generate prompt server-side
     const { budgetName, currency, colorTheme, fileSections, scheduleStartDate } = await c.req.json();
@@ -136,6 +122,7 @@ budgetAIRoutes.post('/create-with-ai', requirePremium, async (c) => {
 
     let aiResponse;
     try {
+      const trackedAIProvider = createTrackedAIProvider(options);
       aiResponse = await trackedAIProvider.getCompletion(
         pgUser.id,
         'budget-create',
@@ -321,19 +308,6 @@ budgetAIRoutes.post('/match-transactions', requirePremium, async (c) => {
 
     console.log(`[Match Transactions] [${correlationId}] Request received for user: ${userId} at ${new Date().toISOString()}`);
 
-    // Check rate limit (100 analyses per day)
-    const isAllowed = await rateLimiter.checkLimit(
-      userId,
-      'transaction-matching',
-      { maxRequests: 100, windowMs: 24 * 60 * 60 * 1000 }
-    );
-
-    if (!isAllowed) {
-      throw new HTTPException(429, {
-        message: 'Daily transaction matching limit exceeded (100 per day)'
-      });
-    }
-
     // Get PostgreSQL user early - needed for AI usage tracking
     const options = getRepositoryOptions(c);
     const userRepository = createUserRepository(options);
@@ -380,6 +354,7 @@ budgetAIRoutes.post('/match-transactions', requirePremium, async (c) => {
 
     let aiResponse;
     try {
+      const trackedAIProvider = createTrackedAIProvider(options);
       aiResponse = await trackedAIProvider.getCompletion(
         pgUser.id,
         'transaction-match',

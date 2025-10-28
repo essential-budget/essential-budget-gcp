@@ -46,6 +46,7 @@ interface UpcomingBillsChartProps {
 }
 
 interface ChartDataItem {
+  id: string;
   name: string;
   displayName: string;
   amount: number;
@@ -197,6 +198,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
       return {
         ...bill,
+        id: bill.event.id || `bill-${index}`,
         displayName: uniqueDisplayName,
         originalName: bill.name,
         sortIndex: index,
@@ -233,12 +235,14 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
         const total = items.reduce((sum, item) => sum + item.amount, 0);
         const children: TreeLegendItem[] = items.map((item) => ({
+          id: item.id,
           name: item.displayName, // Use displayName to show unique instances
           value: item.amount,
           color: getBarColor(urgency),
         }));
 
         return {
+          id: `urgency-${urgency}`,
           name: urgencyLabels[urgency as keyof typeof urgencyLabels],
           value: total,
           color: getBarColor(urgency),
@@ -382,15 +386,14 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
         const index = chartDataWithTruncated.findIndex((item) => item === d);
         setHoveredBar(index);
 
-        const rect = (event.target as SVGRectElement).getBoundingClientRect();
         const container = containerRef.current?.getBoundingClientRect();
 
         if (container) {
           setTooltipData({
             visible: true,
             position: {
-              x: rect.left - container.left + rect.width / 2,
-              y: rect.top - container.top,
+              x: event.clientX - container.left,
+              y: event.clientY - container.top,
             },
             data: d,
           });
@@ -401,6 +404,20 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
           .duration(150)
           .attr('stroke', getBarColor(d.urgency))
           .attr('stroke-width', 2);
+      })
+      .on('mousemove', (event: any, d: any) => {
+        const container = containerRef.current?.getBoundingClientRect();
+
+        if (container) {
+          setTooltipData({
+            visible: true,
+            position: {
+              x: event.clientX - container.left,
+              y: event.clientY - container.top,
+            },
+            data: d,
+          });
+        }
       })
       .on('mouseleave', function () {
         setHoveredBar(null);
@@ -480,18 +497,19 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     if (hoveredLegendItem) {
       // If it has children, highlight all bars for those children (group hover)
       if (hoveredLegendItem.children) {
+        // For groups, match children by ID
         hoveredLegendItem.children.forEach((child) => {
           const index = chartData.findIndex(
-            (chartItem) => chartItem.displayName === child.name,
+            (chartItem) => chartItem.id === child.id,
           );
           if (index !== -1) {
             highlightedIndices.add(index);
           }
         });
       } else {
-        // Single item hover
+        // Single item hover - match by ID
         const index = chartData.findIndex(
-          (chartItem) => chartItem.displayName === hoveredLegendItem.name,
+          (chartItem) => chartItem.id === hoveredLegendItem.id,
         );
         if (index !== -1) {
           highlightedIndices.add(index);
@@ -844,6 +862,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                 flexDirection: 'column',
                 flex: isMobile ? 'none' : 'auto',
                 minHeight: 0,
+                maxHeight: isMobile ? 'calc(40vh - 100px)' : undefined,
               }}
             >
               {/* Legend Title */}
@@ -867,7 +886,9 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                   overflowX: 'hidden',
                   flex: '1 1 auto',
                   minHeight: 0,
+                  WebkitOverflowScrolling: 'touch', // Smooth scrolling on iOS
                 }}
+                onTouchMove={(e) => e.stopPropagation()}
               >
                 <TreeLegend
                   items={legendItems}

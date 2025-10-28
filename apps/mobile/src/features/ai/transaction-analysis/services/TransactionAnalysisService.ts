@@ -1,7 +1,4 @@
-import {
-  backupDataSchema,
-  type ValidatedBackupData,
-} from '@my-eb-app/shared';
+import { backupDataSchema, type ValidatedBackupData } from '@my-eb-app/shared';
 
 // Color theme options for budget generation
 export type ColorTheme =
@@ -209,7 +206,7 @@ export const COLOR_THEMES: Record<ColorTheme, ColorThemeConfig> = {
     ],
   },
   earth: {
-    name: 'Earth Tones',
+    name: 'Earthy',
     description: 'Natural colors with strong contrast',
     examples: [
       {
@@ -621,16 +618,19 @@ export class TransactionAnalysisService {
    */
   private handleDuplicateItemNames(validatedData: ValidatedBackupData): void {
     // Create a map to track item names and their occurrences across accounts
-    const itemNameOccurrences = new Map<string, Array<{ item: any; accountName: string }>>();
+    const itemNameOccurrences = new Map<
+      string,
+      Array<{ item: any; accountName: string }>
+    >();
 
     // Build a map of account IDs to account names for quick lookup
     const accountMap = new Map<string, string>();
-    validatedData.accounts.forEach(account => {
+    validatedData.accounts.forEach((account) => {
       accountMap.set(account.nm, account.nm); // Using nm as both key and value since items reference by act
     });
 
     // Track all items and their associated accounts
-    validatedData.items.forEach(item => {
+    validatedData.items.forEach((item) => {
       const itemName = item.nm;
       const accountName = item.act || 'Unknown Account';
 
@@ -646,11 +646,13 @@ export class TransactionAnalysisService {
       // Only process if there are duplicates across different accounts
       if (occurrences.length > 1) {
         // Check if they are in different accounts
-        const uniqueAccounts = new Set(occurrences.map(o => o.accountName));
+        const uniqueAccounts = new Set(occurrences.map((o) => o.accountName));
 
         // If items with the same name exist in different accounts, suffix them
         if (uniqueAccounts.size > 1) {
-          console.log(`[TransactionAnalysisService] Found duplicate item name "${originalName}" across ${uniqueAccounts.size} accounts`);
+          console.log(
+            `[TransactionAnalysisService] Found duplicate item name "${originalName}" across ${uniqueAccounts.size} accounts`,
+          );
 
           occurrences.forEach(({ item, accountName }) => {
             const newName = `${originalName} - ${accountName}`;

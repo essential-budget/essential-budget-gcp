@@ -310,13 +310,15 @@ const CategoryBreakdown3LevelChart: React.FC<
             .filter(([_, itemData]) => itemData.subcategoryId === subcatId)
             .sort((a, b) => b[1].value - a[1].value);
 
-          const subcatChildren = subcatItems.map(([, itemData]) => ({
+          const subcatChildren = subcatItems.map(([itemKey, itemData]) => ({
+            id: `item-${itemKey}`,
             name: itemData.itemName,
             value: itemData.value,
             color: adjustColor(subcatColor, 20),
           }));
 
           children.push({
+            id: `cat-${subcatId}`,
             name: subcat?.nm || 'Unknown',
             color: subcatColor,
             children: subcatChildren.length > 0 ? subcatChildren : undefined,
@@ -324,8 +326,9 @@ const CategoryBreakdown3LevelChart: React.FC<
         });
 
         // Add category-level items as children
-        categoryItems.forEach(([, itemData]) => {
+        categoryItems.forEach(([itemKey, itemData]) => {
           children.push({
+            id: `item-${itemKey}`,
             name: itemData.itemName,
             value: itemData.value,
             color: adjustColor(baseColor, 20),
@@ -333,6 +336,7 @@ const CategoryBreakdown3LevelChart: React.FC<
         });
 
         return {
+          id: `cat-${catId}`,
           name: cat?.nm || 'Unknown',
           color: baseColor,
           children: children.length > 0 ? children : undefined,
@@ -340,6 +344,7 @@ const CategoryBreakdown3LevelChart: React.FC<
       });
 
     const sunburstRoot = {
+      id: 'root',
       name: 'Expenses',
       color: 'transparent',
       children: categoryEntries,

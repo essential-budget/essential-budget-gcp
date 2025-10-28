@@ -1,12 +1,7 @@
 import React, { useState, useMemo, useRef } from 'react';
 import {
-  IonModal,
-  IonHeader,
-  IonToolbar,
-  IonTitle,
   IonContent,
   IonButton,
-  IonButtons,
   IonList,
   IonItem,
   IonLabel,
@@ -20,17 +15,18 @@ import {
 } from '@ionic/react';
 import {
   checkmarkCircle,
-  close,
   arrowForward,
   chevronDown,
   chevronForward,
   calendar,
+  close,
 } from 'ionicons/icons';
 import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import ProgressBar from '@/core/components/ProgressBar';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 
 // Match interface based on backend response
 export interface TransactionMatch {
@@ -1008,29 +1004,14 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
   };
 
   return (
-    <IonModal
+    <StandardModalLayout
       isOpen={isOpen}
-      onDidDismiss={onCancel}
-      backdropDismiss={false}
-      showBackdrop={true}
+      onClose={handleCancel}
+      title="Review Transaction Matches"
+      canDismiss={!isResolving}
       breakpoints={[0, 1]}
       initialBreakpoint={1}
     >
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle>Review Transaction Matches</IonTitle>
-          <IonButtons slot="end">
-            <IonButton
-              onClick={handleCancel}
-              fill="clear"
-              disabled={isResolving}
-            >
-              <IonIcon icon={close} style={{ fontSize: '28px' }} />
-            </IonButton>
-          </IonButtons>
-        </IonToolbar>
-      </IonHeader>
-
       <IonContent>
         <div style={{ padding: '16px' }}>
           {/* Summary */}
@@ -1119,6 +1100,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       <div
         style={{
           padding: '16px',
+          marginTop: '2rem',
           borderTop: '1px solid var(--ion-color-light-shade)',
           background: 'var(--ion-background-color)',
         }}
@@ -1149,6 +1131,6 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
           </IonButton>
         )}
       </div>
-    </IonModal>
+    </StandardModalLayout>
   );
 };

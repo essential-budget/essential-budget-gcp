@@ -114,10 +114,13 @@ export function useAIBudgetCreation() {
         setAiLoadingMessage('Finalizing your budget...');
 
         // Refresh budgets list to include the newly created budget
+        console.log('[AI Budget Creation] Loading budgets list');
         await budgetTrackerService.loadBudgets();
 
         // Select the newly created budget
+        console.log('[AI Budget Creation] Selecting newly created budget:', result.budgetId);
         await budgetTrackerService.selectBudget(result.budgetId);
+        console.log('[AI Budget Creation] Budget selection complete');
 
         // Set success data for display
         const successData = {

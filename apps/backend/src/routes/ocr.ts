@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { requirePremium } from '../middleware/auth';
 import { visionService } from '../lib/ocr/vision-service';
-import { rateLimiter } from '../lib/security/rate-limiter';
 import type { AuthenticatedUser } from '../middleware/auth';
 
 // Type-safe Hono app
@@ -20,19 +19,6 @@ app.post('/extract', requirePremium, async (c) => {
   try {
     const user = c.get('user');
     const userId = user.uid;
-
-    // Check rate limit (100 OCR requests per day - matches receipt creation limit)
-    const isAllowed = await rateLimiter.checkLimit(
-      userId,
-      'ocr-extract',
-      { maxRequests: 100, windowMs: 24 * 60 * 60 * 1000 }
-    );
-
-    if (!isAllowed) {
-      throw new HTTPException(429, {
-        message: 'Rate limit exceeded. Maximum 100 OCR extractions per day.'
-      });
-    }
 
     // Parse request body
     const body = await c.req.json();

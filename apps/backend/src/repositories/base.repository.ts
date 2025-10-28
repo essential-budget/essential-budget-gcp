@@ -20,7 +20,7 @@ export abstract class BaseRepository<T> extends EventEmitter {
   protected correlationId?: string;
   protected transactionClient?: postgres.TransactionSql;
   protected sqlClient: postgres.Sql | postgres.TransactionSql;
-  private eventQueue?: DataChangeEvent[];
+  protected eventQueue?: DataChangeEvent[];
   private suppressEvents: boolean;
   protected firebaseUid?: string; // Firebase UID for SSE event routing
 

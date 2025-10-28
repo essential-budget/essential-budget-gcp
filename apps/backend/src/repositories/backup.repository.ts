@@ -811,7 +811,3 @@ export function createBackupRepository(
   return new BackupRepository(options);
 }
 
-/**
- * Singleton instance (DEPRECATED - use createBackupRepository in routes)
- */
-export const backupRepository = new BackupRepository();

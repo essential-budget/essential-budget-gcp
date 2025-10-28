@@ -278,10 +278,9 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
     <StandardModalLayout
       isOpen={isOpen}
       onClose={handleModalClose}
-      onSave={isReadOnly ? undefined : handleFormSave}
       title={isEditing ? (isReadOnly ? 'View Category' : 'Edit Category') : 'New Category'}
-      isSaving={isSaving}
-      isValid={!!formData.nm?.trim() && !isDuplicateName}
+      onSave={!isReadOnly ? handleFormSave : undefined}
+      saveDisabled={isSaving || !formData.nm?.trim() || isDuplicateName}
     >
       <IonContent>
         <IonList inset={true}>
@@ -377,7 +376,7 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
                     par: e.detail.value === 'none' ? '' : e.detail.value,
                   }))
                 }
-                interface="popover"
+                interface="alert"
                 disabled={isSaving || isReadOnly || hasChildren}
                 placeholder="None (Top-level)"
               >
@@ -438,22 +437,6 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
             />
           </IonItem>
         </IonList>
-
-        {/* Delete Category Button - only show when editing and not read-only */}
-        {isEditing && !isReadOnly && (
-          <div className="ion-padding">
-            <IonButton
-              expand="block"
-              fill="clear"
-              color="danger"
-              onClick={handleDeleteCategory}
-              disabled={isSaving}
-            >
-              <IonIcon icon={trash} slot="start" />
-              Delete Category
-            </IonButton>
-          </div>
-        )}
       </IonContent>
 
       {/* Category Delete Confirmation Dialog */}

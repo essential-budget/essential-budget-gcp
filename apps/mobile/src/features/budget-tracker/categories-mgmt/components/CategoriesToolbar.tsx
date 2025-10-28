@@ -132,13 +132,13 @@ const CategoriesToolbar = forwardRef<
     <>
       <IonToolbar data-testid="categories-toolbar">
         <IonButtons slot="end">
-          <IonButton onClick={handleAdd} disabled={!canEdit} shape="round">
+          <IonButton onClick={handleAdd} disabled={!canEdit} shape="round" title="Add Category" aria-label="Add Category">
             <IonIcon className="lucide-icon" data-testid="add-category" slot="icon-only" src="/assets/icons/plus.svg" />
           </IonButton>
-          <IonButton onClick={handleEdit} disabled={!canEdit} shape="round">
+          <IonButton onClick={handleEdit} disabled={!canEdit || !selectedCategory} shape="round" title="Edit Category" aria-label="Edit Category">
             <IonIcon className="lucide-icon" data-testid="edit-category" slot="icon-only" src="/assets/icons/pencil.svg" />
           </IonButton>
-          <IonButton onClick={handleDelete} disabled={!canEdit} shape="round">
+          <IonButton onClick={handleDelete} disabled={!canEdit || !selectedCategory} shape="round" title="Delete Category" aria-label="Delete Category">
             <IonIcon className="lucide-icon" data-testid="delete-category" slot="icon-only" src="/assets/icons/trash.svg" />
           </IonButton>
         </IonButtons>

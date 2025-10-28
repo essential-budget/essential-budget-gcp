@@ -42,24 +42,24 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
     icon: 'bot', // Custom icon (Lucide Bot component)
     isPremium: true,
   },
-  {
-    id: FEATURE_IDS.BUDGET_SHARING,
-    name: 'Budget Sharing',
-    title: 'Budget Sharing',
-    description:
-      'Share your budget privately with up to 100 people with varying permission levels',
-    icon: 'people-outline',
-    isPremium: true,
-  },
-  {
-    id: FEATURE_IDS.PUBLIC_BUDGETS,
-    name: 'Public Budgets',
-    title: 'Public Budgets',
-    description:
-      'Create public budgets that anyone can access (read-only) with a link',
-    icon: 'globe-outline',
-    isPremium: true,
-  },
+  // {
+  //   id: FEATURE_IDS.BUDGET_SHARING,
+  //   name: 'Budget Sharing',
+  //   title: 'Budget Sharing',
+  //   description:
+  //     'Share your budget privately with up to 100 people with varying permission levels',
+  //   icon: 'people-outline',
+  //   isPremium: true,
+  // },
+  // {
+  //   id: FEATURE_IDS.PUBLIC_BUDGETS,
+  //   name: 'Public Budgets',
+  //   title: 'Public Budgets',
+  //   description:
+  //     'Create public budgets that anyone can access (read-only) with a link',
+  //   icon: 'globe-outline',
+  //   isPremium: true,
+  // },
   {
     id: FEATURE_IDS.TRANSACTION_HISTORY,
     name: '5 Year Transaction History',

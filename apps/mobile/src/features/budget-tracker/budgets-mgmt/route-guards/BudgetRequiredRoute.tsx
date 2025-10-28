@@ -191,6 +191,15 @@ const BudgetGuard: React.FC<{
       budgetTrackerService.categories$.subscribe((c) => (currentCategories = c)).unsubscribe();
       budgetTrackerService.items$.subscribe((i) => (currentItems = i)).unsubscribe();
 
+      console.log('[BudgetGuard] Checking current data for budget:', budgetId, {
+        accountsCount: currentAccounts?.length ?? 0,
+        categoriesCount: currentCategories?.length ?? 0,
+        itemsCount: currentItems?.length ?? 0,
+        accountsNull: currentAccounts === null,
+        categoriesNull: currentCategories === null,
+        itemsNull: currentItems === null,
+      });
+
       if (currentAccounts !== null) {
         setAccountsReceived(true);
       }

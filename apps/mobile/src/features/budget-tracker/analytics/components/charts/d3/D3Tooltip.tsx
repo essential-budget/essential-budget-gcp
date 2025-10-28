@@ -26,16 +26,16 @@ const D3Tooltip: React.FC<D3TooltipProps> = ({
 }) => {
   if (!visible) return null;
 
-  // Offset from cursor
-  const offset = { x: 10, y: 10 };
+  // Offset from cursor (closer to cursor for better UX)
+  const offset = { x: 15, y: -30 };
 
   // Calculate initial position
   let left = position.x + offset.x;
   let top = position.y + offset.y;
 
-  // Estimate tooltip size (will be refined after render, but this prevents most overflow)
-  const estimatedWidth = 250;
-  const estimatedHeight = 150;
+  // Estimate tooltip size (smaller estimate to avoid aggressive repositioning)
+  const estimatedWidth = 200;
+  const estimatedHeight = 80;
 
   // Adjust horizontal position if tooltip would overflow right edge
   if (left + estimatedWidth > containerWidth) {

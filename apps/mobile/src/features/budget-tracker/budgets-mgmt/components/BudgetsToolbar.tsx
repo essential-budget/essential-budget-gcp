@@ -204,18 +204,20 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
             }}
             disabled={!selectedBudget}
             title="Create Backup"
+            aria-label="Create Backup"
           >
             <IonIcon slot="icon-only" icon={cloudDownloadOutline} />
           </IonButton>
           <IonButton
             onClick={() => setShowRestoreModal(true)}
             title="Restore from Backup"
+            aria-label="Restore from Backup"
           >
             <IonIcon slot="icon-only" icon={cloudUploadOutline} />
           </IonButton>
         </IonButtons>
         <IonButtons slot="end">
-          <IonButton onClick={handleAICreate} title="Create a Budget with AI">
+          <IonButton onClick={handleAICreate} title="Create a Budget with AI" aria-label="Create a Budget with AI">
             <IonIcon
               slot="icon-only"
               icon={sparklesOutline}
@@ -225,14 +227,16 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
           <IonButton
             onClick={handleAdd}
             title="Create Budget Manually"
+            aria-label="Create Budget Manually"
             shape="round"
           >
             <IonIcon slot="icon-only" icon={add} data-testid="add-budget" />
           </IonButton>
           <IonButton
             onClick={handleEdit}
-            disabled={!canEdit}
+            disabled={!selectedBudget || !canEdit}
             title="Edit Budget"
+            aria-label="Edit Budget"
             shape="round"
           >
             <IonIcon
@@ -246,6 +250,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
             onClick={handleShare}
             disabled={!selectedBudget || !canShare}
             title="Share Budget"
+            aria-label="Share Budget"
             shape="round"
           >
             <IonIcon
@@ -256,8 +261,9 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
           </IonButton>
           <IonButton
             onClick={handleDelete}
-            disabled={!canDelete}
+            disabled={!selectedBudget || !canDelete}
             title="Delete Budget"
+            aria-label="Delete Budget"
             shape="round"
           >
             <IonIcon

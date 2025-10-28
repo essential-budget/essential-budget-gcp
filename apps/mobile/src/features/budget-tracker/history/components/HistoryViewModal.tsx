@@ -165,7 +165,6 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title="Event History"
-      cancelButtonText="Close"
     >
       <IonContent className="history-view-modal">
         {/* Tab Navigation */}

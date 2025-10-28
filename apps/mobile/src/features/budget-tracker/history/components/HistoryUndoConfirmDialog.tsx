@@ -57,7 +57,6 @@ const HistoryUndoConfirmDialog: React.FC<HistoryUndoConfirmDialogProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title={`${isDeleted ? 'Undo Deletion' : 'Undo Resolution'} of ${historyItem.nm}`}
-      showCloseIconOnly={true}
     >
       <IonContent>
         <div className="ion-padding">

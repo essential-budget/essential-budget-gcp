@@ -1,6 +1,6 @@
 import { createMiddleware } from 'hono/factory';
 import { verifyAuth, deleteUser } from '../lib/firebase-admin';
-import { subscriptionService } from '../lib/services/subscription.service';
+import { createSubscriptionService } from '../lib/services/subscription.service';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { sql } from '../db/config';
 import { createUserRepository } from '../repositories/user.repository';
@@ -315,6 +315,7 @@ export const requirePremium = createMiddleware<{
   // Store PostgreSQL user ID in context for route handlers
   c.set('pgUserId', pgUser.id);
 
+  const subscriptionService = createSubscriptionService();
   const subscriptionStatus = await subscriptionService.getSubscriptionStatus(
     pgUser.id,
   );

@@ -386,4 +386,15 @@ export class AIUsageRepository {
   }
 }
 
-export const aiUsageRepository = new AIUsageRepository();
+/**
+ * Factory function to create a new AIUsageRepository instance
+ * PREFERRED: Use this in routes/services for proper request isolation
+ */
+export function createAIUsageRepository(_options?: import('./base.repository').RepositoryOptions): AIUsageRepository {
+  // AIUsageRepository doesn't extend BaseRepository and doesn't need options
+  return new AIUsageRepository();
+}
+
+
+
+

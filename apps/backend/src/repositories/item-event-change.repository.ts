@@ -737,7 +737,6 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 }
 
 // Export singleton instance
-export const itemEventChangeRepository = new ItemEventChangeRepository();
 
 // Factory function to create repository with options
 export function createItemEventChangeRepository(

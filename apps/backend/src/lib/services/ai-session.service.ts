@@ -5,13 +5,20 @@
  * Uses PostgreSQL as the persistence layer for session data.
  */
 
-import { aiSessionRepository } from '../../repositories/ai-session.repository';
+import { createAISessionRepository, type AISessionRepository } from '../../repositories/ai-session.repository';
 import type { AISession, AISessionData, UserTokenUsage } from '../../repositories/ai-session.repository';
+import type { RepositoryOptions } from '../../repositories/base.repository';
 
 // Re-export types
 export type { AISession, AISessionData, UserTokenUsage };
 
-class AISessionService {
+export class AISessionService {
+  private repository: AISessionRepository;
+
+  constructor(repository?: AISessionRepository) {
+    this.repository = repository || createAISessionRepository();
+  }
+
   // ============================================
   // AI SESSION OPERATIONS
   // ============================================
@@ -20,7 +27,7 @@ class AISessionService {
    * Create a new AI session
    */
   async createAISession(data: AISessionData): Promise<AISession> {
-    return aiSessionRepository.createAISession(data);
+    return this.repository.createAISession(data);
   }
 
   /**
@@ -28,7 +35,7 @@ class AISessionService {
    * Includes user verification for security
    */
   async getAISession(sessionId: string, userId: string): Promise<AISession | null> {
-    const session = await aiSessionRepository.getAISession(sessionId, userId);
+    const session = await this.repository.getAISession(sessionId, userId);
 
     if (!session) {
       return null;
@@ -46,7 +53,7 @@ class AISessionService {
    * Update an AI session
    */
   async updateAISession(sessionId: string, updates: Partial<AISession>): Promise<void> {
-    return aiSessionRepository.updateAISession(sessionId, updates);
+    return this.repository.updateAISession(sessionId, updates);
   }
 
   /**
@@ -57,7 +64,7 @@ class AISessionService {
     limit: number = 10,
     status?: AISession['status']
   ): Promise<AISession[]> {
-    return aiSessionRepository.listUserSessions(userId, limit, status);
+    return this.repository.listUserSessions(userId, limit, status);
   }
 
   // ============================================
@@ -68,14 +75,14 @@ class AISessionService {
    * Get token usage for a user on a specific date
    */
   async getTokenUsage(userId: string, date: string): Promise<UserTokenUsage | null> {
-    return aiSessionRepository.getTokenUsage(userId, date);
+    return this.repository.getTokenUsage(userId, date);
   }
 
   /**
    * Update token usage for a user
    */
   async updateTokenUsage(userId: string, date: string, tokensToAdd: number): Promise<void> {
-    return aiSessionRepository.updateTokenUsage(userId, date, tokensToAdd);
+    return this.repository.updateTokenUsage(userId, date, tokensToAdd);
   }
 
   // ============================================
@@ -87,9 +94,14 @@ class AISessionService {
    * Returns the number of sessions expired
    */
   async expireOldSessions(cutoffDate: Date): Promise<number> {
-    return aiSessionRepository.expireOldSessions(cutoffDate);
+    return this.repository.expireOldSessions(cutoffDate);
   }
 }
 
-// Export singleton instance
-export const aiSessionService = new AISessionService();
+/**
+ * Factory function to create AISessionService with proper repository context
+ */
+export function createAISessionService(options?: RepositoryOptions): AISessionService {
+  const repository = createAISessionRepository(options);
+  return new AISessionService(repository);
+}

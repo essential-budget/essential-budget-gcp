@@ -35,7 +35,7 @@ import type {
   User,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { CreateHistoryEntry } from '@my-eb-app/shared/schemas';
-import { BudgetSchema, AccountSchema, CategorySchema, ItemSchema, ScheduleBaseSchema } from '@my-eb-app/shared/schemas';
+import { BudgetSchema, AccountSchema, CategorySchema, ItemSchema, UpdateBudgetSchema, UpdateAccountSchema, UpdateCategorySchema, UpdateItemSchema, ScheduleBaseSchema } from '@my-eb-app/shared/schemas';
 import { z } from 'zod';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
 import { EnhancedApiMutationService } from './EnhancedApiMutationService';
@@ -319,11 +319,15 @@ export class ApiService {
 
       case 'updated':
         if (convertedData) {
-          this.budgetsSubject.next(
-            budgets.map((b) => (b.id === convertedData.id ? convertedData : b)),
+          // Merge SSE data with existing budget to preserve fields not sent in SSE (like perm)
+          const updatedBudgets = budgets.map((b) =>
+            b.id === convertedData.id ? { ...b, ...convertedData } : b
           );
+          this.budgetsSubject.next(updatedBudgets);
+
           if (this.selectedBudgetSubject.value?.id === convertedData.id) {
-            this.selectedBudgetSubject.next(convertedData);
+            const mergedBudget = { ...this.selectedBudgetSubject.value, ...convertedData };
+            this.selectedBudgetSubject.next(mergedBudget);
           }
         }
         break;
@@ -1210,8 +1214,9 @@ export class ApiService {
       {
         operation: `update-budget:${id}`,
 
-        validate: (value: Budget) => {
-          const result = BudgetSchema.safeParse(value);
+        validate: () => {
+          // Validate the updates payload being sent to the API (not the merged optimistic result)
+          const result = UpdateBudgetSchema.safeParse(updates);
           if (!result.success) {
             console.error('[OPTIMISTIC:update-budget] Validation failed:', result.error);
             return false;
@@ -1377,8 +1382,9 @@ export class ApiService {
       {
         operation: `update-account:${id}`,
 
-        validate: (value: Account) => {
-          const result = AccountSchema.safeParse(value);
+        validate: () => {
+          // Validate the updates payload being sent to the API (not the merged optimistic result)
+          const result = UpdateAccountSchema.safeParse(updates);
           if (!result.success) {
             console.error('[OPTIMISTIC:update-account] Validation failed:', result.error);
             return false;
@@ -1611,8 +1617,9 @@ export class ApiService {
       {
         operation: `update-category:${id}`,
 
-        validate: (value: Category) => {
-          const result = CategorySchema.safeParse(value);
+        validate: () => {
+          // Validate the updates payload being sent to the API (not the merged optimistic result)
+          const result = UpdateCategorySchema.safeParse(updates);
           if (!result.success) {
             console.error('[OPTIMISTIC:update-category] Validation failed:', result.error);
             return false;
@@ -1862,14 +1869,10 @@ export class ApiService {
       {
         operation: `update-item:${id}`,
 
-        validate: (value: Item) => {
-          // For update operations, use a schema that allows schedules without IDs
-          // since new schedules being added don't have IDs yet (backend assigns them)
-          const updateItemValidationSchema = ItemSchema.omit({ sch: true }).extend({
-            sch: z.array(ScheduleBaseSchema),
-          });
-
-          const result = updateItemValidationSchema.safeParse(value);
+        validate: () => {
+          // Validate the updates payload being sent to the API (not the merged optimistic result)
+          // Use UpdateItemSchema which is partial and allows schedules without IDs
+          const result = UpdateItemSchema.safeParse(updates);
           if (!result.success) {
             console.error('[OPTIMISTIC:update-item] Validation failed:', result.error);
             return false;

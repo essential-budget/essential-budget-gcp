@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { IonContent, IonText } from '@ionic/react';
+import { IonContent, IonText, IonButton } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import CheckboxSelector from '@/core/components/CheckboxSelector';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -221,10 +221,7 @@ const ScheduleChangeDialog: React.FC<ScheduleChangeDialogProps> = ({
     <StandardModalLayout
       isOpen={isOpen}
       onClose={onClose}
-      onSave={handleApply}
       title="Schedule Change"
-      saveButtonText="Ok"
-      isSaving={false}
     >
       <IonContent>
         <div className="ion-padding">
@@ -245,6 +242,17 @@ const ScheduleChangeDialog: React.FC<ScheduleChangeDialogProps> = ({
           {/* Dynamic Summary */}
           <div className="ion-margin-top">
             <div className="ion-margin-top">{getSummary()}</div>
+          </div>
+
+          {/* Ok Button */}
+          <div style={{ marginTop: '2rem' }}>
+            <IonButton
+              expand="block"
+              className="responsive-button"
+              onClick={handleApply}
+            >
+              Ok
+            </IonButton>
           </div>
         </div>
       </IonContent>

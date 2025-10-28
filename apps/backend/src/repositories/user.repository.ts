@@ -254,7 +254,6 @@ export class UserRepository extends BaseRepository<User> {
 }
 
 // Export singleton instance for backend use (deprecated - use factory function instead)
-export const userRepository = new UserRepository();
 
 /**
  * Factory function to create a new UserRepository instance with options

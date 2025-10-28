@@ -1,11 +1,5 @@
 import React from 'react';
 import {
-  IonModal,
-  IonHeader,
-  IonToolbar,
-  IonTitle,
-  IonButtons,
-  IonButton,
   IonContent,
   IonIcon,
   IonText,
@@ -16,6 +10,7 @@ import {
   IonList,
   IonItem,
   IonLabel,
+  IonButton,
 } from '@ionic/react';
 import {
   warningOutline,
@@ -23,6 +18,7 @@ import {
   informationCircle,
   checkmarkCircle,
 } from 'ionicons/icons';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
 
 export interface AIErrorInfo {
   title: string;
@@ -52,30 +48,11 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
   if (!error) return null;
 
   return (
-    <IonModal
+    <StandardModalLayout
       isOpen={!!error}
-      onDidDismiss={onDismiss}
-      style={{
-        '--height': '75%',
-      }}
+      onClose={onDismiss}
+      title={error.title || 'Processing Error'}
     >
-      <IonHeader>
-        <IonToolbar>
-          <IonTitle>{error.title || 'Processing Error'}</IonTitle>
-          <IonButtons slot="end">
-            <IonButton
-              onClick={onDismiss}
-              style={{
-                minWidth: '100px',
-                paddingLeft: '20px',
-                paddingRight: '20px',
-              }}
-            >
-              Close
-            </IonButton>
-          </IonButtons>
-        </IonToolbar>
-      </IonHeader>
       <IonContent className="ion-padding">
         <div style={{ textAlign: 'center', padding: '2rem 1rem' }}>
           {/* Error Icon */}
@@ -169,23 +146,26 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
           )}
 
           {/* Action Buttons */}
-          <div
-            style={{
-              display: 'flex',
-              gap: '1rem',
-              justifyContent: 'center',
-              flexWrap: 'wrap',
-            }}
-          >
+          <div className="action-buttons">
             {error.isRetryable && (
-              <IonButton onClick={onRetry} color="primary">
+              <IonButton
+                expand="block"
+                className="responsive-button"
+                onClick={onRetry}
+                color="primary"
+              >
                 <IonIcon icon={refreshCircleOutline} slot="start" />
                 Try Again
               </IonButton>
             )}
 
             {!isPremium && error.isRetryable && onUseManual && (
-              <IonButton fill="outline" onClick={onUseManual}>
+              <IonButton
+                expand="block"
+                className="responsive-button"
+                fill="outline"
+                onClick={onUseManual}
+              >
                 Use Manual Method
               </IonButton>
             )}
@@ -220,6 +200,6 @@ export const AIErrorModal: React.FC<AIErrorModalProps> = ({
           )}
         </div>
       </IonContent>
-    </IonModal>
+    </StandardModalLayout>
   );
 };

@@ -6,9 +6,10 @@
 
 import { Hono } from 'hono';
 import { requirePremium } from '../middleware/auth';
-import { aiUsageRepository } from '../repositories/ai-usage.repository';
-import { trackedAIProvider } from '../lib/services/ai-provider-tracked.service';
+import { createAIUsageRepository } from '../repositories/ai-usage.repository';
+import { createTrackedAIProvider } from '../lib/services/ai-provider-tracked.service';
 import { getMonthlyTokenLimit, formatCost } from '../lib/config/gemini-pricing.config';
+import { getRepositoryOptions } from '../utils/repository-helpers';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
 const app = new Hono<{ Variables: { user: DecodedIdToken } }>();
@@ -21,6 +22,7 @@ app.get('/current', requirePremium, async (c) => {
   const user = c.get('user');
 
   try {
+    const trackedAIProvider = createTrackedAIProvider();
     const usage = await trackedAIProvider.getUserUsage(user.uid);
     return c.json({
       success: true,
@@ -45,7 +47,9 @@ app.get('/history', requirePremium, async (c) => {
   const offset = parseInt(c.req.query('offset') || '0');
 
   try {
-    const history = await aiUsageRepository.getUserUsageHistory(
+    const options = getRepositoryOptions(c);
+    const aiUsageRepo = createAIUsageRepository(options);
+    const history = await aiUsageRepo.getUserUsageHistory(
       user.uid,
       Math.min(limit, 1000), // Cap at 1000 for performance
       offset
@@ -85,7 +89,9 @@ app.get('/stats', requirePremium, async (c) => {
   const endDate = c.req.query('endDate');
 
   try {
-    const stats = await aiUsageRepository.getUserUsageStats(
+    const options = getRepositoryOptions(c);
+    const aiUsageRepo = createAIUsageRepository(options);
+    const stats = await aiUsageRepo.getUserUsageStats(
       user.uid,
       startDate ? new Date(startDate) : undefined,
       endDate ? new Date(endDate) : undefined

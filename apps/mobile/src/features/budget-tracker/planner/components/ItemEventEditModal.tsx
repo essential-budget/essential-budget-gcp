@@ -776,10 +776,10 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       <StandardModalLayout
         isOpen={isOpen}
         onClose={handleClose}
-        onSave={isReadOnly ? undefined : handleSave}
         title={isReadOnly ? 'View Item Event' : 'Edit Item Event'}
-        isSaving={isSaving}
         canDismiss={canDismissModal}
+        onSave={!isReadOnly ? handleSave : undefined}
+        saveDisabled={isSaving}
       >
         <IonContent>
           <IonList className="eb-form" inset={true}>
@@ -900,7 +900,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                 ) : (
                   <>
                     <IonSelect
-                      interface="popover"
+                      interface="alert"
                       value={formData.act}
                       onIonChange={(e) => {
                         setFormData((prev) => ({
@@ -937,7 +937,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                 ) : (
                   <>
                     <IonSelect
-                      interface="popover"
+                      interface="alert"
                       value={formData.cat}
                       onIonChange={(e) => {
                         setFormData((prev) => ({
@@ -1004,7 +1004,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                   </div>
                 ) : (
                   <IonSelect
-                    interface="popover"
+                    interface="alert"
                     value={formData.sts}
                     onIonChange={(e) => {
                       setFormData((prev) => ({
@@ -1526,22 +1526,6 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
               </>
             )}
           </IonList>
-
-          {/* Delete Item Event Button - only show when not read-only */}
-          {!isReadOnly && (
-            <IonList inset={true} className="ion-padding">
-              <IonButton
-                expand="block"
-                fill="clear"
-                color="danger"
-                onClick={() => setShowDeleteConfirm(true)}
-                disabled={isSaving}
-              >
-                <Trash size={16} style={{ marginRight: '8px' }} />
-                Delete Event
-              </IonButton>
-            </IonList>
-          )}
         </IonContent>
       </StandardModalLayout>
 

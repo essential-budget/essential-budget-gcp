@@ -50,11 +50,14 @@ const TabsContainer: React.FC = () => {
   const [items, setItems] = useState<Item[] | null>(null);
 
   useEffect(() => {
+    console.log('[TabsContainer] Mounting, subscribing to observables');
+
     // Central subscriptions for both tab state and component data
     const subscriptions = [
       // Accounts subscription
       budgetTrackerService.accounts$.subscribe({
         next: (newAccounts: Account[] | null) => {
+          console.log('[TabsContainer] Accounts updated:', newAccounts?.length ?? 0, 'accounts', newAccounts === null ? '(null)' : '');
           setAccounts(newAccounts);
         },
         error: (error) => {
@@ -65,6 +68,7 @@ const TabsContainer: React.FC = () => {
       // Categories subscription
       budgetTrackerService.categories$.subscribe({
         next: (newCategories: Category[] | null) => {
+          console.log('[TabsContainer] Categories updated:', newCategories?.length ?? 0, 'categories', newCategories === null ? '(null)' : '');
           setCategories(newCategories);
         },
         error: (error) => {
@@ -75,6 +79,7 @@ const TabsContainer: React.FC = () => {
       // Items subscription
       budgetTrackerService.items$.subscribe({
         next: (newItems: Item[] | null) => {
+          console.log('[TabsContainer] Items updated:', newItems?.length ?? 0, 'items', newItems === null ? '(null)' : '');
           setItems(newItems);
         },
         error: (error) => {
@@ -84,7 +89,10 @@ const TabsContainer: React.FC = () => {
     ];
 
     // Clean up subscriptions on component unmount
-    return () => subscriptions.forEach((sub) => sub.unsubscribe());
+    return () => {
+      console.log('[TabsContainer] Unmounting, cleaning up subscriptions');
+      subscriptions.forEach((sub) => sub.unsubscribe());
+    };
   }, [budgetTrackerService]);
 
   // Tab availability based on actual data
@@ -98,6 +106,14 @@ const TabsContainer: React.FC = () => {
   const isHistoryTabEnabled = true; // History tab is always enabled
   const isChartsTabEnabled = hasAccounts && hasCategories && hasItems; // Charts need data to display
   const isMoreTabEnabled = true; // More tab is always enabled
+
+  console.log('[TabsContainer] Tab states:', {
+    hasAccounts,
+    hasCategories,
+    hasItems,
+    isPlannerTabEnabled,
+    isChartsTabEnabled,
+  });
 
   return (
     <IonTabs>

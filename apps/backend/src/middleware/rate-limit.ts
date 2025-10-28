@@ -1,6 +1,16 @@
 /**
  * Rate Limiting Middleware
  * Protects against DDoS attacks and excessive API usage
+ *
+ * ⚠️ WARNING: This in-memory rate limiter does NOT work with multiple Cloud Run instances!
+ * Each instance has its own rate limit counters, allowing users to bypass limits.
+ *
+ * TODO: Implement distributed rate limiting using PostgreSQL rate_limit_log table
+ * - Replace in-memory RateLimitStore with database queries
+ * - Use rate_limit_log table for persistent, shared state across instances
+ * - See migration 004_drop_feature_flags.sql for implementation notes
+ *
+ * Current behavior: Rate limits are PER INSTANCE, not per user globally
  */
 
 import type { Context, Next } from 'hono';
@@ -21,7 +31,7 @@ interface RateLimitConfig {
 
 /**
  * In-memory store for rate limit data
- * In production, use Redis or a similar distributed cache
+ * ⚠️ WARNING: Does NOT work with multiple instances - use rate_limit_log table instead
  */
 class RateLimitStore {
   private store = new Map<string, { count: number; resetTime: number }>();

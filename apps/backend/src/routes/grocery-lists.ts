@@ -1,7 +1,6 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { requirePremium } from '../middleware/auth';
-import { rateLimiter } from '../lib/security/rate-limiter';
 import type { AuthenticatedUser } from '../middleware/auth';
 
 // Type-safe Hono app
@@ -16,22 +15,6 @@ const app = new Hono<{ Variables: Variables }>();
  * Retrieve user's active grocery lists
  */
 app.get('/', requirePremium, async (c) => {
-  const user = c.get('user');
-  const userId = user.uid;
-
-  // Check rate limit (100 reads per day)
-  const isAllowed = await rateLimiter.checkLimit(
-    userId,
-    'grocery-lists-read',
-    { maxRequests: 100, windowMs: 24 * 60 * 60 * 1000 }
-  );
-
-  if (!isAllowed) {
-    throw new HTTPException(429, {
-      message: 'Rate limit exceeded. Maximum 100 grocery list reads per day.'
-    });
-  }
-
   try {
     // TODO: Implement actual data fetching when PostgreSQL is ready
     const lists: unknown[] = [];
@@ -55,19 +38,6 @@ app.get('/', requirePremium, async (c) => {
 app.post('/', requirePremium, async (c) => {
   const user = c.get('user');
   const userId = user.uid;
-
-  // Check rate limit (50 creates per day)
-  const isAllowed = await rateLimiter.checkLimit(
-    userId,
-    'grocery-lists-create',
-    { maxRequests: 50, windowMs: 24 * 60 * 60 * 1000 }
-  );
-
-  if (!isAllowed) {
-    throw new HTTPException(429, {
-      message: 'Rate limit exceeded. Maximum 50 grocery list creates per day.'
-    });
-  }
 
   try {
     const body = await c.req.json();
@@ -114,19 +84,6 @@ app.post('/', requirePremium, async (c) => {
 app.post('/smart', requirePremium, async (c) => {
   const user = c.get('user');
   const userId = user.uid;
-
-  // Check rate limit (20 smart lists per day)
-  const isAllowed = await rateLimiter.checkLimit(
-    userId,
-    'grocery-lists-smart',
-    { maxRequests: 20, windowMs: 24 * 60 * 60 * 1000 }
-  );
-
-  if (!isAllowed) {
-    throw new HTTPException(429, {
-      message: 'Rate limit exceeded. Maximum 20 smart list generations per day.'
-    });
-  }
 
   try {
     const body = await c.req.json();

@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { requirePremium } from '../middleware/auth';
 import { CommunityPricesService } from '../lib/features/community-prices/community-prices.service';
-import { rateLimiter } from '../lib/security/rate-limiter';
 import type { AuthenticatedUser } from '../middleware/auth';
 
 // Type-safe Hono app
@@ -20,19 +19,6 @@ app.post('/community', requirePremium, async (c) => {
   try {
     const user = c.get('user');
     const userId = user.uid;
-
-    // Check rate limit (100 price submissions per day)
-    const isAllowed = await rateLimiter.checkLimit(
-      userId,
-      'price-submission',
-      { maxRequests: 100, windowMs: 24 * 60 * 60 * 1000 }
-    );
-
-    if (!isAllowed) {
-      throw new HTTPException(429, {
-        message: 'Rate limit exceeded. Maximum 100 price submissions per day.'
-      });
-    }
 
     const body = await c.req.json();
     const { action, data } = body;

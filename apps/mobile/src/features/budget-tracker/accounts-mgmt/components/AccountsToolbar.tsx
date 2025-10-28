@@ -119,13 +119,13 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
       <>
         <IonToolbar data-testid="accounts-toolbar" style={{ width: '100%' }}>
           <IonButtons slot="end">
-            <IonButton onClick={handleAdd} disabled={!canEdit} shape="round">
+            <IonButton onClick={handleAdd} disabled={!canEdit} shape="round" title="Add Account" aria-label="Add Account">
               <IonIcon className="lucide-icon" data-testid="add-account" slot="icon-only" src="/assets/icons/plus.svg" />
             </IonButton>
-            <IonButton onClick={handleEdit} disabled={!canEdit} shape="round">
+            <IonButton onClick={handleEdit} disabled={!canEdit || !selectedAccount} shape="round" title="Edit Account" aria-label="Edit Account">
               <IonIcon className="lucide-icon" data-testid="edit-account" slot="icon-only" src="/assets/icons/pencil.svg" />
             </IonButton>
-            <IonButton onClick={handleDelete} disabled={!canEdit} shape="round">
+            <IonButton onClick={handleDelete} disabled={!canEdit || !selectedAccount} shape="round" title="Delete Account" aria-label="Delete Account">
               <IonIcon className="lucide-icon" data-testid="delete-account" slot="icon-only" src="/assets/icons/trash.svg" />
             </IonButton>
           </IonButtons>
