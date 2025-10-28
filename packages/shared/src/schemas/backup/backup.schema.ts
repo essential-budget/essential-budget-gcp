@@ -157,7 +157,7 @@ import {
  * Budget schema - extends base with backup-specific validations
  * Note: sort is omitted and ignored during restore (auto-generated as 100)
  */
-const backupBudgetSchema = BudgetBaseSchema.omit({ usr: true, sort: true }) // User ID and sort not included in backup files
+const backupBudgetSchema = BudgetBaseSchema.omit({ sort: true }) // Sort not included in backup files (user ID removed from schema - ownership in budget_access)
   .strip(); // Strip extra keys instead of erroring - allows AI to include sort without validation errors
 
 /**
