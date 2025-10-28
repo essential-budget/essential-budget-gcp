@@ -737,6 +737,19 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
+  async getOwnerCount(budgetId: string): Promise<number> {
+    try {
+      return await this.budgetRepository.getOwnerCount(budgetId);
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'getOwnerCount',
+        entity: 'Budget',
+        data: { budgetId },
+      });
+      return 1; // Default to 1 on error to avoid showing incorrect warnings
+    }
+  }
+
   async reorderBudgets(budgetId: string, newPosition: number): Promise<void> {
     try {
       await this.budgetRepository.changeBudgetSort(budgetId, newPosition);

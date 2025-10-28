@@ -109,7 +109,7 @@ describe('RLS Policies Integration Tests', () => {
         'receipts',
         'receipt_items',
         'budgets',
-        'budget_shares',
+        'budget_access',
         'accounts',
         'categories',
         'items',
@@ -492,7 +492,7 @@ describe('RLS Policies Integration Tests', () => {
 
       await sql.unsafe(`SET LOCAL app.user_id = '${ownerPgUserId}'`);
       const result = await sql`
-        SELECT * FROM budget_shares
+        SELECT * FROM budget_access
         WHERE budget_id = ${budgetId}
       `;
       await sql`RESET app.user_id`;
@@ -509,7 +509,7 @@ describe('RLS Policies Integration Tests', () => {
 
       await sql.unsafe(`SET LOCAL app.user_id = '${viewerPgUserId}'`);
       const result = await sql`
-        SELECT * FROM budget_shares
+        SELECT * FROM budget_access
         WHERE budget_id = ${budgetId}
       `;
       await sql`RESET app.user_id`;
@@ -527,7 +527,7 @@ describe('RLS Policies Integration Tests', () => {
 
       await sql.unsafe(`SET LOCAL app.user_id = '${outsiderPgUserId}'`);
       const result = await sql`
-        SELECT * FROM budget_shares
+        SELECT * FROM budget_access
         WHERE budget_id = ${budgetId}
       `;
       await sql`RESET app.user_id`;
@@ -546,7 +546,7 @@ describe('RLS Policies Integration Tests', () => {
 
       try {
         await sql`
-          INSERT INTO budget_shares (budget_id, shared_by_user_id, shared_with_user_id, permission)
+          INSERT INTO budget_access (budget_id, shared_by_user_id, shared_with_user_id, permission)
           VALUES (${budgetId}, ${viewerPgUserId}, ${outsiderPgUserId}, 'view')
         `;
         await sql`RESET app.user_id`;

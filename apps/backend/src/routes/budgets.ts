@@ -372,6 +372,26 @@ budgetRoutes.delete('/:id/cascade', requireBudgetAccess('owner'), async (c) => {
 });
 
 // ============================================================================
+// OWNERSHIP ENDPOINTS
+// ============================================================================
+
+// GET /api/budgets/:id/owner-count - Get count of accepted owners
+budgetRoutes.get('/:id/owner-count', requireBudgetAccess(), async (c) => {
+  const budgetId = c.get('budgetId');
+  const options = getRepositoryOptions(c);
+
+  try {
+    const budgetRepository = createBudgetRepository(options);
+    const ownerCount = await budgetRepository.getOwnerCount(budgetId);
+
+    return c.json({ budgetId, ownerCount });
+  } catch (error) {
+    console.error('Error fetching owner count:', error);
+    return c.json({ error: 'Failed to fetch owner count' }, 500);
+  }
+});
+
+// ============================================================================
 // SHARING ENDPOINTS - Moved to budgets-sharing.routes.ts
 // ============================================================================
 

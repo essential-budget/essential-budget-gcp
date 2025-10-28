@@ -187,4 +187,12 @@ export interface BudgetService extends Repository<Budget> {
    * @returns True if user has added this budget, false otherwise
    */
   hasAddedPublicBudget(budgetId: string): Promise<boolean>;
+
+  /**
+   * Get the count of accepted owners for a budget
+   * Used for ownership rule validation (last owner warnings)
+   * @param budgetId Budget ID
+   * @returns Count of accepted owners
+   */
+  getOwnerCount(budgetId: string): Promise<number>;
 }
