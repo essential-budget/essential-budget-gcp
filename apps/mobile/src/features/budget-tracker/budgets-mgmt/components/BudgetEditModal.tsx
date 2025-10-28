@@ -121,7 +121,6 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
       setIsSaving(true);
 
       const budgetData: Budget = {
-        usr: '',
         id: budget?.id || '',
         nm: formData.name.trim(),
         cur: formData.cur,

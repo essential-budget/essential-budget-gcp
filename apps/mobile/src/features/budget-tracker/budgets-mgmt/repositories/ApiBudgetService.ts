@@ -392,6 +392,22 @@ export class ApiBudgetService implements BudgetService {
     return response.hasAdded;
   }
 
+  // ============= OWNERSHIP RULES =============
+
+  /**
+   * Get the count of accepted owners for a budget
+   * Used for ownership rule validation (last owner warnings)
+   * @param budgetId Budget ID
+   * @returns Count of accepted owners
+   */
+  async getOwnerCount(budgetId: string): Promise<number> {
+    const response = await this.apiService.request<{ budgetId: string; ownerCount: number }>(
+      'GET',
+      `/api/budgets/${budgetId}/owner-count`
+    );
+    return response.ownerCount;
+  }
+
   // ============= CLEANUP =============
 
   dispose(): void {

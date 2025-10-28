@@ -109,7 +109,6 @@ budgetSharingRoutes.get('/:id/shares', requireBudgetAccess(), async (c) => {
 
   try {
     const budgetRepository = createBudgetRepository(options);
-    const userRepository = createUserRepository(options);
 
     // Check user's permission level
     const userPermission = await budgetRepository.getUserPermission(pgUserId, budgetId);
@@ -121,24 +120,11 @@ budgetSharingRoutes.get('/:id/shares', requireBudgetAccess(), async (c) => {
       return c.json({ error: 'Budget not found' }, 404);
     }
 
-    const { shareDetailsVisibleToAll, isPublic, userId: budgetOwnerId } = budgetSettings;
+    const { shareDetailsVisibleToAll, isPublic } = budgetSettings;
 
-    // For public budgets, return owner information instead of shares
+    // For public budgets, return empty array (no direct shares exist)
+    // When a budget is made public, all budget_access records are deleted
     if (isPublic) {
-      const owner = await userRepository.findById(budgetOwnerId);
-
-      if (owner) {
-        return c.json([{
-          id: owner.id,
-          budget_id: budgetId,
-          shared_with_user_id: owner.id,
-          shared_with_email: owner.eml,
-          user_name: owner.nm,
-          user_email: owner.eml,
-          permission: 'owner',
-          is_public_budget: true
-        }]);
-      }
       return c.json([]);
     }
 

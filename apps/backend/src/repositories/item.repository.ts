@@ -815,7 +815,7 @@ export class ItemRepository extends BaseRepository<Item> {
   private async getSharedUserIds(budgetId: string): Promise<string[]> {
     const shares = await this.sqlClient<Array<{ shared_with_user_id: string }>>`
       SELECT DISTINCT shared_with_user_id
-      FROM budget_shares
+      FROM budget_access
       WHERE budget_id = ${budgetId}::uuid
         AND shared_with_user_id IS NOT NULL
         AND accepted_at IS NOT NULL
