@@ -26,10 +26,6 @@ export class ApiCategoryService implements CategoryService {
     return this.apiService.selectedCategory$;
   }
 
-  get selectedCategoryIndex$(): Observable<number> {
-    return this.apiService.selectedCategoryIndex$;
-  }
-
   // ============= INITIALIZATION =============
 
   async setBudgetId(userId: string, budgetId: string | null): Promise<void> {
@@ -138,13 +134,6 @@ export class ApiCategoryService implements CategoryService {
     return current;
   }
 
-  getSelectedCategoryIndex(): number {
-    let current = 0;
-    this.apiService.selectedCategoryIndex$
-      .subscribe((i) => (current = i))
-      .unsubscribe();
-    return current;
-  }
 
   async updateCategories(categories: Category[]): Promise<void> {
     // Update categories one by one (backend could optimize with bulk endpoint)

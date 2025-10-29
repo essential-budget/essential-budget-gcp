@@ -33,7 +33,6 @@ export interface IBudgetTrackerService {
   readonly selectedAccount$: Observable<Account | null>;
   readonly categories$: Observable<Category[] | null>;
   readonly selectedCategory$: Observable<Category | null>;
-  readonly selectedCategoryIndex$: Observable<number>;
   readonly items$: Observable<Item[] | null>;
   readonly selectedItem$: Observable<Item | null>;
   readonly itemEvents$: Observable<GridItemEvent[]>;

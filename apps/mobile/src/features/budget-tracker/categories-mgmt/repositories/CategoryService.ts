@@ -33,11 +33,6 @@ export interface CategoryService extends Repository<Category> {
    */
   selectedCategory$: Observable<Category | null>;
 
-  /**
-   * Stream of the currently selected category's index
-   */
-  selectedCategoryIndex$: Observable<number>;
-
   setBudgetId(userId: string, budgetId: string | null): Promise<void>;
 
   /**
@@ -88,11 +83,6 @@ export interface CategoryService extends Repository<Category> {
    * Gets the currently selected category
    */
   getSelectedCategory(): Category | null;
-
-  /**
-   * Gets the index of the currently selected category
-   */
-  getSelectedCategoryIndex(): number;
 
   /**
    * Updates multiple categories in a single batch operation

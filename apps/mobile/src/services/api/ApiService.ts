@@ -32,7 +32,6 @@ import type {
   ItemEventChange,
   HistoryItem,
   ItemEventStatus,
-  User,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { CreateHistoryEntry } from '@my-eb-app/shared/schemas';
 import {
@@ -1321,6 +1320,13 @@ export class ApiService {
   }
 
   async createBudget(budget: Budget): Promise<Budget> {
+    // Validate before sending to backend (cost optimization - prevents invalid API calls)
+    const validationResult = BudgetSchema.safeParse(budget);
+    if (!validationResult.success) {
+      console.error('[createBudget] Validation failed:', validationResult.error);
+      throw new Error('Invalid budget data. Please check all fields and try again.');
+    }
+
     const created = await this.request<Budget>('POST', '/api/budgets', budget);
 
     // Update local state
@@ -1508,6 +1514,13 @@ export class ApiService {
 
   async createAccount(account: Account): Promise<Account> {
     if (!this.budgetId) throw new Error('No budget selected');
+
+    // Validate before sending to backend (cost optimization - prevents invalid API calls)
+    const validationResult = AccountSchema.safeParse(account);
+    if (!validationResult.success) {
+      console.error('[createAccount] Validation failed:', validationResult.error);
+      throw new Error('Invalid account data. Please check all fields and try again.');
+    }
 
     const created = await this.request<Account>(
       'POST',

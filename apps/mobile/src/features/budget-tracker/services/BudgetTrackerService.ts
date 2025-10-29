@@ -100,7 +100,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   public readonly selectedAccount$: Observable<Account | null>;
   public readonly categories$: Observable<Category[] | null>;
   public readonly selectedCategory$: Observable<Category | null>;
-  public readonly selectedCategoryIndex$: Observable<number>;
   public readonly items$: Observable<Item[] | null>;
   public readonly selectedItem$: Observable<Item | null>;
   public readonly itemEvents$: Observable<GridItemEvent[]>;
@@ -130,8 +129,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.selectedAccount$ = this.accountRepository.selectedAccount$;
     this.categories$ = this.categoryRepository.categories$;
     this.selectedCategory$ = this.categoryRepository.selectedCategory$;
-    this.selectedCategoryIndex$ =
-      this.categoryRepository.selectedCategoryIndex$;
     this.items$ = this.itemRepository.items$;
     this.selectedItem$ = this.itemRepository.selectedItem$;
     this.itemEvents$ = this.itemEventsSubject.asObservable();
