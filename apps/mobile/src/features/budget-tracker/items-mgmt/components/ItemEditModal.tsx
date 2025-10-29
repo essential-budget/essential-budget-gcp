@@ -44,6 +44,7 @@ interface FormData {
   des: string;
   act: string;
   cat: string;
+  xfr?: string; // Transfer destination account (only for Transfer-type items)
   auto: boolean;
   sort: number;
   bnk?: string; // Premium feature - bank statement name
@@ -59,6 +60,7 @@ interface TouchedFields {
   nm: boolean;
   cat: boolean;
   act: boolean;
+  xfr: boolean;
 }
 
 interface ScheduleValidationErrors {
@@ -77,6 +79,7 @@ const defaultItem: FormData = {
   des: '',
   act: '',
   cat: '',
+  xfr: undefined,
   auto: false,
   trk: false,
   sort: 0,
@@ -122,6 +125,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     nm: false,
     cat: false,
     act: false,
+    xfr: false,
   });
   const [scheduleValidationErrors, setScheduleValidationErrors] = useState<{
     [key: number]: ScheduleValidationErrors;
@@ -179,6 +183,13 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       isClosingRef.current = false; // Reset the closing flag when modal opens
       setIsFormInitialized(false); // Reset initialization flag
       if (item) {
+        console.log('*** ItemEditModal: Opening modal with item:', {
+          id: item.id,
+          nm: item.nm,
+          xfr: item.xfr,
+          act: item.act,
+          cat: item.cat,
+        });
         setIsEditing(true);
         const initialFormData = {
           id: item.id,
@@ -187,6 +198,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           des: item.des || '',
           act: item.act,
           cat: item.cat,
+          xfr: item.xfr,
           auto: item.auto,
           sort: item.sort,
           bnk: item.bnk || '',
@@ -195,6 +207,10 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
           res: item.res ? [...item.res] : [], // Make a shallow copy
           del: item.del ? [...item.del] : [], // Make a shallow copy
         };
+        console.log('*** ItemEditModal: Initial form data set:', {
+          xfr: initialFormData.xfr,
+          act: initialFormData.act,
+        });
         setFormData(initialFormData);
       } else {
         setIsEditing(false);
@@ -211,6 +227,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         nm: false,
         cat: false,
         act: false,
+        xfr: false,
       });
       setScheduleValidationErrors({});
       setHasAttemptedSave(false);
@@ -224,6 +241,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
         nm: false,
         cat: false,
         act: false,
+        xfr: false,
       });
       setIsDuplicateName(false);
       if (justSaved) {
@@ -500,6 +518,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   })();
 
   // Compute form validity - only validate when form is initialized
+  const selectedCategory = categories.find(c => c.id === formData.cat);
+  const isTransferType = selectedCategory?.typ === 'T';
+
   const isFormValid = isFormInitialized
     ? !!formData.nm?.trim() &&
       !!formData.act &&
@@ -507,7 +528,9 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       formData.sch.length > 0 &&
       !isDuplicateName &&
       allSchedulesValid() &&
-      hasFieldChanges
+      hasFieldChanges &&
+      // Transfer validation: require xfr and ensure source ≠ destination
+      (!isTransferType || (!!formData.xfr && formData.act !== formData.xfr))
     : false;
 
   // Validate the form before saving
@@ -520,6 +543,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       nm: true,
       cat: true,
       act: true,
+      xfr: true,
     });
 
     // Wait for validation to complete
@@ -571,6 +595,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       des: formData.des.trim(),
       act: formData.act,
       cat: formData.cat,
+      xfr: formData.xfr,
       auto: formData.auto,
       sort: isEditing ? item!.sort : (itemsToCheck.length > 0 ? Math.max(...itemsToCheck.map(i => i.sort)) + 1 : 100),
       bnk: formData.bnk?.trim() || undefined, // Premium feature - bank statement name
@@ -612,6 +637,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       nm: false,
       cat: false,
       act: false,
+      xfr: false,
     });
     setIsDuplicateName(false);
 
@@ -665,6 +691,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       nm: false,
       cat: false,
       act: false,
+      xfr: false,
     });
     setIsDuplicateName(false);
 
@@ -824,7 +851,15 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                       interface="alert"
                       value={formData.cat}
                       onIonChange={(e) => {
-                        setFormData((prev) => ({ ...prev, cat: e.detail.value! }));
+                        const selectedCategoryId = e.detail.value!;
+                        const selectedCategory = categories.find(c => c.id === selectedCategoryId);
+
+                        setFormData((prev) => ({
+                          ...prev,
+                          cat: selectedCategoryId,
+                          // Clear transfer account if switching away from Transfer type
+                          xfr: selectedCategory?.typ === 'T' ? prev.xfr : undefined,
+                        }));
                         setTouched((prev) => ({ ...prev, cat: true }));
                       }}
                       disabled={isSaving}
@@ -847,49 +882,214 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
             </div>
           </IonItem>
 
-          <IonItem>
-            <div style={{ width: '100%' }}>
-              <FieldLabel label="Account" required={!isReadOnly} />
-              {isReadOnly ? (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    padding: '10px 0',
-                  }}
-                >
-                  {formData.act &&
-                    accounts.find((a) => a.id === formData.act) && (
-                      <Icon
-                        icon={
-                          accounts.find((a) => a.id === formData.act)?.icn ||
-                          'Wallet'
-                        }
-                        color={
-                          accounts.find((a) => a.id === formData.act)?.clr ||
-                          'white'
-                        }
-                        backgroundColor={
-                          accounts.find((a) => a.id === formData.act)?.bg ||
-                          'green'
-                        }
-                        border={true}
-                        useCssBorderColor={true}
+          {/* Conditional Account Fields: Show 1 field for Income/Expense, 2 fields for Transfer */}
+          {categories.find(c => c.id === formData.cat)?.typ === 'T' ? (
+            // TRANSFER: Show "From Account" and "To Account"
+            <>
+              <IonItem>
+                <div style={{ width: '100%' }}>
+                  <FieldLabel label="From Account" required={!isReadOnly} />
+                  {isReadOnly ? (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '10px 0',
+                      }}
+                    >
+                      {formData.act &&
+                        accounts.find((a) => a.id === formData.act) && (
+                          <Icon
+                            icon={
+                              accounts.find((a) => a.id === formData.act)?.icn ||
+                              'Wallet'
+                            }
+                            color={
+                              accounts.find((a) => a.id === formData.act)?.clr ||
+                              'white'
+                            }
+                            backgroundColor={
+                              accounts.find((a) => a.id === formData.act)?.bg ||
+                              'green'
+                            }
+                            border={true}
+                            useCssBorderColor={true}
+                          />
+                        )}
+                      <span style={{ fontSize: '16px' }}>
+                        {accounts.find((a) => a.id === formData.act)?.nm || 'N/A'}
+                      </span>
+                    </div>
+                  ) : (
+                    <>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '8px',
+                          marginTop: '8px',
+                        }}
+                      >
+                        {formData.act &&
+                          accounts.find((a) => a.id === formData.act) && (
+                            <Icon
+                              icon={
+                                accounts.find((a) => a.id === formData.act)?.icn ||
+                                'Wallet'
+                              }
+                              color={
+                                accounts.find((a) => a.id === formData.act)?.clr ||
+                                'white'
+                              }
+                              backgroundColor={
+                                accounts.find((a) => a.id === formData.act)?.bg ||
+                                'green'
+                              }
+                              border={true}
+                              useCssBorderColor={true}
+                            />
+                          )}
+                        <IonSelect
+                          interface="alert"
+                          value={formData.act}
+                          onIonChange={(e) => {
+                            setFormData((prev) => ({ ...prev, act: e.detail.value! }));
+                            setTouched((prev) => ({ ...prev, act: true }));
+                          }}
+                          disabled={isSaving}
+                          placeholder="Select source account"
+                          style={{ flex: 1 }}
+                        >
+                          {accounts
+                            .filter((account) => !formData.xfr || account.id !== formData.xfr)
+                            .map((account) => (
+                              <IonSelectOption key={account.id} value={account.id}>
+                                {account.nm}
+                              </IonSelectOption>
+                            ))}
+                        </IonSelect>
+                      </div>
+                      <FormError
+                        message="Required"
+                        show={!isClosingRef.current && isOpen && touched.act && !formData.act}
                       />
-                    )}
-                  <span style={{ fontSize: '16px' }}>
-                    {accounts.find((a) => a.id === formData.act)?.nm || 'N/A'}
-                  </span>
+                    </>
+                  )}
                 </div>
-              ) : (
-                <>
+              </IonItem>
+
+              <IonItem>
+                <div style={{ width: '100%' }}>
+                  <FieldLabel label="To Account" required={!isReadOnly} />
+                  {isReadOnly ? (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '10px 0',
+                      }}
+                    >
+                      {formData.xfr &&
+                        accounts.find((a) => a.id === formData.xfr) && (
+                          <Icon
+                            icon={
+                              accounts.find((a) => a.id === formData.xfr)?.icn ||
+                              'Wallet'
+                            }
+                            color={
+                              accounts.find((a) => a.id === formData.xfr)?.clr ||
+                              'white'
+                            }
+                            backgroundColor={
+                              accounts.find((a) => a.id === formData.xfr)?.bg ||
+                              'green'
+                            }
+                            border={true}
+                            useCssBorderColor={true}
+                          />
+                        )}
+                      <span style={{ fontSize: '16px' }}>
+                        {accounts.find((a) => a.id === formData.xfr)?.nm || 'N/A'}
+                      </span>
+                    </div>
+                  ) : (
+                    <>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '8px',
+                          marginTop: '8px',
+                        }}
+                      >
+                        {formData.xfr &&
+                          accounts.find((a) => a.id === formData.xfr) && (
+                            <Icon
+                              icon={
+                                accounts.find((a) => a.id === formData.xfr)?.icn ||
+                                'Wallet'
+                              }
+                              color={
+                                accounts.find((a) => a.id === formData.xfr)?.clr ||
+                                'white'
+                              }
+                              backgroundColor={
+                                accounts.find((a) => a.id === formData.xfr)?.bg ||
+                                'green'
+                              }
+                              border={true}
+                              useCssBorderColor={true}
+                            />
+                          )}
+                        <IonSelect
+                          interface="alert"
+                          value={formData.xfr}
+                          onIonChange={(e) => {
+                            setFormData((prev) => ({ ...prev, xfr: e.detail.value! }));
+                            setTouched((prev) => ({ ...prev, xfr: true }));
+                          }}
+                          disabled={isSaving}
+                          placeholder="Select destination account"
+                          style={{ flex: 1 }}
+                        >
+                          {accounts
+                            .filter((account) => !formData.act || account.id !== formData.act)
+                            .map((account) => (
+                              <IonSelectOption key={account.id} value={account.id}>
+                                {account.nm}
+                              </IonSelectOption>
+                            ))}
+                        </IonSelect>
+                      </div>
+                      <FormError
+                        message="Required"
+                        show={!isClosingRef.current && isOpen && touched.xfr && !formData.xfr}
+                      />
+                      {formData.act && formData.xfr && formData.act === formData.xfr && (
+                        <FormError
+                          message="Source and destination accounts must be different"
+                          show={true}
+                        />
+                      )}
+                    </>
+                  )}
+                </div>
+              </IonItem>
+            </>
+          ) : (
+            // INCOME/EXPENSE: Show single "Account" field
+            <IonItem>
+              <div style={{ width: '100%' }}>
+                <FieldLabel label="Account" required={!isReadOnly} />
+                {isReadOnly ? (
                   <div
                     style={{
                       display: 'flex',
                       alignItems: 'center',
                       gap: '8px',
-                      marginTop: '8px',
+                      padding: '10px 0',
                     }}
                   >
                     {formData.act &&
@@ -911,32 +1111,66 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                           useCssBorderColor={true}
                         />
                       )}
-                    <IonSelect
-                      interface="alert"
-                      value={formData.act}
-                      onIonChange={(e) => {
-                        setFormData((prev) => ({ ...prev, act: e.detail.value! }));
-                        setTouched((prev) => ({ ...prev, act: true }));
-                      }}
-                      disabled={isSaving}
-                      placeholder="Select account"
-                      style={{ flex: 1 }}
-                    >
-                      {accounts.map((account) => (
-                        <IonSelectOption key={account.id} value={account.id}>
-                          {account.nm}
-                        </IonSelectOption>
-                      ))}
-                    </IonSelect>
+                    <span style={{ fontSize: '16px' }}>
+                      {accounts.find((a) => a.id === formData.act)?.nm || 'N/A'}
+                    </span>
                   </div>
-                  <FormError
-                    message="Required"
-                    show={!isClosingRef.current && isOpen && touched.act && !formData.act}
-                  />
-                </>
-              )}
-            </div>
-          </IonItem>
+                ) : (
+                  <>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        marginTop: '8px',
+                      }}
+                    >
+                      {formData.act &&
+                        accounts.find((a) => a.id === formData.act) && (
+                          <Icon
+                            icon={
+                              accounts.find((a) => a.id === formData.act)?.icn ||
+                              'Wallet'
+                            }
+                            color={
+                              accounts.find((a) => a.id === formData.act)?.clr ||
+                              'white'
+                            }
+                            backgroundColor={
+                              accounts.find((a) => a.id === formData.act)?.bg ||
+                              'green'
+                            }
+                            border={true}
+                            useCssBorderColor={true}
+                          />
+                        )}
+                      <IonSelect
+                        interface="alert"
+                        value={formData.act}
+                        onIonChange={(e) => {
+                          setFormData((prev) => ({ ...prev, act: e.detail.value! }));
+                          setTouched((prev) => ({ ...prev, act: true }));
+                        }}
+                        disabled={isSaving}
+                        placeholder="Select account"
+                        style={{ flex: 1 }}
+                      >
+                        {accounts.map((account) => (
+                          <IonSelectOption key={account.id} value={account.id}>
+                            {account.nm}
+                          </IonSelectOption>
+                        ))}
+                      </IonSelect>
+                    </div>
+                    <FormError
+                      message="Required"
+                      show={!isClosingRef.current && isOpen && touched.act && !formData.act}
+                    />
+                  </>
+                )}
+              </div>
+            </IonItem>
+          )}
 
           <IonItem>
             <div style={{ width: '100%' }}>

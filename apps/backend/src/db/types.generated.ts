@@ -453,6 +453,8 @@ export interface History {
   paid_date: Date | null;
   account_id: string | null;
   account_name: string | null;
+  transfer_to_account_id: string | null;
+  transfer_to_account_name: string | null;
   category_id: string | null;
   category_type: string | null;
   category_name: string | null;
@@ -482,6 +484,8 @@ export interface HistoryInput {
   paid_date?: Date | null;
   account_id?: string | null;
   account_name?: string | null;
+  transfer_to_account_id?: string | null;
+  transfer_to_account_name?: string | null;
   category_id?: string | null;
   category_type?: string | null;
   category_name?: string | null;
@@ -499,13 +503,14 @@ export interface HistoryInput {
 }
 const history = {
   tableName: 'history',
-  columns: ['id', 'budget_id', 'item_id', 'position', 'status', 'due_date', 'name', 'description', 'amount', 'budgeted_amount', 'paid_date', 'account_id', 'account_name', 'category_id', 'category_type', 'category_name', 'foreground_color', 'background_color', 'icon_name', 'item_hash', 'account_hash', 'category_hash', 'transaction_hash', 'change_id', 'created_at', 'search_text', 'search_vector'],
+  columns: ['id', 'budget_id', 'item_id', 'position', 'status', 'due_date', 'name', 'description', 'amount', 'budgeted_amount', 'paid_date', 'account_id', 'account_name', 'transfer_to_account_id', 'transfer_to_account_name', 'category_id', 'category_type', 'category_name', 'foreground_color', 'background_color', 'icon_name', 'item_hash', 'account_hash', 'category_hash', 'transaction_hash', 'change_id', 'created_at', 'search_text', 'search_vector'],
   requiredForInsert: ['budget_id', 'item_id', 'position', 'status', 'due_date', 'name', 'amount'],
   primaryKey: 'id',
   foreignKeys: {
     budget_id: { table: 'budgets', column: 'id', $type: null as unknown as Budgets },
     item_id: { table: 'items', column: 'id', $type: null as unknown as Items },
     account_id: { table: 'accounts', column: 'id', $type: null as unknown as Accounts },
+    transfer_to_account_id: { table: 'accounts', column: 'id', $type: null as unknown as Accounts },
     category_id: { table: 'categories', column: 'id', $type: null as unknown as Categories },
     change_id: { table: 'item_event_changes', column: 'id', $type: null as unknown as ItemEventChanges },
   },
@@ -612,6 +617,7 @@ export interface ItemEventChanges {
   description: string | null;
   category_id: string | null;
   account_id: string | null;
+  transfer_to_account_id: string | null;
   sort_order: number | null;
   amount: number | null;
   status: string | null;
@@ -630,6 +636,7 @@ export interface ItemEventChangesInput {
   description?: string | null;
   category_id?: string | null;
   account_id?: string | null;
+  transfer_to_account_id?: string | null;
   sort_order?: number | null;
   amount?: number | null;
   status?: string | null;
@@ -641,7 +648,7 @@ export interface ItemEventChangesInput {
 }
 const item_event_changes = {
   tableName: 'item_event_changes',
-  columns: ['id', 'budget_id', 'item_id', 'position', 'name', 'description', 'category_id', 'account_id', 'sort_order', 'amount', 'status', 'pay_on_date', 'paid_date', 'in_history', 'created_at', 'updated_at'],
+  columns: ['id', 'budget_id', 'item_id', 'position', 'name', 'description', 'category_id', 'account_id', 'transfer_to_account_id', 'sort_order', 'amount', 'status', 'pay_on_date', 'paid_date', 'in_history', 'created_at', 'updated_at'],
   requiredForInsert: ['budget_id', 'item_id', 'position'],
   primaryKey: 'id',
   foreignKeys: {
@@ -649,6 +656,7 @@ const item_event_changes = {
     item_id: { table: 'items', column: 'id', $type: null as unknown as Items },
     category_id: { table: 'categories', column: 'id', $type: null as unknown as Categories },
     account_id: { table: 'accounts', column: 'id', $type: null as unknown as Accounts },
+    transfer_to_account_id: { table: 'accounts', column: 'id', $type: null as unknown as Accounts },
   },
   $type: null as unknown as ItemEventChanges,
   $input: null as unknown as ItemEventChangesInput
@@ -681,6 +689,8 @@ export interface Items {
   budget_id: string;
   account_id: string;
   category_id: string;
+  /** For Transfer-type items: destination account. Source is account_id. NULL for Income/Expense items. Must be different from account_id. */
+  transfer_to_account_id: string | null;
   name: string;
   description: string | null;
   bank_description: string | null;
@@ -695,6 +705,8 @@ export interface ItemsInput {
   budget_id: string;
   account_id: string;
   category_id: string;
+  /** For Transfer-type items: destination account. Source is account_id. NULL for Income/Expense items. Must be different from account_id. */
+  transfer_to_account_id?: string | null;
   name: string;
   description?: string | null;
   bank_description?: string | null;
@@ -706,13 +718,14 @@ export interface ItemsInput {
 }
 const items = {
   tableName: 'items',
-  columns: ['id', 'budget_id', 'account_id', 'category_id', 'name', 'description', 'bank_description', 'track_actuals', 'auto_pay', 'sort_order', 'created_at', 'updated_at'],
+  columns: ['id', 'budget_id', 'account_id', 'category_id', 'transfer_to_account_id', 'name', 'description', 'bank_description', 'track_actuals', 'auto_pay', 'sort_order', 'created_at', 'updated_at'],
   requiredForInsert: ['budget_id', 'account_id', 'category_id', 'name'],
   primaryKey: 'id',
   foreignKeys: {
     budget_id: { table: 'budgets', column: 'id', $type: null as unknown as Budgets },
     account_id: { table: 'accounts', column: 'id', $type: null as unknown as Accounts },
     category_id: { table: 'categories', column: 'id', $type: null as unknown as Categories },
+    transfer_to_account_id: { table: 'accounts', column: 'id', $type: null as unknown as Accounts },
   },
   $type: null as unknown as Items,
   $input: null as unknown as ItemsInput
@@ -1226,14 +1239,14 @@ export interface Users {
   manual_premium_set_at: Date | null;
   /** Who set the manual override (admin email or system) */
   manual_premium_set_by: string | null;
-  created_at: Date;
-  updated_at: Date;
   /** ISO 3166-1 alpha-2 country code where user signed up (e.g., US, DE). Used to allow US residents to access app while traveling. */
   signup_country: string | null;
   /** IP address at signup time. Stored for audit/security purposes. */
   signup_ip_address: string | null;
   /** Whether user explicitly attested to being a US resident during signup. */
   attested_us_resident: boolean | null;
+  created_at: Date;
+  updated_at: Date;
 }
 export interface UsersInput {
   id?: string;
@@ -1252,18 +1265,18 @@ export interface UsersInput {
   manual_premium_set_at?: Date | null;
   /** Who set the manual override (admin email or system) */
   manual_premium_set_by?: string | null;
-  created_at?: Date;
-  updated_at?: Date;
   /** ISO 3166-1 alpha-2 country code where user signed up (e.g., US, DE). Used to allow US residents to access app while traveling. */
   signup_country?: string | null;
   /** IP address at signup time. Stored for audit/security purposes. */
   signup_ip_address?: string | null;
   /** Whether user explicitly attested to being a US resident during signup. */
   attested_us_resident?: boolean | null;
+  created_at?: Date;
+  updated_at?: Date;
 }
 const users = {
   tableName: 'users',
-  columns: ['id', 'firebase_uid', 'email', 'display_name', 'provider', 'locale', 'photo_url', 'last_login', 'manual_premium_override', 'manual_premium_reason', 'manual_premium_set_at', 'manual_premium_set_by', 'created_at', 'updated_at', 'signup_country', 'signup_ip_address', 'attested_us_resident'],
+  columns: ['id', 'firebase_uid', 'email', 'display_name', 'provider', 'locale', 'photo_url', 'last_login', 'manual_premium_override', 'manual_premium_reason', 'manual_premium_set_at', 'manual_premium_set_by', 'signup_country', 'signup_ip_address', 'attested_us_resident', 'created_at', 'updated_at'],
   requiredForInsert: ['firebase_uid', 'email'],
   primaryKey: 'id',
   foreignKeys: {},

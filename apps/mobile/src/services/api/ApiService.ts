@@ -1978,6 +1978,19 @@ export class ApiService {
         `/api/budgets/${budgetId}/items`,
       );
 
+      console.log('*** ApiService.loadItems: Response received, item count:', response.items.length);
+
+      // Log first few items with xfr field
+      const itemsWithXfr = response.items.filter(i => i.xfr);
+      if (itemsWithXfr.length > 0) {
+        console.log('*** ApiService.loadItems: Items with xfr field:', itemsWithXfr.map(i => ({
+          id: i.id,
+          nm: i.nm,
+          xfr: i.xfr,
+          act: i.act,
+        })));
+      }
+
       // ✅ CRITICAL: Verify budget is still selected (SECOND LINE OF DEFENSE)
       // Discards response if budget switched during the async API call.
       // This prevents stale data even if selectBudget() clearing was somehow bypassed.
@@ -1986,6 +1999,7 @@ export class ApiService {
         return;
       }
 
+      console.log('*** ApiService.loadItems: Setting items in subject');
       this.itemsSubject.next(response.items);
     } catch (error) {
       // Only update error state if budget still selected
@@ -2039,12 +2053,23 @@ export class ApiService {
 
         apiCall: async () => {
           console.log(`[API:create-item] Calling backend...`);
+          console.log('*** ApiService.createItem: Request payload:', {
+            nm: item.nm,
+            xfr: item.xfr,
+            act: item.act,
+          });
           const created = await this.request<Item>(
             'POST',
             `/api/budgets/${this.budgetId}/items`,
             item,
           );
           console.log(`[API:create-item] Response:`, created.id);
+          console.log('*** ApiService.createItem: Response item:', {
+            id: created.id,
+            nm: created.nm,
+            xfr: created.xfr,
+            act: created.act,
+          });
 
           // Replace temp ID with real ID
           const updated = this.itemsSubject.value!.map((i) =>

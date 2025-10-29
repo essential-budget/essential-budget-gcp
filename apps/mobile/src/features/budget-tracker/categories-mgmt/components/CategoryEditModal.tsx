@@ -89,9 +89,10 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
   const [showDeleteConfirmDialog, setShowDeleteConfirmDialog] = useState(false);
 
   // Category type options - explicitly typed to match Category.typ
-  const typeOptions: Array<{ label: string; value: 'E' | 'I' }> = [
+  const typeOptions: Array<{ label: string; value: 'E' | 'I' | 'T' }> = [
     { label: 'Income', value: 'I' },
     { label: 'Expense', value: 'E' },
+    { label: 'Transfer', value: 'T' },
   ];
 
   // Subscribe to categories
@@ -262,8 +263,11 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
   // Handle type change with proper type assertion
   const handleTypeChange = (value: string) => {
     // Ensure value is one of the valid options
-    if (value === 'E' || value === 'I') {
-      setFormData((prev) => ({ ...prev, typ: value }));
+    if (value === 'E' || value === 'I' || value === 'T') {
+      setFormData((prev) => ({
+        ...prev,
+        typ: value,
+      }));
     }
   };
 
@@ -353,15 +357,19 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
           <IonItem>
             <div style={{ width: '100%' }}>
               <FieldLabel label="Type" required={false} />
-              <div className="ion-padding-top ion-padding-bottom">
-                <RadioSelector
-                  options={typeOptions}
-                  selectedValue={formData.typ}
-                  onSelectionChange={handleTypeChange}
-                  direction="horizontal"
-                  disabled={isReadOnly}
-                />
-              </div>
+              <IonSelect
+                value={formData.typ}
+                onIonChange={(e) => handleTypeChange(e.detail.value!)}
+                interface="alert"
+                disabled={isSaving || isReadOnly}
+                placeholder="Select type"
+              >
+                {typeOptions.map((option) => (
+                  <IonSelectOption key={option.value} value={option.value}>
+                    {option.label}
+                  </IonSelectOption>
+                ))}
+              </IonSelect>
             </div>
           </IonItem>
 

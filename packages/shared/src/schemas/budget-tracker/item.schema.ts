@@ -22,6 +22,8 @@ export const ItemBaseSchema = z.object({
   act: z.string(),
   // The category id
   cat: z.string(),
+  // Transfer destination account id (only for Transfer-type items)
+  xfr: z.string().optional(),
   // Indicator that the income or expense item has auto-pay
   auto: z.boolean(),
   // The sort order of the item

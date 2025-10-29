@@ -537,7 +537,7 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
     );
   };
 
-  const handleContinue = () => {
+  const handleNext = () => {
     switch (step) {
       case 'file':
         setStep('details');
@@ -545,8 +545,16 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
       case 'details':
         setStep('confirm');
         break;
+    }
+  };
+
+  const handleBack = () => {
+    switch (step) {
+      case 'details':
+        setStep('file');
+        break;
       case 'confirm':
-        handleRestore();
+        setStep('details');
         break;
     }
   };
@@ -564,13 +572,26 @@ export const RestoreModal: React.FC<RestoreModalProps> = ({
     }
   };
 
+  // Show Next button for file and details steps
+  const showNextButton = step === 'file' || step === 'details';
+
+  // Show Back button for details and confirm steps
+  const showBackButton = step === 'details' || step === 'confirm';
+
+  // Show Save (Check) button only on confirm step
+  const showSaveButton = step === 'confirm';
+
   return (
     <StandardModalLayout
       title="Restore Backup"
       isOpen={isOpen}
       onClose={onDismiss}
-      onSave={step === 'confirm' ? handleRestore : handleContinue}
+      onSave={showSaveButton ? handleRestore : undefined}
       saveDisabled={isLoading || !canContinue()}
+      hideSave={!showSaveButton}
+      onNext={showNextButton ? handleNext : undefined}
+      nextDisabled={isLoading || !canContinue()}
+      onBack={showBackButton ? handleBack : undefined}
     >
       <IonContent>
         {isLoading && step === 'file' ? (

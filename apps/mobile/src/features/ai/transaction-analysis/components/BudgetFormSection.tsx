@@ -1,9 +1,6 @@
 import React from 'react';
-import {
-  IonItem,
-  IonInput,
-  IonList,
-} from '@ionic/react';
+import { IonItem, IonInput, IonList } from '@ionic/react';
+import { lockClosed } from 'ionicons/icons';
 import FormError from '@/core/components/FormError';
 import { getSupportedCurrencies } from '@/core/utils/IntlUtils';
 import { type ColorTheme, DateUtils } from '@my-eb-app/shared';
@@ -62,7 +59,7 @@ export const BudgetFormSection: React.FC<BudgetFormSectionProps> = ({
     <IonList style={{ padding: 0, margin: 0, background: 'transparent' }}>
       <IonItem style={itemStyle}>
         <div style={{ width: '100%' }}>
-          <FieldLabel label="Budget Name" required stacked />
+          <FieldLabel label="Name" required stacked />
           <IonInput
             className="no-underline"
             value={formData.name}
@@ -93,12 +90,23 @@ export const BudgetFormSection: React.FC<BudgetFormSectionProps> = ({
         <div style={{ width: '100%' }}>
           <FieldLabel
             label="Currency"
-            info="Due to legal requirements, Essential Budget is currently available only to United States residents and supports USD exclusively. While our platform is designed to support multiple currencies, we must restrict access at this time. We apologize for any inconvenience and hope to expand availability to additional countries in the future."
+            icon={lockClosed}
+            info="Due to legal restrictions, Essential Budget is only available to United States residents and supports USD exclusively."
             infoTriggerId="currency-restriction-info-ai"
             stacked
           />
-          <div style={{ padding: '10px 0', fontSize: '16px', color: 'var(--ion-color-medium)' }}>
-            {getSupportedCurrencies().find((c) => c.code === formData.cur)?.label} ({formData.cur})
+          <div
+            style={{
+              padding: '10px 0',
+              fontSize: '16px',
+              color: 'var(--ion-color-medium)',
+            }}
+          >
+            {
+              getSupportedCurrencies().find((c) => c.code === formData.cur)
+                ?.label
+            }{' '}
+            ({formData.cur})
           </div>
         </div>
       </IonItem>

@@ -10,7 +10,7 @@ type FrontendItemData = Omit<Item, 'id' | 'bgt' | 'category' | 'account'>;
 interface DbCategory {
   id: string;
   budget_id: string;
-  type: 'I' | 'E';
+  type: 'I' | 'E' | 'T';
   name: string;
   description?: string | null;
   icon_name?: string | null;
@@ -66,6 +66,7 @@ interface DbItemWithRelations {
   budget_id: string;
   account_id: string;
   category_id: string;
+  transfer_to_account_id?: string | null;
   name: string;
   description?: string | null;
   bank_description?: string | null;
@@ -128,10 +129,11 @@ export class ItemRepository extends BaseRepository<Item> {
       // Create the item using this.sqlClient to respect transactions
       const [item] = await this.sqlClient`
         INSERT INTO items (
-          budget_id, account_id, category_id, name, description,
+          budget_id, account_id, category_id, transfer_to_account_id, name, description,
           bank_description, track_actuals, auto_pay, sort_order
         ) VALUES (
           ${budgetId}, ${itemData.act || ''}, ${itemData.cat || ''},
+          ${itemData.xfr || null},
           ${itemData.nm}, ${itemData.des || null},
           ${itemData.bnk || null}, ${itemData.trk || false},
           ${itemData.auto || false}, ${itemData.sort || 100}
@@ -194,12 +196,20 @@ export class ItemRepository extends BaseRepository<Item> {
         item.account_id ? this.sqlClient<DbAccount[]>`SELECT * FROM accounts WHERE id = ${item.account_id}`.then(rows => rows[0] || null) : Promise.resolve(null)
       ]);
 
+      console.log('*** ItemRepository.create: Item returned from DB:', {
+        id: item.id,
+        name: item.name,
+        transfer_to_account_id: item.transfer_to_account_id,
+        account_id: item.account_id,
+      });
+
       // Build item with relations object directly from created data (transaction-safe)
       const itemWithRelations: DbItemWithRelations = {
         id: item.id,
         budget_id: item.budget_id,
         account_id: item.account_id,
         category_id: item.category_id,
+        transfer_to_account_id: item.transfer_to_account_id,
         name: item.name,
         description: item.description,
         bank_description: item.bank_description,
@@ -216,8 +226,20 @@ export class ItemRepository extends BaseRepository<Item> {
         account: account as DbAccount | null,
       };
 
+      console.log('*** ItemRepository.create: itemWithRelations built:', {
+        id: itemWithRelations.id,
+        transfer_to_account_id: itemWithRelations.transfer_to_account_id,
+      });
+
       // Transform to frontend format
       const frontendItem = this.transformToFrontend(itemWithRelations);
+
+      console.log('*** ItemRepository.create: Frontend item transformed:', {
+        id: frontendItem?.id,
+        nm: frontendItem?.nm,
+        xfr: frontendItem?.xfr,
+        act: frontendItem?.act,
+      });
 
       // Get shared users for SSE event distribution
       const sharedUsers = await this.getSharedUserIds(budgetId);
@@ -244,6 +266,7 @@ export class ItemRepository extends BaseRepository<Item> {
     if (data.des !== undefined) updateData.description = data.des;
     if (data.act !== undefined) updateData.account_id = data.act;
     if (data.cat !== undefined) updateData.category_id = data.cat;
+    if (data.xfr !== undefined) updateData.transfer_to_account_id = data.xfr;
     if (data.bnk !== undefined) updateData.bank_description = data.bnk;
     if (data.trk !== undefined) updateData.track_actuals = data.trk;
     if (data.auto !== undefined) updateData.auto_pay = data.auto;
@@ -481,23 +504,36 @@ export class ItemRepository extends BaseRepository<Item> {
     );
     const results = await Promise.all(promises);
 
+    // ALSO update items where this account is the transfer destination
+    const transferItems = await this.sqlClient<Array<{ id: string }>>`
+      SELECT id FROM items
+      WHERE budget_id = ${budgetId} AND transfer_to_account_id = ${oldAccountId}
+    `;
+    const transferPromises = transferItems.map(item =>
+      this.queryUpdate(item.id, { transfer_to_account_id: newAccountId || null })
+    );
+    const transferResults = await Promise.all(transferPromises);
+
     // Count only successful updates (non-null results)
     const updatedCount = results.filter(result => result !== null).length;
+    const transferUpdatedCount = transferResults.filter(result => result !== null).length;
+    const totalUpdatedCount = updatedCount + transferUpdatedCount;
 
     // Publish bulk event
-    if (updatedCount > 0) {
+    if (totalUpdatedCount > 0) {
+      const allItems = [...items, ...transferItems];
       await this.publishEvent(createBulkEvent(
         'item',
         'updateAccountReferences',
         budgetId,
-        items.map(i => i.id),
+        allItems.map(i => i.id),
         { oldAccountId, newAccountId },
         '',  // userId not available in this context
         this.correlationId || undefined
       ));
     }
 
-    return updatedCount;
+    return totalUpdatedCount;
   }
 
   /**
@@ -605,9 +641,10 @@ export class ItemRepository extends BaseRepository<Item> {
     sort_order: number;
     account_id: string;
     category_id: string;
+    transfer_to_account_id: string | null;
   }>) {
     const setClauses: string[] = [];
-    const values: Array<string | number | boolean> = [id];
+    const values: Array<string | number | boolean | null> = [id];
     let paramIndex = 2;
 
     Object.entries(data).forEach(([key, value]) => {
@@ -722,6 +759,7 @@ export class ItemRepository extends BaseRepository<Item> {
       budget_id: item.budget_id,
       account_id: item.account_id,
       category_id: item.category_id,
+      transfer_to_account_id: item.transfer_to_account_id,
       name: item.name,
       description: item.description,
       bank_description: item.bank_description,
@@ -744,6 +782,13 @@ export class ItemRepository extends BaseRepository<Item> {
    */
   private transformToFrontend(item: DbItemWithRelations | null): Item | null {
     if (!item) return null;
+
+    console.log('*** ItemRepository.transformToFrontend: Input item:', {
+      id: item.id,
+      name: item.name,
+      transfer_to_account_id: item.transfer_to_account_id,
+      account_id: item.account_id,
+    });
 
     // Transform schedules
     const schedules = item.schedules.map(schedule => ({
@@ -776,6 +821,7 @@ export class ItemRepository extends BaseRepository<Item> {
       bg: item.category.background_color,
       typ: item.category.type,
       sort: Number(item.category.sort_order),
+      upd: item.category.updated_at.toISOString(),
     } : undefined;
 
     const account = item.account ? {
@@ -788,15 +834,17 @@ export class ItemRepository extends BaseRepository<Item> {
       clr: item.account.foreground_color,
       bg: item.account.background_color,
       sort: Number(item.account.sort_order),
+      upd: item.account.updated_at.toISOString(),
     } : undefined;
 
-    return {
+    const result = {
       id: item.id,
       bgt: item.budget_id,
       nm: item.name,
       des: item.description,
       act: item.account_id,
       cat: item.category_id,
+      xfr: item.transfer_to_account_id || undefined,
       category, // Include full category object
       account, // Include full account object
       auto: item.auto_pay,
@@ -809,6 +857,15 @@ export class ItemRepository extends BaseRepository<Item> {
       sch: schedules,
       upd: item.updated_at.toISOString(),
     } as Item;
+
+    console.log('*** ItemRepository.transformToFrontend: Output item:', {
+      id: result.id,
+      nm: result.nm,
+      xfr: result.xfr,
+      act: result.act,
+    });
+
+    return result;
   }
 
   /**

@@ -90,7 +90,7 @@ CREATE TABLE categories (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   budget_id UUID NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
   parent_id UUID REFERENCES categories(id) ON DELETE CASCADE,
-  type CHAR(1) NOT NULL CHECK (type IN ('I', 'E')),
+  type CHAR(1) NOT NULL CHECK (type IN ('I', 'E', 'T')),
   name TEXT NOT NULL,
   description TEXT,
   icon_name TEXT,
@@ -111,6 +111,7 @@ CREATE TABLE items (
   budget_id UUID NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
   account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   category_id UUID NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+  transfer_to_account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
   name TEXT NOT NULL,
   description TEXT,
   bank_description TEXT, -- How it appears on bank statements (premium)
@@ -118,13 +119,19 @@ CREATE TABLE items (
   auto_pay BOOLEAN DEFAULT false,
   sort_order NUMERIC(15, 8) NOT NULL DEFAULT 100,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  -- Transfer items cannot transfer from an account to itself
+  CONSTRAINT items_transfer_different_accounts CHECK (transfer_to_account_id IS NULL OR transfer_to_account_id != account_id)
 );
 
 CREATE INDEX idx_items_budget_sort ON items(budget_id, sort_order);
 CREATE INDEX idx_items_account_id ON items(account_id);
 CREATE INDEX idx_items_category_id ON items(category_id);
 CREATE INDEX idx_items_track ON items(budget_id, track_actuals) WHERE track_actuals = true;
+CREATE INDEX idx_items_transfer_to_account ON items(transfer_to_account_id) WHERE transfer_to_account_id IS NOT NULL;
+CREATE INDEX idx_items_budget_transfer ON items(budget_id, transfer_to_account_id) WHERE transfer_to_account_id IS NOT NULL;
+
+COMMENT ON COLUMN items.transfer_to_account_id IS 'For Transfer-type items: destination account. Source is account_id. NULL for Income/Expense items. Must be different from account_id.';
 
 -- Item deleted positions (normalized from Item.del[])
 CREATE TABLE item_deleted_positions (
@@ -191,6 +198,7 @@ CREATE TABLE item_event_changes (
   description TEXT,
   category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
   account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
+  transfer_to_account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
   sort_order NUMERIC(15, 8), -- Only set when user explicitly reorders items
   amount INTEGER, -- Amount in minor units (cents)
   status CHAR(1) CHECK (status IN ('S', 'P', 'R', 'D')), -- Scheduled/Paid/Resolved/Deleted
@@ -314,10 +322,12 @@ CREATE TABLE history (
   -- Account info at time of resolution
   account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
   account_name TEXT,
+  transfer_to_account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
+  transfer_to_account_name TEXT,
 
   -- Category info at time of resolution
   category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
-  category_type CHAR(1) CHECK (category_type IN ('I', 'E')),
+  category_type CHAR(1) CHECK (category_type IN ('I', 'E', 'T')),
   category_name TEXT,
 
   -- Category styling (copied from category at resolution time)

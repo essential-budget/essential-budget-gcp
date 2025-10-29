@@ -37,6 +37,7 @@ export const ItemEventChangeBaseSchema = z.object({
   des: z.string().optional(),
   cat: z.string().optional(),
   act: z.string().optional(), // ID of default account
+  xfr: z.string().optional(), // ID of transfer destination account
   // Undefined unless a sort change is applied, then indicates
   // the sort order compared to other items with the same payOn date.
   sort: z.number().optional(),

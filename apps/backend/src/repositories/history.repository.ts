@@ -430,6 +430,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         des?: string;
         act?: string;
         cat?: string;
+        xfr?: string;
       };
       change?: {
         id?: string;
@@ -438,6 +439,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         amt?: number;
         act?: string;
         cat?: string;
+        xfr?: string;
         pdOn?: Date;
       };
     },
@@ -464,6 +466,19 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         SELECT id, name, type, foreground_color, background_color, icon_name
         FROM categories WHERE id = ${change?.cat || item.cat || null}
       `;
+
+      // For Transfer-type categories, also get the destination account
+      let transferToAccount = null;
+      if (category?.type === 'T') {
+        // Get transfer destination account from change or item
+        const transferToAccountId = change?.xfr || item.xfr;
+        if (transferToAccountId) {
+          const [toAccount] = await this.sqlClient`
+            SELECT id, name FROM accounts WHERE id = ${transferToAccountId}
+          `;
+          transferToAccount = toAccount;
+        }
+      }
 
       // If there's a change record, mark it as in_history
       let changeId = null;
@@ -537,6 +552,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           paid_date,
           account_id,
           account_name,
+          transfer_to_account_id,
+          transfer_to_account_name,
           category_id,
           category_type,
           category_name,
@@ -559,6 +576,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           ${change?.pdOn || null},
           ${account?.id || null},
           ${account?.name || null},
+          ${transferToAccount?.id || null},
+          ${transferToAccount?.name || null},
           ${category?.id || null},
           ${category?.type || null},
           ${category?.name || null},
@@ -587,24 +606,55 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         `;
       }
 
-      // If resolved, update account balance
+      // If resolved, update account balance(s)
       if (status === ItemEventStatus.Resolved && account) {
-        // Use the resolved amount (which includes change.amt if it exists)
-        const balanceChange =
-          category?.type === 'I' ? amount : -amount;
-        console.log('[HISTORY] Updating account balance:', {
-          accountId: account.id,
-          accountName: account.name,
-          categoryType: category?.type,
-          amount,
-          balanceChange
-        });
-        await this.sqlClient`
-          UPDATE accounts
-          SET balance = balance + ${balanceChange}
-          WHERE id = ${account.id}
-        `;
-        console.log('[HISTORY] Account balance updated successfully');
+        if (category?.type === 'T') {
+          // TRANSFER: Update TWO accounts atomically
+          if (!transferToAccount) {
+            throw new Error('Transfer items require a valid destination account');
+          }
+
+          console.log('[HISTORY] Updating transfer accounts:', {
+            fromAccountId: account.id,
+            fromAccountName: account.name,
+            toAccountId: transferToAccount.id,
+            toAccountName: transferToAccount.name,
+            amount,
+          });
+
+          // Debit source account
+          await this.sqlClient`
+            UPDATE accounts
+            SET balance = balance - ${amount}
+            WHERE id = ${account.id}
+          `;
+
+          // Credit destination account
+          await this.sqlClient`
+            UPDATE accounts
+            SET balance = balance + ${amount}
+            WHERE id = ${transferToAccount.id}
+          `;
+
+          console.log('[HISTORY] Transfer accounts updated successfully');
+        } else {
+          // INCOME/EXPENSE: Update ONE account (existing logic)
+          const balanceChange =
+            category?.type === 'I' ? amount : -amount;
+          console.log('[HISTORY] Updating account balance:', {
+            accountId: account.id,
+            accountName: account.name,
+            categoryType: category?.type,
+            amount,
+            balanceChange
+          });
+          await this.sqlClient`
+            UPDATE accounts
+            SET balance = balance + ${balanceChange}
+            WHERE id = ${account.id}
+          `;
+          console.log('[HISTORY] Account balance updated successfully');
+        }
       }
 
       // Archive transactions: Copy to history_transactions, then delete from transactions
@@ -700,28 +750,52 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       } : null;
 
       let updatedAccount = null;
+      let updatedTransferToAccount = null;
       if (status === ItemEventStatus.Resolved && account) {
         const [acct] = await this.sqlClient`
           SELECT * FROM v_accounts WHERE id = ${account.id}
         `;
         updatedAccount = acct;
+
+        // For transfers, also fetch the destination account
+        if (category?.type === 'T' && transferToAccount) {
+          const [toAcct] = await this.sqlClient`
+            SELECT * FROM v_accounts WHERE id = ${transferToAccount.id}
+          `;
+          updatedTransferToAccount = toAcct;
+        }
       }
 
       // Publish composite event for resolution/deletion
-      // Include account in the event if balance was updated
+      // Include account(s) in the event if balance was updated
       const entities = [
         { entityType: 'item', entityId: item.id },
         { entityType: 'history', entityId: history.id },
       ];
       if (status === ItemEventStatus.Resolved && account) {
         entities.push({ entityType: 'account', entityId: account.id });
-        console.log('[HISTORY] Publishing SSE event with account:', {
-          eventType: 'itemResolved',
-          accountId: account.id,
-          balanceChange: category?.type === 'I' ? amount : -amount,
-          entities: entities.map(e => `${e.entityType}:${e.entityId}`)
-        });
+
+        // Add destination account for transfers
+        if (category?.type === 'T' && transferToAccount) {
+          entities.push({ entityType: 'account', entityId: transferToAccount.id });
+          console.log('[HISTORY] Publishing SSE event with transfer accounts:', {
+            eventType: 'itemResolved',
+            fromAccountId: account.id,
+            toAccountId: transferToAccount.id,
+            amount,
+            entities: entities.map(e => `${e.entityType}:${e.entityId}`)
+          });
+        } else {
+          console.log('[HISTORY] Publishing SSE event with account:', {
+            eventType: 'itemResolved',
+            accountId: account.id,
+            balanceChange: category?.type === 'I' ? amount : -amount,
+            entities: entities.map(e => `${e.entityType}:${e.entityId}`)
+          });
+        }
       }
+
+      const accounts = [updatedAccount, updatedTransferToAccount].filter(Boolean);
 
       await this.publishEvent(
         createCompositeEvent(
@@ -733,7 +807,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           {
             items: updatedItem ? [updatedItem] : [],
             history: historyItem ? [historyItem] : [],
-            accounts: updatedAccount ? [updatedAccount] : [],
+            accounts,
           },
         ),
       );
@@ -799,14 +873,34 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
         // Reverse the account balance change (if requested)
         if (reverseBalance && history.account_id) {
-          const balanceChange =
-            history.category_type === 'I' ? -history.amount : history.amount;
+          if (history.category_type === 'T') {
+            // TRANSFER: Reverse BOTH accounts
+            // Reverse the debit (add back to source account)
+            await this.sqlClient`
+              UPDATE accounts
+              SET balance = balance + ${history.amount}
+              WHERE id = ${history.account_id}
+            `;
 
-          await this.sqlClient`
-            UPDATE accounts
-            SET balance = balance + ${balanceChange}
-            WHERE id = ${history.account_id}
-          `;
+            // Reverse the credit (subtract from destination account)
+            if (history.transfer_to_account_id) {
+              await this.sqlClient`
+                UPDATE accounts
+                SET balance = balance - ${history.amount}
+                WHERE id = ${history.transfer_to_account_id}
+              `;
+            }
+          } else {
+            // INCOME/EXPENSE: Reverse ONE account
+            const balanceChange =
+              history.category_type === 'I' ? -history.amount : history.amount;
+
+            await this.sqlClient`
+              UPDATE accounts
+              SET balance = balance + ${balanceChange}
+              WHERE id = ${history.account_id}
+            `;
+          }
         }
       } else if (history.status === ItemEventStatus.Deleted) {
         await this.sqlClient`
@@ -900,13 +994,17 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       this.emit('history:undone', result);
 
       // Publish composite event for undo
-      // Include account in the event if balance was reversed
+      // Include account(s) in the event if balance was reversed
       const undoEntities = [
         { entityType: 'history', entityId: historyId },
         { entityType: 'item', entityId: history.item_id },
       ];
       if (reverseBalance && history.account_id) {
         undoEntities.push({ entityType: 'account', entityId: history.account_id });
+        // Add destination account for transfers
+        if (history.category_type === 'T' && history.transfer_to_account_id) {
+          undoEntities.push({ entityType: 'account', entityId: history.transfer_to_account_id });
+        }
       }
 
       await this.publishEvent(
