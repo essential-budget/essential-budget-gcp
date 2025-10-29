@@ -157,27 +157,37 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
       }
 
       // Get categories at this level sorted by their current sort order
-      const categoriesAtLevel = categories
-        ?.filter((c) => (c.par || '') === (parentId || ''))
-        .sort((a, b) => (a.sort ?? 100) - (b.sort ?? 100)) || [];
+      const categoriesAtLevel =
+        categories
+          ?.filter((c) => (c.par || '') === (parentId || ''))
+          .sort((a, b) => (a.sort ?? 100) - (b.sort ?? 100)) || [];
 
       // Calculate new sort value based on neighbors at new position
       let newSort: number;
 
       if (newPosition === 0) {
         // Moving to first position
-        const nextCategory = categoriesAtLevel.find((c) => orderedIds[1] === c.id);
+        const nextCategory = categoriesAtLevel.find(
+          (c) => orderedIds[1] === c.id,
+        );
         newSort = nextCategory ? (nextCategory.sort ?? 100) / 2 : 100;
       } else if (newPosition >= orderedIds.length - 1) {
         // Moving to last position
-        const prevCategory = categoriesAtLevel.find((c) => orderedIds[newPosition - 1] === c.id);
+        const prevCategory = categoriesAtLevel.find(
+          (c) => orderedIds[newPosition - 1] === c.id,
+        );
         newSort = prevCategory ? (prevCategory.sort ?? 100) + 1 : 100;
       } else {
         // Moving between two items
-        const prevCategory = categoriesAtLevel.find((c) => orderedIds[newPosition - 1] === c.id);
-        const nextCategory = categoriesAtLevel.find((c) => orderedIds[newPosition + 1] === c.id);
+        const prevCategory = categoriesAtLevel.find(
+          (c) => orderedIds[newPosition - 1] === c.id,
+        );
+        const nextCategory = categoriesAtLevel.find(
+          (c) => orderedIds[newPosition + 1] === c.id,
+        );
         if (prevCategory && nextCategory) {
-          newSort = ((prevCategory.sort ?? 100) + (nextCategory.sort ?? 100)) / 2;
+          newSort =
+            ((prevCategory.sort ?? 100) + (nextCategory.sort ?? 100)) / 2;
         } else if (prevCategory) {
           newSort = (prevCategory.sort ?? 100) + 1;
         } else if (nextCategory) {
@@ -236,7 +246,7 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
             />
             <EmptyListMessage
               listName="Categories"
-              description="These are used to organize your income sources and expenses."
+              description="These are used to organize your income and expenses."
             />
           </>
         )
