@@ -319,15 +319,22 @@ export class ApiService {
 
       case 'updated':
         if (convertedData) {
-          // Merge SSE data with existing budget to preserve fields not sent in SSE (like perm)
-          const updatedBudgets = budgets.map((b) =>
-            b.id === convertedData.id ? { ...b, ...convertedData } : b
-          );
-          this.budgetsSubject.next(updatedBudgets);
+          const existingBudget = budgets.find((b) => b.id === convertedData.id);
 
-          if (this.selectedBudgetSubject.value?.id === convertedData.id) {
-            const mergedBudget = { ...this.selectedBudgetSubject.value, ...convertedData };
-            this.selectedBudgetSubject.next(mergedBudget);
+          if (existingBudget) {
+            // Merge SSE data with existing budget to preserve fields not sent in SSE (like perm)
+            const updatedBudgets = budgets.map((b) =>
+              b.id === convertedData.id ? { ...b, ...convertedData } : b
+            );
+            this.budgetsSubject.next(updatedBudgets);
+
+            if (this.selectedBudgetSubject.value?.id === convertedData.id) {
+              const mergedBudget = { ...this.selectedBudgetSubject.value, ...convertedData };
+              this.selectedBudgetSubject.next(mergedBudget);
+            }
+          } else {
+            // Budget doesn't exist in list yet (newly shared budget) - add it
+            this.budgetsSubject.next([...budgets, convertedData]);
           }
         }
         break;

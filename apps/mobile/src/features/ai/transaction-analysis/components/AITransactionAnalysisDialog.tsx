@@ -17,6 +17,7 @@ import FieldLabel from '@/core/components/FieldLabel';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
+import { useFormValidationHighlight } from '@/core/hooks/useFormValidationHighlight';
 import {
   TransactionAnalysisService,
   type ColorTheme,
@@ -205,6 +206,25 @@ const AITransactionAnalysisDialog: React.FC<
       setIsDuplicateName(false);
     }
   }, [formData.name, budgets, touched.name, mode]);
+
+  // Calculate form validity
+  const allFilesHaveAccountNames = fileHandling.fileNames.every((fileName) => {
+    const accountName = fileHandling.accountNames[fileName];
+    return accountName && accountName.trim().length > 0;
+  });
+
+  const isSaveDisabled =
+    (step === 'input' &&
+      (!fileHandling.transactionText.trim() ||
+        !allFilesHaveAccountNames ||
+        (mode === 'budget' && (!formData.name.trim() || isDuplicateName)))) ||
+    (step === 'paste' &&
+      (!aiResponse.trim() || validationErrors.length > 0));
+
+  const isFormValid = !isSaveDisabled;
+
+  // Use the form validation highlight hook (must be called at top level)
+  const shouldHighlight = useFormValidationHighlight(isFormValid, isOpen);
 
   const handleAIModeToggle = aiMode.handleToggle;
 
@@ -530,6 +550,44 @@ const AITransactionAnalysisDialog: React.FC<
     }
   };
 
+  const handleAIResponseChange = (value: string) => {
+    setAiResponse(value);
+
+    // Clear previous errors
+    setError('');
+    setValidationErrors([]);
+    aiHandlers.setValidationErrors([]);
+
+    if (!value.trim()) {
+      return;
+    }
+
+    // Extract and validate JSON immediately
+    const expectedAccountNames = fileHandling.fileNames.map(
+      (fileName) =>
+        fileHandling.accountNames[fileName] ||
+        `Account ${fileHandling.fileNames.indexOf(fileName) + 1}`,
+    );
+
+    const result = service.validateAIResponse(
+      value,
+      expectedAccountNames,
+      formData.name.trim(),
+      formData.cur,
+    );
+
+    if (result.data) {
+      // Valid JSON found - update the textarea with cleaned JSON
+      const cleanedJson = JSON.stringify(result.data, null, 2);
+      setAiResponse(cleanedJson);
+      // Clear any validation errors
+      setValidationErrors([]);
+    } else {
+      // Invalid - show errors
+      setValidationErrors(result.errors || ['Invalid format']);
+    }
+  };
+
   const handleProcessResponse = () => {
     setError('');
     setValidationErrors([]);
@@ -635,13 +693,45 @@ const AITransactionAnalysisDialog: React.FC<
     if (effectiveUseIntegratedAI) {
       handleIntegratedAI();
     } else {
-      handleGeneratePrompt();
+      // In "Bring Your Own AI" mode, check which step we're on
+      if (step === 'paste') {
+        // On paste step, process the AI response
+        handleProcessResponse();
+      } else {
+        // On input step, generate the prompt
+        handleGeneratePrompt();
+      }
     }
   };
 
-  const isSaveDisabled =
-    !fileHandling.transactionText.trim() ||
-    (mode === 'budget' && (!formData.name.trim() || isDuplicateName));
+  // Hide save button in "Bring Your Own AI" mode until the last step (paste)
+  const hideSaveButton = !effectiveUseIntegratedAI && step !== 'paste';
+
+  // Show next button in "Bring Your Own AI" mode for input and prompt steps
+  const showNextButton = !effectiveUseIntegratedAI && step !== 'paste';
+
+  const handleNext = () => {
+    if (step === 'input') {
+      handleGeneratePrompt();
+    } else if (step === 'prompt') {
+      workflow.goToPasteStep();
+    }
+  };
+
+  // Show back button in "Bring Your Own AI" mode for prompt and paste steps
+  const showBackButton = !effectiveUseIntegratedAI && step !== 'input';
+
+  const handleBack = () => {
+    if (step === 'paste') {
+      setStep('prompt');
+      setAiResponse('');
+      setError('');
+      setValidationErrors([]);
+    } else if (step === 'prompt') {
+      setStep('input');
+      setCopied(false);
+    }
+  };
 
   return (
     <StandardModalLayout
@@ -652,6 +742,15 @@ const AITransactionAnalysisDialog: React.FC<
       initialBreakpoint={1}
       onSave={handleSave}
       saveDisabled={isSaveDisabled}
+      hideSave={hideSaveButton}
+      onNext={showNextButton ? handleNext : undefined}
+      nextDisabled={step === 'input' && isSaveDisabled}
+      onBack={showBackButton ? handleBack : undefined}
+      highlightNext={!effectiveUseIntegratedAI && step === 'input' && shouldHighlight}
+      highlightSave={
+        (effectiveUseIntegratedAI && step === 'input' && shouldHighlight) ||
+        (step === 'paste' && shouldHighlight)
+      }
     >
       <IonContent className="ai-dialog-content">
         <div className="ai-budget-creation-view">
@@ -738,10 +837,6 @@ const AITransactionAnalysisDialog: React.FC<
               <PromptCopySection
                 generatedPrompt={generatedPrompt}
                 copied={copied}
-                onBack={() => {
-                  setStep('input');
-                  setCopied(false);
-                }}
                 onCopy={handleCopyPrompt}
               />
             ) : (
@@ -754,16 +849,9 @@ const AITransactionAnalysisDialog: React.FC<
                 error={error || fileHandling.error || aiHandlers.error}
                 copied={copied}
                 mode={mode}
-                onBack={() => {
-                  setStep('prompt');
-                  setAiResponse('');
-                  setError('');
-                  setValidationErrors([]);
-                  aiHandlers.setValidationErrors([]);
-                }}
                 onProcess={handleProcessResponse}
                 onCopyErrors={handleCopyErrors}
-                onResponseChange={setAiResponse}
+                onResponseChange={handleAIResponseChange}
               />
             )}
           </div>

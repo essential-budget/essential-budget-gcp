@@ -171,13 +171,19 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
                       onIonInput={(e) => {
                         onAccountNameChange(fileName, e.detail.value || '');
                       }}
-                      placeholder="Account name"
+                      placeholder="Account name (required)"
+                      required
                       style={{
                         maxWidth: '200px',
                         '--padding-start': '8px',
                         '--padding-end': '8px',
                         fontSize: '14px',
-                        borderBottom: '1px solid var(--ion-color-medium)',
+                        borderBottom: `1px solid ${
+                          !accountNames[fileName] ||
+                          !accountNames[fileName].trim()
+                            ? 'var(--ion-color-danger)'
+                            : 'var(--ion-color-medium)'
+                        }`,
                       }}
                     />
                   )}

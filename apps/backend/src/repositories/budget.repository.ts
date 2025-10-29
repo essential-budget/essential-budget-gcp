@@ -100,6 +100,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
             SELECT COUNT(*)::int
             FROM budget_access ba
             WHERE ba.budget_id = bl.id
+              AND ba.shared_with_user_id != ${userId}::uuid
               AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
           ),
           0
@@ -166,8 +167,10 @@ export class BudgetRepository extends BaseRepository<Budget> {
   /**
    * Find a single budget by ID
    * Note: Does NOT include user-specific sort order - use findByUserId for that
+   * @param budgetId Budget ID to find
+   * @param forUserId Optional user ID - if provided, includes share count excluding this user
    */
-  async findById(budgetId: string): Promise<Budget | null> {
+  async findById(budgetId: string, forUserId?: string): Promise<Budget | null> {
     // NOTE: budgets.user_id removed - budget ownership is now in budget_access
     const [budget] = await this.sqlClient<Array<{
       id: string;
@@ -178,18 +181,29 @@ export class BudgetRepository extends BaseRepository<Budget> {
       share_details_visible_to_all: boolean | null;
       is_public: boolean | null;
       updated_at: Date;
+      share_count?: number;
     }>>`
       SELECT
-        id,
-        name,
-        currency,
-        is_ai_generated,
-        is_integrated_ai,
-        share_details_visible_to_all,
-        is_public,
-        updated_at
-      FROM budgets
-      WHERE id = ${budgetId}
+        b.id,
+        b.name,
+        b.currency,
+        b.is_ai_generated,
+        b.is_integrated_ai,
+        b.share_details_visible_to_all,
+        b.is_public,
+        b.updated_at
+        ${forUserId ? this.sqlClient`, COALESCE(
+          (
+            SELECT COUNT(*)::int
+            FROM budget_access ba
+            WHERE ba.budget_id = b.id
+              AND ba.shared_with_user_id != ${forUserId}::uuid
+              AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+          ),
+          0
+        ) as share_count` : this.sqlClient``}
+      FROM budgets b
+      WHERE b.id = ${budgetId}
     `;
 
     if (!budget) {
@@ -204,6 +218,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       cur: budget.currency,
       ...(budget.is_ai_generated && { ai: true }),
       ...(budget.is_integrated_ai && { int: true }),
+      ...(forUserId && budget.share_count !== undefined && budget.share_count > 0 && { shrCnt: budget.share_count }),
       shrVis: budget.share_details_visible_to_all || false,
       ...(budget.is_public && { isPub: true }),
       upd: budget.updated_at.toISOString()
@@ -342,30 +357,15 @@ export class BudgetRepository extends BaseRepository<Budget> {
         )
       `;
 
-      const budget = await this.findById(budgetId);
-
-      if (budget) {
-        // Get shared users for this budget
-        const sharedUsers = await this.getSharedUserIds(budgetId);
-
-        // Publish event to Pub/Sub for SSE distribution (will be queued in transaction)
-        // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
-        if (!this.firebaseUid) {
-          throw new Error(`[BUDGET UPDATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
-        }
-        await this.publishEvent(
-          createBudgetChangeEvent(
-            'updated',
-            this.firebaseUid,
-            budget.id,
-            budget,
-            sharedUsers,
-            this.correlationId
-          )
-        );
+      // Publish personalized SSE events to all users with access
+      if (!this.firebaseUid) {
+        throw new Error(`[BUDGET UPDATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
       }
 
-      return budget;
+      await this.publishBudgetUpdateToAllUsers('updated', budgetId);
+
+      // Return the budget for the requesting user with their personalized share count
+      return await this.findById(budgetId, userId);
     });
   }
 
@@ -533,6 +533,63 @@ export class BudgetRepository extends BaseRepository<Budget> {
   }
 
   /**
+   * Get mapping of Firebase UIDs to PostgreSQL user IDs for users with budget access
+   * Used to send personalized SSE events with user-specific share counts
+   */
+  private async getSharedUserMapping(budgetId: string): Promise<Map<string, string>> {
+    const shares = await this.sqlClient<Array<{ firebase_uid: string; user_id: string }>>`
+      SELECT DISTINCT u.firebase_uid, u.id as user_id
+      FROM budget_access ba
+      INNER JOIN users u ON u.id = ba.shared_with_user_id
+      WHERE ba.budget_id = ${budgetId}::uuid
+        AND ba.shared_with_user_id IS NOT NULL
+        AND ba.accepted_at IS NOT NULL
+        AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+    `;
+
+    return new Map(shares.map(s => [s.firebase_uid, s.user_id]));
+  }
+
+  /**
+   * Publish personalized budget update events to all users with access
+   * Each user receives the budget with a share count that excludes themselves
+   */
+  private async publishBudgetUpdateToAllUsers(
+    operation: 'created' | 'updated' | 'deleted',
+    budgetId: string,
+    additionalUserIds: string[] = []
+  ): Promise<void> {
+    // Get Firebase UID to PostgreSQL ID mapping for all users with access
+    const userMapping = await this.getSharedUserMapping(budgetId);
+
+    // Include additional users (e.g., removed users who need to know about deletion)
+    const allFirebaseUids = [...userMapping.keys(), ...additionalUserIds];
+
+    // Send personalized event to each user
+    for (const firebaseUid of allFirebaseUids) {
+      const pgUserId = userMapping.get(firebaseUid);
+
+      // Fetch budget with user-specific share count (if user has access)
+      const budget = pgUserId
+        ? await this.findById(budgetId, pgUserId)
+        : await this.findById(budgetId);
+
+      if (budget) {
+        await this.publishEvent(
+          createBudgetChangeEvent(
+            operation,
+            firebaseUid, // Send to this specific user
+            budgetId,
+            budget,
+            [firebaseUid], // Only this user receives this event
+            this.correlationId
+          )
+        );
+      }
+    }
+  }
+
+  /**
    * Check if user can access budget with specific permission
    * Also automatically accepts pending invitations
    *
@@ -639,29 +696,12 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
     this.emit('budget:shared', { budgetId, sharedWithEmail: email, permission, sharedWithUserId });
 
-    // Publish SSE event to notify owner and newly shared user
+    // Publish personalized SSE events to all users with access
     if (!this.firebaseUid) {
       throw new Error('[SHARE BUDGET] Missing firebaseUid! Cannot route SSE events.');
     }
 
-    // Fetch the budget to include in event
-    const budget = await this.findById(budgetId);
-    if (budget) {
-      // Get all shared users (including the newly added one)
-      const sharedUsers = await this.getSharedUserIds(budgetId);
-
-      // Publish budget update event to all users with access
-      await this.publishEvent(
-        createBudgetChangeEvent(
-          'updated',
-          this.firebaseUid,
-          budgetId,
-          budget,
-          sharedUsers,
-          this.correlationId
-        )
-      );
-    }
+    await this.publishBudgetUpdateToAllUsers('updated', budgetId);
 
     return share;
   }
@@ -705,29 +745,12 @@ export class BudgetRepository extends BaseRepository<Budget> {
     if (updated) {
       this.emit('budget:share-updated', { budgetId, sharedWithUserId, permission });
 
-      // Publish SSE event to notify owner and affected user
+      // Publish personalized SSE events to all users with access
       if (!this.firebaseUid) {
         throw new Error('[UPDATE SHARE PERMISSION] Missing firebaseUid! Cannot route SSE events.');
       }
 
-      // Fetch the budget to include in event
-      const budget = await this.findById(budgetId);
-      if (budget) {
-        // Get all shared users
-        const sharedUsers = await this.getSharedUserIds(budgetId);
-
-        // Publish budget update event to all users with access
-        await this.publishEvent(
-          createBudgetChangeEvent(
-            'updated',
-            this.firebaseUid,
-            budgetId,
-            budget,
-            sharedUsers,
-            this.correlationId
-          )
-        );
-      }
+      await this.publishBudgetUpdateToAllUsers('updated', budgetId);
     }
 
     return updated;
@@ -740,6 +763,13 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * - fn_delete_budget_when_last_owner_removed: Auto-deletes budget when last owner is removed
    */
   async revokeShare(budgetId: string, sharedWithUserId: string) {
+    // Get removed user's Firebase UID before deletion
+    const [removedUser] = await this.sqlClient<Array<{ firebase_uid: string }>>`
+      SELECT u.firebase_uid
+      FROM users u
+      WHERE u.id = ${sharedWithUserId}::uuid
+    `;
+
     const [deleted] = await this.sqlClient`
       DELETE FROM budget_access
       WHERE budget_id = ${budgetId}::uuid
@@ -750,33 +780,14 @@ export class BudgetRepository extends BaseRepository<Budget> {
     if (deleted) {
       this.emit('budget:share-revoked', { budgetId, sharedWithUserId });
 
-      // Publish SSE event to notify owner and removed user
+      // Publish personalized SSE events to notify all remaining users plus the removed user
       if (!this.firebaseUid) {
         throw new Error('[REVOKE SHARE] Missing firebaseUid! Cannot route SSE events.');
       }
 
-      // Fetch the budget to include in event
-      const budget = await this.findById(budgetId);
-      if (budget) {
-        // Get current shared users (after deletion)
-        const sharedUsersAfter = await this.getSharedUserIds(budgetId);
-
-        // Include the removed user in the notification so they get the event
-        const recipientUserIds = [...sharedUsersAfter, sharedWithUserId];
-
-        // Send budget-deleted event to removed user, budget-updated to others
-        // The removed user should see the budget disappear from their list
-        await this.publishEvent(
-          createBudgetChangeEvent(
-            'deleted',
-            this.firebaseUid,
-            budgetId,
-            budget,
-            recipientUserIds,
-            this.correlationId
-          )
-        );
-      }
+      // Include removed user's Firebase UID so they get notified (budget will disappear from their list)
+      const additionalUserIds = removedUser ? [removedUser.firebase_uid] : [];
+      await this.publishBudgetUpdateToAllUsers('deleted', budgetId, additionalUserIds);
     }
 
     return deleted;
@@ -919,27 +930,28 @@ export class BudgetRepository extends BaseRepository<Budget> {
         WHERE id = ${budgetId}::uuid
       `;
 
-      // Fetch updated budget for event
-      const budget = await this.findById(budgetId);
-      if (!budget) {
-        throw new Error('Budget not found after update');
-      }
-
-      // Publish event
+      // Publish personalized SSE events to all previously shared users
       if (!this.firebaseUid) {
         throw new Error('[MAKE PUBLIC] Missing firebaseUid! Cannot route SSE events.');
       }
 
-      await this.publishEvent(
-        createBudgetChangeEvent(
-          'updated',
-          this.firebaseUid,
-          budgetId,
-          { ...budget, isPub: true },
-          sharedUsers,
-          this.correlationId
-        )
-      );
+      // Note: After making public, there are no direct shares, so we send to users in sharedUsers array
+      // Each will see the budget as public with no share count
+      for (const firebaseUid of sharedUsers) {
+        const budget = await this.findById(budgetId); // No user-specific count needed for public budgets
+        if (budget) {
+          await this.publishEvent(
+            createBudgetChangeEvent(
+              'updated',
+              firebaseUid,
+              budgetId,
+              { ...budget, isPub: true },
+              [firebaseUid],
+              this.correlationId
+            )
+          );
+        }
+      }
 
       return { deletedShareCount: shareCount?.count || 0 };
     });
@@ -973,27 +985,12 @@ export class BudgetRepository extends BaseRepository<Budget> {
         WHERE id = ${budgetId}::uuid
       `;
 
-      // Fetch updated budget for event
-      const budget = await this.findById(budgetId);
-      if (!budget) {
-        throw new Error('Budget not found after update');
-      }
-
-      // Publish event (no shared users for private budget)
+      // Publish personalized SSE events to all users with access
       if (!this.firebaseUid) {
         throw new Error('[MAKE PRIVATE] Missing firebaseUid! Cannot route SSE events.');
       }
 
-      await this.publishEvent(
-        createBudgetChangeEvent(
-          'updated',
-          this.firebaseUid,
-          budgetId,
-          { ...budget, isPub: false },
-          [],
-          this.correlationId
-        )
-      );
+      await this.publishBudgetUpdateToAllUsers('updated', budgetId);
     });
   }
 

@@ -261,7 +261,8 @@ const audit_logs = {
 export interface BudgetAccess {
   id: string;
   budget_id: string;
-  shared_by_user_id: string;
+  /** User who granted this access (may be NULL if the granter deleted their account) */
+  shared_by_user_id: string | null;
   shared_with_email: string;
   shared_with_user_id: string | null;
   permission: string;
@@ -273,7 +274,8 @@ export interface BudgetAccess {
 export interface BudgetAccessInput {
   id?: string;
   budget_id: string;
-  shared_by_user_id: string;
+  /** User who granted this access (may be NULL if the granter deleted their account) */
+  shared_by_user_id?: string | null;
   shared_with_email: string;
   shared_with_user_id?: string | null;
   permission?: string;
@@ -284,7 +286,7 @@ export interface BudgetAccessInput {
 const budget_access = {
   tableName: 'budget_access',
   columns: ['id', 'budget_id', 'shared_by_user_id', 'shared_with_email', 'shared_with_user_id', 'permission', 'accepted_at', 'expires_at', 'created_at'],
-  requiredForInsert: ['budget_id', 'shared_by_user_id', 'shared_with_email'],
+  requiredForInsert: ['budget_id', 'shared_with_email'],
   primaryKey: 'id',
   foreignKeys: {
     budget_id: { table: 'budgets', column: 'id', $type: null as unknown as Budgets },

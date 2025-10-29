@@ -251,7 +251,7 @@ CREATE INDEX idx_tx_hashes_processed ON transaction_hashes(processed_date);
 CREATE TABLE budget_access (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   budget_id UUID NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
-  shared_by_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  shared_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
   shared_with_email TEXT NOT NULL,
   shared_with_user_id UUID REFERENCES users(id) ON DELETE CASCADE,
   permission TEXT NOT NULL DEFAULT 'view' CHECK (permission IN ('view', 'edit', 'owner')),
@@ -262,6 +262,9 @@ CREATE TABLE budget_access (
 
 COMMENT ON TABLE budget_access IS
   'Access control list for budgets. Defines who can access each budget and with what permission level (view/edit/owner). This is the single source of truth for budget ownership.';
+
+COMMENT ON COLUMN budget_access.shared_by_user_id IS
+  'User who granted this access (may be NULL if the granter deleted their account)';
 
 CREATE INDEX idx_budget_access_budget_id ON budget_access(budget_id);
 CREATE INDEX idx_budget_access_user_id ON budget_access(shared_with_user_id) WHERE shared_with_user_id IS NOT NULL;

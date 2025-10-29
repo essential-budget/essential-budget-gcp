@@ -20,13 +20,12 @@ import { ApiUserRepository } from '@/core/features/user-account/repositories/Api
 import { AuthService } from '@/core/features/user-account/services/AuthService';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { CustomDialog } from '@/core/components/CustomDialog';
+import DeleteAccountConfirmDialog from '@/core/features/user-account/components/DeleteAccountConfirmDialog';
 import './AccountPage.scss';
 
 export const AccountPage: React.FC = () => {
   const { user } = useAuth();
-  const [showDeleteAlert, setShowDeleteAlert] = React.useState(false);
-  const [showInitialConfirmAlert, setShowInitialConfirmAlert] =
-    React.useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = React.useState(false);
   const [showSuccessDialog, setShowSuccessDialog] = React.useState(false);
   const [showErrorToast, setShowErrorToast] = React.useState(false);
   const [isDeleting, setIsDeleting] = React.useState(false);
@@ -36,22 +35,14 @@ export const AccountPage: React.FC = () => {
     [],
   );
 
-  const handleDeleteAccount = async () => {
-    // Show initial confirmation dialog explaining subscription requirements
-    setShowInitialConfirmAlert(true);
-  };
-
-  const proceedWithDeletion = async () => {
-    setShowInitialConfirmAlert(false);
-
-    // Show final confirmation dialog for account deletion
-    setShowDeleteAlert(true);
+  const handleDeleteAccount = () => {
+    setShowDeleteConfirm(true);
   };
 
   const confirmDeleteAccount = async () => {
     try {
       setIsDeleting(true);
-      setShowDeleteAlert(false);
+      setShowDeleteConfirm(false);
 
       if (!user) {
         throw new Error('No user logged in');
@@ -125,62 +116,12 @@ export const AccountPage: React.FC = () => {
         </div>
       </IonContent>
 
-      {/* Initial confirmation dialog explaining subscription requirements */}
-      <CustomDialog
-        isOpen={showInitialConfirmAlert}
-        onDidDismiss={() => setShowInitialConfirmAlert(false)}
-        title="Delete Account"
-        dialogType="warning"
-        body={
-          <div>
-            <p>
-              Before proceeding, please note that you are responsible for
-              canceling any active subscriptions through your app store (Google
-              Play or Apple App Store).
-            </p>
-          </div>
-        }
-        buttons={[
-          {
-            text: 'Cancel',
-            role: 'cancel',
-          },
-          {
-            text: 'Continue',
-            role: 'confirm',
-            handler: proceedWithDeletion,
-          },
-        ]}
-      />
-
-      {/* Final account deletion confirmation dialog */}
-      <CustomDialog
-        isOpen={showDeleteAlert}
-        onDidDismiss={() => setShowDeleteAlert(false)}
-        title="Delete Account"
-        dialogType="warning"
-        body={
-          <div>
-            <p>Are you sure you want to delete your account?</p>
-            <p>
-              <strong>
-                This action cannot be undone. All your data will be permanently
-                deleted immediately.
-              </strong>
-            </p>
-          </div>
-        }
-        buttons={[
-          {
-            text: 'Cancel',
-            role: 'cancel',
-          },
-          {
-            text: 'Delete Account',
-            role: 'destructive',
-            handler: confirmDeleteAccount,
-          },
-        ]}
+      {/* Delete Account Confirmation Dialog */}
+      <DeleteAccountConfirmDialog
+        isOpen={showDeleteConfirm}
+        onClose={() => setShowDeleteConfirm(false)}
+        onConfirm={confirmDeleteAccount}
+        isDeleting={isDeleting}
       />
 
       {/* Success Dialog */}

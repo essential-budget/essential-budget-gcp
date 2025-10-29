@@ -879,7 +879,7 @@ EXAMPLE_STRUCTURE:
     {
       "typ": "I",
       "nm": "Income",
-      "des": "Income sources",
+      "des": "All income sources",
       "icn": "TrendingUp",
       "clr": "#00AA00",
       "bg": "#FF0044"
@@ -887,7 +887,7 @@ EXAMPLE_STRUCTURE:
     {
       "typ": "I",
       "nm": "Salary",
-      "des": "Employment income",
+      "des": "Employment income - DIFFERENT name from parent 'Income'",
       "icn": "Briefcase",
       "clr": "#0066FF",
       "bg": "#FF6600",
@@ -896,7 +896,7 @@ EXAMPLE_STRUCTURE:
     {
       "typ": "E",
       "nm": "Housing",
-      "des": "Housing expenses",
+      "des": "All housing expenses",
       "icn": "House",
       "clr": "#8800FF",
       "bg": "#FFD700"
@@ -904,7 +904,7 @@ EXAMPLE_STRUCTURE:
     {
       "typ": "E",
       "nm": "Rent/Mortgage",
-      "des": "Monthly housing payment",
+      "des": "Monthly housing payment - DIFFERENT name from parent 'Housing'",
       "icn": "Building",
       "clr": "#00CCFF",
       "bg": "#FF3300",
@@ -912,26 +912,44 @@ EXAMPLE_STRUCTURE:
     },
     {
       "typ": "E",
+      "nm": "Utilities",
+      "des": "Electricity, gas, water - DIFFERENT name from parent 'Housing'",
+      "icn": "Zap",
+      "clr": "#FF00AA",
+      "bg": "#00FF44",
+      "par": "Housing"
+    },
+    {
+      "typ": "E",
       "nm": "Insurance",
       "des": "All insurance expenses",
       "icn": "Shield",
-      "clr": "#FF00AA",
-      "bg": "#00FF44"
+      "clr": "#FF3300",
+      "bg": "#00CCFF"
     },
     {
       "typ": "E",
       "nm": "Life Insurance",
-      "des": "Life insurance premiums",
+      "des": "Life insurance premiums - DIFFERENT name from parent 'Insurance'",
       "icn": "Heart",
-      "clr": "#FF3300",
-      "bg": "#00CCFF",
+      "clr": "#8800FF",
+      "bg": "#FFD700",
+      "par": "Insurance"
+    },
+    {
+      "typ": "E",
+      "nm": "Auto Insurance",
+      "des": "Vehicle insurance premiums - DIFFERENT name from parent 'Insurance'",
+      "icn": "Car",
+      "clr": "#0066FF",
+      "bg": "#FF6600",
       "par": "Insurance"
     }
   ],
   "items": [
     {
       "nm": "Monthly Salary",
-      "des": "Regular paycheck",
+      "des": "Regular paycheck - DIFFERENT name from category 'Salary'",
       "act": "Main Checking",
       "cat": "Salary",
       "auto": true,
@@ -946,7 +964,7 @@ EXAMPLE_STRUCTURE:
     },
     {
       "nm": "Rent Payment",
-      "des": "Monthly apartment rent",
+      "des": "Monthly apartment rent - DIFFERENT name from category 'Rent/Mortgage'",
       "act": "Main Checking",
       "cat": "Rent/Mortgage",
       "auto": true,
@@ -960,8 +978,8 @@ EXAMPLE_STRUCTURE:
       }]
     },
     {
-      "nm": "Life Insurance",
-      "des": "Monthly life insurance premium",
+      "nm": "Life Insurance Premium",
+      "des": "Monthly life insurance payment - DIFFERENT name from category 'Life Insurance'",
       "act": "Main Checking",
       "cat": "Life Insurance",
       "auto": true,
@@ -977,7 +995,7 @@ EXAMPLE_STRUCTURE:
     },
     {
       "nm": "Weekly Groceries",
-      "des": "Grouped from multiple grocery stores",
+      "des": "Grouped from multiple grocery stores - DIFFERENT name from category 'Groceries'",
       "act": "Main Checking",
       "cat": "Groceries",
       "auto": true,
@@ -1210,12 +1228,27 @@ ${colorInstructions}
 REQUIRED CATEGORIES & SUBCATEGORIES:
 - Create a separate top-level "Insurance" category (typ="E") for ALL insurance types
 - Top-level categories: Housing, Transportation, Food, Entertainment, Healthcare, Shopping, Insurance, Financial, Services
+
+🚨 CRITICAL NAMING RULES FOR CATEGORIES:
+1. Subcategories MUST have DIFFERENT names than their parent category
+   - WRONG: Parent "Food" with subcategory "Food"
+   - CORRECT: Parent "Food" with subcategories "Groceries", "Dining Out", "Coffee"
+2. Items MUST have DIFFERENT names than their category or parent category
+   - WRONG: Item "Gas" in category "Gas"
+   - CORRECT: Item "Weekly Gas" in category "Gas"
+3. Avoid single subcategory under a parent
+   - If only ONE subcategory exists, consider making it a top-level category instead
+   - Prefer at least 2-3 subcategories per parent to justify the hierarchy
+4. Avoid single item in a category/subcategory
+   - If only ONE item would go in a category, consider using a broader category
+   - Prefer at least 2+ items per category to justify its existence
+
 - Subcategories (use "par" field to reference parent category name):
-  * Under "Housing": "Rent/Mortgage", "Utilities", "Maintenance"
-  * Under "Transportation": "Gas", "Car Payment", "Maintenance", "Public Transit"
+  * Under "Housing": "Rent/Mortgage", "Utilities", "Home Maintenance"
+  * Under "Transportation": "Fuel & Gas", "Vehicle Payment", "Auto Maintenance", "Public Transit"
   * Under "Food": "Groceries", "Dining Out", "Coffee"
-  * Under "Entertainment": "Streaming Services", "Movies", "Hobbies"
-  * Under "Shopping": "Clothing", "Electronics", "General"
+  * Under "Entertainment": "Streaming Services", "Movies & Events", "Hobbies"
+  * Under "Shopping": "Clothing", "Electronics", "General Shopping"
   * Under "Healthcare": "Medical Care", "Medications", "Health Services"
   * Under "Insurance": "Life Insurance", "Auto Insurance", "Home/Renters Insurance", "Health Insurance"
   * Under "Financial": "Loans", "Credit Cards", "Banking Fees", "Transfers"
@@ -1392,6 +1425,10 @@ Before outputting your JSON, verify EVERY item below:
   - All required expense categories created (Housing, Transportation, etc.)
   - Proper parent-child relationships using "par" field
   - Insurance as separate top-level category for ALL insurance types
+  - 🚨 NO subcategories have the same name as their parent category
+  - 🚨 NO items have the same name as their category or parent category
+  - 🚨 Avoid single subcategories - aim for 2-3+ subcategories per parent
+  - 🚨 Avoid single items per category - aim for 2+ items per category
 
 === CRITICAL: FINAL REVIEW ===
 Before outputting your JSON, carefully review and verify that:
