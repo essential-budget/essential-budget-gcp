@@ -84,11 +84,13 @@ CREATE TABLE user_settings (
   ai_enabled BOOLEAN DEFAULT true,
   ai_reasoning_level TEXT DEFAULT 'low' CHECK (ai_reasoning_level IN ('minimal', 'low', 'medium', 'high')),
   use_integrated_ai BOOLEAN DEFAULT true,
+  dismiss_history_limit_warning BOOLEAN DEFAULT false,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 COMMENT ON COLUMN user_settings.max_events_per_day IS 'Maximum number of events to display per day in calendar month view (NULL = show all)';
+COMMENT ON COLUMN user_settings.dismiss_history_limit_warning IS 'When true, user has permanently dismissed the history limit warning modal (free tier only)';
 
 -- Subscriptions table
 CREATE TABLE subscriptions (
@@ -780,6 +782,7 @@ SELECT
   us.ai_enabled AS "aiEnabled",
   us.ai_reasoning_level AS "aiReasoningLevel",
   us.use_integrated_ai AS "useIntegratedAI",
+  us.dismiss_history_limit_warning AS "dismissHistoryLimitWarning",
 
   -- Email preferences as nested object
   json_build_object(
@@ -866,7 +869,7 @@ BEGIN
     v_settings := p_settings::JSONB;
 
     INSERT INTO user_settings (
-      user_id, last_selected_budget_id, planner_header_type, max_events_per_day, timezone, ai_enabled, ai_reasoning_level, use_integrated_ai
+      user_id, last_selected_budget_id, planner_header_type, max_events_per_day, timezone, ai_enabled, ai_reasoning_level, use_integrated_ai, dismiss_history_limit_warning
     ) VALUES (
       p_user_id,
       (v_settings->>'bgt')::UUID,
@@ -875,7 +878,8 @@ BEGIN
       v_settings->>'tz',
       (v_settings->>'aiEnabled')::BOOLEAN,
       v_settings->>'aiReasoningLevel',
-      (v_settings->>'useIntegratedAI')::BOOLEAN
+      (v_settings->>'useIntegratedAI')::BOOLEAN,
+      (v_settings->>'dismissHistoryLimitWarning')::BOOLEAN
     )
     ON CONFLICT (user_id) DO UPDATE SET
       last_selected_budget_id = CASE WHEN v_settings ? 'bgt' THEN EXCLUDED.last_selected_budget_id ELSE user_settings.last_selected_budget_id END,
@@ -885,6 +889,7 @@ BEGIN
       ai_enabled = CASE WHEN v_settings ? 'aiEnabled' THEN EXCLUDED.ai_enabled ELSE user_settings.ai_enabled END,
       ai_reasoning_level = CASE WHEN v_settings ? 'aiReasoningLevel' THEN EXCLUDED.ai_reasoning_level ELSE user_settings.ai_reasoning_level END,
       use_integrated_ai = CASE WHEN v_settings ? 'useIntegratedAI' THEN EXCLUDED.use_integrated_ai ELSE user_settings.use_integrated_ai END,
+      dismiss_history_limit_warning = CASE WHEN v_settings ? 'dismissHistoryLimitWarning' THEN EXCLUDED.dismiss_history_limit_warning ELSE user_settings.dismiss_history_limit_warning END,
       updated_at = NOW();
   END IF;
 END;

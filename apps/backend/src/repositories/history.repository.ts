@@ -1110,6 +1110,19 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       upd: (h as { updated_at: Date }).updated_at.toISOString(),
     }));
   }
+
+  /**
+   * Get count of history records for a budget
+   * Used for checking history retention limits
+   */
+  async getHistoryCount(budgetId: string): Promise<number> {
+    const result = await this.sqlClient`
+      SELECT COUNT(*)::INTEGER as count
+      FROM history
+      WHERE budget_id = ${budgetId}
+    `;
+    return result[0]?.count || 0;
+  }
 }
 
 // Export singleton instance

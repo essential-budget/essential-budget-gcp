@@ -276,6 +276,10 @@ COMMENT ON COLUMN budget_access.shared_by_user_id IS
 
 CREATE INDEX idx_budget_access_budget_id ON budget_access(budget_id);
 CREATE INDEX idx_budget_access_user_id ON budget_access(shared_with_user_id) WHERE shared_with_user_id IS NOT NULL;
+-- Composite index for history retention trigger and access control queries
+-- Used when finding budget owner (retention) or checking user permissions (API routes)
+CREATE INDEX idx_budget_access_permission_lookup ON budget_access(budget_id, permission, accepted_at)
+  WHERE accepted_at IS NOT NULL;
 
 -- Budget access constraint (prevent duplicate access grants)
 ALTER TABLE budget_access
@@ -366,6 +370,8 @@ CREATE INDEX idx_history_created_at_desc ON history(created_at DESC);
 CREATE INDEX idx_history_due_date ON history(due_date);
 CREATE INDEX idx_history_budget_status_created_at ON history(budget_id, status, created_at DESC);
 CREATE INDEX idx_history_change_id ON history(change_id);
+-- FIFO deletion index for non-premium users (retention trigger queries oldest records ASC)
+CREATE INDEX idx_history_budget_created_at_asc ON history(budget_id, created_at ASC);
 
 -- Full-text search index using GIN for efficient text search
 CREATE INDEX idx_history_search ON history USING GIN(search_vector);
@@ -970,6 +976,125 @@ BEGIN
   OFFSET p_offset;
 END;
 $$;
+
+-- ============================================================================
+-- HISTORY RETENTION FUNCTIONS
+-- ============================================================================
+-- Implements tiered history retention based on user subscription status:
+-- - Non-premium users: 1000 records maximum (FIFO)
+-- - Premium users: 5 years + current year to date
+
+-- Function to enforce history retention limits
+CREATE OR REPLACE FUNCTION fn_enforce_history_retention(
+  p_user_id UUID,
+  p_budget_id UUID
+)
+RETURNS INTEGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_is_premium BOOLEAN;
+  v_records_deleted INTEGER := 0;
+  v_retention_cutoff TIMESTAMPTZ;
+  v_max_records INTEGER;
+  v_current_count INTEGER;
+  v_records_to_delete INTEGER;
+BEGIN
+  -- Check if user has premium access using existing function from 001_shared.sql
+  v_is_premium := fn_user_has_premium(p_user_id);
+
+  IF v_is_premium THEN
+    -- Premium: Keep 5 years + current year to date
+    -- Calculate cutoff: 5 years before January 1st of current year
+    v_retention_cutoff := (date_trunc('year', CURRENT_TIMESTAMP) - INTERVAL '5 years')::TIMESTAMPTZ;
+
+    -- Delete records older than cutoff
+    DELETE FROM history
+    WHERE budget_id = p_budget_id
+      AND created_at < v_retention_cutoff;
+
+    GET DIAGNOSTICS v_records_deleted = ROW_COUNT;
+
+  ELSE
+    -- Non-premium: Keep maximum 1000 records (FIFO)
+    v_max_records := 1000;
+
+    -- Count current records for this budget
+    SELECT COUNT(*) INTO v_current_count
+    FROM history
+    WHERE budget_id = p_budget_id;
+
+    -- If over limit, delete oldest records
+    IF v_current_count > v_max_records THEN
+      v_records_to_delete := v_current_count - v_max_records;
+
+      -- Delete oldest records by created_at
+      DELETE FROM history
+      WHERE id IN (
+        SELECT id FROM history
+        WHERE budget_id = p_budget_id
+        ORDER BY created_at ASC
+        LIMIT v_records_to_delete
+      );
+
+      GET DIAGNOSTICS v_records_deleted = ROW_COUNT;
+    END IF;
+  END IF;
+
+  RETURN v_records_deleted;
+END;
+$$;
+
+COMMENT ON FUNCTION fn_enforce_history_retention IS
+  'Enforces history retention limits: 1000 records for non-premium, 5 years + current year for premium. Called after each history insert.';
+
+-- Trigger function to enforce retention limits after inserting history
+CREATE OR REPLACE FUNCTION fn_trigger_enforce_history_retention()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_user_id UUID;
+  v_deleted_count INTEGER;
+BEGIN
+  -- Get user_id from the budget that owns this history record
+  -- Uses budget_access table to find the owner
+  SELECT ba.shared_with_user_id INTO v_user_id
+  FROM budget_access ba
+  WHERE ba.budget_id = NEW.budget_id
+    AND ba.permission = 'owner'
+    AND ba.accepted_at IS NOT NULL
+  LIMIT 1;
+
+  -- If no owner found (shouldn't happen), skip enforcement
+  IF v_user_id IS NULL THEN
+    RETURN NEW;
+  END IF;
+
+  -- Enforce retention limits
+  v_deleted_count := fn_enforce_history_retention(v_user_id, NEW.budget_id);
+
+  -- Log if records were deleted (optional)
+  IF v_deleted_count > 0 THEN
+    RAISE NOTICE 'History retention: Deleted % old records for budget %', v_deleted_count, NEW.budget_id;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+COMMENT ON FUNCTION fn_trigger_enforce_history_retention IS
+  'Trigger function that enforces history retention after each insert based on budget owner premium status.';
+
+-- Create trigger (must come after function definition)
+DROP TRIGGER IF EXISTS trigger_enforce_history_retention ON history;
+CREATE TRIGGER trigger_enforce_history_retention
+  AFTER INSERT ON history
+  FOR EACH ROW
+  EXECUTE FUNCTION fn_trigger_enforce_history_retention();
+
+COMMENT ON TRIGGER trigger_enforce_history_retention ON history IS
+  'Automatically enforces history retention limits after each insert based on budget owner premium status.';
 
 -- ============================================================================
 -- BUDGET FUNCTIONS

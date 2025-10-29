@@ -26,9 +26,11 @@ import HistoryToolbar, {
 } from '@/features/budget-tracker/history/components/HistoryToolbar';
 import HistoryViewModal from '@/features/budget-tracker/history/components/HistoryViewModal';
 import HistoryUndoConfirmDialog from '@/features/budget-tracker/history/components/HistoryUndoConfirmDialog';
+import { HistoryLimitWarningModal } from '@/features/budget-tracker/history/components/HistoryLimitWarningModal';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import EmptyListMessage from '@/core/components/EmptyListMessage/EmptyListMessage';
 import { useHistoryDataSource } from '@/features/budget-tracker/history/hooks/useHistoryDataSource';
+import { useHistoryLimitWarning } from '@/features/budget-tracker/history/hooks/useHistoryLimitWarning';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
@@ -46,6 +48,7 @@ const HistoryPage: React.FC = () => {
   const { dateFormat } = useDateFormatContext();
   const [present] = useIonToast();
   const toolbarRef = useRef<HistoryToolbarRef>(null);
+  const { historyStatus, showModal, dismissModal, dismissForever } = useHistoryLimitWarning();
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [selectedHistoryItem, setSelectedHistoryItem] =
@@ -591,6 +594,17 @@ const HistoryPage: React.FC = () => {
           onConfirm={handleUndoConfirm}
           historyItem={selectedHistoryItem}
           isUndoing={isUndoing}
+        />
+      )}
+
+      {/* History Limit Warning Modal */}
+      {historyStatus && historyStatus.limit && (
+        <HistoryLimitWarningModal
+          isOpen={showModal}
+          historyCount={historyStatus.count}
+          historyLimit={historyStatus.limit}
+          onDismiss={dismissModal}
+          onDismissForever={dismissForever}
         />
       )}
     </IonPage>

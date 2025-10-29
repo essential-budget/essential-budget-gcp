@@ -1195,6 +1195,8 @@ export interface UserSettings {
   ai_enabled: boolean | null;
   ai_reasoning_level: string | null;
   use_integrated_ai: boolean | null;
+  /** When true, user has permanently dismissed the history limit warning modal (free tier only) */
+  dismiss_history_limit_warning: boolean | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -1208,12 +1210,14 @@ export interface UserSettingsInput {
   ai_enabled?: boolean | null;
   ai_reasoning_level?: string | null;
   use_integrated_ai?: boolean | null;
+  /** When true, user has permanently dismissed the history limit warning modal (free tier only) */
+  dismiss_history_limit_warning?: boolean | null;
   created_at?: Date;
   updated_at?: Date;
 }
 const user_settings = {
   tableName: 'user_settings',
-  columns: ['user_id', 'last_selected_budget_id', 'planner_header_type', 'max_events_per_day', 'timezone', 'ai_enabled', 'ai_reasoning_level', 'use_integrated_ai', 'created_at', 'updated_at'],
+  columns: ['user_id', 'last_selected_budget_id', 'planner_header_type', 'max_events_per_day', 'timezone', 'ai_enabled', 'ai_reasoning_level', 'use_integrated_ai', 'dismiss_history_limit_warning', 'created_at', 'updated_at'],
   requiredForInsert: ['user_id'],
   primaryKey: 'user_id',
   foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
