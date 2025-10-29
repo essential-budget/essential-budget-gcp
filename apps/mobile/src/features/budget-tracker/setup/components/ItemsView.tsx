@@ -28,7 +28,9 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
   const [items, setItems] = useState<Item[]>([]);
   const [itemsLoaded, setItemsLoaded] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [accountsLoaded, setAccountsLoaded] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [categoriesLoaded, setCategoriesLoaded] = useState(false);
   const [selectedItem, setSelectedItem] = useState<Item | null>(null);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [itemToEdit, setItemToEdit] = useState<Item | undefined>(undefined);
@@ -54,17 +56,25 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
         next: (accounts) => {
           if (accounts) {
             setAccounts(accounts);
+            setAccountsLoaded(true);
           }
         },
-        error: (error) => console.error('Error loading accounts:', error),
+        error: (error) => {
+          console.error('Error loading accounts:', error);
+          setAccountsLoaded(true);
+        },
       }),
       budgetTrackerService.categories$.subscribe({
         next: (categories) => {
           if (categories) {
             setCategories(categories);
+            setCategoriesLoaded(true);
           }
         },
-        error: (error) => console.error('Error loading categories:', error),
+        error: (error) => {
+          console.error('Error loading categories:', error);
+          setCategoriesLoaded(true);
+        },
       }),
     ];
     return () => subscriptions.forEach((sub) => sub.unsubscribe());
@@ -128,7 +138,8 @@ const ItemsView: React.FC<ItemsViewProps> = ({ onReady }) => {
     setIsEditModalOpen(true);
   };
 
-  if (!itemsLoaded) {
+  // Wait for all required data to load before rendering
+  if (!itemsLoaded || !accountsLoaded || !categoriesLoaded) {
     return <DelayedSpinner delay={500} />;
   }
 

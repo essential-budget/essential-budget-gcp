@@ -1,8 +1,2 @@
-interface Entity {
-  sort: number;
-}
-
-export const getHighestSort = (entities: Entity[]): number => {
-  if (!entities.length) return 0;
-  return Math.max(...entities.map((entity) => entity.sort));
-};
+// SortUtils.ts - Deleted getHighestSort (was unused and implemented wrong logic)
+// Sort calculations are now inline where needed to avoid duplication

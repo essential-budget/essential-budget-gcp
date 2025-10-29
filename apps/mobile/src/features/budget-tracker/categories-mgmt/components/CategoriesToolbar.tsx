@@ -12,7 +12,6 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import CategoryEditModal from '@/features/budget-tracker/categories-mgmt/components/CategoryEditModal';
 import CategoryDeleteConfirmDialog from '@/features/budget-tracker/categories-mgmt/components/CategoryDeleteConfirmDialog';
-import { getHighestSort } from '@/core/utils/SortUtils';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks';
 
 interface CategoriesToolbarProps {
@@ -100,7 +99,9 @@ const CategoriesToolbar = forwardRef<
 
       // Set sort for new categories
       if (!category.id) {
-        category.sort = getHighestSort(categories);
+        category.sort = categories.length > 0
+          ? Math.max(...categories.map(c => c.sort ?? 100)) + 1
+          : 100;
       }
 
       await budgetTrackerService.saveCategory(category, true);

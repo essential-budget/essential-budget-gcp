@@ -242,6 +242,8 @@ export class ItemRepository extends BaseRepository<Item> {
     // Map frontend fields to database fields
     if (data.nm !== undefined) updateData.name = data.nm;
     if (data.des !== undefined) updateData.description = data.des;
+    if (data.act !== undefined) updateData.account_id = data.act;
+    if (data.cat !== undefined) updateData.category_id = data.cat;
     if (data.bnk !== undefined) updateData.bank_description = data.bnk;
     if (data.trk !== undefined) updateData.track_actuals = data.trk;
     if (data.auto !== undefined) updateData.auto_pay = data.auto;
