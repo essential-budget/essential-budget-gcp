@@ -81,4 +81,13 @@ ion-icon.info-popover-icon svg path {
 .info-popover-text {
   padding-right: 32px;
   padding-top: 4px;
+  color: var(--ion-text-color, var(--ion-color-dark));
+}
+
+.info-popover-text strong {
+  color: var(--ion-text-color, var(--ion-color-dark));
+}
+
+.info-popover-text ul {
+  color: var(--ion-text-color, var(--ion-color-dark));
 }

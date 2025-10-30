@@ -304,7 +304,7 @@ export class BackupRepository extends BaseRepository<unknown> {
 
     // Transform to shared Backup format
     // Note: sort property is omitted - items are exported in sort_order but field is not included
-    const backupData = {
+    const backupData: Backup = {
       backupDate: new Date().toISOString(),
       backupType: 'complete' as const,
       budget: {
@@ -332,19 +332,22 @@ export class BackupRepository extends BaseRepository<unknown> {
         }
 
         return {
-          typ: c.type as 'I' | 'E',
+          typ: c.type as 'I' | 'E' | 'T',
           nm: c.name,
           icn: c.icon_name || '',
           clr: c.foreground_color || '',
           bg: c.background_color || '',
           des: c.description ?? undefined,
           par: parentName,
-        };
-      }),
+        } as const;
+      }) as Array<{ nm: string; typ: 'I' | 'E' | 'T'; icn: string; clr: string; bg: string; des?: string; par?: string }>,
       items: items.map((i) => {
         // Look up account and category names from the arrays
         const account = accounts.find((a) => a.id === i.account_id);
         const category = categories.find((c) => c.id === i.category_id);
+        const transferToAccount = i.transfer_to_account_id
+          ? accounts.find((a) => a.id === i.transfer_to_account_id)
+          : null;
 
         // Get schedules for this item
         const itemSchedules = schedulesMap.get(i.id) || [];
@@ -355,6 +358,7 @@ export class BackupRepository extends BaseRepository<unknown> {
           bnk: i.bank_description ?? undefined,
           act: account?.name || '', // Export account name
           cat: category?.name || '', // Export category name
+          xfr: transferToAccount?.name, // Export transfer destination account name
           auto: i.auto_pay ?? false,
           trk: i.track_actuals ?? undefined,
           sch: itemSchedules, // Include actual schedule data
@@ -462,7 +466,7 @@ export class BackupRepository extends BaseRepository<unknown> {
         const catData = categoryData[i];
         const category = await categoryRepo.create(userId, {
           bgt: budgetId,
-          typ: catData.typ as 'I' | 'E',
+          typ: catData.typ as 'I' | 'E' | 'T',
           nm: catData.nm,
           des: catData.des || '',
           icn: catData.icn || '',
@@ -501,6 +505,7 @@ export class BackupRepository extends BaseRepository<unknown> {
         // Items use act/cat as names - look up IDs from the maps
         let accountId = accountIdMap[itemData.act];
         let categoryId = categoryIdMap[itemData.cat];
+        let transferToAccountId = itemData.xfr ? accountIdMap[itemData.xfr] : undefined;
 
         // Auto-create missing account if needed
         if (!accountId && itemData.act) {
@@ -622,6 +627,7 @@ export class BackupRepository extends BaseRepository<unknown> {
           bnk: itemData.bnk,
           act: accountId,
           cat: categoryId,
+          xfr: transferToAccountId,
           auto: itemData.auto || false,
           trk: itemData.trk || false,
           sort: 100 + itemIndex,

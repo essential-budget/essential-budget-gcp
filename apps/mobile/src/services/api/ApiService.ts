@@ -32,10 +32,19 @@ import type {
   ItemEventChange,
   HistoryItem,
   ItemEventStatus,
-  User,
 } from '@my-eb-app/shared/types/budget-tracker';
 import type { CreateHistoryEntry } from '@my-eb-app/shared/schemas';
-import { BudgetSchema, AccountSchema, CategorySchema, ItemSchema, UpdateBudgetSchema, UpdateAccountSchema, UpdateCategorySchema, UpdateItemSchema, ScheduleBaseSchema } from '@my-eb-app/shared/schemas';
+import {
+  BudgetSchema,
+  AccountSchema,
+  CategorySchema,
+  ItemSchema,
+  UpdateBudgetSchema,
+  UpdateAccountSchema,
+  UpdateCategorySchema,
+  UpdateItemSchema,
+  ScheduleBaseSchema,
+} from '@my-eb-app/shared/schemas';
 import { z } from 'zod';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
 import { EnhancedApiMutationService } from './EnhancedApiMutationService';
@@ -56,7 +65,6 @@ export class ApiService {
   private selectedAccountSubject = new BehaviorSubject<Account | null>(null);
   private categoriesSubject = new BehaviorSubject<Category[] | null>(null);
   private selectedCategorySubject = new BehaviorSubject<Category | null>(null);
-  private selectedCategoryIndexSubject = new BehaviorSubject<number>(0);
   private itemsSubject = new BehaviorSubject<Item[] | null>(null);
   private selectedItemSubject = new BehaviorSubject<Item | null>(null);
   private changesSubject = new BehaviorSubject<ItemEventChange[] | null>(null);
@@ -74,15 +82,14 @@ export class ApiService {
   public readonly categories$ = this.categoriesSubject.asObservable();
   public readonly selectedCategory$ =
     this.selectedCategorySubject.asObservable();
-  public readonly selectedCategoryIndex$ =
-    this.selectedCategoryIndexSubject.asObservable();
   public readonly items$ = this.itemsSubject.asObservable();
   public readonly selectedItem$ = this.selectedItemSubject.asObservable();
   public readonly changes$ = this.changesSubject.asObservable();
   public readonly selectedHistoryItem$ =
     this.selectedHistoryItemSubject.asObservable();
   // Observable that emits incrementing numbers to trigger history grid refresh
-  public readonly historyRefreshTrigger$ = this.historyRefreshTriggerSubject.asObservable();
+  public readonly historyRefreshTrigger$ =
+    this.historyRefreshTriggerSubject.asObservable();
 
   // Synchronous getter for current changes (no Promise overhead)
   public get currentChanges(): ItemEventChange[] {
@@ -161,7 +168,10 @@ export class ApiService {
       if (response.status === 401) {
         try {
           const errorData = JSON.parse(errorText);
-          if (errorData.code === 'AUTH_INVALID' || errorData.code === 'AUTH_REQUIRED') {
+          if (
+            errorData.code === 'AUTH_INVALID' ||
+            errorData.code === 'AUTH_REQUIRED'
+          ) {
             console.log('[ApiService] Auth invalid, signing out user');
             // Sign out - this will trigger AuthContext to set user to null
             // which will cause PrivateRoute to redirect to login
@@ -227,7 +237,10 @@ export class ApiService {
     console.log('[SSE] Setting up SSE listeners');
 
     // Subscribe to system events
-    dataSyncSSE.subscribe('system.connected', this.handleReconnection.bind(this));
+    dataSyncSSE.subscribe(
+      'system.connected',
+      this.handleReconnection.bind(this),
+    );
 
     // Subscribe to all entity updates
     dataSyncSSE.subscribe('budget', this.handleBudgetUpdate.bind(this));
@@ -238,7 +251,10 @@ export class ApiService {
     dataSyncSSE.subscribe('history', this.handleHistoryUpdate.bind(this));
     dataSyncSSE.subscribe('bulk', this.handleBulkUpdate.bind(this));
     dataSyncSSE.subscribe('composite', this.handleCompositeUpdate.bind(this));
-    console.log('[SSE] SSE listeners setup complete, isConnected:', dataSyncSSE.isConnected());
+    console.log(
+      '[SSE] SSE listeners setup complete, isConnected:',
+      dataSyncSSE.isConnected(),
+    );
   }
 
   /**
@@ -259,11 +275,11 @@ export class ApiService {
     try {
       // Refetch all core data for the current budget
       await Promise.all([
-        this.loadBudgets(),      // Reload budget list
-        this.loadAccounts(),     // Reload accounts
-        this.loadCategories(),   // Reload categories
-        this.loadItems(),        // Reload items
-        this.loadChanges(),      // Reload item event changes
+        this.loadBudgets(), // Reload budget list
+        this.loadAccounts(), // Reload accounts
+        this.loadCategories(), // Reload categories
+        this.loadItems(), // Reload items
+        this.loadChanges(), // Reload item event changes
       ]);
 
       console.log('[SSE] Reconnection refetch completed successfully');
@@ -308,7 +324,9 @@ export class ApiService {
     if (!budgets) return;
 
     // Convert ISO date strings to Date objects (normalized to noon)
-    const convertedData = event.data ? this.convertDatesToObjects<Budget>(event.data) : null;
+    const convertedData = event.data
+      ? this.convertDatesToObjects<Budget>(event.data)
+      : null;
 
     switch (event.operation) {
       case 'created':
@@ -319,15 +337,25 @@ export class ApiService {
 
       case 'updated':
         if (convertedData) {
-          // Merge SSE data with existing budget to preserve fields not sent in SSE (like perm)
-          const updatedBudgets = budgets.map((b) =>
-            b.id === convertedData.id ? { ...b, ...convertedData } : b
-          );
-          this.budgetsSubject.next(updatedBudgets);
+          const existingBudget = budgets.find((b) => b.id === convertedData.id);
 
-          if (this.selectedBudgetSubject.value?.id === convertedData.id) {
-            const mergedBudget = { ...this.selectedBudgetSubject.value, ...convertedData };
-            this.selectedBudgetSubject.next(mergedBudget);
+          if (existingBudget) {
+            // Merge SSE data with existing budget to preserve fields not sent in SSE (like perm)
+            const updatedBudgets = budgets.map((b) =>
+              b.id === convertedData.id ? { ...b, ...convertedData } : b,
+            );
+            this.budgetsSubject.next(updatedBudgets);
+
+            if (this.selectedBudgetSubject.value?.id === convertedData.id) {
+              const mergedBudget = {
+                ...this.selectedBudgetSubject.value,
+                ...convertedData,
+              };
+              this.selectedBudgetSubject.next(mergedBudget);
+            }
+          } else {
+            // Budget doesn't exist in list yet (newly shared budget) - add it
+            this.budgetsSubject.next([...budgets, convertedData]);
           }
         }
         break;
@@ -350,10 +378,12 @@ export class ApiService {
       operation: event.operation,
       entityId: event.entityId,
       timestamp: event.timestamp,
-      lastEventTimestamp: new Date(this.lastEventTimestamp).toISOString()
+      lastEventTimestamp: new Date(this.lastEventTimestamp).toISOString(),
     });
 
-    // CRITICAL: Ignore events for non-selected budgets
+    // ⚠️ CRITICAL: Ignore events for non-selected budgets (THIRD LINE OF DEFENSE)
+    // Prevents stale data from SSE events arriving after budget switch.
+    // This is the final safety net after selectBudget() clearing and load method validation.
     if (event.budgetId !== this.budgetId) {
       console.log('[SSE] Ignoring account event - different budget');
       return;
@@ -370,11 +400,14 @@ export class ApiService {
       const eventTime = new Date(event.timestamp).getTime();
 
       if (eventTime < this.lastEventTimestamp) {
-        console.warn('[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget', {
-          eventTime: new Date(eventTime).toISOString(),
-          lastEventTime: new Date(this.lastEventTimestamp).toISOString(),
-          timeDiff: this.lastEventTimestamp - eventTime
-        });
+        console.warn(
+          '[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget',
+          {
+            eventTime: new Date(eventTime).toISOString(),
+            lastEventTime: new Date(this.lastEventTimestamp).toISOString(),
+            timeDiff: this.lastEventTimestamp - eventTime,
+          },
+        );
 
         // Force full refresh - guarantees consistency
         this.refetchCurrentBudget();
@@ -389,7 +422,9 @@ export class ApiService {
     if (!accounts) return;
 
     // Convert ISO date strings to Date objects (normalized to noon)
-    const convertedData = event.data ? this.convertDatesToObjects<Account>(event.data) : null;
+    const convertedData = event.data
+      ? this.convertDatesToObjects<Account>(event.data)
+      : null;
 
     switch (event.operation) {
       case 'created':
@@ -401,7 +436,9 @@ export class ApiService {
       case 'updated':
         if (convertedData) {
           this.accountsSubject.next(
-            accounts.map((a) => (a.id === convertedData.id ? convertedData : a)),
+            accounts.map((a) =>
+              a.id === convertedData.id ? convertedData : a,
+            ),
           );
           if (this.selectedAccountSubject.value?.id === convertedData.id) {
             this.selectedAccountSubject.next(convertedData);
@@ -427,7 +464,7 @@ export class ApiService {
       operation: event.operation,
       entityId: event.entityId,
       timestamp: event.timestamp,
-      lastEventTimestamp: new Date(this.lastEventTimestamp).toISOString()
+      lastEventTimestamp: new Date(this.lastEventTimestamp).toISOString(),
     });
 
     // CRITICAL: Ignore events for non-selected budgets
@@ -447,11 +484,14 @@ export class ApiService {
       const eventTime = new Date(event.timestamp).getTime();
 
       if (eventTime < this.lastEventTimestamp) {
-        console.warn('[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget', {
-          eventTime: new Date(eventTime).toISOString(),
-          lastEventTime: new Date(this.lastEventTimestamp).toISOString(),
-          timeDiff: this.lastEventTimestamp - eventTime
-        });
+        console.warn(
+          '[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget',
+          {
+            eventTime: new Date(eventTime).toISOString(),
+            lastEventTime: new Date(this.lastEventTimestamp).toISOString(),
+            timeDiff: this.lastEventTimestamp - eventTime,
+          },
+        );
 
         // Force full refresh - guarantees consistency
         this.refetchCurrentBudget();
@@ -466,19 +506,27 @@ export class ApiService {
     if (!categories) return;
 
     // Convert ISO date strings to Date objects (normalized to noon)
-    const convertedData = event.data ? this.convertDatesToObjects<Category>(event.data) : null;
+    const convertedData = event.data
+      ? this.convertDatesToObjects<Category>(event.data)
+      : null;
 
     switch (event.operation) {
       case 'created':
         if (convertedData) {
           // Check if this might be replacing a temp ID from an optimistic update
           const hasTempId = categories.some((c) => c.id.startsWith('temp-'));
-          const alreadyExists = categories.find((c) => c.id === convertedData.id);
+          const alreadyExists = categories.find(
+            (c) => c.id === convertedData.id,
+          );
 
           if (hasTempId && !alreadyExists) {
-            console.log('[SSE] Replacing temp ID with real ID from created event');
+            console.log(
+              '[SSE] Replacing temp ID with real ID from created event',
+            );
             // Replace the first temp ID category with the real one (with hierarchy rebuild)
-            const tempCategory = categories.find((c) => c.id.startsWith('temp-'));
+            const tempCategory = categories.find((c) =>
+              c.id.startsWith('temp-'),
+            );
             const updated = categories.map((c) =>
               c.id === tempCategory?.id
                 ? { ...convertedData, children: [] as Category[] }
@@ -501,9 +549,13 @@ export class ApiService {
             this.categoriesSubject.next(updated);
           } else if (!alreadyExists) {
             // No temp ID - this is a create from another source, add it with hierarchy rebuild
-            console.log('[SSE] Adding category from created event (no temp ID)');
-            const updated = [...categories, { ...convertedData, children: [] as Category[] }]
-              .map((c) => ({ ...c, children: [] as Category[] }));
+            console.log(
+              '[SSE] Adding category from created event (no temp ID)',
+            );
+            const updated = [
+              ...categories,
+              { ...convertedData, children: [] as Category[] },
+            ].map((c) => ({ ...c, children: [] as Category[] }));
 
             // Sort by sort field
             updated.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
@@ -556,7 +608,8 @@ export class ApiService {
 
       case 'deleted': {
         // Delete with hierarchy rebuild
-        const updated = categories.filter((c) => c.id !== event.entityId)
+        const updated = categories
+          .filter((c) => c.id !== event.entityId)
           .map((c) => ({ ...c, children: [] as Category[] }));
 
         // Rebuild the hierarchy
@@ -586,7 +639,7 @@ export class ApiService {
       operation: event.operation,
       entityId: event.entityId,
       timestamp: event.timestamp,
-      lastEventTimestamp: new Date(this.lastEventTimestamp).toISOString()
+      lastEventTimestamp: new Date(this.lastEventTimestamp).toISOString(),
     });
 
     // CRITICAL: Ignore events for non-selected budgets
@@ -606,11 +659,14 @@ export class ApiService {
       const eventTime = new Date(event.timestamp).getTime();
 
       if (eventTime < this.lastEventTimestamp) {
-        console.warn('[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget', {
-          eventTime: new Date(eventTime).toISOString(),
-          lastEventTime: new Date(this.lastEventTimestamp).toISOString(),
-          timeDiff: this.lastEventTimestamp - eventTime
-        });
+        console.warn(
+          '[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget',
+          {
+            eventTime: new Date(eventTime).toISOString(),
+            lastEventTime: new Date(this.lastEventTimestamp).toISOString(),
+            timeDiff: this.lastEventTimestamp - eventTime,
+          },
+        );
 
         // Force full refresh - guarantees consistency
         this.refetchCurrentBudget();
@@ -625,7 +681,9 @@ export class ApiService {
     if (!items) return;
 
     // Convert ISO date strings to Date objects (normalized to noon)
-    const convertedData = event.data ? this.convertDatesToObjects<Item>(event.data) : null;
+    const convertedData = event.data
+      ? this.convertDatesToObjects<Item>(event.data)
+      : null;
 
     switch (event.operation) {
       case 'created':
@@ -662,7 +720,7 @@ export class ApiService {
       entityId: event.entityId,
       itemId: event.itemId,
       timestamp: event.timestamp,
-      lastEventTimestamp: new Date(this.lastEventTimestamp).toISOString()
+      lastEventTimestamp: new Date(this.lastEventTimestamp).toISOString(),
     });
 
     // CRITICAL: Ignore events for non-selected budgets
@@ -682,11 +740,14 @@ export class ApiService {
       const eventTime = new Date(event.timestamp).getTime();
 
       if (eventTime < this.lastEventTimestamp) {
-        console.warn('[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget', {
-          eventTime: new Date(eventTime).toISOString(),
-          lastEventTime: new Date(this.lastEventTimestamp).toISOString(),
-          timeDiff: this.lastEventTimestamp - eventTime
-        });
+        console.warn(
+          '[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget',
+          {
+            eventTime: new Date(eventTime).toISOString(),
+            lastEventTime: new Date(this.lastEventTimestamp).toISOString(),
+            timeDiff: this.lastEventTimestamp - eventTime,
+          },
+        );
 
         // Force full refresh - guarantees consistency
         this.refetchCurrentBudget();
@@ -703,14 +764,17 @@ export class ApiService {
     }
 
     // Convert ISO date strings to Date objects (normalized to noon)
-    const convertedData = this.convertDatesToObjects<ItemEventChange>(event.data);
+    const convertedData = this.convertDatesToObjects<ItemEventChange>(
+      event.data,
+    );
 
     switch (event.operation) {
       case 'created':
         // Add if not already present
         if (
           !changes.find(
-            (c) => c.itemId === convertedData.itemId && c.pos === convertedData.pos,
+            (c) =>
+              c.itemId === convertedData.itemId && c.pos === convertedData.pos,
           )
         ) {
           this.changesSubject.next([...changes, convertedData]);
@@ -720,7 +784,8 @@ export class ApiService {
       case 'updated': {
         // Update if exists, add if doesn't (upsert behavior)
         const existingIndex = changes.findIndex(
-          (c) => c.itemId === convertedData.itemId && c.pos === convertedData.pos,
+          (c) =>
+            c.itemId === convertedData.itemId && c.pos === convertedData.pos,
         );
         if (existingIndex >= 0) {
           this.changesSubject.next(
@@ -754,7 +819,7 @@ export class ApiService {
       operation: event.operation,
       entityId: event.entityId,
       timestamp: event.timestamp,
-      lastEventTimestamp: new Date(this.lastEventTimestamp).toISOString()
+      lastEventTimestamp: new Date(this.lastEventTimestamp).toISOString(),
     });
 
     // CRITICAL: Ignore events for non-selected budgets
@@ -774,11 +839,14 @@ export class ApiService {
       const eventTime = new Date(event.timestamp).getTime();
 
       if (eventTime < this.lastEventTimestamp) {
-        console.warn('[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget', {
-          eventTime: new Date(eventTime).toISOString(),
-          lastEventTime: new Date(this.lastEventTimestamp).toISOString(),
-          timeDiff: this.lastEventTimestamp - eventTime
-        });
+        console.warn(
+          '[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget',
+          {
+            eventTime: new Date(eventTime).toISOString(),
+            lastEventTime: new Date(this.lastEventTimestamp).toISOString(),
+            timeDiff: this.lastEventTimestamp - eventTime,
+          },
+        );
 
         // Force full refresh - guarantees consistency
         this.refetchCurrentBudget();
@@ -799,7 +867,9 @@ export class ApiService {
     // from the API with the current filters applied.
 
     // Increment the trigger to signal that the history grid should refresh
-    this.historyRefreshTriggerSubject.next(this.historyRefreshTriggerSubject.value + 1);
+    this.historyRefreshTriggerSubject.next(
+      this.historyRefreshTriggerSubject.value + 1,
+    );
   }
 
   private handleBulkUpdate(event: any): void {
@@ -809,7 +879,7 @@ export class ApiService {
       operation: event.operation,
       changeCount: event.changes?.length || 0,
       timestamp: event.timestamp,
-      lastEventTimestamp: new Date(this.lastEventTimestamp).toISOString()
+      lastEventTimestamp: new Date(this.lastEventTimestamp).toISOString(),
     });
 
     // CRITICAL: Ignore events for non-selected budgets
@@ -829,11 +899,14 @@ export class ApiService {
       const eventTime = new Date(event.timestamp).getTime();
 
       if (eventTime < this.lastEventTimestamp) {
-        console.warn('[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget', {
-          eventTime: new Date(eventTime).toISOString(),
-          lastEventTime: new Date(this.lastEventTimestamp).toISOString(),
-          timeDiff: this.lastEventTimestamp - eventTime
-        });
+        console.warn(
+          '[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget',
+          {
+            eventTime: new Date(eventTime).toISOString(),
+            lastEventTime: new Date(this.lastEventTimestamp).toISOString(),
+            timeDiff: this.lastEventTimestamp - eventTime,
+          },
+        );
 
         // Force full refresh - guarantees consistency
         this.refetchCurrentBudget();
@@ -852,18 +925,30 @@ export class ApiService {
     }
 
     // Group changes by entity type for efficient batch updates
-    const budgetChanges = event.changes.filter((c: any) => c.entityType === 'budget');
-    const accountChanges = event.changes.filter((c: any) => c.entityType === 'account');
-    const categoryChanges = event.changes.filter((c: any) => c.entityType === 'category');
-    const itemChanges = event.changes.filter((c: any) => c.entityType === 'item');
-    const itemEventChanges = event.changes.filter((c: any) => c.entityType === 'item-event');
+    const budgetChanges = event.changes.filter(
+      (c: any) => c.entityType === 'budget',
+    );
+    const accountChanges = event.changes.filter(
+      (c: any) => c.entityType === 'account',
+    );
+    const categoryChanges = event.changes.filter(
+      (c: any) => c.entityType === 'category',
+    );
+    const itemChanges = event.changes.filter(
+      (c: any) => c.entityType === 'item',
+    );
+    const itemEventChanges = event.changes.filter(
+      (c: any) => c.entityType === 'item-event',
+    );
 
     // Update each entity type in batch
     if (budgetChanges.length > 0) {
       const current = this.budgetsSubject.value;
       if (current) {
         const updated = current.map((budget) => {
-          const change = budgetChanges.find((c: any) => c.entityId === budget.id);
+          const change = budgetChanges.find(
+            (c: any) => c.entityId === budget.id,
+          );
           return change && change.data ? change.data : budget;
         });
         this.budgetsSubject.next(updated);
@@ -874,7 +959,9 @@ export class ApiService {
       const current = this.accountsSubject.value;
       if (current) {
         const updated = current.map((account) => {
-          const change = accountChanges.find((c: any) => c.entityId === account.id);
+          const change = accountChanges.find(
+            (c: any) => c.entityId === account.id,
+          );
           return change && change.data ? change.data : account;
         });
         this.accountsSubject.next(updated);
@@ -885,7 +972,9 @@ export class ApiService {
       const current = this.categoriesSubject.value;
       if (current) {
         const updated = current.map((category) => {
-          const change = categoryChanges.find((c: any) => c.entityId === category.id);
+          const change = categoryChanges.find(
+            (c: any) => c.entityId === category.id,
+          );
           return change && change.data ? change.data : category;
         });
         this.categoriesSubject.next(updated);
@@ -913,7 +1002,8 @@ export class ApiService {
           if (change.data) {
             // Upsert: update if exists, add if new
             const index = updated.findIndex(
-              (c) => c.itemId === change.data.itemId && c.pos === change.data.pos
+              (c) =>
+                c.itemId === change.data.itemId && c.pos === change.data.pos,
             );
             if (index >= 0) {
               updated[index] = change.data;
@@ -923,7 +1013,7 @@ export class ApiService {
           } else {
             // Deletion (data is empty/null)
             updated = updated.filter(
-              (c) => !(c.itemId === change.itemId && c.pos === change.entityId)
+              (c) => !(c.itemId === change.itemId && c.pos === change.entityId),
             );
           }
         }
@@ -941,7 +1031,7 @@ export class ApiService {
       correlationId: event.correlationId,
       affectedEntities: event.affectedEntities,
       timestamp: event.timestamp,
-      lastEventTimestamp: new Date(this.lastEventTimestamp).toISOString()
+      lastEventTimestamp: new Date(this.lastEventTimestamp).toISOString(),
     });
 
     // CRITICAL: Ignore events for non-selected budgets
@@ -963,11 +1053,14 @@ export class ApiService {
       const eventTime = new Date(event.timestamp).getTime();
 
       if (eventTime < this.lastEventTimestamp) {
-        console.warn('[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget', {
-          eventTime: new Date(eventTime).toISOString(),
-          lastEventTime: new Date(this.lastEventTimestamp).toISOString(),
-          timeDiff: this.lastEventTimestamp - eventTime
-        });
+        console.warn(
+          '[SSE] OUT OF ORDER EVENT DETECTED - Force refreshing budget',
+          {
+            eventTime: new Date(eventTime).toISOString(),
+            lastEventTime: new Date(this.lastEventTimestamp).toISOString(),
+            timeDiff: this.lastEventTimestamp - eventTime,
+          },
+        );
 
         // Force full refresh - guarantees consistency
         this.refetchCurrentBudget();
@@ -1075,29 +1168,44 @@ export class ApiService {
     // Handle updates/creations - use data from event if available, otherwise fetch
     // This handles operations like resolve/delete where multiple entities are updated
     if (event.operation === 'updated' || event.operation === 'created') {
-      console.log('[SSE] Composite event - affected entities:', JSON.stringify({
-        items: itemIds,
-        accounts: accountIds,
-        history: historyIds,
-        categories: categoryIds,
-        budgets: budgetIds,
-        hasData: !!event.data
-      }, null, 2));
+      console.log(
+        '[SSE] Composite event - affected entities:',
+        JSON.stringify(
+          {
+            items: itemIds,
+            accounts: accountIds,
+            history: historyIds,
+            categories: categoryIds,
+            budgets: budgetIds,
+            hasData: !!event.data,
+          },
+          null,
+          2,
+        ),
+      );
 
       // If event includes data, update state directly (SCALABILITY: prevents N clients × M requests)
       if (event.data) {
-        console.log('[SSE] Event includes data, updating state directly without fetching');
+        console.log(
+          '[SSE] Event includes data, updating state directly without fetching',
+        );
 
         // Update items from event data
         if (event.data.items && event.data.items.length > 0) {
           const items = this.itemsSubject.value;
           if (items) {
             const updated = items.map((i) => {
-              const eventItem = event.data.items.find((ei: any) => ei.id === i.id);
+              const eventItem = event.data.items.find(
+                (ei: any) => ei.id === i.id,
+              );
               return eventItem || i;
             });
             this.itemsSubject.next(updated);
-            console.log('[SSE] Updated', event.data.items.length, 'items from event data');
+            console.log(
+              '[SSE] Updated',
+              event.data.items.length,
+              'items from event data',
+            );
           }
         }
 
@@ -1106,22 +1214,33 @@ export class ApiService {
           const accounts = this.accountsSubject.value;
           if (accounts) {
             const updated = accounts.map((a) => {
-              const eventAccount = event.data.accounts.find((ea: any) => ea.id === a.id);
+              const eventAccount = event.data.accounts.find(
+                (ea: any) => ea.id === a.id,
+              );
               return eventAccount || a;
             });
             this.accountsSubject.next(updated);
-            console.log('[SSE] Updated', event.data.accounts.length, 'accounts from event data');
+            console.log(
+              '[SSE] Updated',
+              event.data.accounts.length,
+              'accounts from event data',
+            );
           }
         }
 
         // Always reload changes (not included in event data yet)
         console.log('[SSE] Reloading changes for composite event');
         this.loadChanges().catch((error) => {
-          console.error('Error reloading changes after composite update:', error);
+          console.error(
+            'Error reloading changes after composite update:',
+            error,
+          );
         });
       } else {
         // Fallback: event doesn't include data, fetch from API (legacy behavior)
-        console.log('[SSE] Event does NOT include data, falling back to API fetches');
+        console.log(
+          '[SSE] Event does NOT include data, falling back to API fetches',
+        );
         const reloadPromises: Promise<void>[] = [];
 
         // Reload items if affected (e.g., res/del arrays updated)
@@ -1132,7 +1251,10 @@ export class ApiService {
 
         // Reload accounts if affected (e.g., balance updated)
         if (accountIds && accountIds.length > 0) {
-          console.log('[SSE] Reloading accounts for composite event, accountIds:', accountIds);
+          console.log(
+            '[SSE] Reloading accounts for composite event, accountIds:',
+            accountIds,
+          );
           reloadPromises.push(this.loadAccounts());
         }
 
@@ -1145,9 +1267,16 @@ export class ApiService {
 
         // Execute all reloads in parallel
         if (reloadPromises.length > 0) {
-          console.log('[SSE] Executing', reloadPromises.length, 'reload promises');
+          console.log(
+            '[SSE] Executing',
+            reloadPromises.length,
+            'reload promises',
+          );
           Promise.all(reloadPromises).catch((error) => {
-            console.error('Error reloading entities after composite update:', error);
+            console.error(
+              'Error reloading entities after composite update:',
+              error,
+            );
           });
         }
       }
@@ -1180,7 +1309,9 @@ export class ApiService {
         'GET',
         '/api/budgets',
       );
-      const sortedBudgets = response.budgets.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+      const sortedBudgets = response.budgets.sort(
+        (a, b) => (a.sort ?? 0) - (b.sort ?? 0),
+      );
       this.budgetsSubject.next(sortedBudgets);
     } catch (error) {
       console.error('Failed to load budgets:', error);
@@ -1189,6 +1320,13 @@ export class ApiService {
   }
 
   async createBudget(budget: Budget): Promise<Budget> {
+    // Validate before sending to backend (cost optimization - prevents invalid API calls)
+    const validationResult = BudgetSchema.safeParse(budget);
+    if (!validationResult.success) {
+      console.error('[createBudget] Validation failed:', validationResult.error);
+      throw new Error('Invalid budget data. Please check all fields and try again.');
+    }
+
     const created = await this.request<Budget>('POST', '/api/budgets', budget);
 
     // Update local state
@@ -1218,7 +1356,10 @@ export class ApiService {
           // Validate the updates payload being sent to the API (not the merged optimistic result)
           const result = UpdateBudgetSchema.safeParse(updates);
           if (!result.success) {
-            console.error('[OPTIMISTIC:update-budget] Validation failed:', result.error);
+            console.error(
+              '[OPTIMISTIC:update-budget] Validation failed:',
+              result.error,
+            );
             return false;
           }
           return true;
@@ -1290,19 +1431,32 @@ export class ApiService {
 
     console.log('[ApiService] Budget switched:', {
       from: oldBudgetId,
-      to: this.budgetId
+      to: this.budgetId,
     });
 
     // Reset timestamp tracking for new budget
     this.lastEventTimestamp = 0;
     this.isRefreshing = false;
 
-    // Clear all child collections when switching budgets to prevent stale data
+    // ⚠️ CRITICAL: Clear all child collections when switching budgets to prevent stale data
+    //
+    // WHY THIS IS ESSENTIAL:
+    // 1. Prevents showing Budget A data while Budget B is loading
+    // 2. TabsContainer checks for non-null, non-empty arrays to enable tabs
+    // 3. Setting to null signals "loading state" vs "no data"
+    // 4. Without this, rapid budget switches could show mixed data
+    //
+    // SAFETY LAYERS (defense in depth):
+    // - This immediate clearing (first line of defense)
+    // - Budget ID validation in load methods (second line of defense - see loadAccounts line ~1340)
+    // - SSE event budget filtering (third line of defense - see handleAccountUpdate line ~364)
+    //
+    // DO NOT REMOVE: This clearing is the PRIMARY protection against stale data.
+    // The load methods do NOT clear data before fetching to prevent tab flicker.
     this.accountsSubject.next(null);
     this.selectedAccountSubject.next(null);
     this.categoriesSubject.next(null);
     this.selectedCategorySubject.next(null);
-    this.selectedCategoryIndexSubject.next(0);
     this.itemsSubject.next(null);
     this.selectedItemSubject.next(null);
     this.changesSubject.next(null);
@@ -1320,8 +1474,10 @@ export class ApiService {
 
     console.log('[API] loadAccounts() called - fetching latest account data');
 
-    // Clear old data immediately to prevent stale data issues when switching budgets
-    this.accountsSubject.next(null);
+    // NOTE: We do NOT clear data here before fetching (unlike selectBudget).
+    // Reason: Prevents tabs from flickering disabled during routine reloads.
+    // Safety: selectBudget() already clears data when switching budgets (line ~1322).
+    //         Budget ID validation below discards stale responses (line ~1354).
 
     try {
       const response = await this.request<{ accounts: Account[] }>(
@@ -1329,13 +1485,21 @@ export class ApiService {
         `/api/budgets/${budgetId}/accounts`,
       );
 
-      // ✅ CRITICAL: Verify budget is still selected
+      // ✅ CRITICAL: Verify budget is still selected (SECOND LINE OF DEFENSE)
+      // Discards response if budget switched during the async API call.
+      // This prevents stale data even if selectBudget() clearing was somehow bypassed.
       if (this.budgetId !== budgetId) {
-        console.log('[API] Ignoring stale loadAccounts response - budget changed');
+        console.log(
+          '[API] Ignoring stale loadAccounts response - budget changed',
+        );
         return;
       }
 
-      console.log('[API] Received accounts data:', response.accounts.length, 'accounts');
+      console.log(
+        '[API] Received accounts data:',
+        response.accounts.length,
+        'accounts',
+      );
       const sortedAccounts = response.accounts.sort((a, b) => a.sort - b.sort);
       this.accountsSubject.next(sortedAccounts);
       console.log('[API] Accounts updated in subject');
@@ -1350,6 +1514,13 @@ export class ApiService {
 
   async createAccount(account: Account): Promise<Account> {
     if (!this.budgetId) throw new Error('No budget selected');
+
+    // Validate before sending to backend (cost optimization - prevents invalid API calls)
+    const validationResult = AccountSchema.safeParse(account);
+    if (!validationResult.success) {
+      console.error('[createAccount] Validation failed:', validationResult.error);
+      throw new Error('Invalid account data. Please check all fields and try again.');
+    }
 
     const created = await this.request<Account>(
       'POST',
@@ -1386,7 +1557,10 @@ export class ApiService {
           // Validate the updates payload being sent to the API (not the merged optimistic result)
           const result = UpdateAccountSchema.safeParse(updates);
           if (!result.success) {
-            console.error('[OPTIMISTIC:update-account] Validation failed:', result.error);
+            console.error(
+              '[OPTIMISTIC:update-account] Validation failed:',
+              result.error,
+            );
             return false;
           }
           return true;
@@ -1459,8 +1633,10 @@ export class ApiService {
       return;
     }
 
-    // Clear old data immediately to prevent stale data issues when switching budgets
-    this.categoriesSubject.next(null);
+    // NOTE: We do NOT clear data here before fetching (unlike selectBudget).
+    // Reason: Prevents tabs from flickering disabled during routine reloads.
+    // Safety: selectBudget() already clears data when switching budgets (line ~1324).
+    //         Budget ID validation below discards stale responses (line ~1497).
 
     try {
       const response = await this.request<{ categories: Category[] }>(
@@ -1468,9 +1644,13 @@ export class ApiService {
         `/api/budgets/${budgetId}/categories`,
       );
 
-      // ✅ CRITICAL: Verify budget is still selected
+      // ✅ CRITICAL: Verify budget is still selected (SECOND LINE OF DEFENSE)
+      // Discards response if budget switched during the async API call.
+      // This prevents stale data even if selectBudget() clearing was somehow bypassed.
       if (this.budgetId !== budgetId) {
-        console.log('[API] Ignoring stale loadCategories response - budget changed');
+        console.log(
+          '[API] Ignoring stale loadCategories response - budget changed',
+        );
         return;
       }
 
@@ -1495,7 +1675,7 @@ export class ApiService {
       ...category,
       id: tempId,
       // Ensure upd is always a string (not a Date object)
-      upd: new Date().toISOString()
+      upd: new Date().toISOString(),
     };
     const currentCategories = this.categoriesSubject.value ?? [];
 
@@ -1505,7 +1685,9 @@ export class ApiService {
       let currentId: string | null | undefined = category.par;
       while (currentId) {
         if (visited.has(currentId)) {
-          throw new Error('Cannot set parent: circular reference detected in existing hierarchy.');
+          throw new Error(
+            'Cannot set parent: circular reference detected in existing hierarchy.',
+          );
         }
         visited.add(currentId);
         const parent = currentCategories.find((c) => c.id === currentId);
@@ -1522,14 +1704,19 @@ export class ApiService {
         validate: (value: Category) => {
           const result = CategorySchema.safeParse(value);
           if (!result.success) {
-            console.error('[OPTIMISTIC:create-category] Validation failed:', result.error);
+            console.error(
+              '[OPTIMISTIC:create-category] Validation failed:',
+              result.error,
+            );
             return false;
           }
           return true;
         },
 
         optimisticUpdate: () => {
-          console.log(`[OPTIMISTIC:create-category] Adding category with temp ID: ${tempId}`);
+          console.log(
+            `[OPTIMISTIC:create-category] Adding category with temp ID: ${tempId}`,
+          );
 
           // Add category to flat array with hierarchy rebuild
           const updated = [
@@ -1569,7 +1756,9 @@ export class ApiService {
         },
 
         rollback: () => {
-          console.log(`[ROLLBACK:create-category] Removing temp category: ${tempId}`);
+          console.log(
+            `[ROLLBACK:create-category] Removing temp category: ${tempId}`,
+          );
           this.categoriesSubject.next(currentCategories);
         },
       },
@@ -1592,7 +1781,9 @@ export class ApiService {
     if (updates.par !== undefined && updates.par !== null) {
       const hasChildren = currentCategories.some((c) => c.par === id);
       if (hasChildren) {
-        throw new Error('Cannot set parent on a category that has subcategories. Please move or delete subcategories first.');
+        throw new Error(
+          'Cannot set parent on a category that has subcategories. Please move or delete subcategories first.',
+        );
       }
 
       // Validate: No circular references
@@ -1600,10 +1791,14 @@ export class ApiService {
       let currentId: string | null | undefined = updates.par;
       while (currentId) {
         if (currentId === id) {
-          throw new Error('Cannot set parent: this would create a circular reference.');
+          throw new Error(
+            'Cannot set parent: this would create a circular reference.',
+          );
         }
         if (visited.has(currentId)) {
-          throw new Error('Cannot set parent: circular reference detected in existing hierarchy.');
+          throw new Error(
+            'Cannot set parent: circular reference detected in existing hierarchy.',
+          );
         }
         visited.add(currentId);
         const parent = currentCategories.find((c) => c.id === currentId);
@@ -1621,7 +1816,10 @@ export class ApiService {
           // Validate the updates payload being sent to the API (not the merged optimistic result)
           const result = UpdateCategorySchema.safeParse(updates);
           if (!result.success) {
-            console.error('[OPTIMISTIC:update-category] Validation failed:', result.error);
+            console.error(
+              '[OPTIMISTIC:update-category] Validation failed:',
+              result.error,
+            );
             return false;
           }
           return true;
@@ -1633,7 +1831,7 @@ export class ApiService {
             ...currentCategory,
             ...updates,
             // Ensure upd is always a string (not a Date object)
-            upd: new Date().toISOString()
+            upd: new Date().toISOString(),
           };
 
           // Update the category in the flat array with hierarchy rebuild
@@ -1668,7 +1866,9 @@ export class ApiService {
         },
 
         apiCall: async () => {
-          console.log(`[API:update-category] Calling backend for category ${id}`);
+          console.log(
+            `[API:update-category] Calling backend for category ${id}`,
+          );
           await this.request(
             'PUT',
             `/api/budgets/${this.budgetId}/categories/${id}`,
@@ -1731,7 +1931,9 @@ export class ApiService {
         },
 
         apiCall: async () => {
-          console.log(`[API:delete-category] Calling backend for category ${id}`);
+          console.log(
+            `[API:delete-category] Calling backend for category ${id}`,
+          );
           await this.request(
             'DELETE',
             `/api/budgets/${this.budgetId}/categories/${id}`,
@@ -1754,7 +1956,6 @@ export class ApiService {
 
   selectCategory(category: Category | null, index: number = 0): void {
     this.selectedCategorySubject.next(category);
-    this.selectedCategoryIndexSubject.next(index);
   }
 
   // ============= ITEM OPERATIONS =============
@@ -1766,8 +1967,10 @@ export class ApiService {
       return;
     }
 
-    // Clear old data immediately to prevent stale data issues when switching budgets
-    this.itemsSubject.next(null);
+    // NOTE: We do NOT clear data here before fetching (unlike selectBudget).
+    // Reason: Prevents tabs from flickering disabled during routine reloads.
+    // Safety: selectBudget() already clears data when switching budgets (line ~1327).
+    //         Budget ID validation below discards stale responses (line ~1808).
 
     try {
       const response = await this.request<{ items: Item[] }>(
@@ -1775,12 +1978,28 @@ export class ApiService {
         `/api/budgets/${budgetId}/items`,
       );
 
-      // ✅ CRITICAL: Verify budget is still selected
+      console.log('*** ApiService.loadItems: Response received, item count:', response.items.length);
+
+      // Log first few items with xfr field
+      const itemsWithXfr = response.items.filter(i => i.xfr);
+      if (itemsWithXfr.length > 0) {
+        console.log('*** ApiService.loadItems: Items with xfr field:', itemsWithXfr.map(i => ({
+          id: i.id,
+          nm: i.nm,
+          xfr: i.xfr,
+          act: i.act,
+        })));
+      }
+
+      // ✅ CRITICAL: Verify budget is still selected (SECOND LINE OF DEFENSE)
+      // Discards response if budget switched during the async API call.
+      // This prevents stale data even if selectBudget() clearing was somehow bypassed.
       if (this.budgetId !== budgetId) {
         console.log('[API] Ignoring stale loadItems response - budget changed');
         return;
       }
 
+      console.log('*** ApiService.loadItems: Setting items in subject');
       this.itemsSubject.next(response.items);
     } catch (error) {
       // Only update error state if budget still selected
@@ -1807,32 +2026,50 @@ export class ApiService {
         validate: (value: Item) => {
           // For create operations, use a schema that allows schedules without IDs
           // since the backend assigns IDs when saving
-          const createItemValidationSchema = ItemSchema.omit({ sch: true }).extend({
-            sch: z.array(ScheduleBaseSchema),
-          }).partial({ id: true, bgt: true, upd: true });
+          const createItemValidationSchema = ItemSchema.omit({ sch: true })
+            .extend({
+              sch: z.array(ScheduleBaseSchema),
+            })
+            .partial({ id: true, bgt: true, upd: true });
 
           const result = createItemValidationSchema.safeParse(value);
           if (!result.success) {
-            console.error('[OPTIMISTIC:create-item] Validation failed:', result.error);
+            console.error(
+              '[OPTIMISTIC:create-item] Validation failed:',
+              result.error,
+            );
             return false;
           }
           return true;
         },
 
         optimisticUpdate: () => {
-          console.log(`[OPTIMISTIC:create-item] Adding item with temp ID: ${tempId}`);
+          console.log(
+            `[OPTIMISTIC:create-item] Adding item with temp ID: ${tempId}`,
+          );
           this.itemsSubject.next([...currentItems, optimisticItem]);
           return optimisticItem;
         },
 
         apiCall: async () => {
           console.log(`[API:create-item] Calling backend...`);
+          console.log('*** ApiService.createItem: Request payload:', {
+            nm: item.nm,
+            xfr: item.xfr,
+            act: item.act,
+          });
           const created = await this.request<Item>(
             'POST',
             `/api/budgets/${this.budgetId}/items`,
             item,
           );
           console.log(`[API:create-item] Response:`, created.id);
+          console.log('*** ApiService.createItem: Response item:', {
+            id: created.id,
+            nm: created.nm,
+            xfr: created.xfr,
+            act: created.act,
+          });
 
           // Replace temp ID with real ID
           const updated = this.itemsSubject.value!.map((i) =>
@@ -1874,7 +2111,10 @@ export class ApiService {
           // Use UpdateItemSchema which is partial and allows schedules without IDs
           const result = UpdateItemSchema.safeParse(updates);
           if (!result.success) {
-            console.error('[OPTIMISTIC:update-item] Validation failed:', result.error);
+            console.error(
+              '[OPTIMISTIC:update-item] Validation failed:',
+              result.error,
+            );
             return false;
           }
           return true;
@@ -1946,7 +2186,10 @@ export class ApiService {
 
         apiCall: async () => {
           console.log(`[API:delete-item] Calling backend for item ${id}`);
-          await this.request('DELETE', `/api/budgets/${this.budgetId}/items/${id}`);
+          await this.request(
+            'DELETE',
+            `/api/budgets/${this.budgetId}/items/${id}`,
+          );
           console.log(`[API:delete-item] Success`);
         },
 
@@ -1982,7 +2225,9 @@ export class ApiService {
         operation: `mark-item-resolved:${itemId}:${position}`,
 
         optimisticUpdate: () => {
-          console.log(`[OPTIMISTIC:mark-item-resolved] Marking item ${itemId} position ${position} as resolved`);
+          console.log(
+            `[OPTIMISTIC:mark-item-resolved] Marking item ${itemId} position ${position} as resolved`,
+          );
 
           const updated = currentItems.map((i) => {
             if (i.id === itemId) {
@@ -2006,7 +2251,9 @@ export class ApiService {
         },
 
         apiCall: async () => {
-          console.log(`[API:mark-item-resolved] Calling backend for item ${itemId} position ${position}`);
+          console.log(
+            `[API:mark-item-resolved] Calling backend for item ${itemId} position ${position}`,
+          );
           await this.request(
             'POST',
             `/api/budgets/${this.budgetId}/items/${itemId}/resolve`,
@@ -2016,7 +2263,9 @@ export class ApiService {
         },
 
         rollback: () => {
-          console.log(`[ROLLBACK:mark-item-resolved] Rolling back item ${itemId} position ${position}`);
+          console.log(
+            `[ROLLBACK:mark-item-resolved] Rolling back item ${itemId} position ${position}`,
+          );
           this.itemsSubject.next(currentItems);
 
           // Restore selectedItemSubject if needed
@@ -2052,8 +2301,11 @@ export class ApiService {
     // Pre-calculate account update details
     const accountId = itemEvent.change?.act || itemEvent.item.act;
     const categoryType = itemEvent.change?.cat
-      ? this.categoriesSubject.value?.find((c) => c.id === itemEvent.change?.cat)?.typ
-      : this.categoriesSubject.value?.find((c) => c.id === itemEvent.item.cat)?.typ;
+      ? this.categoriesSubject.value?.find(
+          (c) => c.id === itemEvent.change?.cat,
+        )?.typ
+      : this.categoriesSubject.value?.find((c) => c.id === itemEvent.item.cat)
+          ?.typ;
 
     console.log('[resolveItemEventAtomic] Starting atomic resolution:', {
       itemId: itemEvent.item.id,
@@ -2089,7 +2341,9 @@ export class ApiService {
 
           // Update selectedItemSubject if this is the selected item
           if (currentSelectedItem?.id === itemEvent.item.id) {
-            const updatedItem = updatedItems.find((i) => i.id === itemEvent.item.id);
+            const updatedItem = updatedItems.find(
+              (i) => i.id === itemEvent.item.id,
+            );
             this.selectedItemSubject.next(updatedItem || null);
           }
 
@@ -2098,12 +2352,15 @@ export class ApiService {
             const amount = itemEvent.change?.amt ?? itemEvent.amt ?? 0;
             const balanceChange = categoryType === 'I' ? amount : -amount;
 
-            console.log('[OPTIMISTIC:resolve-item-event-atomic] Updating account balance:', {
-              accountId,
-              amount,
-              categoryType,
-              balanceChange,
-            });
+            console.log(
+              '[OPTIMISTIC:resolve-item-event-atomic] Updating account balance:',
+              {
+                accountId,
+                amount,
+                categoryType,
+                balanceChange,
+              },
+            );
 
             const updatedAccounts = currentAccounts.map((a) => {
               if (a.id === accountId) {
@@ -2115,7 +2372,9 @@ export class ApiService {
 
             // Update selectedAccountSubject if this is the selected account
             if (currentSelectedAccount?.id === accountId) {
-              const updatedAccount = updatedAccounts.find((a) => a.id === accountId);
+              const updatedAccount = updatedAccounts.find(
+                (a) => a.id === accountId,
+              );
               this.selectedAccountSubject.next(updatedAccount || null);
             }
           }
@@ -2127,7 +2386,10 @@ export class ApiService {
           console.log(
             `[API:resolve-item-event-atomic] Calling backend for item ${itemEvent.item.id} position ${itemEvent.pos}`,
           );
-          const result = await this.request<{ success: boolean; historyId: string }>(
+          const result = await this.request<{
+            success: boolean;
+            historyId: string;
+          }>(
             'POST',
             `/api/budgets/${this.budgetId}/items/${itemEvent.item.id}/resolve-event`,
             { itemEvent, status },
@@ -2178,7 +2440,9 @@ export class ApiService {
         operation: `mark-item-deleted:${itemId}:${position}`,
 
         optimisticUpdate: () => {
-          console.log(`[OPTIMISTIC:mark-item-deleted] Marking item ${itemId} position ${position} as deleted`);
+          console.log(
+            `[OPTIMISTIC:mark-item-deleted] Marking item ${itemId} position ${position} as deleted`,
+          );
 
           const updated = currentItems.map((i) => {
             if (i.id === itemId) {
@@ -2202,7 +2466,9 @@ export class ApiService {
         },
 
         apiCall: async () => {
-          console.log(`[API:mark-item-deleted] Calling backend for item ${itemId} position ${position}`);
+          console.log(
+            `[API:mark-item-deleted] Calling backend for item ${itemId} position ${position}`,
+          );
           await this.request(
             'POST',
             `/api/budgets/${this.budgetId}/items/${itemId}/delete-position`,
@@ -2212,7 +2478,9 @@ export class ApiService {
         },
 
         rollback: () => {
-          console.log(`[ROLLBACK:mark-item-deleted] Rolling back item ${itemId} position ${position}`);
+          console.log(
+            `[ROLLBACK:mark-item-deleted] Rolling back item ${itemId} position ${position}`,
+          );
           this.itemsSubject.next(currentItems);
 
           // Restore selectedItemSubject if needed
@@ -2281,7 +2549,10 @@ export class ApiService {
           console.log(
             `[API:delete-item-event-atomic] Calling backend for item ${itemEvent.item.id} position ${itemEvent.pos}`,
           );
-          const result = await this.request<{ success: boolean; historyId: string }>(
+          const result = await this.request<{
+            success: boolean;
+            historyId: string;
+          }>(
             'POST',
             `/api/budgets/${this.budgetId}/items/${itemEvent.item.id}/delete-event`,
             { itemEvent },
@@ -2350,8 +2621,10 @@ export class ApiService {
       return;
     }
 
-    // Clear old data immediately to prevent stale data issues when switching budgets
-    this.changesSubject.next(null);
+    // NOTE: We do NOT clear data here before fetching (unlike selectBudget).
+    // Reason: Prevents tabs from flickering disabled during routine reloads.
+    // Safety: selectBudget() already clears data when switching budgets (line ~1329).
+    //         Budget ID validation below discards stale responses (line ~2396).
 
     try {
       const response = await this.request<ItemEventChange[]>(
@@ -2359,9 +2632,13 @@ export class ApiService {
         `/api/budgets/${budgetId}/changes`,
       );
 
-      // ✅ CRITICAL: Verify budget is still selected
+      // ✅ CRITICAL: Verify budget is still selected (SECOND LINE OF DEFENSE)
+      // Discards response if budget switched during the async API call.
+      // This prevents stale data even if selectBudget() clearing was somehow bypassed.
       if (this.budgetId !== budgetId) {
-        console.log('[API] Ignoring stale loadChanges response - budget changed');
+        console.log(
+          '[API] Ignoring stale loadChanges response - budget changed',
+        );
         return;
       }
 
@@ -2450,7 +2727,9 @@ export class ApiService {
         },
 
         apiCall: async () => {
-          console.log(`[API:delete-change] Calling backend for change ${changeId}`);
+          console.log(
+            `[API:delete-change] Calling backend for change ${changeId}`,
+          );
           await this.request(
             'DELETE',
             `/api/budgets/${this.budgetId}/changes/${changeId}`,
@@ -2459,7 +2738,9 @@ export class ApiService {
         },
 
         rollback: () => {
-          console.log(`[ROLLBACK:delete-change] Rolling back change ${changeId}`);
+          console.log(
+            `[ROLLBACK:delete-change] Rolling back change ${changeId}`,
+          );
           this.changesSubject.next(currentChanges);
         },
       },
@@ -2558,6 +2839,32 @@ export class ApiService {
     }
   }
 
+  async getHistoryStatus(): Promise<{
+    count: number;
+    limit: number | null;
+    isPremium: boolean;
+    showWarning: boolean;
+    warningDismissed: boolean;
+  } | null> {
+    if (!this.budgetId) return null;
+
+    try {
+      return await this.request<{
+        count: number;
+        limit: number | null;
+        isPremium: boolean;
+        showWarning: boolean;
+        warningDismissed: boolean;
+      }>(
+        'GET',
+        `/api/budgets/${this.budgetId}/history/status`,
+      );
+    } catch (error) {
+      console.error('Failed to load history status:', error);
+      return null;
+    }
+  }
+
   async getResolvedHistoryForDateRange(
     startDate: Date,
     endDate: Date,
@@ -2592,7 +2899,9 @@ export class ApiService {
         operation: `create-history-entry`,
 
         optimisticUpdate: () => {
-          console.log(`[OPTIMISTIC:create-history-entry] Triggering AG-Grid refresh`);
+          console.log(
+            `[OPTIMISTIC:create-history-entry] Triggering AG-Grid refresh`,
+          );
           // AG-Grid pattern: Increment refresh trigger instead of updating historySubject
           this.historyRefreshTriggerSubject.next(currentRefreshCount + 1);
           return undefined;
@@ -2610,7 +2919,9 @@ export class ApiService {
         },
 
         rollback: () => {
-          console.log(`[ROLLBACK:create-history-entry] Rolling back AG-Grid refresh`);
+          console.log(
+            `[ROLLBACK:create-history-entry] Rolling back AG-Grid refresh`,
+          );
           this.historyRefreshTriggerSubject.next(currentRefreshCount);
         },
       },
@@ -2629,14 +2940,18 @@ export class ApiService {
         operation: `delete-history-entry:${historyId}`,
 
         optimisticUpdate: () => {
-          console.log(`[OPTIMISTIC:delete-history-entry] Triggering AG-Grid refresh`);
+          console.log(
+            `[OPTIMISTIC:delete-history-entry] Triggering AG-Grid refresh`,
+          );
           // AG-Grid pattern: Increment refresh trigger instead of updating historySubject
           this.historyRefreshTriggerSubject.next(currentRefreshCount + 1);
           return undefined;
         },
 
         apiCall: async () => {
-          console.log(`[API:delete-history-entry] Calling backend for history ${historyId}`);
+          console.log(
+            `[API:delete-history-entry] Calling backend for history ${historyId}`,
+          );
           await this.request(
             'DELETE',
             `/api/budgets/${this.budgetId}/history/${historyId}`,
@@ -2645,7 +2960,9 @@ export class ApiService {
         },
 
         rollback: () => {
-          console.log(`[ROLLBACK:delete-history-entry] Rolling back AG-Grid refresh`);
+          console.log(
+            `[ROLLBACK:delete-history-entry] Rolling back AG-Grid refresh`,
+          );
           this.historyRefreshTriggerSubject.next(currentRefreshCount);
         },
       },
@@ -2672,24 +2989,34 @@ export class ApiService {
         operation: `undo-history-entry:${historyId}`,
 
         optimisticUpdate: () => {
-          console.log(`[OPTIMISTIC:undo-history-entry] Triggering AG-Grid refresh`);
+          console.log(
+            `[OPTIMISTIC:undo-history-entry] Triggering AG-Grid refresh`,
+          );
           // AG-Grid pattern: Increment refresh trigger instead of updating historySubject
           this.historyRefreshTriggerSubject.next(currentRefreshCount + 1);
           return undefined;
         },
 
         apiCall: async () => {
-          console.log(`[API:undo-history-entry] Calling backend for history ${historyId}`);
+          console.log(
+            `[API:undo-history-entry] Calling backend for history ${historyId}`,
+          );
           const result = await this.request<{
             success: boolean;
             itemId: string;
             position: number;
             changeRestored: boolean;
-          }>('POST', `/api/budgets/${this.budgetId}/history/${historyId}/undo`, {
-            reverseBalance,
-          });
+          }>(
+            'POST',
+            `/api/budgets/${this.budgetId}/history/${historyId}/undo`,
+            {
+              reverseBalance,
+            },
+          );
 
-          console.log(`[API:undo-history-entry] Success, reloading items and changes`);
+          console.log(
+            `[API:undo-history-entry] Success, reloading items and changes`,
+          );
 
           // Reload items and changes to reflect the undo
           await Promise.all([this.loadItems(), this.loadChanges()]);
@@ -2698,7 +3025,9 @@ export class ApiService {
         },
 
         rollback: () => {
-          console.log(`[ROLLBACK:undo-history-entry] Rolling back AG-Grid refresh`);
+          console.log(
+            `[ROLLBACK:undo-history-entry] Rolling back AG-Grid refresh`,
+          );
           this.historyRefreshTriggerSubject.next(currentRefreshCount);
         },
       },
@@ -2719,7 +3048,6 @@ export class ApiService {
     this.selectedAccountSubject.complete();
     this.categoriesSubject.complete();
     this.selectedCategorySubject.complete();
-    this.selectedCategoryIndexSubject.complete();
     this.itemsSubject.complete();
     this.selectedItemSubject.complete();
     this.changesSubject.complete();

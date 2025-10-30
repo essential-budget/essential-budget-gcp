@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
-import { createUserRepository } from '../repositories';
+import { createUserRepository, createBudgetRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { SettingsSchema, UpdateUserSchema } from '@my-eb-app/shared/schemas';
@@ -340,6 +340,32 @@ usersApp.patch('/settings', async (c) => {
   } catch (error) {
     console.error('Error updating user settings:', error);
     return c.json({ error: 'Failed to update settings' }, 500);
+  }
+});
+
+// GET /api/users/sole-owned-budgets - Get budgets where user is the sole/last owner
+// Used for account deletion warnings
+usersApp.get('/sole-owned-budgets', async (c) => {
+  const fbUser = c.get('user');
+  if (!fbUser) return c.json({ error: 'Unauthorized' }, 401);
+
+  const options = getRepositoryOptions(c);
+
+  try {
+    const userRepository = createUserRepository(options);
+    const pgUser = await userRepository.findByFirebaseUid(fbUser.uid);
+
+    if (!pgUser) {
+      return c.json({ error: 'User not found' }, 404);
+    }
+
+    const budgetRepository = createBudgetRepository(options);
+    const budgets = await budgetRepository.getSoleOwnedBudgets(pgUser.id);
+
+    return c.json({ budgets });
+  } catch (error) {
+    console.error('Error fetching sole-owned budgets:', error);
+    return c.json({ error: 'Failed to fetch sole-owned budgets' }, 500);
   }
 });
 

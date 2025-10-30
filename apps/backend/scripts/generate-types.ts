@@ -34,8 +34,8 @@ export type AiSessionRowInput = AiSessionsInput;
 export type AuditLogRow = AuditLogs;
 export type AuditLogRowInput = AuditLogsInput;
 
-export type BudgetShareRow = BudgetShares;
-export type BudgetShareRowInput = BudgetSharesInput;
+export type BudgetAccessRow = BudgetAccess;
+export type BudgetAccessRowInput = BudgetAccessInput;
 
 export type BudgetRow = Budgets;
 export type BudgetRowInput = BudgetsInput;

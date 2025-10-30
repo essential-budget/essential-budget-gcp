@@ -313,20 +313,17 @@ export class ApiBudgetService implements BudgetService {
   }
 
   /**
-   * Make a budget public (deletes all direct shares)
+   * Make a budget public (preserves all direct shares)
    * @param budgetId Budget ID
-   * @returns Number of shares that were deleted
    */
-  async makeBudgetPublic(budgetId: string): Promise<{ deletedShareCount: number }> {
-    const response = await this.apiService.request<{
+  async makeBudgetPublic(budgetId: string): Promise<void> {
+    await this.apiService.request<{
       success: boolean;
       message: string;
-      deletedShareCount: number;
     }>(
       'POST',
       `/api/budgets/${budgetId}/make-public`
     );
-    return { deletedShareCount: response.deletedShareCount };
   }
 
   /**
@@ -390,6 +387,22 @@ export class ApiBudgetService implements BudgetService {
       `/api/budgets/${budgetId}/has-added`
     );
     return response.hasAdded;
+  }
+
+  // ============= OWNERSHIP RULES =============
+
+  /**
+   * Get the count of accepted owners for a budget
+   * Used for ownership rule validation (last owner warnings)
+   * @param budgetId Budget ID
+   * @returns Count of accepted owners
+   */
+  async getOwnerCount(budgetId: string): Promise<number> {
+    const response = await this.apiService.request<{ budgetId: string; ownerCount: number }>(
+      'GET',
+      `/api/budgets/${budgetId}/owner-count`
+    );
+    return response.ownerCount;
   }
 
   // ============= CLEANUP =============

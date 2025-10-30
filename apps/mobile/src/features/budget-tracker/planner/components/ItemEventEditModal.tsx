@@ -13,7 +13,7 @@ import {
   useIonAlert,
   IonText,
 } from '@ionic/react';
-import { add } from 'ionicons/icons';
+import { add, lockClosed } from 'ionicons/icons';
 import { Trash } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
@@ -46,6 +46,7 @@ interface FormData {
   cat: string;
   sts: ItemEventStatus;
   des: string;
+  xfr?: string; // Transfer destination account
 }
 
 interface Transaction {
@@ -66,7 +67,7 @@ interface TouchedFields {
   amt: boolean;
   payOn: boolean;
   act: boolean;
-  cat: boolean;
+  xfr: boolean;
 }
 
 interface ItemEventEditModalProps {
@@ -97,7 +98,7 @@ const handleItemEventChanges = async (
   // Check if change only contains required fields (no actual overrides)
   const requiredFields = ['budgetId', 'itemId', 'pos', 'id'];
   const hasActualChanges = Object.keys(change).some(
-    (key) => !requiredFields.includes(key),
+    (key) => !requiredFields.includes(key) && change[key as keyof typeof change] !== undefined,
   );
 
   if (!hasActualChanges && itemEvent.change) {
@@ -140,7 +141,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
     amt: false,
     payOn: false,
     act: false,
-    cat: false,
+    xfr: false,
   });
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isAddingTransaction, setIsAddingTransaction] = useState(false);
@@ -173,6 +174,8 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
           currency,
         ); // Use effective amount
 
+        const xfrValue = itemEvent.change?.xfr ?? itemEvent.item.xfr;
+
         setFormData({
           nm: itemEvent.nm, // Use effective name (already has changes applied)
           amt: formattedAmt, // Use effective amount (already has changes applied)
@@ -181,6 +184,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
           cat: itemEvent.change?.cat ?? itemEvent.item.cat, // Use effective category (check override first)
           sts: itemEvent.sts as any, // Use effective status (already has changes applied)
           des: itemEvent.change?.des ?? itemEvent.item.des ?? '', // Check override first to preserve empty strings
+          xfr: xfrValue, // Transfer destination account
         });
 
         // Load transactions if tracking is enabled
@@ -201,6 +205,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
           cat: '',
           sts: ItemEventStatus.Scheduled,
           des: '',
+          xfr: undefined,
         });
         setTransactions([]);
         setOriginalTransactions([]);
@@ -210,7 +215,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         amt: false,
         payOn: false,
         act: false,
-        cat: false,
+        xfr: false,
       });
     } else {
       // Modal is closing - reset touched state to prevent validation errors from showing
@@ -219,7 +224,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         amt: false,
         payOn: false,
         act: false,
-        cat: false,
+        xfr: false,
       });
     }
   }, [itemEvent, isOpen, currency]);
@@ -230,7 +235,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       amt: true,
       payOn: true,
       act: true,
-      cat: true,
+      xfr: true,
     });
 
     const isAmountValid =
@@ -239,6 +244,20 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       formData.amt,
       currency,
     );
+
+    // Check if this is a Transfer category
+    const category = categories.find((c) => c.id === formData.cat);
+    const isTransfer = category?.typ === 'T';
+
+    // For Transfer items, require destination account
+    if (isTransfer && !formData.xfr) {
+      return false;
+    }
+
+    // Prevent same-account transfers
+    if (isTransfer && formData.xfr === formData.act) {
+      return false;
+    }
 
     return (
       !!formData.nm.trim() &&
@@ -394,16 +413,18 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       }
       // If form matches effective and it's not the original, keep existing override
 
-      // Compare against effective item category ID
+      // Note: Category is not editable in ItemEventEditModal, so no cat override logic needed
+
+      // Compare against effective item transfer destination
       // First check if user is reverting to original value
-      if (formData.cat === originalItem.cat) {
-        // User selected the original category - remove any existing override
-        if (change.cat) {
-          change.cat = undefined;
+      if (formData.xfr === originalItem.xfr) {
+        // User selected the original transfer destination - remove any existing override
+        if (change.xfr) {
+          change.xfr = undefined;
         }
-      } else if (formData.cat !== itemEvent.item.category.id) {
-        // User selected a different category - add/update override
-        change.cat = formData.cat;
+      } else if (formData.xfr !== itemEvent.item.xfr) {
+        // User selected a different transfer destination - add/update override
+        change.xfr = formData.xfr;
       }
       // If form matches effective and it's not the original, keep existing override
 
@@ -479,6 +500,15 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
           }
         }
       }
+
+      // Clean up undefined values from change object
+      // When a field is set to undefined, it means we want to remove the override
+      // So we delete the property from the object entirely
+      Object.keys(change).forEach((key) => {
+        if (change[key as keyof typeof change] === undefined) {
+          delete change[key as keyof typeof change];
+        }
+      });
 
       // Handle the save logic
       if (isResolving) {
@@ -892,77 +922,143 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
 
             <IonItem>
               <div style={{ width: '100%' }}>
-                <FieldLabel label="Account" required={!isReadOnly} />
-                {isReadOnly ? (
-                  <div style={{ padding: '10px 0', fontSize: '16px' }}>
-                    {accounts.find((a) => a.id === formData.act)?.nm || 'N/A'}
-                  </div>
-                ) : (
-                  <>
-                    <IonSelect
-                      interface="alert"
-                      value={formData.act}
-                      onIonChange={(e) => {
-                        setFormData((prev) => ({
-                          ...prev,
-                          act: e.detail.value!,
-                        }));
-                        setTouched((prev) => ({ ...prev, act: true }));
-                      }}
-                      disabled={isSaving}
-                      placeholder="Select account"
-                    >
-                      {accounts.map((account) => (
-                        <IonSelectOption key={account.id} value={account.id}>
-                          {account.nm}
-                        </IonSelectOption>
-                      ))}
-                    </IonSelect>
-                    <FormError
-                      message="Required"
-                      show={!isClosingRef.current && touched.act && !formData.act}
-                    />
-                  </>
-                )}
+                <FieldLabel label="Category" required={false} icon={lockClosed} />
+                <div style={{ padding: '10px 0', fontSize: '16px', color: 'var(--ion-color-medium)' }}>
+                  {categories.find((c) => c.id === formData.cat)?.nm || 'N/A'}
+                </div>
               </div>
             </IonItem>
 
-            <IonItem>
-              <div style={{ width: '100%' }}>
-                <FieldLabel label="Category" required={!isReadOnly} />
-                {isReadOnly ? (
-                  <div style={{ padding: '10px 0', fontSize: '16px' }}>
-                    {categories.find((c) => c.id === formData.cat)?.nm || 'N/A'}
+            {/* Account fields - conditional based on Transfer type */}
+            {categories.find((c) => c.id === formData.cat)?.typ === 'T' ? (
+              <>
+                {/* From Account */}
+                <IonItem>
+                  <div style={{ width: '100%' }}>
+                    <FieldLabel label="From Account" required={!isReadOnly} />
+                    {isReadOnly ? (
+                      <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                        {accounts.find((a) => a.id === formData.act)?.nm || 'N/A'}
+                      </div>
+                    ) : (
+                      <>
+                        <IonSelect
+                          interface="alert"
+                          value={formData.act}
+                          onIonChange={(e) => {
+                            setFormData((prev) => ({
+                              ...prev,
+                              act: e.detail.value!,
+                            }));
+                            setTouched((prev) => ({ ...prev, act: true }));
+                          }}
+                          disabled={isSaving}
+                          placeholder="Select from account"
+                        >
+                          {accounts.map((account) => (
+                            <IonSelectOption key={account.id} value={account.id}>
+                              {account.nm}
+                            </IonSelectOption>
+                          ))}
+                        </IonSelect>
+                        <FormError
+                          message="Required"
+                          show={!isClosingRef.current && touched.act && !formData.act}
+                        />
+                      </>
+                    )}
                   </div>
-                ) : (
-                  <>
-                    <IonSelect
-                      interface="alert"
-                      value={formData.cat}
-                      onIonChange={(e) => {
-                        setFormData((prev) => ({
-                          ...prev,
-                          cat: e.detail.value!,
-                        }));
-                        setTouched((prev) => ({ ...prev, cat: true }));
-                      }}
-                      disabled={isSaving}
-                      placeholder="Select category"
-                    >
-                      {categories.map((category) => (
-                        <IonSelectOption key={category.id} value={category.id}>
-                          {category.nm}
-                        </IonSelectOption>
-                      ))}
-                    </IonSelect>
-                    <FormError
-                      message="Required"
-                      show={!isClosingRef.current && touched.cat && !formData.cat}
-                    />
-                  </>
-                )}
-              </div>
-            </IonItem>
+                </IonItem>
+
+                {/* To Account */}
+                <IonItem>
+                  <div style={{ width: '100%' }}>
+                    <FieldLabel label="To Account" required={!isReadOnly} />
+                    {isReadOnly ? (
+                      <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                        {accounts.find((a) => a.id === formData.xfr)?.nm || 'N/A'}
+                      </div>
+                    ) : (
+                      <>
+                        <IonSelect
+                          interface="alert"
+                          value={formData.xfr}
+                          onIonChange={(e) => {
+                            setFormData((prev) => ({
+                              ...prev,
+                              xfr: e.detail.value!,
+                            }));
+                            setTouched((prev) => ({ ...prev, xfr: true }));
+                          }}
+                          disabled={isSaving}
+                          placeholder="Select to account"
+                        >
+                          {accounts
+                            .filter((account) => account.id !== formData.act)
+                            .map((account) => (
+                              <IonSelectOption key={account.id} value={account.id}>
+                                {account.nm}
+                              </IonSelectOption>
+                            ))}
+                        </IonSelect>
+                        <FormError
+                          message={
+                            !formData.xfr
+                              ? 'Required'
+                              : formData.xfr === formData.act
+                                ? 'Cannot transfer to same account'
+                                : ''
+                          }
+                          show={
+                            !isClosingRef.current &&
+                            touched.xfr &&
+                            (!formData.xfr || formData.xfr === formData.act)
+                          }
+                        />
+                      </>
+                    )}
+                  </div>
+                </IonItem>
+              </>
+            ) : (
+              /* Single Account field for Income/Expense */
+              <IonItem>
+                <div style={{ width: '100%' }}>
+                  <FieldLabel label="Account" required={!isReadOnly} />
+                  {isReadOnly ? (
+                    <div style={{ padding: '10px 0', fontSize: '16px' }}>
+                      {accounts.find((a) => a.id === formData.act)?.nm || 'N/A'}
+                    </div>
+                  ) : (
+                    <>
+                      <IonSelect
+                        interface="alert"
+                        value={formData.act}
+                        onIonChange={(e) => {
+                          setFormData((prev) => ({
+                            ...prev,
+                            act: e.detail.value!,
+                          }));
+                          setTouched((prev) => ({ ...prev, act: true }));
+                        }}
+                        disabled={isSaving}
+                        placeholder="Select account"
+                      >
+                        {accounts.map((account) => (
+                          <IonSelectOption key={account.id} value={account.id}>
+                            {account.nm}
+                          </IonSelectOption>
+                        ))}
+                      </IonSelect>
+                      <FormError
+                        message="Required"
+                        show={!isClosingRef.current && touched.act && !formData.act}
+                      />
+                    </>
+                  )}
+                </div>
+              </IonItem>
+            )}
 
             <IonItem>
               <div style={{ width: '100%' }}>

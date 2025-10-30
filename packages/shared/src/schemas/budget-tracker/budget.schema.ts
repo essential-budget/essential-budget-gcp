@@ -10,9 +10,8 @@ import {
  */
 
 // Base budget schema (for backups - no ID)
+// NOTE: budgets.user_id removed - ownership is now in budget_access table
 export const BudgetBaseSchema = z.object({
-  // The user id
-  usr: z.string(),
   // Name
   nm: nameSchema,
   // Currency code (3 uppercase letters)

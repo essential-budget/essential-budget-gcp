@@ -7,6 +7,7 @@ import {
   IonButton,
   useIonToast,
 } from '@ionic/react';
+import { lockClosed } from 'ionicons/icons';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { getSupportedCurrencies } from '@/core/utils/IntlUtils';
@@ -121,12 +122,12 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
       setIsSaving(true);
 
       const budgetData: Budget = {
-        usr: '',
         id: budget?.id || '',
         nm: formData.name.trim(),
         cur: formData.cur,
         // Sort is now managed separately on the backend
-        sort: budget?.sort ?? Math.max(...budgets.map(b => b.sort ?? 0), 99) + 1,
+        sort:
+          budget?.sort ?? Math.max(...budgets.map((b) => b.sort ?? 0), 99) + 1,
         upd: new Date().toISOString(),
       };
 
@@ -165,7 +166,9 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
 
   return (
     <StandardModalLayout
-      title={isAddMode ? 'Create Budget' : isReadOnly ? 'View Budget' : 'Edit Budget'}
+      title={
+        isAddMode ? 'Create Budget' : isReadOnly ? 'View Budget' : 'Edit Budget'
+      }
       isOpen={isOpen}
       onClose={handleClose}
       onSave={!isReadOnly ? handleSave : undefined}
@@ -213,7 +216,10 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
                       : ''
                 }
                 show={
-                  !isClosingRef.current && isOpen && touched.name && (!formData.name.trim() || isDuplicateName)
+                  !isClosingRef.current &&
+                  isOpen &&
+                  touched.name &&
+                  (!formData.name.trim() || isDuplicateName)
                 }
               />
             </div>
@@ -223,11 +229,22 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
             <div style={{ width: '100%' }}>
               <FieldLabel
                 label="Currency"
-                info="Due to legal requirements, Essential Budget is currently available only to United States residents and supports USD exclusively. While our platform is designed to support multiple currencies, we must restrict access at this time. We apologize for any inconvenience and hope to expand availability to additional countries in the future."
+                icon={lockClosed}
+                info="Due to legal restrictions, Essential Budget is only available to United States residents and supports USD exclusively."
                 infoTriggerId="currency-restriction-info"
               />
-              <div style={{ padding: '10px 0', fontSize: '16px', color: 'var(--ion-color-medium)' }}>
-                {getSupportedCurrencies().find((c) => c.code === formData.cur)?.label} ({formData.cur})
+              <div
+                style={{
+                  padding: '10px 0',
+                  fontSize: '16px',
+                  color: 'var(--ion-color-medium)',
+                }}
+              >
+                {
+                  getSupportedCurrencies().find((c) => c.code === formData.cur)
+                    ?.label
+                }{' '}
+                ({formData.cur})
               </div>
             </div>
           </IonItem>

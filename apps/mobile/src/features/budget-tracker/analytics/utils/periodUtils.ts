@@ -77,17 +77,20 @@ export function getEventsForPeriod(
       const category =
         event.item?.category ||
         categories.find((c) => c.id === event.item?.cat);
-      const isIncome = category?.typ === 'I';
+      const categoryType = category?.typ;
       const amountInMajorUnits = NumberUtils.currencyToMajorUnits(
         Math.abs(event.amt),
         currency,
       );
 
-      if (isIncome) {
+      // Only count Income and Expense, NOT Transfers (budget-neutral)
+      if (categoryType === 'I') {
         dayData.income += amountInMajorUnits;
-      } else {
+      } else if (categoryType === 'E') {
         dayData.expense += amountInMajorUnits;
       }
+      // Transfer (typ === 'T') is intentionally excluded from income/expense totals
+
       dayData.net = dayData.income - dayData.expense;
       dayData.events.push(event);
     });
@@ -510,21 +513,41 @@ export function getAccountBalanceProjections(
     const date = event.dueOn;
     const dateKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
-    // Update account balance
-    const accountName =
-      accounts.find((a) => a.id === event.item?.act)?.nm || 'Default';
-    const currentBalance = accountBalances.get(accountName) || 0;
+    // Update account balance(s) based on category type
     const category =
       event.item?.category || categories.find((c) => c.id === event.item?.cat);
-    const isIncome = category?.typ === 'I';
+    const categoryType = category?.typ;
     const amountInMajorUnits = NumberUtils.currencyToMajorUnits(
       Math.abs(event.amt),
       currency,
     );
-    const newBalance = isIncome
-      ? currentBalance + amountInMajorUnits
-      : currentBalance - amountInMajorUnits;
-    accountBalances.set(accountName, newBalance);
+
+    if (categoryType === 'T') {
+      // TRANSFER: Update TWO accounts (debit source, credit destination)
+      const sourceAccountName =
+        accounts.find((a) => a.id === event.item?.act)?.nm || 'Default';
+      const destAccountName =
+        event.item?.xfr ? accounts.find((a) => a.id === event.item.xfr)?.nm : null;
+
+      // Debit source account
+      const sourceBalance = accountBalances.get(sourceAccountName) || 0;
+      accountBalances.set(sourceAccountName, sourceBalance - amountInMajorUnits);
+
+      // Credit destination account (if exists)
+      if (destAccountName) {
+        const destBalance = accountBalances.get(destAccountName) || 0;
+        accountBalances.set(destAccountName, destBalance + amountInMajorUnits);
+      }
+    } else {
+      // INCOME/EXPENSE: Update ONE account
+      const accountName =
+        accounts.find((a) => a.id === event.item?.act)?.nm || 'Default';
+      const currentBalance = accountBalances.get(accountName) || 0;
+      const newBalance = categoryType === 'I'
+        ? currentBalance + amountInMajorUnits
+        : currentBalance - amountInMajorUnits;
+      accountBalances.set(accountName, newBalance);
+    }
 
     // Create daily snapshot
     if (!dailyBalances.has(dateKey)) {
@@ -691,7 +714,8 @@ export function getUpcomingBills(
       const category =
         event.item?.category ||
         categories.find((c) => c.id === event.item?.cat);
-      if (category?.typ === 'I') return false; // Only expenses
+      // Only show Expenses - exclude Income and Transfers
+      if (category?.typ !== 'E') return false;
 
       // Use payOn date (which includes user adjustments) instead of dueOn
       const eventDate = event.payOn;

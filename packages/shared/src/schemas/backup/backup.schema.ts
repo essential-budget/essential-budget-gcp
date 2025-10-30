@@ -71,7 +71,7 @@ import {
  * CATEGORY VALIDATIONS:
  * ---------------------
  * • Type (typ):
- *   - Must be either 'I' (Income) or 'E' (Expense)
+ *   - Must be 'I' (Income), 'E' (Expense), or 'T' (Transfer)
  *   - Required field
  *
  * • Parent Category (par):
@@ -157,7 +157,7 @@ import {
  * Budget schema - extends base with backup-specific validations
  * Note: sort is omitted and ignored during restore (auto-generated as 100)
  */
-const backupBudgetSchema = BudgetBaseSchema.omit({ usr: true, sort: true }) // User ID and sort not included in backup files
+const backupBudgetSchema = BudgetBaseSchema.omit({ sort: true }) // Sort not included in backup files (user ID removed from schema - ownership in budget_access)
   .strip(); // Strip extra keys instead of erroring - allows AI to include sort without validation errors
 
 /**
@@ -286,11 +286,13 @@ const backupItemSchema = ItemBaseSchema.omit({
   sch: true,
   act: true,
   cat: true,
+  xfr: true,
   sort: true,
 })
   .extend({
     act: nameSchema, // Account name in backup format (will be replaced with ID on restore)
     cat: nameSchema, // Category name in backup format (will be replaced with ID on restore)
+    xfr: nameSchema.optional(), // Transfer destination account name in backup format (will be replaced with ID on restore)
     sch: z.array(backupScheduleSchema), // Use backup schedule schema with date strings
   })
   .strip(); // Strip extra keys instead of erroring - allows AI to include omitted fields without validation errors
@@ -322,9 +324,13 @@ export const backupDataSchema = z
         const expenseNames = categories
           .filter((c) => c.typ === 'E')
           .map((c) => c.nm.toLowerCase());
+        const transferNames = categories
+          .filter((c) => c.typ === 'T')
+          .map((c) => c.nm.toLowerCase());
         return (
           incomeNames.length === new Set(incomeNames).size &&
-          expenseNames.length === new Set(expenseNames).size
+          expenseNames.length === new Set(expenseNames).size &&
+          transferNames.length === new Set(transferNames).size
         );
       }, 'Duplicate category names found within same type')
       .refine((categories) => {

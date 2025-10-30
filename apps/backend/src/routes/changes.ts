@@ -89,6 +89,28 @@ changesApp.post('/budgets/:budgetId/changes', requireBudgetAccess('edit'), async
     const options = getRepositoryOptions(c);
     const itemEventChangeRepository = createItemEventChangeRepository(options);
 
+    // If changing category, validate Transfer requirements
+    if (validated.cat) {
+      const { createCategoryRepository, createItemRepository } = await import('../repositories');
+      const categoryRepository = createCategoryRepository(options);
+      const category = await categoryRepository.findById(validated.cat);
+
+      if (category && category.typ === 'T') {
+        // Check if xfr is provided in the change, or if it exists on the item
+        if (!validated.xfr) {
+          // Need to check if the item already has xfr
+          const itemRepository = createItemRepository(options);
+          const item = await itemRepository.findById(validated.itemId);
+
+          if (!item || !item.xfr) {
+            return c.json({
+              error: 'Transfer destination account is required for Transfer categories'
+            }, 400);
+          }
+        }
+      }
+    }
+
     // Extract transactions from validated data (txs property in schema)
     const { txs, ...changeData } = validated;
 

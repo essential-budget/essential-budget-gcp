@@ -207,8 +207,23 @@ export const calculateItemEvents = ({
       amount = Math.sign(amount) * Math.max(budgetedAmount, transactionTotal);
     }
 
-    totals[accountIndex].bal +=
-      event.item.category.typ === INCOME_CATEGORY ? amount : -amount;
+    // Update account balance(s) based on category type
+    if (event.item.category.typ === 'T') {
+      // Transfer: Update TWO accounts (debit source, credit destination)
+      const sourceAccountIndex = accounts.findIndex(a => a.id === event.item.act);
+      const destAccountIndex = event.item.xfr ? accounts.findIndex(a => a.id === event.item.xfr) : -1;
+
+      if (sourceAccountIndex !== -1) {
+        totals[sourceAccountIndex].bal -= amount; // Debit source account
+      }
+      if (destAccountIndex !== -1) {
+        totals[destAccountIndex].bal += amount; // Credit destination account
+      }
+    } else {
+      // Income/Expense: Update ONE account
+      totals[accountIndex].bal +=
+        event.item.category.typ === INCOME_CATEGORY ? amount : -amount;
+    }
     event.index = index;
     // Create new instances of both the array and each object inside it
     event.totals = totals.map((total) => ({ ...total }));
@@ -243,9 +258,11 @@ export const calculateItemEvents = ({
       if (currentHeader) {
         if (event.item.category.typ === INCOME_CATEGORY) {
           currentHeader.inc += amount;
-        } else {
+        } else if (event.item.category.typ === 'E') {
+          // Only count Expenses, NOT Transfers
           currentHeader.exp -= amount;
         }
+        // Transfers (typ === 'T') don't affect budget totals
       }
     }
 

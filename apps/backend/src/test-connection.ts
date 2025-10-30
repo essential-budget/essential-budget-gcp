@@ -37,7 +37,7 @@ async function testPostgreSQLSetup() {
     tables.forEach(t => console.log(`   - ${t.table_name}`));
 
     // Verify required tables exist
-    const requiredTables = ['users', 'budgets', 'items', 'accounts', 'categories', 'budget_shares', 'changes'];
+    const requiredTables = ['users', 'budgets', 'items', 'accounts', 'categories', 'budget_access', 'changes'];
     const foundTables = new Set(tables.map(t => t.table_name));
 
     const missingTables = requiredTables.filter(t => !foundTables.has(t));

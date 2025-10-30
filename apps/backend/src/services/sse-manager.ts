@@ -430,7 +430,6 @@ export class SSEConnectionManager {
       data: {
         id: 'test-budget-123',
         nm: 'Test Budget (Updated)',
-        usr: userId,
         cur: 'USD',
         sort: 0,
         upd: new Date().toISOString(),

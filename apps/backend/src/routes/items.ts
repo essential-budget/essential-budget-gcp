@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
 import { requireBudgetAccess } from '../utils/access-control';
-import { createItemRepository, createHistoryRepository } from '../repositories';
+import { createItemRepository, createHistoryRepository, createCategoryRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { ZodError } from 'zod';
 import { CreateItemSchema, UpdateItemSchema, MarkPositionSchema, AddTransactionHashSchema, ItemEventStatus } from '@my-eb-app/shared';
@@ -146,14 +146,39 @@ itemsApp.post('/budgets/:budgetId/items', requireBudgetAccess('edit'), async (c)
     const validated = CreateItemSchema.parse(body);
     const options = getRepositoryOptions(c);
 
+    // Validate transfer items if category is provided
+    if (validated.cat) {
+      const categoryRepository = createCategoryRepository(options);
+      const category = await categoryRepository.findById(validated.cat);
+
+      if (category && category.typ === 'T') {
+        // Transfer category requires destination account
+        if (!validated.xfr) {
+          return c.json({ error: 'Transfer items must specify a destination account (xfr field)' }, 400);
+        }
+        // Transfer destination must be different from source account
+        if (validated.xfr === validated.act) {
+          return c.json({ error: 'Transfer destination must be different from source account. Cannot transfer to the same account.' }, 400);
+        }
+      }
+    }
+
     const itemRepository = createItemRepository(options);
 
-    // Get current items to determine sort order if not provided
+    // Apply defaults for optional fields
     if (validated.sort === undefined) {
       const existingItems = await itemRepository.findByBudgetId(budgetId);
       validated.sort = existingItems.length > 0
         ? Math.max(...existingItems.filter(i => i != null).map(i => i.sort)) + 1
         : 100;
+    }
+
+    if (validated.des === undefined) {
+      validated.des = '';
+    }
+
+    if (validated.auto === undefined) {
+      validated.auto = false;
     }
 
     // Ensure cat has a value (use empty string as default if not provided)
@@ -184,6 +209,28 @@ itemsApp.put('/budgets/:budgetId/items/:id', requireBudgetAccess('edit'), async 
     const validated = UpdateItemSchema.parse(body);
     const options = getRepositoryOptions(c);
 
+    // Validate transfer items if category is being updated
+    if (validated.cat) {
+      const categoryRepository = createCategoryRepository(options);
+      const category = await categoryRepository.findById(validated.cat);
+
+      if (category && category.typ === 'T') {
+        // Transfer category requires destination account
+        if (!validated.xfr) {
+          return c.json({ error: 'Transfer items must specify a destination account (xfr field)' }, 400);
+        }
+        // Transfer destination must be different from source account
+        if (validated.act && validated.xfr === validated.act) {
+          return c.json({ error: 'Transfer destination must be different from source account. Cannot transfer to the same account.' }, 400);
+        }
+      }
+    }
+
+    // Validate transfer destination if being updated
+    if (validated.xfr && validated.act && validated.xfr === validated.act) {
+      return c.json({ error: 'Transfer destination must be different from source account. Cannot transfer to the same account.' }, 400);
+    }
+
     const itemRepository = createItemRepository(options);
     const item = await itemRepository.update(pgUserId, itemId, validated);
     if (!item) {
@@ -209,6 +256,28 @@ itemsApp.patch('/budgets/:budgetId/items/:id', requireBudgetAccess('edit'), asyn
     const body = await c.req.json();
     const validated = UpdateItemSchema.parse(body);
     const options = getRepositoryOptions(c);
+
+    // Validate transfer items if category is being updated
+    if (validated.cat) {
+      const categoryRepository = createCategoryRepository(options);
+      const category = await categoryRepository.findById(validated.cat);
+
+      if (category && category.typ === 'T') {
+        // Transfer category requires destination account
+        if (!validated.xfr) {
+          return c.json({ error: 'Transfer items must specify a destination account (xfr field)' }, 400);
+        }
+        // Transfer destination must be different from source account
+        if (validated.act && validated.xfr === validated.act) {
+          return c.json({ error: 'Transfer destination must be different from source account. Cannot transfer to the same account.' }, 400);
+        }
+      }
+    }
+
+    // Validate transfer destination if being updated
+    if (validated.xfr && validated.act && validated.xfr === validated.act) {
+      return c.json({ error: 'Transfer destination must be different from source account. Cannot transfer to the same account.' }, 400);
+    }
 
     const itemRepository = createItemRepository(options);
     const item = await itemRepository.update(pgUserId, itemId, validated);
@@ -237,7 +306,7 @@ itemsApp.post('/budgets/:budgetId/items/:id/resolve', requireBudgetAccess('edit'
     const options = getRepositoryOptions(c);
     const itemRepository = createItemRepository(options);
     await itemRepository.markResolved(itemId, validated.position);
-    return c.json({ success: true });
+    return c.json({ success: true }, 201);
   } catch (error) {
     console.error('Error resolving item:', error);
     return c.json({ error: 'Failed to resolve item' }, 500);

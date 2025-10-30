@@ -33,7 +33,6 @@ export interface IBudgetTrackerService {
   readonly selectedAccount$: Observable<Account | null>;
   readonly categories$: Observable<Category[] | null>;
   readonly selectedCategory$: Observable<Category | null>;
-  readonly selectedCategoryIndex$: Observable<number>;
   readonly items$: Observable<Item[] | null>;
   readonly selectedItem$: Observable<Item | null>;
   readonly itemEvents$: Observable<GridItemEvent[]>;
@@ -58,7 +57,7 @@ export interface IBudgetTrackerService {
   getBudgetShares(budgetId: string): Promise<BudgetShareResponse[]>;
   updateSharePermission(budgetId: string, userFirebaseUid: string, permission: PermissionLevel): Promise<BudgetShareResponse>;
   revokeShare(budgetId: string, userFirebaseUid: string): Promise<void>;
-  makeBudgetPublic(budgetId: string): Promise<{ deletedShareCount: number }>;
+  makeBudgetPublic(budgetId: string): Promise<void>;
   makeBudgetPrivate(budgetId: string): Promise<void>;
 
   // Public Budget Operations

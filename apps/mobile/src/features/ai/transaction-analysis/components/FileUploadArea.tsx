@@ -9,6 +9,7 @@ import {
   IonSelect,
   IonSelectOption,
   IonList,
+  IonNote,
 } from '@ionic/react';
 import {
   cloudUploadOutline,
@@ -100,7 +101,16 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
           >
             Bank Account Transactions
           </IonLabel>
-          <IonList style={{ padding: 0, margin: 0 }}>
+          <IonNote
+            style={{
+              color: 'var(--ion-color-medium)',
+            }}
+          >
+            {mode === 'budget' || mode === 'accounts'
+              ? 'Include 3 or more months of transactions so that AI can identify recurring income and expenses.'
+              : "Include the last 30 days of transactions or more if you haven't synced recently."}
+          </IonNote>
+          <IonList style={{ padding: 0, marginTop: '8px' }}>
             {fileNames.map((fileName) => (
               <IonItem
                 key={fileName}
@@ -171,13 +181,19 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
                       onIonInput={(e) => {
                         onAccountNameChange(fileName, e.detail.value || '');
                       }}
-                      placeholder="Account name"
+                      placeholder="Account name (required)"
+                      required
                       style={{
                         maxWidth: '200px',
                         '--padding-start': '8px',
                         '--padding-end': '8px',
                         fontSize: '14px',
-                        borderBottom: '1px solid var(--ion-color-medium)',
+                        borderBottom: `1px solid ${
+                          !accountNames[fileName] ||
+                          !accountNames[fileName].trim()
+                            ? 'var(--ion-color-danger)'
+                            : 'var(--ion-color-medium)'
+                        }`,
                       }}
                     />
                   )}
@@ -205,17 +221,6 @@ export const FileUploadArea: React.FC<FileUploadAreaProps> = ({
           </IonList>
         </div>
       )}
-
-      <p
-        style={{
-          margin: '10px 0',
-          color: 'var(--ion-color-medium)',
-        }}
-      >
-        {mode === 'budget' || mode === 'accounts'
-          ? 'Include 3 or more months of transactions so that AI can identify recurring income and expenses.'
-          : "Include the last 30 days of transactions or more if you haven't synced recently."}
-      </p>
 
       {/* File Upload Area - Compact when files loaded */}
       {fileNames.length < 3 && (

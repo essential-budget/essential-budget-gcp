@@ -24,9 +24,9 @@ CREATE TYPE transaction_source AS ENUM ('manual', 'bank-reconciled');
 -- ============================================================================
 
 -- Budgets table (sort_order removed per migration 011)
+-- NOTE: user_id column removed - ownership is now determined solely by budget_access table
 CREATE TABLE budgets (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   currency TEXT NOT NULL DEFAULT 'USD',
   is_ai_generated BOOLEAN DEFAULT false,
@@ -43,9 +43,11 @@ If FALSE (default), only owners see the full list. Editors/viewers only see who 
 If TRUE, all shared users can see the complete sharing list.';
 
 COMMENT ON COLUMN budgets.is_public IS
-  'Whether this budget is publicly accessible via link. Public budgets have unlimited subscribers with view-only access. Only the owner can set this flag.';
+  'Whether this budget is publicly accessible via link. Public budgets have unlimited subscribers with view-only access. Only owners can set this flag.';
 
-CREATE INDEX idx_budgets_user_id ON budgets(user_id);
+COMMENT ON TABLE budgets IS
+  'Budget table. NOTE: Ownership is stored in budget_access table, not here. Multiple users can be owners of a single budget.';
+
 CREATE INDEX idx_budgets_created_desc ON budgets(created_at DESC);
 CREATE INDEX idx_budgets_public ON budgets(is_public) WHERE is_public = true;
 
@@ -88,7 +90,7 @@ CREATE TABLE categories (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   budget_id UUID NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
   parent_id UUID REFERENCES categories(id) ON DELETE CASCADE,
-  type CHAR(1) NOT NULL CHECK (type IN ('I', 'E')),
+  type CHAR(1) NOT NULL CHECK (type IN ('I', 'E', 'T')),
   name TEXT NOT NULL,
   description TEXT,
   icon_name TEXT,
@@ -109,6 +111,7 @@ CREATE TABLE items (
   budget_id UUID NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
   account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   category_id UUID NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+  transfer_to_account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
   name TEXT NOT NULL,
   description TEXT,
   bank_description TEXT, -- How it appears on bank statements (premium)
@@ -116,13 +119,19 @@ CREATE TABLE items (
   auto_pay BOOLEAN DEFAULT false,
   sort_order NUMERIC(15, 8) NOT NULL DEFAULT 100,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  -- Transfer items cannot transfer from an account to itself
+  CONSTRAINT items_transfer_different_accounts CHECK (transfer_to_account_id IS NULL OR transfer_to_account_id != account_id)
 );
 
 CREATE INDEX idx_items_budget_sort ON items(budget_id, sort_order);
 CREATE INDEX idx_items_account_id ON items(account_id);
 CREATE INDEX idx_items_category_id ON items(category_id);
 CREATE INDEX idx_items_track ON items(budget_id, track_actuals) WHERE track_actuals = true;
+CREATE INDEX idx_items_transfer_to_account ON items(transfer_to_account_id) WHERE transfer_to_account_id IS NOT NULL;
+CREATE INDEX idx_items_budget_transfer ON items(budget_id, transfer_to_account_id) WHERE transfer_to_account_id IS NOT NULL;
+
+COMMENT ON COLUMN items.transfer_to_account_id IS 'For Transfer-type items: destination account. Source is account_id. NULL for Income/Expense items. Must be different from account_id.';
 
 -- Item deleted positions (normalized from Item.del[])
 CREATE TABLE item_deleted_positions (
@@ -189,6 +198,7 @@ CREATE TABLE item_event_changes (
   description TEXT,
   category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
   account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
+  transfer_to_account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
   sort_order NUMERIC(15, 8), -- Only set when user explicitly reorders items
   amount INTEGER, -- Amount in minor units (cents)
   status CHAR(1) CHECK (status IN ('S', 'P', 'R', 'D')), -- Scheduled/Paid/Resolved/Deleted
@@ -244,11 +254,12 @@ CREATE INDEX idx_tx_hashes_item_id ON transaction_hashes(item_id);
 CREATE INDEX idx_tx_hashes_hash ON transaction_hashes(hash);
 CREATE INDEX idx_tx_hashes_processed ON transaction_hashes(processed_date);
 
--- Budget shares table (for sharing feature)
-CREATE TABLE budget_shares (
+-- Budget access table (access control list for budgets)
+-- This is the single source of truth for budget ownership
+CREATE TABLE budget_access (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   budget_id UUID NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
-  shared_by_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  shared_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
   shared_with_email TEXT NOT NULL,
   shared_with_user_id UUID REFERENCES users(id) ON DELETE CASCADE,
   permission TEXT NOT NULL DEFAULT 'view' CHECK (permission IN ('view', 'edit', 'owner')),
@@ -257,12 +268,22 @@ CREATE TABLE budget_shares (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_shares_budget_id ON budget_shares(budget_id);
-CREATE INDEX idx_shares_shared_with ON budget_shares(shared_with_user_id) WHERE shared_with_user_id IS NOT NULL;
+COMMENT ON TABLE budget_access IS
+  'Access control list for budgets. Defines who can access each budget and with what permission level (view/edit/owner). This is the single source of truth for budget ownership.';
 
--- Budget sharing constraint (prevent duplicate shares)
-ALTER TABLE budget_shares
-ADD CONSTRAINT unique_budget_share
+COMMENT ON COLUMN budget_access.shared_by_user_id IS
+  'User who granted this access (may be NULL if the granter deleted their account)';
+
+CREATE INDEX idx_budget_access_budget_id ON budget_access(budget_id);
+CREATE INDEX idx_budget_access_user_id ON budget_access(shared_with_user_id) WHERE shared_with_user_id IS NOT NULL;
+-- Composite index for history retention trigger and access control queries
+-- Used when finding budget owner (retention) or checking user permissions (API routes)
+CREATE INDEX idx_budget_access_permission_lookup ON budget_access(budget_id, permission, accepted_at)
+  WHERE accepted_at IS NOT NULL;
+
+-- Budget access constraint (prevent duplicate access grants)
+ALTER TABLE budget_access
+ADD CONSTRAINT unique_budget_access
 UNIQUE (budget_id, shared_with_email);
 
 -- Public budget users table (for unlimited public budget subscriptions)
@@ -305,10 +326,12 @@ CREATE TABLE history (
   -- Account info at time of resolution
   account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
   account_name TEXT,
+  transfer_to_account_id UUID REFERENCES accounts(id) ON DELETE SET NULL,
+  transfer_to_account_name TEXT,
 
   -- Category info at time of resolution
   category_id UUID REFERENCES categories(id) ON DELETE SET NULL,
-  category_type CHAR(1) CHECK (category_type IN ('I', 'E')),
+  category_type CHAR(1) CHECK (category_type IN ('I', 'E', 'T')),
   category_name TEXT,
 
   -- Category styling (copied from category at resolution time)
@@ -347,6 +370,8 @@ CREATE INDEX idx_history_created_at_desc ON history(created_at DESC);
 CREATE INDEX idx_history_due_date ON history(due_date);
 CREATE INDEX idx_history_budget_status_created_at ON history(budget_id, status, created_at DESC);
 CREATE INDEX idx_history_change_id ON history(change_id);
+-- FIFO deletion index for non-premium users (retention trigger queries oldest records ASC)
+CREATE INDEX idx_history_budget_created_at_asc ON history(budget_id, created_at ASC);
 
 -- Full-text search index using GIN for efficient text search
 CREATE INDEX idx_history_search ON history USING GIN(search_vector);
@@ -456,6 +481,7 @@ $$ LANGUAGE plpgsql IMMUTABLE;
 -- Function to check if user has access to budget (ownership, sharing, or public subscription)
 -- STABLE: Result won't change within transaction (enables RLS query optimization)
 -- This function is used by ALL RLS policies to check budget access
+-- NOTE: budgets.user_id removed - budget_access is the ONLY source of truth
 CREATE OR REPLACE FUNCTION fn_user_can_access_budget(
   p_user_id UUID,
   p_budget_id UUID,
@@ -468,10 +494,15 @@ DECLARE
   v_has_access BOOLEAN;
   v_is_public BOOLEAN;
 BEGIN
-  -- Check if user owns the budget
+  -- Check if user is an owner via budget_access
+  -- NOTE: Removed budgets.user_id check - budget_access is now the ONLY source of truth
   SELECT EXISTS(
-    SELECT 1 FROM budgets
-    WHERE id = p_budget_id AND user_id = p_user_id
+    SELECT 1 FROM budget_access
+    WHERE budget_id = p_budget_id
+      AND shared_with_user_id = p_user_id
+      AND permission = 'owner'
+      AND accepted_at IS NOT NULL
+      AND (expires_at IS NULL OR expires_at > NOW())
   ) INTO v_has_access;
 
   IF v_has_access THEN
@@ -502,7 +533,7 @@ BEGIN
   -- Check if budget is shared with user via direct sharing
   IF p_required_permission = 'view' THEN
     SELECT EXISTS(
-      SELECT 1 FROM budget_shares
+      SELECT 1 FROM budget_access
       WHERE budget_id = p_budget_id
         AND shared_with_user_id = p_user_id
         AND accepted_at IS NOT NULL
@@ -510,7 +541,7 @@ BEGIN
     ) INTO v_has_access;
   ELSIF p_required_permission = 'edit' THEN
     SELECT EXISTS(
-      SELECT 1 FROM budget_shares
+      SELECT 1 FROM budget_access
       WHERE budget_id = p_budget_id
         AND shared_with_user_id = p_user_id
         AND permission IN ('edit', 'owner')
@@ -519,7 +550,7 @@ BEGIN
     ) INTO v_has_access;
   ELSIF p_required_permission = 'owner' THEN
     SELECT EXISTS(
-      SELECT 1 FROM budget_shares
+      SELECT 1 FROM budget_access
       WHERE budget_id = p_budget_id
         AND shared_with_user_id = p_user_id
         AND permission = 'owner'
@@ -533,7 +564,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION fn_user_can_access_budget IS
-  'Checks if user has access to a budget via ownership, direct sharing, or public budget subscription. Public budgets grant view-only access.';
+  'Checks if user has access to a budget via budget_access table (ownership or sharing) or public budget subscription. NOTE: budgets.user_id removed - budget_access is the single source of truth.';
 
 -- Function to validate account belongs to budget
 CREATE OR REPLACE FUNCTION fn_validate_account_budget(
@@ -579,16 +610,19 @@ $$ LANGUAGE plpgsql;
 -- ============================================================================
 
 -- View for budgets with field mappings (sort removed per migration 011)
+-- NOTE: usr field removed - budget ownership is now in budget_access table
 CREATE OR REPLACE VIEW v_budgets AS
 SELECT
   b.id AS id,
-  b.user_id AS usr,
   b.name AS nm,
   b.currency AS cur,
   b.is_ai_generated AS ai,
   b.is_integrated_ai AS "int",
   b.is_public AS "isPub"
 FROM budgets b;
+
+COMMENT ON VIEW v_budgets IS
+  'Budget view with field mappings. NOTE: user_id removed - use budget_access to determine ownership.';
 
 -- View for accounts with field mappings
 CREATE OR REPLACE VIEW v_accounts AS
@@ -750,7 +784,7 @@ SELECT
 FROM history h;
 
 -- View for budget shares with field mappings
-CREATE OR REPLACE VIEW v_budget_shares AS
+CREATE OR REPLACE VIEW v_budget_access AS
 SELECT
   bs.id,
   bs.budget_id,
@@ -769,42 +803,49 @@ SELECT
   u.display_name AS shared_by_name,
   u.email AS shared_by_email
 
-FROM budget_shares bs
+FROM budget_access bs
 JOIN budgets b ON bs.budget_id = b.id
 JOIN users u ON bs.shared_by_user_id = u.id;
 
 -- View for user's accessible budgets (owned or shared)
 -- Updated to exclude sort from budgets per migration 011
+-- NOTE: Ownership determined solely by budget_access table
 CREATE OR REPLACE VIEW v_user_accessible_budgets AS
+-- Owned budgets (via budget_access with permission='owner')
 SELECT
   b.id,
-  b.usr,
   b.nm,
   b.cur,
   b.ai,
   b."int",
-  u.id AS viewer_user_id,
+  ba.shared_with_user_id AS viewer_user_id,
   'owner' AS access_type,
-  'admin' AS permission
+  'owner' AS permission
 FROM v_budgets b
-JOIN users u ON b.usr = u.id
+INNER JOIN budget_access ba ON b.id = ba.budget_id
+WHERE ba.permission = 'owner'
+  AND ba.accepted_at IS NOT NULL
 
 UNION ALL
 
+-- Shared budgets (via budget_access with permission='edit' or 'view')
 SELECT
   b.id,
-  b.usr,
   b.nm,
   b.cur,
   b.ai,
   b."int",
-  bs.shared_with_user_id AS viewer_user_id,
+  ba.shared_with_user_id AS viewer_user_id,
   'shared' AS access_type,
-  bs.permission
+  ba.permission
 FROM v_budgets b
-JOIN budget_shares bs ON b.id = bs.budget_id
-WHERE bs.accepted_at IS NOT NULL
-  AND (bs.expires_at IS NULL OR bs.expires_at > NOW());
+JOIN budget_access ba ON b.id = ba.budget_id
+WHERE ba.permission IN ('edit', 'view')
+  AND ba.accepted_at IS NOT NULL
+  AND (ba.expires_at IS NULL OR ba.expires_at > NOW());
+
+COMMENT ON VIEW v_user_accessible_budgets IS
+  'All budgets accessible to users (owned or shared). NOTE: Ownership determined solely by budget_access.';
 
 -- ============================================================================
 -- SEARCH FUNCTIONS
@@ -937,6 +978,125 @@ END;
 $$;
 
 -- ============================================================================
+-- HISTORY RETENTION FUNCTIONS
+-- ============================================================================
+-- Implements tiered history retention based on user subscription status:
+-- - Non-premium users: 1000 records maximum (FIFO)
+-- - Premium users: 5 years + current year to date
+
+-- Function to enforce history retention limits
+CREATE OR REPLACE FUNCTION fn_enforce_history_retention(
+  p_user_id UUID,
+  p_budget_id UUID
+)
+RETURNS INTEGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_is_premium BOOLEAN;
+  v_records_deleted INTEGER := 0;
+  v_retention_cutoff TIMESTAMPTZ;
+  v_max_records INTEGER;
+  v_current_count INTEGER;
+  v_records_to_delete INTEGER;
+BEGIN
+  -- Check if user has premium access using existing function from 001_shared.sql
+  v_is_premium := fn_user_has_premium(p_user_id);
+
+  IF v_is_premium THEN
+    -- Premium: Keep 5 years + current year to date
+    -- Calculate cutoff: 5 years before January 1st of current year
+    v_retention_cutoff := (date_trunc('year', CURRENT_TIMESTAMP) - INTERVAL '5 years')::TIMESTAMPTZ;
+
+    -- Delete records older than cutoff
+    DELETE FROM history
+    WHERE budget_id = p_budget_id
+      AND created_at < v_retention_cutoff;
+
+    GET DIAGNOSTICS v_records_deleted = ROW_COUNT;
+
+  ELSE
+    -- Non-premium: Keep maximum 1000 records (FIFO)
+    v_max_records := 1000;
+
+    -- Count current records for this budget
+    SELECT COUNT(*) INTO v_current_count
+    FROM history
+    WHERE budget_id = p_budget_id;
+
+    -- If over limit, delete oldest records
+    IF v_current_count > v_max_records THEN
+      v_records_to_delete := v_current_count - v_max_records;
+
+      -- Delete oldest records by created_at
+      DELETE FROM history
+      WHERE id IN (
+        SELECT id FROM history
+        WHERE budget_id = p_budget_id
+        ORDER BY created_at ASC
+        LIMIT v_records_to_delete
+      );
+
+      GET DIAGNOSTICS v_records_deleted = ROW_COUNT;
+    END IF;
+  END IF;
+
+  RETURN v_records_deleted;
+END;
+$$;
+
+COMMENT ON FUNCTION fn_enforce_history_retention IS
+  'Enforces history retention limits: 1000 records for non-premium, 5 years + current year for premium. Called after each history insert.';
+
+-- Trigger function to enforce retention limits after inserting history
+CREATE OR REPLACE FUNCTION fn_trigger_enforce_history_retention()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_user_id UUID;
+  v_deleted_count INTEGER;
+BEGIN
+  -- Get user_id from the budget that owns this history record
+  -- Uses budget_access table to find the owner
+  SELECT ba.shared_with_user_id INTO v_user_id
+  FROM budget_access ba
+  WHERE ba.budget_id = NEW.budget_id
+    AND ba.permission = 'owner'
+    AND ba.accepted_at IS NOT NULL
+  LIMIT 1;
+
+  -- If no owner found (shouldn't happen), skip enforcement
+  IF v_user_id IS NULL THEN
+    RETURN NEW;
+  END IF;
+
+  -- Enforce retention limits
+  v_deleted_count := fn_enforce_history_retention(v_user_id, NEW.budget_id);
+
+  -- Log if records were deleted (optional)
+  IF v_deleted_count > 0 THEN
+    RAISE NOTICE 'History retention: Deleted % old records for budget %', v_deleted_count, NEW.budget_id;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+COMMENT ON FUNCTION fn_trigger_enforce_history_retention IS
+  'Trigger function that enforces history retention after each insert based on budget owner premium status.';
+
+-- Create trigger (must come after function definition)
+DROP TRIGGER IF EXISTS trigger_enforce_history_retention ON history;
+CREATE TRIGGER trigger_enforce_history_retention
+  AFTER INSERT ON history
+  FOR EACH ROW
+  EXECUTE FUNCTION fn_trigger_enforce_history_retention();
+
+COMMENT ON TRIGGER trigger_enforce_history_retention ON history IS
+  'Automatically enforces history retention limits after each insert based on budget owner premium status.';
+
+-- ============================================================================
 -- BUDGET FUNCTIONS
 -- ============================================================================
 
@@ -999,6 +1159,7 @@ END;
 $$;
 
 -- Delete budget (hard delete with cascading)
+-- RULE: Can only delete if user is the ONLY owner (single owner rule)
 CREATE OR REPLACE FUNCTION fn_delete_budget(
   p_user_id UUID,
   p_budget_id UUID
@@ -1006,10 +1167,25 @@ CREATE OR REPLACE FUNCTION fn_delete_budget(
 RETURNS void
 LANGUAGE plpgsql
 AS $$
+DECLARE
+  v_owner_count INTEGER;
 BEGIN
   -- Verify user owns the budget
   IF NOT fn_user_can_access_budget(p_user_id, p_budget_id, 'owner') THEN
     RAISE EXCEPTION 'User does not have permission to delete this budget';
+  END IF;
+
+  -- Count accepted owners for this budget
+  SELECT COUNT(*) INTO v_owner_count
+  FROM budget_access
+  WHERE budget_id = p_budget_id
+    AND permission = 'owner'
+    AND accepted_at IS NOT NULL;
+
+  -- Enforce single owner rule: cannot delete budget with multiple owners
+  IF v_owner_count > 1 THEN
+    RAISE EXCEPTION 'Cannot delete budget with multiple owners (% owners). Remove your access instead.', v_owner_count
+      USING ERRCODE = '23503'; -- foreign_key_violation
   END IF;
 
   -- Hard delete (cascades to all related data via ON DELETE CASCADE)
@@ -1018,46 +1194,27 @@ BEGIN
 END;
 $$;
 
+COMMENT ON FUNCTION fn_delete_budget IS
+  'Delete a budget. RULE: User must be the ONLY owner. If multiple owners exist, owners must remove themselves individually. Last owner removal triggers automatic budget deletion.';
+
 -- ============================================================================
 -- USER BUDGET SORT TRIGGER FUNCTIONS (from migration 010)
 -- ============================================================================
 
--- Automatically add sort record when a budget is created
-CREATE OR REPLACE FUNCTION fn_create_user_budget_sort_on_budget_create()
+-- NOTE: The old trigger on budgets INSERT has been removed because budgets.user_id no longer exists
+-- Instead, user_budget_sort entries are created when owner entries are created in budget_access
+-- See fn_create_user_budget_sort_on_owner_access() below
+
+-- Automatically add sort record when budget access is granted (including owners)
+-- This replaces the old budget creation trigger since budgets.user_id no longer exists
+CREATE OR REPLACE FUNCTION fn_create_user_budget_sort_on_owner_access()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
 DECLARE
   max_sort NUMERIC(15, 8);
 BEGIN
-  -- Get max sort_order for this user (default to 0 if none exist)
-  SELECT COALESCE(MAX(sort_order), 0) INTO max_sort
-  FROM user_budget_sort
-  WHERE user_id = NEW.user_id;
-
-  -- Create sort record for the budget owner
-  INSERT INTO user_budget_sort (user_id, budget_id, sort_order)
-  VALUES (NEW.user_id, NEW.id, max_sort + 1)
-  ON CONFLICT (user_id, budget_id) DO NOTHING;
-
-  RETURN NEW;
-END;
-$$;
-
-CREATE TRIGGER trigger_create_user_budget_sort_on_budget_create
-  AFTER INSERT ON budgets
-  FOR EACH ROW
-  EXECUTE FUNCTION fn_create_user_budget_sort_on_budget_create();
-
--- Automatically add sort record when a budget is shared
-CREATE OR REPLACE FUNCTION fn_create_user_budget_sort_on_share()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-AS $$
-DECLARE
-  max_sort NUMERIC(15, 8);
-BEGIN
-  -- Only proceed if share was accepted and recipient user ID is set
+  -- Only proceed if access was accepted and recipient user ID is set
   IF NEW.accepted_at IS NOT NULL AND NEW.shared_with_user_id IS NOT NULL THEN
     -- Get max sort_order for the recipient user (default to 0 if none exist)
     SELECT COALESCE(MAX(sort_order), 0) INTO max_sort
@@ -1074,10 +1231,26 @@ BEGIN
 END;
 $$;
 
-CREATE TRIGGER trigger_create_user_budget_sort_on_share
-  AFTER INSERT OR UPDATE ON budget_shares
+COMMENT ON FUNCTION fn_create_user_budget_sort_on_owner_access IS
+  'Automatically create user_budget_sort entry when a user gets access to a budget (via budget_access). Handles both owners and shared users.';
+
+CREATE TRIGGER trigger_create_user_budget_sort_on_owner_access_insert
+  AFTER INSERT ON budget_access
   FOR EACH ROW
-  EXECUTE FUNCTION fn_create_user_budget_sort_on_share();
+  EXECUTE FUNCTION fn_create_user_budget_sort_on_owner_access();
+
+CREATE TRIGGER trigger_create_user_budget_sort_on_owner_access_update
+  AFTER UPDATE ON budget_access
+  FOR EACH ROW
+  WHEN (
+    NEW.accepted_at IS NOT NULL
+    AND NEW.shared_with_user_id IS NOT NULL
+    AND (
+      OLD.accepted_at IS NULL
+      OR OLD.shared_with_user_id IS NULL
+    )
+  )
+  EXECUTE FUNCTION fn_create_user_budget_sort_on_owner_access();
 
 -- Automatically add sort record when subscribing to public budget
 CREATE OR REPLACE FUNCTION fn_create_user_budget_sort_on_public_subscribe()
@@ -1121,7 +1294,7 @@ BEGIN
   -- Check if this is an update to an existing share (by email)
   -- If so, allow it regardless of count (permission updates, etc.)
   SELECT EXISTS(
-    SELECT 1 FROM budget_shares
+    SELECT 1 FROM budget_access
     WHERE budget_id = NEW.budget_id
       AND LOWER(shared_with_email) = LOWER(NEW.shared_with_email)
       AND id != COALESCE(NEW.id, '00000000-0000-0000-0000-000000000000'::uuid)
@@ -1134,7 +1307,7 @@ BEGIN
 
   -- Count current accepted shares for this budget
   SELECT COUNT(*)::INTEGER INTO v_share_count
-  FROM budget_shares
+  FROM budget_access
   WHERE budget_id = NEW.budget_id
     AND shared_with_user_id IS NOT NULL
     AND accepted_at IS NOT NULL
@@ -1155,12 +1328,111 @@ $$;
 COMMENT ON FUNCTION fn_check_budget_share_limit() IS
   'Enforces maximum of 100 accepted shares per budget for performance reasons (SSE broadcast O(n) complexity). For unlimited sharing, use Public Budgets feature instead.';
 
-DROP TRIGGER IF EXISTS trigger_check_budget_share_limit ON budget_shares;
+DROP TRIGGER IF EXISTS trigger_check_budget_share_limit ON budget_access;
 
 CREATE TRIGGER trigger_check_budget_share_limit
-  BEFORE INSERT ON budget_shares
+  BEFORE INSERT ON budget_access
   FOR EACH ROW
   EXECUTE FUNCTION fn_check_budget_share_limit();
+
+-- ============================================================================
+-- ORPHANED BUDGET CLEANUP
+-- ============================================================================
+-- When the last owner is removed, automatically delete the budget
+
+CREATE OR REPLACE FUNCTION fn_delete_budget_when_last_owner_removed()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  -- If an owner access was deleted, check if budget still has any owners
+  IF OLD.permission = 'owner' THEN
+    -- Check if any other owners exist for this budget
+    IF NOT EXISTS(
+      SELECT 1 FROM budget_access
+      WHERE budget_id = OLD.budget_id
+        AND permission = 'owner'
+        AND accepted_at IS NOT NULL
+    ) THEN
+      -- No more owners, delete the budget (cascades to all related data)
+      DELETE FROM budgets WHERE id = OLD.budget_id;
+      RAISE NOTICE 'Budget % deleted (no owners remaining)', OLD.budget_id;
+    END IF;
+  END IF;
+
+  RETURN OLD;
+END;
+$$;
+
+COMMENT ON FUNCTION fn_delete_budget_when_last_owner_removed IS
+  'Automatically delete a budget when the last owner is removed from budget_access';
+
+CREATE TRIGGER trigger_delete_budget_when_last_owner_removed
+  AFTER DELETE ON budget_access
+  FOR EACH ROW
+  EXECUTE FUNCTION fn_delete_budget_when_last_owner_removed();
+
+-- ============================================================================
+-- OWNER ACCESS PROTECTION
+-- ============================================================================
+-- Prevent owners from modifying other accepted owners' access
+
+CREATE OR REPLACE FUNCTION fn_prevent_owner_modification()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE
+  v_current_user_id UUID;
+BEGIN
+  -- Safely get current user ID (returns NULL if not set or empty)
+  BEGIN
+    v_current_user_id := current_setting('app.user_id', true)::uuid;
+  EXCEPTION
+    WHEN OTHERS THEN
+      v_current_user_id := NULL;
+  END;
+
+  -- Allow self-modification (user removing/updating their own access)
+  IF OLD.shared_with_user_id IS NOT NULL
+     AND v_current_user_id IS NOT NULL
+     AND OLD.shared_with_user_id = v_current_user_id THEN
+    RETURN COALESCE(NEW, OLD); -- Return NEW for UPDATE, OLD for DELETE
+  END IF;
+
+  -- Allow modification of pending invitations (accepted_at IS NULL)
+  -- Any owner can manage pending owner invitations
+  IF OLD.accepted_at IS NULL THEN
+    RETURN COALESCE(NEW, OLD);
+  END IF;
+
+  -- Block modification of other accepted owners
+  -- Once an owner invitation is accepted, only the owner themselves can modify it
+  IF OLD.permission = 'owner' AND OLD.accepted_at IS NOT NULL THEN
+    RAISE EXCEPTION 'Cannot modify another owner''s access. Owners have equal rights.'
+      USING ERRCODE = 'P0001'; -- raise_exception
+  END IF;
+
+  -- Allow modification of non-owners (edit, view permissions)
+  RETURN COALESCE(NEW, OLD);
+END;
+$$;
+
+COMMENT ON FUNCTION fn_prevent_owner_modification IS
+  'Prevents owners from modifying other accepted owners'' access. Allows self-modification and modification of pending invitations.';
+
+-- Trigger for UPDATE operations (changing permission, etc.)
+CREATE TRIGGER trigger_prevent_owner_modification_update
+  BEFORE UPDATE ON budget_access
+  FOR EACH ROW
+  WHEN (OLD.permission = 'owner' OR NEW.permission = 'owner')
+  EXECUTE FUNCTION fn_prevent_owner_modification();
+
+-- Trigger for DELETE operations (removing access)
+CREATE TRIGGER trigger_prevent_owner_modification_delete
+  BEFORE DELETE ON budget_access
+  FOR EACH ROW
+  WHEN (OLD.permission = 'owner')
+  EXECUTE FUNCTION fn_prevent_owner_modification();
 
 -- ============================================================================
 -- PUBLIC BUDGET FUNCTIONS
@@ -1192,10 +1464,14 @@ BEGIN
     RAISE EXCEPTION 'Budget is not public';
   END IF;
 
-  -- Check if user is the owner (owners don't need to add their own budget)
+  -- Check if user is an owner (owners don't need to add their own budget)
+  -- NOTE: Changed from budgets.user_id to budget_access check
   SELECT EXISTS(
-    SELECT 1 FROM budgets
-    WHERE id = p_budget_id AND user_id = p_user_id
+    SELECT 1 FROM budget_access
+    WHERE budget_id = p_budget_id
+      AND shared_with_user_id = p_user_id
+      AND permission = 'owner'
+      AND accepted_at IS NOT NULL
   ) INTO v_is_owner;
 
   IF v_is_owner THEN
@@ -1216,7 +1492,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION fn_add_public_budget IS
-  'Add a public budget to user''s list. Validates that budget is public and user is not the owner.';
+  'Add a public budget to user''s list. Validates that budget is public and user is not an owner (via budget_access).';
 
 -- Remove public budget from user's list
 CREATE OR REPLACE FUNCTION fn_remove_public_budget(
@@ -1269,7 +1545,7 @@ COMMENT ON FUNCTION fn_get_public_budget_user_count IS
 -- Enable RLS on budget tables
 ALTER TABLE budgets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE user_budget_sort ENABLE ROW LEVEL SECURITY;
-ALTER TABLE budget_shares ENABLE ROW LEVEL SECURITY;
+ALTER TABLE budget_access ENABLE ROW LEVEL SECURITY;
 ALTER TABLE accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE items ENABLE ROW LEVEL SECURITY;
@@ -1286,32 +1562,37 @@ ALTER TABLE history_transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public_budget_users ENABLE ROW LEVEL SECURITY;
 
 -- Budgets (owned or shared)
+-- NOTE: budgets.user_id removed - ownership determined by budget_access table
 CREATE POLICY "Users view accessible budgets" ON budgets
   FOR SELECT
   USING (
-    -- User owns the budget
-    user_id = current_user_id()
-    -- OR budget is public (allows unauthenticated access)
-    OR is_public = true
-    -- OR user has been granted access via sharing
+    -- Budget is public (allows unauthenticated access)
+    is_public = true
+    -- OR user has access via budget_access or public subscription
     OR fn_user_can_access_budget(current_user_id(), budgets.id, 'view'::text)
   );
 
 COMMENT ON POLICY "Users view accessible budgets" ON budgets IS
-  'Allows users to view budgets they own, budgets shared with them, or public budgets (no auth required for public budgets)';
+  'Allows users to view budgets they own (via budget_access), budgets shared with them, or public budgets';
 
-CREATE POLICY "Users insert own budgets" ON budgets
+CREATE POLICY "Users insert budgets" ON budgets
   FOR INSERT
-  WITH CHECK (user_id = current_user_id());
+  WITH CHECK (true); -- Any authenticated user can create budgets
+
+COMMENT ON POLICY "Users insert budgets" ON budgets IS
+  'Any authenticated user can create budgets. Ownership is established by creating an owner entry in budget_access.';
 
 CREATE POLICY "Users update accessible budgets" ON budgets
   FOR UPDATE
   USING ((SELECT fn_user_can_access_budget(current_user_id(), id, 'edit')))
   WITH CHECK ((SELECT fn_user_can_access_budget(current_user_id(), id, 'edit')));
 
-CREATE POLICY "Users delete own budgets" ON budgets
+CREATE POLICY "Budget owners delete budgets" ON budgets
   FOR DELETE
-  USING (user_id = current_user_id());
+  USING (fn_user_can_access_budget(current_user_id(), id, 'owner'));
+
+COMMENT ON POLICY "Budget owners delete budgets" ON budgets IS
+  'Only users with owner permission (via budget_access) can delete budgets';
 
 -- User budget sort
 CREATE POLICY "Users view own budget sort" ON user_budget_sort
@@ -1332,20 +1613,20 @@ CREATE POLICY "Users delete own budget sort" ON user_budget_sort
   USING (user_id = current_user_id());
 
 -- Budget shares (can view shares for accessible budgets)
-CREATE POLICY "Users view budget shares" ON budget_shares
+CREATE POLICY "Users view budget shares" ON budget_access
   FOR SELECT
   USING ((SELECT fn_user_can_access_budget(current_user_id(), budget_id, 'view')));
 
-CREATE POLICY "Owners manage budget shares" ON budget_shares
+CREATE POLICY "Owners manage budget shares" ON budget_access
   FOR INSERT
   WITH CHECK ((SELECT fn_user_can_access_budget(current_user_id(), budget_id, 'owner')));
 
-CREATE POLICY "Owners update budget shares" ON budget_shares
+CREATE POLICY "Owners update budget shares" ON budget_access
   FOR UPDATE
   USING ((SELECT fn_user_can_access_budget(current_user_id(), budget_id, 'owner')))
   WITH CHECK ((SELECT fn_user_can_access_budget(current_user_id(), budget_id, 'owner')));
 
-CREATE POLICY "Owners delete budget shares" ON budget_shares
+CREATE POLICY "Owners delete budget shares" ON budget_access
   FOR DELETE
   USING ((SELECT fn_user_can_access_budget(current_user_id(), budget_id, 'owner')));
 
@@ -1576,16 +1857,22 @@ CREATE POLICY "Budget owners view public budget subscriptions" ON public_budget_
   FOR SELECT
   USING (
     EXISTS(
-      SELECT 1 FROM budgets
-      WHERE id = budget_id AND user_id = current_user_id()
+      SELECT 1 FROM budget_access
+      WHERE budget_id = public_budget_users.budget_id
+        AND shared_with_user_id = current_user_id()
+        AND permission = 'owner'
+        AND accepted_at IS NOT NULL
     )
   );
 
--- Index for RLS performance on budget_shares
-CREATE INDEX IF NOT EXISTS idx_budget_shares_access ON budget_shares(budget_id, shared_with_user_id, accepted_at)
+COMMENT ON POLICY "Budget owners view public budget subscriptions" ON public_budget_users IS
+  'Budget owners (via budget_access) can view who has subscribed to their public budgets';
+
+-- Index for RLS performance on budget_access
+CREATE INDEX IF NOT EXISTS idx_budget_access_access ON budget_access(budget_id, shared_with_user_id, accepted_at)
   WHERE accepted_at IS NOT NULL;
 
 -- Index for shared budgets composite lookup
 CREATE INDEX IF NOT EXISTS idx_shares_user_budget
-ON budget_shares(shared_with_user_id, budget_id)
+ON budget_access(shared_with_user_id, budget_id)
 WHERE shared_with_user_id IS NOT NULL;

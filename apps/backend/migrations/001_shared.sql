@@ -3,6 +3,7 @@
 -- ============================================================================
 -- This migration contains all database objects for core application infrastructure:
 -- - User management (authentication, settings, preferences)
+-- - Geo-blocking and GDPR compliance (attestations)
 -- - Subscriptions and payment tracking
 -- - Manual premium override
 -- - AI sessions and token usage tracking
@@ -11,8 +12,6 @@
 --
 -- Main features (budgets, receipts, shopping lists) are in separate migrations:
 -- - 002_budget_feature.sql
--- - 003_receipt_feature.sql
--- - 004_grocery_list_feature.sql
 
 -- Enable required extensions
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
@@ -39,6 +38,11 @@ CREATE TABLE users (
   manual_premium_set_at TIMESTAMPTZ,
   manual_premium_set_by TEXT,
 
+  -- Geo-blocking and compliance tracking
+  signup_country CHAR(2),
+  signup_ip_address INET,
+  attested_us_resident BOOLEAN DEFAULT false,
+
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -47,12 +51,18 @@ CREATE INDEX idx_users_firebase_uid ON users(firebase_uid);
 CREATE INDEX idx_users_email ON users(email);
 CREATE INDEX idx_users_created_desc ON users(created_at DESC);
 CREATE INDEX idx_users_manual_premium_override ON users(manual_premium_override) WHERE manual_premium_override = true;
+CREATE INDEX idx_users_signup_country ON users(signup_country);
 
 -- Comments for manual premium override
 COMMENT ON COLUMN users.manual_premium_override IS 'When true, user has premium access regardless of Stripe status. Used for manual grants by admins.';
 COMMENT ON COLUMN users.manual_premium_reason IS 'Why premium was manually granted (e.g., "Testing", "Support ticket #123", "Team member")';
 COMMENT ON COLUMN users.manual_premium_set_at IS 'When the manual premium override was set';
 COMMENT ON COLUMN users.manual_premium_set_by IS 'Who set the manual override (admin email or system)';
+
+-- Comments for geo-blocking fields
+COMMENT ON COLUMN users.signup_country IS 'ISO 3166-1 alpha-2 country code where user signed up (e.g., US, DE). Used to allow US residents to access app while traveling.';
+COMMENT ON COLUMN users.signup_ip_address IS 'IP address at signup time. Stored for audit/security purposes.';
+COMMENT ON COLUMN users.attested_us_resident IS 'Whether user explicitly attested to being a US resident during signup.';
 
 -- Email preferences (normalized from User.emlPref)
 CREATE TABLE email_preferences (
@@ -74,11 +84,13 @@ CREATE TABLE user_settings (
   ai_enabled BOOLEAN DEFAULT true,
   ai_reasoning_level TEXT DEFAULT 'low' CHECK (ai_reasoning_level IN ('minimal', 'low', 'medium', 'high')),
   use_integrated_ai BOOLEAN DEFAULT true,
+  dismiss_history_limit_warning BOOLEAN DEFAULT false,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 COMMENT ON COLUMN user_settings.max_events_per_day IS 'Maximum number of events to display per day in calendar month view (NULL = show all)';
+COMMENT ON COLUMN user_settings.dismiss_history_limit_warning IS 'When true, user has permanently dismissed the history limit warning modal (free tier only)';
 
 -- Subscriptions table
 CREATE TABLE subscriptions (
@@ -105,6 +117,54 @@ CREATE INDEX idx_subscriptions_user_id ON subscriptions(user_id);
 CREATE INDEX idx_subscriptions_stripe_customer_id ON subscriptions(stripe_customer_id) WHERE stripe_customer_id IS NOT NULL;
 CREATE INDEX idx_subscriptions_status ON subscriptions(status);
 CREATE INDEX idx_subscriptions_expires_at ON subscriptions(expires_at) WHERE expires_at IS NOT NULL;
+
+-- ============================================================================
+-- ATTESTATIONS TABLE (GEO-BLOCKING COMPLIANCE)
+-- ============================================================================
+
+-- Attestations table stores records of users attesting to US residency
+-- This provides legal protection for GDPR compliance by proving users
+-- claimed US residency before we processed their data
+CREATE TABLE attestations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  attestation_id UUID NOT NULL UNIQUE, -- Client-generated ID from localStorage
+  ip_address INET NOT NULL,
+  ip_country CHAR(2) NOT NULL,
+  ip_region TEXT,
+  ip_city TEXT,
+  checkbox_text TEXT NOT NULL, -- Exact text of attestation for legal record
+  created_at TIMESTAMP DEFAULT NOW(),
+
+  -- Fields filled in after authentication attempt
+  resulted_in_signup BOOLEAN DEFAULT NULL, -- NULL = pending, true/false after auth
+  firebase_uid TEXT, -- Filled in after auth attempt
+  user_id UUID REFERENCES users(id) ON DELETE SET NULL, -- Filled in if signup succeeded
+  existing_user BOOLEAN, -- Was this user already in database?
+  rejection_reason TEXT, -- If rejected, why?
+
+  -- Metadata
+  user_agent TEXT,
+
+  CONSTRAINT valid_result CHECK (
+    resulted_in_signup IS NULL OR
+    (resulted_in_signup = true AND user_id IS NOT NULL) OR
+    (resulted_in_signup = false AND rejection_reason IS NOT NULL)
+  )
+);
+
+-- Indexes for attestations table
+CREATE INDEX idx_attestations_id ON attestations(attestation_id);
+CREATE INDEX idx_attestations_firebase_uid ON attestations(firebase_uid);
+CREATE INDEX idx_attestations_user_id ON attestations(user_id);
+CREATE INDEX idx_attestations_created_at ON attestations(created_at);
+CREATE INDEX idx_attestations_ip_country ON attestations(ip_country);
+
+-- Comments for documentation
+COMMENT ON TABLE attestations IS 'Records of users attesting to US residency. Provides legal protection for GDPR compliance by proving users claimed US residency before data processing.';
+COMMENT ON COLUMN attestations.attestation_id IS 'Client-generated UUID stored in localStorage before authentication. Used to match attestation to user after Google Auth.';
+COMMENT ON COLUMN attestations.checkbox_text IS 'Exact text of the attestation checkbox. Stored for legal evidence in case of regulatory inquiry.';
+COMMENT ON COLUMN attestations.resulted_in_signup IS 'NULL=pending (attestation made but auth not attempted yet), true=signup succeeded, false=signup rejected.';
+COMMENT ON COLUMN attestations.rejection_reason IS 'Why signup was rejected (e.g., "Non-US IP for new signup", "Missing attestation").';
 
 -- ============================================================================
 -- AI SESSIONS AND TOKEN USAGE TABLES
@@ -628,21 +688,39 @@ CREATE OR REPLACE FUNCTION fn_create_user(
   p_timezone TEXT,
   p_photo_url TEXT,
   p_email_preferences TEXT,
-  p_ai_preferences TEXT
+  p_ai_preferences TEXT,
+  -- Geo-blocking parameters (optional for backward compatibility)
+  p_signup_country CHAR(2) DEFAULT 'US',
+  p_signup_ip_address INET DEFAULT NULL,
+  p_attested_us_resident BOOLEAN DEFAULT true
 )
 RETURNS TABLE(p_user_id UUID) AS $$
 DECLARE
   v_user_id UUID;
   v_email_prefs JSONB;
+  v_existing_user_id UUID;
 BEGIN
+  -- Check if user already exists with this firebase_uid
+  SELECT id INTO v_existing_user_id
+  FROM users
+  WHERE firebase_uid = p_firebase_uid;
+
+  -- If user exists, return their ID (idempotent behavior)
+  IF v_existing_user_id IS NOT NULL THEN
+    RETURN QUERY SELECT v_existing_user_id;
+    RETURN;
+  END IF;
+
   -- Generate new user ID
   v_user_id := uuid_generate_v4();
 
-  -- Insert user
+  -- Insert user with geo-blocking fields
   INSERT INTO users (
-    id, firebase_uid, email, display_name, provider, locale, photo_url
+    id, firebase_uid, email, display_name, provider, locale, photo_url,
+    signup_country, signup_ip_address, attested_us_resident
   ) VALUES (
-    v_user_id, p_firebase_uid, p_email, p_display_name, p_provider, p_locale, p_photo_url
+    v_user_id, p_firebase_uid, p_email, p_display_name, p_provider, p_locale, p_photo_url,
+    p_signup_country, p_signup_ip_address, p_attested_us_resident
   );
 
   -- Create user settings (with timezone and defaults)
@@ -685,7 +763,10 @@ SELECT
   u.provider AS prv,
   u.locale AS loc,
   u.last_login AS "in",
-  u.created_at AS up
+  u.created_at AS up,
+  u.signup_country AS signup_country,
+  u.signup_ip_address AS signup_ip_address,
+  u.attested_us_resident AS attested_us_resident
 
 FROM users u;
 
@@ -701,6 +782,7 @@ SELECT
   us.ai_enabled AS "aiEnabled",
   us.ai_reasoning_level AS "aiReasoningLevel",
   us.use_integrated_ai AS "useIntegratedAI",
+  us.dismiss_history_limit_warning AS "dismissHistoryLimitWarning",
 
   -- Email preferences as nested object
   json_build_object(
@@ -787,7 +869,7 @@ BEGIN
     v_settings := p_settings::JSONB;
 
     INSERT INTO user_settings (
-      user_id, last_selected_budget_id, planner_header_type, max_events_per_day, timezone, ai_enabled, ai_reasoning_level, use_integrated_ai
+      user_id, last_selected_budget_id, planner_header_type, max_events_per_day, timezone, ai_enabled, ai_reasoning_level, use_integrated_ai, dismiss_history_limit_warning
     ) VALUES (
       p_user_id,
       (v_settings->>'bgt')::UUID,
@@ -796,7 +878,8 @@ BEGIN
       v_settings->>'tz',
       (v_settings->>'aiEnabled')::BOOLEAN,
       v_settings->>'aiReasoningLevel',
-      (v_settings->>'useIntegratedAI')::BOOLEAN
+      (v_settings->>'useIntegratedAI')::BOOLEAN,
+      (v_settings->>'dismissHistoryLimitWarning')::BOOLEAN
     )
     ON CONFLICT (user_id) DO UPDATE SET
       last_selected_budget_id = CASE WHEN v_settings ? 'bgt' THEN EXCLUDED.last_selected_budget_id ELSE user_settings.last_selected_budget_id END,
@@ -806,6 +889,7 @@ BEGIN
       ai_enabled = CASE WHEN v_settings ? 'aiEnabled' THEN EXCLUDED.ai_enabled ELSE user_settings.ai_enabled END,
       ai_reasoning_level = CASE WHEN v_settings ? 'aiReasoningLevel' THEN EXCLUDED.ai_reasoning_level ELSE user_settings.ai_reasoning_level END,
       use_integrated_ai = CASE WHEN v_settings ? 'useIntegratedAI' THEN EXCLUDED.use_integrated_ai ELSE user_settings.use_integrated_ai END,
+      dismiss_history_limit_warning = CASE WHEN v_settings ? 'dismissHistoryLimitWarning' THEN EXCLUDED.dismiss_history_limit_warning ELSE user_settings.dismiss_history_limit_warning END,
       updated_at = NOW();
   END IF;
 END;

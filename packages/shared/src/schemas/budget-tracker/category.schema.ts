@@ -13,8 +13,8 @@ import {
 
 // Base category schema (for backups - no ID, no bgt)
 export const CategoryBaseSchema = z.object({
-  // "I" (income) or "E" (expense)
-  typ: z.enum(['I', 'E']),
+  // "I" (income), "E" (expense), or "T" (transfer)
+  typ: z.enum(['I', 'E', 'T']),
   // The display name of the category
   nm: nameSchema,
   // Optional description for the category
@@ -59,7 +59,7 @@ export const CategorySchema: z.ZodType<Category> = CategoryBaseSchema.extend({
 // Allow both 'tp' and 'typ' for compatibility
 export const CreateCategorySchema = z.union([
   z.object({
-    typ: z.enum(['I', 'E']),
+    typ: z.enum(['I', 'E', 'T']),
     nm: z.string().min(1, 'Category name is required'),
     des: z.string().optional(),
     par: z.string().optional(),
@@ -70,7 +70,7 @@ export const CreateCategorySchema = z.union([
     bg: z.string().optional(),
   }),
   z.object({
-    tp: z.enum(['I', 'E']),
+    tp: z.enum(['I', 'E', 'T']),
     nm: z.string().min(1, 'Category name is required'),
     des: z.string().optional(),
     par: z.string().optional(),

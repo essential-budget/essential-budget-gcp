@@ -65,7 +65,7 @@ export class UserRepository extends BaseRepository<User> {
   ): Promise<User> {
     const params: CreateUserParams & {
       p_signup_country?: string;
-      p_signup_ip_address?: string;
+      p_signup_ip_address?: string | null;
       p_attested_us_resident?: boolean;
     } = {
       p_firebase_uid: firebaseUid,
@@ -82,7 +82,7 @@ export class UserRepository extends BaseRepository<User> {
       }),
       p_ai_preferences: null,
       p_signup_country: signupCountry || 'US',
-      p_signup_ip_address: signupIpAddress || undefined,
+      p_signup_ip_address: signupIpAddress || null,
       p_attested_us_resident: attestedUsResident !== undefined ? attestedUsResident : true
     };
 

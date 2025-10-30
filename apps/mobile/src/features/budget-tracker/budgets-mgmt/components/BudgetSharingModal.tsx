@@ -88,29 +88,36 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
   };
 
   // Load shares when modal opens
-  const loadShares = useCallback(async () => {
-    if (!budget?.id || !isOpen) return;
+  const loadShares = useCallback(
+    async (showLoading = true) => {
+      if (!budget?.id || !isOpen) return;
 
-    setIsLoading(true);
-    setError(null);
+      if (showLoading) {
+        setIsLoading(true);
+      }
+      setError(null);
 
-    try {
-      const budgetShares = await budgetTrackerService.getBudgetShares(
-        budget.id,
-      );
-      setShares(budgetShares);
-    } catch (err) {
-      console.error('Failed to load budget shares:', err);
-      setError('Failed to load budget shares');
-      presentToast({
-        message: 'Failed to load budget shares',
-        duration: 3000,
-        color: 'danger',
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  }, [budget?.id, isOpen, budgetTrackerService, presentToast]);
+      try {
+        const budgetShares = await budgetTrackerService.getBudgetShares(
+          budget.id,
+        );
+        setShares(budgetShares);
+      } catch (err) {
+        console.error('Failed to load budget shares:', err);
+        setError('Failed to load budget shares');
+        presentToast({
+          message: 'Failed to load budget shares',
+          duration: 3000,
+          color: 'danger',
+        });
+      } finally {
+        if (showLoading) {
+          setIsLoading(false);
+        }
+      }
+    },
+    [budget?.id, isOpen, budgetTrackerService, presentToast],
+  );
 
   // Initialize when modal opens
   useEffect(() => {
@@ -126,7 +133,7 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
       setTouched(false);
       setError(null);
     }
-  }, [isOpen, budget?.id, loadShares]);
+  }, [isOpen, budget?.id, (budget as any)?.isPub, loadShares]);
 
   const handleShareBudget = async () => {
     setTouched(true);
@@ -155,18 +162,12 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
         shareValidation.data.permission,
       );
 
-      presentToast({
-        message: `Budget shared with ${newShare.email}`,
-        duration: 2000,
-        color: 'success',
-      });
-
       // Reset form
       setNewShare({ email: '', permission: 'view' });
       setTouched(false);
 
-      // Reload shares in modal
-      await loadShares();
+      // Reload shares in modal (without showing loading spinner)
+      await loadShares(false);
     } catch (err: any) {
       console.error('Failed to share budget:', err);
       const errorMessage = err?.message || 'Failed to share budget';
@@ -185,7 +186,12 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
     share: BudgetShareResponse,
     newPermission: PermissionLevel,
   ) => {
-    if (!budget?.id || !validateBudgetId(budget.id) || !share.shared_with_user_id) return;
+    if (
+      !budget?.id ||
+      !validateBudgetId(budget.id) ||
+      !share.shared_with_user_id
+    )
+      return;
 
     try {
       await budgetTrackerService.updateSharePermission(
@@ -194,14 +200,8 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
         newPermission,
       );
 
-      presentToast({
-        message: 'Permission updated',
-        duration: 2000,
-        color: 'success',
-      });
-
-      // Reload shares
-      await loadShares();
+      // Reload shares (without showing loading spinner)
+      await loadShares(false);
     } catch (err: any) {
       console.error('Failed to update permission:', err);
       presentToast({
@@ -248,14 +248,8 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
                 );
               }
 
-              presentToast({
-                message: isPending ? 'Invitation cancelled' : 'Access revoked',
-                duration: 2000,
-                color: 'success',
-              });
-
-              // Reload shares
-              await loadShares();
+              // Reload shares (without showing loading spinner)
+              await loadShares(false);
             } catch (err: any) {
               console.error('Failed to revoke share:', err);
               presentToast({
@@ -288,16 +282,13 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
 
     const shareCount = shares.length - 1; // Subtract 1 for owner
     const sharedMessage =
-      'This budget will become publicly visible and all current permissions will be permanently deleted.';
-    const standardMessage = 'This budget will become publicly visible.';
-    const message =
       shareCount > 0
-        ? `${sharedMessage}`
-        : `${standardMessage}\n\nAre you sure you want to continue?`;
+        ? 'This budget will become publicly visible to anyone with the link (read-only). Your existing shares will be preserved, allowing editors to continue making changes.'
+        : 'This budget will become publicly visible to anyone with the link (read-only).';
 
     presentAlert({
       header: 'Make Budget Public',
-      message,
+      message: `${sharedMessage}\n\nAre you sure you want to continue?`,
       buttons: [
         {
           text: 'Cancel',
@@ -305,27 +296,15 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
         },
         {
           text: 'Make Public',
-          role: 'destructive',
           handler: async () => {
             try {
-              const result = await budgetTrackerService.makeBudgetPublic(
-                budget.id,
-              );
+              await budgetTrackerService.makeBudgetPublic(budget.id);
 
               // Update local state immediately
               setIsPublic(true);
 
-              presentToast({
-                message:
-                  result.deletedShareCount > 0
-                    ? `Budget is now public. ${result.deletedShareCount} share${result.deletedShareCount === 1 ? '' : 's'} removed.`
-                    : 'Budget is now public',
-                duration: 3000,
-                color: 'success',
-              });
-
-              // Reload shares
-              await loadShares();
+              // Reload shares (without showing loading spinner)
+              await loadShares(false);
             } catch (err: any) {
               console.error('Failed to make budget public:', err);
               presentToast({
@@ -346,7 +325,7 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
     presentAlert({
       header: 'Make Budget Private',
       message:
-        'This budget will return to owner-only access. You can share it again later.',
+        'This budget will no longer be publicly accessible. Your existing shares will be preserved - owners, editors, and viewers will still have access.',
       buttons: [
         {
           text: 'Cancel',
@@ -360,12 +339,6 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
 
               // Update local state immediately
               setIsPublic(false);
-
-              presentToast({
-                message: 'Budget is now private',
-                duration: 2000,
-                color: 'success',
-              });
             } catch (err: any) {
               console.error('Failed to make budget private:', err);
               presentToast({
@@ -412,144 +385,168 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
     >
       <IonContent className="budget-sharing-modal">
         <div className="sharing-container">
-          {/* Add New Share Section - Hide if budget is public */}
-          {budget?.perm === 'owner' && !isPublic && (
+          {/* Add New Share Section */}
+          {budget?.perm === 'owner' && (
             <div className="add-share-section">
               <h3 className="section-title">Add People</h3>
-            <IonList lines="full">
-              <IonItem>
-                <FieldLabel label="Email Address" />
-                <IonInput
-                  type="email"
-                  placeholder="user@example.com"
-                  value={newShare.email}
-                  onIonInput={(e) => {
-                    setNewShare({ ...newShare, email: e.detail.value || '' });
-                    setError(null);
-                  }}
-                  onIonBlur={() => setTouched(true)}
-                  disabled={isSaving}
-                />
-              </IonItem>
+              <IonList lines="full">
+                <IonItem>
+                  <FieldLabel label="Email Address" />
+                  <IonInput
+                    type="email"
+                    placeholder="user@example.com"
+                    value={newShare.email}
+                    onIonInput={(e) => {
+                      setNewShare({ ...newShare, email: e.detail.value || '' });
+                      setError(null);
+                    }}
+                    onIonBlur={() => setTouched(true)}
+                    disabled={isSaving}
+                  />
+                </IonItem>
 
-              <IonItem>
-                <FieldLabel label="Permission" />
-                <IonSelect
-                  value={newShare.permission}
-                  onIonChange={(e) =>
-                    setNewShare({ ...newShare, permission: e.detail.value })
-                  }
-                  disabled={isSaving}
+                <IonItem>
+                  <FieldLabel label="Permission" />
+                  <IonSelect
+                    value={newShare.permission}
+                    onIonChange={(e) =>
+                      setNewShare({ ...newShare, permission: e.detail.value })
+                    }
+                    disabled={isSaving}
+                  >
+                    <IonSelectOption value="view">View Only</IonSelectOption>
+                    <IonSelectOption value="edit">Can Edit</IonSelectOption>
+                    <IonSelectOption value="owner">Owner</IonSelectOption>
+                  </IonSelect>
+                </IonItem>
+              </IonList>
+
+              {touched && error && <FormError message={error} />}
+
+              <div className="button-container">
+                <IonButton
+                  expand="block"
+                  onClick={handleShareBudget}
+                  disabled={isSaving || !newShare.email.trim()}
                 >
-                  <IonSelectOption value="view">View Only</IonSelectOption>
-                  <IonSelectOption value="edit">Can Edit</IonSelectOption>
-                  <IonSelectOption value="owner">Owner</IonSelectOption>
-                </IonSelect>
-              </IonItem>
-            </IonList>
-
-            {touched && error && <FormError message={error} />}
-
-            <div className="button-container">
-              <IonButton
-                expand="block"
-                onClick={handleShareBudget}
-                disabled={isSaving || !newShare.email.trim()}
-              >
-                {isSaving ? (
-                  <>
-                    <IonSpinner name="crescent" />
-                    <span style={{ marginLeft: '8px' }}>Sharing...</span>
-                  </>
-                ) : (
-                  <>
-                    <IonIcon slot="start" icon={personAddOutline} />
-                    Share Budget
-                  </>
-                )}
-              </IonButton>
+                  {isSaving ? (
+                    <>
+                      <IonSpinner name="crescent" />
+                      <span style={{ marginLeft: '8px' }}>Sharing...</span>
+                    </>
+                  ) : (
+                    <>
+                      <IonIcon slot="start" icon={personAddOutline} />
+                      Share Budget
+                    </>
+                  )}
+                </IonButton>
+              </div>
             </div>
-          </div>
           )}
 
-          {/* Current Shares Section - Hide if budget is public */}
-          {!isPublic && (
-            <div className="current-shares-section">
+          {/* Current Shares Section */}
+          <div className="current-shares-section">
             <h3 className="section-title">
-              People with Access {shares.length > 0 && `(${shares.length})`}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                Budget Access {shares.length > 0 && `(${shares.length})`}
+                <InfoPopover
+                  content={
+                    <div>
+                      <strong>Permission Levels:</strong>
+                      <ul style={{ margin: '8px 0 0 0', paddingLeft: '20px' }}>
+                        <li style={{ margin: '6px 0' }}>
+                          <strong>View Only:</strong> Can view budget data
+                        </li>
+                        <li style={{ margin: '6px 0' }}>
+                          <strong>Can Edit:</strong> Can view and modify budget data
+                        </li>
+                        <li style={{ margin: '6px 0' }}>
+                          <strong>Owner:</strong> Can edit, delete and share the budget with others
+                        </li>
+                      </ul>
+                    </div>
+                  }
+                  triggerId="budget-access-info"
+                  iconSize={20}
+                />
+              </div>
             </h3>
 
-            {isLoading ? (
-              <div className="loading-container">
-                <IonSpinner />
-                <p>Loading shares...</p>
-              </div>
-            ) : shares.length === 0 ? (
-              <div className="empty-state">
-                <IonNote>No one else has access to this budget yet.</IonNote>
-              </div>
-            ) : (
-              <IonList lines="full">
-                {shares.map((share) => (
-                  <IonItem key={share.id} className="share-item">
-                    <IonLabel className="share-details">
-                      <div className="share-user-info">
-                        <h3>{share.user_name || share.shared_with_email}</h3>
-                        {share.user_name && (
-                          <IonNote>{share.shared_with_email}</IonNote>
-                        )}
+            <div className="shares-scroll-container">
+              {isLoading ? (
+                <div className="loading-container">
+                  <IonSpinner />
+                  <p>Loading shares...</p>
+                </div>
+              ) : shares.length === 0 ? (
+                <div className="empty-state">
+                  <IonNote>No one else has access to this budget yet.</IonNote>
+                </div>
+              ) : (
+                <IonList lines="full">
+                  {shares.map((share) => (
+                    <IonItem key={share.id} className="share-item">
+                      <IonLabel className="share-details">
+                        <div className="share-user-info">
+                          <h3>{share.user_name || share.shared_with_email}</h3>
+                          {share.user_name && (
+                            <IonNote>{share.shared_with_email}</IonNote>
+                          )}
+                        </div>
+
+                        <div className="share-status">
+                          {!share.accepted_at && (
+                            <IonNote color="warning" className="pending-badge">
+                              PENDING
+                            </IonNote>
+                          )}
+                          {share.accepted_at && (
+                            <IonIcon
+                              icon={checkmarkCircle}
+                              color="success"
+                              className="accepted-icon"
+                            />
+                          )}
+                        </div>
+                      </IonLabel>
+
+                      <div className="share-actions" slot="end">
+                        <IonSelect
+                          value={share.permission}
+                          onIonChange={(e) =>
+                            handleUpdatePermission(share, e.detail.value)
+                          }
+                          interface="alert"
+                          className="permission-select"
+                        >
+                          <IonSelectOption value="view">
+                            View Only
+                          </IonSelectOption>
+                          <IonSelectOption value="edit">
+                            Can Edit
+                          </IonSelectOption>
+                          <IonSelectOption value="owner">Owner</IonSelectOption>
+                        </IonSelect>
+
+                        <IonButton
+                          fill="clear"
+                          color="danger"
+                          onClick={() => handleRevokeShare(share)}
+                        >
+                          <IonIcon slot="icon-only" icon={trashOutline} />
+                        </IonButton>
                       </div>
-
-                      <div className="share-status">
-                        {!share.accepted_at && (
-                          <IonNote color="warning" className="pending-badge">
-                            PENDING
-                          </IonNote>
-                        )}
-                        {share.accepted_at && (
-                          <IonIcon
-                            icon={checkmarkCircle}
-                            color="success"
-                            className="accepted-icon"
-                          />
-                        )}
-                      </div>
-                    </IonLabel>
-
-                    <div className="share-actions" slot="end">
-                      <IonSelect
-                        value={share.permission}
-                        onIonChange={(e) =>
-                          handleUpdatePermission(share, e.detail.value)
-                        }
-                        interface="alert"
-                        className="permission-select"
-                      >
-                        <IonSelectOption value="view">
-                          View Only
-                        </IonSelectOption>
-                        <IonSelectOption value="edit">Can Edit</IonSelectOption>
-                        <IonSelectOption value="owner">Owner</IonSelectOption>
-                      </IonSelect>
-
-                      <IonButton
-                        fill="clear"
-                        color="danger"
-                        onClick={() => handleRevokeShare(share)}
-                      >
-                        <IonIcon slot="icon-only" icon={trashOutline} />
-                      </IonButton>
-                    </div>
-                  </IonItem>
-                ))}
-              </IonList>
-            )}
+                    </IonItem>
+                  ))}
+                </IonList>
+              )}
+            </div>
           </div>
-          )}
 
-          {/* Sharing Visibility Toggle - Hide if budget is public */}
-          {budget?.perm === 'owner' && !isPublic && (
-            <div className="sharing-visibility-section">
+          {/* Sharing Visibility Toggle */}
+          {budget?.perm === 'owner' && (
+            <div>
               <IonList lines="full">
                 <IonItem>
                   <IonLabel>
@@ -557,11 +554,13 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
                       style={{
                         display: 'flex',
                         alignItems: 'center',
-                        gap: '8px',
+                        gap: '0',
                         marginRight: '16px',
                       }}
                     >
-                      <h3>Show Full Sharing Details</h3>
+                      <p style={{ marginRight: '8px' }}>
+                        Show Full Sharing Details
+                      </p>
                       <InfoPopover
                         content="Allow all shared users to see the complete list of who has access. When disabled (default), editors and viewers only see who shared with them."
                         triggerId="share-visibility-info"
@@ -591,8 +590,8 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
                   Public Access
                   {budget?.perm === 'owner' && (
                     <InfoPopover
-                      content="Public budgets can be viewed by anyone with the link. Direct shares are removed when making a budget public. Use this for sharing with many people."
-                      triggerId="public-budget-info"
+                      content="Public budgets can be viewed by anyone with the link (read-only). Your direct shares are preserved, allowing editors to continue making changes while the public gets read-only access."
+                      triggerId="public-budget-info-active"
                       iconSize={20}
                     />
                   )}
@@ -608,27 +607,37 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
                 {/* Public Link Display */}
                 <div className="public-link-section">
                   <IonLabel>
-                    <h4 style={{ marginBottom: '8px', fontWeight: 600 }}>Share Link</h4>
-                    <IonNote style={{ fontSize: '12px' }}>
-                      Anyone with this link can view the budget
-                    </IonNote>
+                    <h4 style={{ marginBottom: '8px', fontWeight: 600 }}>
+                      Share Link
+                    </h4>
+                    <IonNote>Anyone with this link can view the budget</IonNote>
                   </IonLabel>
                   <div className="link-display">
                     <div className="link-text">
-                      <IonIcon icon={linkOutline} style={{ marginRight: '8px' }} />
-                      <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <IonIcon
+                        icon={linkOutline}
+                        style={{ marginRight: '8px' }}
+                      />
+                      <span
+                        style={{
+                          flex: 1,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
                         {`${window.location.origin}/budgets/${budget?.id}/public`}
                       </span>
+                      <IonButton
+                        fill="clear"
+                        size="small"
+                        onClick={handleCopyPublicLink}
+                        className="copy-link-icon-button"
+                        aria-label="Copy link to clipboard"
+                      >
+                        <IonIcon slot="icon-only" icon={copyOutline} />
+                      </IonButton>
                     </div>
-                    <IonButton
-                      fill="solid"
-                      size="default"
-                      onClick={handleCopyPublicLink}
-                      style={{ marginTop: '8px' }}
-                    >
-                      <IonIcon slot="start" icon={copyOutline} />
-                      Copy Link
-                    </IonButton>
                   </div>
                 </div>
 
@@ -648,8 +657,8 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
                 {budget?.perm !== 'owner' && (
                   <div className="non-owner-info">
                     <IonNote>
-                      You have view-only access to this public budget.
-                      Contact the budget owner to request edit access.
+                      You have view-only access to this public budget. Contact
+                      the budget owner to request edit access.
                     </IonNote>
                   </div>
                 )}
@@ -666,7 +675,7 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
                 >
                   Public Access
                   <InfoPopover
-                    content="Public budgets can be viewed by anyone with the link. Direct shares are removed when making a budget public. Use this for sharing with many people."
+                    content="Public budgets can be viewed by anyone with the link (read-only). Your direct shares are preserved, allowing editors to continue making changes while the public gets read-only access."
                     triggerId="public-budget-info"
                     iconSize={20}
                   />
@@ -687,27 +696,6 @@ export const BudgetSharingModal: React.FC<BudgetSharingModalProps> = ({
                   Make Public
                 </IonButton>
               </div>
-            </div>
-          )}
-
-          {/* Permission Info - Hide if budget is public */}
-          {!isPublic && (
-            <div className="permission-info">
-              <IonNote>
-                <strong>Permission Levels:</strong>
-                <ul>
-                  <li>
-                    <strong>View Only:</strong> Can view budget data
-                  </li>
-                  <li>
-                    <strong>Can Edit:</strong> Can view and modify budget data
-                  </li>
-                  <li>
-                    <strong>Owner:</strong> Can edit, delete and share the budget
-                    with others
-                  </li>
-                </ul>
-              </IonNote>
             </div>
           )}
         </div>

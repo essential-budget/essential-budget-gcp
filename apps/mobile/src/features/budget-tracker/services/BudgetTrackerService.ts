@@ -100,7 +100,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   public readonly selectedAccount$: Observable<Account | null>;
   public readonly categories$: Observable<Category[] | null>;
   public readonly selectedCategory$: Observable<Category | null>;
-  public readonly selectedCategoryIndex$: Observable<number>;
   public readonly items$: Observable<Item[] | null>;
   public readonly selectedItem$: Observable<Item | null>;
   public readonly itemEvents$: Observable<GridItemEvent[]>;
@@ -130,8 +129,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.selectedAccount$ = this.accountRepository.selectedAccount$;
     this.categories$ = this.categoryRepository.categories$;
     this.selectedCategory$ = this.categoryRepository.selectedCategory$;
-    this.selectedCategoryIndex$ =
-      this.categoryRepository.selectedCategoryIndex$;
     this.items$ = this.itemRepository.items$;
     this.selectedItem$ = this.itemRepository.selectedItem$;
     this.itemEvents$ = this.itemEventsSubject.asObservable();
@@ -659,9 +656,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
-  async makeBudgetPublic(budgetId: string): Promise<{ deletedShareCount: number }> {
+  async makeBudgetPublic(budgetId: string): Promise<void> {
     try {
-      return await this.budgetRepository.makeBudgetPublic(budgetId);
+      await this.budgetRepository.makeBudgetPublic(budgetId);
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'makeBudgetPublic',
@@ -734,6 +731,19 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         data: { budgetId },
       });
       return false;
+    }
+  }
+
+  async getOwnerCount(budgetId: string): Promise<number> {
+    try {
+      return await this.budgetRepository.getOwnerCount(budgetId);
+    } catch (error) {
+      await this.handleError(error as Error, {
+        operation: 'getOwnerCount',
+        entity: 'Budget',
+        data: { budgetId },
+      });
+      return 1; // Default to 1 on error to avoid showing incorrect warnings
     }
   }
 

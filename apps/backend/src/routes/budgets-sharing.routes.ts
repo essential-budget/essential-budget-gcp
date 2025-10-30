@@ -109,7 +109,6 @@ budgetSharingRoutes.get('/:id/shares', requireBudgetAccess(), async (c) => {
 
   try {
     const budgetRepository = createBudgetRepository(options);
-    const userRepository = createUserRepository(options);
 
     // Check user's permission level
     const userPermission = await budgetRepository.getUserPermission(pgUserId, budgetId);
@@ -121,26 +120,11 @@ budgetSharingRoutes.get('/:id/shares', requireBudgetAccess(), async (c) => {
       return c.json({ error: 'Budget not found' }, 404);
     }
 
-    const { shareDetailsVisibleToAll, isPublic, userId: budgetOwnerId } = budgetSettings;
+    const { shareDetailsVisibleToAll } = budgetSettings;
 
-    // For public budgets, return owner information instead of shares
-    if (isPublic) {
-      const owner = await userRepository.findById(budgetOwnerId);
-
-      if (owner) {
-        return c.json([{
-          id: owner.id,
-          budget_id: budgetId,
-          shared_with_user_id: owner.id,
-          shared_with_email: owner.eml,
-          user_name: owner.nm,
-          user_email: owner.eml,
-          permission: 'owner',
-          is_public_budget: true
-        }]);
-      }
-      return c.json([]);
-    }
+    // Note: Public budgets preserve all shares (v2.1.0)
+    // Direct shares (owners, editors, viewers) continue to exist and should be displayed
+    // Public status only adds read-only access for anyone with the link
 
     // Owners always see full list
     if (userPermission === 'owner') {
@@ -299,12 +283,11 @@ budgetSharingRoutes.post('/:id/make-public', requireBudgetAccess('owner'), async
 
   try {
     const budgetRepository = createBudgetRepository(options);
-    const result = await budgetRepository.makeBudgetPublic(pgUserId, budgetId);
+    await budgetRepository.makeBudgetPublic(pgUserId, budgetId);
 
     return c.json({
       success: true,
-      message: 'Budget is now public',
-      deletedShareCount: result.deletedShareCount
+      message: 'Budget is now public'
     });
   } catch (error) {
     console.error('Error making budget public:', error);

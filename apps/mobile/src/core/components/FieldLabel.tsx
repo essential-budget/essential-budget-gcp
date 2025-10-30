@@ -1,5 +1,5 @@
 import React from 'react';
-import { IonText } from '@ionic/react';
+import { IonText, IonIcon } from '@ionic/react';
 import InfoPopover from './InfoPopover';
 
 interface FieldLabelProps {
@@ -8,6 +8,7 @@ interface FieldLabelProps {
   info?: string | React.ReactNode;
   infoTriggerId?: string;
   stacked?: boolean;
+  icon?: string; // Ionicon name to display after the label
 }
 
 const FieldLabel: React.FC<FieldLabelProps> = ({
@@ -16,6 +17,7 @@ const FieldLabel: React.FC<FieldLabelProps> = ({
   info,
   infoTriggerId,
   stacked = false,
+  icon,
 }) => {
   const baseStyles = {
     display: 'flex',
@@ -42,13 +44,18 @@ const FieldLabel: React.FC<FieldLabelProps> = ({
     <div
       style={{ ...baseStyles, ...(stacked ? stackedStyles : horizontalStyles) }}
     >
-      <span style={stacked ? {} : { whiteSpace: 'nowrap' }}>
-        {label}
-        {required && (
-          <>
-            {' '}
-            <IonText color="danger">*</IonText>
-          </>
+      <span style={stacked ? { display: 'flex', alignItems: 'center', gap: '6px' } : { whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <span>
+          {label}
+          {required && (
+            <>
+              {' '}
+              <IonText color="danger">*</IonText>
+            </>
+          )}
+        </span>
+        {icon && (
+          <IonIcon icon={icon} style={{ fontSize: '12px', color: 'var(--ion-color-medium)' }} />
         )}
       </span>
       {info && (

@@ -591,6 +591,13 @@ export const DataGrid: React.FC<DataGridProps> = ({
     }
   }, [isDark, gridApi]);
 
+  // Refresh cells when row data changes (needed for cell renderers that read nested data)
+  useEffect(() => {
+    if (gridApi && isGridReady && !infiniteScroll) {
+      gridApi.refreshCells({ force: true });
+    }
+  }, [rows, gridApi, isGridReady, infiniteScroll]);
+
   // Note: Column state is automatically saved by ColumnStateService.setupAutoSave()
   // No need to manually save/restore on every row change - that was causing issues
   // where column state would reset when selecting rows

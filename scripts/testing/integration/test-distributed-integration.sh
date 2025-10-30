@@ -28,14 +28,16 @@ NC='\033[0m' # No Color
 BASE_PORT=9000  # Backend instances: 9000, 9001, 9002
 NUM_INSTANCES=3
 NGINX_PORT=9080  # Nginx load balancer
-PUBSUB_PORT=8085  # Pub/Sub emulator
+REDIS_PORT=6379  # Redis for pub/sub backplane
 POSTGRES_PORT=5432
 FIREBASE_AUTH_PORT=9099
 TEST_DATABASE="my_eb_app_test"
 
 # Paths
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
+REPO_ROOT="$( cd "$SCRIPT_DIR/../../.." && pwd )"  # /Users/j/eb/src/my-eb-app
+BACKEND_ROOT="$REPO_ROOT/apps/backend"
+PROJECT_ROOT="$REPO_ROOT/scripts/testing"  # For logs/pids
 LOGS_DIR="$PROJECT_ROOT/logs"
 PIDS_DIR="$PROJECT_ROOT/.pids"
 POSTGRES_BIN="/Applications/Postgres.app/Contents/Versions/17/bin"
@@ -100,12 +102,9 @@ cleanup() {
     docker stop nginx-lb 2>/dev/null || true
     docker rm nginx-lb 2>/dev/null || true
 
-    # Stop Pub/Sub emulator
-    if [ -f "$PIDS_DIR/pubsub-emulator.pid" ]; then
-        pid=$(cat "$PIDS_DIR/pubsub-emulator.pid")
-        kill $pid 2>/dev/null || true
-        rm "$PIDS_DIR/pubsub-emulator.pid"
-    fi
+    # Stop Redis (via Docker Compose)
+    cd "$REPO_ROOT" 2>/dev/null || true
+    docker-compose down 2>/dev/null || true
 
     # Stop Firebase Auth emulator
     if [ -f "$PIDS_DIR/firebase-auth.pid" ]; then
@@ -116,7 +115,6 @@ cleanup() {
 
     # Kill any remaining processes
     pkill -f "bun.*src/index.ts" 2>/dev/null || true
-    pkill -f "cloud-pubsub-emulator" 2>/dev/null || true
     pkill -f "firebase.*emulators" 2>/dev/null || true
 
     print_success "Cleanup completed"
@@ -139,19 +137,21 @@ setup_test_database() {
         exit 1
     fi
 
-    # Drop and recreate database
-    "$POSTGRES_BIN/psql" -d postgres -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$TEST_DATABASE';" >/dev/null 2>&1 || true
-    "$POSTGRES_BIN/dropdb" --if-exists --force "$TEST_DATABASE" 2>/dev/null || true
-    "$POSTGRES_BIN/createdb" "$TEST_DATABASE"
+    # Use the reset-local-db.sh script with test database name
+    local RESET_SCRIPT="$REPO_ROOT/scripts/database/local/reset-local-db.sh"
 
-    # Run migrations
-    for migration in "$PROJECT_ROOT"/migrations/*.sql; do
-        if [ -f "$migration" ]; then
-            filename=$(basename "$migration")
-            echo "    Applying $filename..."
-            "$POSTGRES_BIN/psql" -d "$TEST_DATABASE" -f "$migration" -q
-        fi
-    done
+    if [ ! -f "$RESET_SCRIPT" ]; then
+        print_error "Reset script not found: $RESET_SCRIPT"
+        exit 1
+    fi
+
+    # Run the reset script with test database name
+    "$RESET_SCRIPT" "$TEST_DATABASE" > /dev/null 2>&1
+
+    if [ $? -ne 0 ]; then
+        print_error "Failed to set up test database"
+        exit 1
+    fi
 
     print_success "Test database ready: $TEST_DATABASE"
 }
@@ -160,28 +160,28 @@ setup_test_database() {
 # Start Infrastructure
 # ==============================================================================
 
-start_pubsub_emulator() {
-    print_step "Starting Pub/Sub emulator..."
-    echo "  Expected: Emulator binds to port $PUBSUB_PORT for event distribution"
+start_redis() {
+    print_step "Starting Redis..."
+    echo "  Expected: Redis binds to port $REDIS_PORT for pub/sub backplane"
 
-    if lsof -i :$PUBSUB_PORT | grep -q LISTEN; then
-        print_success "Pub/Sub emulator already running"
+    if lsof -i :$REDIS_PORT | grep -q LISTEN; then
+        print_success "Redis already running"
         return
     fi
 
-    nohup gcloud beta emulators pubsub start --host-port=localhost:$PUBSUB_PORT > "$LOGS_DIR/pubsub-emulator.log" 2>&1 &
-    echo $! > "$PIDS_DIR/pubsub-emulator.pid"
+    cd "$REPO_ROOT"
+    docker-compose up -d redis > "$LOGS_DIR/redis.log" 2>&1
 
-    # Wait for startup
-    for i in {1..10}; do
-        if lsof -i :$PUBSUB_PORT | grep -q LISTEN; then
-            print_success "Pub/Sub emulator started on port $PUBSUB_PORT"
+    # Wait for Redis to be healthy
+    for i in {1..30}; do
+        if docker-compose exec -T redis redis-cli ping >/dev/null 2>&1; then
+            print_success "Redis started on port $REDIS_PORT"
             return
         fi
         sleep 1
     done
 
-    print_error "Failed to start Pub/Sub emulator"
+    print_error "Failed to start Redis"
     exit 1
 }
 
@@ -194,7 +194,7 @@ start_firebase_auth() {
         return
     fi
 
-    cd "$PROJECT_ROOT/../.."  # Go to repository root where firebase.json is
+    cd "$REPO_ROOT"  # Go to repository root where firebase.json is
     nohup firebase emulators:start --only auth --project test-project > "$LOGS_DIR/firebase-auth.log" 2>&1 &
     echo $! > "$PIDS_DIR/firebase-auth.pid"
 
@@ -226,7 +226,8 @@ start_backend_instances() {
         export PORT=$PORT
         export INSTANCE_ID=$INSTANCE_NAME
         export DATABASE_URL="postgresql://localhost:5432/$TEST_DATABASE"
-        export PUBSUB_EMULATOR_HOST="localhost:$PUBSUB_PORT"
+        export REDIS_HOST="localhost"
+        export REDIS_PORT=$REDIS_PORT
         export FIREBASE_AUTH_EMULATOR_HOST="localhost:$FIREBASE_AUTH_PORT"
         export USE_FIREBASE_EMULATOR=true
         export FIREBASE_PROJECT_ID=test-project
@@ -236,7 +237,7 @@ start_backend_instances() {
         export NODE_ENV=test
         export ENABLE_TRACING=true  # Enable correlation ID tracing
 
-        cd "$PROJECT_ROOT"
+        cd "$BACKEND_ROOT"
         # Use tee to show output in terminal AND log to file
         bun run src/index.ts 2>&1 | tee "$LOGS_DIR/$INSTANCE_NAME.log" &
         echo $! > "$PIDS_DIR/$INSTANCE_NAME.pid"
@@ -251,7 +252,7 @@ start_backend_instances() {
     for i in $(seq 1 $NUM_INSTANCES); do
         PORT=$((BASE_PORT + i - 1))
         for j in {1..10}; do
-            if curl -s http://localhost:$PORT/health > /dev/null 2>&1; then
+            if curl -s http://localhost:$PORT/api/sys-check-7f3x9k > /dev/null 2>&1; then
                 echo "  ✓ Instance $i healthy"
                 break
             fi
@@ -326,7 +327,7 @@ create_test_user() {
     local user_email="$1"
     local correlation_id="$2"
 
-    print_trace "Creating test user: $user_email (Correlation: $correlation_id)"
+    print_trace "Creating test user: $user_email (Correlation: $correlation_id)" >&2
 
     # Create user via Firebase Auth emulator and get token
     local response=$(curl -s -X POST \
@@ -340,13 +341,13 @@ create_test_user() {
 }
 
 test_database_update_triggers_sse() {
-    print_header "Test: Database Update → Pub/Sub → SSE Flow"
+    print_header "Test: Database Update → Redis → SSE Flow"
 
     cat << 'EOF'
 This test verifies the complete event flow:
 1. Client 1 creates a budget (writes to database)
-2. Backend publishes event to Pub/Sub
-3. All backend instances receive the event
+2. Backend publishes event to Redis
+3. All backend instances receive the event via Redis pub/sub
 4. SSE clients on other instances get notified
 
 Expected: SSE clients on ALL instances receive the update
@@ -365,21 +366,40 @@ EOF
 
     # Start SSE client 1 (should connect to backend 1)
     print_trace "SSE Client 1 connecting with correlation: $CORRELATION_ID_1"
+    print_trace "Token 1 (first 20 chars): ${TOKEN_1:0:20}..."
     curl -N -s \
         -H "Authorization: Bearer $TOKEN_1" \
         -H "X-Correlation-Id: $CORRELATION_ID_1" \
         "http://localhost:$NGINX_PORT/api/sse/events" > "$LOGS_DIR/sse-client-1.log" 2>&1 &
     local SSE_PID_1=$!
+    print_trace "SSE Client 1 PID: $SSE_PID_1"
 
     # Start SSE client 2 (should connect to backend 2)
     print_trace "SSE Client 2 connecting with correlation: $CORRELATION_ID_2"
+    print_trace "Token 2 (first 20 chars): ${TOKEN_2:0:20}..."
     curl -N -s \
         -H "Authorization: Bearer $TOKEN_2" \
         -H "X-Correlation-Id: $CORRELATION_ID_2" \
         "http://localhost:$NGINX_PORT/api/sse/events" > "$LOGS_DIR/sse-client-2.log" 2>&1 &
     local SSE_PID_2=$!
+    print_trace "SSE Client 2 PID: $SSE_PID_2"
 
     sleep 3  # Let SSE connections establish
+
+    # Check if SSE clients are still running
+    if ! ps -p $SSE_PID_1 > /dev/null 2>&1; then
+        print_error "SSE Client 1 died immediately! Check logs:"
+        tail -20 "$LOGS_DIR/sse-client-1.log"
+    else
+        print_success "SSE Client 1 is running"
+    fi
+
+    if ! ps -p $SSE_PID_2 > /dev/null 2>&1; then
+        print_error "SSE Client 2 died immediately! Check logs:"
+        tail -20 "$LOGS_DIR/sse-client-2.log"
+    else
+        print_success "SSE Client 2 is running"
+    fi
 
     print_step "Creating budget via API (triggers database update)..."
     print_trace "API Request with correlation: $CORRELATION_ID_3"
@@ -448,12 +468,12 @@ EOF
     docker logs nginx-lb 2>&1 | grep "$CORRELATION_ID_3" | head -5 || echo "  No entries found"
     echo ""
 
-    # Show Pub/Sub activity
-    echo "Pub/Sub emulator activity:"
-    grep -E "Publishing|Received" "$LOGS_DIR/pubsub-emulator.log" | tail -10 || echo "  No recent activity"
+    # Show Redis activity
+    echo "Redis pub/sub activity:"
+    docker-compose exec -T redis redis-cli PUBSUB CHANNELS 2>/dev/null || echo "  No active channels"
     echo ""
 
-    print_success "Database update → Pub/Sub → SSE flow test completed"
+    print_success "Database update → Redis → SSE flow test completed"
 }
 
 test_authorization_boundaries() {
@@ -484,17 +504,36 @@ EOF
     local PRIVATE_ID=$(echo "$PRIVATE_BUDGET" | jq -r '.id')
 
     print_step "Starting SSE clients for both users..."
+    print_trace "User A token (first 20 chars): ${USER_A_TOKEN:0:20}..."
     curl -N -s \
         -H "Authorization: Bearer $USER_A_TOKEN" \
         "http://localhost:$NGINX_PORT/api/sse/events" > "$LOGS_DIR/sse-userA.log" 2>&1 &
     local SSE_A=$!
+    print_trace "User A SSE PID: $SSE_A"
 
+    print_trace "User B token (first 20 chars): ${USER_B_TOKEN:0:20}..."
     curl -N -s \
         -H "Authorization: Bearer $USER_B_TOKEN" \
         "http://localhost:$NGINX_PORT/api/sse/events" > "$LOGS_DIR/sse-userB.log" 2>&1 &
     local SSE_B=$!
+    print_trace "User B SSE PID: $SSE_B"
 
     sleep 2
+
+    # Check if SSE clients are still running
+    if ! ps -p $SSE_A > /dev/null 2>&1; then
+        print_error "User A SSE client died immediately! Check logs:"
+        tail -20 "$LOGS_DIR/sse-userA.log"
+    else
+        print_success "User A SSE client is running"
+    fi
+
+    if ! ps -p $SSE_B > /dev/null 2>&1; then
+        print_error "User B SSE client died immediately! Check logs:"
+        tail -20 "$LOGS_DIR/sse-userB.log"
+    else
+        print_success "User B SSE client is running"
+    fi
 
     print_step "User A updates their private budget..."
     curl -s -X PUT \
@@ -532,7 +571,7 @@ run_integration_tests() {
     local TEST_PATTERN=""
 
     # Run bun tests against the distributed environment
-    cd "$PROJECT_ROOT"
+    cd "$BACKEND_ROOT"
 
     if [ -n "$TEST_FILE" ]; then
         # Specific test file requested
@@ -542,13 +581,13 @@ run_integration_tests() {
             ls -1 integration-tests/*.test.ts 2>/dev/null | xargs -n1 basename
             return 1
         fi
-        TEST_PATTERN="integration-tests/$TEST_FILE"
+        TEST_PATTERN="./integration-tests/$TEST_FILE"
         print_step "Running specific test: $TEST_FILE against distributed environment..."
     else
         # Run all tests
-        TEST_PATTERN="integration-tests/"
+        TEST_PATTERN="./integration-tests/*.test.ts"
         print_step "Running ALL integration tests against distributed environment..."
-        echo "  Expected: 81 tests across 4 test files"
+        echo "  Expected: Multiple test files"
     fi
 
     echo "  Environment:"
@@ -556,7 +595,7 @@ run_integration_tests() {
     echo "    - Database: $TEST_DATABASE"
     echo "    - Firebase Auth: localhost:$FIREBASE_AUTH_PORT (emulator)"
     echo "    - Backend instances: 3 instances on ports $BASE_PORT-$((BASE_PORT+2))"
-    echo "    - Pub/Sub: localhost:$PUBSUB_PORT (for event distribution)"
+    echo "    - Redis: localhost:$REDIS_PORT (for event distribution)"
     echo ""
 
     # Set environment for tests
@@ -567,6 +606,8 @@ run_integration_tests() {
     export ENABLE_CORRELATION_TRACKING=true
     export TEST_PORT=$NGINX_PORT
     export NODE_ENV=test
+    export REDIS_HOST="localhost"
+    export REDIS_PORT=$REDIS_PORT
 
     # Show which test files will run
     echo "  Test files to execute:"
@@ -589,32 +630,38 @@ run_integration_tests() {
     local TEST_OUTPUT_FILE="$LOGS_DIR/integration-test-results.log"
 
     # Run tests and tee output to both console and file
-    if bun test "$TEST_PATTERN" --timeout 30000 2>&1 | tee "$TEST_OUTPUT_FILE"; then
-        echo ""
+    set +e  # Don't exit on test failure, we need to report it
+    if [ -n "$TEST_FILE" ]; then
+        # Single file - use direct path
+        bun test "$TEST_PATTERN" --timeout 30000 2>&1 | tee "$TEST_OUTPUT_FILE"
+    else
+        # Multiple files - find and pass them individually
+        find integration-tests -name "*.test.ts" -type f | xargs bun test --timeout 30000 2>&1 | tee "$TEST_OUTPUT_FILE"
+    fi
+    local TEST_EXIT_CODE=$?
+    set -e
 
-        # Extract test counts from output
-        local TOTAL_TESTS=$(grep -E "^[0-9]+ pass" "$TEST_OUTPUT_FILE" | grep -oE "^[0-9]+" || echo "0")
-        local FAILED_TESTS=$(grep -E "^[0-9]+ fail" "$TEST_OUTPUT_FILE" | grep -oE "^[0-9]+" || echo "0")
-        local SKIPPED_TESTS=$(grep -E "^[0-9]+ skip" "$TEST_OUTPUT_FILE" | grep -oE "^[0-9]+" || echo "0")
+    echo ""
 
+    # Extract test counts from output (Bun format: " 91 pass")
+    local PASSED_TESTS=$(grep -E "^ *[0-9]+ pass" "$TEST_OUTPUT_FILE" | grep -oE "[0-9]+" | head -1 || echo "0")
+    local FAILED_TESTS=$(grep -E "^ *[0-9]+ fail" "$TEST_OUTPUT_FILE" | grep -oE "[0-9]+" | head -1 || echo "0")
+    local SKIPPED_TESTS=$(grep -E "^ *[0-9]+ skip" "$TEST_OUTPUT_FILE" | grep -oE "[0-9]+" | head -1 || echo "0")
+    local TOTAL_TESTS=$((PASSED_TESTS + FAILED_TESTS + SKIPPED_TESTS))
+
+    # Check exit code AND failed test count
+    if [ $TEST_EXIT_CODE -eq 0 ] && [ "$FAILED_TESTS" -eq 0 ]; then
         print_success "All integration tests passed!"
-        echo "  Total: $TOTAL_TESTS tests"
-        [ "$FAILED_TESTS" -gt 0 ] && echo "  Failed: $FAILED_TESTS tests"
+        echo "  Passed: $PASSED_TESTS tests"
         [ "$SKIPPED_TESTS" -gt 0 ] && echo "  Skipped: $SKIPPED_TESTS tests"
-
         return 0
     else
-        echo ""
-
-        # Extract failure information
-        local TOTAL_TESTS=$(grep -E "^[0-9]+ pass" "$TEST_OUTPUT_FILE" | grep -oE "^[0-9]+" || echo "0")
-        local FAILED_TESTS=$(grep -E "^[0-9]+ fail" "$TEST_OUTPUT_FILE" | grep -oE "^[0-9]+" || echo "0")
-
-        print_error "Some integration tests failed"
-        echo "  Passed: $TOTAL_TESTS tests"
+        print_error "Integration tests failed"
+        echo "  Passed: $PASSED_TESTS tests"
         echo "  Failed: $FAILED_TESTS tests"
+        [ "$SKIPPED_TESTS" -gt 0 ] && echo "  Skipped: $SKIPPED_TESTS tests"
+        echo "  Total: $TOTAL_TESTS tests"
         echo "  See detailed results in: $TEST_OUTPUT_FILE"
-
         return 1
     fi
 }
@@ -646,7 +693,8 @@ main() {
            └────────────────┼────────────────┘
                             ↓
     ┌─────────────────────────────────────────────────┐
-    │            Pub/Sub Emulator (8085)              │
+    │              Redis (6379)                       │
+    │          (Pub/Sub Backplane)                    │
     └─────────────────────────────────────────────────┘
                             ↓
     ┌─────────────────────────────────────────────────┐
@@ -655,7 +703,7 @@ main() {
 
 This suite tests the complete distributed system with:
 • Correlation ID tracing through all components
-• Database updates triggering Pub/Sub events
+• Database updates triggering Redis pub/sub events
 • SSE delivery to authorized clients only
 • Load balancing and horizontal scaling
 
@@ -668,30 +716,47 @@ EOF
     # Start infrastructure
     print_header "Phase 1: Infrastructure Setup"
     setup_test_database
-    start_pubsub_emulator
+    start_redis
     start_firebase_auth
     start_backend_instances
     start_nginx_loadbalancer
 
-    # Run tests
+    # Run tests and track failures
+    local FAILURES=0
+
     print_header "Phase 2: Distributed System Tests"
-    test_database_update_triggers_sse
-    test_authorization_boundaries
+    if ! test_database_update_triggers_sse; then
+        FAILURES=$((FAILURES + 1))
+    fi
+    if ! test_authorization_boundaries; then
+        FAILURES=$((FAILURES + 1))
+    fi
 
     print_header "Phase 3: Integration Test Suite"
-    run_integration_tests "$@"
+    if ! run_integration_tests "$@"; then
+        FAILURES=$((FAILURES + 1))
+    fi
 
     # Analysis
     print_header "Test Results Summary"
 
+    if [ $FAILURES -eq 0 ]; then
+        cat << EOF
+${GREEN}✅ Infrastructure: 3 backend instances with load balancer${NC}
+${GREEN}✅ Event System: Database → Redis → SSE flow verified${NC}
+${GREEN}✅ Authorization: User isolation and data boundaries confirmed${NC}
+${GREEN}✅ Tracing: Correlation IDs tracked through entire system${NC}
+EOF
+    else
+        cat << EOF
+${RED}✗ Some tests failed ($FAILURES test phase(s) failed)${NC}
+EOF
+    fi
+
     cat << EOF
-✅ Infrastructure: 3 backend instances with load balancer
-✅ Event System: Database → Pub/Sub → SSE flow verified
-✅ Authorization: User isolation and data boundaries confirmed
-✅ Tracing: Correlation IDs tracked through entire system
 
 ${BOLD}Key Insights:${NC}
-1. Events published to ANY instance reach ALL authorized clients
+1. Events published to ANY instance reach ALL authorized clients via Redis
 2. Load balancer distributes connections across instances
 3. Authorization boundaries are maintained across instances
 4. Correlation IDs enable full request tracing
@@ -699,7 +764,7 @@ ${BOLD}Key Insights:${NC}
 ${BOLD}Log Files for Analysis:${NC}
 • Backend logs: $LOGS_DIR/backend-*.log
 • SSE client logs: $LOGS_DIR/sse-*.log
-• Pub/Sub logs: $LOGS_DIR/pubsub-emulator.log
+• Redis logs: $LOGS_DIR/redis.log
 • Firebase Auth logs: $LOGS_DIR/firebase-auth.log
 
 ${BOLD}To inspect the test database:${NC}
@@ -707,8 +772,13 @@ psql -d $TEST_DATABASE
 
 EOF
 
-    # Script completed successfully
-    exit 0
+    if [ $FAILURES -eq 0 ]; then
+        print_success "All tests passed!"
+        exit 0
+    else
+        print_error "Tests failed! Check logs for details."
+        exit 1
+    fi
 }
 
 # Run if executed directly

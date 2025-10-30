@@ -9,7 +9,8 @@ import {
   IonModal,
   IonIcon,
 } from '@ionic/react';
-import { close, checkmark } from 'ionicons/icons';
+import { close, checkmark, arrowForward, arrowBack } from 'ionicons/icons';
+import './StandardModalLayout.scss';
 
 interface StandardModalLayoutProps {
   isOpen: boolean;
@@ -21,6 +22,12 @@ interface StandardModalLayoutProps {
   canDismiss?: ((data?: any, role?: string) => Promise<boolean>) | boolean;
   onSave?: () => void | Promise<void>;
   saveDisabled?: boolean;
+  hideSave?: boolean;
+  onNext?: () => void | Promise<void>;
+  nextDisabled?: boolean;
+  onBack?: () => void | Promise<void>;
+  highlightNext?: boolean;
+  highlightSave?: boolean;
 }
 
 export default function StandardModalLayout({
@@ -33,6 +40,12 @@ export default function StandardModalLayout({
   canDismiss = true,
   onSave,
   saveDisabled = false,
+  hideSave = false,
+  onNext,
+  nextDisabled = false,
+  onBack,
+  highlightNext = false,
+  highlightSave = false,
 }: StandardModalLayoutProps) {
   return (
     <IonModal
@@ -46,12 +59,29 @@ export default function StandardModalLayout({
         <IonToolbar>
           <IonTitle>{title}</IonTitle>
           <IonButtons slot="end">
-            {onSave && (
+            {onBack && (
+              <IonButton onClick={onBack} aria-label="Back" title="Back">
+                <IonIcon slot="icon-only" icon={arrowBack} />
+              </IonButton>
+            )}
+            {onNext && (
+              <IonButton
+                onClick={onNext}
+                disabled={nextDisabled}
+                aria-label="Next"
+                title="Next"
+                className={highlightNext ? 'highlight-pulse' : ''}
+              >
+                <IonIcon slot="icon-only" icon={arrowForward} />
+              </IonButton>
+            )}
+            {onSave && !hideSave && (
               <IonButton
                 onClick={onSave}
                 disabled={saveDisabled}
                 aria-label="Save"
                 title="Save"
+                className={highlightSave ? 'highlight-pulse' : ''}
               >
                 <IonIcon slot="icon-only" icon={checkmark} />
               </IonButton>

@@ -41,6 +41,8 @@ export const SettingsSchema = z.object({
   aiReasoningLevel: z.enum(['minimal', 'low', 'medium', 'high']).optional(),
   /** Use integrated AI vs copy prompt (premium feature, default true) */
   useIntegratedAI: z.boolean().optional(),
+  /** Whether user has dismissed the history limit warning modal (free tier only) */
+  dismissHistoryLimitWarning: z.boolean().optional(),
   /** email preferences */
   emlPref: EmailPreferencesSchema.optional(),
 });
