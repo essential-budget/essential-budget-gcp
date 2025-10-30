@@ -1,6 +1,9 @@
 import { BaseRepository } from './base.repository';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
-import { createBudgetChangeEvent, createCompositeChangeEvent } from '../types/events';
+import {
+  createBudgetChangeEvent,
+  createCompositeChangeEvent,
+} from '../types/events';
 import type { BudgetRow } from '../db/types.generated';
 
 /**
@@ -14,7 +17,11 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Auto-accept any pending budget access invitations for a user
    * Helper to eliminate code duplication
    */
-  private async autoAcceptPendingInvitations(userId: string, userEmail: string, budgetId?: string): Promise<void> {
+  private async autoAcceptPendingInvitations(
+    userId: string,
+    userEmail: string,
+    budgetId?: string,
+  ): Promise<void> {
     if (!userEmail) {
       return; // Cannot auto-accept without email
     }
@@ -48,11 +55,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Returns data in exact frontend format, sorted by user's custom sort order
    */
   async findByUserId(userId: string, userEmail?: string): Promise<Budget[]> {
-    console.log('[BUDGET REPO DEBUG] findByUserId() called with userId:', userId);
-    console.log('[BUDGET REPO DEBUG] userId type:', typeof userId);
-    console.log('[BUDGET REPO DEBUG] userId length:', userId?.length);
-    console.log('[BUDGET REPO DEBUG] userEmail:', userEmail);
-
     // Auto-accept any pending invitations for this user
     if (userEmail) {
       await this.autoAcceptPendingInvitations(userId, userEmail);
@@ -61,7 +63,18 @@ export class BudgetRepository extends BaseRepository<Budget> {
     // Query normalized tables and assemble into frontend format
     // Join with user_budget_sort to get user-specific sort order
     // NOTE: budgets.user_id removed - ownership determined by budget_access
-    const budgets = await this.sqlClient<Array<Omit<BudgetRow, 'user_id'> & { sort_order: number; share_count: number; user_permission: string; share_details_visible_to_all: boolean; is_public: boolean; updated_at: Date }>>`
+    const budgets = await this.sqlClient<
+      Array<
+        Omit<BudgetRow, 'user_id'> & {
+          sort_order: number;
+          share_count: number;
+          user_permission: string;
+          share_details_visible_to_all: boolean;
+          is_public: boolean;
+          updated_at: Date;
+        }
+      >
+    >`
       WITH budget_list AS (
         -- Budgets owned by user (via budget_access)
         SELECT
@@ -115,11 +128,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ORDER BY sort_order, bl.name
     `;
 
-    console.log('[BUDGET REPO DEBUG] Query returned', budgets.length, 'budgets');
-
     // Transform to frontend format
     // NOTE: usr field removed - budget ownership is now in budget_access
-    const transformed = budgets.map(b => ({
+    const transformed = budgets.map((b) => ({
       id: b.id,
       nm: b.name,
       cur: b.currency,
@@ -130,10 +141,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
       perm: b.user_permission as 'owner' | 'edit' | 'view',
       shrVis: b.share_details_visible_to_all || false,
       ...(b.is_public && { isPub: true }),
-      upd: b.updated_at.toISOString()
+      upd: b.updated_at.toISOString(),
     }));
-
-    console.log('[BUDGET REPO DEBUG] Returning', transformed.length, 'transformed budgets');
 
     // Don't publish events for read operations
     // this.emit('budgets:loaded', { userId, budgets: transformed });
@@ -145,7 +154,11 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Check if a user has access to a budget (owned or shared)
    * Also automatically accepts pending invitations
    */
-  async userHasAccess(userId: string, budgetId: string, userEmail?: string): Promise<boolean> {
+  async userHasAccess(
+    userId: string,
+    budgetId: string,
+    userEmail?: string,
+  ): Promise<boolean> {
     // Auto-accept any pending invitations for this budget
     if (userEmail) {
       await this.autoAcceptPendingInvitations(userId, userEmail, budgetId);
@@ -183,17 +196,19 @@ export class BudgetRepository extends BaseRepository<Budget> {
    */
   async findById(budgetId: string, forUserId?: string): Promise<Budget | null> {
     // NOTE: budgets.user_id removed - budget ownership is now in budget_access
-    const [budget] = await this.sqlClient<Array<{
-      id: string;
-      name: string;
-      currency: string;
-      is_ai_generated: boolean | null;
-      is_integrated_ai: boolean | null;
-      share_details_visible_to_all: boolean | null;
-      is_public: boolean | null;
-      updated_at: Date;
-      share_count?: number;
-    }>>`
+    const [budget] = await this.sqlClient<
+      Array<{
+        id: string;
+        name: string;
+        currency: string;
+        is_ai_generated: boolean | null;
+        is_integrated_ai: boolean | null;
+        share_details_visible_to_all: boolean | null;
+        is_public: boolean | null;
+        updated_at: Date;
+        share_count?: number;
+      }>
+    >`
       SELECT
         b.id,
         b.name,
@@ -203,7 +218,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
         b.share_details_visible_to_all,
         b.is_public,
         b.updated_at
-        ${forUserId ? this.sqlClient`, COALESCE(
+        ${
+          forUserId
+            ? this.sqlClient`, COALESCE(
           (
             SELECT COUNT(*)::int
             FROM budget_access ba
@@ -212,7 +229,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
               AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
           ),
           0
-        ) as share_count` : this.sqlClient``}
+        ) as share_count`
+            : this.sqlClient``
+        }
       FROM budgets b
       WHERE b.id = ${budgetId}
     `;
@@ -229,10 +248,12 @@ export class BudgetRepository extends BaseRepository<Budget> {
       cur: budget.currency,
       ...(budget.is_ai_generated && { ai: true }),
       ...(budget.is_integrated_ai && { int: true }),
-      ...(forUserId && budget.share_count !== undefined && budget.share_count > 0 && { shrCnt: budget.share_count }),
+      ...(forUserId &&
+        budget.share_count !== undefined &&
+        budget.share_count > 0 && { shrCnt: budget.share_count }),
       shrVis: budget.share_details_visible_to_all || false,
       ...(budget.is_public && { isPub: true }),
-      upd: budget.updated_at.toISOString()
+      upd: budget.updated_at.toISOString(),
     };
 
     // Don't publish events for read operations
@@ -245,21 +266,22 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Create a new budget
    * Note: Automatically creates owner entry in budget_access and user_budget_sort via triggers
    */
-  async create(userId: string, data: { nm: string; cur?: string }): Promise<Budget> {
-    console.log('🔵 [BUDGET CREATE] Starting budget creation - userId:', userId, 'name:', data.nm, 'correlationId:', this.correlationId);
-
+  async create(
+    userId: string,
+    data: { nm: string; cur?: string },
+  ): Promise<Budget> {
     return this.executeInTransaction(async () => {
-      console.log('🔵 [BUDGET CREATE] Inside transaction - transactionClient:', !!this.transactionClient, 'sqlClient:', this.sqlClient.constructor.name);
-
       // Insert budget (user_id removed - ownership established via budget_access)
-      const [created] = await this.sqlClient<Array<{
-        id: string;
-        name: string;
-        currency: string;
-        is_ai_generated: boolean;
-        is_integrated_ai: boolean;
-        updated_at: Date;
-      }>>`
+      const [created] = await this.sqlClient<
+        Array<{
+          id: string;
+          name: string;
+          currency: string;
+          is_ai_generated: boolean;
+          is_integrated_ai: boolean;
+          updated_at: Date;
+        }>
+      >`
         INSERT INTO budgets (
           name,
           currency,
@@ -273,8 +295,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
         )
         RETURNING *
       `;
-
-      console.log('🔵 [BUDGET CREATE] Budget inserted - id:', created.id, 'name:', created.name);
 
       // Get user's email for budget_access entry
       const [user] = await this.sqlClient<Array<{ email: string }>>`
@@ -306,8 +326,6 @@ export class BudgetRepository extends BaseRepository<Budget> {
         )
       `;
 
-      console.log('🔵 [BUDGET CREATE] Owner entry created in budget_access');
-
       // Update user's last selected budget
       await this.sqlClient`
         UPDATE user_settings
@@ -321,15 +339,15 @@ export class BudgetRepository extends BaseRepository<Budget> {
         cur: created.currency,
         ...(created.is_ai_generated && { ai: true }),
         ...(created.is_integrated_ai && { int: true }),
-        upd: created.updated_at.toISOString()
+        upd: created.updated_at.toISOString(),
       };
-
-      console.log('🔵 [BUDGET CREATE] About to publishEvent - eventType: budget:created');
 
       // Publish event to Pub/Sub for SSE distribution (will be queued in transaction)
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
       if (!this.firebaseUid) {
-        throw new Error(`[BUDGET CREATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+        throw new Error(
+          `[BUDGET CREATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`,
+        );
       }
       await this.publishEvent(
         createBudgetChangeEvent(
@@ -338,11 +356,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
           budget.id,
           budget,
           undefined, // No other shared users yet for new budgets
-          this.correlationId
-        )
+          this.correlationId,
+        ),
       );
-
-      console.log('🔵 [BUDGET CREATE] publishEvent completed, returning budget');
 
       return budget;
     });
@@ -353,7 +369,17 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * All fields are optional - only provided fields will be updated
    * Note: sort order is now managed separately via user_budget_sort table
    */
-  async update(userId: string, budgetId: string, updates: Partial<{ nm: string; cur: string; ai?: boolean; int?: boolean; shrVis?: boolean }>): Promise<Budget | null> {
+  async update(
+    userId: string,
+    budgetId: string,
+    updates: Partial<{
+      nm: string;
+      cur: string;
+      ai?: boolean;
+      int?: boolean;
+      shrVis?: boolean;
+    }>,
+  ): Promise<Budget | null> {
     return this.executeInTransaction(async () => {
       // Use database function for safe updates (single UPDATE statement)
       await this.sqlClient`
@@ -370,7 +396,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
       // Publish personalized SSE events to all users with access
       if (!this.firebaseUid) {
-        throw new Error(`[BUDGET UPDATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+        throw new Error(
+          `[BUDGET UPDATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`,
+        );
       }
 
       await this.publishBudgetUpdateToAllUsers('updated', budgetId);
@@ -399,20 +427,24 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Get list of budgets where user is the sole/last owner
    * Used for account deletion warnings
    */
-  async getSoleOwnedBudgets(userId: string): Promise<Array<{
-    id: string;
-    name: string;
-    accountCount: number;
-    categoryCount: number;
-    itemCount: number;
-  }>> {
-    const budgets = await this.sqlClient<Array<{
+  async getSoleOwnedBudgets(userId: string): Promise<
+    Array<{
       id: string;
       name: string;
-      account_count: number;
-      category_count: number;
-      item_count: number;
-    }>>`
+      accountCount: number;
+      categoryCount: number;
+      itemCount: number;
+    }>
+  > {
+    const budgets = await this.sqlClient<
+      Array<{
+        id: string;
+        name: string;
+        account_count: number;
+        category_count: number;
+        item_count: number;
+      }>
+    >`
       SELECT
         b.id,
         b.name,
@@ -439,7 +471,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ORDER BY b.name
     `;
 
-    return budgets.map(b => ({
+    return budgets.map((b) => ({
       id: b.id,
       name: b.name,
       accountCount: b.account_count,
@@ -452,7 +484,10 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Check if a budget access record is for an accepted owner
    * Used to prevent modification of other accepted owners
    */
-  async isAcceptedOwner(budgetId: string, sharedWithUserId: string): Promise<boolean> {
+  async isAcceptedOwner(
+    budgetId: string,
+    sharedWithUserId: string,
+  ): Promise<boolean> {
     const [result] = await this.sqlClient<Array<{ is_owner: boolean }>>`
       SELECT EXISTS(
         SELECT 1 FROM budget_access
@@ -484,7 +519,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
       // Publish composite event for cascade deletion (will be queued in transaction)
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
       if (!this.firebaseUid) {
-        throw new Error(`[BUDGET DELETE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+        throw new Error(
+          `[BUDGET DELETE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`,
+        );
       }
       await this.publishEvent(
         createCompositeChangeEvent(
@@ -501,8 +538,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
           this.firebaseUid,
           budgetId,
           sharedUsers,
-          this.correlationId
-        )
+          this.correlationId,
+        ),
       );
     });
   }
@@ -511,7 +548,11 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Update user's sort order for a budget
    * This is a user preference and does NOT require budget edit permission
    */
-  async updateUserBudgetSort(userId: string, budgetId: string, newSort: number): Promise<void> {
+  async updateUserBudgetSort(
+    userId: string,
+    budgetId: string,
+    newSort: number,
+  ): Promise<void> {
     // Use database function which verifies user has view access
     await this.sqlClient`
       SELECT fn_update_user_budget_sort(
@@ -540,15 +581,19 @@ export class BudgetRepository extends BaseRepository<Budget> {
         AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
     `;
 
-    return shares.map(s => s.firebase_uid);
+    return shares.map((s) => s.firebase_uid);
   }
 
   /**
    * Get mapping of Firebase UIDs to PostgreSQL user IDs for users with budget access
    * Used to send personalized SSE events with user-specific share counts
    */
-  private async getSharedUserMapping(budgetId: string): Promise<Map<string, string>> {
-    const shares = await this.sqlClient<Array<{ firebase_uid: string; user_id: string }>>`
+  private async getSharedUserMapping(
+    budgetId: string,
+  ): Promise<Map<string, string>> {
+    const shares = await this.sqlClient<
+      Array<{ firebase_uid: string; user_id: string }>
+    >`
       SELECT DISTINCT u.firebase_uid, u.id as user_id
       FROM budget_access ba
       INNER JOIN users u ON u.id = ba.shared_with_user_id
@@ -558,7 +603,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
         AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
     `;
 
-    return new Map(shares.map(s => [s.firebase_uid, s.user_id]));
+    return new Map(shares.map((s) => [s.firebase_uid, s.user_id]));
   }
 
   /**
@@ -568,7 +613,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
   private async publishBudgetUpdateToAllUsers(
     operation: 'created' | 'updated' | 'deleted',
     budgetId: string,
-    additionalUserIds: string[] = []
+    additionalUserIds: string[] = [],
   ): Promise<void> {
     // Get Firebase UID to PostgreSQL ID mapping for all users with access
     const userMapping = await this.getSharedUserMapping(budgetId);
@@ -593,8 +638,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
             budgetId,
             budget,
             [firebaseUid], // Only this user receives this event
-            this.correlationId
-          )
+            this.correlationId,
+          ),
         );
       }
     }
@@ -606,7 +651,12 @@ export class BudgetRepository extends BaseRepository<Budget> {
    *
    * Delegates to fn_user_can_access_budget() for authorization logic (single source of truth)
    */
-  async canAccess(userId: string, budgetId: string, permission: 'view' | 'edit' | 'owner' = 'view', userEmail?: string): Promise<boolean> {
+  async canAccess(
+    userId: string,
+    budgetId: string,
+    permission: 'view' | 'edit' | 'owner' = 'view',
+    userEmail?: string,
+  ): Promise<boolean> {
     // Auto-accept any pending invitations for this budget
     if (userEmail) {
       await this.autoAcceptPendingInvitations(userId, userEmail, budgetId);
@@ -620,7 +670,12 @@ export class BudgetRepository extends BaseRepository<Budget> {
   /**
    * Share a budget with another user (deprecated - use shareBudgetWithUser)
    */
-  async shareBudget(budgetId: string, sharedByUserId: string, email: string, permission: 'view' | 'edit' | 'owner' = 'view') {
+  async shareBudget(
+    budgetId: string,
+    sharedByUserId: string,
+    email: string,
+    permission: 'view' | 'edit' | 'owner' = 'view',
+  ) {
     // Check if user exists by email
     const [sharedWithUser] = await this.sqlClient`
       SELECT id FROM users WHERE LOWER(email) = LOWER(${email})
@@ -631,7 +686,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       sharedByUserId,
       email,
       sharedWithUser?.id || null,
-      permission
+      permission,
     );
   }
 
@@ -644,7 +699,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
     sharedByUserId: string,
     email: string,
     sharedWithUserId: string | null,
-    permission: 'view' | 'edit' | 'owner' = 'view'
+    permission: 'view' | 'edit' | 'owner' = 'view',
   ) {
     // Check if this is an update to an existing share
     const [existingShare] = await this.sqlClient`
@@ -668,7 +723,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
       if (shareCount && shareCount.count >= 100) {
         throw new Error(
-          'Budget sharing limit reached (100 users maximum). For unlimited sharing, convert this budget to a Public Budget. See documentation for details.'
+          'Budget sharing limit reached (100 users maximum). For unlimited sharing, convert this budget to a Public Budget. See documentation for details.',
         );
       }
     }
@@ -679,7 +734,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       shared_with_email: email,
       shared_with_user_id: sharedWithUserId,
       permission,
-      accepted_at: sharedWithUserId ? new Date() : null // Auto-accept if user exists
+      accepted_at: sharedWithUserId ? new Date() : null, // Auto-accept if user exists
     };
 
     const [share] = await this.sqlClient`
@@ -707,11 +762,18 @@ export class BudgetRepository extends BaseRepository<Budget> {
       RETURNING *
     `;
 
-    this.emit('budget:shared', { budgetId, sharedWithEmail: email, permission, sharedWithUserId });
+    this.emit('budget:shared', {
+      budgetId,
+      sharedWithEmail: email,
+      permission,
+      sharedWithUserId,
+    });
 
     // Publish personalized SSE events to all users with access
     if (!this.firebaseUid) {
-      throw new Error('[SHARE BUDGET] Missing firebaseUid! Cannot route SSE events.');
+      throw new Error(
+        '[SHARE BUDGET] Missing firebaseUid! Cannot route SSE events.',
+      );
     }
 
     await this.publishBudgetUpdateToAllUsers('updated', budgetId);
@@ -746,7 +808,11 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * NOTE: Database trigger prevents modifying other accepted owners' permissions
    * (fn_prevent_owner_modification trigger on budget_access table)
    */
-  async updateSharePermission(budgetId: string, sharedWithUserId: string, permission: 'view' | 'edit' | 'owner') {
+  async updateSharePermission(
+    budgetId: string,
+    sharedWithUserId: string,
+    permission: 'view' | 'edit' | 'owner',
+  ) {
     const [updated] = await this.sqlClient`
       UPDATE budget_access
       SET permission = ${permission}
@@ -756,11 +822,17 @@ export class BudgetRepository extends BaseRepository<Budget> {
     `;
 
     if (updated) {
-      this.emit('budget:share-updated', { budgetId, sharedWithUserId, permission });
+      this.emit('budget:share-updated', {
+        budgetId,
+        sharedWithUserId,
+        permission,
+      });
 
       // Publish personalized SSE events to all users with access
       if (!this.firebaseUid) {
-        throw new Error('[UPDATE SHARE PERMISSION] Missing firebaseUid! Cannot route SSE events.');
+        throw new Error(
+          '[UPDATE SHARE PERMISSION] Missing firebaseUid! Cannot route SSE events.',
+        );
       }
 
       await this.publishBudgetUpdateToAllUsers('updated', budgetId);
@@ -795,12 +867,18 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
       // Publish personalized SSE events to notify all remaining users plus the removed user
       if (!this.firebaseUid) {
-        throw new Error('[REVOKE SHARE] Missing firebaseUid! Cannot route SSE events.');
+        throw new Error(
+          '[REVOKE SHARE] Missing firebaseUid! Cannot route SSE events.',
+        );
       }
 
       // Include removed user's Firebase UID so they get notified (budget will disappear from their list)
       const additionalUserIds = removedUser ? [removedUser.firebase_uid] : [];
-      await this.publishBudgetUpdateToAllUsers('deleted', budgetId, additionalUserIds);
+      await this.publishBudgetUpdateToAllUsers(
+        'deleted',
+        budgetId,
+        additionalUserIds,
+      );
     }
 
     return deleted;
@@ -874,7 +952,11 @@ export class BudgetRepository extends BaseRepository<Budget> {
    *
    * Uses the shared authorization logic (fn_user_can_access_budget) to determine permission
    */
-  async getUserPermission(userId: string, budgetId: string, userEmail?: string): Promise<'view' | 'edit' | 'owner'> {
+  async getUserPermission(
+    userId: string,
+    budgetId: string,
+    userEmail?: string,
+  ): Promise<'view' | 'edit' | 'owner'> {
     // Auto-accept any pending invitations for this budget
     if (userEmail) {
       await this.autoAcceptPendingInvitations(userId, userEmail, budgetId);
@@ -930,7 +1012,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
       // Publish personalized SSE events to all users with access
       if (!this.firebaseUid) {
-        throw new Error('[MAKE PUBLIC] Missing firebaseUid! Cannot route SSE events.');
+        throw new Error(
+          '[MAKE PUBLIC] Missing firebaseUid! Cannot route SSE events.',
+        );
       }
 
       await this.publishBudgetUpdateToAllUsers('updated', budgetId);
@@ -967,7 +1051,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
       // Publish personalized SSE events to all users with access
       if (!this.firebaseUid) {
-        throw new Error('[MAKE PRIVATE] Missing firebaseUid! Cannot route SSE events.');
+        throw new Error(
+          '[MAKE PRIVATE] Missing firebaseUid! Cannot route SSE events.',
+        );
       }
 
       await this.publishBudgetUpdateToAllUsers('updated', budgetId);
@@ -978,8 +1064,13 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Add a public budget to user's list
    * Validates that budget is public and user is not the owner
    */
-  async addPublicBudget(userId: string, budgetId: string): Promise<{ id: string }> {
-    const [result] = await this.sqlClient<Array<{ fn_add_public_budget: string }>>`
+  async addPublicBudget(
+    userId: string,
+    budgetId: string,
+  ): Promise<{ id: string }> {
+    const [result] = await this.sqlClient<
+      Array<{ fn_add_public_budget: string }>
+    >`
       SELECT fn_add_public_budget(${userId}::uuid, ${budgetId}::uuid)
     `;
 
@@ -995,7 +1086,9 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Returns true if budget was removed, false if it wasn't in their list
    */
   async removePublicBudget(userId: string, budgetId: string): Promise<boolean> {
-    const [result] = await this.sqlClient<Array<{ fn_remove_public_budget: boolean }>>`
+    const [result] = await this.sqlClient<
+      Array<{ fn_remove_public_budget: boolean }>
+    >`
       SELECT fn_remove_public_budget(${userId}::uuid, ${budgetId}::uuid)
     `;
 
@@ -1007,15 +1100,17 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Only returns data if budget is public
    */
   async getPublicBudgetDetails(budgetId: string): Promise<Budget | null> {
-    const [budget] = await this.sqlClient<Array<{
-      id: string;
-      name: string;
-      currency: string;
-      is_ai_generated: boolean | null;
-      is_integrated_ai: boolean | null;
-      is_public: boolean;
-      updated_at: Date;
-    }>>`
+    const [budget] = await this.sqlClient<
+      Array<{
+        id: string;
+        name: string;
+        currency: string;
+        is_ai_generated: boolean | null;
+        is_integrated_ai: boolean | null;
+        is_public: boolean;
+        updated_at: Date;
+      }>
+    >`
       SELECT
         id,
         name,
@@ -1040,14 +1135,17 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ...(budget.is_ai_generated && { ai: true }),
       ...(budget.is_integrated_ai && { int: true }),
       isPub: true,
-      upd: budget.updated_at.toISOString()
+      upd: budget.updated_at.toISOString(),
     };
   }
 
   /**
    * Check if user has already added a public budget to their list
    */
-  async hasAddedPublicBudget(userId: string, budgetId: string): Promise<boolean> {
+  async hasAddedPublicBudget(
+    userId: string,
+    budgetId: string,
+  ): Promise<boolean> {
     const [result] = await this.sqlClient<Array<{ exists: boolean }>>`
       SELECT EXISTS(
         SELECT 1
@@ -1068,10 +1166,12 @@ export class BudgetRepository extends BaseRepository<Budget> {
     shareDetailsVisibleToAll: boolean;
     isPublic: boolean;
   } | null> {
-    const [budget] = await this.sqlClient<Array<{
-      share_details_visible_to_all: boolean;
-      is_public: boolean;
-    }>>`
+    const [budget] = await this.sqlClient<
+      Array<{
+        share_details_visible_to_all: boolean;
+        is_public: boolean;
+      }>
+    >`
       SELECT share_details_visible_to_all, is_public
       FROM budgets
       WHERE id = ${budgetId}::uuid
@@ -1083,7 +1183,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
     return {
       shareDetailsVisibleToAll: budget.share_details_visible_to_all || false,
-      isPublic: budget.is_public || false
+      isPublic: budget.is_public || false,
     };
   }
 
@@ -1116,6 +1216,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
  * Factory function to create a new BudgetRepository instance with options
  * Use this in route handlers to ensure request isolation
  */
-export function createBudgetRepository(options?: import('./base.repository').RepositoryOptions): BudgetRepository {
+export function createBudgetRepository(
+  options?: import('./base.repository').RepositoryOptions,
+): BudgetRepository {
   return new BudgetRepository(options);
 }

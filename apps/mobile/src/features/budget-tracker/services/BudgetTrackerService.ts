@@ -80,7 +80,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
   private readonly itemEventsSubject = new BehaviorSubject<GridItemEvent[]>([]);
   private readonly selectedItemEventSubject =
     new BehaviorSubject<ItemEvent | null>(null);
-  private readonly budgetPermissionSubject = new BehaviorSubject<'view' | 'edit' | 'owner'>('owner');
+  private readonly budgetPermissionSubject = new BehaviorSubject<
+    'view' | 'edit' | 'owner'
+  >('owner');
 
   // Guard to prevent concurrent reorder operations
   private isReordering = false;
@@ -141,7 +143,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     this.selectedBudget$.subscribe(async (budget) => {
       if (budget?.id) {
         try {
-          const permission = await this.budgetRepository.getBudgetPermission(budget.id);
+          const permission = await this.budgetRepository.getBudgetPermission(
+            budget.id,
+          );
           this.budgetPermissionSubject.next(permission);
         } catch (error) {
           console.error('Failed to load budget permission:', error);
@@ -157,7 +161,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     // Load header type in constructor
     StorageUtils.getHeaderType().then((headerType) => {
       this.headerTypeSubject.next(headerType ?? PlannerHeaderType.None);
-      // console.log('>>> recalculating from StorageUtils.getHeaderType callback in BudgetTrackerService')
       this.recalculateItemEvents(headerType ?? PlannerHeaderType.None);
     });
 
@@ -242,11 +245,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
             return;
           }
 
-          // console.log('!!! [REACTIVE] BudgetTrackerService: changes$ update, count:', changes?.length);
           await this.recalculateItemEvents(
             this.headerTypeSubject.value ?? PlannerHeaderType.None,
           );
-          // console.log('!!! [REACTIVE] BudgetTrackerService: recalculate completed');
         },
         error: (error) => {
           console.error('Error with changes subscription:', error);
@@ -413,7 +414,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     if (currentHeaderType !== headerType) {
       await StorageUtils.saveHeaderType(headerType);
       this.headerTypeSubject.next(headerType);
-      // console.log('>>> recalculating from setHeaderType in BudgetTrackerService')
       await this.recalculateItemEvents(headerType);
     }
   }
@@ -480,11 +480,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
       // If already selected, don't reload everything
       if (isAlreadySelected) {
-        console.log('[BudgetTrackerService] Budget already selected, skipping reload:', budgetId);
         return;
       }
 
-      console.log('[BudgetTrackerService] Selecting new budget:', budgetId);
       this.budgetId = budgetId;
 
       // Set loading flag to prevent reactive subscriptions from triggering
@@ -517,17 +515,13 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // Clear loading flag before recalculation
       this.isLoadingBudget = false;
 
-      console.log('[BudgetTrackerService] Data loaded, recalculating events');
       // After all data is loaded, recalculate events
       await this.recalculateItemEvents(
         this.headerTypeSubject.value ?? PlannerHeaderType.None,
       );
-      console.log('[BudgetTrackerService] Budget selection fully complete');
 
       // move into promise.all above when implemented and returns a promise
       this.historyRepository.setBudgetId(this.userId, budgetId);
-
-      // console.log(`>>>>> budgetId set in BudgetTrackerService selectBudget for all repositories: user ${this.userId}, budget id: ${budgetId}`)
     } catch (error) {
       // Clear loading flag on error
       this.isLoadingBudget = false;
@@ -2168,8 +2162,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       const existingChange = this.itemChangeRepository
         .getCurrentChanges()
         .find((c) => c.itemId === event.item.id && c.pos === event.pos);
-      // console.log(`>>>>> existingChange`)
-      // console.log(JSON.stringify(existingChange))
 
       // Build a new change object preserving existing fields and overlaying new changes
       // Support two patterns:
@@ -2190,13 +2182,19 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       };
 
       // Remove fields explicitly set to undefined (for field deletion)
-      (Object.keys(updatedChange) as Array<keyof ItemEventChange>).forEach(key => {
-        if (updatedChange[key] === undefined && key !== 'id' && key !== 'budgetId' && key !== 'itemId' && key !== 'pos') {
-          delete updatedChange[key];
-        }
-      });
-      // console.log(`>>>>> updatedChange`)
-      // console.log(JSON.stringify(updatedChange))
+      (Object.keys(updatedChange) as Array<keyof ItemEventChange>).forEach(
+        (key) => {
+          if (
+            updatedChange[key] === undefined &&
+            key !== 'id' &&
+            key !== 'budgetId' &&
+            key !== 'itemId' &&
+            key !== 'pos'
+          ) {
+            delete updatedChange[key];
+          }
+        },
+      );
 
       await this.itemChangeRepository.saveChange(updatedChange);
     } catch (error) {
@@ -2217,8 +2215,6 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       }
 
       if (!changes.length) return;
-
-      // console.log('Starting batch update with changes:', JSON.stringify(changes, null, 2))
 
       // Step 1: Get existing changes from in-memory (synchronous, no overhead)
       const allChanges = this.itemChangeRepository.getCurrentChanges();
@@ -2675,18 +2671,16 @@ export class BudgetTrackerService implements IBudgetTrackerService {
           next: ([selectedBudget, accounts, categories, items, changes]) => {
             // Even though our filtered observables ensure data validity,
             // we double check after timeout just to be safe
+            // Note: Empty arrays are valid - a budget can have no accounts/categories/items
             if (
               !selectedBudget ||
-              !accounts?.length ||
-              !categories?.length ||
-              !items?.length
+              accounts === null ||
+              accounts === undefined ||
+              categories === null ||
+              categories === undefined ||
+              items === null ||
+              items === undefined
             ) {
-              console.warn('Required collections are empty:', {
-                hasBudget: !!selectedBudget,
-                accountCount: accounts?.length ?? 0,
-                categoryCount: categories?.length ?? 0,
-                itemCount: items?.length ?? 0,
-              });
               this.itemEventsSubject.next([]);
               this.currentCalculation = undefined;
               resolve();
@@ -2701,28 +2695,31 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
             // Check if any items reference accounts/categories not in the current arrays
             // This detects mixed data from different budgets
-            const accountIds = new Set(accounts.map(a => a.id));
-            const categoryIds = new Set(categories.map(c => c.id));
+            const accountIds = new Set(accounts.map((a) => a.id));
+            const categoryIds = new Set(categories.map((c) => c.id));
 
-            const invalidItems = items.filter(item =>
-              !accountIds.has(item.act) || !categoryIds.has(item.cat)
+            const invalidItems = items.filter(
+              (item) => !accountIds.has(item.act) || !categoryIds.has(item.cat),
             );
 
             if (invalidItems.length > 0) {
-              console.warn('Skipping event calculation - data mismatch detected:', {
-                budgetId: selectedBudgetId,
-                invalidItemCount: invalidItems.length,
-                invalidItems: invalidItems.map(i => ({
-                  name: i.nm,
-                  id: i.id,
-                  accountId: i.act,
-                  categoryId: i.cat,
-                  accountExists: accountIds.has(i.act),
-                  categoryExists: categoryIds.has(i.cat),
-                })),
-                availableAccountIds: Array.from(accountIds),
-                availableCategoryIds: Array.from(categoryIds),
-              });
+              console.warn(
+                '[BudgetTrackerService] Skipping event calculation - data mismatch detected:',
+                {
+                  budgetId: selectedBudgetId,
+                  invalidItemCount: invalidItems.length,
+                  invalidItems: invalidItems.map((i) => ({
+                    name: i.nm,
+                    id: i.id,
+                    accountId: i.act,
+                    categoryId: i.cat,
+                    accountExists: accountIds.has(i.act),
+                    categoryExists: categoryIds.has(i.cat),
+                  })),
+                  availableAccountIds: Array.from(accountIds),
+                  availableCategoryIds: Array.from(categoryIds),
+                },
+              );
 
               // Don't calculate events with mismatched data - keep current events
               this.currentCalculation = undefined;
@@ -2756,10 +2753,13 @@ export class BudgetTrackerService implements IBudgetTrackerService {
             // Final check: Only emit events if budget hasn't changed during calculation
             // This prevents race conditions when switching budgets rapidly
             if (this.budgetId !== selectedBudgetId) {
-              console.warn('Budget changed during calculation - discarding stale events:', {
-                calculatedFor: selectedBudgetId,
-                currentBudget: this.budgetId,
-              });
+              console.warn(
+                'Budget changed during calculation - discarding stale events:',
+                {
+                  calculatedFor: selectedBudgetId,
+                  currentBudget: this.budgetId,
+                },
+              );
               this.currentCalculation = undefined;
               resolve();
               return;

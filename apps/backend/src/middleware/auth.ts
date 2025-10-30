@@ -181,35 +181,9 @@ export const requireAuth = createMiddleware<{
       }
     }
 
-    // ✅ CRITICAL: Set user context for RLS (Row-Level Security)
-    console.log('[AUTH DEBUG] pgUser after findOrCreate:', JSON.stringify(pgUser));
-    console.log('[AUTH DEBUG] pgUser.id:', pgUser.id);
-    console.log('[AUTH DEBUG] pgUser.id type:', typeof pgUser.id);
-    console.log('[AUTH DEBUG] pgUser.id length:', pgUser.id?.length);
-
-    // Use SET LOCAL so it only applies to current transaction (safe with connection pooling)
-    // Note: SET LOCAL doesn't support parameterized queries, must use string interpolation
-    // Security: pgUser.id is validated as UUID from database (not user input)
-    // Validate UUID format to prevent any potential injection
-    const uuidRegex =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(pgUser.id)) {
-      console.error('[AUTH DEBUG] UUID validation FAILED for:', pgUser.id);
-      throw new Error('Invalid user ID format');
-    }
-    console.log('[AUTH DEBUG] UUID validation passed');
-
-    // sql-injection-ignore: SET LOCAL doesn't support $1 placeholders, UUID validated above
-    await sql.unsafe(`SET LOCAL app.user_id = '${pgUser.id}'`);
-    console.log('[AUTH DEBUG] SET LOCAL app.user_id executed');
-
-    // Verify it was set correctly
-    const checkResult = await sql`SELECT current_setting('app.user_id', true) as user_id`;
-    console.log('[AUTH DEBUG] current_setting after SET:', checkResult[0]);
-
     // Store PostgreSQL user ID in context for route handlers
+    // Access control is handled at application level - all queries explicitly filter by user_id
     c.set('pgUserId', pgUser.id);
-    console.log('[AUTH DEBUG] pgUserId stored in context');
 
     await next();
   } catch (error) {
@@ -313,20 +287,8 @@ export const requirePremium = createMiddleware<{
     }
   }
 
-  // ✅ CRITICAL: Set user context for RLS (Row-Level Security)
-  // Use SET LOCAL so it only applies to current transaction (safe with connection pooling)
-  // Note: SET LOCAL doesn't support parameterized queries, must use string interpolation
-  // Security: pgUser.id is validated as UUID from database (not user input)
-  // Validate UUID format to prevent any potential injection
-  const uuidRegex =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!uuidRegex.test(pgUser.id)) {
-    throw new Error('Invalid user ID format');
-  }
-  // sql-injection-ignore: SET LOCAL doesn't support $1 placeholders, UUID validated above
-  await sql.unsafe(`SET LOCAL app.user_id = '${pgUser.id}'`);
-
   // Store PostgreSQL user ID in context for route handlers
+  // Access control is handled at application level - all queries explicitly filter by user_id
   c.set('pgUserId', pgUser.id);
 
   const subscriptionService = createSubscriptionService();
