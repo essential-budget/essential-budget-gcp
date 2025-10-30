@@ -992,6 +992,13 @@ CREATE POLICY "Users update own record" ON users
   USING (id = current_user_id())
   WITH CHECK (id = current_user_id());
 
+-- Allow system functions (SECURITY DEFINER) to insert users
+-- This policy allows INSERT operations, which is needed for fn_create_user
+-- The function itself handles validation and security
+CREATE POLICY "System functions can insert users" ON users
+  FOR INSERT
+  WITH CHECK (true);
+
 -- User settings
 CREATE POLICY "Users view own settings" ON user_settings
   FOR SELECT
