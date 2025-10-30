@@ -1381,9 +1381,21 @@ CREATE OR REPLACE FUNCTION fn_prevent_owner_modification()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 AS $$
+DECLARE
+  v_current_user_id UUID;
 BEGIN
+  -- Safely get current user ID (returns NULL if not set or empty)
+  BEGIN
+    v_current_user_id := current_setting('app.user_id', true)::uuid;
+  EXCEPTION
+    WHEN OTHERS THEN
+      v_current_user_id := NULL;
+  END;
+
   -- Allow self-modification (user removing/updating their own access)
-  IF OLD.shared_with_user_id = current_user_id() THEN
+  IF OLD.shared_with_user_id IS NOT NULL
+     AND v_current_user_id IS NOT NULL
+     AND OLD.shared_with_user_id = v_current_user_id THEN
     RETURN COALESCE(NEW, OLD); -- Return NEW for UPDATE, OLD for DELETE
   END IF;
 

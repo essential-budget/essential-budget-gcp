@@ -120,13 +120,11 @@ budgetSharingRoutes.get('/:id/shares', requireBudgetAccess(), async (c) => {
       return c.json({ error: 'Budget not found' }, 404);
     }
 
-    const { shareDetailsVisibleToAll, isPublic } = budgetSettings;
+    const { shareDetailsVisibleToAll } = budgetSettings;
 
-    // For public budgets, return empty array (no direct shares exist)
-    // When a budget is made public, all budget_access records are deleted
-    if (isPublic) {
-      return c.json([]);
-    }
+    // Note: Public budgets preserve all shares (v2.1.0)
+    // Direct shares (owners, editors, viewers) continue to exist and should be displayed
+    // Public status only adds read-only access for anyone with the link
 
     // Owners always see full list
     if (userPermission === 'owner') {
@@ -285,12 +283,11 @@ budgetSharingRoutes.post('/:id/make-public', requireBudgetAccess('owner'), async
 
   try {
     const budgetRepository = createBudgetRepository(options);
-    const result = await budgetRepository.makeBudgetPublic(pgUserId, budgetId);
+    await budgetRepository.makeBudgetPublic(pgUserId, budgetId);
 
     return c.json({
       success: true,
-      message: 'Budget is now public',
-      deletedShareCount: result.deletedShareCount
+      message: 'Budget is now public'
     });
   } catch (error) {
     console.error('Error making budget public:', error);

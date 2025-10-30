@@ -1582,6 +1582,7 @@ export interface VSettings {
   aiEnabled: boolean | null;
   aiReasoningLevel: string | null;
   useIntegratedAI: boolean | null;
+  dismissHistoryLimitWarning: boolean | null;
   emlPref: Json | null;
 }
 export interface VSettingsInput {
@@ -1594,11 +1595,12 @@ export interface VSettingsInput {
   aiEnabled?: boolean | null;
   aiReasoningLevel?: string | null;
   useIntegratedAI?: boolean | null;
+  dismissHistoryLimitWarning?: boolean | null;
   emlPref?: Json | null;
 }
 const v_settings = {
   tableName: 'v_settings',
-  columns: ['user_id', 'id', 'bgt', 'plnHd', 'maxEvtDay', 'tz', 'aiEnabled', 'aiReasoningLevel', 'useIntegratedAI', 'emlPref'],
+  columns: ['user_id', 'id', 'bgt', 'plnHd', 'maxEvtDay', 'tz', 'aiEnabled', 'aiReasoningLevel', 'useIntegratedAI', 'dismissHistoryLimitWarning', 'emlPref'],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},

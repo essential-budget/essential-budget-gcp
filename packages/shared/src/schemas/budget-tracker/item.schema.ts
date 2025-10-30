@@ -60,7 +60,11 @@ export const ItemSchema = ItemBaseSchema.extend({
 });
 
 // Item creation schema (for API)
-export const CreateItemSchema = ItemBaseSchema.omit({ del: true, res: true, txHsh: true, sch: true }).extend({
+// Note: des, auto, sort are optional because the backend provides defaults
+export const CreateItemSchema = ItemBaseSchema.omit({ del: true, res: true, txHsh: true, sch: true, des: true, auto: true, sort: true }).extend({
+  des: descriptionSchema.optional(),
+  auto: z.boolean().optional(),
+  sort: sortOrderSchema.optional(),
   sch: z.array(ScheduleBaseSchema).optional(),
 });
 

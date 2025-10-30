@@ -274,7 +274,7 @@ describe('Full Stack Integration Tests', () => {
         token: user1.idToken,
         body: {
           nm: 'Checking',
-          tp: 'checking',
+          sort: 1,
           bal: 100000 // $1000
         },
         expectedStatus: 201
@@ -466,7 +466,7 @@ describe('Full Stack Integration Tests', () => {
         token: testUser.idToken,
         body: {
           nm: 'Test Account',
-          tp: 'checking',
+          sort: 1,
           bal: 10000
         },
         expectedStatus: 201
@@ -577,7 +577,7 @@ describe('Full Stack Integration Tests', () => {
         token: user1.idToken,
         body: {
           nm: 'Temp Account',
-          tp: 'savings',
+          sort: 2,
           bal: 50000
         },
         expectedStatus: 201

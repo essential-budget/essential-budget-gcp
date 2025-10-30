@@ -100,7 +100,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
             SELECT COUNT(*)::int
             FROM budget_access ba
             WHERE ba.budget_id = bl.id
-              AND ba.shared_with_user_id != ${userId}::uuid
+              AND (ba.shared_with_user_id IS NULL OR ba.shared_with_user_id != ${userId}::uuid)
               AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
           ),
           0
@@ -197,7 +197,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
             SELECT COUNT(*)::int
             FROM budget_access ba
             WHERE ba.budget_id = b.id
-              AND ba.shared_with_user_id != ${forUserId}::uuid
+              AND (ba.shared_with_user_id IS NULL OR ba.shared_with_user_id != ${forUserId}::uuid)
               AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
           ),
           0
@@ -883,11 +883,11 @@ export class BudgetRepository extends BaseRepository<Budget> {
 
   /**
    * Make a budget public
-   * PERMANENTLY DELETES all direct shares in the same transaction
-   * Public budgets use unlimited opt-in subscriptions instead of direct shares
-   * Returns the number of shares that were deleted
+   * Public budgets are accessible to anyone with the link (read-only access)
+   * Direct shares (owner/edit/view) are preserved and work alongside public access
+   * This allows public read-only access while maintaining a team of editors
    */
-  async makeBudgetPublic(userId: string, budgetId: string): Promise<{ deletedShareCount: number }> {
+  async makeBudgetPublic(userId: string, budgetId: string): Promise<void> {
     return this.executeInTransaction(async () => {
       // Verify user is an owner (via budget_access)
       const isOwner = await this.checkAccess(userId, budgetId, 'owner');
@@ -904,56 +904,21 @@ export class BudgetRepository extends BaseRepository<Budget> {
         throw new Error('Budget is already public');
       }
 
-      // Get shared users BEFORE deletion (for SSE notifications)
-      const sharedUsers = await this.getSharedUserIds(budgetId);
-
-      // Count shares that will be deleted
-      const [shareCount] = await this.sqlClient<Array<{ count: number }>>`
-        SELECT COUNT(*)::int as count
-        FROM budget_access
-        WHERE budget_id = ${budgetId}::uuid
-      `;
-
-      // Delete all shares for this budget
-      await this.sqlClient`
-        DELETE FROM budget_access
-        WHERE budget_id = ${budgetId}::uuid
-      `;
-
-      // Set budget to public and disable share details visibility
+      // Set budget to public (shares are preserved)
       await this.sqlClient`
         UPDATE budgets
         SET
           is_public = true,
-          share_details_visible_to_all = false,
           updated_at = NOW()
         WHERE id = ${budgetId}::uuid
       `;
 
-      // Publish personalized SSE events to all previously shared users
+      // Publish personalized SSE events to all users with access
       if (!this.firebaseUid) {
         throw new Error('[MAKE PUBLIC] Missing firebaseUid! Cannot route SSE events.');
       }
 
-      // Note: After making public, there are no direct shares, so we send to users in sharedUsers array
-      // Each will see the budget as public with no share count
-      for (const firebaseUid of sharedUsers) {
-        const budget = await this.findById(budgetId); // No user-specific count needed for public budgets
-        if (budget) {
-          await this.publishEvent(
-            createBudgetChangeEvent(
-              'updated',
-              firebaseUid,
-              budgetId,
-              { ...budget, isPub: true },
-              [firebaseUid],
-              this.correlationId
-            )
-          );
-        }
-      }
-
-      return { deletedShareCount: shareCount?.count || 0 };
+      await this.publishBudgetUpdateToAllUsers('updated', budgetId);
     });
   }
 

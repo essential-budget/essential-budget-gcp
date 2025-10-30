@@ -66,3 +66,8 @@ apps/backend/.pids/
 apps/backend/logs/*.log
 apps/backend/test-run.log
 apps/backend/nginx-test.conf
+
+# Distributed integration test artifacts
+scripts/testing/.pids/
+scripts/testing/logs/
+scripts/testing/nginx-test.conf

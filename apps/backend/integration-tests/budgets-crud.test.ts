@@ -160,14 +160,14 @@ describe('Real API Integration Tests', () => {
         token: testUser1.token,
         body: {
           nm: 'Test Budget',
-          curr: 'USD',
+          cur: 'USD',
         },
         expectedStatus: 201,
       });
 
       expect(response.data).toHaveProperty('id');
       expect(response.data).toHaveProperty('nm', 'Test Budget');
-      expect(response.data).toHaveProperty('usr'); // Backend returns 'usr' not 'uid'
+      // Note: 'usr' field removed - ownership is now tracked in budget_access table
 
       budgetId = response.data.id;
       console.log(`  ✅ Budget created with ID: ${budgetId}`);
@@ -232,7 +232,7 @@ describe('Real API Integration Tests', () => {
         token: testUser1.token,
         body: {
           // Missing required 'nm' field
-          curr: 'USD',
+          cur: 'USD',
         },
         expectedStatus: 400,
       });
@@ -250,7 +250,7 @@ describe('Real API Integration Tests', () => {
         token: testUser1.token,
         body: {
           nm: 123, // Should be string
-          curr: 'USD',
+          cur: 'USD',
         },
         expectedStatus: 400,
       });
@@ -271,7 +271,7 @@ describe('Real API Integration Tests', () => {
         expectedStatus: 403,
       });
 
-      expect(response.data.error).toBe('Access denied');
+      expect(response.data.error).toBe('Forbidden - Requires view permission');
       console.log('  ✅ User2 cannot access User1\'s budget');
     });
 
@@ -339,8 +339,8 @@ describe('Real API Integration Tests', () => {
         token: testUser1.token,
         body: {
           nm: 'Checking Account',
-          tp: 'checking',
           bal: 100000, // $1000 in cents
+          sort: 1, // Required field
         },
         expectedStatus: 201,
       });
@@ -354,10 +354,10 @@ describe('Real API Integration Tests', () => {
     });
 
     it('should update account balance through API', async () => {
-      console.log('💳 Testing: Account update via PATCH');
+      console.log('💳 Testing: Account update via PUT');
 
       const response = await apiCall({
-        method: 'PATCH',
+        method: 'PUT',
         path: `/api/budgets/${budgetId}/accounts/${accountId}`,
         token: testUser1.token,
         body: {
@@ -426,11 +426,13 @@ describe('Real API Integration Tests', () => {
           nm: 'Weekly Groceries',
           cat: categoryId, // Use the valid category ID
           act: accountId, // Backend expects 'act' not 'accId'
+          auto: false, // Required field
+          sort: 1, // Required field
           sch: [{
             amt: 15000, // $150
             rep: true,
-            wkly: true,
-            dys: [1, 4], // Monday and Thursday
+            weekly: true,
+            dys: [2, 5], // Monday (2) and Thursday (5) - 1=Sunday
           }],
         },
         expectedStatus: 201,
@@ -464,13 +466,13 @@ describe('Real API Integration Tests', () => {
 
   describe('Error Handling Tests', () => {
     it('should return 404 for non-existent budget', async () => {
-      console.log('❌ Testing: 404 error for non-existent resource');
+      console.log('❌ Testing: 403/404 error for non-existent resource');
 
       const response = await apiCall({
         method: 'GET',
         path: '/api/budgets/00000000-0000-0000-0000-000000000000',
         token: testUser1.token,
-        expectedStatus: 404, // Should be 404 for valid UUID that doesn't exist
+        expectedStatus: 403, // Returns 403 (Forbidden) - doesn't leak budget existence info
       });
 
       expect(response.data.error).toBeDefined();
@@ -538,6 +540,285 @@ describe('Real API Integration Tests', () => {
 
       expect(listResponse.data.budgets).toBeArray();
       console.log('  ✅ SQL injection attempt safely handled');
+    });
+  });
+
+  describe('Public Budget Operations', () => {
+    let publicBudgetId: string;
+    let sharedBudgetId: string;
+
+    beforeAll(async () => {
+      // Create a budget for public tests
+      const response = await apiCall({
+        method: 'POST',
+        path: '/api/budgets',
+        token: testUser1.token,
+        body: {
+          nm: 'Public Test Budget',
+          cur: 'USD',
+        },
+        expectedStatus: 201,
+      });
+      publicBudgetId = response.data.id;
+
+      // Create another budget for sharing tests
+      const sharedResponse = await apiCall({
+        method: 'POST',
+        path: '/api/budgets',
+        token: testUser1.token,
+        body: {
+          nm: 'Shared Public Budget',
+          cur: 'USD',
+        },
+        expectedStatus: 201,
+      });
+      sharedBudgetId = sharedResponse.data.id;
+    });
+
+    it('should make a budget public', async () => {
+      console.log('📢 Testing: Making budget public');
+
+      const response = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${publicBudgetId}/make-public`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+
+      expect(response.data).toHaveProperty('success', true);
+      expect(response.data.message).toContain('public');
+      console.log('  ✅ Budget made public successfully');
+    });
+
+    it('should reject duplicate make public request', async () => {
+      console.log('📢 Testing: Duplicate make public rejection');
+
+      const response = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${publicBudgetId}/make-public`,
+        token: testUser1.token,
+        expectedStatus: 400,
+      });
+
+      expect(response.data.error).toContain('already public');
+      console.log('  ✅ Duplicate make public properly rejected');
+    });
+
+    it('should make a public budget private', async () => {
+      console.log('🔒 Testing: Making public budget private');
+
+      const response = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${publicBudgetId}/make-private`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+
+      expect(response.data).toHaveProperty('success', true);
+      expect(response.data.message).toContain('private');
+      console.log('  ✅ Budget made private successfully');
+    });
+
+    it('should reject duplicate make private request', async () => {
+      console.log('🔒 Testing: Duplicate make private rejection');
+
+      const response = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${publicBudgetId}/make-private`,
+        token: testUser1.token,
+        expectedStatus: 400,
+      });
+
+      expect(response.data.error).toContain('already private');
+      console.log('  ✅ Duplicate make private properly rejected');
+    });
+
+    it('should preserve shares when making budget public', async () => {
+      console.log('📢 Testing: Share preservation when making public');
+
+      // Share budget with user2 as editor
+      await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${sharedBudgetId}/share`,
+        token: testUser1.token,
+        body: {
+          email: testUser2.email,
+          permission: 'edit',
+        },
+        expectedStatus: 200,
+      });
+
+      // Get share count before making public
+      const beforeShares = await apiCall({
+        method: 'GET',
+        path: `/api/budgets/${sharedBudgetId}/shares`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+
+      const shareCountBefore = beforeShares.data.length;
+      expect(shareCountBefore).toBeGreaterThan(0);
+
+      // Make budget public
+      await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${sharedBudgetId}/make-public`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+
+      // Get share count after making public
+      const afterShares = await apiCall({
+        method: 'GET',
+        path: `/api/budgets/${sharedBudgetId}/shares`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+
+      const shareCountAfter = afterShares.data.length;
+      expect(shareCountAfter).toBe(shareCountBefore);
+
+      console.log(`  ✅ Shares preserved: ${shareCountBefore} before, ${shareCountAfter} after`);
+    });
+
+    it('should allow editor to retain edit access after making public', async () => {
+      console.log('✏️ Testing: Editor retains access when budget is public');
+
+      // Verify user2 can still edit (has edit permission)
+      const response = await apiCall({
+        method: 'PATCH',
+        path: `/api/budgets/${sharedBudgetId}`,
+        token: testUser2.token,
+        body: {
+          nm: 'Edited While Public',
+        },
+        expectedStatus: 200,
+      });
+
+      expect(response.data).toHaveProperty('nm', 'Edited While Public');
+      console.log('  ✅ Editor can still edit public budget');
+    });
+
+    it('should preserve shares when making public budget private', async () => {
+      console.log('🔒 Testing: Share preservation when making private');
+
+      // Get share count before making private
+      const beforeShares = await apiCall({
+        method: 'GET',
+        path: `/api/budgets/${sharedBudgetId}/shares`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+
+      const shareCountBefore = beforeShares.data.length;
+
+      // Make budget private
+      await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${sharedBudgetId}/make-private`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+
+      // Get share count after making private
+      const afterShares = await apiCall({
+        method: 'GET',
+        path: `/api/budgets/${sharedBudgetId}/shares`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+
+      const shareCountAfter = afterShares.data.length;
+      expect(shareCountAfter).toBe(shareCountBefore);
+
+      console.log(`  ✅ Shares preserved: ${shareCountBefore} before, ${shareCountAfter} after`);
+    });
+
+    it('should prevent non-owner from making budget public', async () => {
+      console.log('🔒 Testing: Non-owner cannot make budget public');
+
+      // User2 has edit permission but is not an owner
+      const response = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${sharedBudgetId}/make-public`,
+        token: testUser2.token,
+        expectedStatus: 403,
+      });
+
+      expect(response.data.error).toContain('owner');
+      console.log('  ✅ Non-owner properly blocked from making budget public');
+    });
+
+    it('should prevent non-owner from making budget private', async () => {
+      console.log('🔒 Testing: Non-owner cannot make budget private');
+
+      // First make the budget public as owner
+      await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${sharedBudgetId}/make-public`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+
+      // User2 tries to make it private
+      const response = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${sharedBudgetId}/make-private`,
+        token: testUser2.token,
+        expectedStatus: 403,
+      });
+
+      expect(response.data.error).toContain('owner');
+      console.log('  ✅ Non-owner properly blocked from making budget private');
+    });
+
+    it('should allow budget with multiple owners to be made public', async () => {
+      console.log('👥 Testing: Multiple owners can make budget public');
+
+      // Create a new budget
+      const newBudgetResponse = await apiCall({
+        method: 'POST',
+        path: '/api/budgets',
+        token: testUser1.token,
+        body: {
+          nm: 'Multi-Owner Budget',
+          cur: 'USD',
+        },
+        expectedStatus: 201,
+      });
+
+      const multiOwnerBudgetId = newBudgetResponse.data.id;
+
+      // Share with user2 as owner
+      await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${multiOwnerBudgetId}/share`,
+        token: testUser1.token,
+        body: {
+          email: testUser2.email,
+          permission: 'owner',
+        },
+        expectedStatus: 200,
+      });
+
+      // User2 accepts the share by accessing the budget
+      await apiCall({
+        method: 'GET',
+        path: `/api/budgets/${multiOwnerBudgetId}`,
+        token: testUser2.token,
+        expectedStatus: 200,
+      });
+
+      // Now either owner should be able to make it public
+      const response = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${multiOwnerBudgetId}/make-public`,
+        token: testUser1.token,
+        expectedStatus: 200,
+      });
+
+      expect(response.data).toHaveProperty('success', true);
+      console.log('  ✅ Budget with multiple owners can be made public');
     });
   });
 

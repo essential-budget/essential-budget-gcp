@@ -313,20 +313,17 @@ export class ApiBudgetService implements BudgetService {
   }
 
   /**
-   * Make a budget public (deletes all direct shares)
+   * Make a budget public (preserves all direct shares)
    * @param budgetId Budget ID
-   * @returns Number of shares that were deleted
    */
-  async makeBudgetPublic(budgetId: string): Promise<{ deletedShareCount: number }> {
-    const response = await this.apiService.request<{
+  async makeBudgetPublic(budgetId: string): Promise<void> {
+    await this.apiService.request<{
       success: boolean;
       message: string;
-      deletedShareCount: number;
     }>(
       'POST',
       `/api/budgets/${budgetId}/make-public`
     );
-    return { deletedShareCount: response.deletedShareCount };
   }
 
   /**

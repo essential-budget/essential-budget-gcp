@@ -97,7 +97,7 @@ async function setupTestEnvironment(user: TestUser): Promise<TestSetup> {
       user,
       body: {
         nm: `Account ${i + 1}`,
-        tp: i === 0 ? 'checking' : 'savings',
+        sort: i + 1,
         bal: 1000 * (i + 1),
         bgt: budget.id,
       },

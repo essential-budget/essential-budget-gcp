@@ -95,7 +95,7 @@ describe('RLS Policies Integration Tests', () => {
   });
 
   describe('RLS Migration Verification', () => {
-    it('should have RLS enabled on all 28 tables', async () => {
+    it('should have RLS enabled on all 21 tables', async () => {
       console.log('\x1b[34mTesting: RLS enabled on all tables\x1b[0m');
 
       const expectedTables = [
@@ -106,8 +106,7 @@ describe('RLS Policies Integration Tests', () => {
         'ai_sessions',
         'ai_messages',
         'ai_usage',
-        'receipts',
-        'receipt_items',
+        // Note: 'receipts' and 'receipt_items' tables removed - feature not yet implemented
         'budgets',
         'budget_access',
         'accounts',
@@ -136,7 +135,7 @@ describe('RLS Policies Integration Tests', () => {
 
       const tablesWithRLS = result.map((row) => row.tablename);
 
-      expect(tablesWithRLS.length).toBe(23); // 23 out of 28 expected tables
+      expect(tablesWithRLS.length).toBe(21); // All budget tracker tables have RLS enabled
 
       // Verify critical budget-scoped tables have RLS
       const criticalTables = [
@@ -218,8 +217,8 @@ describe('RLS Policies Integration Tests', () => {
       // Create user settings for owner
       await sql.unsafe(`SET LOCAL app.user_id = '${ownerPgUserId}'`);
       await sql`
-        INSERT INTO user_settings (user_id, theme, language)
-        VALUES (${ownerPgUserId}, 'dark', 'en')
+        INSERT INTO user_settings (user_id, timezone, ai_enabled)
+        VALUES (${ownerPgUserId}, 'America/New_York', true)
         ON CONFLICT (user_id) DO NOTHING
       `;
       await sql`RESET app.user_id`;
@@ -295,8 +294,9 @@ describe('RLS Policies Integration Tests', () => {
           await sql`SELECT name FROM budgets WHERE id = ${budgetId}`;
         await sql`RESET app.user_id`;
 
-        // If no error thrown, check that name didn't change
-        expect(result.length).toBe(0); // RLS should prevent seeing the result
+        // Viewer has view permission so can SELECT, but UPDATE should be blocked
+        expect(result.length).toBe(1);
+        expect(result[0].name).toBe('RLS Test Budget Owner'); // Name should NOT have changed
       } catch (error) {
         await sql`RESET app.user_id`;
         // RLS can throw error or return 0 rows - both are acceptable

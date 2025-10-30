@@ -150,11 +150,10 @@ export interface BudgetService extends Repository<Budget> {
   getBudgetPermission(budgetId: string): Promise<'view' | 'edit' | 'owner'>;
 
   /**
-   * Make a budget public (deletes all direct shares permanently)
+   * Make a budget public (preserves all direct shares)
    * @param budgetId Budget ID
-   * @returns Number of shares that were deleted
    */
-  makeBudgetPublic(budgetId: string): Promise<{ deletedShareCount: number }>;
+  makeBudgetPublic(budgetId: string): Promise<void>;
 
   /**
    * Make a budget private (remove public status)

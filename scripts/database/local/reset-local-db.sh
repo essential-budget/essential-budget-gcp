@@ -7,7 +7,7 @@
 set -euo pipefail
 
 # Configuration
-DATABASE_NAME="my_eb_app_dev"
+DATABASE_NAME="${1:-my_eb_app_dev}"  # First argument or default to my_eb_app_dev
 DATABASE_USER="${USER}"  # Use current system user
 POSTGRES_APP_PATH="/Applications/Postgres.app"
 POSTGRES_BIN_PATH="$POSTGRES_APP_PATH/Contents/Versions/17/bin"

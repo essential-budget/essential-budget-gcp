@@ -656,9 +656,9 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     }
   }
 
-  async makeBudgetPublic(budgetId: string): Promise<{ deletedShareCount: number }> {
+  async makeBudgetPublic(budgetId: string): Promise<void> {
     try {
-      return await this.budgetRepository.makeBudgetPublic(budgetId);
+      await this.budgetRepository.makeBudgetPublic(budgetId);
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'makeBudgetPublic',
