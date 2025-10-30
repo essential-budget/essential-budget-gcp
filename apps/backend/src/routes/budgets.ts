@@ -53,6 +53,10 @@ budgetRoutes.get('/', async (c) => {
     const timezone = c.req.header('X-Timezone');
     const _pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
 
+    console.log('[BUDGETS DEBUG] pgUser:', _pgUser);
+    console.log('[BUDGETS DEBUG] pgUser.id:', _pgUser.id);
+    console.log('[BUDGETS DEBUG] pgUser.id type:', typeof _pgUser.id);
+
     const budgetRepository = createBudgetRepository(options);
     const budgets = await budgetRepository.findByUserId(_pgUser.id);
 

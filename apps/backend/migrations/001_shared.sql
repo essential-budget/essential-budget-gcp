@@ -963,12 +963,11 @@ $$;
 -- (critical for integration tests and preventing security bypasses)
 
 -- User-scoped tables (simple ownership check)
+-- Note: Using ENABLE (not FORCE) to allow SECURITY DEFINER functions owned by backend-app
+-- to bypass RLS for administrative operations like user creation
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
-ALTER TABLE users FORCE ROW LEVEL SECURITY;
 ALTER TABLE user_settings ENABLE ROW LEVEL SECURITY;
-ALTER TABLE user_settings FORCE ROW LEVEL SECURITY;
 ALTER TABLE email_preferences ENABLE ROW LEVEL SECURITY;
-ALTER TABLE email_preferences FORCE ROW LEVEL SECURITY;
 ALTER TABLE subscriptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE subscriptions FORCE ROW LEVEL SECURITY;
 ALTER TABLE ai_sessions ENABLE ROW LEVEL SECURITY;

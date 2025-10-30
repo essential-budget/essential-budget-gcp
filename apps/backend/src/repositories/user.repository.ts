@@ -63,6 +63,16 @@ export class UserRepository extends BaseRepository<User> {
     signupIpAddress?: string,
     attestedUsResident?: boolean
   ): Promise<User> {
+    console.log('[USER REPO DEBUG] create() called with:', {
+      firebaseUid,
+      email,
+      displayName,
+      timezone,
+      signupCountry,
+      signupIpAddress,
+      attestedUsResident
+    });
+
     const params: CreateUserParams & {
       p_signup_country?: string;
       p_signup_ip_address?: string | null;
@@ -86,14 +96,24 @@ export class UserRepository extends BaseRepository<User> {
       p_attested_us_resident: attestedUsResident !== undefined ? attestedUsResident : true
     };
 
+    console.log('[USER REPO DEBUG] Calling fn_create_user with params:', JSON.stringify(params));
     const result = await this.callProcedure<CreateUserResult[], typeof params>('fn_create_user', params, true);
+    console.log('[USER REPO DEBUG] fn_create_user returned:', result);
+
     const userId = result[0].p_user_id;
+    console.log('[USER REPO DEBUG] userId extracted:', userId);
+    console.log('[USER REPO DEBUG] userId type:', typeof userId);
+    console.log('[USER REPO DEBUG] userId length:', userId?.length);
 
     const user = await this.findById(userId);
+    console.log('[USER REPO DEBUG] findById returned user:', user ? JSON.stringify(user) : null);
 
     if (!user) {
+      console.error('[USER REPO DEBUG] Failed to find user after creation!');
       throw new Error('Failed to create user');
     }
+
+    console.log('[USER REPO DEBUG] User created successfully, user.id:', user.id);
 
     // Emit event for SSE
     this.emit('user:created', user);
@@ -104,20 +124,35 @@ export class UserRepository extends BaseRepository<User> {
    * Find or create user (handles race conditions with duplicate key retry)
    */
   async findOrCreate(firebaseUid: string, email: string, displayName?: string, timezone?: string): Promise<User> {
+    console.log('[USER REPO DEBUG] findOrCreate() called with:', {
+      firebaseUid,
+      email,
+      displayName,
+      timezone
+    });
+
     const existingUser = await this.findByFirebaseUid(firebaseUid);
 
     if (existingUser) {
+      console.log('[USER REPO DEBUG] Found existing user:', JSON.stringify(existingUser));
       return existingUser;
     }
 
+    console.log('[USER REPO DEBUG] No existing user, creating new user');
+
     try {
-      return await this.create(firebaseUid, email, displayName, timezone);
+      const newUser = await this.create(firebaseUid, email, displayName, timezone);
+      console.log('[USER REPO DEBUG] Created new user:', JSON.stringify(newUser));
+      return newUser;
     } catch (error: unknown) {
+      console.error('[USER REPO DEBUG] Error creating user:', error);
       // Handle race condition: if user was created between find and create
       // PostgreSQL error code 23505 = unique constraint violation
       if (error && typeof error === 'object' && 'code' in error && error.code === '23505') {
+        console.log('[USER REPO DEBUG] Race condition detected (duplicate key), retrying find');
         const retryUser = await this.findByFirebaseUid(firebaseUid);
         if (retryUser) {
+          console.log('[USER REPO DEBUG] Retry found user:', JSON.stringify(retryUser));
           return retryUser;
         }
       }
