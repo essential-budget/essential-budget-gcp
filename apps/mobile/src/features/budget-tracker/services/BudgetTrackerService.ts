@@ -2624,19 +2624,18 @@ export class BudgetTrackerService implements IBudgetTrackerService {
         filter((budget) => budget !== null),
       );
 
-      // Similar to budget$, these observables will only emit when their respective
-      // collections have at least one record. filter blocks emissions until the
-      // length check passes
+      // Wait for repositories to load (not null), even if empty
+      // Empty arrays are valid - a budget can have no accounts/categories/items
       const accounts$ = this.accountRepository.accounts$.pipe(
-        filter((accounts) => accounts !== null && accounts.length > 0),
+        filter((accounts) => accounts !== null),
       );
 
       const categories$ = this.categoryRepository.categories$.pipe(
-        filter((categories) => categories !== null && categories.length > 0),
+        filter((categories) => categories !== null),
       );
 
       const items$ = this.itemRepository.items$.pipe(
-        filter((items) => items !== null && items.length > 0),
+        filter((items) => items !== null),
       );
 
       // Wait for changes to be loaded (not null), similar to other repositories

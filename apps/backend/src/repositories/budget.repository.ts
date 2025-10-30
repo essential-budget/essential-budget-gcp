@@ -14,34 +14,32 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Auto-accept any pending budget access invitations for a user
    * Helper to eliminate code duplication
    */
-  private async autoAcceptPendingInvitations(userId: string, budgetId?: string): Promise<void> {
-    const [user] = await this.sqlClient`
-      SELECT email FROM users WHERE id = ${userId}::uuid
-    `;
+  private async autoAcceptPendingInvitations(userId: string, userEmail: string, budgetId?: string): Promise<void> {
+    if (!userEmail) {
+      return; // Cannot auto-accept without email
+    }
 
-    if (user?.email) {
-      if (budgetId) {
-        // Accept for specific budget
-        await this.sqlClient`
-          UPDATE budget_access
-          SET
-            shared_with_user_id = ${userId}::uuid,
-            accepted_at = NOW()
-          WHERE budget_id = ${budgetId}::uuid
-            AND LOWER(shared_with_email) = LOWER(${user.email})
-            AND accepted_at IS NULL
-        `;
-      } else {
-        // Accept all pending invitations for this user
-        await this.sqlClient`
-          UPDATE budget_access
-          SET
-            shared_with_user_id = ${userId}::uuid,
-            accepted_at = NOW()
-          WHERE LOWER(shared_with_email) = LOWER(${user.email})
-            AND accepted_at IS NULL
-        `;
-      }
+    if (budgetId) {
+      // Accept for specific budget
+      await this.sqlClient`
+        UPDATE budget_access
+        SET
+          shared_with_user_id = ${userId}::uuid,
+          accepted_at = NOW()
+        WHERE budget_id = ${budgetId}::uuid
+          AND LOWER(shared_with_email) = LOWER(${userEmail})
+          AND accepted_at IS NULL
+      `;
+    } else {
+      // Accept all pending invitations for this user
+      await this.sqlClient`
+        UPDATE budget_access
+        SET
+          shared_with_user_id = ${userId}::uuid,
+          accepted_at = NOW()
+        WHERE LOWER(shared_with_email) = LOWER(${userEmail})
+          AND accepted_at IS NULL
+      `;
     }
   }
 
@@ -49,13 +47,16 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Load all budgets for a user (owned and shared)
    * Returns data in exact frontend format, sorted by user's custom sort order
    */
-  async findByUserId(userId: string): Promise<Budget[]> {
+  async findByUserId(userId: string, userEmail?: string): Promise<Budget[]> {
     console.log('[BUDGET REPO DEBUG] findByUserId() called with userId:', userId);
     console.log('[BUDGET REPO DEBUG] userId type:', typeof userId);
     console.log('[BUDGET REPO DEBUG] userId length:', userId?.length);
+    console.log('[BUDGET REPO DEBUG] userEmail:', userEmail);
 
     // Auto-accept any pending invitations for this user
-    await this.autoAcceptPendingInvitations(userId);
+    if (userEmail) {
+      await this.autoAcceptPendingInvitations(userId, userEmail);
+    }
 
     // Query normalized tables and assemble into frontend format
     // Join with user_budget_sort to get user-specific sort order
@@ -144,9 +145,11 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Check if a user has access to a budget (owned or shared)
    * Also automatically accepts pending invitations
    */
-  async userHasAccess(userId: string, budgetId: string): Promise<boolean> {
+  async userHasAccess(userId: string, budgetId: string, userEmail?: string): Promise<boolean> {
     // Auto-accept any pending invitations for this budget
-    await this.autoAcceptPendingInvitations(userId, budgetId);
+    if (userEmail) {
+      await this.autoAcceptPendingInvitations(userId, userEmail, budgetId);
+    }
 
     // Now check access via budget_access or public subscription
     // NOTE: budgets.user_id removed - budget_access is the only source of truth
@@ -603,9 +606,11 @@ export class BudgetRepository extends BaseRepository<Budget> {
    *
    * Delegates to fn_user_can_access_budget() for authorization logic (single source of truth)
    */
-  async canAccess(userId: string, budgetId: string, permission: 'view' | 'edit' | 'owner' = 'view'): Promise<boolean> {
+  async canAccess(userId: string, budgetId: string, permission: 'view' | 'edit' | 'owner' = 'view', userEmail?: string): Promise<boolean> {
     // Auto-accept any pending invitations for this budget
-    await this.autoAcceptPendingInvitations(userId, budgetId);
+    if (userEmail) {
+      await this.autoAcceptPendingInvitations(userId, userEmail, budgetId);
+    }
 
     // Delegate to inherited checkAccess() which calls fn_user_can_access_budget()
     // This ensures we use the single source of truth for authorization logic
@@ -869,9 +874,11 @@ export class BudgetRepository extends BaseRepository<Budget> {
    *
    * Uses the shared authorization logic (fn_user_can_access_budget) to determine permission
    */
-  async getUserPermission(userId: string, budgetId: string): Promise<'view' | 'edit' | 'owner'> {
+  async getUserPermission(userId: string, budgetId: string, userEmail?: string): Promise<'view' | 'edit' | 'owner'> {
     // Auto-accept any pending invitations for this budget
-    await this.autoAcceptPendingInvitations(userId, budgetId);
+    if (userEmail) {
+      await this.autoAcceptPendingInvitations(userId, userEmail, budgetId);
+    }
 
     // Check permission levels from highest to lowest using shared authorization logic
     // This ensures we use the same logic as canAccess/checkAccess

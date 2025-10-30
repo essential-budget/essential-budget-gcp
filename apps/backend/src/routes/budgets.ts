@@ -58,7 +58,7 @@ budgetRoutes.get('/', async (c) => {
     console.log('[BUDGETS DEBUG] pgUser.id type:', typeof _pgUser.id);
 
     const budgetRepository = createBudgetRepository(options);
-    const budgets = await budgetRepository.findByUserId(_pgUser.id);
+    const budgets = await budgetRepository.findByUserId(_pgUser.id, _pgUser.eml);
 
     logger.info(`Found ${budgets.length} budgets`);
     return c.json({ budgets });
