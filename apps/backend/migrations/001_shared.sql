@@ -1004,9 +1004,10 @@ CREATE POLICY "Users view own settings" ON user_settings
   FOR SELECT
   USING (user_id = current_user_id());
 
-CREATE POLICY "Users insert own settings" ON user_settings
+-- Allow system functions to insert user settings (needed for fn_create_user)
+CREATE POLICY "System functions can insert settings" ON user_settings
   FOR INSERT
-  WITH CHECK (user_id = current_user_id());
+  WITH CHECK (true);
 
 CREATE POLICY "Users update own settings" ON user_settings
   FOR UPDATE
@@ -1018,9 +1019,10 @@ CREATE POLICY "Users view own email prefs" ON email_preferences
   FOR SELECT
   USING (user_id = current_user_id());
 
-CREATE POLICY "Users insert own email prefs" ON email_preferences
+-- Allow system functions to insert email preferences (needed for fn_create_user)
+CREATE POLICY "System functions can insert email prefs" ON email_preferences
   FOR INSERT
-  WITH CHECK (user_id = current_user_id());
+  WITH CHECK (true);
 
 CREATE POLICY "Users update own email prefs" ON email_preferences
   FOR UPDATE
