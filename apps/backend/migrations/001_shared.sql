@@ -743,7 +743,7 @@ BEGIN
   -- Return the user ID
   RETURN QUERY SELECT v_user_id;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- ============================================================================
 -- VIEWS FOR READ OPERATIONS WITH FIELD MAPPINGS
@@ -904,6 +904,7 @@ CREATE OR REPLACE FUNCTION fn_update_user_login(
 )
 RETURNS void
 LANGUAGE plpgsql
+SECURITY DEFINER
 AS $$
 BEGIN
   UPDATE users
@@ -922,6 +923,7 @@ CREATE OR REPLACE FUNCTION fn_delete_user(
 )
 RETURNS void
 LANGUAGE plpgsql
+SECURITY DEFINER
 AS $$
 BEGIN
   -- Hard delete (cascades to all related data via ON DELETE CASCADE)
