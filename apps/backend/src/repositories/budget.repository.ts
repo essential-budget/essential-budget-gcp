@@ -50,6 +50,10 @@ export class BudgetRepository extends BaseRepository<Budget> {
    * Returns data in exact frontend format, sorted by user's custom sort order
    */
   async findByUserId(userId: string): Promise<Budget[]> {
+    console.log('[BUDGET REPO DEBUG] findByUserId() called with userId:', userId);
+    console.log('[BUDGET REPO DEBUG] userId type:', typeof userId);
+    console.log('[BUDGET REPO DEBUG] userId length:', userId?.length);
+
     // Auto-accept any pending invitations for this user
     await this.autoAcceptPendingInvitations(userId);
 
@@ -110,6 +114,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ORDER BY sort_order, bl.name
     `;
 
+    console.log('[BUDGET REPO DEBUG] Query returned', budgets.length, 'budgets');
+
     // Transform to frontend format
     // NOTE: usr field removed - budget ownership is now in budget_access
     const transformed = budgets.map(b => ({
@@ -125,6 +131,8 @@ export class BudgetRepository extends BaseRepository<Budget> {
       ...(b.is_public && { isPub: true }),
       upd: b.updated_at.toISOString()
     }));
+
+    console.log('[BUDGET REPO DEBUG] Returning', transformed.length, 'transformed budgets');
 
     // Don't publish events for read operations
     // this.emit('budgets:loaded', { userId, budgets: transformed });
