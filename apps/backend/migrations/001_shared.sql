@@ -743,7 +743,7 @@ BEGIN
   -- Return the user ID
   RETURN QUERY SELECT v_user_id;
 END;
-$$ LANGUAGE plpgsql;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- ============================================================================
 -- VIEWS FOR READ OPERATIONS WITH FIELD MAPPINGS
@@ -904,6 +904,7 @@ CREATE OR REPLACE FUNCTION fn_update_user_login(
 )
 RETURNS void
 LANGUAGE plpgsql
+SECURITY DEFINER
 AS $$
 BEGIN
   UPDATE users
@@ -922,6 +923,7 @@ CREATE OR REPLACE FUNCTION fn_delete_user(
 )
 RETURNS void
 LANGUAGE plpgsql
+SECURITY DEFINER
 AS $$
 BEGIN
   -- Hard delete (cascades to all related data via ON DELETE CASCADE)
@@ -957,15 +959,24 @@ $$;
 -- ============================================================================
 -- STEP 2: Enable RLS on All Tables
 -- ============================================================================
+-- FORCE ROW LEVEL SECURITY ensures policies apply even to table owners
+-- (critical for integration tests and preventing security bypasses)
 
 -- User-scoped tables (simple ownership check)
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE users FORCE ROW LEVEL SECURITY;
 ALTER TABLE user_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_settings FORCE ROW LEVEL SECURITY;
 ALTER TABLE email_preferences ENABLE ROW LEVEL SECURITY;
+ALTER TABLE email_preferences FORCE ROW LEVEL SECURITY;
 ALTER TABLE subscriptions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE subscriptions FORCE ROW LEVEL SECURITY;
 ALTER TABLE ai_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ai_sessions FORCE ROW LEVEL SECURITY;
 ALTER TABLE ai_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ai_messages FORCE ROW LEVEL SECURITY;
 ALTER TABLE ai_usage ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ai_usage FORCE ROW LEVEL SECURITY;
 
 -- ============================================================================
 -- STEP 3: User-Scoped RLS Policies (Simple Ownership)

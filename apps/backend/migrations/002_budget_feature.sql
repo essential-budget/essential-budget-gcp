@@ -1541,25 +1541,44 @@ COMMENT ON FUNCTION fn_get_public_budget_user_count IS
 -- ============================================================================
 -- ROW-LEVEL SECURITY POLICIES
 -- ============================================================================
+-- FORCE ROW LEVEL SECURITY ensures policies apply even to table owners
+-- (critical for integration tests and preventing security bypasses)
 
 -- Enable RLS on budget tables
 ALTER TABLE budgets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE budgets FORCE ROW LEVEL SECURITY;
 ALTER TABLE user_budget_sort ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_budget_sort FORCE ROW LEVEL SECURITY;
 ALTER TABLE budget_access ENABLE ROW LEVEL SECURITY;
+ALTER TABLE budget_access FORCE ROW LEVEL SECURITY;
 ALTER TABLE accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE accounts FORCE ROW LEVEL SECURITY;
 ALTER TABLE categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE categories FORCE ROW LEVEL SECURITY;
 ALTER TABLE items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE items FORCE ROW LEVEL SECURITY;
 ALTER TABLE item_deleted_positions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE item_deleted_positions FORCE ROW LEVEL SECURITY;
 ALTER TABLE item_resolved_positions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE item_resolved_positions FORCE ROW LEVEL SECURITY;
 ALTER TABLE schedules ENABLE ROW LEVEL SECURITY;
+ALTER TABLE schedules FORCE ROW LEVEL SECURITY;
 ALTER TABLE schedule_monthly_dates ENABLE ROW LEVEL SECURITY;
+ALTER TABLE schedule_monthly_dates FORCE ROW LEVEL SECURITY;
 ALTER TABLE schedule_weekdays ENABLE ROW LEVEL SECURITY;
+ALTER TABLE schedule_weekdays FORCE ROW LEVEL SECURITY;
 ALTER TABLE item_event_changes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE item_event_changes FORCE ROW LEVEL SECURITY;
 ALTER TABLE transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE transactions FORCE ROW LEVEL SECURITY;
 ALTER TABLE transaction_hashes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE transaction_hashes FORCE ROW LEVEL SECURITY;
 ALTER TABLE history ENABLE ROW LEVEL SECURITY;
+ALTER TABLE history FORCE ROW LEVEL SECURITY;
 ALTER TABLE history_transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE history_transactions FORCE ROW LEVEL SECURITY;
 ALTER TABLE public_budget_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public_budget_users FORCE ROW LEVEL SECURITY;
 
 -- Budgets (owned or shared)
 -- NOTE: budgets.user_id removed - ownership determined by budget_access table

@@ -127,12 +127,12 @@ describe('Full Stack Integration Tests', () => {
     it('should respond to health check', async () => {
       const response = await apiRequest({
         method: 'GET',
-        path: '/health',
+        path: '/api/sys-check-7f3x9k',
         expectedStatus: 200
       });
 
       expect(response.status).toBe(200);
-      expect(response.data.status).toBe('ok');
+      expect(response.data.status).toBe('healthy');
     });
   });
 
