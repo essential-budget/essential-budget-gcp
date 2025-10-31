@@ -14,9 +14,10 @@ import {
   Budget,
 } from '@my-eb-app/shared/types/budget-tracker';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
-import CashFlowChart from '../components/charts/CashFlowChart';
+import { StorageUtils } from '@/core/utils/StorageUtils';
+import D3CashFlowChart from '../components/charts/D3CashFlowChart';
 import CategoryBreakdown3LevelChart from '../components/charts/CategoryBreakdown3LevelChart';
-import AccountBalanceChart from '../components/charts/AccountBalanceChart';
+import D3AccountBalanceChart from '../components/charts/D3AccountBalanceChart';
 import UpcomingBillsChart from '../components/charts/D3UpcomingBillsChart';
 import ChartToolbar from '../components/ChartToolbar';
 import { PeriodType } from '../components/charts/PeriodSelector';
@@ -68,6 +69,21 @@ const ChartsPage: React.FC = () => {
     }
   }, [chartName]);
 
+  // Load saved chart period type on mount
+  useEffect(() => {
+    StorageUtils.getChartsPeriodType().then((savedPeriodType) => {
+      if (savedPeriodType) {
+        setSelectedPeriod(savedPeriodType as PeriodType);
+      }
+    });
+  }, []);
+
+  // Save chart period type when it changes
+  const handlePeriodChange = useCallback((newPeriod: PeriodType) => {
+    setSelectedPeriod(newPeriod);
+    StorageUtils.saveChartsPeriodType(newPeriod);
+  }, []);
+
   useEffect(() => {
     const subscriptions = [
       budgetTrackerService.itemEvents$.subscribe({
@@ -112,9 +128,17 @@ const ChartsPage: React.FC = () => {
     return () => subscriptions.forEach((sub) => sub.unsubscribe());
   }, [budgetTrackerService]);
 
+  // For account balance chart, we need headers; for other charts, filter them out
   const filteredEvents = useMemo(
-    () => itemEvents.filter((event): event is ItemEvent => !event.header),
-    [itemEvents],
+    () => {
+      if (selectedChart === 'account-balance') {
+        // Keep all events including headers for account balance chart
+        return itemEvents;
+      }
+      // Filter out headers for other charts
+      return itemEvents.filter((event): event is ItemEvent => !event.header);
+    },
+    [itemEvents, selectedChart],
   );
 
   const currentChartTitle = useMemo(() => {
@@ -171,20 +195,17 @@ const ChartsPage: React.FC = () => {
     switch (selectedChart) {
       case 'cashflow':
         return (
-          <CashFlowChart
+          <D3CashFlowChart
             itemEvents={filteredEvents}
             categories={categories}
             currency={currency}
             budgetTrackerService={budgetTrackerService}
             selectedPeriod={selectedPeriod}
-            onPeriodChange={setSelectedPeriod}
+            onPeriodChange={handlePeriodChange}
             periodOffset={periodOffset}
             onPeriodOffsetChange={setPeriodOffset}
             onDateRangeChange={setDateRangeText}
-            onNavigationStateChange={(canPrev, canNext) => {
-              setCanGoPrevious(canPrev);
-              setCanGoNext(canNext);
-            }}
+            onNavigationStateChange={handleNavigationStateChange}
           />
         );
       case 'category':
@@ -195,33 +216,26 @@ const ChartsPage: React.FC = () => {
             currency={currency}
             budgetTrackerService={budgetTrackerService}
             selectedPeriod={selectedPeriod}
-            onPeriodChange={setSelectedPeriod}
+            onPeriodChange={handlePeriodChange}
             periodOffset={periodOffset}
             onPeriodOffsetChange={setPeriodOffset}
             onDateRangeChange={setDateRangeText}
-            onNavigationStateChange={(canPrev: boolean, canNext: boolean) => {
-              setCanGoPrevious(canPrev);
-              setCanGoNext(canNext);
-            }}
+            onNavigationStateChange={handleNavigationStateChange}
           />
         );
       case 'account-balance':
         return (
-          <AccountBalanceChart
+          <D3AccountBalanceChart
             itemEvents={filteredEvents}
             accounts={accounts}
             categories={categories}
-            currency={currency}
             budgetTrackerService={budgetTrackerService}
             selectedPeriod={selectedPeriod}
-            onPeriodChange={setSelectedPeriod}
+            onPeriodChange={handlePeriodChange}
             periodOffset={periodOffset}
             onPeriodOffsetChange={setPeriodOffset}
             onDateRangeChange={setDateRangeText}
-            onNavigationStateChange={(canPrev, canNext) => {
-              setCanGoPrevious(canPrev);
-              setCanGoNext(canNext);
-            }}
+            onNavigationStateChange={handleNavigationStateChange}
           />
         );
       case 'unpaid-expenses':
@@ -231,7 +245,7 @@ const ChartsPage: React.FC = () => {
             categories={categories}
             currency={currency}
             selectedPeriod={selectedPeriod}
-            onPeriodChange={setSelectedPeriod}
+            onPeriodChange={handlePeriodChange}
             periodOffset={periodOffset}
             onPeriodOffsetChange={setPeriodOffset}
             onDateRangeChange={setDateRangeText}
@@ -286,7 +300,7 @@ const ChartsPage: React.FC = () => {
             selectedChart={selectedChart}
             onChartSelect={setSelectedChart}
             selectedPeriod={selectedPeriod}
-            onPeriodChange={setSelectedPeriod}
+            onPeriodChange={handlePeriodChange}
             dateRangeText={dateRangeText}
             onPreviousPeriod={handlePreviousPeriod}
             onNextPeriod={handleNextPeriod}

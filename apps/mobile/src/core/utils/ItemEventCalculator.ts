@@ -210,7 +210,9 @@ export const calculateItemEvents = ({
     // Update account balance(s) based on category type
     if (event.item.category.typ === 'T') {
       // Transfer: Update TWO accounts (debit source, credit destination)
-      const sourceAccountIndex = accounts.findIndex(a => a.id === event.item.act);
+      // Note: For transfers, event.item.account should be the source account
+      // and event.item.xfr contains the destination account ID
+      const sourceAccountIndex = accountIndex; // This is already the source account index
       const destAccountIndex = event.item.xfr ? accounts.findIndex(a => a.id === event.item.xfr) : -1;
 
       if (sourceAccountIndex !== -1) {

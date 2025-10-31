@@ -4,6 +4,8 @@
     "": {
       "name": "my-eb-app",
       "dependencies": {
+        "@types/d3-array": "^3.2.2",
+        "d3-array": "^3.2.4",
         "decimal.js": "^10.6.0",
         "firebase": "^12.3.0",
       },
@@ -52,7 +54,7 @@
     },
     "apps/mobile": {
       "name": "@my-eb-app/mobile",
-      "version": "1.0.22",
+      "version": "1.0.48",
       "dependencies": {
         "@capacitor-firebase/authentication": "^7.2.0",
         "@capacitor/android": "^7.4.1",

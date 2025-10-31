@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import {
   ItemEvent,
+  GridItemEvent,
   Category,
   HistoryItem,
 } from '@my-eb-app/shared/types/budget-tracker';
@@ -15,7 +16,7 @@ import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudge
 import { DateUtils } from '@my-eb-app/shared';
 
 interface UseChartDataWithHistoryResult {
-  events: ItemEvent[];
+  events: GridItemEvent[];
   isLoadingHistory: boolean;
   error: string | null;
 }
@@ -33,7 +34,7 @@ interface UseChartDataWithHistoryResult {
  * @returns Object with merged events, loading state, and error state
  */
 export function useChartDataWithHistory(
-  itemEvents: ItemEvent[],
+  itemEvents: GridItemEvent[],
   period: PeriodType,
   offset: number,
   categories: Category[],
@@ -128,12 +129,17 @@ export function useChartDataWithHistory(
     if (!shouldFetchHistory || historyItems.length === 0) {
       return itemEvents;
     }
-    return mergeResolvedItemsIntoEvents(
-      itemEvents,
+    // Filter out header events before merging
+    const nonHeaderEvents = itemEvents.filter((e): e is ItemEvent => !e.header);
+    const mergedNonHeaderEvents = mergeResolvedItemsIntoEvents(
+      nonHeaderEvents,
       historyItems,
       accounts,
       categories,
     );
+    // Re-add header events to maintain the original structure
+    const headerEvents = itemEvents.filter(e => e.header);
+    return [...headerEvents, ...mergedNonHeaderEvents] as GridItemEvent[];
   }, [itemEvents, historyItems, shouldFetchHistory, accounts, categories]);
 
   return {

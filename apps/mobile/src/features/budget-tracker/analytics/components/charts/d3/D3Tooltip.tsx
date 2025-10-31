@@ -1,4 +1,4 @@
-import React, { CSSProperties } from 'react';
+import React, { CSSProperties, useRef, useEffect, useState } from 'react';
 
 export interface TooltipPosition {
   x: number;
@@ -24,43 +24,91 @@ const D3Tooltip: React.FC<D3TooltipProps> = ({
   containerWidth,
   containerHeight,
 }) => {
+  const tooltipRef = useRef<HTMLDivElement>(null);
+
+  // Calculate initial position estimate
+  const getInitialPosition = () => {
+    const offset = { x: 15, y: -30 };
+    const estimatedWidth = 220;
+    const estimatedHeight = 100;
+
+    let left = position.x + offset.x;
+    let top = position.y + offset.y;
+
+    // Basic bounds checking with estimates
+    if (left + estimatedWidth > containerWidth) {
+      left = position.x - estimatedWidth - offset.x;
+    }
+    if (top < 0) {
+      top = position.y + Math.abs(offset.y);
+    }
+
+    return {
+      left: Math.max(10, Math.min(containerWidth - estimatedWidth - 10, left)),
+      top: Math.max(10, Math.min(containerHeight - estimatedHeight - 10, top))
+    };
+  };
+
+  const [adjustedPosition, setAdjustedPosition] = useState(getInitialPosition);
+
+  // Update initial position when props change
+  useEffect(() => {
+    setAdjustedPosition(getInitialPosition());
+  }, [position.x, position.y, containerWidth, containerHeight]);
+
+  useEffect(() => {
+    if (!visible || !tooltipRef.current) return;
+
+    // Get actual tooltip dimensions
+    const rect = tooltipRef.current.getBoundingClientRect();
+    const actualWidth = rect.width || 220;
+    const actualHeight = rect.height || 100;
+
+    // Offset from cursor (closer to cursor for better UX)
+    const offset = { x: 15, y: -30 };
+
+    // Calculate initial position
+    let left = position.x + offset.x;
+    let top = position.y + offset.y;
+
+    // Smart positioning to keep tooltip fully visible
+    // Try right side first
+    if (left + actualWidth > containerWidth - 10) {
+      // Try left side of cursor
+      left = position.x - actualWidth - offset.x;
+
+      // If still doesn't fit, position at the edge
+      if (left < 10) {
+        left = Math.min(10, containerWidth - actualWidth - 10);
+      }
+    }
+
+    // Vertical positioning
+    if (top + actualHeight > containerHeight - 10) {
+      // Try above the cursor
+      top = position.y - actualHeight - Math.abs(offset.y);
+
+      // If still doesn't fit, find best position
+      if (top < 10) {
+        // Position at a visible spot
+        top = Math.min(position.y + 10, containerHeight - actualHeight - 10);
+      }
+    }
+
+    // Final safety bounds
+    const margin = 10;
+    left = Math.max(margin, Math.min(containerWidth - actualWidth - margin, left));
+    top = Math.max(margin, Math.min(containerHeight - actualHeight - margin, top));
+
+    setAdjustedPosition({ left, top });
+  }, [visible, position, containerWidth, containerHeight]);
+
   if (!visible) return null;
-
-  // Offset from cursor (closer to cursor for better UX)
-  const offset = { x: 15, y: -30 };
-
-  // Calculate initial position
-  let left = position.x + offset.x;
-  let top = position.y + offset.y;
-
-  // Estimate tooltip size (smaller estimate to avoid aggressive repositioning)
-  const estimatedWidth = 200;
-  const estimatedHeight = 80;
-
-  // Adjust horizontal position if tooltip would overflow right edge
-  if (left + estimatedWidth > containerWidth) {
-    left = position.x - estimatedWidth - offset.x;
-  }
-
-  // Adjust vertical position if tooltip would overflow bottom edge
-  if (top + estimatedHeight > containerHeight) {
-    top = position.y - estimatedHeight - offset.y;
-  }
-
-  // Ensure tooltip doesn't go off left edge
-  if (left < 0) {
-    left = offset.x;
-  }
-
-  // Ensure tooltip doesn't go off top edge
-  if (top < 0) {
-    top = offset.y;
-  }
 
   const tooltipStyle: CSSProperties = {
     position: 'absolute',
-    left: `${left}px`,
-    top: `${top}px`,
+    left: `${adjustedPosition.left}px`,
+    top: `${adjustedPosition.top}px`,
     backgroundColor: 'var(--ion-background-color)',
     padding: '12px',
     border: '1px solid var(--ion-color-light)',
@@ -68,11 +116,14 @@ const D3Tooltip: React.FC<D3TooltipProps> = ({
     boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
     pointerEvents: 'none',
     zIndex: 1000,
-    maxWidth: '300px',
+    maxWidth: '280px',
+    minWidth: '150px',
     fontSize: '14px',
+    // Initial positioning while measuring
+    visibility: adjustedPosition.left === 0 && adjustedPosition.top === 0 ? 'hidden' : 'visible',
   };
 
-  return <div style={tooltipStyle}>{children}</div>;
+  return <div ref={tooltipRef} style={tooltipStyle}>{children}</div>;
 };
 
 export default D3Tooltip;

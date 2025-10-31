@@ -36,6 +36,8 @@
   },
   "packageManager": "bun@1.2.22",
   "dependencies": {
+    "@types/d3-array": "^3.2.2",
+    "d3-array": "^3.2.4",
     "decimal.js": "^10.6.0",
     "firebase": "^12.3.0"
   }

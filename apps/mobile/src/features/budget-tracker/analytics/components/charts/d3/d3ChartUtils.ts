@@ -58,21 +58,26 @@ export function createBandScale(
 }
 
 /**
- * Format currency values
+ * Format currency values (expects value in minor units like cents)
  */
 export function formatCurrency(
   value: number,
   currency: string,
   compact = false,
 ): string {
-  if (compact && Math.abs(value) >= 1000) {
+  // Convert from minor units (cents) to major units (dollars)
+  // Most currencies have 2 decimal places, but some like JPY have 0
+  const decimals = currency === 'JPY' || currency === 'KRW' ? 0 : 2;
+  const majorUnits = value / Math.pow(10, decimals);
+
+  if (compact && Math.abs(majorUnits) >= 1000) {
     const formatter = new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency,
       notation: 'compact',
       maximumFractionDigits: 1,
     });
-    return formatter.format(value);
+    return formatter.format(majorUnits);
   }
 
   return new Intl.NumberFormat('en-US', {
@@ -80,17 +85,21 @@ export function formatCurrency(
     currency,
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
-  }).format(value);
+  }).format(majorUnits);
 }
 
 /**
- * Format currency for tooltips (with decimals)
+ * Format currency for tooltips (with decimals, expects value in minor units like cents)
  */
 export function formatTooltipCurrency(value: number, currency: string): string {
+  // Convert from minor units (cents) to major units (dollars)
+  const decimals = currency === 'JPY' || currency === 'KRW' ? 0 : 2;
+  const majorUnits = value / Math.pow(10, decimals);
+
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency,
-  }).format(value);
+  }).format(majorUnits);
 }
 
 /**

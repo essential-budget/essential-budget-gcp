@@ -19,6 +19,7 @@ import {
   ItemEvent,
   ItemEventStatus,
   Category,
+  GridItemEvent,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
 import { useFontSize } from '@/core/hooks/useFontSize';
@@ -32,9 +33,10 @@ import {
   formatCurrency,
   formatTooltipCurrency,
 } from './d3/d3ChartUtils';
+import ChartLayout from './ChartLayout';
 
 interface UpcomingBillsChartProps {
-  itemEvents: ItemEvent[];
+  itemEvents: GridItemEvent[];
   categories: Category[];
   currency: string;
   selectedPeriod?: PeriodType;
@@ -61,7 +63,7 @@ interface ChartDataItem {
 }
 
 const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
-  itemEvents,
+  itemEvents: gridItemEvents,
   categories,
   currency,
   selectedPeriod = 'weekly',
@@ -71,10 +73,16 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   onDateRangeChange,
   onNavigationStateChange,
 }) => {
+  // Filter out header events for this chart
+  const itemEvents = useMemo(() =>
+    gridItemEvents.filter((e): e is ItemEvent => !e.header),
+    [gridItemEvents]
+  );
   const { isMobile } = useApp();
   const svgRef = useRef<SVGSVGElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
+  const scrollContainerRef = useRef<HTMLDivElement>(null); // For horizontal scrolling
+  const dimensionsRef = useRef({ width: 0, height: 0 });
+  const [dimensionsKey, setDimensionsKey] = useState(0);
   const [svgWidth, setSvgWidth] = useState(800); // Track actual SVG width for scrolling
   const [hoveredBar, setHoveredBar] = useState<number | null>(null);
   const [hoveredLegendItem, setHoveredLegendItem] = useState<TreeLegendItem | null>(null);
@@ -88,32 +96,6 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
   // Recalculate scaled font sizes when fontSize changes
   const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
-
-  // Handle container resize for chart dimensions
-  useEffect(() => {
-    const updateDimensions = () => {
-      if (!containerRef.current) return;
-
-      const { width, height } = containerRef.current.getBoundingClientRect();
-      if (width > 0 && height > 0) {
-        setDimensions({ width, height });
-      }
-    };
-
-    // Initial measurement
-    updateDimensions();
-
-    // Observe container size changes
-    const resizeObserver = new ResizeObserver(() => {
-      requestAnimationFrame(updateDimensions);
-    });
-
-    if (containerRef.current) {
-      resizeObserver.observe(containerRef.current);
-    }
-
-    return () => resizeObserver.disconnect();
-  }, []);
 
   // Reset offset when period changes
   useEffect(() => {
@@ -255,6 +237,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
   // Render chart with D3
   useEffect(() => {
+    const dimensions = dimensionsRef.current;
     if (!svgRef.current || !chartData.length || dimensions.width === 0) {
       return;
     }
@@ -386,7 +369,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
         const index = chartDataWithTruncated.findIndex((item) => item === d);
         setHoveredBar(index);
 
-        const container = containerRef.current?.getBoundingClientRect();
+        const container = scrollContainerRef.current?.getBoundingClientRect();
 
         if (container) {
           setTooltipData({
@@ -406,7 +389,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
           .attr('stroke-width', 2);
       })
       .on('mousemove', (event: any, d: any) => {
-        const container = containerRef.current?.getBoundingClientRect();
+        const container = scrollContainerRef.current?.getBoundingClientRect();
 
         if (container) {
           setTooltipData({
@@ -481,7 +464,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
     g.select('.y-axis').select('.domain').remove();
     g.selectAll('.y-axis .tick line').remove();
-  }, [chartData, dimensions, fontSize, scaledFontSizes, currency]);
+  }, [chartData, fontSize, scaledFontSizes, currency, dimensionsKey]);
 
   // Separate effect for hover opacity updates (doesn't trigger re-render of entire chart)
   useEffect(() => {
@@ -529,14 +512,14 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       );
 
     // Scroll the highlighted bar into view
-    if (scrollToIndex !== null && containerRef.current) {
+    if (scrollToIndex !== null && scrollContainerRef.current) {
       const bar = svg.selectAll('.bar').nodes()[scrollToIndex] as SVGRectElement;
       if (bar) {
         const barBBox = bar.getBBox();
         const barX = barBBox.x;
         const barWidth = barBBox.width;
-        const containerScrollLeft = containerRef.current.scrollLeft;
-        const containerWidth = containerRef.current.clientWidth;
+        const containerScrollLeft = scrollContainerRef.current.scrollLeft;
+        const containerWidth = scrollContainerRef.current.clientWidth;
 
         // Calculate if bar is outside the visible area
         const barLeft = barX;
@@ -547,7 +530,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
         // Scroll to center the bar if it's not fully visible
         if (barLeft < visibleLeft || barRight > visibleRight) {
           const scrollTarget = barLeft - containerWidth / 2 + barWidth / 2;
-          containerRef.current.scrollTo({
+          scrollContainerRef.current.scrollTo({
             left: Math.max(0, scrollTarget),
             behavior: 'smooth',
           });
@@ -567,343 +550,269 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   );
   const isCurrentPeriod = today >= startDate && today < endDate;
 
-  return (
-    <div
-      style={{
-        width: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        flex: '1 1 auto',
-        minHeight: 0,
-      }}
-    >
-      {!hasData ? (
-        <div
+  // Empty message for no data
+  const emptyMessage = isCurrentPeriod ? (
+    <div style={{ textAlign: 'center' }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '8px',
+        }}
+      >
+        <IonIcon
+          icon={checkmarkCircle}
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            minHeight: '200px',
-            color: 'var(--ion-color-medium)',
-            border: '1px solid var(--ion-color-light)',
-            borderRadius: '8px',
-            backgroundColor: 'var(--ion-color-light-tint)',
+            fontSize: `${scaledFontSizes.emptyStateIcon}px`,
+            color: 'var(--ion-color-success)',
+          }}
+        />
+        <p
+          style={{
+            margin: 0,
+            fontSize: `${scaledFontSizes.title}px`,
+            fontWeight: 600,
+            color: 'var(--ion-color-success)',
           }}
         >
-          <div style={{ textAlign: 'center' }}>
-            {isCurrentPeriod ? (
-              <>
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                  }}
-                >
-                  <IonIcon
-                    icon={checkmarkCircle}
-                    style={{
-                      fontSize: `${scaledFontSizes.emptyStateIcon}px`,
-                      color: 'var(--ion-color-success)',
-                    }}
-                  />
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: `${scaledFontSizes.title}px`,
-                      fontWeight: 600,
-                      color: 'var(--ion-color-success)',
-                    }}
-                  >
-                    You're all caught up!
-                  </p>
-                </div>
-                <p
-                  style={{
-                    margin: '8px 0 0 0',
-                    fontSize: `${scaledFontSizes.tooltip}px`,
-                  }}
-                >
-                  No upcoming expenses for{' '}
-                  {getPeriodDisplayName(
-                    selectedPeriod,
-                    startDate,
-                    endDate,
-                    isCurrentPeriod,
-                  )}
-                </p>
-              </>
-            ) : (
-              <>
-                <p
-                  style={{
-                    margin: 0,
-                    fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
-                    fontWeight: 500,
-                  }}
-                >
-                  No expenses scheduled for{' '}
-                  {getPeriodDisplayName(
-                    selectedPeriod,
-                    startDate,
-                    endDate,
-                    isCurrentPeriod,
-                  )}
-                </p>
-                <p
-                  style={{
-                    margin: '8px 0 0 0',
-                    fontSize: `${scaledFontSizes.tooltip}px`,
-                  }}
-                >
-                  Try navigating to a different period or changing the view
-                </p>
-              </>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: isMobile ? 'column' : 'row',
-            gap: '20px',
-            alignItems: 'stretch',
-            flex: '1 1 auto',
-            minHeight: 0,
-            overflow: isMobile ? 'visible' : 'hidden',
-          }}
-        >
-          {/* Chart Container */}
-          <div
-            style={{
-              flex: isMobile ? '0 0 calc(60vh - 180px)' : '1 1 auto',
-              minWidth: 0,
-              minHeight: 0,
-              display: 'flex',
-              justifyContent: 'center',
-            }}
-          >
-            <div
-              style={{
-                position: 'relative',
-                width: '100%',
-                height: '100%',
-              }}
-            >
-              {/* Chart scroll container */}
-              <div
-                ref={containerRef}
-                style={{
-                  position: 'relative',
-                  width: '100%',
-                  height: '100%',
-                  overflowX: 'auto', // Enable horizontal scrolling
-                  overflowY: 'hidden',
-                }}
-              >
-                <svg
-                  ref={svgRef}
-                  width={svgWidth} // Use calculated width for scrolling
-                  height={dimensions.height}
-                  style={{ display: 'block', minWidth: dimensions.width }}
-                />
-              </div>
-
-              {/* Scroll indicators - fade gradients on edges */}
-              {svgWidth > dimensions.width && (
-                <>
-                  {/* Left scroll indicator */}
-                  <div
-                    style={{
-                      position: 'absolute',
-                      left: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: '40px',
-                      background: 'linear-gradient(to right, var(--ion-background-color), transparent)',
-                      pointerEvents: 'none',
-                      zIndex: 1,
-                    }}
-                  />
-                  {/* Right scroll indicator */}
-                  <div
-                    style={{
-                      position: 'absolute',
-                      right: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: '40px',
-                      background: 'linear-gradient(to left, var(--ion-background-color), transparent)',
-                      pointerEvents: 'none',
-                      zIndex: 1,
-                    }}
-                  />
-                </>
-              )}
-            </div>
-            <D3Tooltip
-              visible={tooltipData.visible}
-              position={tooltipData.position}
-              containerWidth={dimensions.width}
-              containerHeight={dimensions.height}
-            >
-                {tooltipData.data && (
-                  <>
-                    <p
-                      style={{
-                        margin: 0,
-                        fontWeight: 600,
-                        marginBottom: '8px',
-                      }}
-                    >
-                      {tooltipData.data.originalName || tooltipData.data.name}
-                    </p>
-                    <p
-                      style={{
-                        margin: '4px 0',
-                        fontSize: `${scaledFontSizes.tooltip}px`,
-                      }}
-                    >
-                      Amount:{' '}
-                      {formatTooltipCurrency(tooltipData.data.amount, currency)}
-                    </p>
-                    {tooltipData.data.dueDate && (
-                      <p
-                        style={{
-                          margin: '4px 0',
-                          fontSize: `${scaledFontSizes.tooltip}px`,
-                        }}
-                      >
-                        Due: {tooltipData.data.dueDate}
-                        {tooltipData.data.daysUntil !== undefined && (
-                          <span>
-                            {' '}
-                            ({Math.abs(tooltipData.data.daysUntil)} day
-                            {Math.abs(tooltipData.data.daysUntil) !== 1
-                              ? 's'
-                              : ''}
-                            {tooltipData.data.daysUntil < 0
-                              ? ' ago'
-                              : tooltipData.data.daysUntil === 0
-                                ? ' - today'
-                                : ''}
-                            )
-                          </span>
-                        )}
-                      </p>
-                    )}
-                    {tooltipData.data.category &&
-                      tooltipData.data.category !== 'Weekly Summary' && (
-                        <p
-                          style={{
-                            margin: '4px 0',
-                            fontSize: `${scaledFontSizes.tooltip}px`,
-                          }}
-                        >
-                          Category: {tooltipData.data.category}
-                        </p>
-                      )}
-                    {tooltipData.data.urgency === 'critical' && (
-                      <p
-                        style={{
-                          margin: '4px 0',
-                          fontSize: `${scaledFontSizes.tooltip}px`,
-                          fontWeight: 600,
-                        }}
-                      >
-                        ⚠️ Due Soon!
-                      </p>
-                    )}
-                    {tooltipData.data.urgency === 'warning' && (
-                      <p
-                        style={{
-                          margin: '4px 0',
-                          fontSize: `${scaledFontSizes.tooltip}px`,
-                          fontWeight: 600,
-                        }}
-                      >
-                        ⏰ This Week
-                      </p>
-                    )}
-                    {tooltipData.data.isPaid && (
-                      <p
-                        style={{
-                          margin: '4px 0',
-                          fontSize: `${scaledFontSizes.tooltip}px`,
-                          fontWeight: 600,
-                          color: '#10b981',
-                        }}
-                      >
-                        ✓ Resolved
-                      </p>
-                    )}
-                  </>
-                )}
-            </D3Tooltip>
-          </div>
-
-          {/* Sidebar: Summary Stats and Legend */}
-          <div
-            style={{
-              width: isMobile ? '100%' : '300px',
-              flex: 'none',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '20px',
-              flexShrink: 0,
-            }}
-          >
-            {/* Legend - Tree View */}
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                flex: isMobile ? 'none' : 'auto',
-                minHeight: 0,
-                maxHeight: isMobile ? 'calc(40vh - 100px)' : undefined,
-              }}
-            >
-              {/* Legend Title */}
-              <div
-                style={{
-                  fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
-                  fontWeight: '600',
-                  color: 'var(--ion-text-color)',
-                  paddingLeft: '4px',
-                  marginBottom: '8px',
-                  flexShrink: 0,
-                }}
-              >
-                Total Unpaid: {formatCurrency(chartData.reduce((sum, item) => sum + item.amount, 0), currency)}
-              </div>
-
-              {/* Legend Container - Scrollable */}
-              <div
-                style={{
-                  overflowY: 'auto',
-                  overflowX: 'hidden',
-                  flex: '1 1 auto',
-                  minHeight: 0,
-                  WebkitOverflowScrolling: 'touch', // Smooth scrolling on iOS
-                }}
-                onTouchMove={(e) => e.stopPropagation()}
-              >
-                <TreeLegend
-                  items={legendItems}
-                  formatValue={(value) => formatCurrency(value, currency)}
-                  onItemHover={setHoveredLegendItem}
-                  isMobile={isMobile}
-                  fontSize={scaledFontSizes.summaryValue}
-                />
-              </div>
-            </div>
-
-          </div>
-        </div>
-      )}
+          You're all caught up!
+        </p>
+      </div>
+      <p
+        style={{
+          margin: '8px 0 0 0',
+          fontSize: `${scaledFontSizes.tooltip}px`,
+        }}
+      >
+        No upcoming expenses for{' '}
+        {getPeriodDisplayName(selectedPeriod, startDate, endDate, isCurrentPeriod)}
+      </p>
     </div>
+  ) : (
+    <div style={{ textAlign: 'center' }}>
+      <p
+        style={{
+          margin: 0,
+          fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
+          fontWeight: 500,
+        }}
+      >
+        No expenses scheduled for{' '}
+        {getPeriodDisplayName(selectedPeriod, startDate, endDate, isCurrentPeriod)}
+      </p>
+      <p
+        style={{
+          margin: '8px 0 0 0',
+          fontSize: `${scaledFontSizes.tooltip}px`,
+        }}
+      >
+        Try navigating to a different period or changing the view
+      </p>
+    </div>
+  );
+
+  // Render chart content
+  const renderChartContent = (containerRef: React.RefObject<HTMLDivElement | null>, layoutDimensions: { width: number; height: number }) => {
+    // Store the latest dimensions for the chart rendering effect
+    const prevDimensions = dimensionsRef.current;
+    if (prevDimensions.width !== layoutDimensions.width || prevDimensions.height !== layoutDimensions.height) {
+      dimensionsRef.current = layoutDimensions;
+      setDimensionsKey(prev => prev + 1);
+    }
+
+    return (
+      <div
+        ref={containerRef}
+        style={{
+          position: 'relative',
+          width: '100%',
+          height: '100%',
+        }}
+      >
+        {/* Chart scroll container */}
+        <div
+          ref={scrollContainerRef}
+          style={{
+            position: 'relative',
+            width: '100%',
+            height: '100%',
+            overflowX: 'auto', // Enable horizontal scrolling
+            overflowY: 'hidden',
+          }}
+        >
+          <svg
+            ref={svgRef}
+            width={svgWidth} // Use calculated width for scrolling
+            height={layoutDimensions.height}
+            style={{ display: 'block', minWidth: layoutDimensions.width }}
+          />
+        </div>
+
+        {/* Scroll indicators - fade gradients on edges */}
+        {svgWidth > layoutDimensions.width && (
+          <>
+            {/* Left scroll indicator */}
+            <div
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: '40px',
+                background: 'linear-gradient(to right, var(--ion-background-color), transparent)',
+                pointerEvents: 'none',
+                zIndex: 1,
+              }}
+            />
+            {/* Right scroll indicator */}
+            <div
+              style={{
+                position: 'absolute',
+                right: 0,
+                top: 0,
+                bottom: 0,
+                width: '40px',
+                background: 'linear-gradient(to left, var(--ion-background-color), transparent)',
+                pointerEvents: 'none',
+                zIndex: 1,
+              }}
+            />
+          </>
+        )}
+
+        <D3Tooltip
+          visible={tooltipData.visible}
+          position={tooltipData.position}
+          containerWidth={layoutDimensions.width}
+          containerHeight={layoutDimensions.height}
+        >
+          {tooltipData.data && (
+            <>
+              <p
+                style={{
+                  margin: 0,
+                  fontWeight: 600,
+                  marginBottom: '8px',
+                }}
+              >
+                {tooltipData.data.originalName || tooltipData.data.name}
+              </p>
+              <p
+                style={{
+                  margin: '4px 0',
+                  fontSize: `${scaledFontSizes.tooltip}px`,
+                }}
+              >
+                Amount:{' '}
+                {formatTooltipCurrency(tooltipData.data.amount, currency)}
+              </p>
+              {tooltipData.data.dueDate && (
+                <p
+                  style={{
+                    margin: '4px 0',
+                    fontSize: `${scaledFontSizes.tooltip}px`,
+                  }}
+                >
+                  Due: {tooltipData.data.dueDate}
+                  {tooltipData.data.daysUntil !== undefined && (
+                    <span>
+                      {' '}
+                      ({Math.abs(tooltipData.data.daysUntil)} day
+                      {Math.abs(tooltipData.data.daysUntil) !== 1 ? 's' : ''}
+                      {tooltipData.data.daysUntil < 0
+                        ? ' ago'
+                        : tooltipData.data.daysUntil === 0
+                          ? ' - today'
+                          : ''}
+                      )
+                    </span>
+                  )}
+                </p>
+              )}
+              {tooltipData.data.category && tooltipData.data.category !== 'Weekly Summary' && (
+                <p
+                  style={{
+                    margin: '4px 0',
+                    fontSize: `${scaledFontSizes.tooltip}px`,
+                  }}
+                >
+                  Category: {tooltipData.data.category}
+                </p>
+              )}
+              {tooltipData.data.urgency === 'critical' && (
+                <p
+                  style={{
+                    margin: '4px 0',
+                    fontSize: `${scaledFontSizes.tooltip}px`,
+                    fontWeight: 600,
+                  }}
+                >
+                  ⚠️ Due Soon!
+                </p>
+              )}
+              {tooltipData.data.urgency === 'warning' && (
+                <p
+                  style={{
+                    margin: '4px 0',
+                    fontSize: `${scaledFontSizes.tooltip}px`,
+                    fontWeight: 600,
+                  }}
+                >
+                  ⏰ This Week
+                </p>
+              )}
+              {tooltipData.data.isPaid && (
+                <p
+                  style={{
+                    margin: '4px 0',
+                    fontSize: `${scaledFontSizes.tooltip}px`,
+                    fontWeight: 600,
+                    color: '#10b981',
+                  }}
+                >
+                  ✓ Resolved
+                </p>
+              )}
+            </>
+          )}
+        </D3Tooltip>
+      </div>
+    );
+  };
+
+  // Legend content
+  const legendContent = (
+    <>
+      <div
+        style={{
+          fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
+          fontWeight: '600',
+          color: 'var(--ion-text-color)',
+          paddingLeft: '4px',
+          marginBottom: '8px',
+          flexShrink: 0,
+        }}
+      >
+        Total Unpaid: {formatCurrency(chartData.reduce((sum, item) => sum + item.amount, 0), currency)}
+      </div>
+      <TreeLegend
+        items={legendItems}
+        formatValue={(value) => formatCurrency(value, currency)}
+        onItemHover={setHoveredLegendItem}
+        isMobile={isMobile}
+        fontSize={scaledFontSizes.summaryValue}
+      />
+    </>
+  );
+
+  return (
+    <ChartLayout
+      chart={renderChartContent}
+      legend={legendContent}
+      isEmpty={!hasData}
+      emptyMessage={emptyMessage}
+    />
   );
 };
 
