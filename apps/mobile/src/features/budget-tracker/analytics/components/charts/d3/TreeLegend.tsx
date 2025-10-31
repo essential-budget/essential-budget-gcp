@@ -9,6 +9,7 @@ export interface TreeLegendItem {
   value: number;
   color: string;
   children?: TreeLegendItem[];
+  metadata?: any; // Optional metadata for custom interactions
 }
 
 interface TreeLegendItemProps {
@@ -50,7 +51,6 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
         style={{
           display: 'flex',
           alignItems: 'center',
-          marginBottom: '2px',
           padding: '6px 4px',
           borderRadius: '4px',
           transition: 'background-color 0.2s',
@@ -59,47 +59,49 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
         onMouseEnter={() => {
           onHover(item);
         }}
-        onMouseLeave={() => {
-          onHover(null);
-        }}
       >
-        {/* Expand/collapse icon */}
-        {hasChildren && (
-          <div
-            style={{
-              width: '20px',
-              height: '20px',
-              marginRight: '4px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              color: 'var(--ion-color-medium)',
-              cursor: 'pointer',
-              position: 'relative',
-            }}
-            onClick={(e) => {
+        {/* Expand/collapse icon or spacer */}
+        <div
+          style={{
+            width: '20px',
+            height: '20px',
+            marginRight: '4px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: 'var(--ion-color-medium)',
+            cursor: hasChildren ? 'pointer' : 'default',
+            position: 'relative',
+            flexShrink: 0,
+          }}
+          onClick={(e) => {
+            if (hasChildren) {
               e.stopPropagation();
               setIsExpanded(!isExpanded);
-            }}
-            onMouseEnter={(e) => e.stopPropagation()}
-            onMouseLeave={(e) => e.stopPropagation()}
-          >
-            {/* Expanded touch target using ::before pseudo-element equivalent */}
-            <div
-              style={{
-                position: 'absolute',
-                top: '-12px',
-                left: '-12px',
-                right: '-12px',
-                bottom: '-12px',
-              }}
-            />
-            <IonIcon
-              icon={isExpanded ? chevronDown : chevronForward}
-              style={{ fontSize: '20px', position: 'relative', zIndex: 1 }}
-            />
-          </div>
-        )}
+            }
+          }}
+          onMouseEnter={(e) => hasChildren && e.stopPropagation()}
+          onMouseLeave={(e) => hasChildren && e.stopPropagation()}
+        >
+          {hasChildren && (
+            <>
+              {/* Expanded touch target using ::before pseudo-element equivalent */}
+              <div
+                style={{
+                  position: 'absolute',
+                  top: '-12px',
+                  left: '-12px',
+                  right: '-12px',
+                  bottom: '-12px',
+                }}
+              />
+              <IonIcon
+                icon={isExpanded ? chevronDown : chevronForward}
+                style={{ fontSize: '20px', position: 'relative', zIndex: 1 }}
+              />
+            </>
+          )}
+        </div>
 
         {/* Color box */}
         <div
@@ -109,7 +111,6 @@ const TreeLegendItemComponent: React.FC<TreeLegendItemProps> = ({
             backgroundColor: item.color || '#999',
             borderRadius: '3px',
             marginRight: '8px',
-            marginLeft: hasChildren ? '4px' : '20px',
             flexShrink: 0,
           }}
         />
@@ -182,6 +183,7 @@ export interface TreeLegendProps {
   onItemHover: (item: TreeLegendItem | null) => void;
   isMobile: boolean;
   fontSize: number;
+  hideExpandArea?: boolean; // Hide the expand/collapse icon area when there are no children
 }
 
 const TreeLegend: React.FC<TreeLegendProps> = ({

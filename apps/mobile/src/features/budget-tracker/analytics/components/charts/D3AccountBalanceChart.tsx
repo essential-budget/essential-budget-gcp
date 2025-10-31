@@ -1,0 +1,1938 @@
+import React, {
+  useMemo,
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+} from 'react';
+import { select } from 'd3-selection';
+import { scaleTime, scaleOrdinal, scaleLinear } from 'd3-scale';
+import { axisBottom, axisLeft } from 'd3-axis';
+import { area, line, curveMonotoneX } from 'd3-shape';
+import { quantize } from 'd3-interpolate';
+import { interpolateRainbow } from 'd3-scale-chromatic';
+import { extent } from 'd3-array';
+import 'd3-transition';
+import { IonSpinner } from '@ionic/react';
+import { useApp } from '@/core/features/app/contexts/AppContext';
+import { PeriodType } from './PeriodSelector';
+import {
+  getDateRangeForPeriod,
+  formatDateRange,
+  canNavigateToNextPeriod,
+} from '../../utils/chartUtils';
+import { getPeriodDisplayName } from '../../utils/periodUtils';
+import {
+  ItemEvent,
+  Account,
+  Category,
+} from '@my-eb-app/shared/types/budget-tracker';
+import { DateUtils } from '@my-eb-app/shared';
+import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
+import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
+import {
+  ItemEventHeader,
+  GridItemEvent,
+} from '@my-eb-app/shared/types/budget-tracker';
+import { useFontSize } from '@/core/hooks/useFontSize';
+import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
+import D3Tooltip, { TooltipPosition } from './d3/D3Tooltip';
+import TreeLegend, { TreeLegendItem } from './d3/TreeLegend';
+import ChartLayout from './ChartLayout';
+import {
+  calculateDimensions,
+  createLinearScale,
+  formatCurrency,
+  formatTooltipCurrency,
+} from './d3/d3ChartUtils';
+
+interface AccountBalanceChartProps {
+  itemEvents: GridItemEvent[]; // Changed to accept headers too
+  accounts: Account[];
+  categories: Category[];
+  budgetTrackerService: IBudgetTrackerService;
+  selectedPeriod?: PeriodType;
+  onPeriodChange?: (period: PeriodType) => void;
+  periodOffset?: number;
+  onPeriodOffsetChange?: (offset: number) => void;
+  onDateRangeChange?: (text: string) => void;
+  onNavigationStateChange?: (canPrev: boolean, canNext: boolean) => void;
+}
+
+interface ChartDataPoint {
+  date: Date;
+  dateLabel: string;
+  total: number;
+  [accountName: string]: number | Date | string | undefined;
+}
+
+const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
+  itemEvents,
+  accounts,
+  categories,
+  budgetTrackerService,
+  selectedPeriod = 'weekly',
+  periodOffset = 0,
+  onDateRangeChange,
+  onNavigationStateChange,
+}) => {
+  const { isMobile, currency } = useApp();
+  const svgRef = useRef<SVGSVGElement>(null);
+  const dimensionsRef = useRef({ width: 0, height: 0 });
+  const [dimensionsKey, setDimensionsKey] = useState(0);
+  const [svgElement, setSvgElement] = useState<SVGSVGElement | null>(null);
+  const hasAnimatedRef = useRef(false);
+  const [hoveredAccount] = useState<string | null>(null);
+  const [hoveredLegendItem, setHoveredLegendItem] =
+    useState<TreeLegendItem | null>(null);
+  const [tooltipData, setTooltipData] = useState<{
+    visible: boolean;
+    position: TooltipPosition;
+    data: (ChartDataPoint & { transactions?: any[]; allTransactions?: any[] }) | null;
+    accountName: string | null;
+  }>({
+    visible: false,
+    position: { x: 0, y: 0 },
+    data: null,
+    accountName: null,
+  });
+
+  // Visualization mode state
+  type VisualizationMode = 'lines' | 'area' | 'stacked' | 'glow';
+  const [vizMode, setVizMode] = useState<VisualizationMode>('lines');
+
+  const { fontSize } = useFontSize();
+  const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
+
+  // Callback ref to capture SVG element
+  const svgCallbackRef = useCallback((node: SVGSVGElement | null) => {
+    svgRef.current = node;
+    setSvgElement(node);
+  }, []);
+
+  // Fetch and merge resolved items from history
+  const {
+    events: mergedEvents,
+    isLoadingHistory,
+    error,
+  } = useChartDataWithHistory(
+    itemEvents,
+    selectedPeriod,
+    periodOffset,
+    categories,
+    budgetTrackerService,
+    accounts,
+  );
+
+  // Calculate date range for display
+  // Filter out header events for utility functions that expect ItemEvent[]
+  const nonHeaderMergedEvents = useMemo(
+    () => mergedEvents.filter((e): e is ItemEvent => !e.header),
+    [mergedEvents]
+  );
+
+  const dateRangeText = useMemo(() => {
+    const { startDate, endDate } = getDateRangeForPeriod(
+      selectedPeriod,
+      DateUtils.toDateAtNoon(new Date()),
+      nonHeaderMergedEvents,
+      categories,
+      periodOffset,
+    );
+    return formatDateRange(startDate, endDate);
+  }, [selectedPeriod, nonHeaderMergedEvents, categories, periodOffset]);
+
+  useEffect(() => {
+    if (onDateRangeChange) {
+      onDateRangeChange(dateRangeText);
+    }
+  }, [dateRangeText, onDateRangeChange]);
+
+  // Navigation state
+  const canNavigatePrevious = useMemo(() => periodOffset > 0, [periodOffset]);
+
+  const canNavigateNext = useMemo(() => {
+    const maxFutureOffset = {
+      daily: 365 * 5,
+      weekly: 52 * 5,
+      monthly: 12 * 5,
+      quarterly: 4 * 5,
+      yearly: 5,
+      payperiod: 26 * 5,
+    };
+
+    if (periodOffset >= maxFutureOffset[selectedPeriod]) {
+      return false;
+    }
+
+    return canNavigateToNextPeriod(
+      nonHeaderMergedEvents,
+      selectedPeriod,
+      periodOffset,
+      categories,
+      { dataType: 'all', checkFutureData: true },
+    );
+  }, [nonHeaderMergedEvents, selectedPeriod, periodOffset, categories]);
+
+  useEffect(() => {
+    if (onNavigationStateChange) {
+      onNavigationStateChange(canNavigatePrevious, canNavigateNext);
+    }
+  }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
+
+  // Process data and track which accounts had transactions on which dates
+  const { chartData, finalBalances, accountTransactionData, allEventsByAccount } = useMemo(() => {
+    // mergedEvents already contain headers if they were generated with headers enabled
+    // Extract headers which contain aggregated income/expense data
+    const headers = mergedEvents.filter(
+      (event: GridItemEvent): event is ItemEventHeader =>
+        'header' in event && (event as any).header === true,
+    );
+
+    // Process events to generate chart data points
+    const chartData: ChartDataPoint[] = [];
+
+    // If we have headers, use them to create aggregated data points
+    if (headers.length > 0) {
+      // Find the current period header based on the date range
+      const { startDate, endDate } = getDateRangeForPeriod(
+        selectedPeriod,
+        DateUtils.toDateAtNoon(new Date()),
+        nonHeaderMergedEvents,
+        categories,
+        periodOffset,
+      );
+
+      // Initialize running balances from the first event in the period
+      const runningBalances: { [key: string]: number } = {};
+
+      // Find the first event in the period that has totals
+      const firstEventInPeriod = mergedEvents
+        .filter((e): e is ItemEvent => {
+          if ('header' in e && e.header) return false;
+          return e.payOn >= startDate && e.payOn < endDate;
+        })
+        .sort((a, b) => a.payOn.getTime() - b.payOn.getTime())
+        .find(e => e.totals && e.totals.length > 0);
+
+      if (firstEventInPeriod && firstEventInPeriod.totals) {
+        // Use the totals from the first event, but adjust for the transaction itself
+        // The totals show the balance AFTER the transaction
+        firstEventInPeriod.totals.forEach((total) => {
+          let balanceBeforeTransaction = total.bal;
+
+          // If this account had the transaction, reverse it to get the starting balance
+          if (firstEventInPeriod.item?.account?.nm === total.nm) {
+            const amount = firstEventInPeriod.amt || 0;
+            if (firstEventInPeriod.item?.category?.typ === 'I') {
+              balanceBeforeTransaction -= amount; // Remove income
+            } else if (firstEventInPeriod.item?.category?.typ === 'E') {
+              balanceBeforeTransaction += amount; // Add back expense
+            }
+          }
+
+          runningBalances[total.nm] = balanceBeforeTransaction;
+        });
+      } else {
+        // No events with totals in period, check the last event before the period
+        const lastEventBefore = mergedEvents
+          .filter((e): e is ItemEvent => {
+            if ('header' in e && e.header) return false;
+            return e.payOn < startDate;
+          })
+          .sort((a, b) => b.payOn.getTime() - a.payOn.getTime())
+          .find(e => e.totals && e.totals.length > 0);
+
+        if (lastEventBefore && lastEventBefore.totals) {
+          // Use the balance from the last event before the period
+          lastEventBefore.totals.forEach((total) => {
+            runningBalances[total.nm] = total.bal;
+          });
+        } else {
+          // No totals found, start from 0
+          accounts.forEach((account) => {
+            runningBalances[account.nm] = 0;
+          });
+        }
+      }
+
+      // Save the starting balances before we modify them
+      const startingBalances = { ...runningBalances };
+
+      // Group events by date to create data points (only within period)
+      const eventsByDate = new Map<string, ItemEvent[]>();
+      const headersByDate = new Map<string, ItemEventHeader>();
+
+      mergedEvents.forEach((event: GridItemEvent) => {
+        // Only process events within our period
+        if (event.payOn >= startDate && event.payOn < endDate) {
+          const eventDate = DateUtils.toDateAtNoon(event.payOn);
+          const dateKey = eventDate.toISOString();
+
+          if ('header' in event && event.header) {
+            headersByDate.set(dateKey, event as ItemEventHeader);
+          } else {
+            const itemEvent = event as ItemEvent;
+            if (itemEvent.item && itemEvent.item.account) {
+              if (!eventsByDate.has(dateKey)) {
+                eventsByDate.set(dateKey, []);
+              }
+              eventsByDate.get(dateKey)!.push(itemEvent);
+            }
+          }
+        }
+      });
+
+      // Get all unique dates and sort them
+      const allDates = new Set<string>([
+        ...eventsByDate.keys(),
+        ...headersByDate.keys()
+      ]);
+      const sortedDates = Array.from(allDates).sort();
+
+      // Process each date chronologically
+      sortedDates.forEach(dateKey => {
+        const date = new Date(dateKey);
+        const events = eventsByDate.get(dateKey) || [];
+
+        // Process events for this date to update balances
+        // Use the totals from the events if available (this is what PlannerGrid uses)
+        const lastEventWithTotals = events.filter(e => e.totals && e.totals.length > 0).pop();
+
+        if (lastEventWithTotals && lastEventWithTotals.totals) {
+          // Use the actual balances from the event totals
+          lastEventWithTotals.totals.forEach((total) => {
+            runningBalances[total.nm] = total.bal;
+          });
+        } else {
+          // Fallback: manually calculate if no totals available
+          events.forEach(itemEvent => {
+            if (itemEvent.item && itemEvent.item.account) {
+              const accountName = itemEvent.item.account.nm;
+              const amount = itemEvent.amt || 0;
+
+              if (itemEvent.item.category.typ === 'I') {
+                runningBalances[accountName] =
+                  (runningBalances[accountName] || 0) + amount;
+              } else if (itemEvent.item.category.typ === 'E') {
+                runningBalances[accountName] =
+                  (runningBalances[accountName] || 0) - amount;
+              }
+            }
+          });
+        }
+
+        // Create a data point for this date with current balances
+        const total = Object.values(runningBalances).reduce(
+          (sum, bal) => sum + bal,
+          0,
+        );
+
+        const dataPoint: ChartDataPoint = {
+          date,
+          dateLabel: date.toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          }),
+          total,
+          ...runningBalances,
+        };
+
+        chartData.push(dataPoint);
+      });
+
+      // Ensure we have data points at start and end of period
+      if (chartData.length === 0 || chartData[0].date > startDate) {
+        // Add a data point at the start of the period using the STARTING balances
+        const startTotal = Object.values(startingBalances).reduce((sum, bal) => sum + bal, 0);
+        chartData.unshift({
+          date: startDate,
+          dateLabel: startDate.toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          }),
+          total: startTotal,
+          ...startingBalances,
+        });
+      }
+
+      // Filter data points to only show the selected period
+      const periodData = chartData.filter(
+        (d) => d.date >= startDate && d.date < endDate,
+      );
+
+      // Always include start and end dates as data points
+      // Check if we already have data points for these dates
+      const hasStartDate = periodData.some(d =>
+        d.date.toISOString().split('T')[0] === startDate.toISOString().split('T')[0]
+      );
+      const hasEndDate = periodData.some(d => {
+        // End date is exclusive, so we check for the day before
+        const dayBeforeEnd = new Date(endDate);
+        dayBeforeEnd.setDate(dayBeforeEnd.getDate() - 1);
+        return d.date.toISOString().split('T')[0] === dayBeforeEnd.toISOString().split('T')[0];
+      });
+
+      // If we don't have a data point for the start date, create one
+      if (!hasStartDate && periodData.length > 0) {
+        // Use the running balances at the start of the period
+        const firstPoint = periodData[0];
+        periodData.unshift({
+          date: startDate,
+          dateLabel: startDate.toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          }),
+          total: firstPoint.total,
+          ...Object.fromEntries(
+            accounts.map(acc => [acc.nm, firstPoint[acc.nm] || 0])
+          ),
+        });
+      }
+
+      // If we don't have a data point for the last day, create one
+      if (!hasEndDate && periodData.length > 0) {
+        const lastPoint = periodData[periodData.length - 1];
+        const dayBeforeEnd = new Date(endDate);
+        dayBeforeEnd.setDate(dayBeforeEnd.getDate() - 1);
+
+        periodData.push({
+          date: dayBeforeEnd,
+          dateLabel: dayBeforeEnd.toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          }),
+          total: lastPoint.total,
+          ...Object.fromEntries(
+            accounts.map(acc => [acc.nm, lastPoint[acc.nm] || 0])
+          ),
+        });
+      }
+
+      const finalBalances =
+        periodData.length > 0 ? periodData[periodData.length - 1] : null;
+
+      // Track individual transaction events for each account
+      interface TransactionEvent {
+        id: string;
+        date: Date;
+        amount: number;
+        name: string;
+        type: 'I' | 'E'; // Income or Expense
+      }
+
+      // Build a map of account name -> array of transaction events
+      const transactionEventsMap = new Map<string, TransactionEvent[]>();
+      const eventsByAccountMap = new Map<string, ItemEvent[]>();
+
+      // Track all events for each account
+      mergedEvents.forEach((event) => {
+        if (!('header' in event) || !event.header) {
+          const itemEvent = event as ItemEvent;
+          // Track both income (I) and expense (E) events within the period
+          if (itemEvent.item &&
+              (itemEvent.item.category?.typ === 'I' || itemEvent.item.category?.typ === 'E') &&
+              itemEvent.payOn >= startDate &&
+              itemEvent.payOn < endDate) {
+
+            const accountName = itemEvent.item.account.nm;
+
+            if (!transactionEventsMap.has(accountName)) {
+              transactionEventsMap.set(accountName, []);
+            }
+            if (!eventsByAccountMap.has(accountName)) {
+              eventsByAccountMap.set(accountName, []);
+            }
+
+            // Add the individual event
+            transactionEventsMap.get(accountName)!.push({
+              id: itemEvent.id,
+              date: DateUtils.toDateAtNoon(itemEvent.payOn),
+              amount: itemEvent.amt || 0,
+              name: itemEvent.item.nm,
+              type: itemEvent.item.category.typ as 'I' | 'E'
+            });
+
+            eventsByAccountMap.get(accountName)!.push(itemEvent);
+          }
+        }
+      });
+
+      // Return the period data
+      return {
+        chartData: periodData,
+        finalBalances,
+        accountTransactionData: transactionEventsMap,
+        allEventsByAccount: eventsByAccountMap,
+      };
+    } else {
+      // No headers - process events directly to create daily balance snapshots
+      const { startDate, endDate } = getDateRangeForPeriod(
+        selectedPeriod,
+        DateUtils.toDateAtNoon(new Date()),
+        nonHeaderMergedEvents,
+        categories,
+        periodOffset,
+      );
+
+      // Group events by date
+      const eventsByDate = new Map<string, ItemEvent[]>();
+      mergedEvents.forEach((event) => {
+        if (!('header' in event)) {
+          const itemEvent = event as ItemEvent;
+          const dateKey = DateUtils.toDateAtNoon(itemEvent.payOn).toISOString();
+          if (!eventsByDate.has(dateKey)) {
+            eventsByDate.set(dateKey, []);
+          }
+          eventsByDate.get(dateKey)!.push(itemEvent);
+        }
+      });
+
+      // Calculate running balances for each date
+      const runningBalances: { [key: string]: number } = {};
+      accounts.forEach((account) => {
+        runningBalances[account.nm] = account.bal || 0;
+      });
+
+      // Sort dates and create data points
+      const sortedDates = Array.from(eventsByDate.keys()).sort();
+
+      sortedDates.forEach((dateKey) => {
+        const date = new Date(dateKey);
+        const dayEvents = eventsByDate.get(dateKey)!;
+
+        // Process events for this date
+        dayEvents.forEach((itemEvent) => {
+          if (itemEvent.item && itemEvent.item.account) {
+            const accountName = itemEvent.item.account.nm;
+            const amount = itemEvent.amt || 0;
+
+            if (itemEvent.item.category.typ === 'I') {
+              runningBalances[accountName] =
+                (runningBalances[accountName] || 0) + amount;
+            } else if (itemEvent.item.category.typ === 'E') {
+              runningBalances[accountName] =
+                (runningBalances[accountName] || 0) - amount;
+            }
+          }
+        });
+
+        // Calculate total
+        const total = Object.values(runningBalances).reduce(
+          (sum, bal) => sum + bal,
+          0,
+        );
+
+        // Create data point
+        chartData.push({
+          date,
+          dateLabel: date.toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          }),
+          total,
+          ...runningBalances,
+        });
+      });
+
+      // Filter to only include the selected period
+      const periodData = chartData.filter(
+        (d) => d.date >= startDate && d.date < endDate,
+      );
+
+      // Ensure we have data points for start and end dates
+      const hasStartDate = periodData.some(d =>
+        d.date.toISOString().split('T')[0] === startDate.toISOString().split('T')[0]
+      );
+      const hasEndDate = periodData.some(d => {
+        const dayBeforeEnd = new Date(endDate);
+        dayBeforeEnd.setDate(dayBeforeEnd.getDate() - 1);
+        return d.date.toISOString().split('T')[0] === dayBeforeEnd.toISOString().split('T')[0];
+      });
+
+      // Add start date if missing
+      if (!hasStartDate) {
+        // Start with initial account balances
+        const startBalances: { [key: string]: number } = {};
+        accounts.forEach((account) => {
+          startBalances[account.nm] = account.bal || 0;
+        });
+        const startTotal = Object.values(startBalances).reduce(
+          (sum, bal) => sum + bal,
+          0,
+        );
+
+        periodData.unshift({
+          date: startDate,
+          dateLabel: startDate.toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          }),
+          total: startTotal,
+          ...startBalances,
+        });
+      }
+
+      // Add end date if missing
+      if (!hasEndDate && periodData.length > 0) {
+        const lastPoint = periodData[periodData.length - 1];
+        const dayBeforeEnd = new Date(endDate);
+        dayBeforeEnd.setDate(dayBeforeEnd.getDate() - 1);
+
+        periodData.push({
+          date: dayBeforeEnd,
+          dateLabel: dayBeforeEnd.toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          }),
+          total: lastPoint.total,
+          ...Object.fromEntries(
+            accounts.map(acc => [acc.nm, lastPoint[acc.nm] || 0])
+          ),
+        });
+      }
+
+      const finalBalances =
+        periodData.length > 0 ? periodData[periodData.length - 1] : null;
+
+      // Track individual transaction events for each account
+      interface TransactionEvent {
+        id: string;
+        date: Date;
+        amount: number;
+        name: string;
+        type: 'I' | 'E'; // Income or Expense
+      }
+
+      // Build a map of account name -> array of transaction events
+      const transactionEventsMap = new Map<string, TransactionEvent[]>();
+      const eventsByAccountMap = new Map<string, ItemEvent[]>();
+
+      // Track all events for each account
+      mergedEvents.forEach((event) => {
+        if (!('header' in event) || !event.header) {
+          const itemEvent = event as ItemEvent;
+          // Track both income (I) and expense (E) events within the period
+          if (itemEvent.item &&
+              (itemEvent.item.category?.typ === 'I' || itemEvent.item.category?.typ === 'E') &&
+              itemEvent.payOn >= startDate &&
+              itemEvent.payOn < endDate) {
+
+            const accountName = itemEvent.item.account.nm;
+
+            if (!transactionEventsMap.has(accountName)) {
+              transactionEventsMap.set(accountName, []);
+            }
+            if (!eventsByAccountMap.has(accountName)) {
+              eventsByAccountMap.set(accountName, []);
+            }
+
+            // Add the individual event
+            transactionEventsMap.get(accountName)!.push({
+              id: itemEvent.id,
+              date: DateUtils.toDateAtNoon(itemEvent.payOn),
+              amount: itemEvent.amt || 0,
+              name: itemEvent.item.nm,
+              type: itemEvent.item.category.typ as 'I' | 'E'
+            });
+
+            eventsByAccountMap.get(accountName)!.push(itemEvent);
+          }
+        }
+      });
+
+      return {
+        chartData: periodData,
+        finalBalances,
+        accountTransactionData: transactionEventsMap,
+        allEventsByAccount: eventsByAccountMap,
+      };
+    }
+  }, [
+    mergedEvents,
+    accounts,
+    categories,
+    selectedPeriod,
+    periodOffset,
+  ]);
+
+
+  // Account colors - expanded palette of unique, vibrant colors to avoid repetition
+  const accountColors = useMemo(() => {
+    const colors = [
+      '#43ecb4', // bright mint/teal
+      '#f59e0b', // amber/gold
+      '#ef4444', // bright red
+      '#a855f7', // vivid purple
+      '#06b6d4', // cyan
+      '#84cc16', // lime green
+      '#ec4899', // hot pink
+      '#f97316', // orange
+      '#10b981', // emerald
+      '#8b5cf6', // violet
+      '#0ea5e9', // sky blue
+      '#eab308', // yellow
+      '#14b8a6', // teal
+      '#f43f5e', // rose
+      '#22d3ee', // light cyan
+      '#a3e635', // bright green
+      '#fb923c', // light orange
+      '#c084fc', // light purple
+      '#2dd4bf', // aquamarine
+      '#fbbf24', // golden yellow
+    ];
+    return scaleOrdinal(colors);
+  }, []);
+
+  // Convert to legend items - show account balances with breakdown
+  const legendItems = useMemo<TreeLegendItem[]>(() => {
+    if (!finalBalances || !chartData.length) return [];
+
+    const items: TreeLegendItem[] = [];
+
+    // Add total balance (no children)
+    items.push({
+      id: 'total',
+      name: 'Total Balance',
+      value: finalBalances.total,
+      color: '#3b82f6', // blue
+    });
+
+    // Process events to get starting balance and changes for each account
+    accounts.slice(0, 5).forEach((account, index) => {
+      const finalBalance = (finalBalances[account.nm] as number) || 0;
+      const color = accountColors(index.toString());
+
+      // Get the events for this account from our tracked data
+      const accountEvents = allEventsByAccount?.get(account.nm) || [];
+
+      // Build children array
+      const children: TreeLegendItem[] = [];
+
+      // Calculate starting balance
+      let netChange = 0;
+      accountEvents.forEach(itemEvent => {
+        const amount = itemEvent.amt || 0;
+        if (itemEvent.item?.category?.typ === 'I') {
+          netChange += amount;
+        } else if (itemEvent.item?.category?.typ === 'E') {
+          netChange -= amount;
+        }
+      });
+
+      const calculatedStartingBalance = finalBalance - netChange;
+
+      // Add starting balance as first child
+      children.push({
+        id: `${account.id}-starting`,
+        name: 'Starting balance',
+        value: calculatedStartingBalance,
+        color: color,
+      });
+
+      // Add all individual events as children
+      accountEvents.forEach(itemEvent => {
+        const amount = itemEvent.amt || 0;
+        const displayAmount = itemEvent.item?.category?.typ === 'E' ? -amount : amount;
+
+        children.push({
+          id: `${account.id}-event-${itemEvent.id}`,
+          name: itemEvent.item?.nm || '',
+          value: displayAmount,
+          color: color,
+          // Store the event data for hover interaction
+          metadata: {
+            eventId: itemEvent.id,
+            date: itemEvent.payOn,
+            accountName: account.nm
+          }
+        } as TreeLegendItem);
+      });
+
+      // Only add the account with children if there are any events or a non-zero starting balance
+      if (children.length > 1 || calculatedStartingBalance !== 0) {
+        items.push({
+          id: account.id,
+          name: account.nm,
+          value: finalBalance,
+          color,
+          children: children,
+        });
+      } else {
+        // Just show the account without children if no activity
+        items.push({
+          id: account.id,
+          name: account.nm,
+          value: finalBalance,
+          color,
+        });
+      }
+    });
+
+    return items;
+  }, [finalBalances, accounts, accountColors, allEventsByAccount, chartData]);
+
+  // Render chart
+  useEffect(() => {
+    const dimensions = dimensionsRef.current;
+    if (!svgElement || !chartData.length || dimensions.width <= 0 || dimensions.height <= 0) {
+      return;
+    }
+
+    const svg = select(svgElement);
+    const isMobile = dimensions.width < 768;
+
+    const margins = {
+      top: 20,
+      right: isMobile ? 10 : 20,
+      bottom: 60,
+      left: 70,
+    };
+
+    const dims = calculateDimensions(
+      dimensions.width,
+      dimensions.height,
+      margins,
+    );
+
+    // Ensure we have valid dimensions after margins
+    if (dims.innerWidth <= 0 || dims.innerHeight <= 0) {
+      return;
+    }
+
+    // Clear previous content
+    svg.selectAll('*').remove();
+
+    // Create scales
+    const xScale = scaleTime()
+      .domain([chartData[0].date, chartData[chartData.length - 1].date])
+      .range([0, dims.innerWidth]);
+
+    const allValues = chartData.flatMap((d) => {
+      const values: number[] = [d.total];
+      accounts.forEach((account) => {
+        const val = d[account.nm] as number;
+        if (typeof val === 'number') values.push(val);
+      });
+      return values;
+    });
+
+    const yScale = createLinearScale(
+      [Math.min(0, ...allValues), Math.max(...allValues)],
+      [dims.innerHeight, 0],
+    );
+
+
+    // Create chart group
+    const g = svg
+      .append('g')
+      .attr('transform', `translate(${dims.marginLeft},${dims.marginTop})`);
+
+    // Add grid lines
+    g.append('g')
+      .attr('class', 'grid')
+      .selectAll('line')
+      .data(yScale.ticks())
+      .join('line')
+      .attr('x1', 0)
+      .attr('x2', dims.innerWidth)
+      .attr('y1', (d) => yScale(d))
+      .attr('y2', (d) => yScale(d))
+      .attr('stroke', 'var(--ion-color-light)')
+      .attr('stroke-dasharray', '3,3')
+      .attr('stroke-width', 1);
+
+    // Add zero line if needed
+    if (yScale.domain()[0] < 0) {
+      g.append('line')
+        .attr('x1', 0)
+        .attr('x2', dims.innerWidth)
+        .attr('y1', yScale(0))
+        .attr('y2', yScale(0))
+        .attr('stroke', 'var(--ion-color-medium)')
+        .attr('stroke-width', 1.5)
+        .attr('stroke-dasharray', '5,5');
+    }
+
+    // Create area generator
+    const areaGenerator = area<ChartDataPoint>()
+      .curve(curveMonotoneX)
+      .x((d) => xScale(d.date));
+
+    // Create line generator
+    const lineGenerator = line<ChartDataPoint>()
+      .curve(curveMonotoneX)
+      .x((d) => xScale(d.date));
+
+    // Draw areas based on visualization mode
+    if (vizMode === 'area' || vizMode === 'stacked') {
+      if (vizMode === 'stacked') {
+        // Stacked area chart - each area stacks on top of previous
+        const previousValues: number[] = new Array(chartData.length).fill(0);
+
+        accounts.slice(0, 5).forEach((account, index) => {
+          const accountArea = areaGenerator
+            .y0((_, i) => yScale(previousValues[i]))
+            .y1((d, i) => {
+              const value = (d[account.nm] as number) || 0;
+              const stackedValue = previousValues[i] + value;
+              previousValues[i] = stackedValue;
+              return yScale(stackedValue);
+            });
+
+          g.append('path')
+            .datum(chartData)
+            .attr('class', `area-${account.id}`)
+            .attr('fill', accountColors(index.toString()))
+            .attr('fill-opacity', 0.8)
+            .attr('d', accountArea)
+            .style('pointer-events', 'none');
+        });
+      } else {
+        // Overlapping area chart
+        accounts.slice(0, 5).forEach((account, index) => {
+          const accountArea = areaGenerator
+            .y0(dims.innerHeight)
+            .y1((d) => yScale((d[account.nm] as number) || 0));
+
+          g.append('path')
+            .datum(chartData)
+            .attr('class', `area-${account.id}`)
+            .attr('fill', accountColors(index.toString()))
+            .attr('fill-opacity', 0.15)
+            .attr('d', accountArea)
+            .style('pointer-events', 'none');
+        });
+      }
+    }
+
+    // Draw account lines
+    accounts.slice(0, 5).forEach((account, index) => {
+      const accountLine = lineGenerator.y((d) =>
+        yScale((d[account.nm] as number) || 0),
+      );
+      const color = accountColors(index.toString());
+
+      // Add glow effect for 'glow' mode
+      if (vizMode === 'glow') {
+        // Draw shadow/glow layer
+        g.append('path')
+          .datum(chartData)
+          .attr('class', `line-glow-${account.id}`)
+          .attr('fill', 'none')
+          .attr('stroke', color)
+          .attr('stroke-width', 8)
+          .attr('d', accountLine)
+          .style('opacity', 0.3)
+          .style('filter', `blur(4px)`)
+          .style('pointer-events', 'none');
+      }
+
+      const path = g
+        .append('path')
+        .datum(chartData)
+        .attr('class', `line-${account.id}`)
+        .attr('fill', 'none')
+        .attr('stroke', color)
+        .attr('stroke-width', vizMode === 'glow' ? 3 : 2)
+        .attr('d', accountLine)
+        .style('cursor', 'pointer')
+        .style('opacity', 0.9);
+
+
+      // Apply drop shadow for better contrast
+      path.style('filter', 'drop-shadow(0px 2px 3px rgba(0, 0, 0, 0.4))');
+
+      // Animate line drawing only on first load
+      if (!hasAnimatedRef.current) {
+        const totalLength = (path.node() as SVGPathElement).getTotalLength();
+        path
+          .attr('stroke-dasharray', `${totalLength} ${totalLength}`)
+          .attr('stroke-dashoffset', totalLength)
+          .transition()
+          .duration(800)
+          .delay(index * 100)
+          .attr('stroke-dashoffset', 0)
+          .on('end', () => {
+            // Remove dasharray after animation completes
+            path.attr('stroke-dasharray', 'none');
+          });
+      }
+
+      // Get the transaction events for this account
+      const accountTransactionEvents = accountTransactionData.get(account.nm) || [];
+
+      // Group transactions by date to consolidate multiple transactions
+      const transactionsByDate = new Map<string, typeof accountTransactionEvents>();
+      accountTransactionEvents.forEach(transaction => {
+        const dateKey = transaction.date.toISOString().split('T')[0]; // Use date only, not time
+        if (!transactionsByDate.has(dateKey)) {
+          transactionsByDate.set(dateKey, []);
+        }
+        transactionsByDate.get(dateKey)!.push(transaction);
+      });
+
+      // Create one point per date (with all transactions for that date)
+      const transactionPoints = Array.from(transactionsByDate.entries()).map(([dateKey, transactions]) => {
+        // Use the first transaction's date for positioning
+        const date = transactions[0].date;
+        const transactionTime = date.getTime();
+
+        // Check if we have an exact match in chartData (same day)
+        const exactMatch = chartData.find(d => {
+          const chartDateTime = d.date.getTime();
+          const timeDiff = Math.abs(chartDateTime - transactionTime);
+          // Consider it a match if within 12 hours (to account for timezone/noon normalization)
+          return timeDiff < 1000 * 60 * 60 * 12;
+        });
+
+        if (exactMatch) {
+          // Use the exact balance from chart data
+          const balance = (exactMatch[account.nm] as number) || 0;
+
+          return {
+            date: date,
+            yPosition: yScale(balance),
+            balance: balance,
+            transactions: transactions, // All transactions for this date
+            count: transactions.length
+          };
+        }
+
+        // Otherwise, interpolate between surrounding points
+        let beforePoint: ChartDataPoint | null = null;
+        let afterPoint: ChartDataPoint | null = null;
+
+        for (let i = 0; i < chartData.length; i++) {
+          const pointTime = chartData[i].date.getTime();
+          if (pointTime <= transactionTime) {
+            beforePoint = chartData[i];
+          }
+          if (pointTime > transactionTime && !afterPoint) {
+            afterPoint = chartData[i];
+            break;
+          }
+        }
+
+        // Interpolate the balance
+        let balance: number;
+        let yPosition: number;
+
+        if (beforePoint && afterPoint) {
+          // Linear interpolation between two points
+          const beforeTime = beforePoint.date.getTime();
+          const afterTime = afterPoint.date.getTime();
+          const ratio = (transactionTime - beforeTime) / (afterTime - beforeTime);
+
+          const beforeBalance = (beforePoint[account.nm] as number) || 0;
+          const afterBalance = (afterPoint[account.nm] as number) || 0;
+          balance = beforeBalance + (afterBalance - beforeBalance) * ratio;
+          yPosition = yScale(balance);
+        } else if (beforePoint) {
+          // Only have a before point (transaction is after all chart data)
+          balance = (beforePoint[account.nm] as number) || 0;
+          yPosition = yScale(balance);
+        } else if (afterPoint) {
+          // Only have an after point (transaction is before all chart data)
+          balance = (afterPoint[account.nm] as number) || 0;
+          yPosition = yScale(balance);
+        } else {
+          // No data points (shouldn't happen)
+          balance = 0;
+          yPosition = yScale(0);
+        }
+
+        return {
+          date: date,
+          yPosition: yPosition,
+          balance: balance,
+          transactions: transactions,
+          count: transactions.length
+        };
+      });
+
+      // Add vertical tick marks for transaction events
+      g.selectAll(`.tick-${account.id}`)
+        .data(transactionPoints)
+        .join('line')
+        .attr('class', `tick-${account.id}`)
+        .attr('x1', (d) => xScale(d.date))
+        .attr('x2', (d) => xScale(d.date))
+        .attr('y1', (d) => d.yPosition - 8)
+        .attr('y2', (d) => d.yPosition + 8)
+        .attr('stroke', color)
+        .attr('stroke-width', 2)
+        .style('opacity', 0.7);
+
+      // Show transaction event dots on top of ticks
+      const dotGroups = g.selectAll(`.dot-group-${account.id}`)
+        .data(transactionPoints)
+        .join('g')
+        .attr('class', `dot-group-${account.id}`)
+        .attr('transform', d => `translate(${xScale(d.date)}, ${d.yPosition})`)
+        .style('cursor', 'pointer');
+
+      // Add the main dot
+      dotGroups.append('circle')
+        .attr('r', 3)
+        .attr('fill', color);
+
+      // Add count badge if more than one transaction
+      dotGroups.filter(d => d.count > 1)
+        .append('g')
+        .attr('transform', 'translate(6, -6)')
+        .each(function(d) {
+          const badge = select(this);
+
+          // Background circle for count
+          badge.append('circle')
+            .attr('r', 8)
+            .attr('fill', color)
+            .attr('stroke', 'var(--ion-background-color)')
+            .attr('stroke-width', 1.5);
+
+          // Count text
+          badge.append('text')
+            .attr('text-anchor', 'middle')
+            .attr('dy', '0.35em')
+            .attr('fill', 'var(--ion-background-color)')
+            .style('font-size', '10px')
+            .style('font-weight', 'bold')
+            .text(d.count);
+        });
+
+      // Add hover interaction
+      dotGroups
+        .on('mouseenter', (event, d) => {
+          // Show tooltip for this specific transaction
+          const container = svgElement.parentElement?.getBoundingClientRect();
+          if (container) {
+            // Create a synthetic data point for the tooltip with transaction details
+            const baseTooltipData: ChartDataPoint = {
+              date: d.date,
+              dateLabel: d.date.toLocaleDateString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+              }),
+              total: 0, // We'll calculate if needed
+              [account.nm]: d.balance,
+            };
+            const tooltipDataPoint = {
+              ...baseTooltipData,
+              transactions: d.transactions // Pass the transactions for the tooltip
+            };
+
+            setTooltipData({
+              visible: true,
+              position: {
+                x: event.clientX - container.left,
+                y: event.clientY - container.top,
+              },
+              data: tooltipDataPoint as ChartDataPoint & { transactions?: any[] },
+              accountName: account.nm,
+            });
+          }
+        })
+        .on('mouseleave', () => {
+          setTooltipData({
+            visible: false,
+            position: { x: 0, y: 0 },
+            data: null,
+            accountName: null,
+          });
+        });
+    });
+
+    // Draw total balance line (prominent)
+    const totalLine = lineGenerator.y((d) => yScale(d.total));
+    const totalPath = g
+      .append('path')
+      .datum(chartData)
+      .attr('class', 'line-total')
+      .attr('fill', 'none')
+      .attr('stroke', '#3b82f6')
+      .attr('stroke-width', 3)
+      .attr('d', totalLine)
+      .style('cursor', 'pointer');
+
+    // Apply drop shadow for better contrast
+    totalPath.style('filter', 'drop-shadow(0px 2px 3px rgba(0, 0, 0, 0.4))');
+
+    // Animate total line only on first load
+    if (!hasAnimatedRef.current) {
+      const totalLength = (totalPath.node() as SVGPathElement).getTotalLength();
+      totalPath
+        .attr('stroke-dasharray', `${totalLength} ${totalLength}`)
+        .attr('stroke-dashoffset', totalLength)
+        .transition()
+        .duration(1000)
+        .attr('stroke-dashoffset', 0)
+        .on('end', () => {
+          // Remove dasharray after animation completes
+          totalPath.attr('stroke-dasharray', 'none');
+        });
+    }
+
+    // Mark as animated after first render
+    hasAnimatedRef.current = true;
+
+    // Collect all unique transaction dates for x-axis ticks
+    const allTransactionDates = new Set<number>();
+    accounts.slice(0, 5).forEach((account) => {
+      const accountTransactions = accountTransactionData.get(account.nm) || [];
+      accountTransactions.forEach(t => {
+        allTransactionDates.add(t.date.getTime());
+      });
+    });
+
+    // Convert to Date array and sort
+    let tickDates = Array.from(allTransactionDates)
+      .map(time => new Date(time))
+      .sort((a, b) => a.getTime() - b.getTime());
+
+    // Limit the number of ticks to avoid crowding
+    const maxTicks = isMobile ? 4 : 6;
+    if (tickDates.length > maxTicks) {
+      // Sample evenly from the transaction dates
+      const step = Math.ceil(tickDates.length / maxTicks);
+      tickDates = tickDates.filter((_, index) => index % step === 0);
+    }
+
+    // If we have transaction dates, use them for ticks, otherwise use default
+    const xAxis = tickDates.length > 0
+      ? axisBottom(xScale)
+          .tickValues(tickDates)
+          .tickFormat((d) => {
+            const date = d as Date;
+            return `${date.getMonth() + 1}/${date.getDate()}`;
+          })
+      : axisBottom(xScale)
+          .ticks(isMobile ? 4 : 6)
+          .tickFormat((d) => {
+            const date = d as Date;
+            return `${date.getMonth() + 1}/${date.getDate()}`;
+          });
+
+    g
+      .append('g')
+      .attr('class', 'x-axis')
+      .attr('transform', `translate(0,${dims.innerHeight})`)
+      .call(xAxis)
+      .call((g) =>
+        g
+          .selectAll('text')
+          .style('font-size', `${scaledFontSizes.xAxisTick}px`)
+          .attr('fill', 'currentColor')
+          .style('color', 'var(--ion-text-color)')
+          .style('text-anchor', 'end')
+          .attr('dx', '-.8em')
+          .attr('dy', '.15em')
+          .attr('transform', 'rotate(-45)'),
+      )
+      .call((g) => g.select('.domain').remove())
+      .call((g) =>
+        g.selectAll('.tick line').attr('stroke', 'var(--ion-color-medium)'),
+      );
+
+    // Add Y axis
+    const yAxis = axisLeft(yScale)
+      .ticks(5)
+      .tickFormat((d) => formatCurrency(d as number, currency, true));
+
+    g
+      .append('g')
+      .attr('class', 'y-axis')
+      .call(yAxis)
+      .call((g) =>
+        g
+          .selectAll('text')
+          .style('font-size', `${scaledFontSizes.yAxisTick}px`)
+          .attr('fill', 'currentColor')
+          .style('color', 'var(--ion-text-color)'),
+      )
+      .call((g) => g.select('.domain').remove())
+      .call((g) => g.selectAll('.tick line').remove());
+
+    // Add vertical crosshair line (hidden by default)
+    const crosshair = g
+      .append('line')
+      .attr('class', 'crosshair')
+      .attr('y1', 0)
+      .attr('y2', dims.innerHeight)
+      .attr('stroke', 'var(--ion-color-medium)')
+      .attr('stroke-width', 1)
+      .attr('stroke-dasharray', '4,4')
+      .style('opacity', 0)
+      .style('pointer-events', 'none');
+
+    // Add invisible overlay for hover detection (only if dimensions are valid)
+    if (dims.innerWidth > 0 && dims.innerHeight > 0) {
+      g.append('rect')
+        .attr('class', 'hover-overlay')
+        .attr('width', dims.innerWidth)
+        .attr('height', dims.innerHeight)
+        .style('fill', 'none')
+        .style('pointer-events', 'all')
+      .on('mousemove', (event) => {
+        // Get mouse position relative to the group element
+        const svgRect = svgElement.getBoundingClientRect();
+        const xPos = event.clientX - svgRect.left - margins.left;
+
+        if (xPos < 0 || xPos > dims.innerWidth) {
+          crosshair.style('opacity', 0);
+          setTooltipData({
+            visible: false,
+            position: { x: 0, y: 0 },
+            data: null,
+            accountName: null,
+          });
+          return;
+        }
+
+        // Find closest data point
+        const xDate = xScale.invert(xPos);
+        const bisectDate = (arr: ChartDataPoint[], date: Date) => {
+          let left = 0;
+          let right = arr.length - 1;
+          while (left < right) {
+            const mid = Math.floor((left + right) / 2);
+            if (arr[mid].date < date) left = mid + 1;
+            else right = mid;
+          }
+          return left;
+        };
+        const index = bisectDate(chartData, xDate);
+        const d0 = chartData[index - 1];
+        const d1 = chartData[index];
+        const d =
+          d1 && d0
+            ? xDate.getTime() - d0.date.getTime() >
+              d1.date.getTime() - xDate.getTime()
+              ? d1
+              : d0
+            : d1 || d0;
+
+        if (d) {
+          // Calculate distance threshold - only show tooltip if mouse is close enough to data point
+          const dataPointX = xScale(d.date);
+          const distance = Math.abs(xPos - dataPointX);
+          const threshold = dims.innerWidth / chartData.length / 2; // Half the distance between points
+
+          if (distance <= threshold) {
+            // Snap crosshair to the actual data point
+            crosshair
+              .attr('x1', dataPointX)
+              .attr('x2', dataPointX)
+              .style('opacity', 0.5);
+
+            const container = svgElement.parentElement?.getBoundingClientRect();
+            if (container) {
+              // Find all transactions on this date for all accounts
+              const dateKey = d.date.toISOString().split('T')[0];
+              const allTransactionsOnDate: any[] = [];
+
+              // Collect transactions from all accounts for this date
+              accounts.forEach(account => {
+                const accountTransactions = accountTransactionData.get(account.nm) || [];
+                const transactionsForDate = accountTransactions.filter(t =>
+                  t.date.toISOString().split('T')[0] === dateKey
+                );
+                allTransactionsOnDate.push(...transactionsForDate.map(t => ({
+                  ...t,
+                  accountName: account.nm
+                })));
+              });
+
+              // Add transactions to the data point
+              const dataWithTransactions = {
+                ...d,
+                allTransactions: allTransactionsOnDate
+              };
+
+              setTooltipData({
+                visible: true,
+                position: {
+                  x: event.clientX - container.left,
+                  y: event.clientY - container.top,
+                },
+                data: dataWithTransactions as ChartDataPoint & { allTransactions?: any[] },
+                accountName: null,
+              });
+            }
+          } else {
+            // Hide tooltip and crosshair when not close to a data point
+            crosshair.style('opacity', 0);
+            setTooltipData({
+              visible: false,
+              position: { x: 0, y: 0 },
+              data: null,
+              accountName: null,
+            });
+          }
+        }
+      })
+      .on('mouseleave', () => {
+        crosshair.style('opacity', 0);
+        setTooltipData({
+          visible: false,
+          position: { x: 0, y: 0 },
+          data: null,
+          accountName: null,
+        });
+      });
+    }
+  }, [
+    svgElement,
+    chartData,
+    fontSize,
+    scaledFontSizes,
+    currency,
+    accounts,
+    accountColors,
+    vizMode,
+    accountTransactionData,
+    dimensionsKey,
+  ]);
+
+
+  // Handle hover effects
+  useEffect(() => {
+    if (!svgRef.current) return;
+
+    const svg = select(svgRef.current);
+    let highlightedId: string | null = null;
+
+    if (hoveredLegendItem) {
+      highlightedId = hoveredLegendItem.id;
+    } else if (hoveredAccount) {
+      highlightedId =
+        hoveredAccount === 'total'
+          ? 'total'
+          : accounts.find((a) => a.nm === hoveredAccount)?.id || null;
+    }
+
+    // Update line opacities
+    if (highlightedId === 'total') {
+      svg.select('.line-total').style('opacity', 1).style('stroke-width', 4);
+      accounts.forEach((account) => {
+        svg.select(`.line-${account.id}`).style('opacity', 0.2);
+      });
+    } else if (highlightedId) {
+      svg.select('.line-total').style('opacity', 0.2);
+      accounts.forEach((account) => {
+        svg
+          .select(`.line-${account.id}`)
+          .style('opacity', account.id === highlightedId ? 1 : 0.2)
+          .style('stroke-width', account.id === highlightedId ? 3 : 2);
+      });
+    } else {
+      svg.select('.line-total').style('opacity', 0.9).style('stroke-width', 3);
+      accounts.forEach((account) => {
+        svg
+          .select(`.line-${account.id}`)
+          .style('opacity', 0.8)
+          .style('stroke-width', 2);
+      });
+    }
+  }, [hoveredAccount, hoveredLegendItem, accounts]);
+
+  // Handle legend hover - show crosshair and tooltip for individual events
+  useEffect(() => {
+    if (!svgElement || !hoveredLegendItem) {
+      return;
+    }
+
+    // Check if this is an event child item
+    if (hoveredLegendItem.id.includes('-event-') && hoveredLegendItem.metadata) {
+      const { date, accountName, eventId } = hoveredLegendItem.metadata;
+
+      // Find the transaction point for this specific event
+      const accountTransactions = accountTransactionData.get(accountName);
+      if (!accountTransactions) return;
+
+      const transaction = accountTransactions.find(t => t.id === eventId);
+      if (!transaction) return;
+
+      const svg = select(svgElement);
+      const crosshair = svg.select('.crosshair');
+
+      if (crosshair.empty()) return;
+
+      // Get dimensions and scales
+      const dimensions = dimensionsRef.current;
+      const margins = {
+        top: 20,
+        right: dimensions.width < 768 ? 10 : 20,
+        bottom: 60,
+        left: 70,
+      };
+      const dims = calculateDimensions(dimensions.width, dimensions.height, margins);
+
+      const xScale = scaleTime()
+        .domain([chartData[0].date, chartData[chartData.length - 1].date])
+        .range([0, dims.innerWidth]);
+
+      const allValues = chartData.flatMap((d) => {
+        const values: number[] = [d.total];
+        accounts.forEach((account) => {
+          const val = d[account.nm] as number;
+          if (typeof val === 'number') values.push(val);
+        });
+        return values;
+      });
+
+      const yScale = createLinearScale(
+        [Math.min(0, ...allValues), Math.max(...allValues)],
+        [dims.innerHeight, 0],
+      );
+
+      // Position crosshair at the transaction date
+      const xPos = xScale(DateUtils.toDateAtNoon(date));
+      crosshair.attr('x1', xPos).attr('x2', xPos).style('opacity', 0.5);
+
+      // Find or interpolate the balance at this date
+      const transactionTime = DateUtils.toDateAtNoon(date).getTime();
+      let balance = 0;
+
+      // Find exact match or interpolate
+      const exactMatch = chartData.find(d =>
+        Math.abs(d.date.getTime() - transactionTime) < 1000 * 60 * 60
+      );
+
+      if (exactMatch) {
+        balance = (exactMatch[accountName] as number) || 0;
+      } else {
+        // Interpolate
+        let beforePoint: ChartDataPoint | null = null;
+        let afterPoint: ChartDataPoint | null = null;
+
+        for (let i = 0; i < chartData.length; i++) {
+          const pointTime = chartData[i].date.getTime();
+          if (pointTime <= transactionTime) {
+            beforePoint = chartData[i];
+          }
+          if (pointTime > transactionTime && !afterPoint) {
+            afterPoint = chartData[i];
+            break;
+          }
+        }
+
+        if (beforePoint && afterPoint) {
+          const beforeTime = beforePoint.date.getTime();
+          const afterTime = afterPoint.date.getTime();
+          const ratio = (transactionTime - beforeTime) / (afterTime - beforeTime);
+          const beforeBalance = (beforePoint[accountName] as number) || 0;
+          const afterBalance = (afterPoint[accountName] as number) || 0;
+          balance = beforeBalance + (afterBalance - beforeBalance) * ratio;
+        } else if (beforePoint) {
+          balance = (beforePoint[accountName] as number) || 0;
+        } else if (afterPoint) {
+          balance = (afterPoint[accountName] as number) || 0;
+        }
+      }
+
+      // Find all transactions on this date for this account to show in tooltip
+      const transactionsOnDate = accountTransactions.filter(t => {
+        const tDate = t.date.toISOString().split('T')[0];
+        const eventDate = DateUtils.toDateAtNoon(date).toISOString().split('T')[0];
+        return tDate === eventDate;
+      });
+
+      // Show tooltip with transaction details
+      setTooltipData({
+        visible: true,
+        position: {
+          x: xPos + margins.left,
+          y: yScale(balance) + margins.top,
+        },
+        data: {
+          date: DateUtils.toDateAtNoon(date),
+          dateLabel: DateUtils.toDateAtNoon(date).toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+          }),
+          total: 0,
+          [accountName]: balance,
+          transactions: transactionsOnDate, // Include all transactions for this date
+        } as any,
+        accountName: accountName,
+      });
+
+      return () => {
+        // Hide crosshair and tooltip when hover ends
+        crosshair.style('opacity', 0);
+        setTooltipData({
+          visible: false,
+          position: { x: 0, y: 0 },
+          data: null,
+          accountName: null,
+        });
+      };
+    }
+  }, [hoveredLegendItem, svgElement, chartData, accountTransactionData, accounts]);
+
+  // Chart rendering function for ChartLayout
+  const renderChartContent = useCallback(
+    (
+      containerRef: React.RefObject<HTMLDivElement | null>,
+      layoutDimensions: { width: number; height: number },
+    ) => {
+      // Update dimensions ref without causing setState during render
+      if (
+        dimensionsRef.current.width !== layoutDimensions.width ||
+        dimensionsRef.current.height !== layoutDimensions.height
+      ) {
+        dimensionsRef.current = layoutDimensions;
+        // Trigger chart re-render via a ref update that useEffect will detect
+        setTimeout(() => setDimensionsKey((prev) => prev + 1), 0);
+      }
+
+      return (
+        <div
+          ref={containerRef}
+          style={{
+            position: 'relative',
+            width: '100%',
+            height: '100%',
+          }}
+        >
+          <svg
+            ref={svgCallbackRef}
+            width={layoutDimensions.width}
+            height={layoutDimensions.height}
+            style={{ display: 'block' }}
+          />
+          <D3Tooltip
+            visible={tooltipData.visible}
+            position={tooltipData.position}
+            containerWidth={layoutDimensions.width}
+            containerHeight={layoutDimensions.height}
+          >
+            {tooltipData.data && (
+              <>
+                <div
+                  style={{
+                    margin: 0,
+                    fontWeight: 600,
+                    marginBottom: '8px',
+                    fontSize: `${scaledFontSizes.tooltip}px`,
+                  }}
+                >
+                  {tooltipData.data.dateLabel}
+                </div>
+                {tooltipData.accountName ? (
+                  // Single account hover - show balance and transactions
+                  <>
+                    <div
+                      style={{
+                        margin: '4px 0',
+                        fontSize: `${scaledFontSizes.tooltip}px`,
+                        fontWeight: 600,
+                        color: 'var(--ion-text-color)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: '12px',
+                          height: '12px',
+                          backgroundColor:
+                            tooltipData.accountName === 'total'
+                              ? '#3b82f6'
+                              : accountColors(
+                                  accounts
+                                    .findIndex(
+                                      (a) => a.nm === tooltipData.accountName,
+                                    )
+                                    .toString(),
+                                ),
+                          borderRadius: '2px',
+                          flexShrink: 0,
+                        }}
+                      />
+                      <span>
+                        {tooltipData.accountName === 'total'
+                          ? 'Total Balance'
+                          : tooltipData.accountName}
+                        :{' '}
+                        {formatTooltipCurrency(
+                          tooltipData.accountName === 'total'
+                            ? tooltipData.data.total
+                            : (tooltipData.data[
+                                tooltipData.accountName
+                              ] as number),
+                          currency,
+                        )}
+                      </span>
+                    </div>
+
+                    {/* Show individual transactions if available */}
+                    {(tooltipData.data as any)?.transactions && (tooltipData.data as any).transactions.length > 0 && (
+                      <>
+                        {(tooltipData.data as any).transactions.map((transaction: any) => (
+                          <div
+                            key={transaction.id}
+                            style={{
+                              margin: '1px 0 1px 20px',
+                              fontSize: `${scaledFontSizes.tooltip - 2}px`,
+                              color: 'var(--ion-color-medium-shade)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                            }}
+                          >
+                            <span style={{ fontSize: '6px' }}>•</span>
+                            <span style={{
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}>
+                              {transaction.name}
+                            </span>
+                          </div>
+                        ))}
+                      </>
+                    )}
+                  </>
+                ) : (
+                  // Show all accounts when hovering via overlay
+                  <>
+                    <div
+                      style={{
+                        margin: '4px 0',
+                        fontSize: `${scaledFontSizes.tooltip}px`,
+                        fontWeight: 600,
+                        color: 'var(--ion-text-color)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: '12px',
+                          height: '12px',
+                          backgroundColor: '#3b82f6',
+                          borderRadius: '2px',
+                          flexShrink: 0,
+                        }}
+                      />
+                      <span>
+                        Total:{' '}
+                        {formatTooltipCurrency(
+                          tooltipData.data.total,
+                          currency,
+                        )}
+                      </span>
+                    </div>
+                    {accounts.slice(0, 5).map((account, index) => {
+                      // Get transactions for this specific account
+                      const accountTransactions = (tooltipData.data as any)?.allTransactions?.filter(
+                        (t: any) => t.accountName === account.nm
+                      ) || [];
+
+                      return (
+                        <div key={account.id}>
+                          <div
+                            style={{
+                              margin: '2px 0',
+                              fontSize: `${scaledFontSizes.tooltip}px`,
+                              color: 'var(--ion-text-color)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                            }}
+                          >
+                            <div
+                              style={{
+                                width: '12px',
+                                height: '12px',
+                                backgroundColor: accountColors(index.toString()),
+                                borderRadius: '2px',
+                                flexShrink: 0,
+                              }}
+                            />
+                            <span>
+                              {account.nm}:{' '}
+                              {formatTooltipCurrency(
+                                (tooltipData.data![account.nm] as number) || 0,
+                                currency,
+                              )}
+                            </span>
+                          </div>
+                          {/* Show transactions for this account directly below it */}
+                          {accountTransactions.map((transaction: any) => (
+                            <div
+                              key={transaction.id}
+                              style={{
+                                margin: '1px 0 1px 20px',
+                                fontSize: `${scaledFontSizes.tooltip - 2}px`,
+                                color: 'var(--ion-color-medium-shade)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                              }}
+                            >
+                              <span style={{ fontSize: '6px' }}>•</span>
+                              <span style={{
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}>
+                                {transaction.name}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </>
+                )}
+              </>
+            )}
+          </D3Tooltip>
+        </div>
+      );
+    },
+    [
+      tooltipData,
+      scaledFontSizes,
+      svgCallbackRef,
+      accountColors,
+      accounts,
+      currency,
+    ],
+  );
+
+  // Show loading state
+  if (isLoadingHistory) {
+    return (
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          minHeight: '200px',
+        }}
+      >
+        <div style={{ textAlign: 'center' }}>
+          <IonSpinner name="crescent" />
+          <p style={{ marginTop: '16px', color: 'var(--ion-color-medium)' }}>
+            Loading resolved transactions...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    console.error('Chart history error:', error);
+  }
+
+  const today = DateUtils.toDateAtNoon(new Date());
+  const { startDate, endDate } = getDateRangeForPeriod(
+    selectedPeriod,
+    today,
+    nonHeaderMergedEvents,
+    categories,
+    periodOffset,
+  );
+  const isCurrentPeriod = today >= startDate && today < endDate;
+  const hasData = chartData.length > 0;
+
+  // Empty state message
+  const emptyMessage = isCurrentPeriod
+    ? `No transactions recorded for ${getPeriodDisplayName(selectedPeriod, startDate, endDate, isCurrentPeriod)}`
+    : `No transactions found for ${getPeriodDisplayName(selectedPeriod, startDate, endDate, isCurrentPeriod)}`;
+
+  // Visualization mode selector
+  const modeSelector = (
+    <>
+      {[
+        { mode: 'lines' as VisualizationMode, label: 'Lines' },
+        { mode: 'glow' as VisualizationMode, label: 'Glow' },
+        { mode: 'area' as VisualizationMode, label: 'Area' },
+        { mode: 'stacked' as VisualizationMode, label: 'Stacked' },
+      ].map(({ mode, label }) => (
+        <button
+          key={mode}
+          onClick={() => setVizMode(mode)}
+          style={{
+            padding: '6px 12px',
+            fontSize: `${scaledFontSizes.tooltip}px`,
+            fontWeight: vizMode === mode ? 600 : 400,
+            color:
+              vizMode === mode
+                ? 'var(--ion-color-primary-contrast)'
+                : 'var(--ion-text-color)',
+            backgroundColor:
+              vizMode === mode
+                ? 'var(--ion-color-primary)'
+                : 'var(--ion-background-color)',
+            border: `1px solid ${vizMode === mode ? 'var(--ion-color-primary)' : 'var(--ion-border-color, var(--ion-color-step-200))'}`,
+            borderRadius: '6px',
+            cursor: 'pointer',
+            transition: 'all 0.2s',
+          }}
+        >
+          {label}
+        </button>
+      ))}
+    </>
+  );
+
+  // Legend content
+  const legendContent = (
+    <>
+      {/* Legend Title */}
+      <div
+        style={{
+          fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
+          fontWeight: '600',
+          color: 'var(--ion-text-color)',
+          paddingLeft: '4px',
+          marginBottom: '8px',
+          flexShrink: 0,
+        }}
+      >
+        {chartData.length > 0 && finalBalances && (
+          <>
+            Total: {formatCurrency(chartData[0].total, currency)} → {formatCurrency(finalBalances.total, currency)}
+          </>
+        )}
+      </div>
+      <TreeLegend
+        items={legendItems}
+        formatValue={(value) => formatCurrency(value, currency)}
+        onItemHover={setHoveredLegendItem}
+        isMobile={isMobile}
+        fontSize={scaledFontSizes.summaryValue}
+      />
+    </>
+  );
+
+  return (
+    <ChartLayout
+      modeSelector={modeSelector}
+      chart={renderChartContent}
+      legend={legendContent}
+      isLoading={isLoadingHistory}
+      loadingMessage="Loading resolved transactions..."
+      isEmpty={!hasData}
+      emptyMessage={emptyMessage}
+    />
+  );
+};
+
+export default D3AccountBalanceChart;

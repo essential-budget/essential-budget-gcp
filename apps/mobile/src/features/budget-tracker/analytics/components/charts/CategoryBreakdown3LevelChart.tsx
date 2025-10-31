@@ -13,6 +13,7 @@ import {
   ItemEvent,
   ItemEventStatus,
   Category,
+  GridItemEvent,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
@@ -23,7 +24,7 @@ import { getScaledChartFonts, getFontScale } from '@/core/utils/FontScaleUtils';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 
 interface CategoryBreakdown3LevelChartProps {
-  itemEvents: ItemEvent[];
+  itemEvents: GridItemEvent[];
   categories: Category[];
   currency: string;
   budgetTrackerService: IBudgetTrackerService;
@@ -66,7 +67,7 @@ const adjustColor = (color: string, percent: number): string => {
 const CategoryBreakdown3LevelChart: React.FC<
   CategoryBreakdown3LevelChartProps
 > = ({
-  itemEvents,
+  itemEvents: gridItemEvents,
   categories,
   currency,
   budgetTrackerService,
@@ -75,6 +76,12 @@ const CategoryBreakdown3LevelChart: React.FC<
   onDateRangeChange,
   onNavigationStateChange,
 }) => {
+  // Filter out header events for this chart
+  const itemEvents = useMemo(() =>
+    gridItemEvents.filter((e): e is ItemEvent => !e.header),
+    [gridItemEvents]
+  );
+
   const { isMobile } = useApp();
   const { fontSize } = useFontSize();
   const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
@@ -151,8 +158,10 @@ const CategoryBreakdown3LevelChart: React.FC<
   }, [dateRangeText, onDateRangeChange]);
 
   const canNavigatePrevious = useMemo(() => {
+    // Filter out header events for navigation check
+    const nonHeaderEvents = mergedEvents.filter((e): e is ItemEvent => !e.header);
     return canNavigateToPreviousPeriod(
-      mergedEvents,
+      nonHeaderEvents,
       selectedPeriod,
       periodOffset,
       categories,
@@ -161,8 +170,10 @@ const CategoryBreakdown3LevelChart: React.FC<
   }, [mergedEvents, selectedPeriod, periodOffset, categories]);
 
   const canNavigateNext = useMemo(() => {
+    // Filter out header events for navigation check
+    const nonHeaderEvents = mergedEvents.filter((e): e is ItemEvent => !e.header);
     return canNavigateToNextPeriod(
-      mergedEvents,
+      nonHeaderEvents,
       selectedPeriod,
       periodOffset,
       categories,
@@ -204,7 +215,10 @@ const CategoryBreakdown3LevelChart: React.FC<
 
     // Aggregate data in minor units (cents)
     mergedEvents
-      .filter((event) => {
+      .filter((event): event is ItemEvent => {
+        // Skip header events
+        if (event.header) return false;
+
         const eventDate = event.dueOn;
         const category =
           event.item?.category ||
@@ -404,10 +418,12 @@ const CategoryBreakdown3LevelChart: React.FC<
   }
 
   const today = DateUtils.toDateAtNoon(new Date());
+  // Filter out header events for date range calculation
+  const nonHeaderEventsForDateRange = mergedEvents.filter((e): e is ItemEvent => !e.header);
   const { startDate, endDate } = getDateRangeForPeriod(
     selectedPeriod,
     today,
-    mergedEvents,
+    nonHeaderEventsForDateRange,
     categories,
     periodOffset,
   );
@@ -461,8 +477,6 @@ const CategoryBreakdown3LevelChart: React.FC<
       ) : (
         <D3SunburstChart
           data={sunburstData}
-          width={dimensions.width}
-          height={dimensions.height}
           formatValue={(value) => formatCurrency(value)}
           legendTitle={`Total Expenses: ${formatCurrency(summaryStats.totalExpensesInMinorUnits)}`}
         />

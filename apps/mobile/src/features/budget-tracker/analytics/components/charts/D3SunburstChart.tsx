@@ -10,6 +10,7 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { getScaledChartFonts, getFontScale } from '@/core/utils/FontScaleUtils';
 import TreeLegend, { TreeLegendItem } from './d3/TreeLegend';
+import ChartLayout from './ChartLayout';
 
 interface SunburstNode {
   id: string;
@@ -21,12 +22,14 @@ interface SunburstNode {
 
 interface D3SunburstChartProps {
   data: SunburstNode;
-  width: number;
-  height: number;
   onSegmentClick?: (node: SunburstNode) => void;
   formatValue?: (value: number) => string;
   showLegend?: boolean;
   legendTitle?: string;
+  isLoading?: boolean;
+  loadingMessage?: string;
+  isEmpty?: boolean;
+  emptyMessage?: string;
 }
 
 // Convert HierarchyNode to TreeLegendItem
@@ -44,15 +47,19 @@ const hierarchyToTreeLegendItem = (
 
 const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
   data,
-  width,
-  height,
   onSegmentClick,
   formatValue = (v) => v.toString(),
   showLegend = true,
   legendTitle,
+  isLoading = false,
+  loadingMessage,
+  isEmpty = false,
+  emptyMessage,
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const rootRef = useRef<any>(null);
+  const dimensionsRef = useRef({ width: 0, height: 0 });
+  const [dimensionsKey, setDimensionsKey] = useState(0);
   const [partitionedData, setPartitionedData] =
     useState<HierarchyNode<SunburstNode> | null>(null);
   const [pathSelection, setPathSelection] = useState<any>(null);
@@ -83,16 +90,17 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
   }, [fontSize]);
 
   useEffect(() => {
-    if (!svgRef.current || !data) return;
+    const dimensions = dimensionsRef.current;
+    if (!svgRef.current || !data || dimensions.width === 0) return;
 
     // Clear previous content
     select(svgRef.current).selectAll('*').remove();
 
-    const radius = Math.min(width, height) / 2;
+    const radius = Math.min(dimensions.width, dimensions.height) / 2;
 
     // Create SVG
     const svg = select(svgRef.current)
-      .attr('viewBox', `${-width / 2} ${-height / 2} ${width} ${height}`)
+      .attr('viewBox', `${-dimensions.width / 2} ${-dimensions.height / 2} ${dimensions.width} ${dimensions.height}`)
       .style('font', '10px sans-serif');
 
     // Create hierarchy from data
@@ -216,12 +224,11 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     });
   }, [
     data,
-    width,
-    height,
     onSegmentClick,
     formatValue,
     showLegend,
     scaledFontSizes,
+    dimensionsKey,
   ]);
 
   // Effect to handle legend item hover
@@ -292,98 +299,75 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     formatValue,
   ]);
 
-  return (
-    <div
-      style={{
-        display: 'flex',
-        justifyContent: 'center',
-        width: '100%',
-        height: '100%',
-      }}
-    >
+  // Render chart content
+  const renderChartContent = (containerRef: React.RefObject<HTMLDivElement | null>, layoutDimensions: { width: number; height: number }) => {
+    // Store the latest dimensions for the chart rendering effect
+    const prevDimensions = dimensionsRef.current;
+    if (prevDimensions.width !== layoutDimensions.width || prevDimensions.height !== layoutDimensions.height) {
+      dimensionsRef.current = layoutDimensions;
+      setDimensionsKey(prev => prev + 1);
+    }
+
+    return (
       <div
+        ref={containerRef}
         style={{
           display: 'flex',
-          flexDirection: isMobile ? 'column' : 'row',
-          gap: '50px',
-          alignItems: isMobile ? 'stretch' : 'center',
-          justifyContent: isMobile ? 'flex-start' : 'center',
-          width: isMobile ? '100%' : 'fit-content',
-          flex: '1 1 auto',
-          minHeight: 0,
-          overflow: 'hidden',
+          justifyContent: 'center',
+          alignItems: 'center',
+          width: '100%',
+          height: '100%',
         }}
       >
-        {/* Chart Container */}
+        <svg
+          ref={svgRef}
+          width={layoutDimensions.width}
+          height={layoutDimensions.height}
+          style={{
+            maxWidth: '100%',
+            maxHeight: '100%',
+          }}
+        />
+      </div>
+    );
+  };
+
+  // Legend content
+  const legendContent = showLegend && partitionedData ? (
+    <>
+      {legendTitle && (
         <div
           style={{
-            display: 'flex',
-            justifyContent: 'center',
-            alignItems: 'center',
+            fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
+            fontWeight: '600',
+            color: 'var(--ion-text-color)',
+            paddingLeft: '4px',
+            marginBottom: '8px',
             flexShrink: 0,
-            flex: isMobile ? '0 0 calc(60vh - 180px)' : 'none',
-            overflow: 'hidden',
           }}
         >
-          <svg
-            ref={svgRef}
-            width={width}
-            height={height}
-            style={{
-              maxWidth: '100%',
-              maxHeight: '100%',
-            }}
-          />
+          {legendTitle}
         </div>
-        {/* Legend Container */}
-        {showLegend && partitionedData && (
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              width: isMobile ? '100%' : `${legendWidth}px`,
-              height: isMobile ? 'auto' : `${height}px`,
-              maxHeight: isMobile ? 'calc(40vh - 100px)' : undefined,
-              flex: 'none',
-              flexShrink: 0,
-            }}
-          >
-            {legendTitle && (
-              <div
-                style={{
-                  fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
-                  fontWeight: '600',
-                  color: 'var(--ion-text-color)',
-                  paddingLeft: '4px',
-                  marginBottom: '8px',
-                  flexShrink: 0,
-                }}
-              >
-                {legendTitle}
-              </div>
-            )}
-            <div
-              style={{
-                overflowY: 'auto',
-                overflowX: 'hidden',
-                flex: 1,
-                minHeight: 0,
-                WebkitOverflowScrolling: 'touch',
-              }}
-              onTouchMove={(e) => e.stopPropagation()}
-            >
-              <TreeLegend
-                items={legendItems}
-                formatValue={formatValue}
-                onItemHover={setHoveredLegendItem}
-                isMobile={isMobile}
-                fontSize={scaledFontSizes.summaryValue}
-              />
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+      )}
+      <TreeLegend
+        items={legendItems}
+        formatValue={formatValue}
+        onItemHover={setHoveredLegendItem}
+        isMobile={isMobile}
+        fontSize={scaledFontSizes.summaryValue}
+      />
+    </>
+  ) : null;
+
+  return (
+    <ChartLayout
+      chart={renderChartContent}
+      legend={legendContent}
+      isLoading={isLoading}
+      loadingMessage={loadingMessage}
+      isEmpty={isEmpty}
+      emptyMessage={emptyMessage}
+    />
   );
 };
 

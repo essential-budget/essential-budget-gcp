@@ -6,6 +6,7 @@ const PLANNER_COLUMNS_KEY = 'planner-visible-columns';
 const PLANNER_HEADER_TYPE_KEY = 'planner-header-type';
 const PLANNER_COLUMN_STATE_KEY = 'planner-column-state';
 const PLANNER_COLUMN_WIDTHS_KEY = 'planner-column-widths';
+const CHARTS_PERIOD_TYPE_KEY = 'charts-period-type';
 
 export const StorageUtils = {
   /**
@@ -84,6 +85,34 @@ export const StorageUtils = {
       return value ? parseInt(value, 10) : null;
     } catch (error) {
       console.error('Error retrieving header type preference:', error);
+      return null;
+    }
+  },
+
+  /**
+   * Saves charts period type preference
+   */
+  saveChartsPeriodType: async (periodType: string): Promise<void> => {
+    try {
+      await Preferences.set({
+        key: CHARTS_PERIOD_TYPE_KEY,
+        value: periodType,
+      });
+    } catch (error) {
+      console.error('Error saving charts period type preference:', error);
+    }
+  },
+
+  /**
+   * Retrieves charts period type preference
+   * Returns null if no preference is stored
+   */
+  getChartsPeriodType: async (): Promise<string | null> => {
+    try {
+      const { value } = await Preferences.get({ key: CHARTS_PERIOD_TYPE_KEY });
+      return value;
+    } catch (error) {
+      console.error('Error retrieving charts period type preference:', error);
       return null;
     }
   },

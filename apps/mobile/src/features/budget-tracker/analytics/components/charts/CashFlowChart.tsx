@@ -23,7 +23,7 @@ import {
   aggregatePeriodData,
   getPeriodDisplayName,
 } from '../../utils/periodUtils';
-import { ItemEvent, Category } from '@my-eb-app/shared/types/budget-tracker';
+import { ItemEvent, Category, GridItemEvent } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
@@ -31,7 +31,7 @@ import { useFontSize } from '@/core/hooks/useFontSize';
 import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 
 interface CashFlowChartProps {
-  itemEvents: ItemEvent[];
+  itemEvents: GridItemEvent[];
   categories: Category[];
   currency: string;
   budgetTrackerService: IBudgetTrackerService;
@@ -44,7 +44,7 @@ interface CashFlowChartProps {
 }
 
 const CashFlowChart: React.FC<CashFlowChartProps> = ({
-  itemEvents,
+  itemEvents: gridItemEvents,
   categories,
   currency,
   budgetTrackerService,
@@ -55,6 +55,11 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
   onDateRangeChange,
   onNavigationStateChange,
 }) => {
+  // Filter out header events for this chart
+  const itemEvents = useMemo(() =>
+    gridItemEvents.filter((e): e is ItemEvent => !e.header),
+    [gridItemEvents]
+  );
   const [hoveredBar, setHoveredBar] = useState<string | null>(null);
   const { fontSize } = useFontSize(); // Triggers re-render when font size changes
 
@@ -170,8 +175,10 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
   }, [periodOffset]);
 
   const canNavigateNext = useMemo(() => {
+    // Filter to only non-header events for navigation check
+    const filteredEvents = mergedEvents.filter((e): e is ItemEvent => !e.header);
     const canNext = canNavigateToNextPeriod(
-      mergedEvents,
+      filteredEvents,
       selectedPeriod,
       periodOffset,
       categories,
@@ -187,8 +194,10 @@ const CashFlowChart: React.FC<CashFlowChartProps> = ({
 
   const { chartData, summaryStats } = useMemo(() => {
     // Use shared utility to get events for the period
+    // Filter to only non-header events
+    const filteredEvents = mergedEvents.filter((e): e is ItemEvent => !e.header);
     const { dailyData, periodStart, periodEnd } = getEventsForPeriod(
-      mergedEvents,
+      filteredEvents,
       categories,
       currency,
       selectedPeriod,

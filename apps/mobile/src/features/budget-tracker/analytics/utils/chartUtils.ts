@@ -1,5 +1,6 @@
 import {
   ItemEvent,
+  GridItemEvent,
   Category,
   ItemEventStatus,
 } from '@my-eb-app/shared/types/budget-tracker';
@@ -59,7 +60,7 @@ import { DateUtils, TimeUnit } from '@my-eb-app/shared';
 export function getDateRangeForPeriod(
   period: PeriodType,
   baseDate: Date = DateUtils.toDateAtNoon(new Date()),
-  itemEvents?: ItemEvent[],
+  itemEvents?: GridItemEvent[],
   categories?: Category[],
   offset: number = 0,
 ): { startDate: Date; endDate: Date } {
@@ -97,6 +98,7 @@ export function getDateRangeForPeriod(
         const incomeEventsMap = new Map<string, Date>();
 
         itemEvents
+          .filter((event): event is ItemEvent => !('header' in event) || !event.header)
           .filter((event) => {
             const category =
               event.item?.category ||

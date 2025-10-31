@@ -26,6 +26,7 @@ import {
   ItemEvent,
   ItemEventStatus,
   Category,
+  GridItemEvent,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
@@ -34,7 +35,7 @@ import { useFontSize } from '@/core/hooks/useFontSize';
 import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 
 interface UpcomingBillsChartProps {
-  itemEvents: ItemEvent[];
+  itemEvents: GridItemEvent[];
   categories: Category[];
   currency: string;
   budgetTrackerService: IBudgetTrackerService;
@@ -47,7 +48,7 @@ interface UpcomingBillsChartProps {
 }
 
 const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
-  itemEvents,
+  itemEvents: gridItemEvents,
   categories,
   currency,
   budgetTrackerService,
@@ -58,6 +59,11 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   onDateRangeChange,
   onNavigationStateChange,
 }) => {
+  // Filter out header events for this chart
+  const itemEvents = useMemo(() =>
+    gridItemEvents.filter((e): e is ItemEvent => !e.header),
+    [gridItemEvents]
+  );
   const [isMobile, setIsMobile] = useState(
     typeof window !== 'undefined' && window.innerWidth < 768,
   );
@@ -122,8 +128,10 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   }, [periodOffset]);
 
   const canNavigateNext = useMemo(() => {
+    // Filter out header events for navigation check
+    const nonHeaderEvents = mergedEvents.filter((e): e is ItemEvent => !e.header);
     return canNavigateToNextPeriod(
-      mergedEvents,
+      nonHeaderEvents,
       selectedPeriod,
       periodOffset,
       categories,
@@ -138,19 +146,26 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     }
   }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
 
+  // Filter out header events for chart operations
+  const nonHeaderEventsForChart = useMemo(
+    () => mergedEvents.filter((e): e is ItemEvent => !e.header),
+    [mergedEvents]
+  );
+
   const { chartData, totalBills, isGrouped } = useMemo(() => {
+
     // Get date range for the period
     const { startDate } = getDateRangeForPeriod(
       selectedPeriod,
       DateUtils.toDateAtNoon(new Date()),
-      mergedEvents,
+      nonHeaderEventsForChart,
       categories,
       periodOffset,
     );
 
     // Use shared utility to get upcoming bills
     const { bills: allBills } = getUpcomingBills(
-      mergedEvents,
+      nonHeaderEventsForChart,
       categories,
       currency,
       selectedPeriod,
@@ -297,7 +312,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       totalBills,
       isGrouped: false,
     };
-  }, [mergedEvents, categories, currency, selectedPeriod, periodOffset]);
+  }, [nonHeaderEventsForChart, categories, currency, selectedPeriod, periodOffset]);
 
   const formatCurrency = (value: number) => {
     return new Intl.NumberFormat('en-US', {
@@ -418,7 +433,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   const summaryStats = useMemo(() => {
     // Use shared utility to get bill summary
     const { summary } = getUpcomingBills(
-      mergedEvents,
+      nonHeaderEventsForChart,
       categories,
       currency,
       selectedPeriod,
@@ -426,7 +441,7 @@ const UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     );
 
     return summary;
-  }, [mergedEvents, categories, currency, selectedPeriod, periodOffset]);
+  }, [nonHeaderEventsForChart, categories, currency, selectedPeriod, periodOffset]);
 
   const hasData = chartData.length > 0;
 
