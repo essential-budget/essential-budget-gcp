@@ -1039,8 +1039,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.paid_date as pd,
         h.account_name as "actNm",
         h.category_name as "catNm",
-        h.category_type as "catTyp",
-        h.updated_at
+        h.category_type as "catTyp"
       FROM history h
       WHERE h.item_id = ${itemId}
       ORDER BY h.created_at DESC
@@ -1062,7 +1061,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       catId: '', // Not available in this query
       catTyp: h.catTyp,
       catNm: h.catNm,
-      upd: (h as { updated_at: Date }).updated_at.toISOString(),
+      upd: (h as { created_at: Date }).created_at.toISOString(),
     }));
   }
 
@@ -1086,8 +1085,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.budgeted_amount as "bgtAmt",
         h.category_id as "catId",
         h.category_type as "catTyp",
-        h.category_name as "catNm",
-        h.updated_at
+        h.category_name as "catNm"
       FROM history h
       WHERE h.budget_id = ${budgetId}
         AND h.status = ${ItemEventStatus.Resolved}
@@ -1109,7 +1107,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       catId: h.catId,
       catTyp: h.catTyp,
       catNm: h.catNm,
-      upd: (h as { updated_at: Date }).updated_at.toISOString(),
+      upd: (h as { created_at: Date }).created_at.toISOString(),
     }));
   }
 
