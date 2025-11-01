@@ -97,9 +97,9 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     accountName: null,
   });
 
-  // Visualization mode state
+  // Visualization mode - fixed to 'lines' only
   type VisualizationMode = 'lines' | 'area' | 'stacked' | 'glow';
-  const [vizMode, setVizMode] = useState<VisualizationMode>('lines');
+  const vizMode: VisualizationMode = 'lines';
 
   const { fontSize } = useFontSize();
   const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
@@ -871,47 +871,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       .curve(curveMonotoneX)
       .x((d) => xScale(d.date));
 
-    // Draw areas based on visualization mode
-    if (vizMode === 'area' || vizMode === 'stacked') {
-      if (vizMode === 'stacked') {
-        // Stacked area chart - each area stacks on top of previous
-        const previousValues: number[] = new Array(chartData.length).fill(0);
-
-        accounts.slice(0, 5).forEach((account, index) => {
-          const accountArea = areaGenerator
-            .y0((_, i) => yScale(previousValues[i]))
-            .y1((d, i) => {
-              const value = (d[account.nm] as number) || 0;
-              const stackedValue = previousValues[i] + value;
-              previousValues[i] = stackedValue;
-              return yScale(stackedValue);
-            });
-
-          g.append('path')
-            .datum(chartData)
-            .attr('class', `area-${account.id}`)
-            .attr('fill', accountColors(index.toString()))
-            .attr('fill-opacity', 0.8)
-            .attr('d', accountArea)
-            .style('pointer-events', 'none');
-        });
-      } else {
-        // Overlapping area chart
-        accounts.slice(0, 5).forEach((account, index) => {
-          const accountArea = areaGenerator
-            .y0(dims.innerHeight)
-            .y1((d) => yScale((d[account.nm] as number) || 0));
-
-          g.append('path')
-            .datum(chartData)
-            .attr('class', `area-${account.id}`)
-            .attr('fill', accountColors(index.toString()))
-            .attr('fill-opacity', 0.15)
-            .attr('d', accountArea)
-            .style('pointer-events', 'none');
-        });
-      }
-    }
+    // Draw areas - removed (using lines mode only)
 
     // Draw account lines
     accounts.slice(0, 5).forEach((account, index) => {
@@ -920,28 +880,14 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       );
       const color = accountColors(index.toString());
 
-      // Add glow effect for 'glow' mode
-      if (vizMode === 'glow') {
-        // Draw shadow/glow layer
-        g.append('path')
-          .datum(chartData)
-          .attr('class', `line-glow-${account.id}`)
-          .attr('fill', 'none')
-          .attr('stroke', color)
-          .attr('stroke-width', 8)
-          .attr('d', accountLine)
-          .style('opacity', 0.3)
-          .style('filter', `blur(4px)`)
-          .style('pointer-events', 'none');
-      }
-
+      // Draw line
       const path = g
         .append('path')
         .datum(chartData)
         .attr('class', `line-${account.id}`)
         .attr('fill', 'none')
         .attr('stroke', color)
-        .attr('stroke-width', vizMode === 'glow' ? 3 : 2)
+        .attr('stroke-width', 2)
         .attr('d', accountLine)
         .style('cursor', 'pointer')
         .style('opacity', 0.9);
@@ -1856,41 +1802,8 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     ? `No transactions recorded for ${getPeriodDisplayName(selectedPeriod, startDate, endDate, isCurrentPeriod)}`
     : `No transactions found for ${getPeriodDisplayName(selectedPeriod, startDate, endDate, isCurrentPeriod)}`;
 
-  // Visualization mode selector
-  const modeSelector = (
-    <>
-      {[
-        { mode: 'lines' as VisualizationMode, label: 'Lines' },
-        { mode: 'glow' as VisualizationMode, label: 'Glow' },
-        { mode: 'area' as VisualizationMode, label: 'Area' },
-        { mode: 'stacked' as VisualizationMode, label: 'Stacked' },
-      ].map(({ mode, label }) => (
-        <button
-          key={mode}
-          onClick={() => setVizMode(mode)}
-          style={{
-            padding: '6px 12px',
-            fontSize: `${scaledFontSizes.tooltip}px`,
-            fontWeight: vizMode === mode ? 600 : 400,
-            color:
-              vizMode === mode
-                ? 'var(--ion-color-primary-contrast)'
-                : 'var(--ion-text-color)',
-            backgroundColor:
-              vizMode === mode
-                ? 'var(--ion-color-primary)'
-                : 'var(--ion-background-color)',
-            border: `1px solid ${vizMode === mode ? 'var(--ion-color-primary)' : 'var(--ion-border-color, var(--ion-color-step-200))'}`,
-            borderRadius: '6px',
-            cursor: 'pointer',
-            transition: 'all 0.2s',
-          }}
-        >
-          {label}
-        </button>
-      ))}
-    </>
-  );
+  // Visualization mode - fixed to 'lines' only
+  const modeSelector = null;
 
   // Legend content
   const legendContent = (

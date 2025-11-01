@@ -2,6 +2,7 @@ import { saveAs } from 'file-saver';
 import { format } from 'date-fns';
 import { DateUtils } from '@my-eb-app/shared';
 import type ExcelJS from 'exceljs';
+import type { Cell, Row, Worksheet, Column } from 'exceljs';
 import {
   GridItemEvent,
   ItemEvent,
@@ -71,8 +72,24 @@ export class ExportService {
   ): Promise<void> {
     void accounts; // Accounts data is now extracted from activeColumns
     // Lazy load ExcelJS only when export is triggered
+    // Import as namespace to handle UMD module in browser
     const ExcelJS = await import('exceljs');
-    const workbook = new ExcelJS.default.Workbook();
+
+    // Handle different module formats (ESM vs CommonJS/UMD)
+    // In dev/Node: ExcelJS.default exists and has Workbook
+    // In prod/browser with Vite: ExcelJS directly has Workbook
+    const ExcelModule = (ExcelJS as any).default || ExcelJS;
+
+    if (!ExcelModule.Workbook) {
+      console.error('ExcelJS module structure:', {
+        hasDefault: !!(ExcelJS as any).default,
+        keys: Object.keys(ExcelJS),
+        ExcelModule
+      });
+      throw new Error('Failed to load ExcelJS library - Workbook not found');
+    }
+
+    const workbook = new ExcelModule.Workbook();
     const worksheet = workbook.addWorksheet(budgetName);
 
     // Build columns based on active columns
@@ -90,7 +107,7 @@ export class ExportService {
     headerRow.height = 25;
 
     // Apply steel blue background to header row
-    headerRow.eachCell((cell) => {
+    headerRow.eachCell((cell: Cell) => {
       cell.fill = {
         type: 'pattern',
         pattern: 'solid',
@@ -139,7 +156,7 @@ export class ExportService {
           );
         }
 
-        headerRow.eachCell((cell) => {
+        headerRow.eachCell((cell: Cell) => {
           cell.fill = {
             type: 'pattern',
             pattern: 'solid',
@@ -204,7 +221,7 @@ export class ExportService {
           );
         }
 
-        subHeaderRow.eachCell((cell) => {
+        subHeaderRow.eachCell((cell: Cell) => {
           cell.fill = {
             type: 'pattern',
             pattern: 'solid',
@@ -244,7 +261,7 @@ export class ExportService {
     });
 
     // Auto-fit columns based on content
-    worksheet.columns.forEach((column, colIndex) => {
+    worksheet.columns.forEach((column: Partial<Column>, colIndex: number) => {
       let maxLength = 0;
 
       // Check header length
@@ -256,7 +273,7 @@ export class ExportService {
       }
 
       // Check all cells in the column, starting from row 2 (after headers)
-      worksheet.eachRow((row, rowNumber) => {
+      worksheet.eachRow((row: Row, rowNumber: number) => {
         if (rowNumber > 1) {
           // Skip the header row
           const cell = row.getCell(colIndex + 1);
@@ -295,7 +312,7 @@ export class ExportService {
     });
 
     // Auto-fit row heights for wrapped text (skip column headers and section headers)
-    worksheet.eachRow((row, rowNumber) => {
+    worksheet.eachRow((row: Row, rowNumber: number) => {
       // Skip the first row (column headers) and any header rows
       const metadata = rowMetadata.get(rowNumber);
       if (rowNumber === 1 || metadata?.isHeader) {
@@ -303,7 +320,7 @@ export class ExportService {
       }
 
       let hasWrappedText = false;
-      row.eachCell((cell) => {
+      row.eachCell((cell: Cell) => {
         if (cell.alignment?.wrapText) {
           hasWrappedText = true;
         }
@@ -312,7 +329,7 @@ export class ExportService {
       if (hasWrappedText && row.getCell(1).value) {
         const text = row.getCell(1).value?.toString() || '';
         const totalWidth = worksheet.columns.reduce(
-          (sum, col) => sum + (col.width || 15),
+          (sum: number, col: Partial<Column>) => sum + ((col.width as number) || 15),
           0,
         );
         const charsPerLine = totalWidth * 7;
@@ -321,6 +338,9 @@ export class ExportService {
       }
     });
 
+    if (!workbook || !workbook.xlsx || !workbook.xlsx.writeBuffer) {
+      throw new Error('Workbook not properly initialized');
+    }
     const buffer = await workbook.xlsx.writeBuffer();
     const fileName = `${budgetName}_planner_${format(DateUtils.toDateAtNoon(new Date()), 'yyyy-MM-dd')}.xlsx`;
 
@@ -348,8 +368,8 @@ export class ExportService {
 
   private buildExcelColumnsFromEvents(
     activeColumns: DataGridColumn[],
-  ): Partial<ExcelJS.Column>[] {
-    const columns: Partial<ExcelJS.Column>[] = [];
+  ): Partial<Column>[] {
+    const columns: Partial<Column>[] = [];
 
     activeColumns.forEach((col) => {
       let header = col.headerName || col.key;

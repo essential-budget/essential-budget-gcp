@@ -29,7 +29,9 @@ export default defineConfig(({ mode }) => {
   const getFirebaseProjectId = () => {
     // VITE_FIREBASE_PROJECT_ID is required - no fallbacks
     if (!env.VITE_FIREBASE_PROJECT_ID) {
-      throw new Error('VITE_FIREBASE_PROJECT_ID environment variable is required');
+      throw new Error(
+        'VITE_FIREBASE_PROJECT_ID environment variable is required',
+      );
     }
     return env.VITE_FIREBASE_PROJECT_ID;
   };
@@ -61,7 +63,11 @@ export default defineConfig(({ mode }) => {
             }
 
             // Chart libraries - bundle with the page that imports them (lazy loaded)
-            if (id.includes('d3-') || id.includes('d3/') || id.includes('/d3.') || id.includes('recharts')) {
+            if (
+              id.includes('d3-') ||
+              id.includes('d3/') ||
+              id.includes('/d3.')
+            ) {
               return; // Let Vite bundle with analytics chunk
             }
 
@@ -121,7 +127,10 @@ export default defineConfig(({ mode }) => {
             }
 
             // AG Grid - separate chunk (grid library)
-            if (id.includes('ag-grid-community') || id.includes('ag-grid-react')) {
+            if (
+              id.includes('ag-grid-community') ||
+              id.includes('ag-grid-react')
+            ) {
               return 'ag-grid';
             }
 
@@ -159,32 +168,43 @@ export default defineConfig(({ mode }) => {
       port: 4000,
       strictPort: true, // Fail if port is already in use instead of auto-incrementing
       // Enable HTTPS for localhost to support Firebase redirect auth (development only)
-      ...(mode === 'development' && fs.existsSync(path.resolve(__dirname, 'certs/localhost.key')) ? {
-        https: {
-          key: fs.readFileSync(path.resolve(__dirname, 'certs/localhost.key')),
-          cert: fs.readFileSync(path.resolve(__dirname, 'certs/localhost.crt')),
-        }
-      } : {}),
+      ...(mode === 'development' &&
+      fs.existsSync(path.resolve(__dirname, 'certs/localhost.key'))
+        ? {
+            https: {
+              key: fs.readFileSync(
+                path.resolve(__dirname, 'certs/localhost.key'),
+              ),
+              cert: fs.readFileSync(
+                path.resolve(__dirname, 'certs/localhost.crt'),
+              ),
+            },
+          }
+        : {}),
       // Proxy Firebase auth handler to firebaseapp.com
-      proxy: mode === 'development' ? {
-        '/__/auth': {
-          target: `https://${getFirebaseProjectId()}.firebaseapp.com`,
-          changeOrigin: true,
-          secure: false,
-        },
-        // Proxy backend API to avoid mixed content issues (HTTPS → HTTP)
-        // In multi-instance mode, this proxies to nginx load balancer
-        '/api': {
-          target: getBackendProxyTarget(),
-          changeOrigin: true,
-          secure: false,
-        },
-      } : undefined,
+      proxy:
+        mode === 'development'
+          ? {
+              '/__/auth': {
+                target: `https://${getFirebaseProjectId()}.firebaseapp.com`,
+                changeOrigin: true,
+                secure: false,
+              },
+              // Proxy backend API to avoid mixed content issues (HTTPS → HTTP)
+              // In multi-instance mode, this proxies to nginx load balancer
+              '/api': {
+                target: getBackendProxyTarget(),
+                changeOrigin: true,
+                secure: false,
+              },
+            }
+          : undefined,
     },
     plugins: [
       react(),
       // Remove console statements in production builds (reduces bundle size and improves performance)
-      ...(mode === 'production' ? [removeConsole()] : []),
+      // TEMPORARILY DISABLED to debug production chart issues
+      // ...(mode === 'production' ? [removeConsole()] : []),
       // legacy(), // Disabled - not needed for mobile apps with modern WebViews
       {
         name: 'version-file-generator',
@@ -194,7 +214,7 @@ export default defineConfig(({ mode }) => {
             try {
               execSync('node scripts/increment-version.js', {
                 cwd: __dirname,
-                stdio: 'inherit'
+                stdio: 'inherit',
               });
             } catch (error) {
               console.error('❌ Version increment failed:', error);
@@ -213,7 +233,11 @@ export default defineConfig(({ mode }) => {
               buildTime: new Date().toISOString(),
             };
 
-            const versionFilePath = path.resolve(__dirname, 'dist', 'version.json');
+            const versionFilePath = path.resolve(
+              __dirname,
+              'dist',
+              'version.json',
+            );
             fs.writeFileSync(versionFilePath, JSON.stringify(version, null, 2));
             console.log(`✅ Generated version.json (v${version.version})`);
           }
@@ -226,15 +250,24 @@ export default defineConfig(({ mode }) => {
 
           // Replace backend URL placeholder with actual URL
           const backendUrl = getBackendUrl();
-          transformedHtml = transformedHtml.replace('BACKEND_URL_PLACEHOLDER', backendUrl);
+          transformedHtml = transformedHtml.replace(
+            'BACKEND_URL_PLACEHOLDER',
+            backendUrl,
+          );
 
           // Replace Firebase project ID placeholder with actual project ID
           const firebaseProjectId = getFirebaseProjectId();
-          transformedHtml = transformedHtml.replace(/FIREBASE_PROJECT_ID_PLACEHOLDER/g, firebaseProjectId);
+          transformedHtml = transformedHtml.replace(
+            /FIREBASE_PROJECT_ID_PLACEHOLDER/g,
+            firebaseProjectId,
+          );
 
           // In production, also remove localhost from connect-src
           if (mode === 'production') {
-            transformedHtml = transformedHtml.replace('http://localhost:* ', '');
+            transformedHtml = transformedHtml.replace(
+              'http://localhost:* ',
+              '',
+            );
           }
 
           return transformedHtml;
@@ -256,7 +289,10 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),
-        '@my-eb-app/shared': path.resolve(__dirname, '../../packages/shared/dist'),
+        '@my-eb-app/shared': path.resolve(
+          __dirname,
+          '../../packages/shared/dist',
+        ),
       },
     },
     css: {

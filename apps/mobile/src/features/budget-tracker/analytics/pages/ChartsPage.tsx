@@ -18,7 +18,7 @@ import { StorageUtils } from '@/core/utils/StorageUtils';
 import D3CashFlowChart from '../components/charts/D3CashFlowChart';
 import CategoryBreakdown3LevelChart from '../components/charts/CategoryBreakdown3LevelChart';
 import D3AccountBalanceChart from '../components/charts/D3AccountBalanceChart';
-import UpcomingBillsChart from '../components/charts/D3UpcomingBillsChart';
+import D3UpcomingBillsChart from '../components/charts/D3UpcomingBillsChart';
 import ChartToolbar from '../components/ChartToolbar';
 import { PeriodType } from '../components/charts/PeriodSelector';
 import { chartTypes } from '../constants/chartTypes';
@@ -240,7 +240,7 @@ const ChartsPage: React.FC = () => {
         );
       case 'unpaid-expenses':
         return (
-          <UpcomingBillsChart
+          <D3UpcomingBillsChart
             itemEvents={filteredEvents}
             categories={categories}
             currency={currency}
