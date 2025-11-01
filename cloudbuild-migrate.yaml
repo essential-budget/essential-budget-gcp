@@ -1,24 +1,4 @@
 steps:
-  # Install bun
-  - name: 'ubuntu'
-    entrypoint: 'bash'
-    args:
-      - '-c'
-      - |
-        curl -fsSL https://bun.sh/install | bash
-        export PATH="$$HOME/.bun/bin:$$PATH"
-        bun --version
-
-  # Install dependencies
-  - name: 'ubuntu'
-    entrypoint: 'bash'
-    args:
-      - '-c'
-      - |
-        export PATH="$$HOME/.bun/bin:$$PATH"
-        cd apps/backend
-        bun install --frozen-lockfile
-
   # Run migrations using Cloud SQL Proxy
   - name: 'gcr.io/cloud-builders/gcloud'
     entrypoint: 'bash'
@@ -35,17 +15,24 @@ steps:
         PROXY_PID=$$!
 
         # Wait for proxy to be ready
+        echo "⏳ Waiting for Cloud SQL Proxy to initialize..."
         sleep 5
 
         # Install bun
+        echo "📦 Installing bun..."
         curl -fsSL https://bun.sh/install | bash
         export PATH="$$HOME/.bun/bin:$$PATH"
+        bun --version
+
+        # Install dependencies
+        echo "📦 Installing dependencies..."
+        cd apps/backend
+        bun install --frozen-lockfile
 
         # Set DATABASE_URL
         export DATABASE_URL="postgresql://backend-app:$$DATABASE_PASSWORD@localhost:5432/my-eb-app"
 
         # Run migrations
-        cd apps/backend
         echo "🔄 Running database migrations..."
         bun run db:migrate
         echo "✅ Migrations completed successfully"
