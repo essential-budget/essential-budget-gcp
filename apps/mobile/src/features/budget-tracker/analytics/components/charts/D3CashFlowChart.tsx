@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { select } from 'd3-selection';
-import { scaleTime } from 'd3-scale';
+import { scaleTime, scaleBand } from 'd3-scale';
 import { axisBottom, axisLeft } from 'd3-axis';
 import { line, curveMonotoneX } from 'd3-shape';
 import 'd3-transition';
@@ -53,6 +53,8 @@ interface ChartDataPoint {
   income: number;
   expense: number;
   net: number;
+  incomeEvents: ItemEvent[];
+  expenseEvents: ItemEvent[];
 }
 
 const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
@@ -75,8 +77,10 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
 
   const { isMobile } = useApp();
   const svgRef = useRef<SVGSVGElement>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const dimensionsRef = useRef({ width: 0, height: 0 });
   const [dimensionsKey, setDimensionsKey] = useState(0);
+  const [svgWidth, setSvgWidth] = useState(800); // Track actual SVG width for scrolling
   const [svgElement, setSvgElement] = useState<SVGSVGElement | null>(null);
   const [hoveredBar, setHoveredBar] = useState<{ index: number; type: 'income' | 'expense' } | null>(null);
   const [hoveredLegendItem, setHoveredLegendItem] = useState<TreeLegendItem | null>(null);
@@ -149,7 +153,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
 
   // Process data
-  const { chartData, summaryStats } = useMemo(() => {
+  const { chartData, summaryStats, allIncomeEvents, allExpenseEvents } = useMemo(() => {
     const { dailyData, periodStart, periodEnd } = getEventsForPeriod(
       nonHeaderMergedEvents,
       categories,
@@ -165,18 +169,70 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       selectedPeriod,
     );
 
-    // Convert to chart format with dates
-    const data: ChartDataPoint[] = aggregatedData.map((item) => ({
-      label: item.label,
-      date: item.startDate,
-      income: item.income,
-      expense: item.expense,
-      net: item.net,
-    }));
+    // Build a map of period label -> events for efficient lookup
+    const eventsByPeriod = new Map<string, { income: ItemEvent[]; expense: ItemEvent[] }>();
+
+    // Initialize all periods in the map
+    aggregatedData.forEach((period) => {
+      eventsByPeriod.set(period.label, { income: [], expense: [] });
+    });
+
+    // Pre-group all events by their period (single pass through events)
+    // Only process events within the overall period range for efficiency
+    const periodStartTime = periodStart.getTime();
+    const periodEndTime = periodEnd.getTime();
+
+    nonHeaderMergedEvents.forEach((event) => {
+      const eventDate = DateUtils.toDateAtNoon(event.payOn);
+      const eventTime = eventDate.getTime();
+
+      // Skip events outside the period range entirely
+      if (eventTime < periodStartTime || eventTime >= periodEndTime) {
+        return;
+      }
+
+      // Find which aggregated period this event belongs to
+      for (let i = 0; i < aggregatedData.length; i++) {
+        const period = aggregatedData[i];
+        if (eventTime >= period.startDate.getTime() && eventTime < period.endDate.getTime()) {
+          const periodData = eventsByPeriod.get(period.label)!;
+          if (event.item?.category?.typ === 'I') {
+            periodData.income.push(event);
+          } else if (event.item?.category?.typ === 'E') {
+            periodData.expense.push(event);
+          }
+          break; // Event can only belong to one period
+        }
+      }
+    });
+
+    // Create chart data points using the pre-grouped events
+    const data: ChartDataPoint[] = aggregatedData.map((item) => {
+      const periodData = eventsByPeriod.get(item.label) || { income: [], expense: [] };
+
+      return {
+        label: item.label,
+        date: item.startDate,
+        income: item.income,
+        expense: item.expense,
+        net: item.net,
+        incomeEvents: periodData.income,
+        expenseEvents: periodData.expense,
+      };
+    });
 
     const totalIncome = aggregatedData.reduce((sum, item) => sum + item.income, 0);
     const totalExpense = aggregatedData.reduce((sum, item) => sum + item.expense, 0);
     const netFlow = totalIncome - totalExpense;
+
+    // Collect all events for the current period from the already-grouped data
+    const allIncome: ItemEvent[] = [];
+    const allExpense: ItemEvent[] = [];
+
+    eventsByPeriod.forEach((periodData) => {
+      allIncome.push(...periodData.income);
+      allExpense.push(...periodData.expense);
+    });
 
     return {
       chartData: data,
@@ -185,30 +241,57 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         totalExpense,
         netFlow,
       },
+      allIncomeEvents: allIncome,
+      allExpenseEvents: allExpense,
     };
   }, [nonHeaderMergedEvents, categories, currency, selectedPeriod, periodOffset]);
 
   // Legend items
-  const legendItems = useMemo<TreeLegendItem[]>(() => [
-    {
+  const legendItems = useMemo<TreeLegendItem[]>(() => {
+    const items: TreeLegendItem[] = [];
+
+    // Income with children (individual income events)
+    const incomeChildren: TreeLegendItem[] = allIncomeEvents.map((event) => ({
+      id: event.id,
+      name: event.item?.nm || 'Unknown',
+      value: event.amt || 0,
+      color: '#10b981',
+    }));
+
+    items.push({
       id: 'income',
       name: 'Income',
       value: summaryStats.totalIncome,
       color: '#10b981',
-    },
-    {
+      children: incomeChildren,
+    });
+
+    // Expenses with children (individual expense events)
+    const expenseChildren: TreeLegendItem[] = allExpenseEvents.map((event) => ({
+      id: event.id,
+      name: event.item?.nm || 'Unknown',
+      value: event.amt || 0,
+      color: '#ef4444',
+    }));
+
+    items.push({
       id: 'expense',
       name: 'Expenses',
       value: summaryStats.totalExpense,
       color: '#ef4444',
-    },
-    {
+      children: expenseChildren,
+    });
+
+    // Net Flow (no children)
+    items.push({
       id: 'net',
       name: 'Net Flow',
       value: summaryStats.netFlow,
       color: '#3b82f6',
-    },
-  ], [summaryStats]);
+    });
+
+    return items;
+  }, [summaryStats, allIncomeEvents, allExpenseEvents]);
 
   // Render chart
   useEffect(() => {
@@ -220,19 +303,37 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     const svg = select(svgElement);
     const isMobile = dimensions.width < 768;
 
+    // Calculate required width based on number of data points
+    const MIN_GROUP_WIDTH = 80; // Minimum width per group (two bars + gap)
+    const numGroups = chartData.length;
+    const totalRequiredWidth = numGroups * MIN_GROUP_WIDTH;
+
+    // Use either container width or calculated width (whichever is larger)
+    const chartWidth = Math.max(dimensions.width, totalRequiredWidth);
+
     const margins = {
-      top: 20,
+      top: 30,
       right: isMobile ? 10 : 20,
-      bottom: 60,
+      bottom: 70,
       left: 70,
     };
 
-    const dims = calculateDimensions(dimensions.width, dimensions.height, margins);
+    const dims = calculateDimensions(chartWidth, dimensions.height, margins);
+
+    // Update SVG width state for horizontal scrolling
+    setSvgWidth(chartWidth);
 
     // Clear previous content
     svg.selectAll('*').remove();
 
     // Create scales
+    // Band scale for bars (discrete positioning)
+    const xBandScale = scaleBand()
+      .domain(chartData.map((d) => d.label))
+      .range([0, dims.innerWidth])
+      .padding(0.3);
+
+    // Time scale for line and axis (continuous)
     const xScale = scaleTime()
       .domain([chartData[0].date, chartData[chartData.length - 1].date])
       .range([0, dims.innerWidth]);
@@ -243,7 +344,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     );
 
     const yScale = createLinearScale(
-      [-maxValue * 0.2, maxValue * 1.1],
+      [-maxValue * 0.2, maxValue * 1.15],
       [dims.innerHeight, 0],
     );
 
@@ -275,10 +376,9 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       .attr('stroke', 'var(--ion-color-medium)')
       .attr('stroke-width', 2);
 
-    // Calculate bar width
-    const barPadding = 0.3;
-    const groupWidth = dims.innerWidth / chartData.length;
-    const barWidth = (groupWidth * (1 - barPadding)) / 2;
+    // Calculate bar width from band scale
+    const bandWidth = xBandScale.bandwidth();
+    const barWidth = bandWidth / 2;
     const barGap = 4;
 
     // Draw income bars
@@ -287,64 +387,14 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       .data(chartData)
       .join('rect')
       .attr('class', 'bar-income')
-      .attr('x', (d, i) => xScale(d.date) - barWidth - barGap / 2)
+      .attr('x', (d) => (xBandScale(d.label) ?? 0) + (bandWidth - 2 * barWidth - barGap) / 2)
       .attr('width', barWidth)
-      .attr('y', dims.innerHeight)
+      .attr('y', yScale(0))
       .attr('height', 0)
       .attr('fill', '#10b981')
       .attr('rx', 4)
       .attr('ry', 4)
-      .style('cursor', 'pointer')
-      .on('mouseenter', function (event, d) {
-        const index = chartData.indexOf(d);
-        setHoveredBar({ index, type: 'income' });
-
-        select(this)
-          .transition()
-          .duration(150)
-          .attr('fill', '#059669');
-
-        const container = svgElement?.parentElement?.getBoundingClientRect();
-        if (container) {
-          setTooltipData({
-            visible: true,
-            position: {
-              x: event.clientX - container.left,
-              y: event.clientY - container.top,
-            },
-            data: d,
-            type: 'income',
-          });
-        }
-      })
-      .on('mousemove', (event, d) => {
-        const container = svgElement?.parentElement?.getBoundingClientRect();
-        if (container) {
-          setTooltipData({
-            visible: true,
-            position: {
-              x: event.clientX - container.left,
-              y: event.clientY - container.top,
-            },
-            data: d,
-            type: 'income',
-          });
-        }
-      })
-      .on('mouseleave', function () {
-        setHoveredBar(null);
-        select(this)
-          .transition()
-          .duration(150)
-          .attr('fill', '#10b981');
-
-        setTooltipData({
-          visible: false,
-          position: { x: 0, y: 0 },
-          data: null,
-          type: null,
-        });
-      });
+      .style('pointer-events', 'none');
 
     // Animate income bars
     incomeBars
@@ -352,7 +402,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       .duration(600)
       .delay((d, i) => i * 50)
       .attr('y', (d) => yScale(d.income))
-      .attr('height', (d) => dims.innerHeight - yScale(d.income));
+      .attr('height', (d) => Math.max(0, yScale(0) - yScale(d.income)));
 
     // Draw expense bars
     const expenseBars = g
@@ -360,64 +410,14 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       .data(chartData)
       .join('rect')
       .attr('class', 'bar-expense')
-      .attr('x', (d, i) => xScale(d.date) + barGap / 2)
+      .attr('x', (d) => (xBandScale(d.label) ?? 0) + (bandWidth - 2 * barWidth - barGap) / 2 + barWidth + barGap)
       .attr('width', barWidth)
-      .attr('y', dims.innerHeight)
+      .attr('y', yScale(0))
       .attr('height', 0)
       .attr('fill', '#ef4444')
       .attr('rx', 4)
       .attr('ry', 4)
-      .style('cursor', 'pointer')
-      .on('mouseenter', function (event, d) {
-        const index = chartData.indexOf(d);
-        setHoveredBar({ index, type: 'expense' });
-
-        select(this)
-          .transition()
-          .duration(150)
-          .attr('fill', '#dc2626');
-
-        const container = svgElement?.parentElement?.getBoundingClientRect();
-        if (container) {
-          setTooltipData({
-            visible: true,
-            position: {
-              x: event.clientX - container.left,
-              y: event.clientY - container.top,
-            },
-            data: d,
-            type: 'expense',
-          });
-        }
-      })
-      .on('mousemove', (event, d) => {
-        const container = svgElement?.parentElement?.getBoundingClientRect();
-        if (container) {
-          setTooltipData({
-            visible: true,
-            position: {
-              x: event.clientX - container.left,
-              y: event.clientY - container.top,
-            },
-            data: d,
-            type: 'expense',
-          });
-        }
-      })
-      .on('mouseleave', function () {
-        setHoveredBar(null);
-        select(this)
-          .transition()
-          .duration(150)
-          .attr('fill', '#ef4444');
-
-        setTooltipData({
-          visible: false,
-          position: { x: 0, y: 0 },
-          data: null,
-          type: null,
-        });
-      });
+      .style('pointer-events', 'none');
 
     // Animate expense bars
     expenseBars
@@ -425,12 +425,12 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       .duration(600)
       .delay((d, i) => i * 50)
       .attr('y', (d) => yScale(d.expense))
-      .attr('height', (d) => dims.innerHeight - yScale(d.expense));
+      .attr('height', (d) => Math.max(0, yScale(0) - yScale(d.expense)));
 
-    // Draw net flow line
+    // Draw net flow line (using band scale centers for alignment)
     const netLine = line<ChartDataPoint>()
       .curve(curveMonotoneX)
-      .x((d) => xScale(d.date))
+      .x((d) => (xBandScale(d.label) ?? 0) + bandWidth / 2)
       .y((d) => yScale(d.net));
 
     const netPath = g
@@ -453,75 +453,71 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       .delay(300)
       .attr('stroke-dashoffset', 0);
 
-    // Add net flow dots
-    g.selectAll('.dot-net')
-      .data(chartData)
-      .join('circle')
+    // Add net flow dots with count badges (using band scale centers for alignment)
+    const dotGroups = g
+      .selectAll('.dot-group')
+      .data(chartData.map(d => ({
+        ...d,
+        totalEvents: d.incomeEvents.length + d.expenseEvents.length
+      })))
+      .join('g')
+      .attr('class', 'dot-group')
+      .attr('transform', (d) => {
+        const cx = (xBandScale(d.label) ?? 0) + bandWidth / 2;
+        const cy = yScale(d.net);
+        return `translate(${cx},${cy})`;
+      })
+      .style('pointer-events', 'none');
+
+    // Add main dot
+    dotGroups
+      .append('circle')
       .attr('class', 'dot-net')
-      .attr('cx', (d) => xScale(d.date))
-      .attr('cy', (d) => yScale(d.net))
       .attr('r', 0)
       .attr('fill', (d) => (d.net >= 0 ? '#3b82f6' : '#ef4444'))
       .attr('stroke', 'var(--ion-background-color)')
       .attr('stroke-width', 2)
-      .style('cursor', 'pointer')
-      .on('mouseenter', function (event, d) {
-        select(this).transition().duration(150).attr('r', 7);
-
-        const container = svgElement?.parentElement?.getBoundingClientRect();
-        if (container) {
-          setTooltipData({
-            visible: true,
-            position: {
-              x: event.clientX - container.left,
-              y: event.clientY - container.top,
-            },
-            data: d,
-            type: 'net',
-          });
-        }
-      })
-      .on('mousemove', (event, d) => {
-        const container = svgElement?.parentElement?.getBoundingClientRect();
-        if (container) {
-          setTooltipData({
-            visible: true,
-            position: {
-              x: event.clientX - container.left,
-              y: event.clientY - container.top,
-            },
-            data: d,
-            type: 'net',
-          });
-        }
-      })
-      .on('mouseleave', function () {
-        select(this).transition().duration(150).attr('r', 4);
-        setTooltipData({
-          visible: false,
-          position: { x: 0, y: 0 },
-          data: null,
-          type: null,
-        });
-      })
       .transition()
       .duration(400)
       .delay((d, i) => 1000 + i * 50)
       .attr('r', 4);
 
-    // Add X axis
-    const xAxis = axisBottom(xScale)
-      .ticks(isMobile ? 4 : 6)
-      .tickFormat((d) => {
-        const date = d as Date;
-        return `${date.getMonth() + 1}/${date.getDate()}`;
+    // Add count badge if more than one event
+    dotGroups
+      .filter(d => d.totalEvents > 1)
+      .append('g')
+      .attr('transform', 'translate(6, -6)')
+      .each(function(d) {
+        const badge = select(this);
+        const badgeColor = d.net >= 0 ? '#3b82f6' : '#ef4444';
+
+        // Background circle for count
+        badge.append('circle')
+          .attr('r', 8)
+          .attr('fill', badgeColor)
+          .attr('stroke', 'var(--ion-background-color)')
+          .attr('stroke-width', 1.5);
+
+        // Count text
+        badge.append('text')
+          .attr('text-anchor', 'middle')
+          .attr('dy', '0.35em')
+          .attr('fill', 'var(--ion-background-color)')
+          .style('font-size', '10px')
+          .style('font-weight', '600')
+          .text(d.totalEvents);
       });
 
-    g.append('g')
+    // Add X axis using band scale for proper alignment
+    const xAxis = axisBottom(xBandScale)
+      .tickFormat((d) => d as string);
+
+    const xAxisGroup = g.append('g')
       .attr('class', 'x-axis')
       .attr('transform', `translate(0,${dims.innerHeight})`)
-      .call(xAxis)
-      .selectAll('text')
+      .call(xAxis);
+
+    xAxisGroup.selectAll('text')
       .style('text-anchor', 'end')
       .attr('dx', '-.8em')
       .attr('dy', '.15em')
@@ -545,28 +541,162 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
 
     g.select('.y-axis').select('.domain').remove();
     g.selectAll('.y-axis .tick line').remove();
+
+    // Add vertical crosshair line (hidden by default)
+    const crosshair = g
+      .append('line')
+      .attr('class', 'crosshair')
+      .attr('y1', 0)
+      .attr('y2', dims.innerHeight)
+      .attr('stroke', 'var(--ion-color-medium)')
+      .attr('stroke-width', 1)
+      .attr('stroke-dasharray', '4,4')
+      .style('opacity', 0)
+      .style('pointer-events', 'none');
+
+    // Add invisible overlay for hover detection
+    if (dims.innerWidth > 0 && dims.innerHeight > 0) {
+      g.append('rect')
+        .attr('class', 'hover-overlay')
+        .attr('width', dims.innerWidth)
+        .attr('height', dims.innerHeight)
+        .style('fill', 'none')
+        .style('pointer-events', 'all')
+        .on('mousemove', (event) => {
+          // Get mouse position relative to the group element
+          const svgRect = svgElement.getBoundingClientRect();
+          const xPos = event.clientX - svgRect.left - dims.marginLeft;
+
+          if (xPos < 0 || xPos > dims.innerWidth) {
+            crosshair.style('opacity', 0);
+            setTooltipData({
+              visible: false,
+              position: { x: 0, y: 0 },
+              data: null,
+              type: null,
+            });
+            return;
+          }
+
+          // Find closest data point by band position
+          const labels = chartData.map((d) => d.label);
+          let closestIndex = 0;
+          let minDistance = Infinity;
+
+          labels.forEach((label, i) => {
+            const bandCenter = (xBandScale(label) ?? 0) + bandWidth / 2;
+            const distance = Math.abs(xPos - bandCenter);
+            if (distance < minDistance) {
+              minDistance = distance;
+              closestIndex = i;
+            }
+          });
+
+          const d = chartData[closestIndex];
+          const dataPointX = (xBandScale(d.label) ?? 0) + bandWidth / 2;
+          const threshold = bandWidth / 2;
+
+          if (minDistance <= threshold && d) {
+            // Snap crosshair to the band center
+            crosshair
+              .attr('x1', dataPointX)
+              .attr('x2', dataPointX)
+              .style('opacity', 0.5);
+
+            const container = svgElement.parentElement?.getBoundingClientRect();
+            if (container) {
+              setTooltipData({
+                visible: true,
+                position: {
+                  x: event.clientX - container.left,
+                  y: event.clientY - container.top,
+                },
+                data: d,
+                type: 'net',
+              });
+            }
+          } else {
+            crosshair.style('opacity', 0);
+            setTooltipData({
+              visible: false,
+              position: { x: 0, y: 0 },
+              data: null,
+              type: null,
+            });
+          }
+        })
+        .on('mouseleave', () => {
+          crosshair.style('opacity', 0);
+          setTooltipData({
+            visible: false,
+            position: { x: 0, y: 0 },
+            data: null,
+            type: null,
+          });
+        });
+    }
   }, [svgElement, chartData, fontSize, scaledFontSizes, currency, dimensionsKey]);
 
   // Handle hover effects
   useEffect(() => {
-    if (!svgRef.current) return;
+    if (!svgRef.current || !chartData.length) return;
 
     const svg = select(svgRef.current);
 
     if (hoveredLegendItem) {
       const type = hoveredLegendItem.id;
 
-      svg.selectAll('.bar-income').style('opacity', type === 'income' ? 1 : 0.3);
-      svg.selectAll('.bar-expense').style('opacity', type === 'expense' ? 1 : 0.3);
-      svg.select('.line-net').style('opacity', type === 'net' ? 1 : 0.3);
-      svg.selectAll('.dot-net').style('opacity', type === 'net' ? 1 : 0.3);
+      // Check if this is a parent item (income, expense, net) or a child item (individual event)
+      const isParent = type === 'income' || type === 'expense' || type === 'net';
+
+      if (isParent) {
+        // Hovering over parent - highlight all bars of that type
+        svg.selectAll('.bar-income').style('opacity', type === 'income' ? 1 : 0.3);
+        svg.selectAll('.bar-expense').style('opacity', type === 'expense' ? 1 : 0.3);
+        svg.select('.line-net').style('opacity', type === 'net' ? 1 : 0.3);
+        svg.selectAll('.dot-group').style('opacity', type === 'net' ? 1 : 0.3);
+      } else {
+        // Hovering over child (individual event) - find which period contains this event
+        const eventId = type;
+        let periodIndex = -1;
+        let eventType: 'income' | 'expense' | null = null;
+
+        // Find which period contains this event
+        chartData.forEach((d, i) => {
+          const hasIncomeEvent = d.incomeEvents.some(e => e.id === eventId);
+          const hasExpenseEvent = d.expenseEvents.some(e => e.id === eventId);
+
+          if (hasIncomeEvent) {
+            periodIndex = i;
+            eventType = 'income';
+          } else if (hasExpenseEvent) {
+            periodIndex = i;
+            eventType = 'expense';
+          }
+        });
+
+        if (periodIndex >= 0) {
+          // Highlight only the bars for this period
+          svg.selectAll('.bar-income').style('opacity', (d, i) =>
+            i === periodIndex && eventType === 'income' ? 1 : 0.3
+          );
+          svg.selectAll('.bar-expense').style('opacity', (d, i) =>
+            i === periodIndex && eventType === 'expense' ? 1 : 0.3
+          );
+          svg.select('.line-net').style('opacity', 0.3);
+          svg.selectAll('.dot-group').style('opacity', (d, i) =>
+            i === periodIndex ? 1 : 0.3
+          );
+        }
+      }
     } else {
+      // No hover - reset all to full opacity
       svg.selectAll('.bar-income').style('opacity', 1);
       svg.selectAll('.bar-expense').style('opacity', 1);
       svg.select('.line-net').style('opacity', 1);
-      svg.selectAll('.dot-net').style('opacity', 1);
+      svg.selectAll('.dot-group').style('opacity', 1);
     }
-  }, [hoveredBar, hoveredLegendItem]);
+  }, [hoveredBar, hoveredLegendItem, chartData]);
 
   if (error) {
     console.error('Chart history error:', error);
@@ -646,12 +776,12 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   );
 
   // Render chart content
-  const renderChartContent = (containerRef: React.RefObject<HTMLDivElement | null>, layoutDimensions: { width: number; height: number }) => {
-    // Store the latest dimensions for the chart rendering effect
-    const prevDimensions = dimensionsRef.current;
-    if (prevDimensions.width !== layoutDimensions.width || prevDimensions.height !== layoutDimensions.height) {
+  const renderChartContent = useCallback((containerRef: React.RefObject<HTMLDivElement | null>, layoutDimensions: { width: number; height: number }) => {
+    // Update dimensions ref without causing setState during render
+    if (dimensionsRef.current.width !== layoutDimensions.width || dimensionsRef.current.height !== layoutDimensions.height) {
       dimensionsRef.current = layoutDimensions;
-      setDimensionsKey(prev => prev + 1);
+      // Trigger chart re-render via a ref update that useEffect will detect
+      setTimeout(() => setDimensionsKey(prev => prev + 1), 0);
     }
 
     return (
@@ -663,12 +793,57 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
           height: '100%',
         }}
       >
-        <svg
-          ref={svgCallbackRef}
-          width={layoutDimensions.width}
-          height={layoutDimensions.height}
-          style={{ display: 'block' }}
-        />
+        {/* Chart scroll container */}
+        <div
+          ref={scrollContainerRef}
+          style={{
+            position: 'relative',
+            width: '100%',
+            height: '100%',
+            overflowX: 'auto',
+            overflowY: 'hidden',
+          }}
+        >
+          <svg
+            ref={svgCallbackRef}
+            width={svgWidth}
+            height={layoutDimensions.height}
+            style={{ display: 'block', minWidth: layoutDimensions.width }}
+          />
+        </div>
+
+        {/* Scroll indicators - fade gradients on edges */}
+        {svgWidth > layoutDimensions.width && (
+          <>
+            {/* Left scroll indicator */}
+            <div
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: '40px',
+                background: 'linear-gradient(to right, var(--ion-background-color), transparent)',
+                pointerEvents: 'none',
+                zIndex: 1,
+              }}
+            />
+            {/* Right scroll indicator */}
+            <div
+              style={{
+                position: 'absolute',
+                right: 0,
+                top: 0,
+                bottom: 0,
+                width: '40px',
+                background: 'linear-gradient(to left, var(--ion-background-color), transparent)',
+                pointerEvents: 'none',
+                zIndex: 1,
+              }}
+            />
+          </>
+        )}
+
         <D3Tooltip
           visible={tooltipData.visible}
           position={tooltipData.position}
@@ -706,24 +881,63 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
               )}
               {tooltipData.type === 'net' && (
                 <>
-                  <p
-                    style={{
-                      margin: '4px 0',
-                      fontSize: `${scaledFontSizes.tooltip}px`,
-                      color: '#10b981',
-                    }}
-                  >
-                    Income: {formatTooltipCurrency(tooltipData.data.income, currency)}
-                  </p>
-                  <p
-                    style={{
-                      margin: '4px 0',
-                      fontSize: `${scaledFontSizes.tooltip}px`,
-                      color: '#ef4444',
-                    }}
-                  >
-                    Expenses: {formatTooltipCurrency(tooltipData.data.expense, currency)}
-                  </p>
+                  {/* Income Events */}
+                  {tooltipData.data.incomeEvents.length > 0 && (
+                    <div style={{ marginBottom: '8px' }}>
+                      <p
+                        style={{
+                          margin: '4px 0',
+                          fontSize: `${scaledFontSizes.tooltip}px`,
+                          color: '#10b981',
+                          fontWeight: 600,
+                        }}
+                      >
+                        Income ({tooltipData.data.incomeEvents.length}):
+                      </p>
+                      {tooltipData.data.incomeEvents.map((event, idx) => (
+                        <p
+                          key={idx}
+                          style={{
+                            margin: '2px 0 2px 12px',
+                            fontSize: `${scaledFontSizes.tooltip - 1}px`,
+                            color: 'var(--ion-text-color)',
+                          }}
+                        >
+                          • {event.item?.nm || 'Unknown'}
+                        </p>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Expense Events */}
+                  {tooltipData.data.expenseEvents.length > 0 && (
+                    <div style={{ marginBottom: '8px' }}>
+                      <p
+                        style={{
+                          margin: '4px 0',
+                          fontSize: `${scaledFontSizes.tooltip}px`,
+                          color: '#ef4444',
+                          fontWeight: 600,
+                        }}
+                      >
+                        Expenses ({tooltipData.data.expenseEvents.length}):
+                      </p>
+                      {tooltipData.data.expenseEvents.map((event, idx) => (
+                        <p
+                          key={idx}
+                          style={{
+                            margin: '2px 0 2px 12px',
+                            fontSize: `${scaledFontSizes.tooltip - 1}px`,
+                            color: 'var(--ion-text-color)',
+                          }}
+                        >
+                          • {event.item?.nm || 'Unknown'}
+                        </p>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Net Flow Total */}
                   <p
                     style={{
                       margin: '4px 0',
@@ -744,7 +958,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         </D3Tooltip>
       </div>
     );
-  };
+  }, [tooltipData, scaledFontSizes, svgCallbackRef, currency, svgWidth, scrollContainerRef]);
 
   // Legend content
   const legendContent = (
