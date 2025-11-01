@@ -1039,7 +1039,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.paid_date as pd,
         h.account_name as "actNm",
         h.category_name as "catNm",
-        h.category_type as "catTyp"
+        h.category_type as "catTyp",
+        h.updated_at
       FROM history h
       WHERE h.item_id = ${itemId}
       ORDER BY h.created_at DESC
