@@ -78,7 +78,12 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
 
   const { isMobile } = useApp();
   const svgRef = useRef<SVGSVGElement>(null);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [scrollContainerNode, setScrollContainerNode] = useState<HTMLDivElement | null>(null);
+  const scrollContainerRef = useCallback((node: HTMLDivElement | null) => {
+    if (node) {
+      setScrollContainerNode(node);
+    }
+  }, []);
   const dimensionsRef = useRef({ width: 0, height: 0 });
   const [dimensionsKey, setDimensionsKey] = useState(0);
   const svgWidthRef = useRef(800); // Track actual SVG width for scrolling (use ref to avoid recreating renderChartContent)
@@ -92,6 +97,16 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     data: ChartDataPoint | null;
     type: 'income' | 'expense' | 'net' | null;
   }>({ visible: false, position: { x: 0, y: 0 }, data: null, type: null });
+
+  useEffect(() => {
+    if (scrollContainerNode) {
+      const resizeObserver = new ResizeObserver(() => {
+        setDimensionsKey(k => k + 1);
+      });
+      resizeObserver.observe(scrollContainerNode);
+      return () => resizeObserver.disconnect();
+    }
+  }, [scrollContainerNode]);
 
   const { fontSize } = useFontSize();
   const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
@@ -786,17 +801,16 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   );
 
   // Render chart content
-  const renderChartContent = useCallback((containerRef: React.RefObject<HTMLDivElement | null>, layoutDimensions: { width: number; height: number }) => {
-    // Update dimensions ref when layout changes (from ChartLayout's ResizeObserver)
+  const renderChartContent = (layoutDimensions: { width: number; height: number }) => {
+    // Update dimensions ref without causing setState during render
     if (dimensionsRef.current.width !== layoutDimensions.width || dimensionsRef.current.height !== layoutDimensions.height) {
       dimensionsRef.current = layoutDimensions;
-      // Trigger chart re-render via dimensionsKey state update
+      // Trigger chart re-render via a ref update that useEffect will detect
       setTimeout(() => setDimensionsKey(prev => prev + 1), 0);
     }
 
     return (
       <div
-        ref={containerRef}
         style={{
           position: 'relative',
           width: '100%',
@@ -968,7 +982,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         </D3Tooltip>
       </div>
     );
-  }, [tooltipData, scaledFontSizes, svgCallbackRef, currency, scrollContainerRef, chartMode]);
+  };
 
   // Mode selector (toggle between Bars and Flow Diagram)
   const modeSelector = (

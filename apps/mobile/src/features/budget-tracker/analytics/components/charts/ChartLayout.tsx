@@ -10,7 +10,7 @@ interface ChartLayoutProps {
   /** Chart visualization mode selector buttons (optional) */
   modeSelector?: ReactNode;
   /** Chart SVG element */
-  chart: (containerRef: React.RefObject<HTMLDivElement | null>, dimensions: { width: number; height: number }) => ReactNode;
+  chart: (dimensions: { width: number; height: number }) => ReactNode;
   /** Legend/summary sidebar content */
   legend: ReactNode;
   /** Loading state */
@@ -66,7 +66,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
     }
 
     return () => resizeObserver.disconnect();
-  }, [isMobile, fontSize]);
+  }, []);
 
   return (
     <div
@@ -166,6 +166,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
         >
           {/* Chart Container */}
           <div
+            ref={containerRef}
             style={{
               flex: isMobile ? '0 0 calc(60vh - 180px)' : '1 1 auto',
               minWidth: 0,
@@ -184,7 +185,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
                 minHeight: 0,
               }}
             >
-              {chart(containerRef, dimensions)}
+              {chart(dimensions)}
             </div>
           </div>
 

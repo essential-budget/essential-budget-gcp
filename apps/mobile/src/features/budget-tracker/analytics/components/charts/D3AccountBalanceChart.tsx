@@ -1546,10 +1546,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
   // Chart rendering function for ChartLayout
   const renderChartContent = useCallback(
-    (
-      containerRef: React.RefObject<HTMLDivElement | null>,
-      layoutDimensions: { width: number; height: number },
-    ) => {
+    (layoutDimensions: { width: number; height: number }) => {
       // Update dimensions ref without causing setState during render
       if (
         dimensionsRef.current.width !== layoutDimensions.width ||
@@ -1562,7 +1559,6 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
       return (
         <div
-          ref={containerRef}
           style={{
             position: 'relative',
             width: '100%',
