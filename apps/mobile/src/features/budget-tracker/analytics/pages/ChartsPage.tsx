@@ -46,6 +46,7 @@ const ChartsPage: React.FC = () => {
   const [dateRangeText, setDateRangeText] = useState<string>('');
   const [canGoPrevious, setCanGoPrevious] = useState<boolean>(false);
   const [canGoNext, setCanGoNext] = useState<boolean>(false);
+  const [isDataLoaded, setIsDataLoaded] = useState<boolean>(false);
 
   const { fontSize } = useFontSize(); // Triggers re-render when font size changes
   // Recalculate scaled fonts when fontSize changes - don't memoize to ensure updates
@@ -128,6 +129,13 @@ const ChartsPage: React.FC = () => {
     return () => subscriptions.forEach((sub) => sub.unsubscribe());
   }, [budgetTrackerService]);
 
+  // Mark data as loaded once we have accounts and categories
+  useEffect(() => {
+    if (accounts.length > 0 && categories.length > 0) {
+      setIsDataLoaded(true);
+    }
+  }, [accounts, categories]);
+
   // For account balance chart, we need headers; for other charts, filter them out
   const filteredEvents = useMemo(
     () => {
@@ -192,6 +200,18 @@ const ChartsPage: React.FC = () => {
   );
 
   const renderChart = () => {
+    // Wait for data to load before rendering charts
+    if (!isDataLoaded) {
+      return (
+        <div className="charts-empty-state">
+          <IonIcon icon={analytics} />
+          <IonText>
+            <h2>Loading Chart Data...</h2>
+          </IonText>
+        </div>
+      );
+    }
+
     switch (selectedChart) {
       case 'cashflow':
         return (
