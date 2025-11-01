@@ -182,12 +182,26 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 
   // Process data and track which accounts had transactions on which dates
   const { chartData, finalBalances, accountTransactionData, allEventsByAccount } = useMemo(() => {
+    console.log('[D3AccountBalanceChart] Calculating chartData', {
+      mergedEventsCount: mergedEvents.length,
+      accountsCount: accounts.length,
+      categoriesCount: categories.length,
+      firstEvent: mergedEvents[0],
+      accounts: accounts.map(a => ({ name: a.nm, balance: a.bal })),
+    });
+
     // mergedEvents already contain headers if they were generated with headers enabled
     // Extract headers which contain aggregated income/expense data
     const headers = mergedEvents.filter(
       (event: GridItemEvent): event is ItemEventHeader =>
         'header' in event && (event as any).header === true,
     );
+
+    console.log('[D3AccountBalanceChart] Headers and events check', {
+      headersCount: headers.length,
+      eventsWithTotals: mergedEvents.filter((e: any) => e.totals && e.totals.length > 0).length,
+      sampleEventWithTotals: mergedEvents.find((e: any) => e.totals && e.totals.length > 0),
+    });
 
     // Process events to generate chart data points
     const chartData: ChartDataPoint[] = [];
