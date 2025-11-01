@@ -1111,7 +1111,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       catId: h.catId,
       catTyp: h.catTyp,
       catNm: h.catNm,
-      upd: (h as { created_at: Date }).created_at.toISOString(),
+      upd: (h.dt as Date).toISOString(), // dt is created_at, aliased in SELECT
     }));
   }
 
