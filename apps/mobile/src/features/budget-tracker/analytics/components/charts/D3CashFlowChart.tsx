@@ -4,7 +4,7 @@ import { scaleTime, scaleBand } from 'd3-scale';
 import { axisBottom, axisLeft } from 'd3-axis';
 import { line, curveMonotoneX } from 'd3-shape';
 import 'd3-transition';
-import { IonSpinner, IonIcon } from '@ionic/react';
+import { IonSpinner, IonIcon, IonToggle, IonLabel } from '@ionic/react';
 import { checkmarkCircle } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { PeriodType } from './PeriodSelector';
@@ -32,6 +32,7 @@ import {
   formatCurrency,
   formatTooltipCurrency,
 } from './d3/d3ChartUtils';
+import { renderSankeyChart } from './d3/D3SankeyRenderer';
 import ChartLayout from './ChartLayout';
 
 interface CashFlowChartProps {
@@ -80,10 +81,11 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const dimensionsRef = useRef({ width: 0, height: 0 });
   const [dimensionsKey, setDimensionsKey] = useState(0);
-  const [svgWidth, setSvgWidth] = useState(800); // Track actual SVG width for scrolling
+  const svgWidthRef = useRef(800); // Track actual SVG width for scrolling (use ref to avoid recreating renderChartContent)
   const [svgElement, setSvgElement] = useState<SVGSVGElement | null>(null);
   const [hoveredBar, setHoveredBar] = useState<{ index: number; type: 'income' | 'expense' } | null>(null);
   const [hoveredLegendItem, setHoveredLegendItem] = useState<TreeLegendItem | null>(null);
+  const [chartMode, setChartMode] = useState<'bars' | 'sankey'>('bars');
   const [tooltipData, setTooltipData] = useState<{
     visible: boolean;
     position: TooltipPosition;
@@ -169,7 +171,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       selectedPeriod,
     );
 
-    // Build a map of period label -> events for efficient lookup
+    // Build a map of period label -> events by using dailyData and aggregatedData
     const eventsByPeriod = new Map<string, { income: ItemEvent[]; expense: ItemEvent[] }>();
 
     // Initialize all periods in the map
@@ -177,31 +179,30 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       eventsByPeriod.set(period.label, { income: [], expense: [] });
     });
 
-    // Pre-group all events by their period (single pass through events)
-    // Only process events within the overall period range for efficiency
-    const periodStartTime = periodStart.getTime();
-    const periodEndTime = periodEnd.getTime();
+    // Group events from dailyData into aggregated periods
+    const dailyDataArray = Array.from(dailyData.values());
+    dailyDataArray.forEach((dayData) => {
+      const dayTime = dayData.date.getTime();
 
-    nonHeaderMergedEvents.forEach((event) => {
-      const eventDate = DateUtils.toDateAtNoon(event.payOn);
-      const eventTime = eventDate.getTime();
+      // Find which aggregated period this day belongs to
+      for (const period of aggregatedData) {
+        // Use <= for endDate to include single-day periods where startDate === endDate
+        if (dayTime >= period.startDate.getTime() && dayTime <= period.endDate.getTime()) {
+          const periodEvents = eventsByPeriod.get(period.label)!;
 
-      // Skip events outside the period range entirely
-      if (eventTime < periodStartTime || eventTime >= periodEndTime) {
-        return;
-      }
+          // Categorize each event from this day
+          dayData.events.forEach((event) => {
+            const catId = event.item?.cat || event.item?.category?.id;
+            const category = event.item?.category || categories.find((c) => c.id === catId);
+            const categoryType = category?.typ;
 
-      // Find which aggregated period this event belongs to
-      for (let i = 0; i < aggregatedData.length; i++) {
-        const period = aggregatedData[i];
-        if (eventTime >= period.startDate.getTime() && eventTime < period.endDate.getTime()) {
-          const periodData = eventsByPeriod.get(period.label)!;
-          if (event.item?.category?.typ === 'I') {
-            periodData.income.push(event);
-          } else if (event.item?.category?.typ === 'E') {
-            periodData.expense.push(event);
-          }
-          break; // Event can only belong to one period
+            if (categoryType === 'I') {
+              periodEvents.income.push(event);
+            } else if (categoryType === 'E') {
+              periodEvents.expense.push(event);
+            }
+          });
+          break; // Day can only belong to one period
         }
       }
     });
@@ -246,7 +247,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     };
   }, [nonHeaderMergedEvents, categories, currency, selectedPeriod, periodOffset]);
 
-  // Legend items
+  // Legend items (Income and Expenses only - Net Flow shown separately above)
   const legendItems = useMemo<TreeLegendItem[]>(() => {
     const items: TreeLegendItem[] = [];
 
@@ -282,14 +283,6 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       children: expenseChildren,
     });
 
-    // Net Flow (no children)
-    items.push({
-      id: 'net',
-      name: 'Net Flow',
-      value: summaryStats.netFlow,
-      color: '#3b82f6',
-    });
-
     return items;
   }, [summaryStats, allIncomeEvents, allExpenseEvents]);
 
@@ -300,6 +293,22 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       return;
     }
 
+    // Handle Sankey mode
+    if (chartMode === 'sankey') {
+      renderSankeyChart({
+        svgElement,
+        chartData,
+        categories,
+        currency,
+        width: dimensions.width,
+        height: dimensions.height,
+        fontSize: scaledFontSizes.xAxisTick,
+        hoveredEventId: hoveredLegendItem?.id || null,
+      });
+      return;
+    }
+
+    // Handle bars mode (original implementation)
     const svg = select(svgElement);
     const isMobile = dimensions.width < 768;
 
@@ -320,8 +329,8 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
 
     const dims = calculateDimensions(chartWidth, dimensions.height, margins);
 
-    // Update SVG width state for horizontal scrolling
-    setSvgWidth(chartWidth);
+    // Update SVG width ref for horizontal scrolling (use ref to avoid triggering renderChartContent recreation)
+    svgWidthRef.current = chartWidth;
 
     // Clear previous content
     svg.selectAll('*').remove();
@@ -635,7 +644,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
           });
         });
     }
-  }, [svgElement, chartData, fontSize, scaledFontSizes, currency, dimensionsKey]);
+  }, [svgElement, chartData, fontSize, scaledFontSizes, currency, dimensionsKey, chartMode, categories]);
 
   // Handle hover effects
   useEffect(() => {
@@ -711,7 +720,8 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     periodOffset,
   );
   const isCurrentPeriod = today >= startDate && today < endDate;
-  const hasData = chartData.length > 0;
+  // Check if there's actual cash flow data (non-zero income or expenses)
+  const hasData = chartData.length > 0 && (summaryStats.totalIncome > 0 || summaryStats.totalExpense > 0);
 
   // Empty message for no data
   const emptyMessage = isCurrentPeriod ? (
@@ -777,10 +787,10 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
 
   // Render chart content
   const renderChartContent = useCallback((containerRef: React.RefObject<HTMLDivElement | null>, layoutDimensions: { width: number; height: number }) => {
-    // Update dimensions ref without causing setState during render
+    // Update dimensions ref when layout changes (from ChartLayout's ResizeObserver)
     if (dimensionsRef.current.width !== layoutDimensions.width || dimensionsRef.current.height !== layoutDimensions.height) {
       dimensionsRef.current = layoutDimensions;
-      // Trigger chart re-render via a ref update that useEffect will detect
+      // Trigger chart re-render via dimensionsKey state update
       setTimeout(() => setDimensionsKey(prev => prev + 1), 0);
     }
 
@@ -806,14 +816,14 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         >
           <svg
             ref={svgCallbackRef}
-            width={svgWidth}
+            width={chartMode === 'sankey' ? layoutDimensions.width : svgWidthRef.current}
             height={layoutDimensions.height}
-            style={{ display: 'block', minWidth: layoutDimensions.width }}
+            style={{ display: 'block', minWidth: chartMode === 'sankey' ? 'auto' : layoutDimensions.width }}
           />
         </div>
 
-        {/* Scroll indicators - fade gradients on edges */}
-        {svgWidth > layoutDimensions.width && (
+        {/* Scroll indicators - fade gradients on edges (only for bars mode) */}
+        {chartMode === 'bars' && svgWidthRef.current > layoutDimensions.width && (
           <>
             {/* Left scroll indicator */}
             <div
@@ -958,23 +968,51 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         </D3Tooltip>
       </div>
     );
-  }, [tooltipData, scaledFontSizes, svgCallbackRef, currency, svgWidth, scrollContainerRef]);
+  }, [tooltipData, scaledFontSizes, svgCallbackRef, currency, scrollContainerRef, chartMode]);
+
+  // Mode selector (toggle between Bars and Flow Diagram)
+  const modeSelector = (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: '12px',
+      }}
+    >
+      <IonLabel style={{ fontSize: `${scaledFontSizes.tooltip}px`, fontWeight: '500' }}>
+        Bars
+      </IonLabel>
+      <IonToggle
+        checked={chartMode === 'sankey'}
+        onIonChange={(e) => setChartMode(e.detail.checked ? 'sankey' : 'bars')}
+      />
+      <IonLabel style={{ fontSize: `${scaledFontSizes.tooltip}px`, fontWeight: '500' }}>
+        Flow Diagram
+      </IonLabel>
+    </div>
+  );
 
   // Legend content
   const legendContent = (
     <>
+      {/* Net Flow replaces "Summary" header */}
       <div
         style={{
           fontSize: `${scaledFontSizes.emptyStateSubtext}px`,
           fontWeight: '600',
-          color: 'var(--ion-text-color)',
+          color: summaryStats.netFlow >= 0 ? '#10b981' : '#ef4444',
           paddingLeft: '4px',
           marginBottom: '8px',
           flexShrink: 0,
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
         }}
       >
-        Summary
+        <span>Net Flow</span>
+        <span>{formatCurrency(summaryStats.netFlow, currency)}</span>
       </div>
+
       <TreeLegend
         items={legendItems}
         formatValue={(value) => formatCurrency(value, currency)}
@@ -987,6 +1025,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
 
   return (
     <ChartLayout
+      modeSelector={modeSelector}
       chart={renderChartContent}
       legend={legendContent}
       isLoading={isLoadingHistory}

@@ -614,11 +614,11 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
   // Render chart content
   const renderChartContent = (containerRef: React.RefObject<HTMLDivElement | null>, layoutDimensions: { width: number; height: number }) => {
-    // Store the latest dimensions for the chart rendering effect
-    const prevDimensions = dimensionsRef.current;
-    if (prevDimensions.width !== layoutDimensions.width || prevDimensions.height !== layoutDimensions.height) {
+    // Update dimensions ref without causing setState during render
+    if (dimensionsRef.current.width !== layoutDimensions.width || dimensionsRef.current.height !== layoutDimensions.height) {
       dimensionsRef.current = layoutDimensions;
-      setDimensionsKey(prev => prev + 1);
+      // Trigger chart re-render via a ref update that useEffect will detect
+      setTimeout(() => setDimensionsKey(prev => prev + 1), 0);
     }
 
     return (

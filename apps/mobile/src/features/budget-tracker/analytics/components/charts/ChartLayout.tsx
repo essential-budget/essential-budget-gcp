@@ -112,6 +112,18 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
         </div>
       )}
 
+      {/* Mode Selector (if provided) */}
+      {modeSelector && (
+        <div
+          style={{
+            marginBottom: '16px',
+            flexShrink: 0,
+          }}
+        >
+          {modeSelector}
+        </div>
+      )}
+
       {/* Content */}
       {isLoading ? (
         <div
@@ -163,21 +175,6 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
               justifyContent: 'center',
             }}
           >
-            {/* Mode Selector (if provided) */}
-            {modeSelector && (
-              <div
-                style={{
-                  display: 'flex',
-                  gap: '8px',
-                  marginBottom: '12px',
-                  justifyContent: 'flex-start',
-                  flexWrap: 'wrap',
-                }}
-              >
-                {modeSelector}
-              </div>
-            )}
-
             {/* Chart */}
             <div
               style={{

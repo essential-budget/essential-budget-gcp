@@ -299,13 +299,23 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     formatValue,
   ]);
 
-  // Render chart content
-  const renderChartContent = (containerRef: React.RefObject<HTMLDivElement | null>, layoutDimensions: { width: number; height: number }) => {
-    // Store the latest dimensions for the chart rendering effect
+  // Effect to handle dimension changes from ChartLayout
+  const [layoutDimensions, setLayoutDimensions] = useState({ width: 0, height: 0 });
+
+  useEffect(() => {
     const prevDimensions = dimensionsRef.current;
     if (prevDimensions.width !== layoutDimensions.width || prevDimensions.height !== layoutDimensions.height) {
       dimensionsRef.current = layoutDimensions;
       setDimensionsKey(prev => prev + 1);
+    }
+  }, [layoutDimensions]);
+
+  // Render chart content
+  const renderChartContent = (containerRef: React.RefObject<HTMLDivElement | null>, dims: { width: number; height: number }) => {
+    // Update dimensions via effect hook to avoid setState during render
+    if (dims.width !== layoutDimensions.width || dims.height !== layoutDimensions.height) {
+      // Use setTimeout to schedule the update after render
+      setTimeout(() => setLayoutDimensions(dims), 0);
     }
 
     return (
