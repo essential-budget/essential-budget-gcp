@@ -1085,7 +1085,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.budgeted_amount as "bgtAmt",
         h.category_id as "catId",
         h.category_type as "catTyp",
-        h.category_name as "catNm"
+        h.category_name as "catNm",
+        h.updated_at
       FROM history h
       WHERE h.budget_id = ${budgetId}
         AND h.status = ${ItemEventStatus.Resolved}

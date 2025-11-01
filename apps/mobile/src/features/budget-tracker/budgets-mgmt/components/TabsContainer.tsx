@@ -30,10 +30,14 @@ import HistoryPage from '@/features/budget-tracker/history/pages/HistoryPage';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import './TabsContainer.scss';
 
-// Lazy load ChartsPage to defer loading chart libraries (d3, recharts)
-const ChartsPage = lazy(() => import('@/features/budget-tracker/analytics/pages/ChartsPage'));
+// Lazy load ChartsPage to defer loading chart libraries (d3)
+const ChartsPage = lazy(
+  () => import('@/features/budget-tracker/analytics/pages/ChartsPage'),
+);
 // Lazy load PlannerPage to defer loading ExportService (saves ~940 kB initial bundle)
-const PlannerPage = lazy(() => import('@/features/budget-tracker/planner/pages/PlannerPage'));
+const PlannerPage = lazy(
+  () => import('@/features/budget-tracker/planner/pages/PlannerPage'),
+);
 import { useApp } from '@/core/features/app/contexts/AppContext';
 
 interface RouteParams {
