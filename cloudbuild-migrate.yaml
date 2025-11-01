@@ -19,32 +19,47 @@ steps:
         cd apps/backend
         bun install --frozen-lockfile
 
-  # Run migrations
-  - name: 'ubuntu'
+  # Run migrations using Cloud SQL Proxy
+  - name: 'gcr.io/cloud-builders/gcloud'
     entrypoint: 'bash'
-    env:
-      - 'DATABASE_URL=postgresql://backend-app:$$DATABASE_PASSWORD@$$INSTANCE_IP/my-eb-app'
-    secretEnv: ['DATABASE_PASSWORD', 'INSTANCE_IP']
+    secretEnv: ['DATABASE_PASSWORD']
     args:
       - '-c'
       - |
+        # Install Cloud SQL Proxy
+        curl -o cloud-sql-proxy https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/v2.15.0/cloud-sql-proxy.linux.amd64
+        chmod +x cloud-sql-proxy
+
+        # Start Cloud SQL Proxy in background
+        ./cloud-sql-proxy your-firebase-app:us-central1:your-app-prod --port 5432 &
+        PROXY_PID=$$!
+
+        # Wait for proxy to be ready
+        sleep 5
+
+        # Install bun
+        curl -fsSL https://bun.sh/install | bash
         export PATH="$$HOME/.bun/bin:$$PATH"
+
+        # Set DATABASE_URL
+        export DATABASE_URL="postgresql://backend-app:$$DATABASE_PASSWORD@localhost:5432/my-eb-app"
+
+        # Run migrations
         cd apps/backend
         echo "🔄 Running database migrations..."
         bun run db:migrate
         echo "✅ Migrations completed successfully"
 
+        # Stop proxy
+        kill $$PROXY_PID || true
+
 availableSecrets:
   secretManager:
     - versionName: projects/your-firebase-app/secrets/DATABASE_PASSWORD/versions/latest
       env: 'DATABASE_PASSWORD'
-    - versionName: projects/your-firebase-app/secrets/DATABASE_PRIVATE_IP/versions/latest
-      env: 'INSTANCE_IP'
 
 options:
   logging: CLOUD_LOGGING_ONLY
   machineType: 'E2_MEDIUM'
-  # Cloud Build runs inside the VPC and can access private Cloud SQL
-  network: 'projects/your-firebase-app/global/networks/default'
 
 timeout: '600s'
