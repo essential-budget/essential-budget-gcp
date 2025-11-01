@@ -1018,59 +1018,62 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         };
       });
 
-      // Add vertical tick marks for transaction events
-      g.selectAll(`.tick-${account.id}`)
-        .data(transactionPoints)
-        .join('line')
-        .attr('class', `tick-${account.id}`)
-        .attr('x1', (d) => xScale(d.date))
-        .attr('x2', (d) => xScale(d.date))
-        .attr('y1', (d) => d.yPosition - 8)
-        .attr('y2', (d) => d.yPosition + 8)
-        .attr('stroke', color)
-        .attr('stroke-width', 2)
-        .style('opacity', 0.7);
+      // Add vertical tick marks and dots for transaction events
+      // Hide for quarterly and yearly periods (too many to display neatly)
+      if (selectedPeriod !== 'quarterly' && selectedPeriod !== 'yearly') {
+        // Add vertical tick marks for transaction events
+        g.selectAll(`.tick-${account.id}`)
+          .data(transactionPoints)
+          .join('line')
+          .attr('class', `tick-${account.id}`)
+          .attr('x1', (d) => xScale(d.date))
+          .attr('x2', (d) => xScale(d.date))
+          .attr('y1', (d) => d.yPosition - 8)
+          .attr('y2', (d) => d.yPosition + 8)
+          .attr('stroke', color)
+          .attr('stroke-width', 2)
+          .style('opacity', 0.7);
 
-      // Show transaction event dots on top of ticks
-      const dotGroups = g.selectAll(`.dot-group-${account.id}`)
-        .data(transactionPoints)
-        .join('g')
-        .attr('class', `dot-group-${account.id}`)
-        .attr('transform', d => `translate(${xScale(d.date)}, ${d.yPosition})`)
-        .style('cursor', 'pointer');
+        // Show transaction event dots on top of ticks
+        const dotGroups = g.selectAll(`.dot-group-${account.id}`)
+          .data(transactionPoints)
+          .join('g')
+          .attr('class', `dot-group-${account.id}`)
+          .attr('transform', d => `translate(${xScale(d.date)}, ${d.yPosition})`)
+          .style('cursor', 'pointer');
 
-      // Add the main dot
-      dotGroups.append('circle')
-        .attr('r', 3)
-        .attr('fill', color);
+        // Add the main dot
+        dotGroups.append('circle')
+          .attr('r', 3)
+          .attr('fill', color);
 
-      // Add count badge if more than one transaction
-      dotGroups.filter(d => d.count > 1)
-        .append('g')
-        .attr('transform', 'translate(6, -6)')
-        .each(function(d) {
-          const badge = select(this);
+        // Add count badge if more than one transaction
+        dotGroups.filter(d => d.count > 1)
+          .append('g')
+          .attr('transform', 'translate(6, -6)')
+          .each(function(d) {
+            const badge = select(this);
 
-          // Background circle for count
-          badge.append('circle')
-            .attr('r', 8)
-            .attr('fill', color)
-            .attr('stroke', 'var(--ion-background-color)')
-            .attr('stroke-width', 1.5);
+            // Background circle for count
+            badge.append('circle')
+              .attr('r', 8)
+              .attr('fill', color)
+              .attr('stroke', 'var(--ion-background-color)')
+              .attr('stroke-width', 1.5);
 
-          // Count text
-          badge.append('text')
-            .attr('text-anchor', 'middle')
-            .attr('dy', '0.35em')
-            .attr('fill', 'var(--ion-background-color)')
-            .style('font-size', '10px')
-            .style('font-weight', 'bold')
-            .text(d.count);
-        });
+            // Count text
+            badge.append('text')
+              .attr('text-anchor', 'middle')
+              .attr('dy', '0.35em')
+              .attr('fill', 'var(--ion-background-color)')
+              .style('font-size', '10px')
+              .style('font-weight', 'bold')
+              .text(d.count);
+          });
 
-      // Add hover interaction
-      dotGroups
-        .on('mouseenter', (event, d) => {
+        // Add hover interaction
+        dotGroups
+          .on('mouseenter', (event, d) => {
           // Show tooltip for this specific transaction
           const container = svgElement.parentElement?.getBoundingClientRect();
           if (container) {
@@ -1109,6 +1112,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
             accountName: null,
           });
         });
+      }
     });
 
     // Draw total balance line (prominent)

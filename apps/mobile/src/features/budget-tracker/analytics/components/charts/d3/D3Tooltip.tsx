@@ -25,6 +25,7 @@ const D3Tooltip: React.FC<D3TooltipProps> = ({
   containerHeight,
 }) => {
   const tooltipRef = useRef<HTMLDivElement>(null);
+  const [isMeasured, setIsMeasured] = useState(false);
 
   // Calculate initial position estimate
   const getInitialPosition = () => {
@@ -51,8 +52,9 @@ const D3Tooltip: React.FC<D3TooltipProps> = ({
 
   const [adjustedPosition, setAdjustedPosition] = useState(getInitialPosition);
 
-  // Update initial position when props change
+  // Update initial position when props change and reset measured state
   useEffect(() => {
+    setIsMeasured(false);
     setAdjustedPosition(getInitialPosition());
   }, [position.x, position.y, containerWidth, containerHeight]);
 
@@ -101,6 +103,7 @@ const D3Tooltip: React.FC<D3TooltipProps> = ({
     top = Math.max(margin, Math.min(containerHeight - actualHeight - margin, top));
 
     setAdjustedPosition({ left, top });
+    setIsMeasured(true);
   }, [visible, position, containerWidth, containerHeight]);
 
   if (!visible) return null;
@@ -119,8 +122,9 @@ const D3Tooltip: React.FC<D3TooltipProps> = ({
     maxWidth: '280px',
     minWidth: '150px',
     fontSize: '14px',
-    // Initial positioning while measuring
-    visibility: adjustedPosition.left === 0 && adjustedPosition.top === 0 ? 'hidden' : 'visible',
+    // Hide tooltip until it's been measured and positioned correctly
+    opacity: isMeasured ? 1 : 0,
+    transition: 'opacity 0.1s ease-in-out',
   };
 
   return <div ref={tooltipRef} style={tooltipStyle}>{children}</div>;

@@ -9,9 +9,12 @@ import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 import {
   GridItemEvent,
   ItemEvent,
+  ItemEventChange,
   Account,
   Category,
   Budget,
+  Item,
+  PlannerHeaderType,
 } from '@my-eb-app/shared/types/budget-tracker';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { StorageUtils } from '@/core/utils/StorageUtils';
@@ -22,6 +25,7 @@ import D3UpcomingBillsChart from '../components/charts/D3UpcomingBillsChart';
 import ChartToolbar from '../components/ChartToolbar';
 import { PeriodType } from '../components/charts/PeriodSelector';
 import { chartTypes } from '../constants/chartTypes';
+import { calculateItemEvents } from '@/core/utils/ItemEventCalculator';
 import './ChartsPage.scss';
 
 interface RouteParams {
@@ -39,6 +43,8 @@ const ChartsPage: React.FC = () => {
   const [selectedPeriod, setSelectedPeriod] = useState<PeriodType>('monthly');
   const [periodOffset, setPeriodOffset] = useState<number>(0);
   const [itemEvents, setItemEvents] = useState<GridItemEvent[]>([]);
+  const [items, setItems] = useState<Item[]>([]);
+  const [itemChanges, setItemChanges] = useState<ItemEventChange[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedBudget, setSelectedBudget] = useState<Budget | null>(null);
@@ -96,6 +102,23 @@ const ChartsPage: React.FC = () => {
         error: (error) =>
           console.error('Error subscribing to item events:', error),
       }),
+      budgetTrackerService.items$.subscribe({
+        next: (itms) => {
+          if (itms) {
+            setItems(itms);
+          }
+        },
+        error: (error) => console.error('Error subscribing to items:', error),
+      }),
+      budgetTrackerService.itemChanges$.subscribe({
+        next: (changes) => {
+          if (changes) {
+            setItemChanges(changes);
+          }
+        },
+        error: (error) =>
+          console.error('Error subscribing to item changes:', error),
+      }),
       budgetTrackerService.accounts$.subscribe({
         next: (accts) => {
           if (accts) {
@@ -129,24 +152,51 @@ const ChartsPage: React.FC = () => {
     return () => subscriptions.forEach((sub) => sub.unsubscribe());
   }, [budgetTrackerService]);
 
-  // Mark data as loaded once we have accounts and categories
+  // Mark data as loaded once we have accounts, categories, and items
   useEffect(() => {
-    if (accounts.length > 0 && categories.length > 0) {
+    if (accounts.length > 0 && categories.length > 0 && items.length > 0) {
       setIsDataLoaded(true);
     }
-  }, [accounts, categories]);
+  }, [accounts, categories, items]);
 
-  // For account balance chart, we need headers; for other charts, filter them out
+  // Calculate events with headers for account balance chart
+  // This ensures the chart always has headers for proper balance calculations,
+  // independent of the Planner's headerType preference
+  const eventsWithHeaders = useMemo(() => {
+    if (items.length === 0 || accounts.length === 0 || categories.length === 0) {
+      return [];
+    }
+
+    console.log('[ChartsPage] Recalculating events with headers for charts', {
+      itemsCount: items.length,
+      accountsCount: accounts.length,
+      categoriesCount: categories.length,
+      changesCount: itemChanges.length,
+    });
+
+    return calculateItemEvents({
+      items,
+      accounts,
+      categories,
+      changes: itemChanges,
+      settings: {
+        plnHd: PlannerHeaderType.Week,
+      },
+    });
+  }, [items, accounts, categories, itemChanges]);
+
+  // For account balance chart, use independently calculated events with headers
+  // For other charts, use itemEvents$ from service and filter out headers
   const filteredEvents = useMemo(
     () => {
       if (selectedChart === 'account-balance') {
-        // Keep all events including headers for account balance chart
-        return itemEvents;
+        // Use events with headers for account balance chart
+        return eventsWithHeaders;
       }
       // Filter out headers for other charts
       return itemEvents.filter((event): event is ItemEvent => !event.header);
     },
-    [itemEvents, selectedChart],
+    [eventsWithHeaders, itemEvents, selectedChart],
   );
 
   const currentChartTitle = useMemo(() => {
