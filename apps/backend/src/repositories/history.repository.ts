@@ -1083,6 +1083,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.name as nm,
         h.amount as amt,
         h.budgeted_amount as "bgtAmt",
+        h.account_id as "actId",
+        h.account_name as "actNm",
         h.category_id as "catId",
         h.category_type as "catTyp",
         h.category_name as "catNm"
@@ -1104,6 +1106,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       nm: h.nm,
       amt: Number(h.amt),
       ...(h.bgtAmt && { bgtAmt: Number(h.bgtAmt) }),
+      ...(h.actId && { actId: h.actId }),
+      ...(h.actNm && { actNm: h.actNm }),
       catId: h.catId,
       catTyp: h.catTyp,
       catNm: h.catNm,
