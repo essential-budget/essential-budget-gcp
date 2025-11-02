@@ -1750,8 +1750,47 @@ export class ApiService {
           );
           console.log(`[API:create-category] Response:`, created.id);
 
-          // Don't update state here - let SSE event handle the temp ID replacement
-          // This prevents race conditions where both apiCall and SSE handler update state
+          // Handle temp→real ID transition (SSE may have already added real category)
+          const currentCategories = this.categoriesSubject.value!;
+          const realCategoryExists = currentCategories.some((c) => c.id === created.id);
+
+          if (realCategoryExists) {
+            console.log(`[API:create-category] Real category already exists from SSE, removing temp: ${tempId}`);
+            // SSE already added real category - just remove temp
+            const updated = currentCategories
+              .filter((c) => c.id !== tempId)
+              .map((c) => ({ ...c, children: [] as Category[] }));
+
+            // Rebuild hierarchy
+            for (const cat of updated) {
+              if (cat.par) {
+                const parent = updated.find((c) => c.id === cat.par);
+                if (parent) {
+                  parent.children!.push(cat);
+                }
+              }
+            }
+
+            this.categoriesSubject.next(updated);
+          } else {
+            console.log(`[API:create-category] Real category not yet in array, replacing temp with real`);
+            // SSE hasn't arrived yet - replace temp with real
+            const updated = currentCategories
+              .map((c) => c.id === tempId ? { ...created, children: [] as Category[] } : { ...c, children: [] as Category[] });
+
+            // Rebuild hierarchy
+            for (const cat of updated) {
+              if (cat.par) {
+                const parent = updated.find((c) => c.id === cat.par);
+                if (parent) {
+                  parent.children!.push(cat);
+                }
+              }
+            }
+
+            this.categoriesSubject.next(updated);
+          }
+
           return created;
         },
 
@@ -2071,11 +2110,23 @@ export class ApiService {
             act: created.act,
           });
 
-          // Replace temp ID with real ID
-          const updated = this.itemsSubject.value!.map((i) =>
-            i.id === tempId ? created : i,
-          );
-          this.itemsSubject.next(updated);
+          // Remove temp ID (real item already added by SSE)
+          // SSE events typically arrive before the API response completes,
+          // so the real item is already in the array. We just need to remove the temp.
+          const currentItems = this.itemsSubject.value!;
+          const realItemExists = currentItems.some((i) => i.id === created.id);
+
+          if (realItemExists) {
+            console.log(`[API:create-item] Real item already exists from SSE, removing temp: ${tempId}`);
+            const updated = currentItems.filter((i) => i.id !== tempId);
+            this.itemsSubject.next(updated);
+          } else {
+            console.log(`[API:create-item] Real item not yet in array, replacing temp with real`);
+            const updated = currentItems.map((i) =>
+              i.id === tempId ? created : i,
+            );
+            this.itemsSubject.next(updated);
+          }
 
           return created;
         },

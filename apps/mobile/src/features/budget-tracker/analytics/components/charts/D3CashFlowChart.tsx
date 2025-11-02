@@ -4,7 +4,7 @@ import { scaleTime, scaleBand } from 'd3-scale';
 import { axisBottom, axisLeft } from 'd3-axis';
 import { line, curveMonotoneX } from 'd3-shape';
 import 'd3-transition';
-import { IonSpinner, IonIcon, IonToggle, IonLabel } from '@ionic/react';
+import { IonSpinner, IonIcon, IonToggle, IonLabel, IonButton } from '@ionic/react';
 import { checkmarkCircle } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { PeriodType } from './PeriodSelector';
@@ -34,6 +34,9 @@ import {
 } from './d3/d3ChartUtils';
 import { renderSankeyChart } from './d3/D3SankeyRenderer';
 import ChartLayout from './ChartLayout';
+import StandardModalLayout from '@/core/components/StandardModalLayout';
+import { settingsOutline } from 'ionicons/icons';
+import { IonItem, IonList, IonListHeader } from '@ionic/react';
 
 interface CashFlowChartProps {
   itemEvents: GridItemEvent[];
@@ -91,6 +94,14 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   const [hoveredBar, setHoveredBar] = useState<{ index: number; type: 'income' | 'expense' } | null>(null);
   const [hoveredLegendItem, setHoveredLegendItem] = useState<TreeLegendItem | null>(null);
   const [chartMode, setChartMode] = useState<'bars' | 'sankey'>('bars');
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [displayLevels, setDisplayLevels] = useState({
+    accounts: true,
+    incomeSources: true,
+    categories: true,
+    subcategories: true,
+    items: true,
+  });
   const [tooltipData, setTooltipData] = useState<{
     visible: boolean;
     position: TooltipPosition;
@@ -171,6 +182,15 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
 
   // Process data
   const { chartData, summaryStats, allIncomeEvents, allExpenseEvents } = useMemo(() => {
+    if (Object.values(displayLevels).every(v => !v)) {
+      return {
+        chartData: [],
+        summaryStats: { totalIncome: 0, totalExpense: 0, netFlow: 0 },
+        allIncomeEvents: [],
+        allExpenseEvents: [],
+      };
+    }
+
     const { dailyData, periodStart, periodEnd } = getEventsForPeriod(
       nonHeaderMergedEvents,
       categories,
@@ -260,7 +280,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       allIncomeEvents: allIncome,
       allExpenseEvents: allExpense,
     };
-  }, [nonHeaderMergedEvents, categories, currency, selectedPeriod, periodOffset]);
+  }, [nonHeaderMergedEvents, categories, currency, selectedPeriod, periodOffset, displayLevels]);
 
   // Legend items (Income and Expenses only - Net Flow shown separately above)
   const legendItems = useMemo<TreeLegendItem[]>(() => {
@@ -304,7 +324,14 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   // Render chart
   useEffect(() => {
     const dimensions = dimensionsRef.current;
-    if (!svgElement || !chartData.length || dimensions.width === 0) {
+    if (!svgElement || dimensions.width === 0) {
+      return;
+    }
+
+    const svg = select(svgElement);
+
+    if (!chartData.length) {
+      svg.selectAll('*').remove();
       return;
     }
 
@@ -324,7 +351,6 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     }
 
     // Handle bars mode (original implementation)
-    const svg = select(svgElement);
     const isMobile = dimensions.width < 768;
 
     // Calculate required width based on number of data points
@@ -659,7 +685,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
           });
         });
     }
-  }, [svgElement, chartData, fontSize, scaledFontSizes, currency, dimensionsKey, chartMode, categories]);
+  }, [svgElement, chartData, fontSize, scaledFontSizes, currency, dimensionsKey, chartMode, categories, displayLevels]);
 
   // Handle hover effects
   useEffect(() => {
@@ -801,7 +827,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   );
 
   // Render chart content
-  const renderChartContent = (layoutDimensions: { width: number; height: number }) => {
+  const renderChartContent = (_containerRef: React.RefObject<HTMLDivElement | null>, layoutDimensions: { width: number; height: number }) => {
     // Update dimensions ref without causing setState during render
     if (dimensionsRef.current.width !== layoutDimensions.width || dimensionsRef.current.height !== layoutDimensions.height) {
       dimensionsRef.current = layoutDimensions;
@@ -990,21 +1016,68 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       style={{
         display: 'flex',
         alignItems: 'center',
-        gap: '12px',
+        justifyContent: 'space-between',
+        width: '100%',
       }}
     >
-      <IonLabel style={{ fontSize: `${scaledFontSizes.tooltip}px`, fontWeight: '500' }}>
-        Bars
-      </IonLabel>
-      <IonToggle
-        checked={chartMode === 'sankey'}
-        onIonChange={(e) => setChartMode(e.detail.checked ? 'sankey' : 'bars')}
-      />
-      <IonLabel style={{ fontSize: `${scaledFontSizes.tooltip}px`, fontWeight: '500' }}>
-        Flow Diagram
-      </IonLabel>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '12px',
+        }}
+      >
+        <IonLabel style={{ fontSize: `${scaledFontSizes.tooltip}px`, fontWeight: '500' }}>
+          Bars
+        </IonLabel>
+        <IonToggle
+          checked={chartMode === 'sankey'}
+          onIonChange={(e) => setChartMode(e.detail.checked ? 'sankey' : 'bars')}
+        />
+        <IonLabel style={{ fontSize: `${scaledFontSizes.tooltip}px`, fontWeight: '500' }}>
+          Flow Diagram
+        </IonLabel>
+      </div>
+      <IonButton fill="clear" onClick={() => setIsSettingsOpen(true)}>
+        <IonIcon slot="icon-only" icon={settingsOutline} />
+      </IonButton>
     </div>
   );
+
+  const renderSettingsModal = () => {
+    const formatLevelName = (level: string) => {
+      if (level === 'incomeSources') return 'Income sources';
+      return level.charAt(0).toUpperCase() + level.slice(1);
+    };
+
+    return (
+      <StandardModalLayout
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        title="Chart Settings"
+        hideSave
+      >
+        <IonList>
+          <IonListHeader>Display Settings</IonListHeader>
+          {Object.keys(displayLevels).map((level) => (
+            <IonItem key={level}>
+              <IonLabel>{formatLevelName(level)}</IonLabel>
+              <IonToggle
+                slot="end"
+                checked={displayLevels[level as keyof typeof displayLevels]}
+                onIonChange={(e) =>
+                  setDisplayLevels((prev) => ({
+                    ...prev,
+                    [level]: e.detail.checked,
+                  }))
+                }
+              />
+            </IonItem>
+          ))}
+        </IonList>
+      </StandardModalLayout>
+    );
+  };
 
   // Legend content
   const legendContent = (
@@ -1038,22 +1111,25 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   );
 
   return (
-    <ChartLayout
-      modeSelector={modeSelector}
-      chart={renderChartContent}
-      legend={legendContent}
-      isLoading={isLoadingHistory}
-      loadingMessage={
-        <div style={{ textAlign: 'center' }}>
-          <IonSpinner name="crescent" />
-          <p style={{ marginTop: '16px', color: 'var(--ion-color-medium)' }}>
-            Loading resolved transactions...
-          </p>
-        </div>
-      }
-      isEmpty={!hasData}
-      emptyMessage={emptyMessage}
-    />
+    <>
+      <ChartLayout
+        modeSelector={modeSelector}
+        chart={renderChartContent}
+        legend={legendContent}
+        isLoading={isLoadingHistory}
+        loadingMessage={
+          <div style={{ textAlign: 'center' }}>
+            <IonSpinner name="crescent" />
+            <p style={{ marginTop: '16px', color: 'var(--ion-color-medium)' }}>
+              Loading resolved transactions...
+            </p>
+          </div>
+        }
+        isEmpty={!hasData}
+        emptyMessage={emptyMessage}
+      />
+      {renderSettingsModal()}
+    </>
   );
 };
 

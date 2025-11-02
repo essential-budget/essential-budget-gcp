@@ -10,7 +10,7 @@ interface ChartLayoutProps {
   /** Chart visualization mode selector buttons (optional) */
   modeSelector?: ReactNode;
   /** Chart SVG element */
-  chart: (dimensions: { width: number; height: number }) => ReactNode;
+  chart: (containerRef: React.RefObject<HTMLDivElement | null>, dimensions: { width: number; height: number }) => ReactNode;
   /** Legend/summary sidebar content */
   legend: ReactNode;
   /** Loading state */
@@ -185,7 +185,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
                 minHeight: 0,
               }}
             >
-              {chart(dimensions)}
+              {chart(containerRef, dimensions)}
             </div>
           </div>
 

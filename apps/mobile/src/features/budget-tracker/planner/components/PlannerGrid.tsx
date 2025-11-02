@@ -42,7 +42,7 @@ export const getColumns = (
       headerName: 'Type',
       width: 100,
       valueFormatter: (params: { value: string }) =>
-        params.value === 'I' ? 'Income' : 'Expense',
+        params.value === 'I' ? 'Income' : params.value === 'T' ? 'Transfer' : 'Expense',
     },
     {
       key: 'catNm',
