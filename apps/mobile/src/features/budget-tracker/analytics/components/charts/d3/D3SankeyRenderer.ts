@@ -211,29 +211,6 @@ function buildSankeyData(
       depth: 3, // Accounts at depth 3 (middle of the flow)
     });
 
-    // Calculate "From Account Bal" = totalExpense + totalTransferOut - totalIncome - totalTransferIn
-    const fromAccountBal = accountData.totalExpense + accountData.totalTransferOut - accountData.totalIncome - accountData.totalTransferIn;
-
-    // Create "From Account Bal" node if there's a deficit (will be linked later, after account → expenses)
-    let fromBalNodeId: string | null = null;
-    if (fromAccountBal > 0) {
-      // Need to draw from account balance - place it between account and expenses
-      fromBalNodeId = `from-bal-${accountData.accountId}`;
-      nodes.push({
-        id: fromBalNodeId,
-        name: 'From Account Bal',
-        color: '#9ca3af', // gray-400
-        depth: 3.5, // Between account (depth 3) and expense categories (depth 4)
-      });
-
-      // Link from account to "From Account Bal"
-      links.push({
-        source: accountNodeId,
-        target: fromBalNodeId,
-        value: fromAccountBal,
-        events: [],
-      });
-    }
 
     // Income sources for this account - with category hierarchy
     interface CategoryNode {
@@ -453,10 +430,9 @@ function buildSankeyData(
           events: [],
         });
       } else {
-        // Link from account or "From Account Bal" to top-level category
-        const sourceNodeId = fromBalNodeId || accountNodeId;
+        // Link from account to top-level category
         links.push({
-          source: sourceNodeId,
+          source: accountNodeId,
           target: categoryNodeId,
           value: catNode.total,
           events: [],
@@ -629,7 +605,7 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
     .nodeId((d) => d.id)
     .nodeWidth(20)
     .nodePadding(30) // Increased padding to spread nodes vertically
-    .nodeSort(null) // Preserve node order from data
+    // No nodeSort() - preserves natural node order from data
     .nodeAlign(sankeyLeft) // Use left alignment - places nodes at their minimum depth
     .iterations(32) // More iterations for better optimization
     .extent([

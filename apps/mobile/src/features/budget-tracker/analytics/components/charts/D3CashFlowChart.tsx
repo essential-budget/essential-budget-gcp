@@ -1,10 +1,22 @@
-import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
+import React, {
+  useMemo,
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+} from 'react';
 import { select } from 'd3-selection';
 import { scaleTime, scaleBand } from 'd3-scale';
 import { axisBottom, axisLeft } from 'd3-axis';
 import { line, curveMonotoneX } from 'd3-shape';
 import 'd3-transition';
-import { IonSpinner, IonIcon, IonToggle, IonLabel, IonButton } from '@ionic/react';
+import {
+  IonSpinner,
+  IonIcon,
+  IonToggle,
+  IonLabel,
+  IonButton,
+} from '@ionic/react';
 import { checkmarkCircle } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { PeriodType } from './PeriodSelector';
@@ -18,7 +30,11 @@ import {
   aggregatePeriodData,
   getPeriodDisplayName,
 } from '../../utils/periodUtils';
-import { ItemEvent, Category, GridItemEvent } from '@my-eb-app/shared/types/budget-tracker';
+import {
+  ItemEvent,
+  Category,
+  GridItemEvent,
+} from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
@@ -74,14 +90,15 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   onNavigationStateChange,
 }) => {
   // Filter out header events for this chart
-  const itemEvents = useMemo(() =>
-    gridItemEvents.filter((e): e is ItemEvent => !e.header),
-    [gridItemEvents]
+  const itemEvents = useMemo(
+    () => gridItemEvents.filter((e): e is ItemEvent => !e.header),
+    [gridItemEvents],
   );
 
   const { isMobile } = useApp();
   const svgRef = useRef<SVGSVGElement>(null);
-  const [scrollContainerNode, setScrollContainerNode] = useState<HTMLDivElement | null>(null);
+  const [scrollContainerNode, setScrollContainerNode] =
+    useState<HTMLDivElement | null>(null);
   const scrollContainerRef = useCallback((node: HTMLDivElement | null) => {
     if (node) {
       setScrollContainerNode(node);
@@ -91,8 +108,12 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   const [dimensionsKey, setDimensionsKey] = useState(0);
   const svgWidthRef = useRef(800); // Track actual SVG width for scrolling (use ref to avoid recreating renderChartContent)
   const [svgElement, setSvgElement] = useState<SVGSVGElement | null>(null);
-  const [hoveredBar, setHoveredBar] = useState<{ index: number; type: 'income' | 'expense' } | null>(null);
-  const [hoveredLegendItem, setHoveredLegendItem] = useState<TreeLegendItem | null>(null);
+  const [hoveredBar, setHoveredBar] = useState<{
+    index: number;
+    type: 'income' | 'expense';
+  } | null>(null);
+  const [hoveredLegendItem, setHoveredLegendItem] =
+    useState<TreeLegendItem | null>(null);
   const [chartMode, setChartMode] = useState<'bars' | 'sankey'>('bars');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [displayLevels, setDisplayLevels] = useState({
@@ -112,7 +133,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   useEffect(() => {
     if (scrollContainerNode) {
       const resizeObserver = new ResizeObserver(() => {
-        setDimensionsKey(k => k + 1);
+        setDimensionsKey((k) => k + 1);
       });
       resizeObserver.observe(scrollContainerNode);
       return () => resizeObserver.disconnect();
@@ -144,7 +165,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   // Filter out header events for utility functions
   const nonHeaderMergedEvents = useMemo(
     () => mergedEvents.filter((e): e is ItemEvent => !e.header),
-    [mergedEvents]
+    [mergedEvents],
   );
 
   // Calculate date range for display
@@ -181,106 +202,130 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
 
   // Process data
-  const { chartData, summaryStats, allIncomeEvents, allExpenseEvents } = useMemo(() => {
-    if (Object.values(displayLevels).every(v => !v)) {
-      return {
-        chartData: [],
-        summaryStats: { totalIncome: 0, totalExpense: 0, netFlow: 0 },
-        allIncomeEvents: [],
-        allExpenseEvents: [],
-      };
-    }
+  const { chartData, summaryStats, allIncomeEvents, allExpenseEvents } =
+    useMemo(() => {
+      if (Object.values(displayLevels).every((v) => !v)) {
+        return {
+          chartData: [],
+          summaryStats: { totalIncome: 0, totalExpense: 0, netFlow: 0 },
+          allIncomeEvents: [],
+          allExpenseEvents: [],
+        };
+      }
 
-    const { dailyData, periodStart, periodEnd } = getEventsForPeriod(
+      const { dailyData, periodStart, periodEnd } = getEventsForPeriod(
+        nonHeaderMergedEvents,
+        categories,
+        currency,
+        selectedPeriod,
+        periodOffset,
+      );
+
+      const aggregatedData = aggregatePeriodData(
+        dailyData,
+        periodStart,
+        periodEnd,
+        selectedPeriod,
+      );
+
+      // Build a map of period label -> events by using dailyData and aggregatedData
+      const eventsByPeriod = new Map<
+        string,
+        { income: ItemEvent[]; expense: ItemEvent[] }
+      >();
+
+      // Initialize all periods in the map
+      aggregatedData.forEach((period) => {
+        eventsByPeriod.set(period.label, { income: [], expense: [] });
+      });
+
+      // Group events from dailyData into aggregated periods
+      const dailyDataArray = Array.from(dailyData.values());
+      dailyDataArray.forEach((dayData) => {
+        const dayTime = dayData.date.getTime();
+
+        // Find which aggregated period this day belongs to
+        for (const period of aggregatedData) {
+          // Use <= for endDate to include single-day periods where startDate === endDate
+          if (
+            dayTime >= period.startDate.getTime() &&
+            dayTime <= period.endDate.getTime()
+          ) {
+            const periodEvents = eventsByPeriod.get(period.label)!;
+
+            // Categorize each event from this day
+            dayData.events.forEach((event) => {
+              const catId = event.item?.cat || event.item?.category?.id;
+              const category =
+                event.item?.category || categories.find((c) => c.id === catId);
+              const categoryType = category?.typ;
+
+              if (categoryType === 'I') {
+                periodEvents.income.push(event);
+              } else if (categoryType === 'E') {
+                periodEvents.expense.push(event);
+              }
+            });
+            break; // Day can only belong to one period
+          }
+        }
+      });
+
+      // Create chart data points using the pre-grouped events
+      const data: ChartDataPoint[] = aggregatedData.map((item) => {
+        const periodData = eventsByPeriod.get(item.label) || {
+          income: [],
+          expense: [],
+        };
+
+        return {
+          label: item.label,
+          date: item.startDate,
+          income: item.income,
+          expense: item.expense,
+          net: item.net,
+          incomeEvents: periodData.income,
+          expenseEvents: periodData.expense,
+        };
+      });
+
+      const totalIncome = aggregatedData.reduce(
+        (sum, item) => sum + item.income,
+        0,
+      );
+      const totalExpense = aggregatedData.reduce(
+        (sum, item) => sum + item.expense,
+        0,
+      );
+      const netFlow = totalIncome - totalExpense;
+
+      // Collect all events for the current period from the already-grouped data
+      const allIncome: ItemEvent[] = [];
+      const allExpense: ItemEvent[] = [];
+
+      eventsByPeriod.forEach((periodData) => {
+        allIncome.push(...periodData.income);
+        allExpense.push(...periodData.expense);
+      });
+
+      return {
+        chartData: data,
+        summaryStats: {
+          totalIncome,
+          totalExpense,
+          netFlow,
+        },
+        allIncomeEvents: allIncome,
+        allExpenseEvents: allExpense,
+      };
+    }, [
       nonHeaderMergedEvents,
       categories,
       currency,
       selectedPeriod,
       periodOffset,
-    );
-
-    const aggregatedData = aggregatePeriodData(
-      dailyData,
-      periodStart,
-      periodEnd,
-      selectedPeriod,
-    );
-
-    // Build a map of period label -> events by using dailyData and aggregatedData
-    const eventsByPeriod = new Map<string, { income: ItemEvent[]; expense: ItemEvent[] }>();
-
-    // Initialize all periods in the map
-    aggregatedData.forEach((period) => {
-      eventsByPeriod.set(period.label, { income: [], expense: [] });
-    });
-
-    // Group events from dailyData into aggregated periods
-    const dailyDataArray = Array.from(dailyData.values());
-    dailyDataArray.forEach((dayData) => {
-      const dayTime = dayData.date.getTime();
-
-      // Find which aggregated period this day belongs to
-      for (const period of aggregatedData) {
-        // Use <= for endDate to include single-day periods where startDate === endDate
-        if (dayTime >= period.startDate.getTime() && dayTime <= period.endDate.getTime()) {
-          const periodEvents = eventsByPeriod.get(period.label)!;
-
-          // Categorize each event from this day
-          dayData.events.forEach((event) => {
-            const catId = event.item?.cat || event.item?.category?.id;
-            const category = event.item?.category || categories.find((c) => c.id === catId);
-            const categoryType = category?.typ;
-
-            if (categoryType === 'I') {
-              periodEvents.income.push(event);
-            } else if (categoryType === 'E') {
-              periodEvents.expense.push(event);
-            }
-          });
-          break; // Day can only belong to one period
-        }
-      }
-    });
-
-    // Create chart data points using the pre-grouped events
-    const data: ChartDataPoint[] = aggregatedData.map((item) => {
-      const periodData = eventsByPeriod.get(item.label) || { income: [], expense: [] };
-
-      return {
-        label: item.label,
-        date: item.startDate,
-        income: item.income,
-        expense: item.expense,
-        net: item.net,
-        incomeEvents: periodData.income,
-        expenseEvents: periodData.expense,
-      };
-    });
-
-    const totalIncome = aggregatedData.reduce((sum, item) => sum + item.income, 0);
-    const totalExpense = aggregatedData.reduce((sum, item) => sum + item.expense, 0);
-    const netFlow = totalIncome - totalExpense;
-
-    // Collect all events for the current period from the already-grouped data
-    const allIncome: ItemEvent[] = [];
-    const allExpense: ItemEvent[] = [];
-
-    eventsByPeriod.forEach((periodData) => {
-      allIncome.push(...periodData.income);
-      allExpense.push(...periodData.expense);
-    });
-
-    return {
-      chartData: data,
-      summaryStats: {
-        totalIncome,
-        totalExpense,
-        netFlow,
-      },
-      allIncomeEvents: allIncome,
-      allExpenseEvents: allExpense,
-    };
-  }, [nonHeaderMergedEvents, categories, currency, selectedPeriod, periodOffset, displayLevels]);
+      displayLevels,
+    ]);
 
   // Legend items (Income and Expenses only - Net Flow shown separately above)
   const legendItems = useMemo<TreeLegendItem[]>(() => {
@@ -437,7 +482,11 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       .data(chartData)
       .join('rect')
       .attr('class', 'bar-income')
-      .attr('x', (d) => (xBandScale(d.label) ?? 0) + (bandWidth - 2 * barWidth - barGap) / 2)
+      .attr(
+        'x',
+        (d) =>
+          (xBandScale(d.label) ?? 0) + (bandWidth - 2 * barWidth - barGap) / 2,
+      )
       .attr('width', barWidth)
       .attr('y', yScale(0))
       .attr('height', 0)
@@ -460,7 +509,14 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       .data(chartData)
       .join('rect')
       .attr('class', 'bar-expense')
-      .attr('x', (d) => (xBandScale(d.label) ?? 0) + (bandWidth - 2 * barWidth - barGap) / 2 + barWidth + barGap)
+      .attr(
+        'x',
+        (d) =>
+          (xBandScale(d.label) ?? 0) +
+          (bandWidth - 2 * barWidth - barGap) / 2 +
+          barWidth +
+          barGap,
+      )
       .attr('width', barWidth)
       .attr('y', yScale(0))
       .attr('height', 0)
@@ -506,10 +562,12 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     // Add net flow dots with count badges (using band scale centers for alignment)
     const dotGroups = g
       .selectAll('.dot-group')
-      .data(chartData.map(d => ({
-        ...d,
-        totalEvents: d.incomeEvents.length + d.expenseEvents.length
-      })))
+      .data(
+        chartData.map((d) => ({
+          ...d,
+          totalEvents: d.incomeEvents.length + d.expenseEvents.length,
+        })),
+      )
       .join('g')
       .attr('class', 'dot-group')
       .attr('transform', (d) => {
@@ -534,22 +592,24 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
 
     // Add count badge if more than one event
     dotGroups
-      .filter(d => d.totalEvents > 1)
+      .filter((d) => d.totalEvents > 1)
       .append('g')
       .attr('transform', 'translate(6, -6)')
-      .each(function(d) {
+      .each(function (d) {
         const badge = select(this);
         const badgeColor = d.net >= 0 ? '#3b82f6' : '#ef4444';
 
         // Background circle for count
-        badge.append('circle')
+        badge
+          .append('circle')
           .attr('r', 8)
           .attr('fill', badgeColor)
           .attr('stroke', 'var(--ion-background-color)')
           .attr('stroke-width', 1.5);
 
         // Count text
-        badge.append('text')
+        badge
+          .append('text')
           .attr('text-anchor', 'middle')
           .attr('dy', '0.35em')
           .attr('fill', 'var(--ion-background-color)')
@@ -559,15 +619,16 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       });
 
     // Add X axis using band scale for proper alignment
-    const xAxis = axisBottom(xBandScale)
-      .tickFormat((d) => d as string);
+    const xAxis = axisBottom(xBandScale).tickFormat((d) => d as string);
 
-    const xAxisGroup = g.append('g')
+    const xAxisGroup = g
+      .append('g')
       .attr('class', 'x-axis')
       .attr('transform', `translate(0,${dims.innerHeight})`)
       .call(xAxis);
 
-    xAxisGroup.selectAll('text')
+    xAxisGroup
+      .selectAll('text')
       .style('text-anchor', 'end')
       .attr('dx', '-.8em')
       .attr('dy', '.15em')
@@ -685,7 +746,17 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
           });
         });
     }
-  }, [svgElement, chartData, fontSize, scaledFontSizes, currency, dimensionsKey, chartMode, categories, displayLevels]);
+  }, [
+    svgElement,
+    chartData,
+    fontSize,
+    scaledFontSizes,
+    currency,
+    dimensionsKey,
+    chartMode,
+    categories,
+    displayLevels,
+  ]);
 
   // Handle hover effects
   useEffect(() => {
@@ -697,12 +768,17 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       const type = hoveredLegendItem.id;
 
       // Check if this is a parent item (income, expense, net) or a child item (individual event)
-      const isParent = type === 'income' || type === 'expense' || type === 'net';
+      const isParent =
+        type === 'income' || type === 'expense' || type === 'net';
 
       if (isParent) {
         // Hovering over parent - highlight all bars of that type
-        svg.selectAll('.bar-income').style('opacity', type === 'income' ? 1 : 0.3);
-        svg.selectAll('.bar-expense').style('opacity', type === 'expense' ? 1 : 0.3);
+        svg
+          .selectAll('.bar-income')
+          .style('opacity', type === 'income' ? 1 : 0.3);
+        svg
+          .selectAll('.bar-expense')
+          .style('opacity', type === 'expense' ? 1 : 0.3);
         svg.select('.line-net').style('opacity', type === 'net' ? 1 : 0.3);
         svg.selectAll('.dot-group').style('opacity', type === 'net' ? 1 : 0.3);
       } else {
@@ -713,8 +789,8 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
 
         // Find which period contains this event
         chartData.forEach((d, i) => {
-          const hasIncomeEvent = d.incomeEvents.some(e => e.id === eventId);
-          const hasExpenseEvent = d.expenseEvents.some(e => e.id === eventId);
+          const hasIncomeEvent = d.incomeEvents.some((e) => e.id === eventId);
+          const hasExpenseEvent = d.expenseEvents.some((e) => e.id === eventId);
 
           if (hasIncomeEvent) {
             periodIndex = i;
@@ -727,16 +803,20 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
 
         if (periodIndex >= 0) {
           // Highlight only the bars for this period
-          svg.selectAll('.bar-income').style('opacity', (d, i) =>
-            i === periodIndex && eventType === 'income' ? 1 : 0.3
-          );
-          svg.selectAll('.bar-expense').style('opacity', (d, i) =>
-            i === periodIndex && eventType === 'expense' ? 1 : 0.3
-          );
+          svg
+            .selectAll('.bar-income')
+            .style('opacity', (d, i) =>
+              i === periodIndex && eventType === 'income' ? 1 : 0.3,
+            );
+          svg
+            .selectAll('.bar-expense')
+            .style('opacity', (d, i) =>
+              i === periodIndex && eventType === 'expense' ? 1 : 0.3,
+            );
           svg.select('.line-net').style('opacity', 0.3);
-          svg.selectAll('.dot-group').style('opacity', (d, i) =>
-            i === periodIndex ? 1 : 0.3
-          );
+          svg
+            .selectAll('.dot-group')
+            .style('opacity', (d, i) => (i === periodIndex ? 1 : 0.3));
         }
       }
     } else {
@@ -762,7 +842,9 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   );
   const isCurrentPeriod = today >= startDate && today < endDate;
   // Check if there's actual cash flow data (non-zero income or expenses)
-  const hasData = chartData.length > 0 && (summaryStats.totalIncome > 0 || summaryStats.totalExpense > 0);
+  const hasData =
+    chartData.length > 0 &&
+    (summaryStats.totalIncome > 0 || summaryStats.totalExpense > 0);
 
   // Empty message for no data
   const emptyMessage = isCurrentPeriod ? (
@@ -800,7 +882,12 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         }}
       >
         No transactions recorded for{' '}
-        {getPeriodDisplayName(selectedPeriod, startDate, endDate, isCurrentPeriod)}
+        {getPeriodDisplayName(
+          selectedPeriod,
+          startDate,
+          endDate,
+          isCurrentPeriod,
+        )}
       </p>
     </div>
   ) : (
@@ -813,7 +900,12 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         }}
       >
         No cash flow data for{' '}
-        {getPeriodDisplayName(selectedPeriod, startDate, endDate, isCurrentPeriod)}
+        {getPeriodDisplayName(
+          selectedPeriod,
+          startDate,
+          endDate,
+          isCurrentPeriod,
+        )}
       </p>
       <p
         style={{
@@ -827,12 +919,18 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   );
 
   // Render chart content
-  const renderChartContent = (_containerRef: React.RefObject<HTMLDivElement | null>, layoutDimensions: { width: number; height: number }) => {
+  const renderChartContent = (
+    _containerRef: React.RefObject<HTMLDivElement | null>,
+    layoutDimensions: { width: number; height: number },
+  ) => {
     // Update dimensions ref without causing setState during render
-    if (dimensionsRef.current.width !== layoutDimensions.width || dimensionsRef.current.height !== layoutDimensions.height) {
+    if (
+      dimensionsRef.current.width !== layoutDimensions.width ||
+      dimensionsRef.current.height !== layoutDimensions.height
+    ) {
       dimensionsRef.current = layoutDimensions;
       // Trigger chart re-render via a ref update that useEffect will detect
-      setTimeout(() => setDimensionsKey(prev => prev + 1), 0);
+      setTimeout(() => setDimensionsKey((prev) => prev + 1), 0);
     }
 
     return (
@@ -856,43 +954,54 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         >
           <svg
             ref={svgCallbackRef}
-            width={chartMode === 'sankey' ? layoutDimensions.width : svgWidthRef.current}
+            width={
+              chartMode === 'sankey'
+                ? layoutDimensions.width
+                : svgWidthRef.current
+            }
             height={layoutDimensions.height}
-            style={{ display: 'block', minWidth: chartMode === 'sankey' ? 'auto' : layoutDimensions.width }}
+            style={{
+              display: 'block',
+              minWidth:
+                chartMode === 'sankey' ? 'auto' : layoutDimensions.width,
+            }}
           />
         </div>
 
         {/* Scroll indicators - fade gradients on edges (only for bars mode) */}
-        {chartMode === 'bars' && svgWidthRef.current > layoutDimensions.width && (
-          <>
-            {/* Left scroll indicator */}
-            <div
-              style={{
-                position: 'absolute',
-                left: 0,
-                top: 0,
-                bottom: 0,
-                width: '40px',
-                background: 'linear-gradient(to right, var(--ion-background-color), transparent)',
-                pointerEvents: 'none',
-                zIndex: 1,
-              }}
-            />
-            {/* Right scroll indicator */}
-            <div
-              style={{
-                position: 'absolute',
-                right: 0,
-                top: 0,
-                bottom: 0,
-                width: '40px',
-                background: 'linear-gradient(to left, var(--ion-background-color), transparent)',
-                pointerEvents: 'none',
-                zIndex: 1,
-              }}
-            />
-          </>
-        )}
+        {chartMode === 'bars' &&
+          svgWidthRef.current > layoutDimensions.width && (
+            <>
+              {/* Left scroll indicator */}
+              <div
+                style={{
+                  position: 'absolute',
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: '40px',
+                  background:
+                    'linear-gradient(to right, var(--ion-background-color), transparent)',
+                  pointerEvents: 'none',
+                  zIndex: 1,
+                }}
+              />
+              {/* Right scroll indicator */}
+              <div
+                style={{
+                  position: 'absolute',
+                  right: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: '40px',
+                  background:
+                    'linear-gradient(to left, var(--ion-background-color), transparent)',
+                  pointerEvents: 'none',
+                  zIndex: 1,
+                }}
+              />
+            </>
+          )}
 
         <D3Tooltip
           visible={tooltipData.visible}
@@ -914,7 +1023,8 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                     fontWeight: 600,
                   }}
                 >
-                  Income: {formatTooltipCurrency(tooltipData.data.income, currency)}
+                  Income:{' '}
+                  {formatTooltipCurrency(tooltipData.data.income, currency)}
                 </p>
               )}
               {tooltipData.type === 'expense' && (
@@ -926,7 +1036,8 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                     fontWeight: 600,
                   }}
                 >
-                  Expenses: {formatTooltipCurrency(tooltipData.data.expense, currency)}
+                  Expenses:{' '}
+                  {formatTooltipCurrency(tooltipData.data.expense, currency)}
                 </p>
               )}
               {tooltipData.type === 'net' && (
@@ -999,7 +1110,8 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                       marginTop: '8px',
                     }}
                   >
-                    Net Flow: {formatTooltipCurrency(tooltipData.data.net, currency)}
+                    Net Flow:{' '}
+                    {formatTooltipCurrency(tooltipData.data.net, currency)}
                   </p>
                 </>
               )}
@@ -1027,14 +1139,26 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
           gap: '12px',
         }}
       >
-        <IonLabel style={{ fontSize: `${scaledFontSizes.tooltip}px`, fontWeight: '500' }}>
+        <IonLabel
+          style={{
+            fontSize: `${scaledFontSizes.tooltip}px`,
+            fontWeight: '500',
+          }}
+        >
           Bars
         </IonLabel>
         <IonToggle
           checked={chartMode === 'sankey'}
-          onIonChange={(e) => setChartMode(e.detail.checked ? 'sankey' : 'bars')}
+          onIonChange={(e) =>
+            setChartMode(e.detail.checked ? 'sankey' : 'bars')
+          }
         />
-        <IonLabel style={{ fontSize: `${scaledFontSizes.tooltip}px`, fontWeight: '500' }}>
+        <IonLabel
+          style={{
+            fontSize: `${scaledFontSizes.tooltip}px`,
+            fontWeight: '500',
+          }}
+        >
           Flow Diagram
         </IonLabel>
       </div>
