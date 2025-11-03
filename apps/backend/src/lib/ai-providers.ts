@@ -35,6 +35,27 @@ export interface AIResponse {
   temperature?: number; // Temperature used for generation
 }
 
+/**
+ * Configuration for context caching
+ * Allows caching of static system prompts to reduce costs
+ */
+export interface CacheConfig {
+  systemPrompt: string; // Static content to cache
+  ttlSeconds?: number; // Cache TTL (default: 6 hours = 21600s)
+  cacheKey?: string; // Optional key for cache management
+}
+
+/**
+ * Extended AI response with cache information
+ */
+export interface AIResponseWithCache extends AIResponse {
+  cacheInfo?: {
+    cacheHit: boolean; // Whether cache was used
+    cachedTokens: number; // Number of tokens served from cache
+    cacheName?: string; // Gemini cache resource name
+  };
+}
+
 export interface StreamChunk {
   content: string;
   done: boolean;
@@ -196,6 +217,33 @@ class AIProviderService {
     return this.getGeminiCompletion(messages, model, temperature);
   }
 
+  /**
+   * Get completion with context caching support
+   *
+   * Caches the system prompt to reduce costs by 75% for cached tokens.
+   * Ideal for scenarios where the system prompt is static but user prompts change.
+   *
+   * @param messages - Must include user messages only (system prompt in cacheConfig)
+   * @param cacheConfig - Configuration for caching the system prompt
+   * @param level - Reasoning level (use 'low' for Flash model which supports caching)
+   * @param temperature - Optional temperature override
+   * @returns AIResponseWithCache including cache hit information
+   */
+  async getCompletionWithCache(
+    messages: AIMessage[],
+    cacheConfig: CacheConfig,
+    level: ReasoningLevel = 'low',
+    temperature?: number,
+  ): Promise<AIResponseWithCache> {
+    const { model } = this.getProviderForReasoningLevel(level);
+
+    if (!this.gemini) {
+      throw new Error('Gemini is not configured. Please set GEMINI_API_KEY.');
+    }
+
+    return this.getGeminiCompletionWithCache(messages, cacheConfig, model, temperature);
+  }
+
   private async getGeminiCompletion(
     messages: AIMessage[],
     model: string,
@@ -273,6 +321,178 @@ class AIProviderService {
             : Math.pow(2, attempt) * 1000; // Exponential backoff: 1s, 2s, 4s
 
           console.log(`[AI Provider] Rate limited (attempt ${attempt + 1}/${maxRetries}), retrying in ${waitMs}ms`);
+
+          if (attempt < maxRetries - 1) {
+            await new Promise(resolve => setTimeout(resolve, waitMs));
+            continue;
+          }
+        }
+
+        // Non-429 error or final attempt - throw
+        throw error;
+      }
+    }
+
+    throw lastError || new Error('Failed after retries');
+  }
+
+  /**
+   * Private method for Gemini completion with context caching
+   *
+   * Uses Gemini's context caching API to cache static system prompts.
+   * This reduces costs by 75% for cached tokens.
+   */
+  private async getGeminiCompletionWithCache(
+    messages: AIMessage[],
+    cacheConfig: CacheConfig,
+    model: string,
+    temperature?: number,
+  ): Promise<AIResponseWithCache> {
+    if (!this.gemini) throw new Error('Gemini is not configured');
+
+    const maxRetries = 3;
+    let lastError: Error | null = null;
+
+    for (let attempt = 0; attempt < maxRetries; attempt++) {
+      try {
+        console.log(`[AI Provider] Starting Gemini completion WITH CACHE using model: ${model} (attempt ${attempt + 1}/${maxRetries})`);
+
+        const effectiveTemperature = temperature ?? this.getDefaultTemperature(model);
+        const ttl = cacheConfig.ttlSeconds || 21600; // Default 6 hours
+
+        // Build the cached content request
+        const cachedContent = {
+          model: `models/${model}`,
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: cacheConfig.systemPrompt }]
+            }
+          ],
+          ttl: `${ttl}s`,
+          displayName: cacheConfig.cacheKey || 'system-prompt-cache'
+        };
+
+        console.log('[AI Provider] Creating cached content, TTL:', ttl, 'seconds');
+
+        // Create or retrieve cache using REST API
+        // Note: GoogleGenerativeAI SDK doesn't support caching yet, so we use fetch
+        const apiKey = process.env.GEMINI_API_KEY;
+        if (!apiKey) throw new Error('GEMINI_API_KEY not configured');
+
+        const cacheResponse = await globalThis.fetch(
+          `https://generativelanguage.googleapis.com/v1beta/cachedContents`,
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey
+            },
+            body: JSON.stringify(cachedContent)
+          }
+        );
+
+        if (!cacheResponse.ok) {
+          const errorData = await cacheResponse.text();
+
+          // Check if cache is too small (< 1024 tokens required by Gemini)
+          // In this case, fallback to non-cached completion
+          if (cacheResponse.status === 400 && errorData.includes('too small')) {
+            console.log('[AI Provider] Cache too small (<1024 tokens), falling back to non-cached completion');
+
+            // Merge system prompt with user messages and call non-cached version
+            const mergedMessages = [
+              { role: 'system' as const, content: cacheConfig.systemPrompt },
+              ...messages
+            ];
+
+            const response = await this.getGeminiCompletion(mergedMessages, model, temperature);
+
+            // Return with empty cache info to indicate no caching was used
+            return {
+              ...response,
+              cacheInfo: {
+                cacheHit: false,
+                cachedTokens: 0
+              }
+            };
+          }
+
+          throw new Error(`Failed to create cache: ${cacheResponse.status} ${errorData}`);
+        }
+
+        const cache = await cacheResponse.json() as { name: string };
+        const cacheName = cache.name;
+
+        console.log('[AI Provider] Cache created:', cacheName);
+
+        // Now use the cached content with the generative model
+        // Note: SDK expects full CachedContent type, but API only needs { name: string }
+        // Use double cast to bypass type checking since SDK types don't match API reality
+        const geminiModel = this.gemini.getGenerativeModel({
+          model,
+          generationConfig: {
+            temperature: effectiveTemperature,
+            maxOutputTokens: 65536,
+            responseMimeType: 'application/json',
+          },
+          cachedContent: { name: cacheName } as unknown as Parameters<typeof this.gemini.getGenerativeModel>[0]['cachedContent']
+        });
+
+        // Build chat history from remaining messages
+        const history = messages.slice(0, -1).map((msg) => ({
+          role: msg.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: msg.content }],
+        }));
+
+        const chat = geminiModel.startChat({ history });
+        const lastMessage = messages[messages.length - 1];
+
+        console.log('[AI Provider] Sending message with cached context, content length:', lastMessage.content.length);
+        const startTime = Date.now();
+
+        const result = await chat.sendMessage(lastMessage.content);
+
+        console.log(`[AI Provider] Gemini responded (with cache) in ${Date.now() - startTime}ms`);
+
+        const response = result.response;
+        const usage = response.usageMetadata;
+
+        // Calculate cached tokens (system prompt tokens)
+        const cachedTokens = usage?.cachedContentTokenCount || 0;
+
+        return {
+          content: response.text(),
+          tokens: {
+            prompt: usage?.promptTokenCount || 0,
+            completion: usage?.candidatesTokenCount || 0,
+            total: (usage?.promptTokenCount || 0) + (usage?.candidatesTokenCount || 0),
+          },
+          provider: 'gemini',
+          model,
+          temperature: effectiveTemperature,
+          cacheInfo: {
+            cacheHit: cachedTokens > 0,
+            cachedTokens,
+            cacheName
+          }
+        };
+      } catch (error) {
+        lastError = error as Error;
+        const geminiError = error as GeminiError;
+
+        // Check if it's a 429 rate limit error
+        if (geminiError.status === 429) {
+          const retryInfo = geminiError.errorDetails?.find(
+            (d) => d['@type'] === 'type.googleapis.com/google.rpc.RetryInfo'
+          );
+          const retryDelay = retryInfo?.retryDelay;
+
+          const waitMs = retryDelay
+            ? parseInt(retryDelay.replace('s', '')) * 1000
+            : Math.pow(2, attempt) * 1000;
+
+          console.log(`[AI Provider] Rate limited with cache (attempt ${attempt + 1}/${maxRetries}), retrying in ${waitMs}ms`);
 
           if (attempt < maxRetries - 1) {
             await new Promise(resolve => setTimeout(resolve, waitMs));

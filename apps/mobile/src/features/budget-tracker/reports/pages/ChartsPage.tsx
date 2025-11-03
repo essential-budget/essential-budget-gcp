@@ -61,7 +61,7 @@ const ChartsPage: React.FC = () => {
   // Update URL when chart changes
   useEffect(() => {
     if (budgetId && selectedChart) {
-      const newRoute = ROUTES.BUDGET_TRACKER_ANALYTICS_CHART.replace(
+      const newRoute = ROUTES.BUDGET_TRACKER_REPORTS_CHART.replace(
         ':budgetId',
         budgetId,
       ).replace(':chartName', selectedChart);
@@ -163,7 +163,11 @@ const ChartsPage: React.FC = () => {
   // This ensures the chart always has headers for proper balance calculations,
   // independent of the Planner's headerType preference
   const eventsWithHeaders = useMemo(() => {
-    if (items.length === 0 || accounts.length === 0 || categories.length === 0) {
+    if (
+      items.length === 0 ||
+      accounts.length === 0 ||
+      categories.length === 0
+    ) {
       return [];
     }
 
@@ -187,17 +191,14 @@ const ChartsPage: React.FC = () => {
 
   // For account balance chart, use independently calculated events with headers
   // For other charts, use itemEvents$ from service and filter out headers
-  const filteredEvents = useMemo(
-    () => {
-      if (selectedChart === 'account-balance') {
-        // Use events with headers for account balance chart
-        return eventsWithHeaders;
-      }
-      // Filter out headers for other charts
-      return itemEvents.filter((event): event is ItemEvent => !event.header);
-    },
-    [eventsWithHeaders, itemEvents, selectedChart],
-  );
+  const filteredEvents = useMemo(() => {
+    if (selectedChart === 'account-balance') {
+      // Use events with headers for account balance chart
+      return eventsWithHeaders;
+    }
+    // Filter out headers for other charts
+    return itemEvents.filter((event): event is ItemEvent => !event.header);
+  }, [eventsWithHeaders, itemEvents, selectedChart]);
 
   const currentChartTitle = useMemo(() => {
     const chart = chartTypes.find((c) => c.id === selectedChart);

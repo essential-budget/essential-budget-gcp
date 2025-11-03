@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { createUserRepository, createBackupRepository } from '../repositories';
-import { requirePremium } from '../middleware/auth';
 import { createTrackedAIProvider } from '../lib/services/ai-provider-tracked.service';
 import type { AIMessage } from '../lib/ai-providers';
 import { PromptGenerationService, type FileSection } from '@my-eb-app/shared';
@@ -46,7 +45,7 @@ export const budgetAIRoutes = new Hono<{ Variables: UserContext }>();
  * - Validating the response with Zod schemas
  * - Creating the budget via the restore mechanism
  */
-budgetAIRoutes.post('/create-with-ai', requirePremium, async (c) => {
+budgetAIRoutes.post('/create-with-ai', async (c) => {
   const correlationId = getCorrelationId(c);
 
   try {
@@ -127,7 +126,7 @@ budgetAIRoutes.post('/create-with-ai', requirePremium, async (c) => {
         pgUser.id,
         'budget-create',
         messages,
-        'high',
+        'minimal', // Use minimal (Flash-Lite) for simple JSON generation
         undefined,
         correlationId
       );
@@ -299,7 +298,7 @@ budgetAIRoutes.post('/create-with-ai', requirePremium, async (c) => {
  *
  * Note: Transactions are parsed on frontend and included in the prompt
  */
-budgetAIRoutes.post('/match-transactions', requirePremium, async (c) => {
+budgetAIRoutes.post('/match-transactions', async (c) => {
   const correlationId = c.req.header('X-Correlation-ID') || 'unknown';
 
   try {
@@ -359,7 +358,7 @@ budgetAIRoutes.post('/match-transactions', requirePremium, async (c) => {
         pgUser.id,
         'transaction-match',
         messages,
-        'medium',
+        'minimal', // Use minimal (Flash-Lite) for transaction matching
         undefined,
         correlationId
       );
@@ -458,7 +457,7 @@ budgetAIRoutes.post('/match-transactions', requirePremium, async (c) => {
 });
 
 // POST /api/budgets/ai-create - Create budget from AI data
-budgetAIRoutes.post('/ai-create', requirePremium, async (c) => {
+budgetAIRoutes.post('/ai-create', async (c) => {
   const user = c.get('user');
   const correlationId = c.req.header('X-Correlation-ID') || 'unknown';
   if (!user) return c.json({ error: 'Unauthorized' }, 401);

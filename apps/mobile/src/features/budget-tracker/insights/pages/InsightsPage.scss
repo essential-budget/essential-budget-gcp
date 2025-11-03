@@ -1,0 +1,122 @@
+.insights-page {
+  .insights-container {
+    padding: 1rem;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+
+  .section-header {
+    margin-bottom: 1.5rem;
+    display: flex;
+    flex-direction: column;
+
+    h2 {
+      margin: 0 0 0.5rem;
+      font-size: 1.75rem;
+      font-weight: 700;
+    }
+
+    .section-description {
+      display: block;
+      margin: 0 0 0.5rem;
+      color: var(--ion-color-medium);
+      font-size: 0.938rem;
+      line-height: 1.5;
+    }
+  }
+
+  .opportunities-section,
+  .analytics-section {
+    padding-bottom: 2rem;
+  }
+
+  .budget-summary {
+    margin-top: 2rem;
+    padding: 1.5rem;
+    background: var(--ion-color-light);
+    border-radius: 0.75rem;
+
+    h3 {
+      margin: 0 0 1rem;
+      font-size: 1.125rem;
+      font-weight: 600;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 1rem;
+    }
+
+    .summary-item {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+
+      .label {
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--ion-color-medium);
+      }
+
+      .value {
+        font-size: 1.25rem;
+        font-weight: 700;
+
+        &.income {
+          color: var(--ion-color-success);
+        }
+
+        &.expense {
+          color: var(--ion-color-danger);
+        }
+
+        &.surplus {
+          color: var(--ion-color-primary);
+        }
+      }
+    }
+  }
+
+  .coming-soon {
+    padding: 3rem 1rem;
+    text-align: center;
+    color: var(--ion-color-medium);
+
+    p {
+      margin: 0.5rem 0;
+      font-size: 1rem;
+
+      &:first-child {
+        font-size: 1.125rem;
+        font-weight: 600;
+        color: var(--ion-text-color);
+      }
+    }
+  }
+}
+
+// Dark mode adjustments
+@media (prefers-color-scheme: dark) {
+  .insights-page {
+    .budget-summary {
+      background: var(--ion-color-step-100);
+    }
+  }
+}
+
+// Tablet and desktop
+@media (min-width: 768px) {
+  .insights-page {
+    .insights-container {
+      padding: 2rem;
+    }
+
+    .budget-summary {
+      .summary-grid {
+        grid-template-columns: repeat(4, 1fr);
+      }
+    }
+  }
+}

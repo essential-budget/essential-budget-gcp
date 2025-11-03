@@ -120,14 +120,94 @@ function calculateTokenCostWithPricing(
   totalCostCents: number;
 } {
   // Convert from per-million to actual token count
-  // Round up to ensure we never undercharge
-  const promptCostCents = Math.ceil((promptTokens * pricing.promptCentsPerMillion) / 1_000_000);
-  const completionCostCents = Math.ceil((completionTokens * pricing.completionCentsPerMillion) / 1_000_000);
+  // Keep full precision for accurate cost tracking
+  const promptCostCents = (promptTokens * pricing.promptCentsPerMillion) / 1_000_000;
+  const completionCostCents = (completionTokens * pricing.completionCentsPerMillion) / 1_000_000;
 
   return {
     promptCostCents,
     completionCostCents,
     totalCostCents: promptCostCents + completionCostCents,
+  };
+}
+
+/**
+ * Calculate cost with context caching discount
+ *
+ * Cached tokens cost 25% of regular input tokens (75% discount).
+ * Non-cached tokens are charged at full price.
+ *
+ * @param model - The Gemini model name
+ * @param promptTokens - Number of prompt/input tokens (non-cached)
+ * @param completionTokens - Number of completion/output tokens
+ * @param cachedTokens - Number of cached input tokens (75% discount)
+ * @returns Object with costs in cents including cache savings
+ */
+export function calculateCachedTokenCost(
+  model: string,
+  promptTokens: number,
+  completionTokens: number,
+  cachedTokens: number
+): {
+  promptCostCents: number;
+  completionCostCents: number;
+  totalCostCents: number;
+  cachedCostCents: number;
+  cacheSavingsCents: number;
+} {
+  const pricing = GEMINI_PRICING[model];
+
+  if (!pricing) {
+    console.warn(`[Gemini Pricing] Unknown model: ${model}, using default pricing`);
+    // Default to Flash pricing if model not found
+    const defaultPricing = GEMINI_PRICING['gemini-1.5-flash'];
+    return calculateCachedTokenCostWithPricing(
+      defaultPricing,
+      promptTokens,
+      completionTokens,
+      cachedTokens
+    );
+  }
+
+  return calculateCachedTokenCostWithPricing(
+    pricing,
+    promptTokens,
+    completionTokens,
+    cachedTokens
+  );
+}
+
+function calculateCachedTokenCostWithPricing(
+  pricing: ModelPricing,
+  promptTokens: number,
+  completionTokens: number,
+  cachedTokens: number
+): {
+  promptCostCents: number;
+  completionCostCents: number;
+  totalCostCents: number;
+  cachedCostCents: number;
+  cacheSavingsCents: number;
+} {
+  // Non-cached prompt tokens at full price (keep full precision)
+  const promptCostCents = (promptTokens * pricing.promptCentsPerMillion) / 1_000_000;
+
+  // Completion tokens at full price (keep full precision)
+  const completionCostCents = (completionTokens * pricing.completionCentsPerMillion) / 1_000_000;
+
+  // Cached tokens at 25% of input price (75% discount, keep full precision)
+  const cachedCostCents = (cachedTokens * pricing.promptCentsPerMillion * 0.25) / 1_000_000;
+
+  // Calculate savings (what we would have paid without caching)
+  const fullPriceForCachedTokens = (cachedTokens * pricing.promptCentsPerMillion) / 1_000_000;
+  const cacheSavingsCents = fullPriceForCachedTokens - cachedCostCents;
+
+  return {
+    promptCostCents,
+    completionCostCents,
+    cachedCostCents,
+    cacheSavingsCents,
+    totalCostCents: promptCostCents + completionCostCents + cachedCostCents,
   };
 }
 

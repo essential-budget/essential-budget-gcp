@@ -13,6 +13,7 @@ import {
   calendar,
   time,
   barChart,
+  bulb,
   ellipsisHorizontal,
 } from 'ionicons/icons';
 import {
@@ -32,11 +33,15 @@ import './TabsContainer.scss';
 
 // Lazy load ChartsPage to defer loading chart libraries (d3)
 const ChartsPage = lazy(
-  () => import('@/features/budget-tracker/analytics/pages/ChartsPage'),
+  () => import('@/features/budget-tracker/reports/pages/ChartsPage'),
 );
 // Lazy load PlannerPage to defer loading ExportService (saves ~940 kB initial bundle)
 const PlannerPage = lazy(
   () => import('@/features/budget-tracker/planner/pages/PlannerPage'),
+);
+// Lazy load InsightsPage to defer loading AI/opportunities features
+const InsightsPage = lazy(
+  () => import('@/features/budget-tracker/insights/pages/InsightsPage'),
 );
 import { useApp } from '@/core/features/app/contexts/AppContext';
 
@@ -103,6 +108,7 @@ const TabsContainer: React.FC = () => {
   const isPlannerTabEnabled = hasAccounts && hasCategories && hasItems;
   const isHistoryTabEnabled = true; // History tab is always enabled
   const isChartsTabEnabled = hasAccounts && hasCategories && hasItems; // Charts need data to display
+  const isInsightsTabEnabled = hasAccounts && hasCategories && hasItems; // Insights need budget data to analyze
   const isMoreTabEnabled = true; // More tab is always enabled
 
   return (
@@ -144,7 +150,7 @@ const TabsContainer: React.FC = () => {
           />
           <BudgetRequiredRoute
             exact
-            path={ROUTES.BUDGET_TRACKER_ANALYTICS_CHART}
+            path={ROUTES.BUDGET_TRACKER_REPORTS_CHART}
             render={() => (
               <Suspense fallback={<DelayedSpinner delay={0} />}>
                 <ChartsPage />
@@ -153,10 +159,19 @@ const TabsContainer: React.FC = () => {
           />
           <BudgetRequiredRoute
             exact
-            path={ROUTES.BUDGET_TRACKER_ANALYTICS}
+            path={ROUTES.BUDGET_TRACKER_REPORTS}
             render={() => (
               <Suspense fallback={<DelayedSpinner delay={0} />}>
                 <ChartsPage />
+              </Suspense>
+            )}
+          />
+          <BudgetRequiredRoute
+            exact
+            path={ROUTES.BUDGET_TRACKER_INSIGHTS}
+            render={() => (
+              <Suspense fallback={<DelayedSpinner delay={0} />}>
+                <InsightsPage />
               </Suspense>
             )}
           />
@@ -204,18 +219,32 @@ const TabsContainer: React.FC = () => {
           <IonLabel>History</IonLabel>
         </IonTabButton>
         <IonTabButton
-          key={`analytics-${isChartsTabEnabled}`}
-          tab="analytics"
+          key={`reports-${isChartsTabEnabled}`}
+          tab="reports"
           href={
             isChartsTabEnabled
-              ? ROUTES.BUDGET_TRACKER_ANALYTICS.replace(':budgetId', budgetId)
+              ? ROUTES.BUDGET_TRACKER_REPORTS.replace(':budgetId', budgetId)
               : undefined
           }
           disabled={!isChartsTabEnabled}
           className={!isChartsTabEnabled ? 'tab-disabled' : ''}
         >
           <IonIcon icon={barChart} />
-          <IonLabel>Analytics</IonLabel>
+          <IonLabel>Reports</IonLabel>
+        </IonTabButton>
+        <IonTabButton
+          key={`insights-${isInsightsTabEnabled}`}
+          tab="insights"
+          href={
+            isInsightsTabEnabled
+              ? ROUTES.BUDGET_TRACKER_INSIGHTS.replace(':budgetId', budgetId)
+              : undefined
+          }
+          disabled={!isInsightsTabEnabled}
+          className={!isInsightsTabEnabled ? 'tab-disabled' : ''}
+        >
+          <IonIcon icon={bulb} />
+          <IonLabel>Insights</IonLabel>
         </IonTabButton>
         {/* <IonTabButton
           tab="more"

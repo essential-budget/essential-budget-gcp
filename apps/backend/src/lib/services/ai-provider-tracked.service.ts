@@ -7,10 +7,10 @@
 
 import { aiProvider as baseAIProvider } from '../ai-providers';
 import { createAIUsageRepository, type AIUsageRepository } from '../../repositories/ai-usage.repository';
-import { calculateTokenCost, getMonthlyTokenLimit } from '../config/gemini-pricing.config';
+import { calculateTokenCost, calculateCachedTokenCost, getMonthlyTokenLimit } from '../config/gemini-pricing.config';
 import { HTTPException } from 'hono/http-exception';
 import type { RepositoryOptions } from '../../repositories/base.repository';
-import type { AIMessage, AIResponse, ReasoningLevel, StreamChunk } from '../ai-providers';
+import type { AIMessage, AIResponse, AIResponseWithCache, CacheConfig, ReasoningLevel, StreamChunk } from '../ai-providers';
 
 export class TrackedAIProvider {
   private repository: AIUsageRepository;
@@ -131,6 +131,120 @@ export class TrackedAIProvider {
         requestId, // Internal request ID
         correlationId, // Correlation ID from HTTP header
         error: error instanceof Error ? error.message : 'Unknown error',
+      });
+
+      throw error;
+    }
+  }
+
+  /**
+   * Get completion with context caching and automatic usage tracking
+   *
+   * Caches static system prompts to reduce costs by 75% for cached tokens.
+   * Automatically tracks both cached and non-cached token usage.
+   *
+   * @param userId - User ID for usage tracking and limit enforcement
+   * @param endpoint - Endpoint identifier for usage tracking
+   * @param messages - User messages (system prompt in cacheConfig)
+   * @param cacheConfig - Configuration for caching the system prompt
+   * @param level - Reasoning level (use 'low' for Flash model which supports caching)
+   * @param temperature - Optional temperature override
+   * @param correlationId - Optional correlation ID from HTTP header
+   * @returns AIResponseWithCache including cache hit information
+   */
+  async getCompletionWithCache(
+    userId: string,
+    endpoint: string,
+    messages: AIMessage[],
+    cacheConfig: CacheConfig,
+    level: ReasoningLevel = 'low',
+    temperature?: number,
+    correlationId?: string
+  ): Promise<AIResponseWithCache> {
+    // Check token limit before making request
+    await this.checkTokenLimit(userId);
+
+    const startTime = Date.now();
+    const requestId = this.generateRequestId();
+
+    try {
+      // Get completion with caching from base provider
+      const response = await baseAIProvider.getCompletionWithCache(
+        messages,
+        cacheConfig,
+        level,
+        temperature
+      );
+      const responseTime = Date.now() - startTime;
+
+      // Calculate costs with cache discount
+      const costs = calculateCachedTokenCost(
+        response.model,
+        response.tokens.prompt,
+        response.tokens.completion,
+        response.cacheInfo?.cachedTokens || 0
+      );
+
+      // Record usage with cache metadata
+      await this.repository.recordUsage({
+        userId,
+        endpoint,
+        model: response.model,
+        reasoningLevel: level,
+        promptTokens: response.tokens.prompt,
+        completionTokens: response.tokens.completion,
+        totalTokens: response.tokens.total,
+        responseTimeMs: responseTime,
+        promptCostCents: costs.promptCostCents,
+        completionCostCents: costs.completionCostCents,
+        totalCostCents: costs.totalCostCents,
+        requestId,
+        correlationId,
+        metadata: {
+          temperature: response.temperature,
+          cacheHit: response.cacheInfo?.cacheHit || false,
+          cachedTokens: response.cacheInfo?.cachedTokens || 0,
+          cacheName: response.cacheInfo?.cacheName,
+          cacheKey: cacheConfig.cacheKey,
+        },
+      });
+
+      // Check if this request pushed user over limit
+      const postUsage = await this.repository.getUserMonthlyUsage(userId);
+      const limit = getMonthlyTokenLimit();
+      if (postUsage.totalTokens >= limit) {
+        console.warn(`[AI Usage] User ${userId} exceeded monthly limit with this cached request`);
+      }
+
+      // Log cache effectiveness
+      if (response.cacheInfo?.cacheHit) {
+        console.log(`[AI Usage] Cache hit! Saved ${response.cacheInfo.cachedTokens} tokens (75% discount)`);
+      }
+
+      return response;
+    } catch (error) {
+      const responseTime = Date.now() - startTime;
+
+      // Record failed request
+      await this.repository.recordUsage({
+        userId,
+        endpoint,
+        model: 'unknown',
+        reasoningLevel: level,
+        promptTokens: 0,
+        completionTokens: 0,
+        totalTokens: 0,
+        responseTimeMs: responseTime,
+        promptCostCents: 0,
+        completionCostCents: 0,
+        totalCostCents: 0,
+        requestId,
+        correlationId,
+        error: error instanceof Error ? error.message : 'Unknown error',
+        metadata: {
+          cacheAttempted: true,
+          cacheKey: cacheConfig.cacheKey,
+        },
       });
 
       throw error;

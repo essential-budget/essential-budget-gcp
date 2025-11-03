@@ -14,8 +14,10 @@ export const ROUTES = {
   BUDGET_TRACKER_PLANNER: '/tracker/budget/:budgetId/planner',
   BUDGET_TRACKER_MORE: '/tracker/budget/:budgetId/more',
   BUDGET_TRACKER_HISTORY: '/tracker/budget/:budgetId/history',
-  BUDGET_TRACKER_ANALYTICS: '/tracker/budget/:budgetId/analytics',
-  BUDGET_TRACKER_ANALYTICS_CHART: '/tracker/budget/:budgetId/analytics/charts/:chartName',
+  BUDGET_TRACKER_REPORTS: '/tracker/budget/:budgetId/reports',
+  BUDGET_TRACKER_REPORTS_CHART:
+    '/tracker/budget/:budgetId/reports/charts/:chartName',
+  BUDGET_TRACKER_INSIGHTS: '/tracker/budget/:budgetId/insights',
   ABOUT: '/about',
   // Receipt Scanner (ON HOLD)
   // RECEIPT_SCANNER: '/receipt-scanner',
