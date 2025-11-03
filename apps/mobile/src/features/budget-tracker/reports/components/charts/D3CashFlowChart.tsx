@@ -47,6 +47,7 @@ import {
   createLinearScale,
   formatCurrency,
   formatTooltipCurrency,
+  formatTooltipCurrencyFromMajor,
 } from './d3/d3ChartUtils';
 import { renderSankeyChart } from './d3/D3SankeyRenderer';
 import ChartLayout from './ChartLayout';
@@ -1024,7 +1025,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                   }}
                 >
                   Income:{' '}
-                  {formatTooltipCurrency(tooltipData.data.income, currency)}
+                  {formatTooltipCurrencyFromMajor(tooltipData.data.income, currency)}
                 </p>
               )}
               {tooltipData.type === 'expense' && (
@@ -1037,7 +1038,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                   }}
                 >
                   Expenses:{' '}
-                  {formatTooltipCurrency(tooltipData.data.expense, currency)}
+                  {formatTooltipCurrencyFromMajor(tooltipData.data.expense, currency)}
                 </p>
               )}
               {tooltipData.type === 'net' && (
@@ -1053,20 +1054,54 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                           fontWeight: 600,
                         }}
                       >
-                        Income ({tooltipData.data.incomeEvents.length}):
+                        Income: {formatTooltipCurrencyFromMajor(tooltipData.data.income, currency)}
                       </p>
-                      {tooltipData.data.incomeEvents.map((event, idx) => (
-                        <p
-                          key={idx}
-                          style={{
-                            margin: '2px 0 2px 12px',
-                            fontSize: `${scaledFontSizes.tooltip - 1}px`,
-                            color: 'var(--ion-text-color)',
-                          }}
-                        >
-                          • {event.item?.nm || 'Unknown'}
-                        </p>
-                      ))}
+                      {(() => {
+                        // Group events by name and count occurrences
+                        const nameCounts = new Map<string, number>();
+                        tooltipData.data.incomeEvents.forEach((event) => {
+                          const name = event.item?.nm || 'Unknown';
+                          nameCounts.set(name, (nameCounts.get(name) || 0) + 1);
+                        });
+
+                        // Sort by count (descending) then by name
+                        const sortedNames = Array.from(nameCounts.entries()).sort(
+                          (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
+                        );
+
+                        const MAX_ITEMS = 3;
+                        const displayItems = sortedNames.slice(0, MAX_ITEMS);
+                        const remainingCount = sortedNames.length - MAX_ITEMS;
+
+                        return (
+                          <>
+                            {displayItems.map(([name, count], idx) => (
+                              <p
+                                key={idx}
+                                style={{
+                                  margin: '1px 0 1px 12px',
+                                  fontSize: `${scaledFontSizes.tooltip - 1}px`,
+                                  color: 'var(--ion-text-color)',
+                                }}
+                              >
+                                • {name}{count > 1 ? ` (${count})` : ''}
+                              </p>
+                            ))}
+                            {remainingCount > 0 && (
+                              <p
+                                style={{
+                                  margin: '1px 0 1px 12px',
+                                  fontSize: `${scaledFontSizes.tooltip - 1}px`,
+                                  color: 'var(--ion-color-medium)',
+                                  fontStyle: 'italic',
+                                }}
+                              >
+                                ...and {remainingCount} more
+                              </p>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                   )}
 
@@ -1081,20 +1116,54 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                           fontWeight: 600,
                         }}
                       >
-                        Expenses ({tooltipData.data.expenseEvents.length}):
+                        Expenses: {formatTooltipCurrencyFromMajor(tooltipData.data.expense, currency)}
                       </p>
-                      {tooltipData.data.expenseEvents.map((event, idx) => (
-                        <p
-                          key={idx}
-                          style={{
-                            margin: '2px 0 2px 12px',
-                            fontSize: `${scaledFontSizes.tooltip - 1}px`,
-                            color: 'var(--ion-text-color)',
-                          }}
-                        >
-                          • {event.item?.nm || 'Unknown'}
-                        </p>
-                      ))}
+                      {(() => {
+                        // Group events by name and count occurrences
+                        const nameCounts = new Map<string, number>();
+                        tooltipData.data.expenseEvents.forEach((event) => {
+                          const name = event.item?.nm || 'Unknown';
+                          nameCounts.set(name, (nameCounts.get(name) || 0) + 1);
+                        });
+
+                        // Sort by count (descending) then by name
+                        const sortedNames = Array.from(nameCounts.entries()).sort(
+                          (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
+                        );
+
+                        const MAX_ITEMS = 3;
+                        const displayItems = sortedNames.slice(0, MAX_ITEMS);
+                        const remainingCount = sortedNames.length - MAX_ITEMS;
+
+                        return (
+                          <>
+                            {displayItems.map(([name, count], idx) => (
+                              <p
+                                key={idx}
+                                style={{
+                                  margin: '1px 0 1px 12px',
+                                  fontSize: `${scaledFontSizes.tooltip - 1}px`,
+                                  color: 'var(--ion-text-color)',
+                                }}
+                              >
+                                • {name}{count > 1 ? ` (${count})` : ''}
+                              </p>
+                            ))}
+                            {remainingCount > 0 && (
+                              <p
+                                style={{
+                                  margin: '1px 0 1px 12px',
+                                  fontSize: `${scaledFontSizes.tooltip - 1}px`,
+                                  color: 'var(--ion-color-medium)',
+                                  fontStyle: 'italic',
+                                }}
+                              >
+                                ...and {remainingCount} more
+                              </p>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                   )}
 
@@ -1111,7 +1180,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                     }}
                   >
                     Net Flow:{' '}
-                    {formatTooltipCurrency(tooltipData.data.net, currency)}
+                    {formatTooltipCurrencyFromMajor(tooltipData.data.net, currency)}
                   </p>
                 </>
               )}

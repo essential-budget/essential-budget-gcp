@@ -103,6 +103,16 @@ export function formatTooltipCurrency(value: number, currency: string): string {
 }
 
 /**
+ * Format currency for tooltips when value is already in major units (dollars)
+ */
+export function formatTooltipCurrencyFromMajor(value: number, currency: string): string {
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency,
+  }).format(value);
+}
+
+/**
  * Truncate text to fit within a given width
  */
 export function truncateText(text: string, maxLength: number): string {

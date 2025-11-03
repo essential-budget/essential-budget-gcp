@@ -85,22 +85,32 @@ const D3Tooltip: React.FC<D3TooltipProps> = ({
       }
     }
 
-    // Vertical positioning
-    if (top + actualHeight > containerHeight - 10) {
-      // Try above the cursor
-      top = position.y - actualHeight - Math.abs(offset.y);
+    // Vertical positioning - prioritize showing full tooltip
+    const spaceBelow = containerHeight - position.y - 10;
+    const spaceAbove = position.y - 10;
 
-      // If still doesn't fit, find best position
-      if (top < 10) {
-        // Position at a visible spot
-        top = Math.min(position.y + 10, containerHeight - actualHeight - 10);
+    if (actualHeight <= spaceBelow) {
+      // Fits below cursor - use initial position
+      // top already set to position.y + offset.y
+    } else if (actualHeight <= spaceAbove) {
+      // Doesn't fit below but fits above - position above cursor
+      top = position.y - actualHeight - Math.abs(offset.y);
+    } else {
+      // Doesn't fit either place - choose side with more space
+      if (spaceAbove > spaceBelow) {
+        // More space above - pin to top
+        top = 10;
+      } else {
+        // More space below - position as low as possible while staying on screen
+        top = Math.max(10, containerHeight - actualHeight - 10);
       }
     }
 
-    // Final safety bounds
+    // Final safety bounds - only ensure within container, don't push down if already positioned
     const margin = 10;
     left = Math.max(margin, Math.min(containerWidth - actualWidth - margin, left));
-    top = Math.max(margin, Math.min(containerHeight - actualHeight - margin, top));
+    // Don't use Math.min here - it would undo our positioning logic above
+    top = Math.max(margin, top);
 
     setAdjustedPosition({ left, top });
     setIsMeasured(true);

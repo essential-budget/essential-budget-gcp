@@ -31,7 +31,7 @@ import {
   createLinearScale,
   createBandScale,
   formatCurrency,
-  formatTooltipCurrency,
+  formatTooltipCurrencyFromMajor,
 } from './d3/d3ChartUtils';
 import ChartLayout from './ChartLayout';
 
@@ -705,7 +705,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                 }}
               >
                 Amount:{' '}
-                {formatTooltipCurrency(tooltipData.data.amount, currency)}
+                {formatTooltipCurrencyFromMajor(tooltipData.data.amount, currency)}
               </p>
               {tooltipData.data.dueDate && (
                 <p

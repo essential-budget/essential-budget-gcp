@@ -1640,28 +1640,52 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                     {/* Show individual transactions if available */}
                     {(tooltipData.data as any)?.transactions && (tooltipData.data as any).transactions.length > 0 && (
                       <>
-                        {(tooltipData.data as any).transactions.map((transaction: any) => (
-                          <div
-                            key={transaction.id}
-                            style={{
-                              margin: '1px 0 1px 20px',
-                              fontSize: `${scaledFontSizes.tooltip - 2}px`,
-                              color: 'var(--ion-color-medium-shade)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '4px',
-                            }}
-                          >
-                            <span style={{ fontSize: '6px' }}>•</span>
-                            <span style={{
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                            }}>
-                              {transaction.name}
-                            </span>
-                          </div>
-                        ))}
+                        {(() => {
+                          // Group transactions by name and count occurrences
+                          const nameCounts = new Map<string, number>();
+                          (tooltipData.data as any).transactions.forEach((transaction: any) => {
+                            const name = transaction.name || 'Unknown';
+                            nameCounts.set(name, (nameCounts.get(name) || 0) + 1);
+                          });
+
+                          // Sort by count (descending) then by name
+                          const sortedNames = Array.from(nameCounts.entries()).sort(
+                            (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
+                          );
+
+                          const MAX_ITEMS = 3;
+                          const displayItems = sortedNames.slice(0, MAX_ITEMS);
+                          const remainingCount = sortedNames.length - MAX_ITEMS;
+
+                          return (
+                            <>
+                              {displayItems.map(([name, count], idx) => (
+                                <div
+                                  key={idx}
+                                  style={{
+                                    margin: '1px 0 1px 12px',
+                                    fontSize: `${scaledFontSizes.tooltip - 1}px`,
+                                    color: 'var(--ion-text-color)',
+                                  }}
+                                >
+                                  • {name}{count > 1 ? ` (${count})` : ''}
+                                </div>
+                              ))}
+                              {remainingCount > 0 && (
+                                <div
+                                  style={{
+                                    margin: '1px 0 1px 12px',
+                                    fontSize: `${scaledFontSizes.tooltip - 1}px`,
+                                    color: 'var(--ion-color-medium)',
+                                    fontStyle: 'italic',
+                                  }}
+                                >
+                                  ...and {remainingCount} more
+                                </div>
+                              )}
+                            </>
+                          );
+                        })()}
                       </>
                     )}
                   </>
@@ -1702,6 +1726,11 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                         (t: any) => t.accountName === account.nm
                       ) || [];
 
+                      // Only show accounts that have transactions on this date
+                      if (accountTransactions.length === 0) {
+                        return null;
+                      }
+
                       return (
                         <div key={account.id}>
                           <div
@@ -1732,28 +1761,52 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                             </span>
                           </div>
                           {/* Show transactions for this account directly below it */}
-                          {accountTransactions.map((transaction: any) => (
-                            <div
-                              key={transaction.id}
-                              style={{
-                                margin: '1px 0 1px 20px',
-                                fontSize: `${scaledFontSizes.tooltip - 2}px`,
-                                color: 'var(--ion-color-medium-shade)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                              }}
-                            >
-                              <span style={{ fontSize: '6px' }}>•</span>
-                              <span style={{
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                              }}>
-                                {transaction.name}
-                              </span>
-                            </div>
-                          ))}
+                          {accountTransactions.length > 0 && (() => {
+                            // Group transactions by name and count occurrences
+                            const nameCounts = new Map<string, number>();
+                            accountTransactions.forEach((transaction: any) => {
+                              const name = transaction.name || 'Unknown';
+                              nameCounts.set(name, (nameCounts.get(name) || 0) + 1);
+                            });
+
+                            // Sort by count (descending) then by name
+                            const sortedNames = Array.from(nameCounts.entries()).sort(
+                              (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
+                            );
+
+                            const MAX_ITEMS = 3;
+                            const displayItems = sortedNames.slice(0, MAX_ITEMS);
+                            const remainingCount = sortedNames.length - MAX_ITEMS;
+
+                            return (
+                              <>
+                                {displayItems.map(([name, count], idx) => (
+                                  <div
+                                    key={idx}
+                                    style={{
+                                      margin: '1px 0 1px 12px',
+                                      fontSize: `${scaledFontSizes.tooltip - 1}px`,
+                                      color: 'var(--ion-text-color)',
+                                    }}
+                                  >
+                                    • {name}{count > 1 ? ` (${count})` : ''}
+                                  </div>
+                                ))}
+                                {remainingCount > 0 && (
+                                  <div
+                                    style={{
+                                      margin: '1px 0 1px 12px',
+                                      fontSize: `${scaledFontSizes.tooltip - 1}px`,
+                                      color: 'var(--ion-color-medium)',
+                                      fontStyle: 'italic',
+                                    }}
+                                  >
+                                    ...and {remainingCount} more
+                                  </div>
+                                )}
+                              </>
+                            );
+                          })()}
                         </div>
                       );
                     })}
