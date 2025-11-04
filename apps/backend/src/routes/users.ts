@@ -319,6 +319,7 @@ usersApp.patch('/settings', async (c) => {
     }
 
     const settingsUpdates = validation.data;
+    console.log('[Settings] Updating settings:', settingsUpdates);
 
     const userRepository = createUserRepository(options);
     // Ensure user can only update their own settings
@@ -331,6 +332,7 @@ usersApp.patch('/settings', async (c) => {
       pgUser.id,
       settingsUpdates,
     );
+    console.log('[Settings] Updated settings result:', updated);
 
     if (!updated) {
       return c.json({ error: 'Failed to update settings' }, 400);

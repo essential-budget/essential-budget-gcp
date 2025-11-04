@@ -5,7 +5,8 @@
   &.error,
   &.empty {
     .loading-state,
-    .empty-state {
+    .empty-state,
+    .error-content {
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -17,7 +18,8 @@
         margin-bottom: 1rem;
       }
 
-      .empty-icon {
+      .empty-icon,
+      .error-icon {
         font-size: 3rem;
         margin-bottom: 1rem;
       }
@@ -26,53 +28,80 @@
         margin: 0.5rem 0;
         font-size: 1.25rem;
         font-weight: 600;
+        color: var(--ion-text-color);
       }
 
       p {
-        margin: 0.5rem 0 0;
+        margin: 0.5rem 0 1.5rem;
         color: var(--ion-color-medium);
+        max-width: 400px;
+        line-height: 1.5;
+      }
+
+      .progress-container {
+        width: 100%;
+        max-width: 300px;
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+
+        ion-progress-bar {
+          height: 8px;
+          border-radius: 4px;
+        }
+
+        small {
+          font-size: 0.875rem;
+          text-align: center;
+          font-weight: 500;
+        }
+      }
+
+      .retry-button {
+        margin-top: 1rem;
+        max-width: 200px;
+      }
+
+      .error-details {
+        margin-top: 1.5rem;
+        text-align: left;
+        width: 100%;
+        max-width: 500px;
+
+        summary {
+          cursor: pointer;
+          font-size: 0.875rem;
+          color: var(--ion-color-medium);
+          user-select: none;
+          padding: 0.5rem;
+
+          &:hover {
+            color: var(--ion-color-primary);
+          }
+        }
+
+        .error-message {
+          margin-top: 0.5rem;
+          padding: 1rem;
+          background: var(--ion-color-light);
+          border-radius: 0.5rem;
+          font-size: 0.813rem;
+          font-family: monospace;
+          color: var(--ion-color-danger);
+          overflow-x: auto;
+          white-space: pre-wrap;
+          word-break: break-word;
+        }
       }
     }
   }
 
-  .opportunities-summary {
-    margin-bottom: 1rem;
-
-    .summary-card {
+  // Professional error card styling
+  &.error {
+    .error-card {
       margin: 0;
-
-      .summary-content {
-        display: flex;
-        justify-content: space-around;
-        align-items: center;
-        gap: 2rem;
-
-        > div {
-          text-align: center;
-        }
-
-        small {
-          display: block;
-          font-size: 0.75rem;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-          margin-bottom: 0.25rem;
-        }
-
-        h2 {
-          margin: 0;
-          font-size: 2rem;
-          font-weight: 700;
-
-          &.total-savings {
-            color: var(--ion-color-success);
-          }
-
-          &.opportunity-count {
-            color: var(--ion-color-primary);
-          }
-        }
-      }
+      border: 1px solid var(--ion-color-step-150);
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
     }
   }
 
@@ -90,7 +119,7 @@
   }
 
   .affiliate-disclosure {
-    text-align: center;
+    text-align: left;
     padding: 0 0 1rem 0;
     margin-bottom: 1rem;
 
@@ -102,27 +131,31 @@
     }
   }
 
-  .opportunities-list {
+  .category-filter {
     display: flex;
-    flex-direction: column;
-    gap: 2.5rem;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1.5rem;
+
+    ion-chip {
+      cursor: pointer;
+      transition: all 0.2s ease;
+      margin: 0;
+
+      &:hover {
+        transform: translateY(-2px);
+      }
+
+      &:active {
+        transform: translateY(0);
+      }
+    }
   }
 
-  .opportunity-category-group {
-    .category-header {
-      font-size: 1.25rem;
-      font-weight: 600;
-      margin: 0 0 1rem;
-      color: var(--ion-text-color);
-      padding-bottom: 0.5rem;
-      border-bottom: 2px solid var(--ion-color-primary);
-    }
-
-    .category-opportunities {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 1.5rem;
-    }
+  .opportunities-list {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
   }
 
   .opportunity-card {
@@ -158,13 +191,13 @@
         flex: 1;
 
         ion-card-title {
-          font-size: 1.125rem;
+          font-size: 1rem;
           font-weight: 600;
           margin-bottom: 0.25rem;
         }
 
         ion-card-subtitle {
-          font-size: 0.875rem;
+          font-size: 0.8125rem;
           color: var(--ion-color-medium);
         }
       }
@@ -189,39 +222,15 @@
     }
 
     .opportunity-message {
-      font-size: 1rem;
-      line-height: 1.5;
-      margin: 1rem 0;
+      font-size: 0.9375rem;
+      line-height: 1.4;
+      margin: 0.5rem 0;
       color: var(--ion-text-color);
-    }
-
-    .savings-calculation {
-      padding: 0.75rem;
-      background: var(--ion-color-light);
-      border-radius: 0.5rem;
-      margin-bottom: 0.75rem;
-
-      small {
-        font-size: 0.875rem;
-        line-height: 1.4;
-      }
-    }
-
-    .opportunity-reason {
-      padding: 0.75rem;
-      background: var(--ion-color-light);
-      border-radius: 0.5rem;
-      margin-bottom: 1rem;
-
-      small {
-        font-size: 0.875rem;
-        line-height: 1.4;
-      }
     }
 
     .opportunity-actions {
       margin-top: auto;
-      padding-top: 1rem;
+      padding-top: 0.5rem;
 
       .learn-more-button {
         width: 100%;
@@ -233,20 +242,16 @@
 // Tablet and desktop responsive styles
 @media (min-width: 768px) {
   .opportunities-widget {
-    .opportunity-category-group {
-      .category-opportunities {
-        grid-template-columns: repeat(2, 1fr);
-      }
+    .opportunities-list {
+      grid-template-columns: repeat(2, 1fr);
     }
   }
 }
 
 @media (min-width: 1024px) {
   .opportunities-widget {
-    .opportunity-category-group {
-      .category-opportunities {
-        grid-template-columns: repeat(3, 1fr);
-      }
+    .opportunities-list {
+      grid-template-columns: repeat(3, 1fr);
     }
   }
 }
@@ -263,16 +268,6 @@
 
       &:hover {
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-      }
-
-      // Alternating background for dark mode
-      // &.alternate-bg {
-      //   --background: var(--ion-color-step-50);
-      // }
-
-      .savings-calculation,
-      .opportunity-reason {
-        background: var(--ion-color-step-100);
       }
     }
   }

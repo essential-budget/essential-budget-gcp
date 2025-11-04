@@ -52,6 +52,7 @@ export interface OpportunityResult {
   triggered: boolean;
   confidence: number;
   commission: number;
+  purposeCategory?: string; // Groups similar opportunities (e.g., "subscription-management")
   savings: number; // User's actual savings in cents
   savingsCalc: string; // Explanation of how savings were calculated
   timeframe: 'monthly' | 'annual' | 'one-time' | 'lifetime';
@@ -63,15 +64,16 @@ export interface OpportunityResult {
 export interface OpportunitySummary {
   totalOpportunitiesFound: number;
   totalPotentialCommission: number;
+  totalConservativeSavings: number;
   categoriesTriggered: string[];
-  checkingBalance: number;
-  savingsBalance: number;
-  monthlyIncome: number;
-  monthlyExpenses: number;
-  monthlySurplus: number;
-  subscriptionCount: number;
-  businessIncomeDetected: boolean;
-  debtPaymentsDetected: boolean;
+  checkingBalance?: number;
+  savingsBalance?: number;
+  monthlyIncome?: number;
+  monthlyExpenses?: number;
+  monthlySurplus?: number;
+  subscriptionCount?: number;
+  businessIncomeDetected?: boolean;
+  debtPaymentsDetected?: boolean;
 }
 
 export interface AnalysisResponse {
@@ -161,6 +163,98 @@ export interface AnalyticsInsights {
 // ====================================================================
 // API METHODS
 // ====================================================================
+
+/**
+ * Detect opportunities for a budget
+ *
+ * **Consolidated endpoint** - Backend automatically:
+ * 1. Runs deterministic matching (always, fast, free)
+ * 2. Enhances with AI if user consented (slower, costs money, better results)
+ *
+ * @param budgetId - Budget to analyze
+ * @returns Full response with opportunities and summary
+ */
+export async function detectDeterministicOpportunities(
+  budgetId: string
+): Promise<{
+  opportunities: OpportunityResult[];
+  summary: OpportunitySummary;
+  method: string;
+  usedAI: boolean;
+}> {
+  const token = await getAuthToken();
+  const response = await fetch(
+    buildApiUrl('/api/opportunities/analyze'),
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({ budgetId })
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(`Failed to detect opportunities: ${response.statusText}`);
+  }
+
+  const data = await response.json();
+  return {
+    opportunities: data.opportunities || [],
+    summary: data.summary || {
+      totalOpportunitiesFound: 0,
+      totalPotentialCommission: 0,
+      totalConservativeSavings: 0,
+      categoriesTriggered: []
+    },
+    method: data.method || 'deterministic',
+    usedAI: data.usedAI || false
+  };
+}
+
+/**
+ * Detect opportunities using AI-enhanced analysis
+ *
+ * **Note:** This function now calls the same consolidated endpoint.
+ * Backend checks consent automatically and uses AI if approved.
+ *
+ * @deprecated Use detectDeterministicOpportunities() instead (same behavior)
+ * @param budgetId - Budget to analyze
+ * @returns Full response with opportunities and summary
+ */
+export async function detectAIEnhancedOpportunities(
+  budgetId: string
+): Promise<{
+  opportunities: OpportunityResult[];
+  summary: OpportunitySummary;
+  method: string;
+  usedAI: boolean;
+}> {
+  // Call same endpoint - backend handles AI consent check
+  return detectDeterministicOpportunities(budgetId);
+}
+
+/**
+ * Update user's AI consent setting
+ */
+export async function updateAIConsent(dontAskAgain: boolean): Promise<void> {
+  const token = await getAuthToken();
+  const response = await fetch(buildApiUrl('/api/users/settings'), {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${token}`
+    },
+    body: JSON.stringify({
+      dontAskAiOpps: dontAskAgain
+    })
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to update AI consent: ${response.statusText}`);
+  }
+}
 
 /**
  * Check if any affiliate programs are available

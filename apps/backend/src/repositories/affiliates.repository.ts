@@ -6,6 +6,7 @@
  */
 
 import type { Sql } from 'postgres';
+import type { OpportunityResult } from '../services/opportunity-analyzer.service';
 
 // Database row type (matches affiliates table schema)
 interface AffiliatesRow {
@@ -167,6 +168,31 @@ export class AffiliatesRepository {
   }
 
   /**
+   * Get total count of enabled affiliates
+   */
+  async countAll(): Promise<number> {
+    const [{ total }] = await this.sqlClient<[{ total: number }]>`
+      SELECT COUNT(*) as total
+      FROM affiliates
+      WHERE enabled = true
+    `;
+    return total;
+  }
+
+  /**
+   * Get count by category
+   */
+  async countByCategory(): Promise<Array<{ category: string; count: number }>> {
+    return await this.sqlClient<Array<{ category: string; count: number }>>`
+      SELECT category, COUNT(*) as count
+      FROM affiliates
+      WHERE enabled = true
+      GROUP BY category
+      ORDER BY count DESC
+    `;
+  }
+
+  /**
    * Update affiliate enabled status
    */
   async updateEnabled(affiliateId: string, enabled: boolean): Promise<void> {
@@ -268,6 +294,38 @@ ${index + 1}. ${affiliate.name}
       affiliateLink: affiliate.affiliate_link,
       uiPriority: affiliate.ui_priority
     }));
+  }
+
+  /**
+   * Convert AffiliateWithDetails to OpportunityResult format
+   * This ensures consistent API response structure whether opportunities
+   * come from deterministic matching or AI enhancement
+   */
+  toOpportunityResult(affiliate: AffiliateWithDetails): OpportunityResult {
+    return {
+      id: affiliate.affiliate_id,
+      triggered: true,
+      confidence: 0.85, // Default confidence for deterministic matches
+      commission: affiliate.commission_amount,
+      purposeCategory: affiliate.category,
+      savings: 0, // Will be calculated based on specific opportunity type
+      savingsCalc: affiliate.description,
+      timeframe: 'annual',
+      reason: affiliate.description,
+      message: affiliate.message_template,
+      dataPoints: {
+        name: affiliate.name,
+        category: affiliate.category,
+        affiliateLink: affiliate.affiliate_link,
+        partner: affiliate.partner,
+        tier: affiliate.tier,
+        commissionType: affiliate.commission_type,
+        recurringMonths: affiliate.recurring_months,
+        networks: affiliate.networks,
+        cookieDurationDays: affiliate.cookie_duration_days,
+        difficulty: affiliate.difficulty,
+      }
+    };
   }
 
   /**

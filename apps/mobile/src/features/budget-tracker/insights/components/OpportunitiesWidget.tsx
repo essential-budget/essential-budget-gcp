@@ -1,7 +1,7 @@
 /**
  * OpportunitiesWidget
  *
- * Displays AI-detected affiliate opportunities with tracking.
+ * Displays affiliate opportunities with deterministic or AI-enhanced matching.
  * Single Responsibility: Render and track opportunity interactions.
  */
 
@@ -18,26 +18,31 @@ import {
   IonSpinner,
   IonText,
   IonChip,
+  IonProgressBar,
 } from '@ionic/react';
 import { openOutline, checkmarkCircle } from 'ionicons/icons';
 import type { OpportunityResult } from '@/api/opportunities.api';
 import { affiliateAnalytics } from '@/services/affiliate-analytics.service';
+import { NumberUtils } from '@/core/utils/NumberUtils';
 import './OpportunitiesWidget.scss';
 
 interface OpportunitiesWidgetProps {
   opportunities: OpportunityResult[];
   loading?: boolean;
   error?: string | null;
+  mode: 'deterministic' | 'ai-enhanced';
 }
 
 interface OpportunityCardProps {
   opportunity: OpportunityResult;
   position: number;
+  mode: 'deterministic' | 'ai-enhanced';
 }
 
 const OpportunityCard: React.FC<OpportunityCardProps> = ({
   opportunity,
   position,
+  mode,
 }) => {
   const [viewStartTime] = useState(Date.now());
   const hasTrackedView = useRef(false);
@@ -62,19 +67,8 @@ const OpportunityCard: React.FC<OpportunityCardProps> = ({
     window.open(opportunity.dataPoints.affiliateLink || '#', '_blank');
   };
 
-  const hasSavingsAmount = opportunity.savings > 0;
-  const savingsDisplay = (opportunity.savings / 100).toFixed(2);
   const confidencePercent = (opportunity.confidence * 100).toFixed(0);
   const isEven = position % 2 === 1; // position is 0-indexed, so odd positions are even cards
-
-  // Format timeframe for display
-  const timeframeLabel =
-    {
-      monthly: '/mo',
-      annual: '/year',
-      'one-time': 'one-time',
-      lifetime: 'lifetime',
-    }[opportunity.timeframe] || '/year';
 
   return (
     <IonCard className={`opportunity-card ${isEven ? 'alternate-bg' : ''}`}>
@@ -89,12 +83,6 @@ const OpportunityCard: React.FC<OpportunityCardProps> = ({
             </IonCardSubtitle>
           </div>
           <div className="opportunity-badges">
-            {hasSavingsAmount && (
-              <IonBadge color="success" className="savings-badge">
-                ${savingsDisplay}
-                {timeframeLabel}
-              </IonBadge>
-            )}
             {opportunity.confidence >= 0.8 && (
               <IonBadge color="primary" className="confidence-badge">
                 {confidencePercent}% match
@@ -106,25 +94,6 @@ const OpportunityCard: React.FC<OpportunityCardProps> = ({
 
       <IonCardContent>
         <p className="opportunity-message">{opportunity.message}</p>
-
-        {opportunity.savingsCalc && (
-          <div className="savings-calculation">
-            <IonText color="medium">
-              <small>
-                <strong>How we calculated this:</strong>{' '}
-                {opportunity.savingsCalc}
-              </small>
-            </IonText>
-          </div>
-        )}
-
-        {opportunity.reason && (
-          <div className="opportunity-reason">
-            <IonText color="medium">
-              <small>{opportunity.reason}</small>
-            </IonText>
-          </div>
-        )}
 
         <div className="opportunity-actions">
           <IonButton
@@ -142,33 +111,76 @@ const OpportunityCard: React.FC<OpportunityCardProps> = ({
   );
 };
 
+const LoadingState: React.FC = () => {
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const maxSeconds = 30;
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setElapsedSeconds((prev) => {
+        if (prev >= maxSeconds) {
+          return maxSeconds;
+        }
+        return prev + 0.1; // Update every 100ms
+      });
+    }, 100);
+
+    return () => clearInterval(interval);
+  }, []);
+
+  const progress = Math.min(elapsedSeconds / maxSeconds, 1);
+  const percentage = Math.round(progress * 100);
+
+  return (
+    <div className="opportunities-widget loading">
+      <IonCard>
+        <IonCardContent className="loading-state">
+          <IonSpinner name="crescent" />
+          <p>Analyzing your budget for savings opportunities...</p>
+          <div className="progress-container">
+            <IonProgressBar value={progress} />
+            <IonText color="medium">
+              <small>{percentage}%</small>
+            </IonText>
+          </div>
+        </IonCardContent>
+      </IonCard>
+    </div>
+  );
+};
+
 export const OpportunitiesWidget: React.FC<OpportunitiesWidgetProps> = ({
   opportunities,
   loading = false,
   error = null,
+  mode,
 }) => {
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+
   if (loading) {
-    return (
-      <div className="opportunities-widget loading">
-        <IonCard>
-          <IonCardContent className="loading-state">
-            <IonSpinner name="crescent" />
-            <p>Analyzing your budget for savings opportunities...</p>
-          </IonCardContent>
-        </IonCard>
-      </div>
-    );
+    return <LoadingState />;
   }
 
   if (error) {
     return (
       <div className="opportunities-widget error">
-        <IonCard color="danger">
-          <IonCardContent>
-            <IonText color="danger">
-              <h3>Unable to load opportunities</h3>
-              <p>{error}</p>
-            </IonText>
+        <IonCard className="error-card">
+          <IonCardContent className="error-content">
+            <div className="error-icon">ℹ️</div>
+            <h3>Unable to Load Opportunities</h3>
+            <p>
+              We're having trouble analyzing your budget right now. This is
+              usually temporary and often resolves itself in a few moments.
+            </p>
+            <IonButton
+              expand="block"
+              fill="outline"
+              color="primary"
+              onClick={() => window.location.reload()}
+              className="retry-button"
+            >
+              Retry
+            </IonButton>
           </IonCardContent>
         </IonCard>
       </div>
@@ -192,47 +204,19 @@ export const OpportunitiesWidget: React.FC<OpportunitiesWidgetProps> = ({
             </p>
           </IonCardContent>
         </IonCard>
+
       </div>
     );
   }
 
-  const totalPotentialSavings = opportunities.reduce(
-    (sum, opp) => sum + (opp.savings || 0),
-    0,
-  );
-
-  // Group opportunities by category and sort by confidence within each group
-  const opportunitiesByCategory = opportunities.reduce(
-    (acc, opp) => {
-      const category = opp.dataPoints.category || 'Other';
-      if (!acc[category]) {
-        acc[category] = [];
-      }
-      acc[category].push(opp);
-      return acc;
-    },
-    {} as Record<string, OpportunityResult[]>,
-  );
-
-  // Sort opportunities within each category by confidence
-  Object.keys(opportunitiesByCategory).forEach((category) => {
-    opportunitiesByCategory[category].sort(
-      (a, b) => b.confidence - a.confidence,
-    );
-  });
-
-  // Sort categories by total potential savings (descending)
-  const sortedCategories = Object.keys(opportunitiesByCategory).sort((a, b) => {
-    const totalA = opportunitiesByCategory[a].reduce(
-      (sum, opp) => sum + (opp.savings || 0),
-      0,
-    );
-    const totalB = opportunitiesByCategory[b].reduce(
-      (sum, opp) => sum + (opp.savings || 0),
-      0,
-    );
-    return totalB - totalA;
-  });
+  // Get unique categories for filter
+  const categories = Array.from(
+    new Set(
+      opportunities.map(
+        (opp) => opp.dataPoints.category || 'Other',
+      ) as string[],
+    ),
+  ).sort();
 
   // Category display names
   const categoryDisplayNames: Record<string, string> = {
@@ -246,61 +230,82 @@ export const OpportunitiesWidget: React.FC<OpportunitiesWidgetProps> = ({
     Other: 'Other',
   };
 
-  let globalPosition = 0;
+  // Filter opportunities by selected category
+  const filteredOpportunities =
+    selectedCategory === 'all'
+      ? opportunities
+      : opportunities.filter(
+          (opp) => (opp.dataPoints.category || 'Other') === selectedCategory,
+        );
+
+  // Sort by confidence (descending)
+  const sortedOpportunities = [...filteredOpportunities].sort((a, b) => {
+    return b.confidence - a.confidence;
+  });
 
   return (
     <div className="opportunities-widget">
-      <div className="opportunities-summary">
-        <IonCard className="summary-card">
-          <IonCardContent>
-            <div className="summary-content">
-              <div>
-                <IonText color="medium">
-                  <small>Estimated Annual Savings</small>
-                </IonText>
-                <h2 className="total-savings">
-                  ${(totalPotentialSavings / 100).toFixed(2)}/year
-                </h2>
-              </div>
-              <div>
-                <IonText color="medium">
-                  <small>Opportunities Found</small>
-                </IonText>
-                <h2 className="opportunity-count">{opportunities.length}</h2>
-              </div>
-            </div>
-          </IonCardContent>
-        </IonCard>
-      </div>
-
       <div className="affiliate-disclosure">
         <IonText color="medium">
-          <strong>Note:</strong> Savings are estimates based on your current
-          budget data. Actual savings may vary depending on specific terms,
-          conditions, and your usage. We may earn a commission from any of the
-          links below.
+          {mode === 'ai-enhanced' ? (
+            <>
+              <strong>Disclaimer:</strong> Savings estimates are generated by Google
+              AI (Gemini) analyzing your budget data within Google Cloud Platform,
+              where your data is already securely hosted. No additional data is
+              collected or shared beyond Google's infrastructure for this analysis.
+              Actual savings may vary based on product terms, conditions,
+              eligibility requirements, and individual usage patterns. We may earn
+              affiliate commissions from qualifying actions through the links
+              provided.
+            </>
+          ) : (
+            <>
+              <strong>Disclaimer:</strong> Opportunities are matched based on your
+              budget data. Actual savings may vary based on product terms,
+              conditions, eligibility requirements, and individual usage patterns.
+              We may earn affiliate commissions from qualifying actions through
+              the links provided.
+            </>
+          )}
         </IonText>
       </div>
 
+      {categories.length >= 1 && (
+        <div className="category-filter">
+          <IonChip
+            color={selectedCategory === 'all' ? 'primary' : 'medium'}
+            onClick={() => setSelectedCategory('all')}
+          >
+            All ({opportunities.length})
+          </IonChip>
+          {categories.map((category) => {
+            const count = opportunities.filter(
+              (opp) =>
+                (opp.dataPoints.category || 'Other') === category,
+            ).length;
+            return (
+              <IonChip
+                key={category}
+                color={
+                  selectedCategory === category ? 'primary' : 'medium'
+                }
+                onClick={() => setSelectedCategory(category)}
+              >
+                {categoryDisplayNames[category] || category} ({count})
+              </IonChip>
+            );
+          })}
+        </div>
+      )}
+
       <div className="opportunities-list">
-        {sortedCategories.map((category) => (
-          <div key={category} className="opportunity-category-group">
-            <h3 className="category-header">
-              {categoryDisplayNames[category] || category}
-            </h3>
-            <div className="category-opportunities">
-              {opportunitiesByCategory[category].map((opportunity) => {
-                const position = globalPosition++;
-                return (
-                  <OpportunityCard
-                    key={opportunity.id}
-                    opportunity={opportunity}
-                    position={position}
-                  />
-                );
-              })}
-            </div>
-          </div>
+        {sortedOpportunities.map((opportunity, index) => (
+          <OpportunityCard
+            key={opportunity.id}
+            opportunity={opportunity}
+            position={index}
+            mode={mode}
+          />
         ))}
       </div>
     </div>

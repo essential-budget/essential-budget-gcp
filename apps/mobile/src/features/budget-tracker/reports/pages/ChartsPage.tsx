@@ -25,7 +25,7 @@ import D3UpcomingBillsChart from '../components/charts/D3UpcomingBillsChart';
 import ChartToolbar from '../components/ChartToolbar';
 import { PeriodType } from '../components/charts/PeriodSelector';
 import { chartTypes } from '../constants/chartTypes';
-import { calculateItemEvents } from '@/core/utils/ItemEventCalculator';
+import { calculateItemEvents } from '@my-eb-app/shared';
 import './ChartsPage.scss';
 
 interface RouteParams {

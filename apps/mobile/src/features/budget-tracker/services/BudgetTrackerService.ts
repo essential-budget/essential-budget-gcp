@@ -60,7 +60,7 @@ import {
 } from '@/features/budget-tracker/history/repositories/HistoryService';
 import { ErrorRepository } from '@/core/features/error-logging/repositories/ErrorRepository';
 import { DateUtils } from '@my-eb-app/shared';
-import { calculateItemEvents } from '@/core/utils/ItemEventCalculator';
+import { calculateItemEvents } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from './IBudgetTrackerService';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { StorageUtils } from '@/core/utils/StorageUtils';

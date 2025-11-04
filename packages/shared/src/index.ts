@@ -65,6 +65,15 @@ export {
   type ShareErrorResponse,
 } from './schemas/budget-tracker/budget-sharing.schema';
 
+export {
+  StructuredInsightsSchema,
+  type StructuredInsights,
+  InsightItemSchema,
+  type InsightItem,
+  LegacyInsightsSchema,
+  type LegacyInsights,
+} from './schemas/budget-tracker/insights.schemas';
+
 // Constants
 export * from './constants';
 
@@ -79,6 +88,8 @@ export * from './utils/TransactionHasher';
 export * from './utils/IntelligentTransactionParser';
 export * from './utils/DateUtils';
 export * from './utils/NumberUtils';
+export * from './utils/ScheduleFormatUtils';
+export * from './utils/ItemEventCalculator';
 
 // Services
 export * from './services/PromptGenerationService';

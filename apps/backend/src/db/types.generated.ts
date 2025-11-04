@@ -123,6 +123,22 @@ export interface Affiliates {
   enabled: boolean;
   created_at: Date;
   updated_at: Date;
+  /** Normalized keywords to match against user budget item names */
+  trigger_keywords: string[] | null;
+  /** Minimum total account balance (in cents) to trigger this opportunity */
+  trigger_min_total_balance: number | null;
+  /** Minimum checking account balance (in cents) to trigger this opportunity */
+  trigger_min_checking_balance: number | null;
+  /** Minimum savings account balance (in cents) to trigger this opportunity */
+  trigger_min_savings_balance: number | null;
+  /** Minimum monthly surplus (income - expenses, in cents) to trigger this opportunity */
+  trigger_min_monthly_surplus: number | null;
+  /** Minimum monthly expense (in cents) in related category to trigger this opportunity */
+  trigger_min_monthly_expense: number | null;
+  /** Budget categories that indicate this opportunity is relevant. Example: ['Transportation', 'Auto & Transport'] for auto refinancing */
+  trigger_target_categories: string[] | null;
+  /** Filter opportunities by item type: 'income' (business banking), 'expense' (refinancing), or 'any' (general) */
+  trigger_item_type: string | null;
 }
 /** Affiliate program information for opportunity detection */
 export interface AffiliatesInput {
@@ -154,10 +170,26 @@ export interface AffiliatesInput {
   enabled?: boolean;
   created_at?: Date;
   updated_at?: Date;
+  /** Normalized keywords to match against user budget item names */
+  trigger_keywords?: string[] | null;
+  /** Minimum total account balance (in cents) to trigger this opportunity */
+  trigger_min_total_balance?: number | null;
+  /** Minimum checking account balance (in cents) to trigger this opportunity */
+  trigger_min_checking_balance?: number | null;
+  /** Minimum savings account balance (in cents) to trigger this opportunity */
+  trigger_min_savings_balance?: number | null;
+  /** Minimum monthly surplus (income - expenses, in cents) to trigger this opportunity */
+  trigger_min_monthly_surplus?: number | null;
+  /** Minimum monthly expense (in cents) in related category to trigger this opportunity */
+  trigger_min_monthly_expense?: number | null;
+  /** Budget categories that indicate this opportunity is relevant. Example: ['Transportation', 'Auto & Transport'] for auto refinancing */
+  trigger_target_categories?: string[] | null;
+  /** Filter opportunities by item type: 'income' (business banking), 'expense' (refinancing), or 'any' (general) */
+  trigger_item_type?: string | null;
 }
 const affiliates = {
   tableName: 'affiliates',
-  columns: ['id', 'affiliate_id', 'name', 'partner', 'category', 'tier', 'commission_amount', 'commission_type', 'recurring_months', 'networks', 'affiliate_link', 'cookie_duration_days', 'min_mau', 'difficulty', 'approval_time_days', 'trigger_config', 'description', 'message_template', 'ui_priority', 'enabled', 'created_at', 'updated_at'],
+  columns: ['id', 'affiliate_id', 'name', 'partner', 'category', 'tier', 'commission_amount', 'commission_type', 'recurring_months', 'networks', 'affiliate_link', 'cookie_duration_days', 'min_mau', 'difficulty', 'approval_time_days', 'trigger_config', 'description', 'message_template', 'ui_priority', 'enabled', 'created_at', 'updated_at', 'trigger_keywords', 'trigger_min_total_balance', 'trigger_min_checking_balance', 'trigger_min_savings_balance', 'trigger_min_monthly_surplus', 'trigger_min_monthly_expense', 'trigger_target_categories', 'trigger_item_type'],
   requiredForInsert: ['affiliate_id', 'name', 'partner', 'category', 'tier', 'commission_amount', 'commission_type', 'networks', 'affiliate_link', 'cookie_duration_days', 'difficulty', 'approval_time_days', 'trigger_config', 'description', 'message_template'],
   primaryKey: 'id',
   foreignKeys: {},
@@ -1319,6 +1351,8 @@ export interface UserSettings {
   dismiss_history_limit_warning: boolean | null;
   created_at: Date;
   updated_at: Date;
+  /** When true, user has consented to AI-enhanced opportunity detection and won't be prompted again. When false, user will see consent modal before AI analysis. */
+  dont_ask_ai_opportunities: boolean | null;
 }
 export interface UserSettingsInput {
   user_id: string;
@@ -1334,10 +1368,12 @@ export interface UserSettingsInput {
   dismiss_history_limit_warning?: boolean | null;
   created_at?: Date;
   updated_at?: Date;
+  /** When true, user has consented to AI-enhanced opportunity detection and won't be prompted again. When false, user will see consent modal before AI analysis. */
+  dont_ask_ai_opportunities?: boolean | null;
 }
 const user_settings = {
   tableName: 'user_settings',
-  columns: ['user_id', 'last_selected_budget_id', 'planner_header_type', 'max_events_per_day', 'timezone', 'ai_enabled', 'ai_reasoning_level', 'use_integrated_ai', 'dismiss_history_limit_warning', 'created_at', 'updated_at'],
+  columns: ['user_id', 'last_selected_budget_id', 'planner_header_type', 'max_events_per_day', 'timezone', 'ai_enabled', 'ai_reasoning_level', 'use_integrated_ai', 'dismiss_history_limit_warning', 'created_at', 'updated_at', 'dont_ask_ai_opportunities'],
   requiredForInsert: ['user_id'],
   primaryKey: 'user_id',
   foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
@@ -1773,6 +1809,7 @@ export interface VSettings {
   aiReasoningLevel: string | null;
   useIntegratedAI: boolean | null;
   dismissHistoryLimitWarning: boolean | null;
+  dontAskAiOpps: boolean | null;
   emlPref: Json | null;
 }
 export interface VSettingsInput {
@@ -1786,11 +1823,12 @@ export interface VSettingsInput {
   aiReasoningLevel?: string | null;
   useIntegratedAI?: boolean | null;
   dismissHistoryLimitWarning?: boolean | null;
+  dontAskAiOpps?: boolean | null;
   emlPref?: Json | null;
 }
 const v_settings = {
   tableName: 'v_settings',
-  columns: ['user_id', 'id', 'bgt', 'plnHd', 'maxEvtDay', 'tz', 'aiEnabled', 'aiReasoningLevel', 'useIntegratedAI', 'dismissHistoryLimitWarning', 'emlPref'],
+  columns: ['user_id', 'id', 'bgt', 'plnHd', 'maxEvtDay', 'tz', 'aiEnabled', 'aiReasoningLevel', 'useIntegratedAI', 'dismissHistoryLimitWarning', 'dontAskAiOpps', 'emlPref'],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},

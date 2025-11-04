@@ -45,6 +45,10 @@ export interface OpportunityResult {
   triggered: boolean;
   confidence: number;
   commission: number;
+  purposeCategory?: string;
+  savings: number;
+  savingsCalc?: string;
+  timeframe?: 'monthly' | 'annual' | 'one-time' | 'lifetime';
   reason: string;
   message: string;
   dataPoints: Record<string, unknown>;
@@ -52,7 +56,7 @@ export interface OpportunityResult {
 
 export interface AnalysisResponse {
   opportunities: OpportunityResult[];
-  summary: {
+  summary?: {
     totalOpportunitiesFound: number;
     totalPotentialCommission: number;
     categoriesTriggered: string[];
@@ -129,6 +133,10 @@ You must respond with ONLY valid JSON (no markdown, no explanation):
       "triggered": true,
       "confidence": 0.98,
       "commission": 7500,
+      "purposeCategory": "banking",
+      "savings": 37500,
+      "savingsCalc": "Based on $10,000 deposit earning 4% vs 0.05% = $395/year savings",
+      "timeframe": "annual",
       "reason": "User has $15,491.85 in checking accounts, qualifies for CIT Bank high-yield savings",
       "message": "You have $15,491.85 in checking accounts. CIT Bank offers up to 5% APY.",
       "dataPoints": {
@@ -140,25 +148,18 @@ You must respond with ONLY valid JSON (no markdown, no explanation):
         "category": "banking"
       }
     }
-  ],
-  "summary": {
-    "totalOpportunitiesFound": 2,
-    "totalPotentialCommission": 22500,
-    "categoriesTriggered": ["banking", "loans"],
-    "checkingBalance": 1549185,
-    "savingsBalance": 10000,
-    "monthlyIncome": 324500,
-    "monthlyExpenses": 47277,
-    "monthlySurplus": 277223,
-    "subscriptionCount": 1,
-    "businessIncomeDetected": false,
-    "debtPaymentsDetected": false
-  }
+  ]
 }
 
-Return ALL opportunities that trigger, sorted by commission amount (highest first).
-Include confidence score for each opportunity.
-Provide specific dataPoints that triggered each opportunity (including affiliateLink, name, and category from the affiliate data).`;
+IMPORTANT:
+- Return ALL opportunities that match (don't limit to top 3)
+- Include purposeCategory field matching the category (e.g., "banking", "loans", "investing")
+- Calculate realistic savings estimates with detailed savingsCalc explanations
+- Include confidence score (0.0-1.0) for each opportunity
+- Provide specific dataPoints that triggered each opportunity (including affiliateLink, name, and category)
+- Sort by savings amount (highest first)
+
+Note: The backend will calculate summary statistics and limit to 2 per category.`;
   }
 
   /**
@@ -368,16 +369,16 @@ ${affiliate.trigger_config.aiPrompt}
     try {
       const parsed = JSON.parse(aiResponse);
 
-      // Basic validation
+      // Basic validation - only opportunities array is required
+      // Summary is calculated deterministically on the backend
       if (!parsed.opportunities || !Array.isArray(parsed.opportunities)) {
         throw new Error('Invalid response: missing opportunities array');
       }
 
-      if (!parsed.summary || typeof parsed.summary !== 'object') {
-        throw new Error('Invalid response: missing summary object');
-      }
-
-      return parsed as AnalysisResponse;
+      return {
+        opportunities: parsed.opportunities,
+        summary: parsed.summary // Optional
+      };
     } catch (error) {
       console.error('[Opportunity Analyzer] Failed to parse AI response:', error);
       console.error('[Opportunity Analyzer] Raw response:', aiResponse);

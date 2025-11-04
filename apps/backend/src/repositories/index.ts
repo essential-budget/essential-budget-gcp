@@ -16,6 +16,7 @@ export { AISessionRepository } from './ai-session.repository';
 export { AIUsageRepository } from './ai-usage.repository';
 export { BackupRepository } from './backup.repository';
 export { UserBudgetSortRepository } from './user-budget-sort.repository';
+export { AffiliateAnalyticsRepository } from './affiliate-analytics.repository';
 export { BaseRepository } from './base.repository';
 
 // Export factory functions (REQUIRED - use these for request isolation)
@@ -31,3 +32,4 @@ export { createUserBudgetSortRepository } from './user-budget-sort.repository';
 export { createAIUsageRepository } from './ai-usage.repository';
 export { createAISessionRepository } from './ai-session.repository';
 export { createSubscriptionRepository } from './subscription.repository';
+export { createAffiliateAnalyticsRepository } from './affiliate-analytics.repository';

@@ -1,27 +1,34 @@
 /**
- * InsightsPage
+ * InsightsPage (Opportunities Only)
  *
- * Main page for displaying AI-powered financial insights and affiliate opportunities.
- * Single Responsibility: Orchestrate data fetching and render insights UI.
+ * Displays affiliate savings opportunities using deterministic matching
+ * with optional AI enhancement after user consent.
+ *
+ * Single Responsibility: Orchestrate opportunity detection and render UI.
+ *
+ * NOTE: Financial Insights segment removed due to legal risk of AI-generated
+ * financial advice. This page now focuses solely on affiliate opportunities.
  */
 
 import React, { useState, useEffect } from 'react';
 import {
   IonContent,
   IonPage,
-  IonSegment,
-  IonSegmentButton,
-  IonLabel,
-  IonToolbar,
+  IonIcon,
+  IonText,
 } from '@ionic/react';
+import { sparklesOutline } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import OpportunitiesWidget from '../components/OpportunitiesWidget';
-import InsightsWidget from '../components/InsightsWidget';
+import AIConsentModal from '../components/AIConsentModal';
 import {
-  getCombinedAnalysis,
-  type CombinedAnalysisResponse,
-} from '@/api/insights.api';
+  detectDeterministicOpportunities,
+  detectAIEnhancedOpportunities,
+  updateAIConsent,
+  type OpportunityResult,
+  type OpportunitySummary,
+} from '@/api/opportunities.api';
 import './InsightsPage.scss';
 
 interface RouteParams {
@@ -31,141 +38,147 @@ interface RouteParams {
 const InsightsPage: React.FC = () => {
   const { budgetId } = useParams<RouteParams>();
 
-  const [segment, setSegment] = useState<'opportunities' | 'insights'>(
-    'opportunities',
-  );
-  const [combinedData, setCombinedData] = useState<CombinedAnalysisResponse | null>(null);
+  const [opportunities, setOpportunities] = useState<OpportunityResult[]>([]);
+  const [summary, setSummary] = useState<OpportunitySummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<'deterministic' | 'ai-enhanced'>('deterministic');
+  const [showConsentModal, setShowConsentModal] = useState(false);
+  const [hasAIConsent, setHasAIConsent] = useState(false);
 
   /**
-   * Load combined analysis (insights + opportunities) from single endpoint
-   * Caches results in localStorage for 24 hours
+   * Load deterministic opportunities (no AI, no consent required)
    */
-  const loadCombinedAnalysis = async (forceRefresh = false) => {
+  const loadDeterministicOpportunities = async () => {
     if (!budgetId) return;
 
     setLoading(true);
     setError(null);
 
     try {
-      // Define cache key for this budget
-      const cacheKey = `combined-analysis-${budgetId}`;
-
-      // Check localStorage cache first (24-hour TTL managed by backend)
-      if (!forceRefresh) {
-        const cachedString = localStorage.getItem(cacheKey);
-        if (cachedString) {
-          try {
-            const cached: CombinedAnalysisResponse = JSON.parse(cachedString);
-
-            // Check if cache is still valid (backend provides expiry)
-            if (cached.cacheExpiry && new Date(cached.cacheExpiry) > new Date()) {
-              console.log('[Combined Analysis] Using cached data, expires:', cached.cacheExpiry);
-              setCombinedData(cached);
-              setLoading(false);
-              return;
-            } else {
-              console.log('[Combined Analysis] Cache expired, fetching fresh data');
-              localStorage.removeItem(cacheKey);
-            }
-          } catch (parseError) {
-            console.warn('[Combined Analysis] Failed to parse cache, fetching fresh data');
-            localStorage.removeItem(cacheKey);
-          }
-        }
-      }
-
-      // Fetch fresh data from backend
-      console.log('[Combined Analysis] Fetching from API for budgetId:', budgetId);
-      const data = await getCombinedAnalysis(budgetId);
-
-      console.log('[Combined Analysis] Received:', {
-        insights: data.insights.length,
-        opportunities: data.opportunities.length,
-        cacheExpiry: data.cacheExpiry
-      });
-
-      // Store in state
-      setCombinedData(data);
-
-      // Cache in localStorage (24-hour TTL from backend)
-      localStorage.setItem(cacheKey, JSON.stringify(data));
-
+      console.log('[Opportunities] Loading deterministic opportunities for budget:', budgetId);
+      const result = await detectDeterministicOpportunities(budgetId);
+      setOpportunities(result.opportunities);
+      setSummary(result.summary);
+      setMode(result.usedAI ? 'ai-enhanced' : 'deterministic');
     } catch (err) {
-      console.error('Failed to load combined analysis:', err);
+      console.error('Failed to load deterministic opportunities:', err);
       setError(
-        err instanceof Error ? err.message : 'Failed to load analysis',
+        err instanceof Error ? err.message : 'Failed to load opportunities',
       );
     } finally {
       setLoading(false);
     }
   };
 
-  // Load combined analysis on mount
+  /**
+   * Load AI-enhanced opportunities (requires consent)
+   */
+  const loadAIEnhancedOpportunities = async () => {
+    if (!budgetId) return;
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      console.log('[Opportunities] Loading AI-enhanced opportunities for budget:', budgetId);
+      const result = await detectAIEnhancedOpportunities(budgetId);
+      console.log('[Opportunities] Backend response:', {
+        usedAI: result.usedAI,
+        method: result.method,
+        opportunitiesCount: result.opportunities.length
+      });
+      setOpportunities(result.opportunities);
+      setSummary(result.summary);
+      setMode(result.usedAI ? 'ai-enhanced' : 'deterministic');
+      console.log('[Opportunities] Mode set to:', result.usedAI ? 'ai-enhanced' : 'deterministic');
+    } catch (err) {
+      console.error('Failed to load AI-enhanced opportunities:', err);
+
+      // If error is consent-related, show consent modal
+      if (err instanceof Error && err.message.includes('consent')) {
+        setShowConsentModal(true);
+      } else {
+        setError(
+          err instanceof Error ? err.message : 'Failed to load AI opportunities',
+        );
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  /**
+   * Handle user accepting AI consent
+   */
+  const handleAcceptConsent = async (dontAskAgain: boolean) => {
+    try {
+      // Save consent
+      console.log('[AI Consent] Saving consent...');
+      await updateAIConsent(true);
+      console.log('[AI Consent] Consent saved successfully');
+      setHasAIConsent(true);
+
+      // Close modal
+      setShowConsentModal(false);
+
+      // Load AI-enhanced opportunities
+      console.log('[AI Consent] Loading AI-enhanced opportunities...');
+      await loadAIEnhancedOpportunities();
+    } catch (err) {
+      console.error('Failed to update consent or load AI opportunities:', err);
+      setError('Failed to enable AI enhancement');
+    }
+  };
+
+  /**
+   * Handle user requesting AI enhancement
+   */
+  const handleRequestAI = () => {
+    // Always show consent modal first
+    setShowConsentModal(true);
+  };
+
+  // Load deterministic opportunities on mount
   useEffect(() => {
-    loadCombinedAnalysis();
+    loadDeterministicOpportunities();
   }, [budgetId]);
 
   return (
     <IonPage>
-      <AppHeader
-        additionalToolbar={
-          <IonToolbar>
-            <IonSegment
-              value={segment}
-              onIonChange={(e) => setSegment(e.detail.value as any)}
-            >
-              <IonSegmentButton value="opportunities">
-                <IonLabel>Opportunities</IonLabel>
-              </IonSegmentButton>
-              <IonSegmentButton value="insights">
-                <IonLabel>Insights</IonLabel>
-              </IonSegmentButton>
-            </IonSegment>
-          </IonToolbar>
-        }
-      />
+      <AppHeader />
 
       <IonContent fullscreen className="insights-page">
+        <div className="opportunities-container">
+          <div className="section-header">
+            <h2>Savings Opportunities</h2>
+            <p className="section-description">
+              {mode === 'deterministic' ? (
+                <IonText color="medium">
+                  Want more personalized recommendations?{' '}
+                  <a onClick={handleRequestAI} className="ai-link">
+                    <IonIcon icon={sparklesOutline} /> Try AI analysis
+                  </a>
+                </IonText>
+              ) : (
+                'AI-enhanced recommendations personalized for you'
+              )}
+            </p>
+          </div>
 
-        <div className="insights-container">
-          {segment === 'opportunities' && (
-            <div className="opportunities-section">
-              <div className="section-header">
-                <h2>Savings Opportunities</h2>
-                <p className="section-description">
-                  AI-powered recommendations based on your budget
-                </p>
-              </div>
-
-              <OpportunitiesWidget
-                opportunities={
-                  combinedData?.opportunities.filter((o) => o.triggered) || []
-                }
-                loading={loading}
-                error={error}
-              />
-            </div>
-          )}
-
-          {segment === 'insights' && (
-            <div className="insights-section">
-              <div className="section-header">
-                <h2>Financial Insights</h2>
-                <p className="section-description">
-                  AI-powered analysis of your spending and savings
-                </p>
-              </div>
-
-              <InsightsWidget
-                insights={combinedData?.insights || []}
-                loading={loading}
-                error={error}
-              />
-            </div>
-          )}
+          <OpportunitiesWidget
+            opportunities={opportunities}
+            loading={loading}
+            error={error}
+            mode={mode}
+          />
         </div>
+
+        <AIConsentModal
+          isOpen={showConsentModal}
+          onClose={() => setShowConsentModal(false)}
+          onAccept={handleAcceptConsent}
+        />
       </IonContent>
     </IonPage>
   );
