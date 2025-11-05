@@ -194,10 +194,13 @@ export class BackupRepository extends BaseRepository<unknown> {
    * Export a specific budget with all its data in frontend format
    */
   async exportBudget(userId: string, budgetId: string): Promise<Backup | null> {
-    // Verify budget ownership
+    // Verify budget access (budgets don't have user_id, access is managed via budget_access table)
     const [budget] = await this.sqlClient<BudgetRow[]>`
-      SELECT * FROM budgets
-      WHERE id = ${budgetId} AND user_id = ${userId}
+      SELECT b.* FROM budgets b
+      INNER JOIN budget_access ba ON ba.budget_id = b.id
+      WHERE b.id = ${budgetId}
+        AND ba.shared_with_user_id = ${userId}
+        AND ba.permission IN ('view', 'edit', 'owner')
     `;
 
     if (!budget) {
