@@ -17,7 +17,7 @@ import {
   IonText,
   IonCheckbox,
 } from '@ionic/react';
-import { trash, add, alertCircle, chevronDown } from 'ionicons/icons';
+import { add, alertCircle, chevronDown } from 'ionicons/icons';
 import { Icon } from '@/core/components/Icon';
 import FieldLabel from '@/core/components/FieldLabel';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -1309,7 +1309,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
                       fill="clear"
                       color="danger"
                     >
-                      <IonIcon icon={trash} slot="icon-only" />
+                      <IonIcon className="lucide-icon" src="/assets/icons/trash.svg" slot="icon-only" />
                     </IonButton>
                   </IonButtons>
                 )}
@@ -1342,6 +1342,21 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
             <IonIcon icon={add} slot="start" />
             <IonLabel>Add Schedule</IonLabel>
           </IonItem>
+        )}
+
+        {/* Delete Button */}
+        {isEditing && !isReadOnly && (
+          <div className="modal-delete-button-container">
+            <IonButton
+              fill="clear"
+              color="danger"
+              onClick={handleDeleteItem}
+              disabled={isSaving}
+            >
+              <IonIcon className="lucide-icon" slot="start" src="/assets/icons/trash.svg" />
+              Delete Item
+            </IonButton>
+          </div>
         )}
       </IonContent>
 

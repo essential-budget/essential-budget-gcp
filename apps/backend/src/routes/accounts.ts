@@ -101,11 +101,12 @@ accountsApp.put('/budgets/:budgetId/accounts/:id', requireBudgetAccess('edit'), 
 accountsApp.delete('/budgets/:budgetId/accounts/:id', requireBudgetAccess('edit'), async (c) => {
   const accountId = c.req.param('id');
   const pgUserId = c.get('pgUserId')!; // Set by middleware
+  const replacementAccountId = c.req.query('replacementAccountId'); // Optional replacement account
   const options = getRepositoryOptions(c);
 
   try {
     const accountRepository = createAccountRepository(options);
-    await accountRepository.delete(pgUserId, accountId);
+    await accountRepository.delete(pgUserId, accountId, replacementAccountId);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error deleting account:', error);

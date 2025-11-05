@@ -75,10 +75,8 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
         );
         setAvailableAccounts(replacementOptions);
 
-        // Auto-select first available account if needed
-        if (replacementOptions.length > 0 && !canDeleteWithoutReplacement) {
-          setSelectedReplacementId(replacementOptions[0].id);
-        }
+        // Don't auto-select - let user choose to delete items or reassign them
+        setSelectedReplacementId('');
 
         setAnalysis({
           affectedItemsCount,
@@ -99,17 +97,12 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
   }, [isOpen, account, budgetTrackerService]);
 
   const handleConfirm = () => {
-    if (!analysis.canDeleteWithoutReplacement && !selectedReplacementId) {
-      return; // Should not happen due to UI validation
-    }
-
-    onConfirm(
-      analysis.canDeleteWithoutReplacement ? undefined : selectedReplacementId,
-    );
+    // User can proceed with or without a replacement account
+    onConfirm(selectedReplacementId || undefined);
   };
 
-  const canProceed =
-    analysis.canDeleteWithoutReplacement || !!selectedReplacementId;
+  // Always allow proceeding (deletion is always possible)
+  const canProceed = true;
 
   if (analysis.isAnalyzing) {
     return (
@@ -141,26 +134,26 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
       <IonContent>
         <div className="ion-padding">
           {/* Warning */}
-          <IonText color="danger">
+          <IonText>
             <p style={{ marginBottom: '1rem' }}>
               Are you sure you want to permanently delete "{account.nm}"?
             </p>
           </IonText>
 
-          {/* Replacement Selection */}
-          {!analysis.canDeleteWithoutReplacement && (
+          {/* Replacement Selection - only show if there are items AND other accounts */}
+          {!analysis.canDeleteWithoutReplacement && availableAccounts.length > 0 && (
             <>
               <IonText>
                 <p>
                   {analysis.affectedItemsCount} item
                   {analysis.affectedItemsCount !== 1 ? 's' : ''} currently{' '}
                   {analysis.affectedItemsCount === 1 ? 'uses' : 'use'} this
-                  account. Choose a replacement account:
+                  account.
                 </p>
               </IonText>
 
               <IonItem>
-                <IonLabel>Replacement Account</IonLabel>
+                <IonLabel>Replacement Account (Optional)</IonLabel>
                 <IonSelect
                   value={selectedReplacementId}
                   onIonChange={(e) => setSelectedReplacementId(e.detail.value)}
@@ -174,20 +167,41 @@ const AccountDeleteConfirmDialog: React.FC<AccountDeleteConfirmDialogProps> = ({
                 </IonSelect>
               </IonItem>
 
-              {!selectedReplacementId && (
-                <IonText color="danger">
-                  <p style={{ fontSize: '0.9rem', marginTop: '0.5rem' }}>
-                    Please select a replacement account.
-                  </p>
-                </IonText>
-              )}
+              <IonText color="medium">
+                <p style={{ fontSize: '0.9rem', marginTop: '0.5rem' }}>
+                  {selectedReplacementId
+                    ? 'Items will be reassigned to the selected account.'
+                    : 'If no replacement is selected, all items will be permanently deleted.'}
+                </p>
+              </IonText>
             </>
           )}
 
+          {/* Warning when items will be deleted */}
+          {!analysis.canDeleteWithoutReplacement && availableAccounts.length === 0 && (
+            <IonText color="danger">
+              <p style={{ fontSize: '0.9rem', fontWeight: 'bold' }}>
+                Warning: {analysis.affectedItemsCount} item
+                {analysis.affectedItemsCount !== 1 ? 's' : ''} will be
+                permanently deleted with this account.
+              </p>
+            </IonText>
+          )}
+
+          {/* Warning when user chooses not to select a replacement */}
+          {!analysis.canDeleteWithoutReplacement && availableAccounts.length > 0 && !selectedReplacementId && (
+            <IonText color="warning">
+              <p style={{ fontSize: '0.9rem', fontWeight: 'bold' }}>
+                Warning: {analysis.affectedItemsCount} item
+                {analysis.affectedItemsCount !== 1 ? 's' : ''} will be
+                permanently deleted if you proceed without selecting a replacement.
+              </p>
+            </IonText>
+          )}
+
           {/* Delete button */}
-          <div style={{ marginTop: '2rem' }}>
+          <div className="modal-action-buttons">
             <IonButton
-              expand="block"
               className="responsive-button"
               color="danger"
               onClick={handleConfirm}

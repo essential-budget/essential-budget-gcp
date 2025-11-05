@@ -35,7 +35,7 @@ const LastOwnerWarningDialog: React.FC<LastOwnerWarningDialogProps> = ({
     <StandardModalLayout
       isOpen={isOpen}
       onClose={onClose}
-      title="Delete Budget?"
+      title="Delete Budget"
     >
       <IonContent>
         <div className="ion-padding">
@@ -50,9 +50,16 @@ const LastOwnerWarningDialog: React.FC<LastOwnerWarningDialogProps> = ({
               Removing yourself will permanently delete:
             </p>
             <ul style={{ marginBottom: '1rem' }}>
-              <li>{accountCount} {accountCount === 1 ? 'account' : 'accounts'}</li>
-              <li>{categoryCount} {categoryCount === 1 ? 'category' : 'categories'}</li>
-              <li>{itemCount} {itemCount === 1 ? 'item' : 'items'}</li>
+              <li>
+                {accountCount} {accountCount === 1 ? 'account' : 'accounts'}
+              </li>
+              <li>
+                {categoryCount}{' '}
+                {categoryCount === 1 ? 'category' : 'categories'}
+              </li>
+              <li>
+                {itemCount} {itemCount === 1 ? 'item' : 'items'}
+              </li>
               <li>All shared access records</li>
             </ul>
             <p>
@@ -64,9 +71,8 @@ const LastOwnerWarningDialog: React.FC<LastOwnerWarningDialogProps> = ({
             </p>
           </IonText>
 
-          <div style={{ marginTop: '2rem' }}>
+          <div className="modal-action-buttons">
             <IonButton
-              expand="block"
               className="responsive-button"
               color="danger"
               onClick={handleConfirm}

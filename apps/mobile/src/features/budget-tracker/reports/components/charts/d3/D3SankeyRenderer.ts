@@ -10,7 +10,8 @@ import { scaleOrdinal } from 'd3-scale';
 import { quantize } from 'd3-interpolate';
 import { interpolateRainbow } from 'd3-scale-chromatic';
 import { ItemEvent, Category } from '@my-eb-app/shared/types/budget-tracker';
-import { calculateDimensions, formatCurrency } from './d3ChartUtils';
+import { NumberUtils } from '@my-eb-app/shared';
+import { calculateDimensions } from './d3ChartUtils';
 
 interface SankeyDataNode {
   id: string;
@@ -718,7 +719,7 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
     const nodeHeight = y1 - y0;
     const node = d as SankeyNode<SankeyDataNode, SankeyDataLink>;
     const nodeName = node.name || '';
-    const nodeValue = formatCurrency(d.value || 0, currency, true);
+    const nodeValue = NumberUtils.formatCurrency(d.value || 0, currency);
 
     // All labels left-aligned in node segments, theme-dependent color with stroke for readability
     const labelX = x0 + 8; // 8px padding from left edge

@@ -381,15 +381,9 @@ const CategoryBreakdown3LevelChart: React.FC<
     };
   }, [mergedEvents, categories, currency, selectedPeriod, periodOffset]);
 
+  // Use NumberUtils.formatCurrency which converts minor units to major units and formats
   const formatCurrency = (valueInMinorUnits: number) => {
-    const valueInMajorUnits = NumberUtils.currencyToMajorUnits(
-      valueInMinorUnits,
-      currency,
-    );
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: currency,
-    }).format(valueInMajorUnits);
+    return NumberUtils.formatCurrency(valueInMinorUnits, currency);
   };
 
   if (isLoadingHistory) {

@@ -800,13 +800,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
       }
-      if (replacementAccountId) {
-        await this.itemRepository.updateAccountReferences(
-          accountId,
-          replacementAccountId,
-        );
-      }
-      await this.accountRepository.delete(accountId);
+      // Backend now handles account replacement in a single transaction with bulk SSE event
+      await this.apiService.deleteAccount(accountId, replacementAccountId);
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'deleteAccount',
@@ -881,13 +876,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
       }
-      if (replacementCategoryId) {
-        await this.itemRepository.updateCategoryReferences(
-          categoryId,
-          replacementCategoryId,
-        );
-      }
-      await this.categoryRepository.delete(categoryId);
+      // Backend handles item reassignment/deletion atomically
+      await this.categoryRepository.delete(categoryId, replacementCategoryId);
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'deleteCategory',
@@ -1055,7 +1045,7 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       if (!this.budgetId) {
         throw new Error('Budget ID not set. Select a budget first.');
       }
-      await this.itemChangeRepository.deleteChangesForItem(itemId);
+      // Database CASCADE handles item_event_changes deletion automatically
       await this.itemRepository.delete(itemId);
     } catch (error) {
       await this.handleError(error as Error, {
@@ -1491,15 +1481,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // 3. Creates history record
       // 4. Deletes change record
       // 5. Publishes SSE event with [item, history, account]
+      // SSE event will update UI - no optimistic update needed
       await ApiService.getInstance().resolveItemEventAtomic(itemEvent, 'R');
-
-      // Update the in-memory item to reflect the resolved position
-      if (!itemEvent.item.res) {
-        itemEvent.item.res = [];
-      }
-      if (!itemEvent.item.res.includes(itemEvent.pos)) {
-        itemEvent.item.res.push(itemEvent.pos);
-      }
     } catch (error) {
       await this.handleError(error as Error, {
         operation: 'resolveItemByIdAndPosition',
@@ -2295,15 +2278,8 @@ export class BudgetTrackerService implements IBudgetTrackerService {
       // 3. Deletes change record (if exists)
       // 4. Publishes SSE event with [item, history]
       // Note: Delete operations never affect account balance
+      // SSE event will update UI - no optimistic update needed
       await ApiService.getInstance().deleteItemEventAtomic(event);
-
-      // Update the in-memory item to reflect the deleted position
-      if (!event.item.del) {
-        event.item.del = [];
-      }
-      if (!event.item.del.includes(event.pos)) {
-        event.item.del.push(event.pos);
-      }
 
       // Clear the selected item event to prevent duplicate operations
       this.selectedItemEventSubject.next(null);

@@ -8,7 +8,6 @@ import {
   IonIcon,
   useIonToast,
 } from '@ionic/react';
-import { trash } from 'ionicons/icons';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import ColorPicker from '@/core/components/ColorPicker';
@@ -377,6 +376,21 @@ const AccountForm: React.FC<AccountFormProps> = ({
             />
           </IonItem>
         </IonList>
+
+        {/* Delete Button */}
+        {isEditing && !isReadOnly && (
+          <div className="modal-delete-button-container">
+            <IonButton
+              fill="clear"
+              color="danger"
+              onClick={handleDeleteAccount}
+              disabled={isSaving}
+            >
+              <IonIcon className="lucide-icon" slot="start" src="/assets/icons/trash.svg" />
+              Delete Account
+            </IonButton>
+          </div>
+        )}
       </IonContent>
 
       {/* Account Delete Confirmation Dialog */}

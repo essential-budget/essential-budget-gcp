@@ -172,7 +172,7 @@ bar
         {tooltipData.data.label}
       </div>
       <div>
-        Amount: {formatTooltipCurrencyFromMajor(tooltipData.data.amount, currency)}
+        Amount: {NumberUtils.getFormatter(currency).format(tooltipData.data.amount)}
       </div>
     </div>
   )}
@@ -195,11 +195,11 @@ bar
 ### Rule: Major Units vs Minor Units
 
 1. **Minor Units (cents)** - Raw database values from `itemEvent.amt` and `account.bal`
-   - Use `formatTooltipCurrency()` - divides by 100 to convert to dollars
-   - **Example:** Account Balance chart (no conversion happens, data is in cents)
+   - Use `NumberUtils.formatCurrency(minorUnits, currency)` - converts to major units internally
+   - **Example:** Account Balance chart (account.bal is in cents)
 
 2. **Major Units (dollars)** - Already converted by `NumberUtils.currencyToMajorUnits()`
-   - Use `formatTooltipCurrencyFromMajor()` - does NOT divide by 100
+   - Use `NumberUtils.getFormatter(currency).format(majorUnits)` - no conversion needed
    - **Example:** Cash Flow chart (converted in `periodUtils.ts` line 81-94)
 
 ### How to Determine Which to Use
@@ -208,7 +208,7 @@ bar
 
 ```typescript
 // If data comes from periodUtils functions (getEventsForPeriod, aggregatePeriodData, getUpcomingBills):
-// → Data is in MAJOR units → Use formatTooltipCurrencyFromMajor()
+// → Data is in MAJOR units → Use NumberUtils.getFormatter(currency).format()
 
 // Example from periodUtils.ts line 81-94:
 const amountInMajorUnits = NumberUtils.currencyToMajorUnits(
@@ -218,7 +218,7 @@ const amountInMajorUnits = NumberUtils.currencyToMajorUnits(
 dayData.income += amountInMajorUnits; // ← Major units!
 
 // If data comes directly from itemEvent.amt or account.bal:
-// → Data is in MINOR units → Use formatTooltipCurrency()
+// → Data is in MINOR units → Use NumberUtils.formatCurrency()
 
 // Example from Account Balance chart:
 const balance = account.bal; // ← Minor units (cents)!
@@ -227,20 +227,41 @@ const balance = account.bal; // ← Minor units (cents)!
 ### Currency Formatting Functions
 
 ```typescript
-import {
-  formatCurrency,                    // For axis labels (expects minor units)
-  formatTooltipCurrency,             // For tooltips (expects minor units)
-  formatTooltipCurrencyFromMajor,    // For tooltips (expects major units)
-} from './d3/d3ChartUtils';
+import { NumberUtils } from '@my-eb-app/shared';
 
-// Axis labels (usually minor units from database)
-yAxis.tickFormat((d) => formatCurrency(d as number, currency));
+// For minor units (cents) - converts to major units and formats:
+NumberUtils.formatCurrency(minorUnits, currency)
 
-// Tooltips - MAJOR units (already converted by periodUtils)
-{formatTooltipCurrencyFromMajor(tooltipData.data.income, currency)}
+// For major units (dollars) - formats directly:
+NumberUtils.getFormatter(currency).format(majorUnits)
 
-// Tooltips - MINOR units (raw from database)
-{formatTooltipCurrency(tooltipData.data.balance, currency)}
+// Y-axis with compact notation for large values:
+yAxis.tickFormat((d) => {
+  const value = d as number;
+  if (Math.abs(value) >= 1000) {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency,
+      notation: 'compact',
+      maximumFractionDigits: 1,
+    }).format(value); // value already in major units for periodUtils data
+  }
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(value);
+});
+
+// Tooltips - MAJOR units (already converted by periodUtils):
+{NumberUtils.getFormatter(currency).format(tooltipData.data.income)}
+
+// Tooltips - MINOR units (raw from database):
+{NumberUtils.formatCurrency(tooltipData.data.balance, currency)}
+
+// Legend - MINOR units:
+formatValue={(value) => NumberUtils.formatCurrency(value, currency)}
 ```
 
 ### Testing Currency Display
@@ -250,8 +271,8 @@ yAxis.tickFormat((d) => formatCurrency(d as number, currency));
 1. Check a known transaction amount (e.g., $10.00 expense)
 2. Hover over the chart element
 3. Tooltip should show **exactly** $10.00
-4. If it shows $0.10 → You used `formatTooltipCurrency()` on major units (wrong!)
-5. If it shows $1,000.00 → You used `formatTooltipCurrencyFromMajor()` on minor units (wrong!)
+4. If it shows $0.10 → You used `formatCurrency()` on major units (wrong!)
+5. If it shows $1,000.00 → You used `getFormatter().format()` on minor units (wrong!)
 
 **This bug cost us a full debugging session. Don't repeat it.**
 
@@ -266,13 +287,12 @@ import {
   calculateDimensions,           // Calculate chart dimensions with margins
   createLinearScale,              // Create Y-axis scale
   createBandScale,                // Create X-axis scale for bars
-  formatCurrency,                 // Format currency for axis labels (expects minor units)
-  formatTooltipCurrency,          // Format currency for tooltips (expects minor units)
-  formatTooltipCurrencyFromMajor, // Format currency for tooltips (expects major units)
   getResponsiveFontSizes,         // Get font sizes based on screen width
   truncateText,                   // Truncate text to fit width
   wrapText,                       // Wrap text into multiple lines
 } from './d3/d3ChartUtils';
+
+import { NumberUtils } from '@my-eb-app/shared';
 
 // Calculate dimensions
 const dims = calculateDimensions(dimensions.width, dimensions.height, {
@@ -292,9 +312,49 @@ const yScale = createLinearScale(
   [dims.innerHeight, 0]
 );
 
-// Format currency on Y-axis (data is in minor units from database)
+// Format currency on Y-axis
+// For data in minor units from database:
 const yAxis = axisLeft(yScale)
-  .tickFormat((d) => formatCurrency(d as number, currency));
+  .tickFormat((d) => {
+    const minorUnits = d as number;
+    const decimals = NumberUtils.getDecimalPlaces(currency);
+    const majorUnits = minorUnits / Math.pow(10, decimals);
+
+    if (Math.abs(majorUnits) >= 1000) {
+      return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency,
+        notation: 'compact',
+        maximumFractionDigits: 1,
+      }).format(majorUnits);
+    }
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    }).format(majorUnits);
+  });
+
+// For data already in major units (from periodUtils):
+const yAxis = axisLeft(yScale)
+  .tickFormat((d) => {
+    const value = d as number;
+    if (Math.abs(value) >= 1000) {
+      return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency,
+        notation: 'compact',
+        maximumFractionDigits: 1,
+      }).format(value);
+    }
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    }).format(value);
+  });
 ```
 
 **Never duplicate these functions.** If you need a new utility, add it to `d3ChartUtils.ts`.
@@ -673,7 +733,7 @@ Before submitting a new chart:
 - [ ] Uses ChartLayout for responsive resizing
 - [ ] Uses TreeLegend for hierarchical data
 - [ ] Uses D3Tooltip with smart positioning
-- [ ] Uses `formatTooltipCurrency()` or `formatTooltipCurrencyFromMajor()` correctly
+- [ ] Uses `NumberUtils.formatCurrency()` for minor units or `NumberUtils.getFormatter().format()` for major units correctly
 - [ ] Uses scaled font sizes from `getScaledChartFonts()`
 - [ ] Limits tooltip items to 3-5 max
 - [ ] Groups duplicate items and shows counts

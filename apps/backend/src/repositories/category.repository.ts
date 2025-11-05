@@ -306,13 +306,34 @@ export class CategoryRepository extends BaseRepository<Category> {
 
   /**
    * Delete a category and all its children
+   * If replacementCategoryId is provided, all items using this category will be updated in bulk
+   * If no replacementCategoryId, all items associated with this category will be deleted in bulk
    */
-  async delete(userId: string, categoryId: string): Promise<void> {
+  async delete(userId: string, categoryId: string, replacementCategoryId?: string): Promise<void> {
     // Get category details before deletion
     const category = await this.findById(categoryId);
     if (!category) return;
 
     await this.executeInTransaction(async () => {
+      // Import ItemRepository dynamically to avoid circular dependency
+      const { ItemRepository } = await import('./item.repository');
+
+      const itemRepository = new ItemRepository({
+        transactionClient: this.transactionClient,
+        firebaseUid: this.firebaseUid,
+        correlationId: this.correlationId,
+        eventQueue: this.eventQueue,
+        suppressEvents: false,
+      });
+
+      if (replacementCategoryId) {
+        // Replacement category provided - bulk update all items to use the new category
+        await itemRepository.updateCategoryReferences(category.bgt, categoryId, replacementCategoryId);
+      } else {
+        // No replacement category - bulk delete all items associated with this category
+        await itemRepository.bulkDeleteByCategoryId(category.bgt, categoryId);
+      }
+
       // Delete children first
       await this.sqlClient`
         DELETE FROM categories

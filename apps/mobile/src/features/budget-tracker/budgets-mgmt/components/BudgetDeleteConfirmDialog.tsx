@@ -29,7 +29,7 @@ const BudgetDeleteConfirmDialog: React.FC<BudgetDeleteConfirmDialogProps> = ({
       <IonContent>
         <div className="ion-padding">
           {/* Warning */}
-          <IonText color="danger">
+          <IonText>
             <p style={{ marginBottom: '1rem' }}>
               Are you sure you want to permanently delete "{budget.nm}"?
             </p>
@@ -47,9 +47,8 @@ const BudgetDeleteConfirmDialog: React.FC<BudgetDeleteConfirmDialogProps> = ({
           </IonText>
 
           {/* Delete button */}
-          <div style={{ marginTop: '2rem' }}>
+          <div className="modal-action-buttons">
             <IonButton
-              expand="block"
               className="responsive-button"
               color="danger"
               onClick={handleConfirm}

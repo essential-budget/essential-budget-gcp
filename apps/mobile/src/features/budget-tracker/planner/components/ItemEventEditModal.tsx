@@ -13,7 +13,7 @@ import {
   useIonAlert,
   IonText,
 } from '@ionic/react';
-import { add, lockClosed } from 'ionicons/icons';
+import { add, lockClosed, trash } from 'ionicons/icons';
 import { Trash } from 'lucide-react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import {
@@ -570,6 +570,10 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const handleDeleteEventClick = () => {
+    setShowDeleteConfirm(true);
   };
 
   const handleDeleteEvent = async () => {
@@ -1622,6 +1626,21 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
               </>
             )}
           </IonList>
+
+          {/* Delete Button */}
+          {!isReadOnly && (
+            <div className="modal-delete-button-container">
+              <IonButton
+                fill="clear"
+                color="danger"
+                onClick={handleDeleteEventClick}
+                disabled={isSaving}
+              >
+                <IonIcon slot="start" icon={trash} />
+                Delete Event
+              </IonButton>
+            </div>
+          )}
         </IonContent>
       </StandardModalLayout>
 

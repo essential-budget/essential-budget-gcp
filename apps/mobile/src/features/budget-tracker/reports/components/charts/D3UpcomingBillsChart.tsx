@@ -21,7 +21,7 @@ import {
   Category,
   GridItemEvent,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { DateUtils } from '@my-eb-app/shared';
+import { DateUtils, NumberUtils } from '@my-eb-app/shared';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 import D3Tooltip, { TooltipPosition } from './d3/D3Tooltip';
@@ -30,8 +30,6 @@ import {
   calculateDimensions,
   createLinearScale,
   createBandScale,
-  formatCurrency,
-  formatTooltipCurrencyFromMajor,
 } from './d3/d3ChartUtils';
 import ChartLayout from './ChartLayout';
 
@@ -451,9 +449,28 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     g.select('.x-axis').select('.domain').remove();
 
     // Add Y axis
+    // Y-axis values are in major units (dollars) from getUpcomingBills
     const yAxis = axisLeft(yScale)
       .ticks(5)
-      .tickFormat((d) => formatCurrency(d as number, currency, true));
+      .tickFormat((d) => {
+        const value = d as number;
+        // For values >= 1000, use compact notation
+        if (Math.abs(value) >= 1000) {
+          return new Intl.NumberFormat('en-US', {
+            style: 'currency',
+            currency,
+            notation: 'compact',
+            maximumFractionDigits: 1,
+          }).format(value);
+        }
+        // For smaller values, use standard formatting with no decimals
+        return new Intl.NumberFormat('en-US', {
+          style: 'currency',
+          currency,
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 0,
+        }).format(value);
+      });
 
     g.append('g')
       .attr('class', 'y-axis')
@@ -705,7 +722,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
                 }}
               >
                 Amount:{' '}
-                {formatTooltipCurrencyFromMajor(tooltipData.data.amount, currency)}
+                {NumberUtils.getFormatter(currency).format(tooltipData.data.amount)}
               </p>
               {tooltipData.data.dueDate && (
                 <p
@@ -794,11 +811,11 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
           flexShrink: 0,
         }}
       >
-        Total Unpaid: {formatCurrency(chartData.reduce((sum, item) => sum + item.amount, 0), currency)}
+        Total Unpaid: {NumberUtils.getFormatter(currency).format(chartData.reduce((sum, item) => sum + item.amount, 0))}
       </div>
       <TreeLegend
         items={legendItems}
-        formatValue={(value) => formatCurrency(value, currency)}
+        formatValue={(value) => NumberUtils.getFormatter(currency).format(value)}
         onItemHover={setHoveredLegendItem}
         isMobile={isMobile}
         fontSize={scaledFontSizes.summaryValue}

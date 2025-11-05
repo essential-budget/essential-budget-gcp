@@ -27,7 +27,7 @@ import {
   Account,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { DateUtils } from '@my-eb-app/shared';
+import { DateUtils, NumberUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
 import {
@@ -42,8 +42,6 @@ import ChartLayout from './ChartLayout';
 import {
   calculateDimensions,
   createLinearScale,
-  formatCurrency,
-  formatTooltipCurrency,
 } from './d3/d3ChartUtils';
 
 interface AccountBalanceChartProps {
@@ -1207,9 +1205,33 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       );
 
     // Add Y axis
+    // Y-axis values are in minor units (cents) from account balances
+    // Convert to major units and use compact notation for large values
+    const decimals = NumberUtils.getDecimalPlaces(currency);
     const yAxis = axisLeft(yScale)
       .ticks(5)
-      .tickFormat((d) => formatCurrency(d as number, currency, true));
+      .tickFormat((d) => {
+        const minorUnits = d as number;
+        const majorUnits = minorUnits / Math.pow(10, decimals);
+
+        // For values >= 1000, use compact notation
+        if (Math.abs(majorUnits) >= 1000) {
+          return new Intl.NumberFormat('en-US', {
+            style: 'currency',
+            currency,
+            notation: 'compact',
+            maximumFractionDigits: 1,
+          }).format(majorUnits);
+        }
+
+        // For smaller values, use standard formatting with no decimals
+        return new Intl.NumberFormat('en-US', {
+          style: 'currency',
+          currency,
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 0,
+        }).format(majorUnits);
+      });
 
     g
       .append('g')
@@ -1626,7 +1648,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                           ? 'Total Balance'
                           : tooltipData.accountName}
                         :{' '}
-                        {formatTooltipCurrency(
+                        {NumberUtils.formatCurrency(
                           tooltipData.accountName === 'total'
                             ? tooltipData.data.total
                             : (tooltipData.data[
@@ -1714,7 +1736,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                       />
                       <span>
                         Total:{' '}
-                        {formatTooltipCurrency(
+                        {NumberUtils.formatCurrency(
                           tooltipData.data.total,
                           currency,
                         )}
@@ -1754,7 +1776,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
                             />
                             <span>
                               {account.nm}:{' '}
-                              {formatTooltipCurrency(
+                              {NumberUtils.formatCurrency(
                                 (tooltipData.data![account.nm] as number) || 0,
                                 currency,
                               )}
@@ -1888,13 +1910,13 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       >
         {chartData.length > 0 && finalBalances && (
           <>
-            Total: {formatCurrency(chartData[0].total, currency)} → {formatCurrency(finalBalances.total, currency)}
+            Total: {NumberUtils.formatCurrency(chartData[0].total, currency)} → {NumberUtils.formatCurrency(finalBalances.total, currency)}
           </>
         )}
       </div>
       <TreeLegend
         items={legendItems}
-        formatValue={(value) => formatCurrency(value, currency)}
+        formatValue={(value) => NumberUtils.formatCurrency(value, currency)}
         onItemHover={setHoveredLegendItem}
         isMobile={isMobile}
         fontSize={scaledFontSizes.summaryValue}

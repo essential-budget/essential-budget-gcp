@@ -174,8 +174,8 @@ export class ApiCategoryService implements CategoryService {
     await this.apiService.updateCategory(item.id, item);
   }
 
-  async delete(id: string, batch?: any): Promise<void> {
-    await this.apiService.deleteCategory(id);
+  async delete(id: string, replacementCategoryId?: string): Promise<void> {
+    await this.apiService.deleteCategory(id, replacementCategoryId);
   }
 
   // ============= CLEANUP =============

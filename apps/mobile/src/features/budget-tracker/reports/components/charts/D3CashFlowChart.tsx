@@ -35,7 +35,7 @@ import {
   Category,
   GridItemEvent,
 } from '@my-eb-app/shared/types/budget-tracker';
-import { DateUtils } from '@my-eb-app/shared';
+import { DateUtils, NumberUtils } from '@my-eb-app/shared';
 import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudgetTrackerService';
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
 import { useFontSize } from '@/core/hooks/useFontSize';
@@ -45,9 +45,6 @@ import TreeLegend, { TreeLegendItem } from './d3/TreeLegend';
 import {
   calculateDimensions,
   createLinearScale,
-  formatCurrency,
-  formatTooltipCurrency,
-  formatTooltipCurrencyFromMajor,
 } from './d3/d3ChartUtils';
 import { renderSankeyChart } from './d3/D3SankeyRenderer';
 import ChartLayout from './ChartLayout';
@@ -332,6 +329,16 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   const legendItems = useMemo<TreeLegendItem[]>(() => {
     const items: TreeLegendItem[] = [];
 
+    // Convert totals from major units (dollars) back to minor units (cents)
+    // because children (event.amt) are in minor units and formatValue expects minor units
+    const decimals = NumberUtils.getDecimalPlaces(currency);
+    const totalIncomeInMinorUnits = Math.round(
+      summaryStats.totalIncome * Math.pow(10, decimals),
+    );
+    const totalExpenseInMinorUnits = Math.round(
+      summaryStats.totalExpense * Math.pow(10, decimals),
+    );
+
     // Income with children (individual income events)
     const incomeChildren: TreeLegendItem[] = allIncomeEvents.map((event) => ({
       id: event.id,
@@ -343,7 +350,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     items.push({
       id: 'income',
       name: 'Income',
-      value: summaryStats.totalIncome,
+      value: totalIncomeInMinorUnits,
       color: '#10b981',
       children: incomeChildren,
     });
@@ -359,13 +366,13 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     items.push({
       id: 'expense',
       name: 'Expenses',
-      value: summaryStats.totalExpense,
+      value: totalExpenseInMinorUnits,
       color: '#ef4444',
       children: expenseChildren,
     });
 
     return items;
-  }, [summaryStats, allIncomeEvents, allExpenseEvents]);
+  }, [summaryStats, allIncomeEvents, allExpenseEvents, currency]);
 
   // Render chart
   useEffect(() => {
@@ -640,9 +647,29 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     g.select('.x-axis').select('.domain').remove();
 
     // Add Y axis
+    // Y-axis values are in major units (dollars) from chartData
+    // Use compact formatter for large values
     const yAxis = axisLeft(yScale)
       .ticks(5)
-      .tickFormat((d) => formatCurrency(d as number, currency, true));
+      .tickFormat((d) => {
+        const value = d as number;
+        // For values >= 1000, use compact notation
+        if (Math.abs(value) >= 1000) {
+          return new Intl.NumberFormat('en-US', {
+            style: 'currency',
+            currency,
+            notation: 'compact',
+            maximumFractionDigits: 1,
+          }).format(value);
+        }
+        // For smaller values, use standard formatting with no decimals
+        return new Intl.NumberFormat('en-US', {
+          style: 'currency',
+          currency,
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 0,
+        }).format(value);
+      });
 
     g.append('g')
       .attr('class', 'y-axis')
@@ -1025,7 +1052,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                   }}
                 >
                   Income:{' '}
-                  {formatTooltipCurrencyFromMajor(tooltipData.data.income, currency)}
+                  {NumberUtils.getFormatter(currency).format(tooltipData.data.income)}
                 </p>
               )}
               {tooltipData.type === 'expense' && (
@@ -1038,7 +1065,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                   }}
                 >
                   Expenses:{' '}
-                  {formatTooltipCurrencyFromMajor(tooltipData.data.expense, currency)}
+                  {NumberUtils.getFormatter(currency).format(tooltipData.data.expense)}
                 </p>
               )}
               {tooltipData.type === 'net' && (
@@ -1054,7 +1081,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                           fontWeight: 600,
                         }}
                       >
-                        Income: {formatTooltipCurrencyFromMajor(tooltipData.data.income, currency)}
+                        Income: {NumberUtils.getFormatter(currency).format(tooltipData.data.income)}
                       </p>
                       {(() => {
                         // Group events by name and count occurrences
@@ -1116,7 +1143,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                           fontWeight: 600,
                         }}
                       >
-                        Expenses: {formatTooltipCurrencyFromMajor(tooltipData.data.expense, currency)}
+                        Expenses: {NumberUtils.getFormatter(currency).format(tooltipData.data.expense)}
                       </p>
                       {(() => {
                         // Group events by name and count occurrences
@@ -1180,7 +1207,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
                     }}
                   >
                     Net Flow:{' '}
-                    {formatTooltipCurrencyFromMajor(tooltipData.data.net, currency)}
+                    {NumberUtils.getFormatter(currency).format(tooltipData.data.net)}
                   </p>
                 </>
               )}
@@ -1290,12 +1317,12 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         }}
       >
         <span>Net Flow</span>
-        <span>{formatCurrency(summaryStats.netFlow, currency)}</span>
+        <span>{NumberUtils.getFormatter(currency).format(summaryStats.netFlow)}</span>
       </div>
 
       <TreeLegend
         items={legendItems}
-        formatValue={(value) => formatCurrency(value, currency)}
+        formatValue={(value) => NumberUtils.formatCurrency(value, currency)}
         onItemHover={setHoveredLegendItem}
         isMobile={isMobile}
         fontSize={scaledFontSizes.summaryValue}

@@ -8,6 +8,7 @@ import {
   IonLabel,
   IonButton,
 } from '@ionic/react';
+import { firstValueFrom, timeout } from 'rxjs';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import type { Category } from '@my-eb-app/shared/types/budget-tracker';
@@ -41,105 +42,96 @@ const CategoryDeleteConfirmDialog: React.FC<
   );
   const [selectedReplacementId, setSelectedReplacementId] =
     useState<string>('');
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  // Reset deleting state when dialog closes/opens
+  useEffect(() => {
+    if (!isOpen) {
+      setIsDeleting(false);
+    }
+  }, [isOpen]);
 
   // Analyze impact when dialog opens
   useEffect(() => {
-    if (isOpen && category) {
-      console.log('CategoryDeleteConfirmDialog: Analyzing category', category);
+    if (!isOpen || !category) return;
 
-      const analyzeImpact = async () => {
-        try {
-          setAnalysis((prev) => ({ ...prev, isAnalyzing: true }));
+    console.log('CategoryDeleteConfirmDialog: Analyzing category', category);
 
-          // Get all items using this category and count subcategories
-          const itemsSubscription = budgetTrackerService.items$.subscribe(
-            (items) => {
-              if (!items) return;
+    const analyzeImpact = async () => {
+      setAnalysis((prev) => ({ ...prev, isAnalyzing: true }));
 
-              const affectedItems = items.filter(
-                (item) => item.cat === category.id,
-              );
-              const affectedItemsCount = affectedItems.length;
+      try {
+        // Get current values from observables with a 2-second timeout
+        const [items, categories] = await Promise.all([
+          firstValueFrom(budgetTrackerService.items$.pipe(timeout(2000))).catch(
+            () => [],
+          ),
+          firstValueFrom(
+            budgetTrackerService.categories$.pipe(timeout(2000)),
+          ).catch(() => []),
+        ]);
 
-              setAnalysis((prev) => ({
-                ...prev,
-                affectedItemsCount,
-              }));
-            },
-          );
+        // Calculate affected items
+        const affectedItems = (items || []).filter(
+          (item) => item.cat === category.id,
+        );
+        const affectedItemsCount = affectedItems.length;
 
-          // Get subcategories and available replacement categories
-          const categoriesSubscription =
-            budgetTrackerService.categories$.subscribe((categories) => {
-              if (!categories) return;
+        // Count subcategories (categories that have this category as parent)
+        const subcategories = (categories || []).filter(
+          (cat) => cat.par === category.id,
+        );
+        const subcategoriesCount = subcategories.length;
 
-              // Count subcategories (categories that have this category as parent)
-              const subcategories = categories.filter(
-                (cat) => cat.par === category.id,
-              );
-              const subcategoriesCount = subcategories.length;
+        // Get replacement categories (same type, excluding the one being deleted and its children)
+        const replacementOptions = (categories || []).filter(
+          (cat) =>
+            cat.id !== category.id && // Not the category being deleted
+            cat.par !== category.id && // Not a child of the category being deleted
+            cat.typ === category.typ, // Same type (Income/Expense)
+        );
+        setAvailableCategories(replacementOptions);
 
-              // Get replacement options (same type, excluding the one being deleted and its children)
-              const replacementOptions = categories.filter(
-                (cat) =>
-                  cat.id !== category.id && // Not the category being deleted
-                  cat.par !== category.id && // Not a child of the category being deleted
-                  cat.typ === category.typ, // Same type (Income/Expense)
-              );
-              setAvailableCategories(replacementOptions);
+        // Don't auto-select - let user choose to delete items or reassign them
+        setSelectedReplacementId('');
 
-              setAnalysis((prev) => {
-                const canDeleteWithoutReplacement =
-                  prev.affectedItemsCount === 0 && subcategoriesCount === 0;
+        // Can delete without replacement if no items (subcategories still block)
+        const canDeleteWithoutReplacement = affectedItemsCount === 0 && subcategoriesCount === 0;
 
-                // Auto-select first available category if needed
-                if (
-                  !canDeleteWithoutReplacement &&
-                  replacementOptions.length > 0
-                ) {
-                  setSelectedReplacementId(replacementOptions[0].id);
-                }
+        setAnalysis({
+          affectedItemsCount,
+          subcategoriesCount,
+          canDeleteWithoutReplacement,
+          isAnalyzing: false,
+        });
+      } catch (error) {
+        console.error('Error analyzing category deletion impact:', error);
+        setAnalysis({
+          affectedItemsCount: 0,
+          subcategoriesCount: 0,
+          canDeleteWithoutReplacement: true,
+          isAnalyzing: false,
+        });
+      }
+    };
 
-                return {
-                  ...prev,
-                  subcategoriesCount,
-                  canDeleteWithoutReplacement,
-                  isAnalyzing: false,
-                };
-              });
-            });
-
-          return () => {
-            itemsSubscription.unsubscribe();
-            categoriesSubscription.unsubscribe();
-          };
-        } catch (error) {
-          console.error('Error analyzing category deletion impact:', error);
-          setAnalysis({
-            affectedItemsCount: 0,
-            subcategoriesCount: 0,
-            canDeleteWithoutReplacement: false,
-            isAnalyzing: false,
-          });
-        }
-      };
-
-      analyzeImpact();
-    }
+    analyzeImpact();
   }, [isOpen, category, budgetTrackerService]);
 
-  const handleConfirm = () => {
-    if (!analysis.canDeleteWithoutReplacement && !selectedReplacementId) {
-      return; // Should not happen due to UI validation
+  const handleConfirm = async () => {
+    setIsDeleting(true);
+    try {
+      // User can proceed with or without a replacement category
+      await onConfirm(selectedReplacementId || undefined);
+    } catch (error) {
+      // On error, allow user to retry
+      setIsDeleting(false);
     }
-
-    onConfirm(
-      analysis.canDeleteWithoutReplacement ? undefined : selectedReplacementId,
-    );
+    // On success, SSE event will close dialog and reset state
   };
 
-  const canProceed =
-    analysis.canDeleteWithoutReplacement || !!selectedReplacementId;
+  // Always allow proceeding unless subcategories exist (they block deletion)
+  const canProceed = analysis.subcategoriesCount === 0;
   const hasBlockingSubcategories = analysis.subcategoriesCount > 0;
 
   if (analysis.isAnalyzing) {
@@ -172,7 +164,7 @@ const CategoryDeleteConfirmDialog: React.FC<
       <IonContent>
         <div className="ion-padding">
           {/* Warning */}
-          <IonText color="danger">
+          <IonText>
             <p style={{ marginBottom: '1rem' }}>
               Are you sure you want to permanently delete "{category.nm}"?
             </p>
@@ -180,9 +172,9 @@ const CategoryDeleteConfirmDialog: React.FC<
 
           {/* Subcategories blocking message */}
           {hasBlockingSubcategories && (
-            <IonText color="danger">
+            <IonText>
               <p>
-                This category has {analysis.subcategoriesCount} subcategor
+                <strong>Note:</strong> This category has {analysis.subcategoriesCount} subcategor
                 {analysis.subcategoriesCount !== 1 ? 'ies' : 'y'}. Please delete
                 or move the subcategor
                 {analysis.subcategoriesCount !== 1 ? 'ies' : 'y'} first.
@@ -190,20 +182,20 @@ const CategoryDeleteConfirmDialog: React.FC<
             </IonText>
           )}
 
-          {/* Replacement Selection */}
-          {!hasBlockingSubcategories && !analysis.canDeleteWithoutReplacement && (
+          {/* Replacement Selection - only show if there are items AND other categories */}
+          {!hasBlockingSubcategories && !analysis.canDeleteWithoutReplacement && availableCategories.length > 0 && (
             <>
               <IonText>
                 <p>
                   {analysis.affectedItemsCount} item
                   {analysis.affectedItemsCount !== 1 ? 's' : ''} currently{' '}
                   {analysis.affectedItemsCount === 1 ? 'uses' : 'use'} this
-                  category. Choose a replacement category:
+                  category.
                 </p>
               </IonText>
 
               <IonItem>
-                <IonLabel>Replacement Category</IonLabel>
+                <IonLabel>Replacement Category (Optional)</IonLabel>
                 <IonSelect
                   value={selectedReplacementId}
                   onIonChange={(e) => setSelectedReplacementId(e.detail.value)}
@@ -217,27 +209,48 @@ const CategoryDeleteConfirmDialog: React.FC<
                 </IonSelect>
               </IonItem>
 
-              {!selectedReplacementId && (
-                <IonText color="danger">
-                  <p style={{ fontSize: '0.9rem', marginTop: '0.5rem' }}>
-                    Please select a replacement category.
-                  </p>
-                </IonText>
-              )}
+              <IonText color="medium">
+                <p style={{ fontSize: '0.9rem', marginTop: '0.5rem' }}>
+                  {selectedReplacementId
+                    ? 'Items will be reassigned to the selected category.'
+                    : 'If no replacement is selected, all items will be permanently deleted.'}
+                </p>
+              </IonText>
             </>
+          )}
+
+          {/* Warning when items will be deleted */}
+          {!hasBlockingSubcategories && !analysis.canDeleteWithoutReplacement && availableCategories.length === 0 && (
+            <IonText color="danger">
+              <p style={{ fontSize: '0.9rem', fontWeight: 'bold' }}>
+                Warning: {analysis.affectedItemsCount} item
+                {analysis.affectedItemsCount !== 1 ? 's' : ''} will be
+                permanently deleted with this category.
+              </p>
+            </IonText>
+          )}
+
+          {/* Warning when user chooses not to select a replacement */}
+          {!hasBlockingSubcategories && !analysis.canDeleteWithoutReplacement && availableCategories.length > 0 && !selectedReplacementId && (
+            <IonText color="warning">
+              <p style={{ fontSize: '0.9rem', fontWeight: 'bold' }}>
+                Warning: {analysis.affectedItemsCount} item
+                {analysis.affectedItemsCount !== 1 ? 's' : ''} will be
+                permanently deleted if you proceed without selecting a replacement.
+              </p>
+            </IonText>
           )}
 
           {/* Delete button */}
           {!hasBlockingSubcategories && (
-            <div style={{ marginTop: '2rem' }}>
+            <div className="modal-action-buttons">
               <IonButton
-                expand="block"
                 className="responsive-button"
                 color="danger"
                 onClick={handleConfirm}
-                disabled={!canProceed}
+                disabled={!canProceed || isDeleting}
               >
-                Confirm Delete
+                {isDeleting ? 'Deleting...' : 'Confirm Delete'}
               </IonButton>
             </div>
           )}

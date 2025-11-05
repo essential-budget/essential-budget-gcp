@@ -5,6 +5,7 @@ import {
   IonItem,
   IonInput,
   IonButton,
+  IonIcon,
   useIonToast,
 } from '@ionic/react';
 import { lockClosed } from 'ionicons/icons';
@@ -15,6 +16,8 @@ import FormError from '@/core/components/FormError';
 import FieldLabel from '@/core/components/FieldLabel';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useBudgetPermission } from '@/features/budget-tracker/hooks/useBudgetPermission';
+import LastOwnerWarningDialog from './LastOwnerWarningDialog';
+import MultiOwnerDeleteErrorDialog from './MultiOwnerDeleteErrorDialog';
 
 interface BudgetEditModalProps {
   isOpen: boolean;
@@ -52,6 +55,14 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [isDuplicateName, setIsDuplicateName] = useState(false);
   const isClosingRef = useRef(false);
+  const [showLastOwnerWarning, setShowLastOwnerWarning] = useState(false);
+  const [showMultiOwnerError, setShowMultiOwnerError] = useState(false);
+  const [ownerCount, setOwnerCount] = useState(0);
+  const [budgetStats, setBudgetStats] = useState({
+    accountCount: 0,
+    categoryCount: 0,
+    itemCount: 0,
+  });
 
   const clearForm = useCallback(() => {
     setFormData({
@@ -154,6 +165,68 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     }
   };
 
+  const handleDeleteBudget = async () => {
+    if (!budget) return;
+
+    try {
+      // Check owner count before proceeding
+      const count = await budgetTrackerService.getOwnerCount(budget.id);
+      setOwnerCount(count);
+
+      if (count > 1) {
+        // Multiple owners - show error dialog
+        setShowMultiOwnerError(true);
+        return;
+      }
+
+      // Single owner (last owner) - get budget stats and show warning
+      const accounts = await budgetTrackerService.getAccounts(budget.id);
+      const categories = await budgetTrackerService.getCategories(budget.id);
+      const items = await budgetTrackerService.getItems(budget.id);
+
+      setBudgetStats({
+        accountCount: accounts?.length || 0,
+        categoryCount: categories?.length || 0,
+        itemCount: items?.length || 0,
+      });
+
+      setShowLastOwnerWarning(true);
+    } catch (error) {
+      console.error('Error checking budget ownership:', error);
+      await presentToast({
+        message: 'Failed to check budget ownership',
+        color: 'danger',
+        duration: 3000,
+      });
+    }
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!budget) return;
+
+    try {
+      await budgetTrackerService.deleteBudget(budget.id);
+      setShowLastOwnerWarning(false);
+      onClose();
+      await presentToast({
+        message: 'Budget deleted successfully',
+        color: 'success',
+        duration: 2000,
+      });
+    } catch (error) {
+      console.error('Error deleting budget:', error);
+      await presentToast({
+        message: `Error deleting budget: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        color: 'danger',
+        duration: 3000,
+      });
+    }
+  };
+
+  const handleDeleteCancel = () => {
+    setShowLastOwnerWarning(false);
+  };
+
   const handleClose = () => {
     isClosingRef.current = true;
     setTouched({ name: false, cur: false });
@@ -249,7 +322,44 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
             </div>
           </IonItem>
         </IonList>
+
+        {/* Delete Button */}
+        {!isAddMode && !isReadOnly && (
+          <div className="modal-delete-button-container">
+            <IonButton
+              fill="clear"
+              color="danger"
+              onClick={handleDeleteBudget}
+              disabled={isSaving}
+            >
+              <IonIcon className="lucide-icon" slot="start" src="/assets/icons/trash.svg" />
+              Delete Budget
+            </IonButton>
+          </div>
+        )}
       </IonContent>
+
+      {/* Budget Delete Dialogs */}
+      {budget && (
+        <>
+          <LastOwnerWarningDialog
+            isOpen={showLastOwnerWarning}
+            onClose={handleDeleteCancel}
+            onConfirm={handleDeleteConfirm}
+            budget={budget}
+            accountCount={budgetStats.accountCount}
+            categoryCount={budgetStats.categoryCount}
+            itemCount={budgetStats.itemCount}
+          />
+
+          <MultiOwnerDeleteErrorDialog
+            isOpen={showMultiOwnerError}
+            onClose={() => setShowMultiOwnerError(false)}
+            budget={budget}
+            ownerCount={ownerCount}
+          />
+        </>
+      )}
     </StandardModalLayout>
   );
 };

@@ -10,7 +10,6 @@ import {
   IonSelectOption,
   useIonToast,
 } from '@ionic/react';
-import { trash } from 'ionicons/icons';
 import {
   Category,
   EXPENSE_CATEGORY,
@@ -445,6 +444,21 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
             />
           </IonItem>
         </IonList>
+
+        {/* Delete Button */}
+        {isEditing && !isReadOnly && (
+          <div className="modal-delete-button-container">
+            <IonButton
+              fill="clear"
+              color="danger"
+              onClick={handleDeleteCategory}
+              disabled={isSaving}
+            >
+              <IonIcon className="lucide-icon" slot="start" src="/assets/icons/trash.svg" />
+              Delete Category
+            </IonButton>
+          </div>
+        )}
       </IonContent>
 
       {/* Category Delete Confirmation Dialog */}

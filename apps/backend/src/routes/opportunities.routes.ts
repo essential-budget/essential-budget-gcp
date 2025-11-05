@@ -8,7 +8,7 @@
 
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
-import { createUserRepository, createHistoryRepository } from '../repositories';
+import { createUserRepository } from '../repositories';
 import { AffiliatesRepository } from '../repositories/affiliates.repository';
 import { createBudgetRepository } from '../repositories/budget.repository';
 import { createDeterministicOpportunitiesRepository } from '../repositories/deterministic-opportunities.repository';
@@ -29,7 +29,6 @@ import { HTTPException } from 'hono/http-exception';
 import { sql } from '../db/config';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
-import type { ItemEventStatus, ItemEvent as SharedItemEvent } from '@my-eb-app/shared/types/budget-tracker';
 import { calculateItemEvents } from '@my-eb-app/shared';
 
 // Type for user context from auth middleware
@@ -143,11 +142,10 @@ router.post('/analyze', async (c) => {
         const accountRepository = createAccountRepository(options);
         const categoryRepository = createCategoryRepository(options);
 
-        const [items, accounts, categories, budgetSettings] = await Promise.all([
+        const [items, accounts, categories] = await Promise.all([
           itemRepository.findByBudgetId(budgetId),
           accountRepository.findByBudgetId(budgetId),
-          categoryRepository.findByBudgetId(budgetId),
-          budgetRepository.findById(budgetId)
+          categoryRepository.findByBudgetId(budgetId)
         ]);
 
         console.log(`[Opportunities] Fetched ${items.length} items, ${accounts.length} accounts, ${categories.length} categories for AI analysis`);

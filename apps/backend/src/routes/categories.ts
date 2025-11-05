@@ -108,12 +108,13 @@ categoriesApp.put('/budgets/:budgetId/categories/:id', requireBudgetAccess('edit
 categoriesApp.delete('/budgets/:budgetId/categories/:id', requireBudgetAccess('edit'), async (c) => {
   const categoryId = c.req.param('id');
   const pgUserId = c.get('pgUserId');
+  const replacementCategoryId = c.req.query('replacementCategoryId'); // Optional replacement category
 
   try {
     const options = getRepositoryOptions(c);
     const categoryRepository = createCategoryRepository(options);
 
-    await categoryRepository.delete(pgUserId, categoryId);
+    await categoryRepository.delete(pgUserId, categoryId, replacementCategoryId);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error deleting category:', error);

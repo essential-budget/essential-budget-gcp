@@ -9,8 +9,7 @@ export const ScheduleBaseSchema = z.object({
   amt: z
     .number()
     .int('Amount must be an integer (stored in minor units, e.g., cents)')
-    .positive('Amount must be positive')
-    .refine((val) => val > 0, 'Amount must be greater than zero'),
+    .nonnegative('Amount must be zero or positive'),
   /** Repeats */
   rep: z.boolean().optional(),
   /** Weekly (false means monthly) */

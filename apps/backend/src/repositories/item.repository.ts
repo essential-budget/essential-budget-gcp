@@ -1,7 +1,7 @@
 import { Item } from '@my-eb-app/shared/types/budget-tracker';
 import type { UpdateItem } from '@my-eb-app/shared';
 import { BaseRepository, RepositoryOptions } from './base.repository';
-import { createItemEvent, createBulkEvent } from '../types/events';
+import { createItemEvent, createBulkEvent, createCompositeEvent } from '../types/events';
 
 // Type alias for item data without runtime fields
 type FrontendItemData = Omit<Item, 'id' | 'bgt' | 'category' | 'account'>;
@@ -475,16 +475,34 @@ export class ItemRepository extends BaseRepository<Item> {
     // Count only successful updates (non-null results)
     const updatedCount = results.filter(result => result !== null).length;
 
-    // Publish bulk event
-    if (updatedCount > 0) {
+    // Fetch updated items with full category/account objects and send bulk event
+    if (updatedCount > 0 && this.firebaseUid) {
+      const itemIds = itemOrders.map(o => o.id);
+      const updatedItems = await Promise.all(
+        itemIds.map(id => this.getItemWithRelationsHelper(id))
+      );
+
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(budgetId);
+
+      // Transform to frontend format and prepare entities array
+      const entities = updatedItems
+        .filter(item => item !== null)
+        .map(item => ({
+          id: item!.id,
+          data: this.transformToFrontend(item),
+        }));
+
+      // Send ONE bulk event with all full entities
       await this.publishEvent(createBulkEvent(
         'item',
         'reorder',
         budgetId,
-        itemOrders.map(o => o.id),
+        entities,
         { itemOrders },
-        '',  // userId not available in this context
-        this.correlationId || undefined
+        this.firebaseUid,
+        this.correlationId,
+        sharedUsers,
       ));
     }
 
@@ -493,47 +511,170 @@ export class ItemRepository extends BaseRepository<Item> {
 
   /**
    * Bulk update account references
+   * Uses a single SQL UPDATE for all items (fast!)
    */
   async updateAccountReferences(budgetId: string, oldAccountId: string, newAccountId?: string) {
-    // Find all items with the old account ID
-    const items = await this.queryFindByAccountId(budgetId, oldAccountId);
-
-    // Update each item with the new account ID (or empty string if removing)
-    const promises = items.map(item =>
-      this.queryUpdate((item as { id: string }).id, { account_id: newAccountId || '' })
-    );
-    const results = await Promise.all(promises);
-
-    // ALSO update items where this account is the transfer destination
-    const transferItems = await this.sqlClient<Array<{ id: string }>>`
-      SELECT id FROM items
-      WHERE budget_id = ${budgetId} AND transfer_to_account_id = ${oldAccountId}
+    // Bulk update all items with the old account ID in a SINGLE query
+    const accountUpdated = await this.sqlClient<Array<{ id: string }>>`
+      UPDATE items
+      SET account_id = ${newAccountId || null}, updated_at = NOW()
+      WHERE budget_id = ${budgetId} AND account_id = ${oldAccountId}
+      RETURNING id
     `;
-    const transferPromises = transferItems.map(item =>
-      this.queryUpdate(item.id, { transfer_to_account_id: newAccountId || null })
-    );
-    const transferResults = await Promise.all(transferPromises);
 
-    // Count only successful updates (non-null results)
-    const updatedCount = results.filter(result => result !== null).length;
-    const transferUpdatedCount = transferResults.filter(result => result !== null).length;
-    const totalUpdatedCount = updatedCount + transferUpdatedCount;
+    // Bulk update items where this account is the transfer destination in a SINGLE query
+    const transferUpdated = await this.sqlClient<Array<{ id: string }>>`
+      UPDATE items
+      SET transfer_to_account_id = ${newAccountId || null}, updated_at = NOW()
+      WHERE budget_id = ${budgetId} AND transfer_to_account_id = ${oldAccountId}
+      RETURNING id
+    `;
 
-    // Publish bulk event
-    if (totalUpdatedCount > 0) {
-      const allItems = [...items, ...transferItems];
+    const totalUpdatedCount = accountUpdated.length + transferUpdated.length;
+
+    // Fetch updated items with full category/account objects and send bulk event
+    if (totalUpdatedCount > 0 && this.firebaseUid) {
+      const allItemIds = [
+        ...accountUpdated.map(i => i.id),
+        ...transferUpdated.map(i => i.id)
+      ];
+      const updatedItems = await Promise.all(
+        allItemIds.map(id => this.getItemWithRelationsHelper(id))
+      );
+
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(budgetId);
+
+      // Transform to frontend format and prepare entities array
+      const entities = updatedItems
+        .filter(item => item !== null)
+        .map(item => ({
+          id: item!.id,
+          data: this.transformToFrontend(item),
+        }));
+
+      // Send ONE bulk event with all full entities
       await this.publishEvent(createBulkEvent(
         'item',
         'updateAccountReferences',
         budgetId,
-        allItems.map(i => i.id),
+        entities,
         { oldAccountId, newAccountId },
-        '',  // userId not available in this context
-        this.correlationId || undefined
+        this.firebaseUid,
+        this.correlationId,
+        sharedUsers,
       ));
     }
 
     return totalUpdatedCount;
+  }
+
+  /**
+   * Bulk delete all items associated with an account
+   * Sends a composite delete SSE event
+   */
+  async bulkDeleteByAccountId(budgetId: string, accountId: string): Promise<number> {
+    // First, get all item IDs that will be deleted
+    const itemsToDelete = await this.sqlClient<Array<{ id: string }>>`
+      SELECT id FROM items
+      WHERE budget_id = ${budgetId} AND (account_id = ${accountId} OR transfer_to_account_id = ${accountId})
+    `;
+
+    if (itemsToDelete.length === 0) {
+      return 0;
+    }
+
+    const itemIds = itemsToDelete.map(item => item.id);
+
+    // Delete all items in a single query (CASCADE will handle schedules, monthly_dates, etc.)
+    await this.sqlClient`
+      DELETE FROM items
+      WHERE budget_id = ${budgetId} AND (account_id = ${accountId} OR transfer_to_account_id = ${accountId})
+    `;
+
+    // Send composite delete event if we have items and firebaseUid
+    if (itemIds.length > 0 && this.firebaseUid) {
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(budgetId);
+
+      // Send composite event for bulk item deletion
+      const event = createCompositeEvent(
+        'deleted',
+        itemIds.map(id => ({ entityType: 'item', entityId: id })),
+        budgetId,
+        this.firebaseUid,
+        this.correlationId,
+        undefined, // No entity data for deletes
+      );
+      event.context = {
+        action: 'batch-edit' as const,
+        primaryEntityId: accountId,
+        description: `Bulk deleted ${itemIds.length} items for account deletion`,
+      };
+
+      // Add shared users
+      if (sharedUsers.length > 0) {
+        event.sharedUserIds = sharedUsers;
+      }
+
+      await this.publishEvent(event);
+    }
+
+    return itemsToDelete.length;
+  }
+
+  /**
+   * Bulk delete all items associated with a category
+   * Sends a composite delete SSE event
+   */
+  async bulkDeleteByCategoryId(budgetId: string, categoryId: string): Promise<number> {
+    // First, get all item IDs that will be deleted
+    const itemsToDelete = await this.sqlClient<Array<{ id: string }>>`
+      SELECT id FROM items
+      WHERE budget_id = ${budgetId} AND category_id = ${categoryId}
+    `;
+
+    if (itemsToDelete.length === 0) {
+      return 0;
+    }
+
+    const itemIds = itemsToDelete.map(item => item.id);
+
+    // Delete all items in a single query (CASCADE will handle schedules, monthly_dates, etc.)
+    await this.sqlClient`
+      DELETE FROM items
+      WHERE budget_id = ${budgetId} AND category_id = ${categoryId}
+    `;
+
+    // Send composite delete event if we have items and firebaseUid
+    if (itemIds.length > 0 && this.firebaseUid) {
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(budgetId);
+
+      // Send composite event for bulk item deletion
+      const event = createCompositeEvent(
+        'deleted',
+        itemIds.map(id => ({ entityType: 'item', entityId: id })),
+        budgetId,
+        this.firebaseUid,
+        this.correlationId,
+        undefined, // No entity data for deletes
+      );
+      event.context = {
+        action: 'batch-edit' as const,
+        primaryEntityId: categoryId,
+        description: `Bulk deleted ${itemIds.length} items for category deletion`,
+      };
+
+      // Add shared users
+      if (sharedUsers.length > 0) {
+        event.sharedUserIds = sharedUsers;
+      }
+
+      await this.publishEvent(event);
+    }
+
+    return itemsToDelete.length;
   }
 
   /**
@@ -552,16 +693,34 @@ export class ItemRepository extends BaseRepository<Item> {
     // Count only successful updates (non-null results)
     const updatedCount = results.filter(result => result !== null).length;
 
-    // Publish bulk event
-    if (updatedCount > 0) {
+    // Fetch updated items with full category/account objects and send bulk event
+    if (updatedCount > 0 && this.firebaseUid) {
+      const itemIds = items.map(i => (i as { id: string }).id);
+      const updatedItems = await Promise.all(
+        itemIds.map(id => this.getItemWithRelationsHelper(id))
+      );
+
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(budgetId);
+
+      // Transform to frontend format and prepare entities array
+      const entities = updatedItems
+        .filter(item => item !== null)
+        .map(item => ({
+          id: item!.id,
+          data: this.transformToFrontend(item),
+        }));
+
+      // Send ONE bulk event with all full entities
       await this.publishEvent(createBulkEvent(
         'item',
         'updateCategoryReferences',
         budgetId,
-        items.map(i => i.id),
+        entities,
         { oldCategoryId, newCategoryId },
-        '',  // userId not available in this context
-        this.correlationId || undefined
+        this.firebaseUid,
+        this.correlationId,
+        sharedUsers,
       ));
     }
 
@@ -790,6 +949,14 @@ export class ItemRepository extends BaseRepository<Item> {
       account_id: item.account_id,
     });
 
+    // CRITICAL: Validate data integrity - fail fast if references are broken
+    if (!item.category) {
+      throw new Error(`Item ${item.id} ("${item.name}") has invalid category_id: ${item.category_id}. Database integrity violation.`);
+    }
+    if (!item.account) {
+      throw new Error(`Item ${item.id} ("${item.name}") has invalid account_id: ${item.account_id}. Database integrity violation.`);
+    }
+
     // Transform schedules
     const schedules = item.schedules.map(schedule => ({
       amt: schedule.amount,
@@ -812,7 +979,8 @@ export class ItemRepository extends BaseRepository<Item> {
     }));
 
     // Transform category and account to frontend format
-    const category = item.category ? {
+    // NOTE: No null checks needed here - we validated above
+    const category = {
       id: item.category.id,
       bgt: item.category.budget_id,
       nm: item.category.name,
@@ -822,9 +990,9 @@ export class ItemRepository extends BaseRepository<Item> {
       typ: item.category.type,
       sort: Number(item.category.sort_order),
       upd: item.category.updated_at.toISOString(),
-    } : undefined;
+    };
 
-    const account = item.account ? {
+    const account = {
       id: item.account.id,
       bgt: item.account.budget_id,
       nm: item.account.name,
@@ -835,7 +1003,7 @@ export class ItemRepository extends BaseRepository<Item> {
       bg: item.account.background_color,
       sort: Number(item.account.sort_order),
       upd: item.account.updated_at.toISOString(),
-    } : undefined;
+    };
 
     const result = {
       id: item.id,

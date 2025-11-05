@@ -36,6 +36,13 @@ export interface CategoryService extends Repository<Category> {
   setBudgetId(userId: string, budgetId: string | null): Promise<void>;
 
   /**
+   * Deletes a category
+   * @param id Category ID to delete
+   * @param replacementCategoryId Optional replacement category for items
+   */
+  delete(id: string, replacementCategoryId?: string): Promise<void>;
+
+  /**
    * Loads categories for a specific budget into the observable stream
    */
   loadCategories(): Promise<void>;

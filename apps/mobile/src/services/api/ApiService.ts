@@ -1605,13 +1605,14 @@ export class ApiService {
     );
   }
 
-  async deleteAccount(id: string): Promise<void> {
+  async deleteAccount(id: string, replacementAccountId?: string): Promise<void> {
     if (!this.budgetId) throw new Error('No budget selected');
 
-    await this.request(
-      'DELETE',
-      `/api/budgets/${this.budgetId}/accounts/${id}`,
-    );
+    const url = replacementAccountId
+      ? `/api/budgets/${this.budgetId}/accounts/${id}?replacementAccountId=${replacementAccountId}`
+      : `/api/budgets/${this.budgetId}/accounts/${id}`;
+
+    await this.request('DELETE', url);
 
     // Optimistic update
     const accounts = this.accountsSubject.value;
@@ -1929,69 +1930,42 @@ export class ApiService {
     );
   }
 
-  async deleteCategory(id: string): Promise<void> {
+  async deleteCategory(id: string, replacementCategoryId?: string): Promise<void> {
     if (!this.budgetId) throw new Error('No budget selected');
 
-    const currentCategories = this.categoriesSubject.value ?? [];
+    const url = replacementCategoryId
+      ? `/api/budgets/${this.budgetId}/categories/${id}?replacementCategoryId=${replacementCategoryId}`
+      : `/api/budgets/${this.budgetId}/categories/${id}`;
+
+    await this.request('DELETE', url);
+
+    // Optimistic update - only remove the category itself (SSE handles items)
+    const categories = this.categoriesSubject.value;
+    if (categories) {
+      const updated = categories
+        .filter((c) => c.id !== id)
+        .map((c) => ({ ...c, children: [] as Category[] }));
+
+      // Rebuild the hierarchy
+      for (const cat of updated) {
+        if (cat.par) {
+          const parent = updated.find((c) => c.id === cat.par);
+          if (parent) {
+            parent.children!.push(cat);
+          }
+        }
+      }
+
+      this.categoriesSubject.next(updated);
+    }
+
+    // Clear selectedCategorySubject if this is the selected category
     const currentSelectedCategory = this.selectedCategorySubject.value;
-
-    await this.enhancedMutationService.executeMutation(
-      'category',
-      `budget:${this.budgetId}:category:${id}`,
-      {
-        operation: `delete-category:${id}`,
-
-        optimisticUpdate: () => {
-          console.log(`[OPTIMISTIC:delete-category] Removing category ${id}`);
-
-          // Remove category and rebuild hierarchy
-          const updated = currentCategories
-            .filter((c) => c.id !== id)
-            .map((c) => ({ ...c, children: [] as Category[] }));
-
-          // Rebuild the hierarchy - same logic as backend
-          for (const cat of updated) {
-            if (cat.par) {
-              const parent = updated.find((c) => c.id === cat.par);
-              if (parent) {
-                parent.children!.push(cat);
-              }
-            }
-          }
-
-          this.categoriesSubject.next(updated);
-
-          // Clear selectedCategorySubject if this is the selected category
-          if (currentSelectedCategory?.id === id) {
-            this.selectedCategorySubject.next(null);
-          }
-
-          return undefined;
-        },
-
-        apiCall: async () => {
-          console.log(
-            `[API:delete-category] Calling backend for category ${id}`,
-          );
-          await this.request(
-            'DELETE',
-            `/api/budgets/${this.budgetId}/categories/${id}`,
-          );
-          console.log(`[API:delete-category] Success`);
-        },
-
-        rollback: () => {
-          console.log(`[ROLLBACK:delete-category] Restoring category ${id}`);
-          this.categoriesSubject.next(currentCategories);
-
-          // Restore selectedCategorySubject if needed
-          if (currentSelectedCategory?.id === id) {
-            this.selectedCategorySubject.next(currentSelectedCategory);
-          }
-        },
-      },
-    );
+    if (currentSelectedCategory?.id === id) {
+      this.selectedCategorySubject.next(null);
+    }
   }
+
 
   selectCategory(category: Category | null, index: number = 0): void {
     this.selectedCategorySubject.next(category);

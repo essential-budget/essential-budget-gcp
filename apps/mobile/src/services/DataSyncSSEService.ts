@@ -433,23 +433,33 @@ export class DataSyncSSEService {
   private handleEventMessage(eventType: string, data: any): void {
     // Handle system events
     if (eventType === 'connected') {
+      console.log('[SSE] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+      console.log('[SSE] RECEIVED SYSTEM EVENT: CONNECTED');
+      console.log('[SSE] Connection ID:', data.connectionId || 'N/A');
+      console.log('[SSE] Full Event (JSON):');
+      console.log(JSON.stringify({ type: 'connected', ...data }, null, 2));
+      console.log('[SSE] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+
       this.connectionId = data.connectionId;
-      console.log(
-        '!!! [SSE] DataSyncSSEService: connected with ID:',
-        this.connectionId,
-      );
       this.notifyListeners('system.connected', data);
       return;
     }
 
     if (eventType === 'heartbeat') {
-      // Just acknowledge heartbeat, don't log to avoid spam
+      // Log heartbeat with minimal output to avoid spam
+      console.log('[SSE] Heartbeat received');
       this.notifyListeners('system.heartbeat', {});
       return;
     }
 
     if (eventType === 'shutdown') {
-      console.log('!!! [SSE] Server shutdown notification:', data.message);
+      console.log('[SSE] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+      console.log('[SSE] RECEIVED SYSTEM EVENT: SHUTDOWN');
+      console.log('[SSE] Message:', data.message || 'N/A');
+      console.log('[SSE] Full Event (JSON):');
+      console.log(JSON.stringify({ type: 'shutdown', ...data }, null, 2));
+      console.log('[SSE] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+
       this.notifyListeners('system.shutdown', data);
       this.disconnect();
       return;
@@ -496,13 +506,30 @@ export class DataSyncSSEService {
    * Handle system events
    */
   private handleSystemEvent(event: SystemEvent): void {
+    // Log system events with visual separator (except heartbeat to avoid spam)
+    if (event.type !== 'heartbeat') {
+      console.log('[SSE] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+      console.log(`[SSE] RECEIVED SYSTEM EVENT: ${event.type.toUpperCase()}`);
+      console.log('[SSE] Timestamp:', event.timestamp || 'N/A');
+      if (event.connectionId) {
+        console.log('[SSE] Connection ID:', event.connectionId);
+      }
+      if (event.message) {
+        console.log('[SSE] Message:', event.message);
+      }
+      console.log('[SSE] Full Event (JSON):');
+      console.log(JSON.stringify(event, null, 2));
+      console.log('[SSE] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+    } else {
+      // Log heartbeat with minimal output to avoid spam
+      console.log('[SSE] Heartbeat received');
+    }
+
     switch (event.type) {
       case 'connected':
         this.connectionId = event.connectionId || null;
-        console.log('SSE connection established:', this.connectionId);
         break;
       case 'shutdown':
-        console.log('Server shutting down:', event.message);
         this.disconnect();
         break;
       // heartbeat is silent
@@ -515,31 +542,36 @@ export class DataSyncSSEService {
    * Handle data change events
    */
   private handleDataChangeEvent(event: DataChangeEvent): void {
-    console.log(
-      '!!! [SSE] DataSyncSSEService: received event:',
-      event.eventType,
-      event.operation,
-      JSON.stringify(event, null, 2)
-    );
+    // Log complete SSE message as JSON
+    console.log('[SSE] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+    console.log('[SSE] RECEIVED DATA CHANGE EVENT');
+    console.log('[SSE] Event Type:', event.eventType);
+    console.log('[SSE] Operation:', event.operation);
+    console.log('[SSE] Entity ID:', event.entityId || 'N/A');
+    console.log('[SSE] Timestamp:', event.timestamp);
+    console.log('[SSE] Correlation ID:', event.correlationId || 'N/A');
+    console.log('[SSE] Full Event (JSON):');
+    console.log(JSON.stringify(event, null, 2));
+    console.log('[SSE] ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 
     // Notify general listeners for this event type
-    console.log(`!!! [SSE] Notifying listeners for pattern: ${event.eventType}`);
+    console.log(`[SSE] Notifying listeners for pattern: ${event.eventType}`);
     this.notifyListeners(event.eventType, event);
 
     // Notify specific listeners for this operation
-    console.log(`!!! [SSE] Notifying listeners for pattern: ${event.eventType}.${event.operation}`);
+    console.log(`[SSE] Notifying listeners for pattern: ${event.eventType}.${event.operation}`);
     this.notifyListeners(`${event.eventType}.${event.operation}`, event);
 
     // For events with entityId, notify entity-specific listeners
     if (event.entityId) {
-      console.log(`!!! [SSE] Notifying listeners for pattern: ${event.eventType}.${event.entityId}`);
+      console.log(`[SSE] Notifying listeners for pattern: ${event.eventType}.${event.entityId}`);
       this.notifyListeners(`${event.eventType}.${event.entityId}`, event);
     }
 
     // For budget-related events, also notify budget-specific listeners
     if ('budgetId' in event && (event as any).budgetId) {
       const budgetId = (event as any).budgetId;
-      console.log(`!!! [SSE] Notifying listeners for pattern: budget.${budgetId}.${event.eventType}`);
+      console.log(`[SSE] Notifying listeners for pattern: budget.${budgetId}.${event.eventType}`);
       this.notifyListeners(`budget.${budgetId}.${event.eventType}`, event);
     }
   }

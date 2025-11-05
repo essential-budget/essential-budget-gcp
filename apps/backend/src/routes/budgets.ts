@@ -250,7 +250,21 @@ budgetRoutes.delete('/:id', requireBudgetAccess('owner'), async (c) => {
     return c.json({ message: 'Budget deleted successfully' });
   } catch (error) {
     console.error('Error deleting budget:', error);
-    return c.json({ error: 'Failed to delete budget' }, 500);
+
+    // Return more detailed error message for debugging
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    console.error('Detailed error:', {
+      budgetId,
+      pgUserId,
+      firebaseUid: options.firebaseUid,
+      errorMessage,
+      stack: error instanceof Error ? error.stack : undefined,
+    });
+
+    return c.json({
+      error: 'Failed to delete budget',
+      details: errorMessage
+    }, 500);
   }
 });
 

@@ -169,6 +169,7 @@ export interface CompositeChangeEvent extends BaseChangeEvent {
       | 'restore-budget'
       | 'ai-transaction-match'
       | 'batch-resolve'
+      | 'batch-edit'
       | 'data-retention-cleanup'
       | 'budget-cascade-delete'
       | 'ai-budget-creation'
@@ -470,22 +471,23 @@ export function createItemEvent(
 }
 
 /**
- * Helper function to create a generic bulk event
+ * Helper function to create a generic bulk event with full entity data
  */
 export function createBulkEvent(
   entityType: string,
   operation: string,
   budgetId: string,
-  entityIds: string[],
+  entities: Array<{ id: string; data: unknown }>,
   context: unknown,
   userId: string,
   correlationId?: string,
+  sharedUserIds?: string[],
 ): BulkChangeEvent {
-  // Format changes based on entity type
-  const changes: BulkChangeEvent['changes'] = entityIds.map((id) => ({
+  // Format changes based on entity type with full entity data
+  const changes: BulkChangeEvent['changes'] = entities.map((entity) => ({
     entityType: entityType as BulkChangeEvent['changes'][0]['entityType'],
-    entityId: id,
-    data: null, // Data not available in this context
+    entityId: entity.id,
+    data: entity.data,
   }));
 
   return createBulkChangeEvent(
@@ -493,7 +495,7 @@ export function createBulkEvent(
     context as BulkChangeEvent['context'],
     budgetId,
     userId,
-    undefined, // sharedUserIds
+    sharedUserIds,
     correlationId,
   );
 }

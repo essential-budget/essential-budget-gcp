@@ -3,6 +3,7 @@ import { BaseRepository, RepositoryOptions } from './base.repository';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
 import { createAccountEvent } from '../types/events';
 import type { AccountRow } from '../db/types.generated';
+import { ItemRepository } from './item.repository';
 
 /**
  * AccountRepository - Backend repository for account operations
@@ -221,13 +222,32 @@ export class AccountRepository extends BaseRepository<Account> {
 
   /**
    * Delete an account
+   * If replacementAccountId is provided, all items using this account will be updated in bulk
+   * If no replacementAccountId, all items associated with this account will be deleted in bulk
    */
-  async delete(userId: string, accountId: string): Promise<void> {
+  async delete(userId: string, accountId: string, replacementAccountId?: string): Promise<void> {
     // Get account details before deletion
     const account = await this.findById(accountId);
     if (!account) return;
 
     await this.executeInTransaction(async () => {
+      const itemRepository = new ItemRepository({
+        transactionClient: this.transactionClient,
+        firebaseUid: this.firebaseUid,
+        correlationId: this.correlationId,
+        eventQueue: this.eventQueue,
+        suppressEvents: false,
+      });
+
+      if (replacementAccountId) {
+        // Replacement account provided - bulk update all items to use the new account
+        await itemRepository.updateAccountReferences(account.bgt, accountId, replacementAccountId);
+      } else {
+        // No replacement account - bulk delete all items associated with this account
+        await itemRepository.bulkDeleteByAccountId(account.bgt, accountId);
+      }
+
+      // Delete the account
       await this.sqlClient`
         DELETE FROM accounts
         WHERE id = ${accountId}

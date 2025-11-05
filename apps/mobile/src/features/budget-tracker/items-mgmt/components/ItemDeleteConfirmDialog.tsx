@@ -35,6 +35,14 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
 }) => {
   const { budgetTrackerService } = useApp();
   const [analysis, setAnalysis] = useState<DeleteAnalysisResult | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  // Reset deleting state when dialog closes/opens
+  useEffect(() => {
+    if (!isOpen) {
+      setIsDeleting(false);
+    }
+  }, [isOpen]);
 
   // Analyze current item state when dialog opens
   useEffect(() => {
@@ -108,8 +116,15 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
     }
   }, [isOpen, item, budgetTrackerService]);
 
-  const handleConfirm = () => {
-    onConfirm();
+  const handleConfirm = async () => {
+    setIsDeleting(true);
+    try {
+      await onConfirm();
+    } catch (error) {
+      // On error, allow user to retry
+      setIsDeleting(false);
+    }
+    // On success, SSE event will close dialog and reset state
   };
 
   // Helper function to format changed attributes
@@ -151,7 +166,7 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
       <IonContent>
         <div className="ion-padding">
           {/* Warning */}
-          <IonText color="danger">
+          <IonText>
             <p style={{ marginBottom: '1rem' }}>
               Are you sure you want to permanently delete "{item.nm}"?
             </p>
@@ -176,14 +191,14 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
           </IonText>
 
           {/* Delete button */}
-          <div style={{ marginTop: '2rem' }}>
+          <div className="modal-action-buttons">
             <IonButton
-              expand="block"
               className="responsive-button"
               color="danger"
               onClick={handleConfirm}
+              disabled={isDeleting}
             >
-              Confirm Delete
+              {isDeleting ? 'Deleting...' : 'Confirm Delete'}
             </IonButton>
           </div>
         </div>
