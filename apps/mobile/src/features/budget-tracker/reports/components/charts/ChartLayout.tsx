@@ -45,6 +45,23 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
   const { fontSize } = useFontSize();
   const containerRef = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
+  const [legendWidth, setLegendWidth] = useState(() => {
+    const savedWidth = localStorage.getItem('chartLayout.legendWidth');
+    if (savedWidth !== null) {
+      const width = parseInt(savedWidth, 10);
+      if (!isNaN(width) && width >= 0 && width <= 600) {
+        return width;
+      }
+    }
+    return 300;
+  });
+  const [isDragging, setIsDragging] = useState(false);
+  const [isHovering, setIsHovering] = useState(false);
+  const dragStartX = useRef(0);
+  const dragStartWidth = useRef(0);
+
+  // Derived state: legend is "open" when width is above threshold
+  const legendOpen = legendWidth > 50;
 
   // Handle container resize
   useEffect(() => {
@@ -67,6 +84,43 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
 
     return () => resizeObserver.disconnect();
   }, []);
+
+  // Save legend width to localStorage
+  useEffect(() => {
+    if (legendWidth >= 0 && legendWidth <= 600) {
+      localStorage.setItem('chartLayout.legendWidth', String(legendWidth));
+    }
+  }, [legendWidth]);
+
+  // Handle mouse drag for resizing
+  const handleMouseDown = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsDragging(true);
+    dragStartX.current = e.clientX;
+    dragStartWidth.current = legendWidth;
+  };
+
+  useEffect(() => {
+    if (!isDragging) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const deltaX = dragStartX.current - e.clientX;
+      const newWidth = Math.max(0, Math.min(600, dragStartWidth.current + deltaX));
+      setLegendWidth(newWidth);
+    };
+
+    const handleMouseUp = () => {
+      setIsDragging(false);
+    };
+
+    document.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseup', handleMouseUp);
+
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isDragging]);
 
   return (
     <div
@@ -157,11 +211,12 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
           style={{
             display: 'flex',
             flexDirection: isMobile ? 'column' : 'row',
-            gap: '20px',
+            gap: isMobile ? '20px' : '0',
             alignItems: 'stretch',
             flex: '1 1 auto',
             minHeight: 0,
-            overflow: isMobile ? 'visible' : 'hidden',
+            overflow: 'visible',
+            marginRight: isMobile ? '0' : '20px',
           }}
         >
           {/* Chart Container */}
@@ -189,41 +244,148 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
             </div>
           </div>
 
-          {/* Sidebar: Legend */}
-          <div
-            style={{
-              width: isMobile ? '100%' : '300px',
-              flex: 'none',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '20px',
-              flexShrink: 0,
-            }}
-          >
+          {/* Split Pane Divider (Desktop only) */}
+          {!isMobile && (
             <div
               style={{
-                display: 'flex',
+                position: 'relative',
+                width: '8px',
+                flexShrink: 0,
+                cursor: legendOpen ? 'col-resize' : 'ew-resize',
+                backgroundColor: isHovering || isDragging
+                  ? 'var(--ion-color-primary)'
+                  : 'var(--ion-color-light)',
+                transition: isDragging ? 'none' : 'background-color 0.2s ease',
+                userSelect: 'none',
+              }}
+              onMouseDown={handleMouseDown}
+              onMouseEnter={() => setIsHovering(true)}
+              onMouseLeave={() => setIsHovering(false)}
+            >
+              {/* Toggle Arrow Button */}
+              <button
+                style={{
+                  position: 'absolute',
+                  bottom: '0',
+                  left: '50%',
+                  transform: 'translateX(-50%)',
+                  width: '24px',
+                  height: '24px',
+                  borderRadius: '50%',
+                  border: '1px solid var(--ion-color-medium)',
+                  backgroundColor: 'var(--ion-background-color)',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: 0,
+                  zIndex: 10,
+                  pointerEvents: 'auto',
+                }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLegendWidth(legendOpen ? 0 : 300);
+                }}
+                aria-label={legendOpen ? 'Hide legend' : 'Show legend'}
+              >
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 12 12"
+                  fill="none"
+                  style={{
+                    transform: legendOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                    transition: 'transform 0.2s ease',
+                  }}
+                >
+                  <path
+                    d="M3 4.5L6 7.5L9 4.5"
+                    stroke="var(--ion-color-medium)"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    transform="rotate(90 6 6)"
+                  />
+                </svg>
+              </button>
+            </div>
+          )}
+
+          {/* Sidebar: Legend - always render on desktop, hide with width */}
+          {!isMobile && (
+            <div
+              style={{
+                width: `${legendWidth}px`,
+                flex: 'none',
+                display: legendWidth === 0 ? 'none' : 'flex',
                 flexDirection: 'column',
-                flex: isMobile ? 'none' : 'auto',
-                minHeight: 0,
-                maxHeight: isMobile ? 'calc(40vh - 100px)' : undefined,
+                gap: '20px',
+                flexShrink: 0,
+                paddingLeft: '12px',
+                overflow: 'hidden',
               }}
             >
-              {/* Legend Container */}
               <div
                 style={{
-                  overflowY: 'auto',
-                  overflowX: 'hidden',
-                  flex: '1 1 auto',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  flex: 'auto',
                   minHeight: 0,
-                  WebkitOverflowScrolling: 'touch',
                 }}
-                onTouchMove={(e) => e.stopPropagation()}
               >
-                {legend}
+                {/* Legend Container */}
+                <div
+                  style={{
+                    overflowY: 'auto',
+                    overflowX: 'hidden',
+                    flex: '1 1 auto',
+                    minHeight: 0,
+                    WebkitOverflowScrolling: 'touch',
+                  }}
+                  onTouchMove={(e) => e.stopPropagation()}
+                >
+                  {legend}
+                </div>
               </div>
             </div>
-          </div>
+          )}
+          {/* Mobile Legend */}
+          {isMobile && (
+            <div
+              style={{
+                width: '100%',
+                flex: 'none',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '20px',
+                flexShrink: 0,
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  flex: isMobile ? 'none' : 'auto',
+                  minHeight: 0,
+                  maxHeight: isMobile ? 'calc(40vh - 100px)' : undefined,
+                }}
+              >
+                {/* Legend Container */}
+                <div
+                  style={{
+                    overflowY: 'auto',
+                    overflowX: 'hidden',
+                    flex: '1 1 auto',
+                    minHeight: 0,
+                    WebkitOverflowScrolling: 'touch',
+                  }}
+                  onTouchMove={(e) => e.stopPropagation()}
+                >
+                  {legend}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
