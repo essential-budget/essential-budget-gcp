@@ -788,6 +788,28 @@ export class ApiService {
             c.itemId === convertedData.itemId && c.pos === convertedData.pos,
         );
         if (existingIndex >= 0) {
+          const existing = changes[existingIndex];
+
+          // Conflict resolution: Only apply update if incoming data is newer
+          // This prevents stale SSE events from overwriting recent local changes
+          if (convertedData.upd && existing.upd) {
+            const incomingTime = new Date(convertedData.upd).getTime();
+            const existingTime = new Date(existing.upd).getTime();
+
+            if (incomingTime < existingTime) {
+              console.log('[SSE] Ignoring stale item event update:', {
+                itemId: convertedData.itemId,
+                pos: convertedData.pos,
+                incomingTime: new Date(incomingTime).toISOString(),
+                existingTime: new Date(existingTime).toISOString(),
+                timeDiff: existingTime - incomingTime,
+              });
+              return; // Don't apply stale update
+            }
+          }
+
+          // Backend now sends complete data in SSE events (COALESCE preserves existing fields)
+          // So we can safely replace the entire object
           this.changesSubject.next(
             changes.map((c) =>
               c.itemId === convertedData.itemId && c.pos === convertedData.pos

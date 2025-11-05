@@ -193,87 +193,119 @@ export class ApiItemChangeService implements ItemChangeService {
         newPayOn = closestEvent.payOn;
       }
 
+      // CRITICAL: Temporarily update the dragged event's payOn to the new date
+      // so it's included when we filter for events on the target date
+      draggedEvent.payOn = newPayOn;
+
+      // Find all events on the target date, sorted by their CURRENT sort values
+      // (not their positions in newEvents, which may be out of order)
+      const eventsOnTargetDateSorted = newEvents
+        .filter(e => !e.header && this.compareDatesByDay((e as ItemEvent).payOn, newPayOn) === 0)
+        .map(e => e as ItemEvent)
+        .sort((a, b) => a.sort - b.sort);
+
+      // Find where we want to insert the dragged event based on newEvents position
+      // Get the desired position in the visual order (newEvents order)
+      const eventsOnTargetDateInVisualOrder = newEvents
+        .filter(e => !e.header && this.compareDatesByDay((e as ItemEvent).payOn, newPayOn) === 0)
+        .map(e => e as ItemEvent);
+
+      const draggedVisualPosition = eventsOnTargetDateInVisualOrder.findIndex(e => e.id === draggedEvent.id);
+
+      // CRITICAL: Events are grouped by category type (Income vs Expense) and then sorted within each group
+      // So we need to find neighbors within the SAME CATEGORY, not just any visual neighbors
+      const draggedCategory = draggedEvent.item.category.typ;
+
+      // Get events in the same category, in visual order
+      const sameCategoryEvents = eventsOnTargetDateInVisualOrder.filter(
+        e => e.item.category.typ === draggedCategory
+      );
+
+      // Find the dragged event's position within its category
+      const positionInCategory = sameCategoryEvents.findIndex(e => e.id === draggedEvent.id);
+
+      // Get OTHER events in the same category (excluding dragged event)
+      const otherSameCategoryEvents = sameCategoryEvents.filter(e => e.id !== draggedEvent.id);
+
+      // Now figure out where to insert the dragged event within its category
+      let eventBefore: ItemEvent | null = null;
+      let eventAfter: ItemEvent | null = null;
+
+      if (positionInCategory === 0) {
+        // First event in its category
+        eventBefore = null;
+        eventAfter = otherSameCategoryEvents[0] || null;
+      } else if (positionInCategory >= otherSameCategoryEvents.length) {
+        // Last event in its category
+        eventBefore = otherSameCategoryEvents[otherSameCategoryEvents.length - 1] || null;
+        eventAfter = null;
+      } else {
+        // Between two events in the same category
+        eventBefore = otherSameCategoryEvents[positionInCategory - 1];
+        eventAfter = otherSameCategoryEvents[positionInCategory];
+      }
+
+      console.log('[REORDER] Drag operation:', JSON.stringify({
+        draggedEventName: draggedEvent.displayName,
+        draggedEventCategory: draggedEvent.item.category.typ,
+        fromIndex,
+        toIndex,
+        oldDate: draggedEvent.payOn,
+        newDate: newPayOn,
+        dateChanged: this.compareDatesByDay(draggedEvent.payOn, newPayOn) !== 0,
+        eventsInVisualOrder: eventsOnTargetDateInVisualOrder.map(e => ({
+          name: e.displayName,
+          sort: e.sort,
+          category: e.item.category.typ,
+          isDragged: e.id === draggedEvent.id
+        })),
+        sameCategoryEvents: sameCategoryEvents.map(e => ({
+          name: e.displayName,
+          sort: e.sort,
+          category: e.item.category.typ,
+          isDragged: e.id === draggedEvent.id
+        })),
+        positionInCategory,
+        draggedVisualPosition,
+        eventBefore: eventBefore ? { name: eventBefore.displayName, sort: eventBefore.sort, category: eventBefore.item.category.typ } : null,
+        eventAfter: eventAfter ? { name: eventAfter.displayName, sort: eventAfter.sort, category: eventAfter.item.category.typ } : null,
+      }, null, 2));
+
       // Find all events within same payOn date that need sort updates
       const affectedEvents: ItemEvent[] = [draggedEvent];
 
-      // Determine the new sort value based on surrounding events
+      // Determine the new sort value based on the surrounding events
       let startSort: number = 0;
       let endSort: number | null = null;
 
-      // Check if an expense item was dragged just below a header
-      // If there's an income event below, use the date from above the header
-      const isExpense = draggedEvent.item.category.typ === EXPENSE_CATEGORY;
-
-      if (hasHeaderAbove && isExpense) {
-        // Check if there's an income event below
-        const eventBelow = newEvents[toIndex + 1];
-        const hasIncomeBelow =
-          eventBelow &&
-          !eventBelow.header &&
-          (eventBelow as ItemEvent).item.category.typ === 'I';
-
-        if (hasIncomeBelow) {
-          // Find the last event above the header
-          let eventAboveHeader: ItemEvent | null = null;
-          for (let i = toIndex - 2; i >= 0; i--) {
-            if (!newEvents[i].header) {
-              eventAboveHeader = newEvents[i] as ItemEvent;
-              break;
-            }
-          }
-
-          if (eventAboveHeader) {
-            // Use the date from the event above the header
-            newPayOn = eventAboveHeader.payOn;
-            // Use its sort as startSort (we want to be after it)
-            startSort = eventAboveHeader.sort;
-
-            // Find any other events on that date to determine endSort
-            for (let i = toIndex - 3; i >= 0; i--) {
-              const event = newEvents[i];
-              if (event.header) continue;
-              const itemEvent = event as ItemEvent;
-              if (this.compareDatesByDay(itemEvent.payOn, newPayOn) === 0) {
-                // Same date, this could be our endSort
-                if (itemEvent.sort > startSort) {
-                  endSort = itemEvent.sort;
-                }
-              }
-            }
-          }
-        }
+      if (!eventBefore && !eventAfter) {
+        // Only event on the date
+        startSort = 0;
+        endSort = 1;
+      } else if (!eventBefore) {
+        // First event on the date (nothing before, something after)
+        endSort = eventAfter!.sort;
+        startSort = endSort - 1;
+      } else if (!eventAfter) {
+        // Last event on the date (something before, nothing after)
+        startSort = eventBefore.sort;
+        endSort = startSort + 1;
+      } else {
+        // Between two events
+        startSort = eventBefore.sort;
+        endSort = eventAfter.sort;
       }
 
-      // If we didn't handle it above, use default logic
-      if (startSort === 0 && endSort === null) {
-        // Walk up from insertion point until different date or sort
-        for (let i = toIndex - 1; i >= 0; i--) {
-          const event = newEvents[i];
-          if (event.header) continue;
-          const itemEvent = event as ItemEvent;
-          if (this.compareDatesByDay(itemEvent.payOn, newPayOn) !== 0) {
-            break;
-          } else if (itemEvent.sort !== draggedEvent.sort) {
-            startSort = itemEvent.sort;
-            break;
-          }
-          affectedEvents.unshift(itemEvent); // Add to start to maintain original order
-        }
+      console.log('[REORDER] Sort calculation:', JSON.stringify({
+        draggedVisualPosition,
+        eventBeforeSort: eventBefore?.sort,
+        eventAfterSort: eventAfter?.sort,
+        startSort,
+        endSort,
+        calculatedSort: (startSort + endSort) / 2,
+      }, null, 2));
 
-        // Walk down from insertion point until different date or sort
-        for (let i = toIndex + 1; i < newEvents.length; i++) {
-          const event = newEvents[i];
-          if (event.header) continue;
-          const itemEvent = event as ItemEvent;
-          if (this.compareDatesByDay(itemEvent.payOn, newPayOn) !== 0) {
-            break;
-          } else if (itemEvent.sort !== draggedEvent.sort) {
-            endSort = itemEvent.sort;
-            break;
-          }
-          affectedEvents.push(itemEvent); // Add to end to maintain original order
-        }
-      }
+      // New position-based logic replaces all the old walking logic above
 
       // Convert to numbers (defensive - backend should return numbers but handle cached string data)
       startSort = typeof startSort === 'string' ? Number(startSort) : startSort;

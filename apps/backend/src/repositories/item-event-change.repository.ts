@@ -311,16 +311,16 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
           false
         )
         ON CONFLICT (item_id, position) DO UPDATE SET
-          name = EXCLUDED.name,
-          description = EXCLUDED.description,
-          category_id = EXCLUDED.category_id,
-          account_id = EXCLUDED.account_id,
-          transfer_to_account_id = EXCLUDED.transfer_to_account_id,
-          sort_order = EXCLUDED.sort_order,
-          amount = EXCLUDED.amount,
-          status = EXCLUDED.status,
-          pay_on_date = EXCLUDED.pay_on_date,
-          paid_date = EXCLUDED.paid_date,
+          name = COALESCE(EXCLUDED.name, item_event_changes.name),
+          description = COALESCE(EXCLUDED.description, item_event_changes.description),
+          category_id = COALESCE(EXCLUDED.category_id, item_event_changes.category_id),
+          account_id = COALESCE(EXCLUDED.account_id, item_event_changes.account_id),
+          transfer_to_account_id = COALESCE(EXCLUDED.transfer_to_account_id, item_event_changes.transfer_to_account_id),
+          sort_order = COALESCE(EXCLUDED.sort_order, item_event_changes.sort_order),
+          amount = COALESCE(EXCLUDED.amount, item_event_changes.amount),
+          status = COALESCE(EXCLUDED.status, item_event_changes.status),
+          pay_on_date = COALESCE(EXCLUDED.pay_on_date, item_event_changes.pay_on_date),
+          paid_date = COALESCE(EXCLUDED.paid_date, item_event_changes.paid_date),
           updated_at = NOW()
         RETURNING *
       `;
