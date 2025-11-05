@@ -7,7 +7,10 @@ import type { AIMessage } from '../lib/ai-providers';
 import { PromptGenerationService, type FileSection } from '@my-eb-app/shared';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
-import { calculateTokenCost, formatCost } from '../lib/config/gemini-pricing.config';
+import {
+  calculateTokenCost,
+  formatCost,
+} from '../lib/config/gemini-pricing.config';
 
 // Type for user context from auth middleware
 interface UserContext {
@@ -17,7 +20,11 @@ interface UserContext {
 }
 
 // Middleware helper to get or create PostgreSQL user from Firebase auth
-async function ensurePostgresUser(firebaseUid: string, email: string | undefined, options: ReturnType<typeof getRepositoryOptions>) {
+async function ensurePostgresUser(
+  firebaseUid: string,
+  email: string | undefined,
+  options: ReturnType<typeof getRepositoryOptions>,
+) {
   const userRepository = createUserRepository(options);
   return userRepository.findOrCreate(firebaseUid, email || '');
 }
@@ -52,25 +59,41 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     const user = c.get('user');
     const userId = user.uid;
 
-    console.log(`[AI Create Budget] [${correlationId}] Request received for user: ${userId} at ${new Date().toISOString()}`);
+    console.log(
+      `[AI Create Budget] [${correlationId}] Request received for user: ${userId} at ${new Date().toISOString()}`,
+    );
 
     // Get PostgreSQL user early - needed for AI usage tracking
     const options = getRepositoryOptions(c);
     const pgUser = await ensurePostgresUser(user.uid, user.email, options);
 
     // Parse request body - accept parameters to generate prompt server-side
-    const { budgetName, currency, colorTheme, fileSections, scheduleStartDate } = await c.req.json();
+    const {
+      budgetName,
+      currency,
+      colorTheme,
+      fileSections,
+      scheduleStartDate,
+    } = await c.req.json();
     console.log(`[AI Create Budget] [${correlationId}] Request body parsed:`, {
       budgetName,
       currency,
       colorTheme,
       fileSectionCount: fileSections?.length,
-      scheduleStartDate
+      scheduleStartDate,
     });
 
-    if (!budgetName || !currency || !colorTheme || !fileSections || !Array.isArray(fileSections) || !scheduleStartDate) {
+    if (
+      !budgetName ||
+      !currency ||
+      !colorTheme ||
+      !fileSections ||
+      !Array.isArray(fileSections) ||
+      !scheduleStartDate
+    ) {
       throw new HTTPException(400, {
-        message: 'Missing required fields: budgetName, currency, colorTheme, fileSections, scheduleStartDate'
+        message:
+          'Missing required fields: budgetName, currency, colorTheme, fileSections, scheduleStartDate',
       });
     }
 
@@ -78,20 +101,22 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     // The app is only released in USD markets until legal restrictions are lifted
     if (currency !== 'USD') {
       throw new HTTPException(400, {
-        message: 'Only USD currency is supported at this time'
+        message: 'Only USD currency is supported at this time',
       });
     }
 
     // Generate prompt server-side using shared PromptGenerationService
     // This prevents users from sending custom prompts and ensures consistency
     const fileSectionsTyped = fileSections as FileSection[];
-    const transactionText = fileSectionsTyped.map((f) => f.content).join('\n\n');
+    const transactionText = fileSectionsTyped
+      .map((f) => f.content)
+      .join('\n\n');
     const prompt = PromptGenerationService.generateBudgetPrompt(
       transactionText,
       colorTheme,
       budgetName,
       currency,
-      fileSectionsTyped
+      fileSectionsTyped,
     );
 
     // Log input sizes for monitoring and debugging
@@ -99,8 +124,11 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     const promptChars = prompt.length;
 
     // Build AI messages
-    const systemMessage = 'Output ONLY valid JSON. Start your response with { and end with }. No markdown. No backticks. No ```json. No explanations. Raw JSON only.';
-    const userMessage = prompt + '\n\nREMINDER: Output ONLY raw JSON, no markdown formatting, no backticks.';
+    const systemMessage =
+      'Output ONLY valid JSON. Start your response with { and end with }. No markdown. No backticks. No ```json. No explanations. Raw JSON only.';
+    const userMessage =
+      prompt +
+      '\n\nREMINDER: Output ONLY raw JSON, no markdown formatting, no backticks.';
 
     const messages: AIMessage[] = [
       {
@@ -116,7 +144,9 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     // Log total message sizes and estimated token count
     const totalChars = systemMessage.length + userMessage.length;
     const estimatedTokens = Math.ceil(totalChars / 4); // Rough estimate: 1 token ≈ 4 characters
-    console.log(`[AI Create Budget] [${correlationId}] Input sizes: txn=${transactionTextChars} chars, prompt=${promptChars} chars, system=${systemMessage.length} chars, user=${userMessage.length} chars, total=${totalChars} chars (~${estimatedTokens} tokens)`);
+    console.log(
+      `[AI Create Budget] [${correlationId}] Input sizes: txn=${transactionTextChars} chars, prompt=${promptChars} chars, system=${systemMessage.length} chars, user=${userMessage.length} chars, total=${totalChars} chars (~${estimatedTokens} tokens)`,
+    );
     console.log(`[AI Create Budget] [${correlationId}] Calling AI provider...`);
 
     let aiResponse;
@@ -126,21 +156,40 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
         pgUser.id,
         'budget-create',
         messages,
-        'minimal', // Use minimal (Flash-Lite) for simple JSON generation
+        'high',
         undefined,
-        correlationId
+        correlationId,
       );
 
       // Calculate and log cost breakdown
       const inputTokens = aiResponse.tokens?.prompt || 0;
       const outputTokens = aiResponse.tokens?.completion || 0;
       const totalTokens = aiResponse.tokens?.total || 0;
-      const costs = calculateTokenCost(aiResponse.model || 'gemini-2.5-pro', inputTokens, outputTokens);
+      const costs = calculateTokenCost(
+        aiResponse.model || 'gemini-2.5-pro',
+        inputTokens,
+        outputTokens,
+      );
 
-      console.log(`[AI Create Budget] [${correlationId}] AI response received - Input: ${inputTokens} tokens (${formatCost(costs.promptCostCents)}), Output: ${outputTokens} tokens (${formatCost(costs.completionCostCents)}), Total: ${totalTokens} tokens (${formatCost(costs.totalCostCents)})`);
+      console.log(
+        `[AI Create Budget] [${correlationId}] AI response received - Input: ${inputTokens} tokens (${formatCost(
+          costs.promptCostCents,
+        )}), Output: ${outputTokens} tokens (${formatCost(
+          costs.completionCostCents,
+        )}), Total: ${totalTokens} tokens (${formatCost(
+          costs.totalCostCents,
+        )})`,
+      );
     } catch (aiError) {
-      console.error(`[AI Create Budget] [${correlationId}] AI provider error:`, aiError);
-      throw new Error(`AI provider failed: ${aiError instanceof Error ? aiError.message : 'Unknown error'}`);
+      console.error(
+        `[AI Create Budget] [${correlationId}] AI provider error:`,
+        aiError,
+      );
+      throw new Error(
+        `AI provider failed: ${
+          aiError instanceof Error ? aiError.message : 'Unknown error'
+        }`,
+      );
     }
 
     // Extract JSON from response
@@ -148,13 +197,21 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     let cleanedContent = aiResponse.content.trim();
 
     // Log what we received for debugging
-    console.log(`[AI Create Budget] [${correlationId}] Raw response: ${cleanedContent.length} chars, first 100: ${cleanedContent.substring(0, 100)}`);
+    console.log(
+      `[AI Create Budget] [${correlationId}] Raw response: ${
+        cleanedContent.length
+      } chars, first 100: ${cleanedContent.substring(0, 100)}`,
+    );
 
     // Check if response seems truncated
     const lastChar = cleanedContent.trim().slice(-1);
-    const seemsTruncated = lastChar !== '}' && !cleanedContent.trim().endsWith('```');
+    const seemsTruncated =
+      lastChar !== '}' && !cleanedContent.trim().endsWith('```');
     if (seemsTruncated) {
-      console.warn(`[AI Create Budget] [${correlationId}] Response appears truncated! Last char:`, lastChar);
+      console.warn(
+        `[AI Create Budget] [${correlationId}] Response appears truncated! Last char:`,
+        lastChar,
+      );
     }
 
     // Remove markdown code blocks if present
@@ -173,7 +230,10 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     try {
       jsonResponse = JSON.parse(cleanedContent);
     } catch (firstError) {
-      console.error(`[AI Create Budget] [${correlationId}] Failed to parse cleaned content:`, firstError);
+      console.error(
+        `[AI Create Budget] [${correlationId}] Failed to parse cleaned content:`,
+        firstError,
+      );
 
       // Try to extract JSON object from the response
       const jsonMatch = cleanedContent.match(/\{[\s\S]*\}/);
@@ -181,26 +241,30 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
         try {
           jsonResponse = JSON.parse(jsonMatch[0]);
         } catch {
-          console.error(`[AI Create Budget] [${correlationId}] Failed to parse JSON after extraction`);
+          console.error(
+            `[AI Create Budget] [${correlationId}] Failed to parse JSON after extraction`,
+          );
 
           // Return error to frontend for handling
           return c.json(
             {
-              error: 'AI response was not valid JSON. Please try again or use manual budget creation.',
+              error:
+                'AI response was not valid JSON. Please try again or use manual budget creation.',
               details: 'The AI generated an invalid response format',
-              rawResponse: aiResponse.content.substring(0, 500) // Include snippet for debugging
+              rawResponse: aiResponse.content.substring(0, 500), // Include snippet for debugging
             },
-            422  // Unprocessable Entity
+            422, // Unprocessable Entity
           );
         }
       } else {
         return c.json(
           {
-            error: 'AI response did not contain valid JSON. Please try again or use manual budget creation.',
+            error:
+              'AI response did not contain valid JSON. Please try again or use manual budget creation.',
             details: 'No JSON structure found in AI response',
-            rawResponse: aiResponse.content.substring(0, 500)
+            rawResponse: aiResponse.content.substring(0, 500),
           },
-          422
+          422,
         );
       }
     }
@@ -210,13 +274,19 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     const validationResult = validateBackupData(jsonResponse);
 
     if (!validationResult.success || !validationResult.data) {
-      console.error(`[AI Create Budget] [${correlationId}] Validation failed:`, validationResult.errors);
-      return c.json({
-        error: 'AI generated invalid budget structure',
-        details: validationResult.errors || ['Unknown validation error'],
-        tokens: aiResponse.tokens,
-        model: aiResponse.model,
-      }, 422);
+      console.error(
+        `[AI Create Budget] [${correlationId}] Validation failed:`,
+        validationResult.errors,
+      );
+      return c.json(
+        {
+          error: 'AI generated invalid budget structure',
+          details: validationResult.errors || ['Unknown validation error'],
+          tokens: aiResponse.tokens,
+          model: aiResponse.model,
+        },
+        422,
+      );
     }
 
     console.log(`[AI Create Budget] [${correlationId}] Validation successful`);
@@ -240,10 +310,13 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
       pgUser.id,
       backupDataWithMetadata,
       budgetName,
-      scheduleStartDate
+      scheduleStartDate,
     );
 
-    console.log(`[AI Create Budget] [${correlationId}] Budget imported successfully:`, importResult.budgetId);
+    console.log(
+      `[AI Create Budget] [${correlationId}] Budget imported successfully:`,
+      importResult.budgetId,
+    );
 
     // Return success with budgetId
     return c.json({
@@ -255,7 +328,6 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
       tokens: aiResponse.tokens,
       model: aiResponse.model,
     });
-
   } catch (error) {
     console.error(`[AI Create Budget] [${correlationId}] Error:`, error);
 
@@ -263,16 +335,18 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
       throw error;
     }
 
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    const errorMessage =
+      error instanceof Error ? error.message : 'Unknown error';
 
     // Return user-friendly error messages
     if (errorMessage.includes('AI provider failed')) {
       return c.json(
         {
           error: 'AI service temporarily unavailable',
-          details: 'The AI service is currently unavailable. Please try again in a few moments.',
+          details:
+            'The AI service is currently unavailable. Please try again in a few moments.',
         },
-        503  // Service Unavailable
+        503, // Service Unavailable
       );
     }
 
@@ -280,9 +354,12 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
       {
         error: 'Failed to create budget with AI',
         details: errorMessage,
-        stack: process.env.NODE_ENV === 'development' ? (error as Error).stack : undefined,
+        stack:
+          process.env.NODE_ENV === 'development'
+            ? (error as Error).stack
+            : undefined,
       },
-      500
+      500,
     );
   }
 });
@@ -305,7 +382,9 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
     const user = c.get('user');
     const userId = user.uid;
 
-    console.log(`[Match Transactions] [${correlationId}] Request received for user: ${userId} at ${new Date().toISOString()}`);
+    console.log(
+      `[Match Transactions] [${correlationId}] Request received for user: ${userId} at ${new Date().toISOString()}`,
+    );
 
     // Get PostgreSQL user early - needed for AI usage tracking
     const options = getRepositoryOptions(c);
@@ -319,22 +398,30 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
     // Generate matches using AI
     if (!accountSections || !Array.isArray(accountSections)) {
       throw new HTTPException(400, {
-        message: 'Missing required field: accountSections (array)'
+        message: 'Missing required field: accountSections (array)',
       });
     }
 
-    const promptChars = PromptGenerationService.generatePlannerMatchingPrompt(accountSections, budgetCurrency).length;
-    console.log(`[Match Transactions] [${correlationId}] Account sections: ${accountSections.length}, prompt: ${promptChars} chars`);
+    const promptChars = PromptGenerationService.generatePlannerMatchingPrompt(
+      accountSections,
+      budgetCurrency,
+    ).length;
+    console.log(
+      `[Match Transactions] [${correlationId}] Account sections: ${accountSections.length}, prompt: ${promptChars} chars`,
+    );
 
     // Generate the prompt using PromptGenerationService
     const prompt = PromptGenerationService.generatePlannerMatchingPrompt(
       accountSections,
-      budgetCurrency
+      budgetCurrency,
     );
 
     // Build messages for AI
-    const systemMessage = 'Output ONLY valid JSON. Start your response with { and end with }. No markdown. No backticks. No ```json. No explanations. Raw JSON only.';
-    const userMessage = prompt + '\n\nREMINDER: Output ONLY raw JSON, no markdown formatting, no backticks.';
+    const systemMessage =
+      'Output ONLY valid JSON. Start your response with { and end with }. No markdown. No backticks. No ```json. No explanations. Raw JSON only.';
+    const userMessage =
+      prompt +
+      '\n\nREMINDER: Output ONLY raw JSON, no markdown formatting, no backticks.';
 
     const messages: AIMessage[] = [
       {
@@ -349,7 +436,9 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
 
     const totalChars = systemMessage.length + userMessage.length;
     const estimatedTokens = Math.ceil(totalChars / 4);
-    console.log(`[Match Transactions] [${correlationId}] Calling AI provider (${totalChars} chars, ~${estimatedTokens} tokens)`);
+    console.log(
+      `[Match Transactions] [${correlationId}] Calling AI provider (${totalChars} chars, ~${estimatedTokens} tokens)`,
+    );
 
     let aiResponse;
     try {
@@ -358,21 +447,40 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
         pgUser.id,
         'transaction-match',
         messages,
-        'minimal', // Use minimal (Flash-Lite) for transaction matching
+        'high',
         undefined,
-        correlationId
+        correlationId,
       );
 
       // Calculate and log cost breakdown
       const inputTokens = aiResponse.tokens?.prompt || 0;
       const outputTokens = aiResponse.tokens?.completion || 0;
       const totalTokens = aiResponse.tokens?.total || 0;
-      const costs = calculateTokenCost(aiResponse.model || 'gemini-2.5-pro', inputTokens, outputTokens);
+      const costs = calculateTokenCost(
+        aiResponse.model || 'gemini-2.5-pro',
+        inputTokens,
+        outputTokens,
+      );
 
-      console.log(`[Match Transactions] [${correlationId}] AI response received - Input: ${inputTokens} tokens (${formatCost(costs.promptCostCents)}), Output: ${outputTokens} tokens (${formatCost(costs.completionCostCents)}), Total: ${totalTokens} tokens (${formatCost(costs.totalCostCents)})`);
+      console.log(
+        `[Match Transactions] [${correlationId}] AI response received - Input: ${inputTokens} tokens (${formatCost(
+          costs.promptCostCents,
+        )}), Output: ${outputTokens} tokens (${formatCost(
+          costs.completionCostCents,
+        )}), Total: ${totalTokens} tokens (${formatCost(
+          costs.totalCostCents,
+        )})`,
+      );
     } catch (aiError) {
-      console.error(`[Match Transactions] [${correlationId}] AI provider error:`, aiError);
-      throw new Error(`AI provider failed: ${aiError instanceof Error ? aiError.message : 'Unknown error'}`);
+      console.error(
+        `[Match Transactions] [${correlationId}] AI provider error:`,
+        aiError,
+      );
+      throw new Error(
+        `AI provider failed: ${
+          aiError instanceof Error ? aiError.message : 'Unknown error'
+        }`,
+      );
     }
 
     // Parse AI response
@@ -391,7 +499,10 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
     try {
       matchResult = JSON.parse(cleanedContent);
     } catch (parseError) {
-      console.error(`[Match Transactions] [${correlationId}] Failed to parse AI match response:`, parseError);
+      console.error(
+        `[Match Transactions] [${correlationId}] Failed to parse AI match response:`,
+        parseError,
+      );
 
       // Try to extract JSON from response
       const jsonMatch = cleanedContent.match(/\{[\s\S]*\}/);
@@ -404,7 +515,7 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
               error: 'Invalid AI response format',
               details: 'The AI could not generate valid transaction matches',
             },
-            422
+            422,
           );
         }
       } else {
@@ -413,19 +524,24 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
             error: 'No matches found',
             message: 'The AI could not identify any matching transactions',
           },
-          422
+          422,
         );
       }
     }
 
     // Validate the response structure - matches should be an object with account names as keys
-    if (!matchResult.matches || typeof matchResult.matches !== 'object' || Array.isArray(matchResult.matches)) {
+    if (
+      !matchResult.matches ||
+      typeof matchResult.matches !== 'object' ||
+      Array.isArray(matchResult.matches)
+    ) {
       return c.json(
         {
           error: 'Invalid match format',
-          details: 'Expected matches object with account names as keys in response',
+          details:
+            'Expected matches object with account names as keys in response',
         },
-        422
+        422,
       );
     }
 
@@ -436,7 +552,6 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
       tokens: aiResponse.tokens,
       model: aiResponse.model,
     });
-
   } catch (error) {
     console.error(`[Match Transactions] [${correlationId}] Error:`, error);
 
@@ -444,14 +559,15 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
       throw error;
     }
 
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    const errorMessage =
+      error instanceof Error ? error.message : 'Unknown error';
 
     return c.json(
       {
         error: 'Failed to match transactions',
         details: errorMessage,
       },
-      500
+      500,
     );
   }
 });
@@ -469,10 +585,13 @@ budgetAIRoutes.post('/ai-create', async (c) => {
 
     // Validate the AI data structure
     if (!body.budget || !body.categories || !body.items) {
-      return c.json({
-        error: 'Invalid AI data structure',
-        required: ['budget', 'categories', 'items', 'accounts']
-      }, 400);
+      return c.json(
+        {
+          error: 'Invalid AI data structure',
+          required: ['budget', 'categories', 'items', 'accounts'],
+        },
+        400,
+      );
     }
 
     const pgUser = await ensurePostgresUser(user.uid, user.email, options);
@@ -482,25 +601,34 @@ budgetAIRoutes.post('/ai-create', async (c) => {
     const result = await atomicOperations.bulkRestore(
       pgUser.id,
       body,
-      correlationId
+      correlationId,
     );
 
     if (!result.success) {
-      return c.json({
-        error: result.error || 'Failed to create budget from AI data'
-      }, 400);
+      return c.json(
+        {
+          error: result.error || 'Failed to create budget from AI data',
+        },
+        400,
+      );
     }
 
-    return c.json({
-      success: true,
-      budgetId: result.budgetId,
-      counts: result.counts
-    }, 201);
+    return c.json(
+      {
+        success: true,
+        budgetId: result.budgetId,
+        counts: result.counts,
+      },
+      201,
+    );
   } catch (error) {
     console.error(`[AI Create] [${correlationId}] Error:`, error);
-    return c.json({
-      error: 'Failed to create budget from AI data',
-      details: error instanceof Error ? error.message : 'Unknown error'
-    }, 500);
+    return c.json(
+      {
+        error: 'Failed to create budget from AI data',
+        details: error instanceof Error ? error.message : 'Unknown error',
+      },
+      500,
+    );
   }
 });

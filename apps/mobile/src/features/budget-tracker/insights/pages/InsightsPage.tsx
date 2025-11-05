@@ -115,7 +115,7 @@ const InsightsPage: React.FC = () => {
     try {
       // Save consent
       console.log('[AI Consent] Saving consent...');
-      await updateAIConsent(true);
+      await updateAIConsent(dontAskAgain);
       console.log('[AI Consent] Consent saved successfully');
       setHasAIConsent(true);
 

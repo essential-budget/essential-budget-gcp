@@ -167,15 +167,17 @@ export interface AnalyticsInsights {
 /**
  * Detect opportunities for a budget
  *
- * **Consolidated endpoint** - Backend automatically:
- * 1. Runs deterministic matching (always, fast, free)
- * 2. Enhances with AI if user consented (slower, costs money, better results)
+ * **Consolidated endpoint** - Backend:
+ * 1. Always runs deterministic matching (fast, free)
+ * 2. Optionally enhances with AI if useAI=true (slower, costs money, better results)
  *
  * @param budgetId - Budget to analyze
+ * @param useAI - Whether to use AI enhancement (default: false)
  * @returns Full response with opportunities and summary
  */
 export async function detectDeterministicOpportunities(
-  budgetId: string
+  budgetId: string,
+  useAI: boolean = false
 ): Promise<{
   opportunities: OpportunityResult[];
   summary: OpportunitySummary;
@@ -191,7 +193,7 @@ export async function detectDeterministicOpportunities(
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${token}`
       },
-      body: JSON.stringify({ budgetId })
+      body: JSON.stringify({ budgetId, useAI })
     }
   );
 
@@ -216,10 +218,8 @@ export async function detectDeterministicOpportunities(
 /**
  * Detect opportunities using AI-enhanced analysis
  *
- * **Note:** This function now calls the same consolidated endpoint.
- * Backend checks consent automatically and uses AI if approved.
+ * Explicitly requests AI enhancement from the backend.
  *
- * @deprecated Use detectDeterministicOpportunities() instead (same behavior)
  * @param budgetId - Budget to analyze
  * @returns Full response with opportunities and summary
  */
@@ -231,8 +231,8 @@ export async function detectAIEnhancedOpportunities(
   method: string;
   usedAI: boolean;
 }> {
-  // Call same endpoint - backend handles AI consent check
-  return detectDeterministicOpportunities(budgetId);
+  // Explicitly request AI enhancement
+  return detectDeterministicOpportunities(budgetId, true);
 }
 
 /**

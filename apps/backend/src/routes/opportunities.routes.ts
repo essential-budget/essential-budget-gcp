@@ -56,20 +56,21 @@ async function ensurePostgresUser(
 
 // Validation schemas
 const AnalyzeRequestSchema = z.object({
-  budgetId: z.string().uuid()
+  budgetId: z.string().uuid(),
+  useAI: z.boolean().optional().default(false)
 });
 
 /**
  * POST /api/opportunities/analyze
  *
- * **CONSOLIDATED ENDPOINT** - Detects affiliate opportunities using both methods:
+ * **CONSOLIDATED ENDPOINT** - Detects affiliate opportunities:
  * 1. Deterministic matching (always, fast, no cost)
- * 2. AI enhancement (if user consented, slower, costs money, better results)
+ * 2. AI enhancement (if explicitly requested via useAI parameter, slower, costs money, better results)
  *
  * Security:
  * - Requires authentication
  * - User can only analyze their own budget
- * - AI enhancement requires user consent (dontAskAiOpps setting)
+ * - AI enhancement only runs when useAI=true is passed in request body
  */
 router.post('/analyze', async (c) => {
   const user = c.get('user');
@@ -89,7 +90,7 @@ router.post('/analyze', async (c) => {
     });
   }
 
-  const { budgetId } = validationResult.data;
+  const { budgetId, useAI } = validationResult.data;
 
   try {
     // SECURITY: Verify budget access
@@ -118,19 +119,12 @@ router.post('/analyze', async (c) => {
     );
     console.log(`[Opportunities] Deterministic found: ${deterministicOpps.length} opportunities`);
 
-    // Step 2: Check if user consented to AI enhancement
-    const userRepository = createUserRepository(options);
-    const settings = await userRepository.loadSettings(pgUser.id);
-    console.log('[Opportunities] Loaded user settings:', { dontAskAiOpps: settings?.dontAskAiOpps });
-    const hasAIConsent = settings?.dontAskAiOpps === true;
-    console.log('[Opportunities] Has AI consent:', hasAIConsent);
-
     let aiOpps: OpportunityResult[] = [];
     let usedAI = false;
 
-    // Step 3: If consented, enhance with AI
-    if (hasAIConsent) {
-      console.log('[Opportunities] User consented - running AI enhancement...');
+    // Step 2: If frontend explicitly requested AI, enhance with AI
+    if (useAI) {
+      console.log('[Opportunities] AI explicitly requested - running AI enhancement...');
 
       try {
         // Fetch all necessary data for event calculation
@@ -195,7 +189,7 @@ router.post('/analyze', async (c) => {
               'opportunities-analyze',
               messages,
               cacheConfig,
-              'low',
+              'minimal',
               0.1,
               c.get('correlationId')
             );
@@ -222,7 +216,7 @@ router.post('/analyze', async (c) => {
         usedAI = false;
       }
     } else {
-      console.log('[Opportunities] User has not consented to AI - using deterministic only');
+      console.log('[Opportunities] AI not requested - using deterministic only');
     }
 
     // Step 4: Merge and deduplicate results

@@ -13,7 +13,7 @@ import {
   calendar,
   time,
   barChart,
-  bulb,
+  pricetag,
   ellipsisHorizontal,
 } from 'ionicons/icons';
 import {
@@ -108,7 +108,7 @@ const TabsContainer: React.FC = () => {
   const isPlannerTabEnabled = hasAccounts && hasCategories && hasItems;
   const isHistoryTabEnabled = true; // History tab is always enabled
   const isChartsTabEnabled = hasAccounts && hasCategories && hasItems; // Charts need data to display
-  const isInsightsTabEnabled = hasAccounts && hasCategories && hasItems; // Insights need budget data to analyze
+  const isOffersTabEnabled = hasAccounts && hasCategories && hasItems; // Offers need budget data to analyze
   const isMoreTabEnabled = true; // More tab is always enabled
 
   return (
@@ -168,7 +168,7 @@ const TabsContainer: React.FC = () => {
           />
           <BudgetRequiredRoute
             exact
-            path={ROUTES.BUDGET_TRACKER_INSIGHTS}
+            path={ROUTES.BUDGET_TRACKER_OFFERS}
             render={() => (
               <Suspense fallback={<DelayedSpinner delay={0} />}>
                 <InsightsPage />
@@ -233,18 +233,18 @@ const TabsContainer: React.FC = () => {
           <IonLabel>Reports</IonLabel>
         </IonTabButton>
         <IonTabButton
-          key={`insights-${isInsightsTabEnabled}`}
-          tab="insights"
+          key={`offers-${isOffersTabEnabled}`}
+          tab="offers"
           href={
-            isInsightsTabEnabled
-              ? ROUTES.BUDGET_TRACKER_INSIGHTS.replace(':budgetId', budgetId)
+            isOffersTabEnabled
+              ? ROUTES.BUDGET_TRACKER_OFFERS.replace(':budgetId', budgetId)
               : undefined
           }
-          disabled={!isInsightsTabEnabled}
-          className={!isInsightsTabEnabled ? 'tab-disabled' : ''}
+          disabled={!isOffersTabEnabled}
+          className={!isOffersTabEnabled ? 'tab-disabled' : ''}
         >
-          <IonIcon icon={bulb} />
-          <IonLabel>Insights</IonLabel>
+          <IonIcon icon={pricetag} />
+          <IonLabel>Offers</IonLabel>
         </IonTabButton>
         {/* <IonTabButton
           tab="more"

@@ -16,6 +16,7 @@ import {
   RowStyleModule,
   EventApiModule,
   ValidationModule,
+  ScrollApiModule,
 } from 'ag-grid-community';
 import './main.scss';
 
@@ -32,9 +33,10 @@ const root = createRoot(container!);
 // ColumnApiModule: For column state management (getColumnState, applyColumnState)
 // ColumnAutoSizeModule: For auto-sizing columns (sizeColumnsToFit)
 // RenderApiModule: For rendering methods (refreshCells, refreshHeader)
-// RowApiModule: For row node access (getRowNode, ensureNodeVisible)
+// RowApiModule: For row node access (getRowNode)
 // RowStyleModule: For row styling (getRowClass, getRowHeight)
 // EventApiModule: For event listeners (addEventListener)
+// ScrollApiModule: For scroll methods (ensureNodeVisible)
 // ValidationModule: Only in development for detailed error messages
 const modules = [
   ClientSideRowModelModule,
@@ -49,6 +51,7 @@ const modules = [
   RowApiModule,
   RowStyleModule,
   EventApiModule,
+  ScrollApiModule,
 ];
 
 // Add ValidationModule only in development
