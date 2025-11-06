@@ -151,6 +151,12 @@ export class ApiBudgetService implements BudgetService {
   }
 
   async selectBudget(budgetId: string): Promise<void> {
+    // If empty string passed, clear selection
+    if (!budgetId || budgetId.trim() === '') {
+      this.apiService.selectBudget(null);
+      return;
+    }
+
     // First try to find in loaded budgets
     let budgets = await firstValueFrom(this.budgets$);
 

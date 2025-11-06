@@ -8,10 +8,10 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { IonContent, IonPage, IonIcon, IonText } from '@ionic/react';
+import { IonContent, IonIcon, IonText } from '@ionic/react';
 import { sparklesOutline } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
-import AppHeader from '@/core/components/AppHeader/AppHeader';
+import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import OffersWidget from '../components/OffersWidget';
 import AIConsentModal from '../components/AIConsentModal';
 import {
@@ -29,6 +29,7 @@ interface RouteParams {
 
 const OffersPage: React.FC = () => {
   const { budgetId } = useParams<RouteParams>();
+  const { setConfig } = useAppHeaderConfig();
 
   const [offers, setOffers] = useState<OfferResult[]>([]);
   const [summary, setSummary] = useState<OfferSummary | null>(null);
@@ -142,11 +143,20 @@ const OffersPage: React.FC = () => {
     loadDeterministicOffers();
   }, [budgetId]);
 
-  return (
-    <IonPage>
-      <AppHeader />
+  // Configure the shared AppHeader (no search on offers page)
+  useEffect(() => {
+    setConfig({});
+  }, [setConfig]);
 
-      <IonContent fullscreen className="offers-page">
+  // Clear config on unmount
+  useEffect(() => {
+    return () => {
+      setConfig({});
+    };
+  }, [setConfig]);
+
+  return (
+    <IonContent fullscreen className="offers-page">
         <div className="offers-container">
           <div className="section-header">
             <h2>Personalized Offers</h2>
@@ -177,7 +187,6 @@ const OffersPage: React.FC = () => {
           onAccept={handleAcceptConsent}
         />
       </IonContent>
-    </IonPage>
   );
 };
 

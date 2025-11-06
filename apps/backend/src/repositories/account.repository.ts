@@ -52,7 +52,7 @@ export class AccountRepository extends BaseRepository<Account> {
   /**
    * Find a single account by ID (internal use only)
    */
-  private async findById(accountId: string): Promise<Account | null> {
+  async findById(accountId: string): Promise<Account | null> {
     const [account] = await this.sqlClient<AccountRow[]>`
       SELECT
         id,

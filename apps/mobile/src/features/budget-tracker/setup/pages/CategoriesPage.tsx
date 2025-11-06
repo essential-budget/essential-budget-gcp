@@ -1,8 +1,8 @@
-import React, { useState, useCallback } from 'react';
-import { IonContent, IonPage, IonSegment, IonSegmentButton, IonLabel, IonToolbar } from '@ionic/react';
+import React, { useState, useCallback, useEffect } from 'react';
+import { IonContent, IonSegment, IonSegmentButton, IonLabel, IonToolbar } from '@ionic/react';
 import { useHistory, useParams } from 'react-router-dom';
 import { ROUTES } from '@/core/features/app/Routes';
-import AppHeader from '@/core/components/AppHeader/AppHeader';
+import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import CategoriesView from '@/features/budget-tracker/setup/components/CategoriesView';
 
 interface RouteParams {
@@ -12,6 +12,7 @@ interface RouteParams {
 const CategoriesPage: React.FC = () => {
   const history = useHistory();
   const { budgetId } = useParams<RouteParams>();
+  const { setConfig } = useAppHeaderConfig();
   const [handleSearch, setHandleSearch] = useState<((query: string) => void) | undefined>();
   const [searchQuery, setSearchQuery] = useState('');
   const [filteredCount, setFilteredCount] = useState(0);
@@ -57,18 +58,27 @@ const CategoriesPage: React.FC = () => {
     </IonToolbar>
   );
 
+  // Configure the shared AppHeader whenever this page's state changes
+  useEffect(() => {
+    setConfig({
+      onSearch: handleSearch,
+      searchQuery,
+      filteredCount,
+      additionalToolbar: segmentControl,
+    });
+  }, [handleSearch, searchQuery, filteredCount, segmentControl, setConfig]);
+
+  // Clear config on unmount
+  useEffect(() => {
+    return () => {
+      setConfig({});
+    };
+  }, [setConfig]);
+
   return (
-    <IonPage>
-      <AppHeader
-        additionalToolbar={segmentControl}
-        onSearch={handleSearch}
-        searchQuery={searchQuery}
-        filteredCount={filteredCount}
-      />
-      <IonContent>
-        <CategoriesView onReady={handleViewReady} />
-      </IonContent>
-    </IonPage>
+    <IonContent>
+      <CategoriesView onReady={handleViewReady} />
+    </IonContent>
   );
 };
 

@@ -1,7 +1,5 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
 import {
-  IonPage,
-  IonContent,
   IonModal,
   IonHeader,
   IonToolbar,
@@ -17,8 +15,10 @@ import {
   IonList,
   IonItem,
   IonLabel,
+  IonContent,
 } from '@ionic/react';
-import { alertCircle, ellipse, close } from 'ionicons/icons';
+import { ellipse } from 'ionicons/icons';
+import { take } from 'rxjs';
 import BudgetsGrid from '@/features/budget-tracker/budgets-mgmt/components/BudgetsGrid';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -28,7 +28,7 @@ import { useHistory, useLocation } from 'react-router';
 import { ROUTES } from '@/core/features/app/Routes';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
 import { EntityWithId } from '@/core/types';
-import AppHeader from '@/core/components/AppHeader/AppHeader';
+import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { useSearch } from '@/core/hooks/useSearch';
 import BudgetMethodSelector, {
   BudgetCreationMethod,
@@ -53,6 +53,7 @@ const BudgetsPage: React.FC = () => {
   } = useApp();
   const history = useHistory();
   const location = useLocation();
+  const { setConfig } = useAppHeaderConfig();
   const [shouldOpenModal, setShouldOpenModal] = React.useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = React.useState(false);
   const [budgetToEdit, setBudgetToEdit] = React.useState<Budget | undefined>(
@@ -82,6 +83,22 @@ const BudgetsPage: React.FC = () => {
     searchFields: [{ field: 'nm' }],
   });
 
+  // Configure the shared AppHeader
+  useEffect(() => {
+    setConfig({
+      onSearch: handleSearch,
+      searchQuery,
+      filteredCount,
+    });
+  }, [handleSearch, searchQuery, filteredCount, setConfig]);
+
+  // Clear config on unmount
+  useEffect(() => {
+    return () => {
+      setConfig({});
+    };
+  }, [setConfig]);
+
   // Handle method selection
   const handleMethodSelection = (method: BudgetCreationMethod) => {
     switch (method) {
@@ -110,8 +127,27 @@ const BudgetsPage: React.FC = () => {
 
   const handleSelected = useCallback(
     (budget: Budget | null) => {
+      // Get the CURRENT value from the observable (not the stale React state)
+      // This prevents stale closure issues when clicking rapidly
+      const getCurrentlySelected = (): Budget | null => {
+        let current: Budget | null = null;
+        budgetTrackerService.selectedBudget$.pipe(take(1)).subscribe((b) => {
+          current = b;
+        });
+        return current;
+      };
+
+      const currentlySelected = getCurrentlySelected();
+
       // Skip if already selected (prevents redundant calls)
-      if (budget?.id === selectedBudget?.id) return;
+      if (budget?.id === currentlySelected?.id) {
+        return;
+      }
+
+      // Also skip if both are null/undefined (prevents redundant deselection)
+      if (!budget && !currentlySelected) {
+        return;
+      }
 
       if (budget) {
         budgetTrackerService.selectBudget(budget.id);
@@ -119,7 +155,7 @@ const BudgetsPage: React.FC = () => {
         budgetTrackerService.selectBudget('');
       }
     },
-    [budgetTrackerService, selectedBudget],
+    [budgetTrackerService],
   );
 
   const handleOpen = useCallback(
@@ -166,110 +202,106 @@ const BudgetsPage: React.FC = () => {
   };
 
   if (!budgets) {
-    return (
-      <>
-        <AppHeader />
-        <DelayedSpinner delay={500} />
-      </>
-    );
+    return <DelayedSpinner delay={500} />;
   }
 
   return (
     <>
-      <AppHeader
-        onSearch={handleSearch}
-        searchQuery={searchQuery}
-        filteredCount={filteredCount}
-      />
-      <div className="page-layout" style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-            <BudgetsToolbar
-            selectedBudget={selectedBudget ?? undefined}
-            autoOpenModal={shouldOpenModal}
-            onModalOpened={() => setShouldOpenModal(false)}
-            onMethodSelected={handleMethodSelection}
-          />
+      <div
+        className="page-layout"
+        style={{ height: '100%', display: 'flex', flexDirection: 'column' }}
+      >
+        <BudgetsToolbar
+          selectedBudget={selectedBudget ?? undefined}
+          autoOpenModal={shouldOpenModal}
+          onModalOpened={() => setShouldOpenModal(false)}
+          onMethodSelected={handleMethodSelection}
+        />
 
-          {budgetsToDisplay.length === 0 ? (
-            searchQuery.trim() ? (
-              <EmptyListMessage
-                listName="Results"
-                description="No budgets match your search query."
-              />
-            ) : (
-              <div className="budget-creation-options">
-                <div className="page-header ion-padding">
-                  <h1>Create Your First Budget</h1>
-                  <p>Choose how you'd like to get started:</p>
-                </div>
-                <BudgetMethodSelector
-                  onMethodSelected={handleMethodSelection}
-                  showTimeEstimates={true}
-                />
-              </div>
-            )
+        {budgetsToDisplay.length === 0 ? (
+          searchQuery.trim() ? (
+            <EmptyListMessage
+              listName="Results"
+              description="No budgets match your search query."
+            />
           ) : (
-            <>
-              <div className="grid-container" style={{ flex: '1 1 auto', minHeight: 0 }}>
-                <BudgetsGrid
-                  budgets={budgetsToDisplay}
-                  selectedBudget={selectedBudget ?? undefined}
-                  onReorder={handleReorder}
-                  onSelect={handleSelected}
-                  onOpen={handleOpen}
-                  onRowDoubleClick={handleRowDoubleClick}
-                />
+            <div className="budget-creation-options">
+              <div className="page-header ion-padding">
+                <h1>Create Your First Budget</h1>
+                <p>Choose how you'd like to get started:</p>
               </div>
-            </>
-          )}
-        </div>
-
-        {isEditModalOpen && (
-          <BudgetEditModal
-            isOpen={isEditModalOpen}
-            onClose={handleEditModalClose}
-            onSave={handleEditModalSave}
-            budget={budgetToEdit}
-          />
+              <BudgetMethodSelector
+                onMethodSelected={handleMethodSelection}
+                showTimeEstimates={true}
+              />
+            </div>
+          )
+        ) : (
+          <>
+            <div
+              className="grid-container"
+              style={{ flex: '1 1 auto', minHeight: 0 }}
+            >
+              <BudgetsGrid
+                budgets={budgetsToDisplay}
+                selectedBudget={selectedBudget ?? undefined}
+                onReorder={handleReorder}
+                onSelect={handleSelected}
+                onOpen={handleOpen}
+                onRowDoubleClick={handleRowDoubleClick}
+              />
+            </div>
+          </>
         )}
+      </div>
 
-        {isCreateModalOpen && (
-          <BudgetEditModal
-            isOpen={isCreateModalOpen}
-            onClose={handleCreateModalClose}
-            onSave={handleCreateModalSave}
-            budget={undefined}
-          />
-        )}
-
-        <AITransactionAnalysisDialog
-          isOpen={isAIDialogOpen}
-          onClose={() => setIsAIDialogOpen(false)}
-          mode="budget"
-          onCreateBudget={createBudget}
+      {isEditModalOpen && (
+        <BudgetEditModal
+          isOpen={isEditModalOpen}
+          onClose={handleEditModalClose}
+          onSave={handleEditModalSave}
+          budget={budgetToEdit}
         />
+      )}
 
-        {/* AI Loading Modal - managed by parent to persist after dialog closes */}
-        <AILoadingModal
-          isOpen={aiLoading}
-          isProcessingAI={aiLoading}
-          loadingStage={aiLoadingStage}
-          mode="budget"
-          loadingMessage={aiLoadingMessage}
+      {isCreateModalOpen && (
+        <BudgetEditModal
+          isOpen={isCreateModalOpen}
+          onClose={handleCreateModalClose}
+          onSave={handleCreateModalSave}
+          budget={undefined}
         />
+      )}
 
-        {/* AI Error Modal - managed by parent to persist after dialog closes */}
-        <AIErrorModal
-          error={aiError}
-          onDismiss={() => setAiError(null)}
-          onRetry={() => {
-            setAiError(null);
-            setIsAIDialogOpen(true);
-          }}
-          isPremium={true}
-          mode="budget"
-        />
+      <AITransactionAnalysisDialog
+        isOpen={isAIDialogOpen}
+        onClose={() => setIsAIDialogOpen(false)}
+        mode="budget"
+        onCreateBudget={createBudget}
+      />
 
-        {/* Budget Creation Success Modal */}
+      {/* AI Loading Modal - managed by parent to persist after dialog closes */}
+      <AILoadingModal
+        isOpen={aiLoading}
+        isProcessingAI={aiLoading}
+        loadingStage={aiLoadingStage}
+        mode="budget"
+        loadingMessage={aiLoadingMessage}
+      />
+
+      {/* AI Error Modal - managed by parent to persist after dialog closes */}
+      <AIErrorModal
+        error={aiError}
+        onDismiss={() => setAiError(null)}
+        onRetry={() => {
+          setAiError(null);
+          setIsAIDialogOpen(true);
+        }}
+        isPremium={true}
+        mode="budget"
+      />
+
+      {/* Budget Creation Success Modal */}
       <StandardModalLayout
         isOpen={!!budgetCreationSuccess}
         onClose={() => setBudgetCreationSuccess(null)}
@@ -316,8 +348,16 @@ const BudgetsPage: React.FC = () => {
                 </IonLabel>
               </IonItem>
             </IonList>
-            <p style={{ fontSize: '16px', lineHeight: '1.5', marginTop: '1rem', marginBottom: 0 }}>
-              Please review and adjust account balances, categories, and budget amounts to match your needs.
+            <p
+              style={{
+                fontSize: '16px',
+                lineHeight: '1.5',
+                marginTop: '1rem',
+                marginBottom: 0,
+              }}
+            >
+              Please review and adjust account balances, categories, and budget
+              amounts to match your needs.
             </p>
           </div>
 

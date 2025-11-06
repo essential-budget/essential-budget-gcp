@@ -1,8 +1,8 @@
-import React, { useState, useCallback } from 'react';
-import { IonContent, IonPage, IonSegment, IonSegmentButton, IonLabel, IonToolbar } from '@ionic/react';
+import React, { useState, useCallback, useEffect } from 'react';
+import { IonContent, IonSegment, IonSegmentButton, IonLabel, IonToolbar } from '@ionic/react';
 import { useHistory, useParams } from 'react-router-dom';
 import { ROUTES } from '@/core/features/app/Routes';
-import AppHeader from '@/core/components/AppHeader/AppHeader';
+import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import AccountsView from '@/features/budget-tracker/setup/components/AccountsView';
 
 interface RouteParams {
@@ -12,6 +12,7 @@ interface RouteParams {
 const AccountsPage: React.FC = () => {
   const history = useHistory();
   const { budgetId } = useParams<RouteParams>();
+  const { setConfig } = useAppHeaderConfig();
   const [handleSearch, setHandleSearch] = useState<((query: string) => void) | undefined>();
   const [searchQuery, setSearchQuery] = useState('');
   const [filteredCount, setFilteredCount] = useState(0);
@@ -57,18 +58,27 @@ const AccountsPage: React.FC = () => {
     </IonToolbar>
   );
 
+  // Configure the shared AppHeader whenever this page's state changes
+  useEffect(() => {
+    setConfig({
+      onSearch: handleSearch,
+      searchQuery,
+      filteredCount,
+      additionalToolbar: segmentControl,
+    });
+  }, [handleSearch, searchQuery, filteredCount, segmentControl, setConfig]);
+
+  // Clear config on unmount
+  useEffect(() => {
+    return () => {
+      setConfig({});
+    };
+  }, [setConfig]);
+
   return (
-    <IonPage>
-      <AppHeader
-        additionalToolbar={segmentControl}
-        onSearch={handleSearch}
-        searchQuery={searchQuery}
-        filteredCount={filteredCount}
-      />
-      <IonContent>
-        <AccountsView onReady={handleViewReady} />
-      </IonContent>
-    </IonPage>
+    <IonContent>
+      <AccountsView onReady={handleViewReady} />
+    </IonContent>
   );
 };
 

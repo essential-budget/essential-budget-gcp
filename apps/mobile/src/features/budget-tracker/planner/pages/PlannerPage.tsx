@@ -13,7 +13,6 @@ import {
   IonItem,
   IonLabel,
   IonIcon,
-  IonPage,
 } from '@ionic/react';
 import { checkmark } from 'ionicons/icons';
 import PlannerGrid, {
@@ -44,7 +43,7 @@ import DelayedSpinner from '@/core/components/DelayedSpinner';
 import { OrderedEntityWithId } from '@/core/types';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
 import { SearchUtils } from '@/core/utils/SearchUtils';
-import AppHeader from '@/core/components/AppHeader/AppHeader';
+import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import ItemEditModal from '@/features/budget-tracker/items-mgmt/components/ItemEditModal';
 import AITransactionAnalysisDialog from '@/features/ai/transaction-analysis/components/AITransactionAnalysisDialog';
 import {
@@ -102,6 +101,7 @@ const PlannerPage: React.FC = () => {
   const { currency, canAccessPremiumFeatures, settings, refreshSettings } =
     useApp();
   const { canEdit } = useBudgetPermission();
+  const { setConfig } = useAppHeaderConfig();
 
   const headerOptions = [
     { type: PlannerHeaderType.None, label: 'No Headers' },
@@ -585,6 +585,22 @@ const PlannerPage: React.FC = () => {
     }
   }, [shouldScrollToSelection, viewMode]);
 
+  // Configure the shared AppHeader whenever search state changes
+  useEffect(() => {
+    setConfig({
+      onSearch: handleSearch,
+      searchQuery,
+      filteredCount,
+    });
+  }, [handleSearch, searchQuery, filteredCount, setConfig]);
+
+  // Clear config on unmount
+  useEffect(() => {
+    return () => {
+      setConfig({});
+    };
+  }, [setConfig]);
+
   // Memoize filtered planner events to prevent unnecessary re-renders
   // MUST be before any early returns to follow React hooks rules
 
@@ -603,12 +619,7 @@ const PlannerPage: React.FC = () => {
   const eventsToDisplay = searchQuery.trim() ? filteredEvents : itemEvents;
 
   return (
-    <IonPage>
-      <AppHeader
-        onSearch={handleSearch}
-        searchQuery={searchQuery}
-        filteredCount={filteredCount}
-      />
+    <>
       <IonContent>
         <div className="page-layout">
           {eventsToDisplay?.length === 0 ? (
@@ -1002,7 +1013,7 @@ const PlannerPage: React.FC = () => {
         mode="planner"
         loadingMessage={aiLoadingMessage}
       />
-    </IonPage>
+    </>
   );
 };
 

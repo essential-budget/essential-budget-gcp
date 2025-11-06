@@ -9,6 +9,7 @@ import {
 } from '@my-eb-app/shared';
 import { createCompositeEvent } from '../types/events';
 import { createItemRepository } from './item.repository';
+import { createAccountRepository } from './account.repository';
 
 // Backend-specific types
 interface HistoryOptions {
@@ -701,11 +702,17 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       this.emit('history:created', { historyId: history.id, status });
 
-      // Fetch updated entity data to include in SSE event
+      // Fetch COMPLETE item with category/account objects to include in SSE event
       // CRITICAL for scalability: prevents N clients from making M fetches each
-      const [updatedItem] = await this.sqlClient`
-        SELECT * FROM v_items WHERE id = ${item.id}
-      `;
+      // CRITICAL for correctness: must include full category/account objects
+      const itemRepository = createItemRepository({
+        transactionClient: this.transactionClient,
+        firebaseUid: this.firebaseUid,
+        correlationId: this.correlationId,
+        eventQueue: this.eventQueue,
+        suppressEvents: true, // Don't publish events for this read operation
+      });
+      const updatedItem = await itemRepository.findById(item.id);
 
       const [historyRecord] = await this.sqlClient`
         SELECT
@@ -752,17 +759,20 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       let updatedAccount = null;
       let updatedTransferToAccount = null;
       if (status === ItemEventStatus.Resolved && account) {
-        const [acct] = await this.sqlClient`
-          SELECT * FROM v_accounts WHERE id = ${account.id}
-        `;
-        updatedAccount = acct;
+        // Fetch COMPLETE account with all fields to include in SSE event
+        // CRITICAL: Must use accountRepository.findById() to get complete object including upd field
+        const accountRepository = createAccountRepository({
+          transactionClient: this.transactionClient,
+          firebaseUid: this.firebaseUid,
+          correlationId: this.correlationId,
+          eventQueue: this.eventQueue,
+          suppressEvents: true, // Don't publish events for this read operation
+        });
+        updatedAccount = await accountRepository.findById(account.id);
 
         // For transfers, also fetch the destination account
         if (category?.type === 'T' && transferToAccount) {
-          const [toAcct] = await this.sqlClient`
-            SELECT * FROM v_accounts WHERE id = ${transferToAccount.id}
-          `;
-          updatedTransferToAccount = toAcct;
+          updatedTransferToAccount = await accountRepository.findById(transferToAccount.id);
         }
       }
 

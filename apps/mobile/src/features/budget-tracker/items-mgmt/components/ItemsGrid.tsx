@@ -53,13 +53,27 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
 
   // Prepare rows with category visual properties at top level for DataGrid
   const preparedRows = useMemo(() => {
-    return items.map((item) => ({
-      ...item,
-      // Icons come from the category
-      icn: item.category.icn,
-      clr: item.category.clr,
-      bg: item.category.bg,
-    }));
+    return items
+      .filter((item) => {
+        // Filter out items with missing category or account references
+        // This prevents crashes when data is corrupted
+        if (!item.category) {
+          console.error('Item missing category reference:', item.id, item.nm);
+          return false;
+        }
+        if (!item.account) {
+          console.error('Item missing account reference:', item.id, item.nm);
+          return false;
+        }
+        return true;
+      })
+      .map((item) => ({
+        ...item,
+        // Icons come from the category (safe to access after filter)
+        icn: item.category.icn,
+        clr: item.category.clr,
+        bg: item.category.bg,
+      }));
   }, [items]);
 
   return (

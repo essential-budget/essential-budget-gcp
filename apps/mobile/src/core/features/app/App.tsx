@@ -33,12 +33,9 @@ import { useFontSize } from '@/core/hooks/useFontSize';
 import { DateFormatProvider } from '@/core/contexts/DateFormatContext';
 
 // Lazy load: Pages loaded after auth (use AppContext, loaded on demand)
-const BudgetsPage = lazy(
-  () => import('@/features/budget-tracker/budgets-mgmt/pages/BudgetsPage'),
-);
-const TabsContainer = lazy(
+const BudgetTrackerLayout = lazy(
   () =>
-    import('@/features/budget-tracker/budgets-mgmt/components/TabsContainer'),
+    import('@/features/budget-tracker/budgets-mgmt/components/BudgetTrackerLayout'),
 );
 const UserSettingsPage = lazy(
   () => import('../user-settings/pages/UserSettingsPage'),
@@ -254,21 +251,6 @@ const AppContent: React.FC = () => {
     return () => unsubscribe();
   }, [history]);
 
-  // Memoize the BudgetsPage render function to prevent unnecessary re-renders
-  const renderBudgetsPage = useCallback(() => {
-    return (
-      <IonPage>
-        <IonContent
-          fullscreen
-          style={{ '--padding-top': '0', '--padding-bottom': '0' }}
-        >
-          <Suspense fallback={<DelayedSpinner delay={0} />}>
-            <BudgetsPage />
-          </Suspense>
-        </IonContent>
-      </IonPage>
-    );
-  }, []);
 
   if (loading) {
     return (
@@ -305,21 +287,13 @@ const AppContent: React.FC = () => {
           />
           {/* <PrivateRoute exact path={ROUTES.HOME} component={HomePage} /> */}
           <PrivateRoute
-            exact
-            path={ROUTES.BUDGET_TRACKER_BUDGETS}
-            render={renderBudgetsPage}
-          />
-          <Route
-            path={ROUTES.BUDGET_TRACKER_TABS}
+            path={ROUTES.BUDGET_TRACKER}
             render={() => (
               <Suspense fallback={<DelayedSpinner delay={0} />}>
-                <TabsContainer />
+                <BudgetTrackerLayout />
               </Suspense>
             )}
           />
-          <Route exact path={ROUTES.BUDGET_TRACKER}>
-            <Redirect to={ROUTES.BUDGET_TRACKER_BUDGETS} />
-          </Route>
           <Route
             exact
             path={ROUTES.ABOUT}

@@ -37,7 +37,16 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   const history = useHistory();
   const location = useLocation();
   const [showSearch, setShowSearch] = useState(false);
-  const [selectedBudget, setSelectedBudget] = useState<Budget | undefined>();
+  // Initialize with current value from observable to prevent flicker during tab navigation
+  const [selectedBudget, setSelectedBudget] = useState<Budget | undefined>(
+    () => {
+      let currentBudget: Budget | null = null;
+      budgetTrackerService.selectedBudget$
+        .subscribe((b) => (currentBudget = b))
+        .unsubscribe();
+      return currentBudget ?? undefined;
+    },
+  );
   const [showPopover, setShowPopover] = useState<any>(null);
   const isInHomeRoute = location.pathname === ROUTES.HOME;
   // eslint-disable-next-line no-undef
@@ -69,7 +78,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
         }
       }, 500);
     },
-    [onSearch]
+    [onSearch],
   );
 
   // Cleanup debounce timer on unmount
@@ -93,7 +102,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
     return () => {
       subscriptions.forEach((subscription) => subscription.unsubscribe());
     };
-  }, []);
+  }, [budgetTrackerService]);
 
   // Focus search input when shown
   useEffect(() => {
@@ -177,11 +186,12 @@ const AppHeader: React.FC<AppHeaderProps> = ({
 
           <div className="right-buttons">
             {!isInHomeRoute && (
-              <IonButton onClick={goToBudgets} aria-label="All Budgets" title="All Budgets">
-                <IonIcon
-                  slot="icon-only"
-                  icon={layersOutline}
-                />
+              <IonButton
+                onClick={goToBudgets}
+                aria-label="All Budgets"
+                title="All Budgets"
+              >
+                <IonIcon slot="icon-only" icon={layersOutline} />
               </IonButton>
             )}
 
@@ -204,7 +214,11 @@ const AppHeader: React.FC<AppHeaderProps> = ({
             )}
             <ThemeToggle />
             {user && (
-              <IonButton onClick={handleMenuToggle} aria-label="Menu" title="Menu">
+              <IonButton
+                onClick={handleMenuToggle}
+                aria-label="Menu"
+                title="Menu"
+              >
                 <IonIcon slot="icon-only" icon={menu} />
               </IonButton>
             )}

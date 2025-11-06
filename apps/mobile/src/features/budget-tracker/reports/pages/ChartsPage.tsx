@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { IonPage, IonContent, IonText, IonIcon } from '@ionic/react';
+import { IonContent, IonText, IonIcon } from '@ionic/react';
 import { useParams, useHistory } from 'react-router-dom';
 import { barChart, analytics } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -16,7 +16,7 @@ import {
   Item,
   PlannerHeaderType,
 } from '@my-eb-app/shared/types/budget-tracker';
-import AppHeader from '@/core/components/AppHeader/AppHeader';
+import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 import D3CashFlowChart from '../components/charts/D3CashFlowChart';
 import CategoryBreakdown3LevelChart from '../components/charts/CategoryBreakdown3LevelChart';
@@ -36,6 +36,7 @@ interface RouteParams {
 const ChartsPage: React.FC = () => {
   const { budgetTrackerService, isMobile } = useApp();
   const { budgetId, chartName } = useParams<RouteParams>();
+  const { setConfig } = useAppHeaderConfig();
   const history = useHistory();
   const [selectedChart, setSelectedChart] = useState<string>(
     chartName || 'account-balance',
@@ -250,6 +251,18 @@ const ChartsPage: React.FC = () => {
     [],
   );
 
+  // Configure the shared AppHeader (no search on charts page)
+  useEffect(() => {
+    setConfig({});
+  }, [setConfig]);
+
+  // Clear config on unmount
+  useEffect(() => {
+    return () => {
+      setConfig({});
+    };
+  }, [setConfig]);
+
   const renderChart = () => {
     // Wait for data to load before rendering charts
     if (!isDataLoaded) {
@@ -330,42 +343,34 @@ const ChartsPage: React.FC = () => {
 
   if (!selectedBudget) {
     return (
-      <IonPage>
-        <AppHeader />
-        <IonContent>
-          <div className="charts-empty-state">
-            <IonIcon icon={barChart} />
-            <IonText>
-              <h2>No Budget Selected</h2>
-              <p>Please select a budget to view charts</p>
-            </IonText>
-          </div>
-        </IonContent>
-      </IonPage>
+      <IonContent>
+        <div className="charts-empty-state">
+          <IonIcon icon={barChart} />
+          <IonText>
+            <h2>No Budget Selected</h2>
+            <p>Please select a budget to view charts</p>
+          </IonText>
+        </div>
+      </IonContent>
     );
   }
 
   if (filteredEvents.length === 0) {
     return (
-      <IonPage>
-        <AppHeader />
-        <IonContent>
-          <div className="charts-empty-state">
-            <IonIcon icon={analytics} />
-            <IonText>
-              <h2>No Data Available</h2>
-              <p>Add items to your budget to see charts</p>
-            </IonText>
-          </div>
-        </IonContent>
-      </IonPage>
+      <IonContent>
+        <div className="charts-empty-state">
+          <IonIcon icon={analytics} />
+          <IonText>
+            <h2>No Data Available</h2>
+            <p>Add items to your budget to see charts</p>
+          </IonText>
+        </div>
+      </IonContent>
     );
   }
 
   return (
-    <IonPage>
-      <AppHeader />
-      <IonContent className="charts-content">
+    <IonContent className="charts-content">
         <div className="page-layout">
           <ChartToolbar
             selectedChart={selectedChart}
@@ -396,7 +401,6 @@ const ChartsPage: React.FC = () => {
           </div>
         </div>
       </IonContent>
-    </IonPage>
   );
 };
 

@@ -9,7 +9,7 @@ interface BudgetsGridProps {
   budgets: Budget[];
   selectedBudget?: Budget;
   onReorder?: (draggedData: EntityWithId, toIndex: number) => void;
-  onSelect?: (Budget: Budget) => void;
+  onSelect?: (budget: Budget | null) => void;
   onOpen?: (data: any) => void;
   onRowDoubleClick?: (budget: Budget) => void;
   className?: string;
@@ -62,7 +62,7 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
       columns={columns}
       rows={budgets}
       onReorder={onReorder}
-      onRowClick={(row) => onSelect?.(row as Budget)}
+      onRowClick={(row) => onSelect?.(row as Budget | null)}
       onRowDoubleClick={(row) => onRowDoubleClick?.(row as Budget)}
       selectedRow={selectedBudget}
       gridId="budgets"

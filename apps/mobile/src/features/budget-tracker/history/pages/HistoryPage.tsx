@@ -7,7 +7,6 @@ import React, {
 } from 'react';
 import {
   IonContent,
-  IonPage,
   IonPopover,
   IonList,
   IonItem,
@@ -17,7 +16,7 @@ import {
 } from '@ionic/react';
 import { checkmark } from 'ionicons/icons';
 import { GridApi, GridReadyEvent } from 'ag-grid-community';
-import AppHeader from '@/core/components/AppHeader/AppHeader';
+import { useAppHeaderConfig } from '@/core/components/AppHeader/AppHeaderContext';
 import HistoryItemsGrid, {
   getHistoryColumns,
 } from '@/features/budget-tracker/history/components/HistoryGrid';
@@ -46,6 +45,7 @@ import {
 const HistoryPage: React.FC = () => {
   const { currency, budgetTrackerService } = useApp();
   const { dateFormat } = useDateFormatContext();
+  const { setConfig } = useAppHeaderConfig();
   const [present] = useIonToast();
   const toolbarRef = useRef<HistoryToolbarRef>(null);
   const { historyStatus, showModal, dismissModal, dismissForever } = useHistoryLimitWarning();
@@ -425,16 +425,27 @@ const HistoryPage: React.FC = () => {
     [datasource],
   );
 
+  // Configure the shared AppHeader
+  useEffect(() => {
+    setConfig({
+      onSearch: handleSearch,
+      searchQuery,
+      filteredCount: 0,
+    });
+  }, [handleSearch, searchQuery, setConfig]);
+
+  // Clear config on unmount
+  useEffect(() => {
+    return () => {
+      setConfig({});
+    };
+  }, [setConfig]);
+
   const showSpinner =
     (isSearching || isLoadingStatusChange) && (!hasGridData || isInitialLoad);
 
   return (
-    <IonPage className="history-page">
-      <AppHeader
-        onSearch={handleSearch}
-        searchQuery={searchQuery}
-        filteredCount={0}
-      />
+    <>
       <IonContent>
         <div className="page-layout">
           <HistoryToolbar
@@ -607,7 +618,7 @@ const HistoryPage: React.FC = () => {
           onDismissForever={dismissForever}
         />
       )}
-    </IonPage>
+    </>
   );
 };
 

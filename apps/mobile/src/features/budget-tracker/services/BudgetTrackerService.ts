@@ -2405,6 +2405,14 @@ export class BudgetTrackerService implements IBudgetTrackerService {
     // This preserves the planned amount for historical comparison
     const originalBudgetedAmount = event.schedule?.amt;
 
+    // Defensive checks for category and account
+    if (!event.item.category) {
+      throw new Error(`Item ${event.item.id} is missing category reference`);
+    }
+    if (!event.item.account) {
+      throw new Error(`Item ${event.item.id} is missing account reference`);
+    }
+
     return {
       bgtId: event.item.bgt,
       id: Date.now().toString(36) + Math.random().toString(36).substring(2),

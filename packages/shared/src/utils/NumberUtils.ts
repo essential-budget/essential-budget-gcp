@@ -184,6 +184,8 @@ export const NumberUtils = {
    * of the specified currency. Handles various input formats including currency symbols,
    * thousand separators, and different decimal separator conventions.
    *
+   * Note: Negative values are allowed (for credit cards, overdrafts, etc.)
+   *
    * @param value The string to validate as currency input
    * @param currency The ISO 4217 currency code (e.g., 'USD', 'JPY')
    * @returns Empty string if valid, or an error message if invalid
@@ -266,11 +268,7 @@ export const NumberUtils = {
         });
       }
 
-      if (decimalValue.isNegative()) {
-        return translate('currency.errors.MUST_BE_POSITIVE', locale, {
-          currency: currencyName,
-        });
-      }
+      // Allow negative values for credit cards and overdrafts
     } catch {
       return translate('currency.errors.NOT_A_NUMBER', locale, {
         currency: currencyName,

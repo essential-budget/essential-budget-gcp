@@ -1220,7 +1220,7 @@ export class ApiService {
               const eventItem = event.data.items.find(
                 (ei: any) => ei.id === i.id,
               );
-              return eventItem || i;
+              return eventItem ? eventItem : i;
             });
             this.itemsSubject.next(updated);
             console.log(
@@ -1239,7 +1239,7 @@ export class ApiService {
               const eventAccount = event.data.accounts.find(
                 (ea: any) => ea.id === a.id,
               );
-              return eventAccount || a;
+              return eventAccount ? eventAccount : a;
             });
             this.accountsSubject.next(updated);
             console.log(

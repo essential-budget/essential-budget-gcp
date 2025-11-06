@@ -1,0 +1,37 @@
+import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
+
+export interface AppHeaderConfig {
+  onSearch?: (query: string) => void;
+  searchQuery?: string;
+  filteredCount?: number;
+  additionalToolbar?: ReactNode;
+}
+
+interface AppHeaderContextType {
+  config: AppHeaderConfig;
+  setConfig: (config: AppHeaderConfig) => void;
+}
+
+const AppHeaderContext = createContext<AppHeaderContextType | undefined>(undefined);
+
+export const AppHeaderProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  const [config, setConfigState] = useState<AppHeaderConfig>({});
+
+  const setConfig = useCallback((newConfig: AppHeaderConfig) => {
+    setConfigState(newConfig);
+  }, []);
+
+  return (
+    <AppHeaderContext.Provider value={{ config, setConfig }}>
+      {children}
+    </AppHeaderContext.Provider>
+  );
+};
+
+export const useAppHeaderConfig = () => {
+  const context = useContext(AppHeaderContext);
+  if (!context) {
+    throw new Error('useAppHeaderConfig must be used within AppHeaderProvider');
+  }
+  return context;
+};

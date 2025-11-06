@@ -83,12 +83,14 @@ export interface CategoryChangeEvent extends BaseChangeEvent {
 
 /**
  * Item change event
+ *
+ * CRITICAL: data MUST be a complete Item object including full category and account objects.
  */
 export interface ItemChangeEvent extends BaseChangeEvent {
   eventType: 'item';
   entityId: string;
   budgetId: string;
-  data: ItemTopic;
+  data: ItemTopic; // Must include full category and account objects
 }
 
 /**
@@ -115,6 +117,9 @@ export interface HistoryChangeEvent extends BaseChangeEvent {
 
 /**
  * Bulk update event for multiple related changes
+ *
+ * CRITICAL: All entities in 'data' field MUST be COMPLETE objects.
+ * See CompositeChangeEvent documentation for detailed requirements.
  */
 export interface BulkChangeEvent extends BaseChangeEvent {
   eventType: 'bulk';
@@ -123,7 +128,7 @@ export interface BulkChangeEvent extends BaseChangeEvent {
   changes: Array<{
     entityType: 'item' | 'item-event' | 'budget' | 'account' | 'category';
     entityId: string;
-    data: unknown; // The updated entity
+    data: unknown; // MUST be complete entity object with all nested references
   }>;
   context?: {
     action:
@@ -138,6 +143,27 @@ export interface BulkChangeEvent extends BaseChangeEvent {
 
 /**
  * Composite event for operations affecting multiple entity types
+ *
+ * CRITICAL ARCHITECTURE DECISION: Complete Object Requirement
+ *
+ * All entity data in SSE events (data field) MUST contain COMPLETE objects with
+ * ALL nested references fully populated. This is critical for two reasons:
+ *
+ * 1. SCALABILITY: With shared/public budgets, sending complete objects prevents
+ *    N clients from making M simultaneous fetch requests to the backend.
+ *    Example: 100 users sharing a budget would make 100 GET requests without this.
+ *
+ * 2. CORRECTNESS: Frontend uses direct replacement (not merging) to update state.
+ *    Partial objects would corrupt in-memory state by wiping out missing fields.
+ *    Example: Item without category/account objects causes crashes on access.
+ *
+ * IMPLEMENTATION REQUIREMENTS:
+ * - Items: MUST include full category and account objects (use itemRepository.findById())
+ * - Accounts: MUST include all fields (already done in account.repository.ts)
+ * - Categories: MUST include all fields + children array (already done in category.repository.ts)
+ * - NO partial updates - if you can't include complete data, trigger a fetch instead
+ *
+ * See history.repository.ts line 704-714 for reference implementation.
  */
 export interface CompositeChangeEvent extends BaseChangeEvent {
   eventType: 'composite';
@@ -152,15 +178,15 @@ export interface CompositeChangeEvent extends BaseChangeEvent {
     categories?: string[]; // Category IDs affected
     changeRecords?: string[]; // Change records deleted
   };
-  // Actual entity data included in the event to avoid additional fetches
-  // CRITICAL for scalability: prevents N clients from making M requests each
+  // CRITICAL: Must contain COMPLETE entity objects with all nested references populated
+  // See documentation above for detailed requirements
   data?: {
     budgets?: unknown[];
-    items?: unknown[];
+    items?: unknown[]; // Must include full category/account objects
     itemEvents?: unknown[];
     history?: unknown[];
-    accounts?: unknown[];
-    categories?: unknown[];
+    accounts?: unknown[]; // Must include all account fields
+    categories?: unknown[]; // Must include all fields + children array
   };
   context: {
     action:
