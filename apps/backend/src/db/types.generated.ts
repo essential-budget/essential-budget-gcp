@@ -52,7 +52,7 @@ const accounts = {
 } as const;
 
 // Table affiliate_analytics
-/** Tracks all affiliate opportunity interactions for data-driven optimization */
+/** Tracks all affiliate offer interactions for data-driven optimization */
 export interface AffiliateAnalytics {
   id: string;
   user_id: string;
@@ -67,7 +67,7 @@ export interface AffiliateAnalytics {
   correlation_id: string | null;
   created_at: Date;
 }
-/** Tracks all affiliate opportunity interactions for data-driven optimization */
+/** Tracks all affiliate offer interactions for data-driven optimization */
 export interface AffiliateAnalyticsInput {
   id?: string;
   user_id: string;
@@ -93,7 +93,7 @@ const affiliate_analytics = {
 } as const;
 
 // Table affiliates
-/** Affiliate program information for opportunity detection */
+/** Affiliate program information for offer detection */
 export interface Affiliates {
   id: string;
   /** Unique identifier for the affiliate program (e.g., hysa-cit-bank) */
@@ -113,8 +113,24 @@ export interface Affiliates {
   min_mau: number;
   difficulty: string;
   approval_time_days: string;
-  /** JSON configuration for opportunity detection rules */
+  /** JSON configuration for offer detection rules */
   trigger_config: Json;
+  /** Array of normalized keywords to match against item names (case-insensitive, single spaces). Example: ['car payment', 'auto loan', 'vehicle loan'] */
+  trigger_keywords: string[] | null;
+  /** Minimum total account balance required to show this offer (in cents). Example: 100000 = $1,000 */
+  trigger_min_total_balance: number | null;
+  /** Minimum checking account balance required (in cents). Example: 100000 = $1,000 for high-yield savings */
+  trigger_min_checking_balance: number | null;
+  /** Minimum savings account balance required (in cents). Example: 500000 = $5,000 for CDs */
+  trigger_min_savings_balance: number | null;
+  /** Minimum monthly budget surplus required (in cents). Example: 10000 = $100/month for investment apps */
+  trigger_min_monthly_surplus: number | null;
+  /** Minimum monthly expense in matching categories (in cents). Example: 5000 = $50/month in subscriptions for subscription management tools */
+  trigger_min_monthly_expense: number | null;
+  /** Budget categories that indicate this offer is relevant. Example: ['Transportation', 'Auto & Transport'] for auto refinancing */
+  trigger_target_categories: string[] | null;
+  /** Filter offers by item type: 'income' (business banking), 'expense' (refinancing), or 'any' (general) */
+  trigger_item_type: string | null;
   description: string;
   /** Message template with ${variable} placeholders */
   message_template: string;
@@ -123,24 +139,8 @@ export interface Affiliates {
   enabled: boolean;
   created_at: Date;
   updated_at: Date;
-  /** Normalized keywords to match against user budget item names */
-  trigger_keywords: string[] | null;
-  /** Minimum total account balance (in cents) to trigger this opportunity */
-  trigger_min_total_balance: number | null;
-  /** Minimum checking account balance (in cents) to trigger this opportunity */
-  trigger_min_checking_balance: number | null;
-  /** Minimum savings account balance (in cents) to trigger this opportunity */
-  trigger_min_savings_balance: number | null;
-  /** Minimum monthly surplus (income - expenses, in cents) to trigger this opportunity */
-  trigger_min_monthly_surplus: number | null;
-  /** Minimum monthly expense (in cents) in related category to trigger this opportunity */
-  trigger_min_monthly_expense: number | null;
-  /** Budget categories that indicate this opportunity is relevant. Example: ['Transportation', 'Auto & Transport'] for auto refinancing */
-  trigger_target_categories: string[] | null;
-  /** Filter opportunities by item type: 'income' (business banking), 'expense' (refinancing), or 'any' (general) */
-  trigger_item_type: string | null;
 }
-/** Affiliate program information for opportunity detection */
+/** Affiliate program information for offer detection */
 export interface AffiliatesInput {
   id?: string;
   /** Unique identifier for the affiliate program (e.g., hysa-cit-bank) */
@@ -160,8 +160,24 @@ export interface AffiliatesInput {
   min_mau?: number;
   difficulty: string;
   approval_time_days: string;
-  /** JSON configuration for opportunity detection rules */
+  /** JSON configuration for offer detection rules */
   trigger_config: Json;
+  /** Array of normalized keywords to match against item names (case-insensitive, single spaces). Example: ['car payment', 'auto loan', 'vehicle loan'] */
+  trigger_keywords?: string[] | null;
+  /** Minimum total account balance required to show this offer (in cents). Example: 100000 = $1,000 */
+  trigger_min_total_balance?: number | null;
+  /** Minimum checking account balance required (in cents). Example: 100000 = $1,000 for high-yield savings */
+  trigger_min_checking_balance?: number | null;
+  /** Minimum savings account balance required (in cents). Example: 500000 = $5,000 for CDs */
+  trigger_min_savings_balance?: number | null;
+  /** Minimum monthly budget surplus required (in cents). Example: 10000 = $100/month for investment apps */
+  trigger_min_monthly_surplus?: number | null;
+  /** Minimum monthly expense in matching categories (in cents). Example: 5000 = $50/month in subscriptions for subscription management tools */
+  trigger_min_monthly_expense?: number | null;
+  /** Budget categories that indicate this offer is relevant. Example: ['Transportation', 'Auto & Transport'] for auto refinancing */
+  trigger_target_categories?: string[] | null;
+  /** Filter offers by item type: 'income' (business banking), 'expense' (refinancing), or 'any' (general) */
+  trigger_item_type?: string | null;
   description: string;
   /** Message template with ${variable} placeholders */
   message_template: string;
@@ -170,26 +186,10 @@ export interface AffiliatesInput {
   enabled?: boolean;
   created_at?: Date;
   updated_at?: Date;
-  /** Normalized keywords to match against user budget item names */
-  trigger_keywords?: string[] | null;
-  /** Minimum total account balance (in cents) to trigger this opportunity */
-  trigger_min_total_balance?: number | null;
-  /** Minimum checking account balance (in cents) to trigger this opportunity */
-  trigger_min_checking_balance?: number | null;
-  /** Minimum savings account balance (in cents) to trigger this opportunity */
-  trigger_min_savings_balance?: number | null;
-  /** Minimum monthly surplus (income - expenses, in cents) to trigger this opportunity */
-  trigger_min_monthly_surplus?: number | null;
-  /** Minimum monthly expense (in cents) in related category to trigger this opportunity */
-  trigger_min_monthly_expense?: number | null;
-  /** Budget categories that indicate this opportunity is relevant. Example: ['Transportation', 'Auto & Transport'] for auto refinancing */
-  trigger_target_categories?: string[] | null;
-  /** Filter opportunities by item type: 'income' (business banking), 'expense' (refinancing), or 'any' (general) */
-  trigger_item_type?: string | null;
 }
 const affiliates = {
   tableName: 'affiliates',
-  columns: ['id', 'affiliate_id', 'name', 'partner', 'category', 'tier', 'commission_amount', 'commission_type', 'recurring_months', 'networks', 'affiliate_link', 'cookie_duration_days', 'min_mau', 'difficulty', 'approval_time_days', 'trigger_config', 'description', 'message_template', 'ui_priority', 'enabled', 'created_at', 'updated_at', 'trigger_keywords', 'trigger_min_total_balance', 'trigger_min_checking_balance', 'trigger_min_savings_balance', 'trigger_min_monthly_surplus', 'trigger_min_monthly_expense', 'trigger_target_categories', 'trigger_item_type'],
+  columns: ['id', 'affiliate_id', 'name', 'partner', 'category', 'tier', 'commission_amount', 'commission_type', 'recurring_months', 'networks', 'affiliate_link', 'cookie_duration_days', 'min_mau', 'difficulty', 'approval_time_days', 'trigger_config', 'trigger_keywords', 'trigger_min_total_balance', 'trigger_min_checking_balance', 'trigger_min_savings_balance', 'trigger_min_monthly_surplus', 'trigger_min_monthly_expense', 'trigger_target_categories', 'trigger_item_type', 'description', 'message_template', 'ui_priority', 'enabled', 'created_at', 'updated_at'],
   requiredForInsert: ['affiliate_id', 'name', 'partner', 'category', 'tier', 'commission_amount', 'commission_type', 'networks', 'affiliate_link', 'cookie_duration_days', 'difficulty', 'approval_time_days', 'trigger_config', 'description', 'message_template'],
   primaryKey: 'id',
   foreignKeys: {},
@@ -270,12 +270,13 @@ export interface AiUsage {
   completion_tokens: number;
   total_tokens: number;
   response_time_ms: number;
-  /** Cost in cents (supports fractional values for accurate tracking with low-cost models) */
   prompt_cost_cents: number;
-  /** Cost in cents (supports fractional values for accurate tracking with low-cost models) */
   completion_cost_cents: number;
-  /** Total cost in cents (supports fractional values for accurate tracking with low-cost models) */
   total_cost_cents: number;
+  cache_hit: boolean | null;
+  cached_tokens: number | null;
+  cache_name: string | null;
+  cache_key: string | null;
   request_id: string | null;
   correlation_id: string | null;
   error: string | null;
@@ -292,12 +293,13 @@ export interface AiUsageInput {
   completion_tokens: number;
   total_tokens: number;
   response_time_ms: number;
-  /** Cost in cents (supports fractional values for accurate tracking with low-cost models) */
   prompt_cost_cents: number;
-  /** Cost in cents (supports fractional values for accurate tracking with low-cost models) */
   completion_cost_cents: number;
-  /** Total cost in cents (supports fractional values for accurate tracking with low-cost models) */
   total_cost_cents: number;
+  cache_hit?: boolean | null;
+  cached_tokens?: number | null;
+  cache_name?: string | null;
+  cache_key?: string | null;
   request_id?: string | null;
   correlation_id?: string | null;
   error?: string | null;
@@ -306,7 +308,7 @@ export interface AiUsageInput {
 }
 const ai_usage = {
   tableName: 'ai_usage',
-  columns: ['id', 'user_id', 'endpoint', 'model', 'reasoning_level', 'prompt_tokens', 'completion_tokens', 'total_tokens', 'response_time_ms', 'prompt_cost_cents', 'completion_cost_cents', 'total_cost_cents', 'request_id', 'correlation_id', 'error', 'metadata', 'created_at'],
+  columns: ['id', 'user_id', 'endpoint', 'model', 'reasoning_level', 'prompt_tokens', 'completion_tokens', 'total_tokens', 'response_time_ms', 'prompt_cost_cents', 'completion_cost_cents', 'total_cost_cents', 'cache_hit', 'cached_tokens', 'cache_name', 'cache_key', 'request_id', 'correlation_id', 'error', 'metadata', 'created_at'],
   requiredForInsert: ['user_id', 'endpoint', 'model', 'prompt_tokens', 'completion_tokens', 'total_tokens', 'response_time_ms', 'prompt_cost_cents', 'completion_cost_cents', 'total_cost_cents'],
   primaryKey: 'id',
   foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
@@ -1349,10 +1351,10 @@ export interface UserSettings {
   use_integrated_ai: boolean | null;
   /** When true, user has permanently dismissed the history limit warning modal (free tier only) */
   dismiss_history_limit_warning: boolean | null;
+  /** When true, user has consented to AI-enhanced offer detection and won't be prompted again. When false, user will see consent modal before AI analysis. */
+  dont_ask_ai_offers: boolean | null;
   created_at: Date;
   updated_at: Date;
-  /** When true, user has consented to AI-enhanced opportunity detection and won't be prompted again. When false, user will see consent modal before AI analysis. */
-  dont_ask_ai_opportunities: boolean | null;
 }
 export interface UserSettingsInput {
   user_id: string;
@@ -1366,14 +1368,14 @@ export interface UserSettingsInput {
   use_integrated_ai?: boolean | null;
   /** When true, user has permanently dismissed the history limit warning modal (free tier only) */
   dismiss_history_limit_warning?: boolean | null;
+  /** When true, user has consented to AI-enhanced offer detection and won't be prompted again. When false, user will see consent modal before AI analysis. */
+  dont_ask_ai_offers?: boolean | null;
   created_at?: Date;
   updated_at?: Date;
-  /** When true, user has consented to AI-enhanced opportunity detection and won't be prompted again. When false, user will see consent modal before AI analysis. */
-  dont_ask_ai_opportunities?: boolean | null;
 }
 const user_settings = {
   tableName: 'user_settings',
-  columns: ['user_id', 'last_selected_budget_id', 'planner_header_type', 'max_events_per_day', 'timezone', 'ai_enabled', 'ai_reasoning_level', 'use_integrated_ai', 'dismiss_history_limit_warning', 'created_at', 'updated_at', 'dont_ask_ai_opportunities'],
+  columns: ['user_id', 'last_selected_budget_id', 'planner_header_type', 'max_events_per_day', 'timezone', 'ai_enabled', 'ai_reasoning_level', 'use_integrated_ai', 'dismiss_history_limit_warning', 'dont_ask_ai_offers', 'created_at', 'updated_at'],
   requiredForInsert: ['user_id'],
   primaryKey: 'user_id',
   foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
@@ -1809,7 +1811,7 @@ export interface VSettings {
   aiReasoningLevel: string | null;
   useIntegratedAI: boolean | null;
   dismissHistoryLimitWarning: boolean | null;
-  dontAskAiOpps: boolean | null;
+  dontAskAiOffers: boolean | null;
   emlPref: Json | null;
 }
 export interface VSettingsInput {
@@ -1823,12 +1825,12 @@ export interface VSettingsInput {
   aiReasoningLevel?: string | null;
   useIntegratedAI?: boolean | null;
   dismissHistoryLimitWarning?: boolean | null;
-  dontAskAiOpps?: boolean | null;
+  dontAskAiOffers?: boolean | null;
   emlPref?: Json | null;
 }
 const v_settings = {
   tableName: 'v_settings',
-  columns: ['user_id', 'id', 'bgt', 'plnHd', 'maxEvtDay', 'tz', 'aiEnabled', 'aiReasoningLevel', 'useIntegratedAI', 'dismissHistoryLimitWarning', 'dontAskAiOpps', 'emlPref'],
+  columns: ['user_id', 'id', 'bgt', 'plnHd', 'maxEvtDay', 'tz', 'aiEnabled', 'aiReasoningLevel', 'useIntegratedAI', 'dismissHistoryLimitWarning', 'dontAskAiOffers', 'emlPref'],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},
@@ -1872,7 +1874,7 @@ export interface VUserEngagement {
   user_id: string | null;
   shown_count: number | null;
   click_count: number | null;
-  unique_opportunities_seen: number | null;
+  unique_offers_seen: number | null;
   engagement_rate: number | null;
   engagement_segment: string | null;
   last_interaction: Date | null;
@@ -1881,14 +1883,14 @@ export interface VUserEngagementInput {
   user_id?: string | null;
   shown_count?: number | null;
   click_count?: number | null;
-  unique_opportunities_seen?: number | null;
+  unique_offers_seen?: number | null;
   engagement_rate?: number | null;
   engagement_segment?: string | null;
   last_interaction?: Date | null;
 }
 const v_user_engagement = {
   tableName: 'v_user_engagement',
-  columns: ['user_id', 'shown_count', 'click_count', 'unique_opportunities_seen', 'engagement_rate', 'engagement_segment', 'last_interaction'],
+  columns: ['user_id', 'shown_count', 'click_count', 'unique_offers_seen', 'engagement_rate', 'engagement_segment', 'last_interaction'],
   requiredForInsert: [],
   primaryKey: null,
   foreignKeys: {},

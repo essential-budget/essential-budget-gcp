@@ -1,10 +1,10 @@
 /**
- * OpportunityAlert Styles
+ * OfferAlert Styles
  *
- * Floating banner notification for high-priority opportunities
+ * Floating banner notification for high-priority offers
  */
 
-.opportunity-alert {
+.offer-alert {
   position: relative;
   margin: 16px;
   padding: 16px;
@@ -111,7 +111,7 @@
 
 // Mobile optimization
 @media (max-width: 768px) {
-  .opportunity-alert {
+  .offer-alert {
     margin: 12px;
     padding: 14px;
 
@@ -136,7 +136,7 @@
 
 // Dark mode support
 @media (prefers-color-scheme: dark) {
-  .opportunity-alert {
+  .offer-alert {
     // Keep gradient vibrant in dark mode
     background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
   }

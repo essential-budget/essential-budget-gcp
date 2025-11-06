@@ -8,14 +8,7 @@ import {
   IonTabButton,
   IonTabs,
 } from '@ionic/react';
-import {
-  construct,
-  calendar,
-  time,
-  barChart,
-  pricetag,
-  ellipsisHorizontal,
-} from 'ionicons/icons';
+import { construct, calendar, time, barChart, pricetag } from 'ionicons/icons';
 import {
   Account,
   Category,
@@ -39,9 +32,9 @@ const ChartsPage = lazy(
 const PlannerPage = lazy(
   () => import('@/features/budget-tracker/planner/pages/PlannerPage'),
 );
-// Lazy load InsightsPage to defer loading AI/opportunities features
-const InsightsPage = lazy(
-  () => import('@/features/budget-tracker/insights/pages/InsightsPage'),
+// Lazy load OffersPage to defer loading AI/offers features
+const OffersPage = lazy(
+  () => import('@/features/budget-tracker/insights/pages/Offers'),
 );
 import { useApp } from '@/core/features/app/contexts/AppContext';
 
@@ -171,7 +164,7 @@ const TabsContainer: React.FC = () => {
             path={ROUTES.BUDGET_TRACKER_OFFERS}
             render={() => (
               <Suspense fallback={<DelayedSpinner delay={0} />}>
-                <InsightsPage />
+                <OffersPage />
               </Suspense>
             )}
           />

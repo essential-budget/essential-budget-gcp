@@ -1,8 +1,8 @@
 /**
- * OpportunitiesWidget
+ * OffersWidget
  *
- * Displays affiliate opportunities with deterministic or AI-enhanced matching.
- * Single Responsibility: Render and track opportunity interactions.
+ * Displays affiliate offers with deterministic or AI-enhanced matching.
+ * Single Responsibility: Render and track offer interactions.
  */
 
 import React, { useState, useEffect, useRef } from 'react';
@@ -21,69 +21,61 @@ import {
   IonProgressBar,
 } from '@ionic/react';
 import { openOutline, checkmarkCircle } from 'ionicons/icons';
-import type { OpportunityResult } from '@/api/opportunities.api';
+import type { OfferResult } from '@/api/offers.api';
 import { affiliateAnalytics } from '@/services/affiliate-analytics.service';
 import { NumberUtils } from '@/core/utils/NumberUtils';
-import './OpportunitiesWidget.scss';
+import './OffersWidget.scss';
 
-interface OpportunitiesWidgetProps {
-  opportunities: OpportunityResult[];
+interface OffersWidgetProps {
+  offers: OfferResult[];
   loading?: boolean;
   error?: string | null;
   mode: 'deterministic' | 'ai-enhanced';
 }
 
-interface OpportunityCardProps {
-  opportunity: OpportunityResult;
+interface OfferCardProps {
+  offer: OfferResult;
   position: number;
   mode: 'deterministic' | 'ai-enhanced';
 }
 
-const OpportunityCard: React.FC<OpportunityCardProps> = ({
-  opportunity,
-  position,
-  mode,
-}) => {
+const OfferCard: React.FC<OfferCardProps> = ({ offer, position, mode }) => {
   const [viewStartTime] = useState(Date.now());
   const hasTrackedView = useRef(false);
 
-  // Track opportunity shown (once per mount)
+  // Track offer shown (once per mount)
   useEffect(() => {
     if (!hasTrackedView.current) {
-      affiliateAnalytics.trackOpportunityShown(opportunity, position);
+      affiliateAnalytics.trackOfferShown(offer, position);
       hasTrackedView.current = true;
     }
-  }, [opportunity, position]);
+  }, [offer, position]);
 
   const handleClick = async () => {
     const viewDuration = (Date.now() - viewStartTime) / 1000; // seconds
-    await affiliateAnalytics.trackOpportunityClicked(
-      opportunity,
-      position,
-      viewDuration,
-    );
+    await affiliateAnalytics.trackOfferClicked(offer, position, viewDuration);
 
     // Open affiliate link in new tab
-    window.open(opportunity.dataPoints.affiliateLink || '#', '_blank');
+    window.open(offer.dataPoints.affiliateLink || '#', '_blank');
   };
 
-  const confidencePercent = (opportunity.confidence * 100).toFixed(0);
+  const confidencePercent = (offer.confidence * 100).toFixed(0);
   const isEven = position % 2 === 1; // position is 0-indexed, so odd positions are even cards
 
   return (
-    <IonCard className={`opportunity-card ${isEven ? 'alternate-bg' : ''}`}>
+    <IonCard className={`offer-card ${isEven ? 'alternate-bg' : ''}`}>
       <IonCardHeader>
-        <div className="opportunity-header">
-          <div className="opportunity-title-section">
+        <div className="offer-header">
+          <div className="offer-title-section">
             <IonCardTitle>
-              {opportunity.dataPoints.name || 'Special Offer'}
+              {offer.dataPoints.name || 'Special Offer'}
             </IonCardTitle>
             <IonCardSubtitle>
-              {opportunity.dataPoints.category || 'Financial Product'}
+              {offer.dataPoints.category || 'Financial Product'}
             </IonCardSubtitle>
           </div>
-          <div className="opportunity-badges">
-            {opportunity.confidence >= 0.8 && (
+          <div className="offer-badges">
+            {offer.confidence >= 0.8 && (
               <IonBadge color="primary" className="confidence-badge">
                 {confidencePercent}% match
               </IonBadge>
@@ -93,9 +85,9 @@ const OpportunityCard: React.FC<OpportunityCardProps> = ({
       </IonCardHeader>
 
       <IonCardContent>
-        <p className="opportunity-message">{opportunity.message}</p>
+        <p className="offer-message">{offer.message}</p>
 
-        <div className="opportunity-actions">
+        <div className="offer-actions">
           <IonButton
             expand="block"
             color="primary"
@@ -132,11 +124,11 @@ const LoadingState: React.FC = () => {
   const percentage = Math.round(progress * 100);
 
   return (
-    <div className="opportunities-widget loading">
+    <div className="offers-widget loading">
       <IonCard>
         <IonCardContent className="loading-state">
           <IonSpinner name="crescent" />
-          <p>Analyzing your budget for savings opportunities...</p>
+          <p>Analyzing your budget for offers...</p>
           <div className="progress-container">
             <IonProgressBar value={progress} />
             <IonText color="medium">
@@ -149,8 +141,8 @@ const LoadingState: React.FC = () => {
   );
 };
 
-export const OpportunitiesWidget: React.FC<OpportunitiesWidgetProps> = ({
-  opportunities,
+export const OffersWidget: React.FC<OffersWidgetProps> = ({
+  offers,
   loading = false,
   error = null,
   mode,
@@ -163,11 +155,11 @@ export const OpportunitiesWidget: React.FC<OpportunitiesWidgetProps> = ({
 
   if (error) {
     return (
-      <div className="opportunities-widget error">
+      <div className="offers-widget error">
         <IonCard className="error-card">
           <IonCardContent className="error-content">
             <div className="error-icon">ℹ️</div>
-            <h3>Unable to Load Opportunities</h3>
+            <h3>Unable to Load Offers</h3>
             <p>
               We're having trouble analyzing your budget right now. This is
               usually temporary and often resolves itself in a few moments.
@@ -187,9 +179,9 @@ export const OpportunitiesWidget: React.FC<OpportunitiesWidgetProps> = ({
     );
   }
 
-  if (opportunities.length === 0) {
+  if (offers.length === 0) {
     return (
-      <div className="opportunities-widget empty">
+      <div className="offers-widget empty">
         <IonCard>
           <IonCardContent className="empty-state">
             <IonIcon
@@ -198,13 +190,9 @@ export const OpportunitiesWidget: React.FC<OpportunitiesWidgetProps> = ({
               className="empty-icon"
             />
             <h3>You're all set!</h3>
-            <p>
-              No new opportunities found. Check back later as your budget
-              evolves.
-            </p>
+            <p>No new offers found. Check back later as your budget evolves.</p>
           </IonCardContent>
         </IonCard>
-
       </div>
     );
   }
@@ -212,9 +200,7 @@ export const OpportunitiesWidget: React.FC<OpportunitiesWidgetProps> = ({
   // Get unique categories for filter
   const categories = Array.from(
     new Set(
-      opportunities.map(
-        (opp) => opp.dataPoints.category || 'Other',
-      ) as string[],
+      offers.map((opp) => opp.dataPoints.category || 'Other') as string[],
     ),
   ).sort();
 
@@ -230,41 +216,41 @@ export const OpportunitiesWidget: React.FC<OpportunitiesWidgetProps> = ({
     Other: 'Other',
   };
 
-  // Filter opportunities by selected category
-  const filteredOpportunities =
+  // Filter offers by selected category
+  const filteredOffers =
     selectedCategory === 'all'
-      ? opportunities
-      : opportunities.filter(
+      ? offers
+      : offers.filter(
           (opp) => (opp.dataPoints.category || 'Other') === selectedCategory,
         );
 
   // Sort by confidence (descending)
-  const sortedOpportunities = [...filteredOpportunities].sort((a, b) => {
+  const sortedOffers = [...filteredOffers].sort((a, b) => {
     return b.confidence - a.confidence;
   });
 
   return (
-    <div className="opportunities-widget">
+    <div className="offers-widget">
       <div className="affiliate-disclosure">
         <IonText color="medium">
           {mode === 'ai-enhanced' ? (
             <>
-              <strong>Disclaimer:</strong> Savings estimates are generated by Google
-              AI (Gemini) analyzing your budget data within Google Cloud Platform,
-              where your data is already securely hosted. No additional data is
-              collected or shared beyond Google's infrastructure for this analysis.
-              Actual savings may vary based on product terms, conditions,
-              eligibility requirements, and individual usage patterns. We may earn
-              affiliate commissions from qualifying actions through the links
-              provided.
+              <strong>Disclaimer:</strong> Savings estimates are generated by
+              Google AI (Gemini) analyzing your budget data within Google Cloud
+              Platform, where your data is already securely hosted. No
+              additional data is collected or shared beyond Google's
+              infrastructure for this analysis. Actual savings may vary based on
+              product terms, conditions, eligibility requirements, and
+              individual usage patterns. We may earn affiliate commissions from
+              qualifying actions through the links provided.
             </>
           ) : (
             <>
-              <strong>Disclaimer:</strong> Opportunities are matched based on your
+              <strong>Disclaimer:</strong> Offers are matched based on your
               budget data. Actual savings may vary based on product terms,
-              conditions, eligibility requirements, and individual usage patterns.
-              We may earn affiliate commissions from qualifying actions through
-              the links provided.
+              conditions, eligibility requirements, and individual usage
+              patterns. We may earn affiliate commissions from qualifying
+              actions through the links provided.
             </>
           )}
         </IonText>
@@ -276,19 +262,16 @@ export const OpportunitiesWidget: React.FC<OpportunitiesWidgetProps> = ({
             color={selectedCategory === 'all' ? 'primary' : 'medium'}
             onClick={() => setSelectedCategory('all')}
           >
-            All ({opportunities.length})
+            All ({offers.length})
           </IonChip>
           {categories.map((category) => {
-            const count = opportunities.filter(
-              (opp) =>
-                (opp.dataPoints.category || 'Other') === category,
+            const count = offers.filter(
+              (opp) => (opp.dataPoints.category || 'Other') === category,
             ).length;
             return (
               <IonChip
                 key={category}
-                color={
-                  selectedCategory === category ? 'primary' : 'medium'
-                }
+                color={selectedCategory === category ? 'primary' : 'medium'}
                 onClick={() => setSelectedCategory(category)}
               >
                 {categoryDisplayNames[category] || category} ({count})
@@ -298,11 +281,11 @@ export const OpportunitiesWidget: React.FC<OpportunitiesWidgetProps> = ({
         </div>
       )}
 
-      <div className="opportunities-list">
-        {sortedOpportunities.map((opportunity, index) => (
-          <OpportunityCard
-            key={opportunity.id}
-            opportunity={opportunity}
+      <div className="offers-list">
+        {sortedOffers.map((offer, index) => (
+          <OfferCard
+            key={offer.id}
+            offer={offer}
             position={index}
             mode={mode}
           />
@@ -312,4 +295,4 @@ export const OpportunitiesWidget: React.FC<OpportunitiesWidgetProps> = ({
   );
 };
 
-export default OpportunitiesWidget;
+export default OffersWidget;

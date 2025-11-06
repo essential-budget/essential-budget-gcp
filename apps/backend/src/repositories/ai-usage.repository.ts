@@ -26,6 +26,12 @@ export interface AIUsageEntry {
   promptCostCents: number;
   completionCostCents: number;
   totalCostCents: number;
+  // Context caching fields
+  cacheHit?: boolean;
+  cachedTokens?: number;
+  cacheName?: string;
+  cacheKey?: string;
+  // Request tracking
   requestId?: string; // Internal request ID for this AI call
   correlationId?: string; // Correlation ID from X-Correlation-ID HTTP header
   error?: string;
@@ -63,6 +69,10 @@ export class AIUsageRepository {
           prompt_cost_cents,
           completion_cost_cents,
           total_cost_cents,
+          cache_hit,
+          cached_tokens,
+          cache_name,
+          cache_key,
           request_id,
           correlation_id,
           error,
@@ -79,6 +89,10 @@ export class AIUsageRepository {
           ${usage.promptCostCents},
           ${usage.completionCostCents},
           ${usage.totalCostCents},
+          ${usage.cacheHit || false},
+          ${usage.cachedTokens || 0},
+          ${usage.cacheName || null},
+          ${usage.cacheKey || null},
           ${usage.requestId || null},
           ${usage.correlationId || null},
           ${usage.error || null},
@@ -87,7 +101,8 @@ export class AIUsageRepository {
       `;
 
       const formatCost = (cents: number) => `$${(cents / 100).toFixed(4)}`;
-      console.log(`[AI Usage] [${usage.correlationId || 'unknown'}] Recorded: user=${usage.userId}, endpoint=${usage.endpoint}, model=${usage.model}, requestId=${usage.requestId || 'none'} - Input: ${usage.promptTokens} tokens (${formatCost(usage.promptCostCents)}), Output: ${usage.completionTokens} tokens (${formatCost(usage.completionCostCents)}), Total: ${usage.totalTokens} tokens (${formatCost(usage.totalCostCents)})`);
+      const cacheInfo = usage.cacheHit ? ` - Cache HIT: ${usage.cachedTokens} tokens cached` : '';
+      console.log(`[AI Usage] [${usage.correlationId || 'unknown'}] Recorded: user=${usage.userId}, endpoint=${usage.endpoint}, model=${usage.model}, requestId=${usage.requestId || 'none'} - Input: ${usage.promptTokens} tokens (${formatCost(usage.promptCostCents)}), Output: ${usage.completionTokens} tokens (${formatCost(usage.completionCostCents)}), Total: ${usage.totalTokens} tokens (${formatCost(usage.totalCostCents)})${cacheInfo}`);
     } catch (error) {
       console.error('[AI Usage] Failed to record usage:', error);
       // Don't throw - we don't want to break the AI request if logging fails

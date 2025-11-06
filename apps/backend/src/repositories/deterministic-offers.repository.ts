@@ -2,13 +2,13 @@ import { BaseRepository } from './base.repository';
 import type { AffiliateWithDetails } from './affiliates.repository';
 
 /**
- * DeterministicOpportunitiesRepository
+ * DeterministicOffersRepository
  *
- * Single Responsibility: Detect affiliate opportunities using deterministic
+ * Single Responsibility: Detect affiliate offers using deterministic
  * keyword and balance-based matching (no AI).
  *
  * This repository uses fast PostgreSQL queries with GIN indexes and normalized
- * text matching to identify relevant opportunities in < 100ms.
+ * text matching to identify relevant offers in < 100ms.
  */
 
 // ====================================================================
@@ -73,7 +73,7 @@ export interface Classifications {
   normalizedItemNames: string[];
 }
 
-export interface OpportunityMatch {
+export interface OfferMatch {
   affiliate: AffiliateWithDetails;
   matchReason: string;
   matchedKeywords: string[];
@@ -86,74 +86,173 @@ export interface OpportunityMatch {
 // ====================================================================
 
 const CHECKING_KEYWORDS = [
-  'checking', 'checking account', 'chk', 'check', 'operating account',
-  'primary account', 'main account', 'bank account'
+  'checking',
+  'checking account',
+  'chk',
+  'check',
+  'operating account',
+  'primary account',
+  'main account',
+  'bank account',
 ];
 
 const SAVINGS_KEYWORDS = [
-  'saving', 'savings', 'savings account', 'emergency fund', 'reserve',
-  'rainy day fund', 'nest egg'
+  'saving',
+  'savings',
+  'savings account',
+  'emergency fund',
+  'reserve',
+  'rainy day fund',
+  'nest egg',
 ];
 
 const SUBSCRIPTION_KEYWORDS = [
   // Streaming
-  'netflix', 'hulu', 'disney+', 'disney plus', 'hbo max', 'hbo', 'max',
-  'paramount+', 'peacock', 'apple tv+', 'discovery+', 'espn+', 'showtime',
-  'starz', 'crunchyroll', 'funimation',
+  'netflix',
+  'hulu',
+  'disney+',
+  'disney plus',
+  'hbo max',
+  'hbo',
+  'max',
+  'paramount+',
+  'peacock',
+  'apple tv+',
+  'discovery+',
+  'espn+',
+  'showtime',
+  'starz',
+  'crunchyroll',
+  'funimation',
   // Music
-  'spotify', 'apple music', 'youtube premium', 'youtube music', 'pandora',
+  'spotify',
+  'apple music',
+  'youtube premium',
+  'youtube music',
+  'pandora',
   // Amazon
-  'amazon prime', 'prime video', 'audible', 'kindle unlimited',
+  'amazon prime',
+  'prime video',
+  'audible',
+  'kindle unlimited',
   // Software
-  'adobe', 'creative cloud', 'microsoft 365', 'office 365', 'dropbox',
-  'icloud storage', 'google one', 'onedrive',
+  'adobe',
+  'creative cloud',
+  'microsoft 365',
+  'office 365',
+  'dropbox',
+  'icloud storage',
+  'google one',
+  'onedrive',
   // VPN
-  'nordvpn', 'expressvpn', 'surfshark', 'vpn',
+  'nordvpn',
+  'expressvpn',
+  'surfshark',
+  'vpn',
   // Fitness
-  'peloton', 'noom', 'fitbit premium', 'apple fitness', 'beachbody',
+  'peloton',
+  'noom',
+  'fitbit premium',
+  'apple fitness',
+  'beachbody',
   // Wellness
-  'headspace', 'calm', 'meditation', 'yoga',
+  'headspace',
+  'calm',
+  'meditation',
+  'yoga',
   // Education
-  'masterclass', 'skillshare', 'coursera', 'udemy', 'linkedin learning'
+  'masterclass',
+  'skillshare',
+  'coursera',
+  'udemy',
+  'linkedin learning',
 ];
 
 const UTILITY_KEYWORDS = [
-  'electric', 'electricity', 'power bill', 'water bill', 'water',
-  'gas bill', 'natural gas', 'sewer', 'trash', 'garbage', 'waste',
-  'internet', 'wifi', 'broadband', 'phone bill', 'cell phone',
-  'mobile phone', 'wireless'
+  'electric',
+  'electricity',
+  'power bill',
+  'water bill',
+  'water',
+  'gas bill',
+  'natural gas',
+  'sewer',
+  'trash',
+  'garbage',
+  'waste',
+  'internet',
+  'wifi',
+  'broadband',
+  'phone bill',
+  'cell phone',
+  'mobile phone',
+  'wireless',
 ];
 
 const AUTO_LOAN_KEYWORDS = [
-  'car payment', 'auto loan', 'vehicle loan', 'car loan', 'auto finance',
-  'vehicle payment', 'car note', 'automobile loan', 'truck payment',
-  'suv payment', 'lease payment', 'car lease', 'vehicle lease'
+  'car payment',
+  'auto loan',
+  'vehicle loan',
+  'car loan',
+  'auto finance',
+  'vehicle payment',
+  'car note',
+  'automobile loan',
+  'truck payment',
+  'suv payment',
+  'lease payment',
+  'car lease',
+  'vehicle lease',
 ];
 
 const MORTGAGE_KEYWORDS = [
-  'mortgage', 'home loan', 'house payment', 'mortgage payment',
-  'home equity', 'heloc', 'refinance', 'home refinance', 'fha loan',
-  'va loan', 'conventional loan', 'jumbo loan', 'reverse mortgage'
+  'mortgage',
+  'home loan',
+  'house payment',
+  'mortgage payment',
+  'home equity',
+  'heloc',
+  'refinance',
+  'home refinance',
+  'fha loan',
+  'va loan',
+  'conventional loan',
+  'jumbo loan',
+  'reverse mortgage',
 ];
 
 const STUDENT_LOAN_KEYWORDS = [
-  'student loan', 'student debt', 'college loan', 'university loan',
-  'federal student loan', 'private student loan', 'sallie mae', 'navient',
-  'great lakes', 'nelnet', 'grad loan', 'education loan'
+  'student loan',
+  'student debt',
+  'college loan',
+  'university loan',
+  'federal student loan',
+  'private student loan',
+  'sallie mae',
+  'navient',
+  'great lakes',
+  'nelnet',
+  'grad loan',
+  'education loan',
 ];
 
 const CREDIT_CARD_KEYWORDS = [
-  'credit card', 'visa', 'mastercard', 'amex', 'american express',
-  'discover', 'card payment'
+  'credit card',
+  'visa',
+  'mastercard',
+  'amex',
+  'american express',
+  'discover',
+  'card payment',
 ];
 
 // ====================================================================
 // REPOSITORY CLASS
 // ====================================================================
 
-export class DeterministicOpportunitiesRepository extends BaseRepository<unknown> {
+export class DeterministicOffersRepository extends BaseRepository<unknown> {
   /**
-   * Fetch all budget data needed for opportunity detection
+   * Fetch all budget data needed for offer detection
    * SECURITY: Caller must verify budget access before calling this method
    */
   async fetchUserBudgetData(budgetId: string): Promise<BudgetData> {
@@ -189,7 +288,7 @@ export class DeterministicOpportunitiesRepository extends BaseRepository<unknown
       if (item.category_name && item.category_type) {
         categories.set(item.category_name, {
           name: item.category_name,
-          type: item.category_type
+          type: item.category_type,
         });
       }
     }
@@ -216,13 +315,13 @@ export class DeterministicOpportunitiesRepository extends BaseRepository<unknown
       const normalizedName = this.normalizeText(account.name);
 
       // Check if name contains checking keywords
-      const isChecking = CHECKING_KEYWORDS.some(kw =>
-        normalizedName.includes(kw)
+      const isChecking = CHECKING_KEYWORDS.some((kw) =>
+        normalizedName.includes(kw),
       );
 
       // Check if name contains savings keywords
-      const isSavings = SAVINGS_KEYWORDS.some(kw =>
-        normalizedName.includes(kw)
+      const isSavings = SAVINGS_KEYWORDS.some((kw) =>
+        normalizedName.includes(kw),
       );
 
       if (isChecking) {
@@ -242,7 +341,7 @@ export class DeterministicOpportunitiesRepository extends BaseRepository<unknown
       savingsAccounts,
       totalCheckingBalance,
       totalSavingsBalance,
-      totalBalance
+      totalBalance,
     };
   }
 
@@ -261,17 +360,22 @@ export class DeterministicOpportunitiesRepository extends BaseRepository<unknown
       const normalizedName = this.normalizeText(item.name);
 
       // Check if it's a utility (exclude from subscriptions)
-      const isUtility = UTILITY_KEYWORDS.some(kw => normalizedName.includes(kw));
+      const isUtility = UTILITY_KEYWORDS.some((kw) =>
+        normalizedName.includes(kw),
+      );
       if (isUtility) continue;
 
       // Check if it's a loan (exclude from subscriptions)
-      const isLoan = [...AUTO_LOAN_KEYWORDS, ...MORTGAGE_KEYWORDS, ...STUDENT_LOAN_KEYWORDS]
-        .some(kw => normalizedName.includes(kw));
+      const isLoan = [
+        ...AUTO_LOAN_KEYWORDS,
+        ...MORTGAGE_KEYWORDS,
+        ...STUDENT_LOAN_KEYWORDS,
+      ].some((kw) => normalizedName.includes(kw));
       if (isLoan) continue;
 
       // Check if it contains subscription keywords
-      const isSubscription = SUBSCRIPTION_KEYWORDS.some(kw =>
-        normalizedName.includes(kw)
+      const isSubscription = SUBSCRIPTION_KEYWORDS.some((kw) =>
+        normalizedName.includes(kw),
       );
 
       if (isSubscription) {
@@ -286,7 +390,10 @@ export class DeterministicOpportunitiesRepository extends BaseRepository<unknown
   /**
    * Identify debt payments from recurring expenses
    */
-  identifyDebtPayments(recurringExpenses: BudgetItem[], monthlyIncome: number): {
+  identifyDebtPayments(
+    recurringExpenses: BudgetItem[],
+    monthlyIncome: number,
+  ): {
     autoLoans: BudgetItem[];
     mortgages: BudgetItem[];
     studentLoans: BudgetItem[];
@@ -305,25 +412,28 @@ export class DeterministicOpportunitiesRepository extends BaseRepository<unknown
       const amount = Math.abs(item.schedule_amount);
 
       // Check each debt category
-      if (AUTO_LOAN_KEYWORDS.some(kw => normalizedName.includes(kw))) {
+      if (AUTO_LOAN_KEYWORDS.some((kw) => normalizedName.includes(kw))) {
         autoLoans.push(item);
         totalMonthlyDebtPayment += amount;
-      } else if (MORTGAGE_KEYWORDS.some(kw => normalizedName.includes(kw))) {
+      } else if (MORTGAGE_KEYWORDS.some((kw) => normalizedName.includes(kw))) {
         mortgages.push(item);
         totalMonthlyDebtPayment += amount;
-      } else if (STUDENT_LOAN_KEYWORDS.some(kw => normalizedName.includes(kw))) {
+      } else if (
+        STUDENT_LOAN_KEYWORDS.some((kw) => normalizedName.includes(kw))
+      ) {
         studentLoans.push(item);
         totalMonthlyDebtPayment += amount;
-      } else if (CREDIT_CARD_KEYWORDS.some(kw => normalizedName.includes(kw))) {
+      } else if (
+        CREDIT_CARD_KEYWORDS.some((kw) => normalizedName.includes(kw))
+      ) {
         creditCards.push(item);
         totalMonthlyDebtPayment += amount;
       }
     }
 
     // Calculate debt-to-income ratio
-    const debtToIncomeRatio = monthlyIncome > 0
-      ? (totalMonthlyDebtPayment / monthlyIncome) * 100
-      : 0;
+    const debtToIncomeRatio =
+      monthlyIncome > 0 ? (totalMonthlyDebtPayment / monthlyIncome) * 100 : 0;
 
     return {
       autoLoans,
@@ -331,7 +441,7 @@ export class DeterministicOpportunitiesRepository extends BaseRepository<unknown
       studentLoans,
       creditCards,
       totalMonthlyDebtPayment,
-      debtToIncomeRatio
+      debtToIncomeRatio,
     };
   }
 
@@ -344,17 +454,19 @@ export class DeterministicOpportunitiesRepository extends BaseRepository<unknown
 
     // Calculate income and expenses
     const recurringExpenses = budgetData.items.filter(
-      i => i.category_type === 'E' && i.schedule_repeat
+      (i) => i.category_type === 'E' && i.schedule_repeat,
     );
     const recurringIncome = budgetData.items.filter(
-      i => i.category_type === 'I' && i.schedule_repeat
+      (i) => i.category_type === 'I' && i.schedule_repeat,
     );
 
     const monthlyIncome = recurringIncome.reduce(
-      (sum, i) => sum + i.schedule_amount, 0
+      (sum, i) => sum + i.schedule_amount,
+      0,
     );
     const monthlyExpenses = recurringExpenses.reduce(
-      (sum, i) => sum + Math.abs(i.schedule_amount), 0
+      (sum, i) => sum + Math.abs(i.schedule_amount),
+      0,
     );
     const monthlySurplus = monthlyIncome - monthlyExpenses;
 
@@ -362,11 +474,14 @@ export class DeterministicOpportunitiesRepository extends BaseRepository<unknown
     const subscriptionData = this.identifySubscriptions(recurringExpenses);
 
     // Identify debt
-    const debtData = this.identifyDebtPayments(recurringExpenses, monthlyIncome);
+    const debtData = this.identifyDebtPayments(
+      recurringExpenses,
+      monthlyIncome,
+    );
 
     // Normalize all item names for keyword matching
-    const normalizedItemNames = budgetData.items.map(i =>
-      this.normalizeText(i.name)
+    const normalizedItemNames = budgetData.items.map((i) =>
+      this.normalizeText(i.name),
     );
 
     return {
@@ -376,19 +491,19 @@ export class DeterministicOpportunitiesRepository extends BaseRepository<unknown
       monthlyIncome,
       monthlyExpenses,
       monthlySurplus,
-      normalizedItemNames
+      normalizedItemNames,
     };
   }
 
   /**
-   * Detect opportunities for a budget (high-level orchestration method)
+   * Detect offers for a budget (high-level orchestration method)
    * @param userId PostgreSQL user ID (not used for now, but reserved for future personalization)
    * @param budgetId Budget ID to analyze
    * @returns Array of matched affiliates
    */
-  async detectOpportunities(
+  async detectOffers(
     userId: string,
-    budgetId: string
+    budgetId: string,
   ): Promise<AffiliateWithDetails[]> {
     // Step 1: Fetch budget data
     const budgetData = await this.fetchUserBudgetData(budgetId);
@@ -406,12 +521,12 @@ export class DeterministicOpportunitiesRepository extends BaseRepository<unknown
    * Match affiliates based on classifications
    * Returns affiliates that meet trigger criteria
    *
-   * Fallback: If no matches found, returns top 8 opportunities by commission
-   * to ensure users always see relevant opportunities
+   * Fallback: If no matches found, returns top 8 offers by commission
+   * to ensure users always see relevant offers
    */
   async matchAffiliates(
     classifications: Classifications,
-    tier: number = 0
+    tier: number = 0,
   ): Promise<AffiliateWithDetails[]> {
     // Query affiliates that match criteria using fast GIN/B-tree indexes
     const matchedAffiliates = await this.sqlClient<AffiliateWithDetails[]>`
@@ -442,10 +557,10 @@ export class DeterministicOpportunitiesRepository extends BaseRepository<unknown
       LIMIT 20
     `;
 
-    // Fallback: If no matches found, return top opportunities by commission
-    // This ensures users always see at least 5-8 opportunities
+    // Fallback: If no matches found, return top offers by commission
+    // This ensures users always see at least 5-8 offers
     if (matchedAffiliates.length === 0) {
-      const topOpportunities = await this.sqlClient<AffiliateWithDetails[]>`
+      const topOffers = await this.sqlClient<AffiliateWithDetails[]>`
         SELECT *
         FROM affiliates
         WHERE enabled = true
@@ -453,7 +568,7 @@ export class DeterministicOpportunitiesRepository extends BaseRepository<unknown
         ORDER BY commission_amount DESC, ui_priority ASC
         LIMIT 8
       `;
-      return topOpportunities;
+      return topOffers;
     }
 
     return matchedAffiliates;
@@ -464,18 +579,15 @@ export class DeterministicOpportunitiesRepository extends BaseRepository<unknown
    * (lowercase + trim + single spaces)
    */
   private normalizeText(text: string): string {
-    return text
-      .toLowerCase()
-      .trim()
-      .replace(/\s+/g, ' ');
+    return text.toLowerCase().trim().replace(/\s+/g, ' ');
   }
 }
 
 /**
  * Factory function to create repository instance
  */
-export function createDeterministicOpportunitiesRepository(
-  options?: import('./base.repository').RepositoryOptions
-): DeterministicOpportunitiesRepository {
-  return new DeterministicOpportunitiesRepository(options);
+export function createDeterministicOffersRepository(
+  options?: import('./base.repository').RepositoryOptions,
+): DeterministicOffersRepository {
+  return new DeterministicOffersRepository(options);
 }

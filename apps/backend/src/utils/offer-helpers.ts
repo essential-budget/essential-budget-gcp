@@ -1,15 +1,15 @@
 /**
- * Opportunity Helpers
+ * Offer Helpers
  *
- * Utility functions for opportunity detection and processing.
- * Single Responsibility: Helper functions for opportunity manipulation and calculation.
+ * Utility functions for offer detection and processing.
+ * Single Responsibility: Helper functions for offer manipulation and calculation.
  */
 
-import type { OpportunityResult } from '../services/opportunity-analyzer.service';
+import type { OfferResult } from '../services/offer-analyzer.service';
 
 /**
  * Fisher-Yates shuffle algorithm for random array shuffling
- * Used to randomly select opportunities instead of always showing highest-commission ones
+ * Used to randomly select offers instead of always showing highest-commission ones
  */
 export function shuffleArray<T>(array: T[]): T[] {
   const shuffled = [...array];
@@ -21,23 +21,23 @@ export function shuffleArray<T>(array: T[]): T[] {
 }
 
 /**
- * Filter opportunities to max 2 per category and shuffle for fair distribution
- * After normalization, all opportunities are OpportunityResult with purposeCategory
+ * Filter offers to max 2 per category and shuffle for fair distribution
+ * After normalization, all offers are OfferResult with purposeCategory
  */
-export function filterAndShuffleOpportunities(opportunities: OpportunityResult[]): OpportunityResult[] {
-  const opportunitiesByCategory = new Map<string, OpportunityResult[]>();
+export function filterAndShuffleOffers(offers: OfferResult[]): OfferResult[] {
+  const offersByCategory = new Map<string, OfferResult[]>();
 
-  opportunities.forEach(opp => {
+  offers.forEach((opp) => {
     const category = opp.purposeCategory || 'other';
 
-    if (!opportunitiesByCategory.has(category)) {
-      opportunitiesByCategory.set(category, []);
+    if (!offersByCategory.has(category)) {
+      offersByCategory.set(category, []);
     }
-    opportunitiesByCategory.get(category)!.push(opp);
+    offersByCategory.get(category)!.push(opp);
   });
 
-  // Take random 2 from each category (ensures all opportunities get shown over time)
-  return Array.from(opportunitiesByCategory.entries())
+  // Take random 2 from each category (ensures all offers get shown over time)
+  return Array.from(offersByCategory.entries())
     .sort(([catA], [catB]) => catA.localeCompare(catB)) // Sort categories alphabetically
     .flatMap(([_category, categoryOpps]) => {
       return shuffleArray(categoryOpps).slice(0, 2); // Random 2 per category
@@ -45,17 +45,17 @@ export function filterAndShuffleOpportunities(opportunities: OpportunityResult[]
 }
 
 /**
- * Merge and deduplicate opportunities from multiple sources
- * Normalizes deterministic opportunities to OpportunityResult format for consistency
+ * Merge and deduplicate offers from multiple sources
+ * Normalizes deterministic offers to OfferResult format for consistency
  */
-export function mergeAndDeduplicateOpportunities(
-  deterministicOpps: OpportunityResult[],
-  aiOpps: OpportunityResult[]
-): OpportunityResult[] {
+export function mergeAndDeduplicateOffers(
+  deterministicOpps: OfferResult[],
+  aiOpps: OfferResult[],
+): OfferResult[] {
   const seen = new Set<string>();
-  const merged: OpportunityResult[] = [];
+  const merged: OfferResult[] = [];
 
-  // Add deterministic opportunities first (higher quality)
+  // Add deterministic offers first (higher quality)
   for (const opp of deterministicOpps) {
     const key = opp.id;
     if (!seen.has(key)) {
@@ -64,7 +64,7 @@ export function mergeAndDeduplicateOpportunities(
     }
   }
 
-  // Add AI opportunities that weren't already found
+  // Add AI offers that weren't already found
   for (const opp of aiOpps) {
     const key = opp.id;
     if (!seen.has(key)) {
@@ -78,14 +78,14 @@ export function mergeAndDeduplicateOpportunities(
 
 /**
  * Calculate conservative total savings
- * If multiple opportunities have same purposeCategory, only count LOWEST savings (conservative)
+ * If multiple offers have same purposeCategory, only count LOWEST savings (conservative)
  * Example: Two loan refinancing options showing $1000 and $800 in savings
  * User can only refinance once, so we count the lower $800 (more realistic)
  */
-export function calculateConservativeSavings(opportunities: OpportunityResult[]): number {
+export function calculateConservativeSavings(offers: OfferResult[]): number {
   const savingsByPurpose = new Map<string, number>();
 
-  opportunities.forEach((opp) => {
+  offers.forEach((opp) => {
     const purpose = opp.purposeCategory || opp.id; // Use ID if no purposeCategory
     const currentMin = savingsByPurpose.get(purpose);
 
@@ -100,6 +100,6 @@ export function calculateConservativeSavings(opportunities: OpportunityResult[])
   // Sum the min savings per purpose category
   return Array.from(savingsByPurpose.values()).reduce(
     (sum, savings) => sum + savings,
-    0
+    0,
   );
 }

@@ -1,4 +1,4 @@
-.opportunities-widget {
+.offers-widget {
   padding: 0;
 
   &.loading,
@@ -152,13 +152,13 @@
     }
   }
 
-  .opportunities-list {
+  .offers-list {
     display: grid;
     grid-template-columns: 1fr;
     gap: 1.5rem;
   }
 
-  .opportunity-card {
+  .offer-card {
     margin: 0;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
     transition: box-shadow 0.2s ease;
@@ -181,13 +181,13 @@
       flex-direction: column;
     }
 
-    .opportunity-header {
+    .offer-header {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
       gap: 1rem;
 
-      .opportunity-title-section {
+      .offer-title-section {
         flex: 1;
 
         ion-card-title {
@@ -202,7 +202,7 @@
         }
       }
 
-      .opportunity-badges {
+      .offer-badges {
         display: flex;
         flex-direction: column;
         gap: 0.5rem;
@@ -221,14 +221,14 @@
       }
     }
 
-    .opportunity-message {
+    .offer-message {
       font-size: 0.9375rem;
       line-height: 1.4;
       margin: 0.5rem 0;
       color: var(--ion-text-color);
     }
 
-    .opportunity-actions {
+    .offer-actions {
       margin-top: auto;
       padding-top: 0.5rem;
 
@@ -241,16 +241,16 @@
 
 // Tablet and desktop responsive styles
 @media (min-width: 768px) {
-  .opportunities-widget {
-    .opportunities-list {
+  .offers-widget {
+    .offers-list {
       grid-template-columns: repeat(2, 1fr);
     }
   }
 }
 
 @media (min-width: 1024px) {
-  .opportunities-widget {
-    .opportunities-list {
+  .offers-widget {
+    .offers-list {
       grid-template-columns: repeat(3, 1fr);
     }
   }
@@ -258,12 +258,12 @@
 
 // Dark mode adjustments
 @media (prefers-color-scheme: dark) {
-  .opportunities-widget {
+  .offers-widget {
     .savings-disclaimer {
       background: var(--ion-color-step-100);
     }
 
-    .opportunity-card {
+    .offer-card {
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 
       &:hover {

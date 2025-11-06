@@ -1,5 +1,5 @@
-.insights-page {
-  .opportunities-container {
+.offers-page {
+  .offers-container {
     padding: 1rem;
     max-width: 1200px;
     margin: 0 auto;
@@ -47,7 +47,7 @@
     }
   }
 
-  .opportunities-section,
+  .offers-section,
   .analytics-section {
     padding-bottom: 2rem;
   }
@@ -121,7 +121,7 @@
 
 // Dark mode adjustments
 @media (prefers-color-scheme: dark) {
-  .insights-page {
+  .offers-page {
     .budget-summary {
       background: var(--ion-color-step-100);
     }
@@ -130,8 +130,8 @@
 
 // Tablet and desktop
 @media (min-width: 768px) {
-  .insights-page {
-    .insights-container {
+  .offers-page {
+    .offers-container {
       padding: 2rem;
     }
 

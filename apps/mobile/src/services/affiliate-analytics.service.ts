@@ -1,11 +1,11 @@
 /**
  * Affiliate Analytics Service
  *
- * Tracks user interactions with affiliate opportunities for data-driven optimization.
- * Single Responsibility: Event tracking and session management for opportunities.
+ * Tracks user interactions with affiliate offers for data-driven optimization.
+ * Single Responsibility: Event tracking and session management for offers.
  */
 
-import { trackAnalyticsEvent, type OpportunityResult } from '../api/opportunities.api';
+import { trackAnalyticsEvent, type OfferResult } from '../api/offers.api';
 import { v4 as uuidv4 } from 'uuid';
 
 // ====================================================================
@@ -39,83 +39,87 @@ const sessionManager = new SessionManager();
 // ====================================================================
 
 export class AffiliateAnalyticsService {
-  // Track when opportunity is shown to user
-  static async trackOpportunityShown(
-    opportunity: OpportunityResult,
-    position: number
+  // Track when offer is shown to user
+  static async trackOfferShown(
+    offer: OfferResult,
+    position: number,
   ): Promise<void> {
     try {
       await trackAnalyticsEvent({
-        affiliateId: opportunity.id,
-        eventType: 'opportunity_shown',
+        affiliateId: offer.id,
+        eventType: 'offer_shown',
         context: {
-          confidence: opportunity.confidence,
-          commission: opportunity.commission,
-          dataPoints: opportunity.dataPoints,
+          confidence: offer.confidence,
+          commission: offer.commission,
+          dataPoints: offer.dataPoints,
           position,
-          reason: opportunity.reason,
-          timestamp: new Date().toISOString()
+          reason: offer.reason,
+          timestamp: new Date().toISOString(),
         },
-        sessionId: sessionManager.getSessionId()
+        sessionId: sessionManager.getSessionId(),
       });
     } catch (error) {
-      console.error('Failed to track opportunity shown:', error);
+      console.error('Failed to track offer shown:', error);
       // Don't throw - analytics failures shouldn't break UX
     }
   }
 
   // Track when user clicks affiliate link
-  static async trackOpportunityClicked(
-    opportunity: OpportunityResult,
+  static async trackOfferClicked(
+    offer: OfferResult,
     position: number,
-    viewDuration: number
+    viewDuration: number,
   ): Promise<void> {
     try {
       await trackAnalyticsEvent({
-        affiliateId: opportunity.id,
-        eventType: 'opportunity_clicked',
+        affiliateId: offer.id,
+        eventType: 'offer_clicked',
         context: {
-          confidence: opportunity.confidence,
-          commission: opportunity.commission,
+          confidence: offer.confidence,
+          commission: offer.commission,
           position,
           viewDuration,
-          timestamp: new Date().toISOString()
+          timestamp: new Date().toISOString(),
         },
-        sessionId: sessionManager.getSessionId()
+        sessionId: sessionManager.getSessionId(),
       });
     } catch (error) {
-      console.error('Failed to track opportunity clicked:', error);
+      console.error('Failed to track offer clicked:', error);
     }
   }
 
-  // Track when user dismisses opportunity
-  static async trackOpportunityDismissed(
-    opportunity: OpportunityResult,
-    dismissalReason: 'not_interested' | 'already_have' | 'too_expensive' | 'other',
-    position: number
+  // Track when user dismisses offer
+  static async trackOfferDismissed(
+    offer: OfferResult,
+    dismissalReason:
+      | 'not_interested'
+      | 'already_have'
+      | 'too_expensive'
+      | 'other',
+    position: number,
   ): Promise<void> {
     try {
       await trackAnalyticsEvent({
-        affiliateId: opportunity.id,
-        eventType: 'opportunity_dismissed',
+        affiliateId: offer.id,
+        eventType: 'offer_dismissed',
         context: {
           dismissalReason,
-          confidence: opportunity.confidence,
-          commission: opportunity.commission,
+          confidence: offer.confidence,
+          commission: offer.commission,
           position,
-          timestamp: new Date().toISOString()
+          timestamp: new Date().toISOString(),
         },
-        sessionId: sessionManager.getSessionId()
+        sessionId: sessionManager.getSessionId(),
       });
     } catch (error) {
-      console.error('Failed to track opportunity dismissed:', error);
+      console.error('Failed to track offer dismissed:', error);
     }
   }
 
   // Track conversion (manual - when affiliate network confirms)
   static async trackConversion(
     affiliateId: string,
-    conversionValue: number
+    conversionValue: number,
   ): Promise<void> {
     try {
       await trackAnalyticsEvent({
@@ -123,21 +127,19 @@ export class AffiliateAnalyticsService {
         eventType: 'conversion_reported',
         context: {
           conversionValue,
-          timestamp: new Date().toISOString()
+          timestamp: new Date().toISOString(),
         },
-        sessionId: sessionManager.getSessionId()
+        sessionId: sessionManager.getSessionId(),
       });
     } catch (error) {
       console.error('Failed to track conversion:', error);
     }
   }
 
-  // Batch track multiple opportunities shown (for list views)
-  static async trackOpportunitiesShown(
-    opportunities: OpportunityResult[]
-  ): Promise<void> {
-    const trackingPromises = opportunities.map((opportunity, index) =>
-      this.trackOpportunityShown(opportunity, index)
+  // Batch track multiple offers shown (for list views)
+  static async trackOffersShown(offers: OfferResult[]): Promise<void> {
+    const trackingPromises = offers.map((offer, index) =>
+      this.trackOfferShown(offer, index),
     );
 
     await Promise.allSettled(trackingPromises);

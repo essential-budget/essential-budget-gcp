@@ -10,7 +10,11 @@ import { BaseRepository } from './base.repository';
 export interface AnalyticsEvent {
   userId: string;
   affiliateId: string;
-  eventType: 'opportunity_shown' | 'opportunity_clicked' | 'opportunity_dismissed' | 'conversion_reported';
+  eventType:
+    | 'offer_shown'
+    | 'offer_clicked'
+    | 'offer_dismissed'
+    | 'conversion_reported';
   context: Record<string, unknown>;
   sessionId: string | null;
   correlationId: string | null;
@@ -57,7 +61,7 @@ export interface Underperformer {
 export interface UserEngagement {
   shown_count: number;
   click_count: number;
-  unique_opportunities_seen: number;
+  unique_offers_seen: number;
   engagement_rate: number;
   engagement_segment: string;
 }
@@ -169,7 +173,7 @@ export class AffiliateAnalyticsRepository extends BaseRepository<unknown> {
       SELECT
         shown_count,
         click_count,
-        unique_opportunities_seen,
+        unique_offers_seen,
         engagement_rate,
         engagement_segment
       FROM v_user_engagement
@@ -185,24 +189,26 @@ export class AffiliateAnalyticsRepository extends BaseRepository<unknown> {
   async getOverallStats(): Promise<OverallStats> {
     const [stats] = await this.sqlClient<OverallStats[]>`
       SELECT
-        COUNT(*) FILTER (WHERE event_type = 'opportunity_shown') as total_impressions,
-        COUNT(*) FILTER (WHERE event_type = 'opportunity_clicked') as total_clicks,
+        COUNT(*) FILTER (WHERE event_type = 'offer_shown') as total_impressions,
+        COUNT(*) FILTER (WHERE event_type = 'offer_clicked') as total_clicks,
         COUNT(*) FILTER (WHERE event_type = 'conversion_reported') as total_conversions,
         ROUND(
-          (COUNT(*) FILTER (WHERE event_type = 'opportunity_clicked')::float /
-           NULLIF(COUNT(*) FILTER (WHERE event_type = 'opportunity_shown'), 0) * 100)::numeric,
+          (COUNT(*) FILTER (WHERE event_type = 'offer_clicked')::float /
+           NULLIF(COUNT(*) FILTER (WHERE event_type = 'offer_shown'), 0) * 100)::numeric,
           2
         ) as avg_ctr
       FROM affiliate_analytics
       WHERE created_at > NOW() - INTERVAL '30 days'
     `;
 
-    return stats || {
-      total_impressions: 0,
-      total_clicks: 0,
-      total_conversions: 0,
-      avg_ctr: 0
-    };
+    return (
+      stats || {
+        total_impressions: 0,
+        total_clicks: 0,
+        total_conversions: 0,
+        avg_ctr: 0,
+      }
+    );
   }
 }
 
@@ -210,7 +216,7 @@ export class AffiliateAnalyticsRepository extends BaseRepository<unknown> {
  * Factory function to create repository instance
  */
 export function createAffiliateAnalyticsRepository(
-  options?: import('./base.repository').RepositoryOptions
+  options?: import('./base.repository').RepositoryOptions,
 ): AffiliateAnalyticsRepository {
   return new AffiliateAnalyticsRepository(options);
 }

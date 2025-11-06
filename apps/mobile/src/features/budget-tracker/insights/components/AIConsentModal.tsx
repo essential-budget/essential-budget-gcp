@@ -2,7 +2,7 @@
  * AIConsentModal
  *
  * Modal to get user consent before sending budget data to Google AI
- * for enhanced opportunity detection.
+ * for enhanced offer detection.
  *
  * Single Responsibility: Handle AI consent UI and user preference saving.
  */
@@ -53,7 +53,7 @@ export const AIConsentModal: React.FC<AIConsentModalProps> = ({
               color="primary"
               className="hero-icon"
             />
-            <h2>Better Opportunities with AI</h2>
+            <h2>Better Offers with AI</h2>
             <p className="subtitle">
               Get personalized savings recommendations powered by Google AI
             </p>
@@ -62,11 +62,17 @@ export const AIConsentModal: React.FC<AIConsentModalProps> = ({
           <div className="info-section">
             <h3>What data will be sent?</h3>
             <ul>
-              <li>Total account balances (not names)</li>
-              <li>Projected balance trends (highs/lows from last 90 days)</li>
-              <li>Budget items and schedules</li>
-              <li>Categories</li>
+              <li>Budget item names, amounts, and if they repeat</li>
+              <li>Category names (income/expense/transfer)</li>
+              <li>Account names and current balances</li>
+              <li>Balance projections (next 12 months)</li>
+              <li>Historical balance trends (last 90 days)</li>
             </ul>
+            <p className="data-note">
+              <small>
+                <strong>Note:</strong> We send a summary of your budget, not detailed transaction history.
+              </small>
+            </p>
           </div>
 
           <div className="privacy-section">
@@ -76,7 +82,7 @@ export const AIConsentModal: React.FC<AIConsentModalProps> = ({
               <p>
                 Your data is already hosted on Google Cloud Platform and will be
                 sent to Google AI (Gemini API) for analysis to identify
-                personalized savings opportunities.
+                personalized offers.
               </p>
               <p>
                 Learn more about{' '}

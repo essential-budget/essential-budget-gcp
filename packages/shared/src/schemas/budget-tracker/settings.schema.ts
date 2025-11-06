@@ -5,7 +5,9 @@ import { z } from 'zod';
  */
 
 // PlannerHeaderType enum
-export const PlannerHeaderTypeSchema = z.enum(['0', '1', '2', '3', '4', '5']).transform(val => parseInt(val));
+export const PlannerHeaderTypeSchema = z
+  .enum(['0', '1', '2', '3', '4', '5'])
+  .transform((val) => parseInt(val));
 
 // LocalSettings schema
 export const LocalSettingsSchema = z.object({
@@ -43,8 +45,8 @@ export const SettingsSchema = z.object({
   useIntegratedAI: z.boolean().optional(),
   /** Whether user has dismissed the history limit warning modal (free tier only) */
   dismissHistoryLimitWarning: z.boolean().optional(),
-  /** Whether user has consented to AI-enhanced opportunity detection (don't ask again) */
-  dontAskAiOpps: z.boolean().optional(),
+  /** Whether user has consented to AI-enhanced offer detection (don't ask again) */
+  dontAskAiOffers: z.boolean().optional(),
   /** email preferences */
   emlPref: EmailPreferencesSchema.optional(),
 });

@@ -6,7 +6,7 @@
  */
 
 import type { Sql } from 'postgres';
-import type { OpportunityResult } from '../services/opportunity-analyzer.service';
+import type { OfferResult } from '../services/offer-analyzer.service';
 
 // Database row type (matches affiliates table schema)
 interface AffiliatesRow {
@@ -34,7 +34,8 @@ interface AffiliatesRow {
   updated_at: Date;
 }
 
-export interface AffiliateWithDetails extends Omit<AffiliatesRow, 'trigger_config'> {
+export interface AffiliateWithDetails
+  extends Omit<AffiliatesRow, 'trigger_config'> {
   trigger_config: TriggerConfig;
 }
 
@@ -99,7 +100,10 @@ export class AffiliatesRepository {
   /**
    * Find affiliates by category
    */
-  async findByCategory(category: string, enabled: boolean = true): Promise<AffiliateWithDetails[]> {
+  async findByCategory(
+    category: string,
+    enabled: boolean = true,
+  ): Promise<AffiliateWithDetails[]> {
     const affiliates = await this.sqlClient<AffiliatesRow[]>`
       SELECT *
       FROM affiliates
@@ -211,7 +215,7 @@ export class AffiliatesRepository {
     affiliateId: string,
     commissionAmount: number,
     commissionType: string,
-    recurringMonths: number | null
+    recurringMonths: number | null,
   ): Promise<void> {
     await this.sqlClient`
       UPDATE affiliates
@@ -226,7 +230,10 @@ export class AffiliatesRepository {
   /**
    * Update affiliate UI priority
    */
-  async updateUiPriority(affiliateId: string, uiPriority: number): Promise<void> {
+  async updateUiPriority(
+    affiliateId: string,
+    uiPriority: number,
+  ): Promise<void> {
     await this.sqlClient`
       UPDATE affiliates
       SET ui_priority = ${uiPriority},
@@ -241,9 +248,14 @@ export class AffiliatesRepository {
   formatForAiContext(affiliates: AffiliateWithDetails[]): string {
     const formatted = affiliates.map((affiliate, index) => {
       const commission = (affiliate.commission_amount / 100).toFixed(2);
-      const recurring = affiliate.commission_type === 'recurring'
-        ? ` (recurring ${affiliate.recurring_months ? affiliate.recurring_months + ' months' : 'lifetime'})`
-        : '';
+      const recurring =
+        affiliate.commission_type === 'recurring'
+          ? ` (recurring ${
+              affiliate.recurring_months
+                ? affiliate.recurring_months + ' months'
+                : 'lifetime'
+            })`
+          : '';
 
       return `
 ${index + 1}. ${affiliate.name}
@@ -279,7 +291,7 @@ ${index + 1}. ${affiliate.name}
     affiliateLink: string;
     uiPriority: number;
   }> {
-    return affiliates.map(affiliate => ({
+    return affiliates.map((affiliate) => ({
       id: affiliate.affiliate_id,
       name: affiliate.name,
       partner: affiliate.partner,
@@ -288,27 +300,27 @@ ${index + 1}. ${affiliate.name}
       commission: {
         amount: affiliate.commission_amount,
         type: affiliate.commission_type,
-        recurringMonths: affiliate.recurring_months
+        recurringMonths: affiliate.recurring_months,
       },
       messageTemplate: affiliate.message_template,
       affiliateLink: affiliate.affiliate_link,
-      uiPriority: affiliate.ui_priority
+      uiPriority: affiliate.ui_priority,
     }));
   }
 
   /**
-   * Convert AffiliateWithDetails to OpportunityResult format
-   * This ensures consistent API response structure whether opportunities
+   * Convert AffiliateWithDetails to OfferResult format
+   * This ensures consistent API response structure whether offers
    * come from deterministic matching or AI enhancement
    */
-  toOpportunityResult(affiliate: AffiliateWithDetails): OpportunityResult {
+  toOfferResult(affiliate: AffiliateWithDetails): OfferResult {
     return {
       id: affiliate.affiliate_id,
       triggered: true,
       confidence: 0.85, // Default confidence for deterministic matches
       commission: affiliate.commission_amount,
       purposeCategory: affiliate.category,
-      savings: 0, // Will be calculated based on specific opportunity type
+      savings: 0, // Will be calculated based on specific offer type
       savingsCalc: affiliate.description,
       timeframe: 'annual',
       reason: affiliate.description,
@@ -324,7 +336,7 @@ ${index + 1}. ${affiliate.name}
         networks: affiliate.networks,
         cookieDurationDays: affiliate.cookie_duration_days,
         difficulty: affiliate.difficulty,
-      }
+      },
     };
   }
 
@@ -334,7 +346,7 @@ ${index + 1}. ${affiliate.name}
   private mapToAffiliate(row: AffiliatesRow): AffiliateWithDetails {
     return {
       ...row,
-      trigger_config: row.trigger_config as TriggerConfig
+      trigger_config: row.trigger_config as TriggerConfig,
     };
   }
 }

@@ -6,7 +6,7 @@
  */
 
 import { BaseRepository } from '../repositories/base.repository';
-import type { ItemEvent } from './opportunity-analyzer.service';
+import type { ItemEvent } from './offer-analyzer.service';
 
 export interface AccountAnalytics {
   accountName: string;
@@ -40,14 +40,14 @@ export class AccountAnalyticsService extends BaseRepository<unknown> {
    */
   async calculateMetrics(
     userId: string,
-    itemEvents: ItemEvent[]
+    itemEvents: ItemEvent[],
   ): Promise<FinancialHealthMetrics> {
     try {
       // Extract unique account names from current state
       const accountNames = new Set<string>();
       const currentBalances = new Map<string, number>();
 
-      itemEvents.forEach(event => {
+      itemEvents.forEach((event) => {
         if (event.account) {
           accountNames.add(event.account.nm);
           currentBalances.set(event.account.nm, event.account.bal);
@@ -69,12 +69,11 @@ export class AccountAnalyticsService extends BaseRepository<unknown> {
       const accountAnalytics = this.calculatePerAccountMetrics(
         accountNames,
         currentBalances,
-        accountTransactions
+        accountTransactions,
       );
 
       // Calculate overall metrics
       return this.calculateOverallMetrics(accountAnalytics);
-
     } catch (error) {
       console.error('Error calculating account analytics:', error);
       return this.getEmptyMetrics();
@@ -85,7 +84,7 @@ export class AccountAnalyticsService extends BaseRepository<unknown> {
    * Fetch transaction history for given accounts (last 90 days)
    */
   private async fetchAccountTransactions(
-    accountNames: Set<string>
+    accountNames: Set<string>,
   ): Promise<HistoryTransaction[]> {
     return await this.sqlClient<HistoryTransaction[]>`
       SELECT
@@ -105,17 +104,17 @@ export class AccountAnalyticsService extends BaseRepository<unknown> {
    * Group transactions by account name
    */
   private groupTransactionsByAccount(
-    transactions: HistoryTransaction[]
+    transactions: HistoryTransaction[],
   ): Map<string, Array<{ date: Date; amount: number }>> {
     const grouped = new Map<string, Array<{ date: Date; amount: number }>>();
 
-    transactions.forEach(row => {
+    transactions.forEach((row) => {
       if (!grouped.has(row.account_name)) {
         grouped.set(row.account_name, []);
       }
       grouped.get(row.account_name)!.push({
         date: new Date(row.paid_date),
-        amount: row.amount
+        amount: row.amount,
       });
     });
 
@@ -128,7 +127,7 @@ export class AccountAnalyticsService extends BaseRepository<unknown> {
   private calculatePerAccountMetrics(
     accountNames: Set<string>,
     currentBalances: Map<string, number>,
-    accountTransactions: Map<string, Array<{ date: Date; amount: number }>>
+    accountTransactions: Map<string, Array<{ date: Date; amount: number }>>,
   ): AccountAnalytics[] {
     const accountAnalytics: AccountAnalytics[] = [];
 
@@ -145,21 +144,28 @@ export class AccountAnalyticsService extends BaseRepository<unknown> {
           highestBalance: currentBalance,
           avgBalance: currentBalance,
           volatilityScore: 0,
-          daysAnalyzed: 0
+          daysAnalyzed: 0,
         });
         continue;
       }
 
       // Reconstruct balance history by working backwards from current balance
-      const balanceHistory = this.reconstructBalanceHistory(currentBalance, transactions);
+      const balanceHistory = this.reconstructBalanceHistory(
+        currentBalance,
+        transactions,
+      );
 
       // Calculate metrics
       const lowestBalance = Math.min(...balanceHistory);
       const highestBalance = Math.max(...balanceHistory);
-      const avgBalance = balanceHistory.reduce((sum, b) => sum + b, 0) / balanceHistory.length;
+      const avgBalance =
+        balanceHistory.reduce((sum, b) => sum + b, 0) / balanceHistory.length;
 
       // Volatility: standard deviation normalized to 0-100 scale
-      const volatilityScore = this.calculateVolatilityScore(balanceHistory, avgBalance);
+      const volatilityScore = this.calculateVolatilityScore(
+        balanceHistory,
+        avgBalance,
+      );
 
       accountAnalytics.push({
         accountName,
@@ -168,7 +174,7 @@ export class AccountAnalyticsService extends BaseRepository<unknown> {
         highestBalance,
         avgBalance: Math.round(avgBalance),
         volatilityScore,
-        daysAnalyzed: transactions.length
+        daysAnalyzed: transactions.length,
       });
     }
 
@@ -180,7 +186,7 @@ export class AccountAnalyticsService extends BaseRepository<unknown> {
    */
   private reconstructBalanceHistory(
     currentBalance: number,
-    transactions: Array<{ date: Date; amount: number }>
+    transactions: Array<{ date: Date; amount: number }>,
   ): number[] {
     const balanceHistory: number[] = [currentBalance];
     let runningBalance = currentBalance;
@@ -197,11 +203,13 @@ export class AccountAnalyticsService extends BaseRepository<unknown> {
   /**
    * Calculate volatility score (standard deviation normalized to 0-100)
    */
-  private calculateVolatilityScore(balanceHistory: number[], avgBalance: number): number {
-    const variance = balanceHistory.reduce(
-      (sum, b) => sum + Math.pow(b - avgBalance, 2),
-      0
-    ) / balanceHistory.length;
+  private calculateVolatilityScore(
+    balanceHistory: number[],
+    avgBalance: number,
+  ): number {
+    const variance =
+      balanceHistory.reduce((sum, b) => sum + Math.pow(b - avgBalance, 2), 0) /
+      balanceHistory.length;
     const stdDev = Math.sqrt(variance);
     return Math.min(100, Math.round((stdDev / Math.max(1, avgBalance)) * 100));
   }
@@ -210,24 +218,33 @@ export class AccountAnalyticsService extends BaseRepository<unknown> {
    * Calculate overall metrics from per-account analytics
    */
   private calculateOverallMetrics(
-    accountAnalytics: AccountAnalytics[]
+    accountAnalytics: AccountAnalytics[],
   ): FinancialHealthMetrics {
-    const overallLowestBalance = Math.min(...accountAnalytics.map(a => a.lowestBalance));
-    const overallHighestBalance = Math.max(...accountAnalytics.map(a => a.highestBalance));
+    const overallLowestBalance = Math.min(
+      ...accountAnalytics.map((a) => a.lowestBalance),
+    );
+    const overallHighestBalance = Math.max(
+      ...accountAnalytics.map((a) => a.highestBalance),
+    );
     const overallAvgBalance = Math.round(
-      accountAnalytics.reduce((sum, a) => sum + a.avgBalance, 0) / accountAnalytics.length
+      accountAnalytics.reduce((sum, a) => sum + a.avgBalance, 0) /
+        accountAnalytics.length,
     );
 
     // Count critically low days (reconstructed total balance < $100)
     const criticallyLowDays = 0; // Simplified for now - would need daily reconstruction
 
     // Determine trend direction
-    const recentAvg = accountAnalytics.reduce((sum, a) => sum + a.currentBalance, 0) / accountAnalytics.length;
+    const recentAvg =
+      accountAnalytics.reduce((sum, a) => sum + a.currentBalance, 0) /
+      accountAnalytics.length;
     const historicalAvg = overallAvgBalance;
     const trendDirection =
-      recentAvg > historicalAvg * 1.1 ? 'improving' :
-      recentAvg < historicalAvg * 0.9 ? 'declining' :
-      'stable';
+      recentAvg > historicalAvg * 1.1
+        ? 'improving'
+        : recentAvg < historicalAvg * 0.9
+        ? 'declining'
+        : 'stable';
 
     return {
       accounts: accountAnalytics,
@@ -235,7 +252,7 @@ export class AccountAnalyticsService extends BaseRepository<unknown> {
       overallHighestBalance,
       overallAvgBalance,
       criticallyLowDays,
-      trendDirection
+      trendDirection,
     };
   }
 
@@ -249,7 +266,7 @@ export class AccountAnalyticsService extends BaseRepository<unknown> {
       overallHighestBalance: 0,
       overallAvgBalance: 0,
       criticallyLowDays: 0,
-      trendDirection: 'stable'
+      trendDirection: 'stable',
     };
   }
 }
@@ -258,7 +275,7 @@ export class AccountAnalyticsService extends BaseRepository<unknown> {
  * Factory function to create service instance
  */
 export function createAccountAnalyticsService(
-  options?: import('../repositories/base.repository').RepositoryOptions
+  options?: import('../repositories/base.repository').RepositoryOptions,
 ): AccountAnalyticsService {
   return new AccountAnalyticsService(options);
 }

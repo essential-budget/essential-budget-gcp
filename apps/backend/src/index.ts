@@ -32,8 +32,8 @@ import legalApp from './routes/legal';
 import backupApp from './routes/backup';
 import bulkResolutionApp from './routes/bulk-resolution';
 import geolocationApp from './routes/geolocation';
-import opportunitiesApp from './routes/opportunities.routes';
-import opportunitiesAnalyticsApp from './routes/opportunities-analytics.routes';
+import offersApp from './routes/offers.routes';
+import offersAnalyticsApp from './routes/offers-analytics.routes';
 
 // Import placeholder apps (to be implemented)
 import { receiptsRoutes } from './routes/receipts';
@@ -130,9 +130,9 @@ app.route('/internal', internalApp); // Routes are /internal/*
 app.route('/api/legal', legalApp); // Routes are /api/legal/*
 app.route('/api/backup', backupApp); // Routes are /api/backup/*
 
-// Mount opportunities routes
-app.route('/api/opportunities', opportunitiesApp); // Routes are /api/opportunities/*
-app.route('/api/opportunities/analytics', opportunitiesAnalyticsApp); // Routes are /api/opportunities/analytics/*
+// Mount offers routes
+app.route('/api/offers', offersApp); // Routes are /api/offers/*
+app.route('/api/offers/analytics', offersAnalyticsApp); // Routes are /api/offers/analytics/*
 
 // Legacy routes (to be refactored)
 app.route('/api/receipts', receiptsRoutes);

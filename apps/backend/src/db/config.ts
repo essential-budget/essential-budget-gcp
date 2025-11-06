@@ -123,20 +123,10 @@ const setupCloudSQLConnection = ():
   } as const;
 };
 
-// Initialize connection - use top-level await (ES modules)
-// Redact password from connection string for logging
-const redactedConnectionString = connectionString?.replace(
-  /:([^@:]+)@/,
-  ':***@',
-);
-console.log('[DB CONFIG] DATABASE_URL:', redactedConnectionString);
-console.log('[DB CONFIG] isLocalhost:', isLocalhost);
-
 let connectionConfig:
   | [string, postgres.Options<Record<string, never>>]
   | [postgres.Options<Record<string, never>>];
 if (isLocalhost) {
-  console.log('[DB CONFIG] Using localhost connection');
   // For localhost, use connection string + options
   connectionConfig = [
     connectionString!,

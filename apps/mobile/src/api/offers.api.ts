@@ -1,8 +1,8 @@
 /**
- * Opportunities API Client
+ * Offers API Client
  *
- * Handles all API calls for affiliate opportunity detection and analytics.
- * Single Responsibility: Network communication for opportunities feature.
+ * Handles all API calls for affiliate offer detection and analytics.
+ * Single Responsibility: Network communication for offers feature.
  */
 
 import { buildApiUrl } from '@/config/api';
@@ -23,7 +23,7 @@ async function getAuthToken(): Promise<string> {
 // TYPES
 // ====================================================================
 
-export interface OpportunityDataPoint {
+export interface OfferDataPoint {
   id: string;
   nm: string;
   amt: number;
@@ -47,12 +47,12 @@ export interface OpportunityDataPoint {
   bnk?: string;
 }
 
-export interface OpportunityResult {
+export interface OfferResult {
   id: string;
   triggered: boolean;
   confidence: number;
   commission: number;
-  purposeCategory?: string; // Groups similar opportunities (e.g., "subscription-management")
+  purposeCategory?: string; // Groups similar offers (e.g., "subscription-management")
   savings: number; // User's actual savings in cents
   savingsCalc: string; // Explanation of how savings were calculated
   timeframe: 'monthly' | 'annual' | 'one-time' | 'lifetime';
@@ -61,8 +61,8 @@ export interface OpportunityResult {
   dataPoints: Record<string, any>;
 }
 
-export interface OpportunitySummary {
-  totalOpportunitiesFound: number;
+export interface OfferSummary {
+  totalOffersFound: number;
   totalPotentialCommission: number;
   totalConservativeSavings: number;
   categoriesTriggered: string[];
@@ -77,8 +77,8 @@ export interface OpportunitySummary {
 }
 
 export interface AnalysisResponse {
-  opportunities: OpportunityResult[];
-  summary: OpportunitySummary;
+  offers: OfferResult[];
+  summary: OfferSummary;
 }
 
 export interface AffiliateProgram {
@@ -99,7 +99,11 @@ export interface AffiliateProgram {
 
 export interface AnalyticsEvent {
   affiliateId: string;
-  eventType: 'opportunity_shown' | 'opportunity_clicked' | 'opportunity_dismissed' | 'conversion_reported';
+  eventType:
+    | 'offer_shown'
+    | 'offer_clicked'
+    | 'offer_dismissed'
+    | 'conversion_reported';
   context?: Record<string, any>;
   sessionId?: string;
 }
@@ -125,7 +129,7 @@ export interface PerformanceMetric {
 export interface UserEngagement {
   shown_count: number;
   click_count: number;
-  unique_opportunities_seen: number;
+  unique_offers_seen: number;
   engagement_rate: number;
   engagement_segment: 'high' | 'medium' | 'low' | 'new';
 }
@@ -137,35 +141,12 @@ export interface OverallStats {
   avg_ctr: number;
 }
 
-export interface AnalyticsInsights {
-  topPerformers: Array<{
-    affiliate_id: string;
-    name: string;
-    category: string;
-    ctr_percent: number;
-    impressions: number;
-    clicks: number;
-    estimated_revenue: number;
-  }>;
-  underperformers: Array<{
-    affiliate_id: string;
-    name: string;
-    category: string;
-    ctr_percent: number;
-    impressions: number;
-    clicks: number;
-    avg_confidence: number;
-  }>;
-  userEngagement: UserEngagement;
-  overallStats: OverallStats;
-}
-
 // ====================================================================
 // API METHODS
 // ====================================================================
 
 /**
- * Detect opportunities for a budget
+ * Detect offers for a budget
  *
  * **Consolidated endpoint** - Backend:
  * 1. Always runs deterministic matching (fast, free)
@@ -173,66 +154,61 @@ export interface AnalyticsInsights {
  *
  * @param budgetId - Budget to analyze
  * @param useAI - Whether to use AI enhancement (default: false)
- * @returns Full response with opportunities and summary
+ * @returns Full response with offers and summary
  */
-export async function detectDeterministicOpportunities(
+export async function detectDeterministicOffers(
   budgetId: string,
-  useAI: boolean = false
+  useAI: boolean = false,
 ): Promise<{
-  opportunities: OpportunityResult[];
-  summary: OpportunitySummary;
+  offers: OfferResult[];
+  summary: OfferSummary;
   method: string;
   usedAI: boolean;
 }> {
   const token = await getAuthToken();
-  const response = await fetch(
-    buildApiUrl('/api/opportunities/analyze'),
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`
-      },
-      body: JSON.stringify({ budgetId, useAI })
-    }
-  );
+  const response = await fetch(buildApiUrl('/api/offers/analyze'), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ budgetId, useAI }),
+  });
 
   if (!response.ok) {
-    throw new Error(`Failed to detect opportunities: ${response.statusText}`);
+    throw new Error(`Failed to detect offers: ${response.statusText}`);
   }
 
   const data = await response.json();
   return {
-    opportunities: data.opportunities || [],
+    offers: data.offers || [],
     summary: data.summary || {
-      totalOpportunitiesFound: 0,
+      totalOffersFound: 0,
       totalPotentialCommission: 0,
       totalConservativeSavings: 0,
-      categoriesTriggered: []
+      categoriesTriggered: [],
     },
     method: data.method || 'deterministic',
-    usedAI: data.usedAI || false
+    usedAI: data.usedAI || false,
   };
 }
 
 /**
- * Detect opportunities using AI-enhanced analysis
+ * Detect offers using AI-enhanced analysis
  *
  * Explicitly requests AI enhancement from the backend.
  *
  * @param budgetId - Budget to analyze
- * @returns Full response with opportunities and summary
+ * @returns Full response with offers and summary
  */
-export async function detectAIEnhancedOpportunities(
-  budgetId: string
-): Promise<{
-  opportunities: OpportunityResult[];
-  summary: OpportunitySummary;
+export async function detectAIEnhancedOffers(budgetId: string): Promise<{
+  offers: OfferResult[];
+  summary: OfferSummary;
   method: string;
   usedAI: boolean;
 }> {
   // Explicitly request AI enhancement
-  return detectDeterministicOpportunities(budgetId, true);
+  return detectDeterministicOffers(budgetId, true);
 }
 
 /**
@@ -244,11 +220,11 @@ export async function updateAIConsent(dontAskAgain: boolean): Promise<void> {
     method: 'PATCH',
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`
+      Authorization: `Bearer ${token}`,
     },
     body: JSON.stringify({
-      dontAskAiOpps: dontAskAgain
-    })
+      dontAskAiOffers: dontAskAgain,
+    }),
   });
 
   if (!response.ok) {
@@ -258,12 +234,15 @@ export async function updateAIConsent(dontAskAgain: boolean): Promise<void> {
 
 /**
  * Check if any affiliate programs are available
- * Call this before analyzeOpportunities to avoid unnecessary AI costs
+ * Call this before analyzeOffers to avoid unnecessary AI costs
  */
-export async function checkAffiliatesAvailable(): Promise<{ available: boolean; count: number }> {
+export async function checkAffiliatesAvailable(): Promise<{
+  available: boolean;
+  count: number;
+}> {
   const token = await getAuthToken();
-  const response = await fetch(buildApiUrl('/api/opportunities/available'), {
-    headers: { 'Authorization': `Bearer ${token}` }
+  const response = await fetch(buildApiUrl('/api/offers/available'), {
+    headers: { Authorization: `Bearer ${token}` },
   });
 
   if (!response.ok) {
@@ -275,23 +254,23 @@ export async function checkAffiliatesAvailable(): Promise<{ available: boolean; 
 }
 
 /**
- * Analyze user's budget data and return applicable affiliate opportunities
+ * Analyze user's budget data and return applicable affiliate offers
  */
-export async function analyzeOpportunities(
-  itemEvents: OpportunityDataPoint[]
+export async function analyzeOffers(
+  itemEvents: OfferDataPoint[],
 ): Promise<AnalysisResponse> {
   const token = await getAuthToken();
-  const response = await fetch(buildApiUrl('/api/opportunities/analyze'), {
+  const response = await fetch(buildApiUrl('/api/offers/analyze'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`
+      Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ itemEvents })
+    body: JSON.stringify({ itemEvents }),
   });
 
   if (!response.ok) {
-    throw new Error(`Failed to analyze opportunities: ${response.statusText}`);
+    throw new Error(`Failed to analyze offers: ${response.statusText}`);
   }
 
   return await response.json();
@@ -302,16 +281,19 @@ export async function analyzeOpportunities(
  */
 export async function getAffiliatePrograms(
   tier?: number,
-  category?: string
+  category?: string,
 ): Promise<{ affiliates: AffiliateProgram[]; count: number }> {
   const token = await getAuthToken();
   const params = new URLSearchParams();
   if (tier !== undefined) params.append('tier', tier.toString());
   if (category) params.append('category', category);
 
-  const response = await fetch(buildApiUrl(`/api/opportunities/affiliates?${params.toString()}`), {
-    headers: { 'Authorization': `Bearer ${token}` }
-  });
+  const response = await fetch(
+    buildApiUrl(`/api/offers/affiliates?${params.toString()}`),
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
 
   if (!response.ok) {
     throw new Error(`Failed to get affiliates: ${response.statusText}`);
@@ -329,8 +311,8 @@ export async function getAffiliateStats(): Promise<{
   byCategory: Array<{ category: string; count: number }>;
 }> {
   const token = await getAuthToken();
-  const response = await fetch(buildApiUrl('/api/opportunities/stats'), {
-    headers: { 'Authorization': `Bearer ${token}` }
+  const response = await fetch(buildApiUrl('/api/offers/stats'), {
+    headers: { Authorization: `Bearer ${token}` },
   });
 
   if (!response.ok) {
@@ -341,17 +323,19 @@ export async function getAffiliateStats(): Promise<{
 }
 
 /**
- * Track analytics event (opportunity shown, clicked, dismissed, etc.)
+ * Track analytics event (offer shown, clicked, dismissed, etc.)
  */
-export async function trackAnalyticsEvent(event: AnalyticsEvent): Promise<{ success: boolean }> {
+export async function trackAnalyticsEvent(
+  event: AnalyticsEvent,
+): Promise<{ success: boolean }> {
   const token = await getAuthToken();
-  const response = await fetch(buildApiUrl('/api/opportunities/analytics'), {
+  const response = await fetch(buildApiUrl('/api/offers/analytics'), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`
+      Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify(event)
+    body: JSON.stringify(event),
   });
 
   if (!response.ok) {
@@ -364,31 +348,23 @@ export async function trackAnalyticsEvent(event: AnalyticsEvent): Promise<{ succ
 /**
  * Get affiliate performance metrics
  */
-export async function getPerformanceMetrics(): Promise<{ performance: PerformanceMetric[] }> {
+export async function getPerformanceMetrics(): Promise<{
+  performance: PerformanceMetric[];
+}> {
   const token = await getAuthToken();
-  const response = await fetch(buildApiUrl('/api/opportunities/analytics/performance'), {
-    headers: { 'Authorization': `Bearer ${token}` }
-  });
+  const response = await fetch(
+    buildApiUrl('/api/offers/analytics/performance'),
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
 
   if (!response.ok) {
-    throw new Error(`Failed to get performance metrics: ${response.statusText}`);
+    throw new Error(
+      `Failed to get performance metrics: ${response.statusText}`,
+    );
   }
 
   return await response.json();
 }
 
-/**
- * Get actionable insights for optimization
- */
-export async function getAnalyticsInsights(): Promise<AnalyticsInsights> {
-  const token = await getAuthToken();
-  const response = await fetch(buildApiUrl('/api/opportunities/analytics/insights'), {
-    headers: { 'Authorization': `Bearer ${token}` }
-  });
-
-  if (!response.ok) {
-    throw new Error(`Failed to get insights: ${response.statusText}`);
-  }
-
-  return await response.json();
-}

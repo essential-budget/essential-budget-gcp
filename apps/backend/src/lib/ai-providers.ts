@@ -66,8 +66,27 @@ export interface StreamChunk {
   };
 }
 
+interface CacheMetadata {
+  cacheName: string;
+  createdAt: number; // Unix timestamp
+  ttl: number; // Seconds
+}
+
 class AIProviderService {
   private gemini: GoogleGenerativeAI | null = null;
+
+  // Models that support context caching
+  private static CACHE_SUPPORTED_MODELS = new Set([
+    'gemini-1.5-pro',
+    'gemini-1.5-flash',
+    'gemini-1.5-flash-8b',
+    'gemini-2.0-flash-exp',
+    'gemini-2.5-flash',
+  ]);
+
+  // In-memory cache storage: cacheKey -> cache metadata
+  // Maps cache keys (e.g., "affiliate-catalog-v2-33") to Gemini cache names
+  private cacheStore = new Map<string, CacheMetadata>();
 
   constructor() {
     // Primary AI Configuration - Always initialize Gemini
@@ -76,6 +95,47 @@ class AIProviderService {
     } else {
       console.warn('GEMINI_API_KEY not configured - AI features will not work');
     }
+  }
+
+  /**
+   * Check if a model supports context caching
+   * Note: Flash Lite does NOT support caching
+   */
+  private modelSupportsCache(model: string): boolean {
+    return AIProviderService.CACHE_SUPPORTED_MODELS.has(model);
+  }
+
+  /**
+   * Get cached content name if valid cache exists
+   * Returns null if no cache or cache is expired
+   */
+  private getValidCacheName(cacheKey: string): string | null {
+    const cached = this.cacheStore.get(cacheKey);
+    if (!cached) return null;
+
+    // Check if cache is still valid (with 5 minute buffer before expiry)
+    const now = Date.now();
+    const expiresAt = cached.createdAt + (cached.ttl * 1000);
+    const bufferMs = 5 * 60 * 1000; // 5 minutes
+
+    if (now < expiresAt - bufferMs) {
+      return cached.cacheName;
+    }
+
+    // Cache expired - remove from store
+    this.cacheStore.delete(cacheKey);
+    return null;
+  }
+
+  /**
+   * Store cache metadata for reuse
+   */
+  private storeCacheMetadata(cacheKey: string, cacheName: string, ttl: number): void {
+    this.cacheStore.set(cacheKey, {
+      cacheName,
+      createdAt: Date.now(),
+      ttl,
+    });
   }
 
   getProviderForReasoningLevel(level: ReasoningLevel): {
@@ -350,6 +410,28 @@ class AIProviderService {
   ): Promise<AIResponseWithCache> {
     if (!this.gemini) throw new Error('Gemini is not configured');
 
+    // Check if model supports caching upfront
+    if (!this.modelSupportsCache(model)) {
+      console.log(`[AI Provider] Model ${model} does not support caching - using non-cached completion`);
+
+      // Merge system prompt with user messages
+      const mergedMessages = [
+        { role: 'system' as const, content: cacheConfig.systemPrompt },
+        ...messages
+      ];
+
+      const response = await this.getGeminiCompletion(mergedMessages, model, temperature);
+
+      // Return with empty cache info
+      return {
+        ...response,
+        cacheInfo: {
+          cacheHit: false,
+          cachedTokens: 0
+        }
+      };
+    }
+
     const maxRetries = 3;
     let lastError: Error | null = null;
 
@@ -359,72 +441,83 @@ class AIProviderService {
 
         const effectiveTemperature = temperature ?? this.getDefaultTemperature(model);
         const ttl = cacheConfig.ttlSeconds || 21600; // Default 6 hours
+        const cacheKey = cacheConfig.cacheKey || 'system-prompt-cache';
 
-        // Build the cached content request
-        const cachedContent = {
-          model: `models/${model}`,
-          contents: [
-            {
-              role: 'user',
-              parts: [{ text: cacheConfig.systemPrompt }]
-            }
-          ],
-          ttl: `${ttl}s`,
-          displayName: cacheConfig.cacheKey || 'system-prompt-cache'
-        };
+        // Check if we have a valid cached content already
+        let cacheName = this.getValidCacheName(cacheKey);
 
-        console.log('[AI Provider] Creating cached content, TTL:', ttl, 'seconds');
+        if (cacheName) {
+          console.log(`[AI Provider] Reusing existing cache: ${cacheName}`);
+        } else {
+          // No valid cache - create new one
+          console.log('[AI Provider] Creating new cached content, TTL:', ttl, 'seconds');
 
-        // Create or retrieve cache using REST API
-        // Note: GoogleGenerativeAI SDK doesn't support caching yet, so we use fetch
-        const apiKey = process.env.GEMINI_API_KEY;
-        if (!apiKey) throw new Error('GEMINI_API_KEY not configured');
-
-        const cacheResponse = await globalThis.fetch(
-          `https://generativelanguage.googleapis.com/v1beta/cachedContents`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-goog-api-key': apiKey
-            },
-            body: JSON.stringify(cachedContent)
-          }
-        );
-
-        if (!cacheResponse.ok) {
-          const errorData = await cacheResponse.text();
-
-          // Check if cache is too small (< 1024 tokens required by Gemini)
-          // In this case, fallback to non-cached completion
-          if (cacheResponse.status === 400 && errorData.includes('too small')) {
-            console.log('[AI Provider] Cache too small (<1024 tokens), falling back to non-cached completion');
-
-            // Merge system prompt with user messages and call non-cached version
-            const mergedMessages = [
-              { role: 'system' as const, content: cacheConfig.systemPrompt },
-              ...messages
-            ];
-
-            const response = await this.getGeminiCompletion(mergedMessages, model, temperature);
-
-            // Return with empty cache info to indicate no caching was used
-            return {
-              ...response,
-              cacheInfo: {
-                cacheHit: false,
-                cachedTokens: 0
+          // Build the cached content request
+          const cachedContent = {
+            model: `models/${model}`,
+            contents: [
+              {
+                role: 'user',
+                parts: [{ text: cacheConfig.systemPrompt }]
               }
-            };
+            ],
+            ttl: `${ttl}s`,
+            displayName: cacheKey
+          };
+
+          // Create cache using REST API
+          // Note: GoogleGenerativeAI SDK doesn't support caching yet, so we use fetch
+          const apiKey = process.env.GEMINI_API_KEY;
+          if (!apiKey) throw new Error('GEMINI_API_KEY not configured');
+
+          const cacheResponse = await globalThis.fetch(
+            `https://generativelanguage.googleapis.com/v1beta/cachedContents`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': apiKey
+              },
+              body: JSON.stringify(cachedContent)
+            }
+          );
+
+          if (!cacheResponse.ok) {
+            const errorData = await cacheResponse.text();
+
+            // Check if cache is too small (< 1024 tokens required by Gemini)
+            // In this case, fallback to non-cached completion
+            if (cacheResponse.status === 400 && errorData.includes('too small')) {
+              console.log('[AI Provider] Cache too small (<1024 tokens), falling back to non-cached completion');
+
+              // Merge system prompt with user messages and call non-cached version
+              const mergedMessages = [
+                { role: 'system' as const, content: cacheConfig.systemPrompt },
+                ...messages
+              ];
+
+              const response = await this.getGeminiCompletion(mergedMessages, model, temperature);
+
+              // Return with empty cache info to indicate no caching was used
+              return {
+                ...response,
+                cacheInfo: {
+                  cacheHit: false,
+                  cachedTokens: 0
+                }
+              };
+            }
+
+            throw new Error(`Failed to create cache: ${cacheResponse.status} ${errorData}`);
           }
 
-          throw new Error(`Failed to create cache: ${cacheResponse.status} ${errorData}`);
+          const cache = await cacheResponse.json() as { name: string };
+          cacheName = cache.name;
+
+          // Store cache metadata for future reuse
+          this.storeCacheMetadata(cacheKey, cacheName, ttl);
+          console.log(`[AI Provider] Cache created and stored: ${cacheName}`);
         }
-
-        const cache = await cacheResponse.json() as { name: string };
-        const cacheName = cache.name;
-
-        console.log('[AI Provider] Cache created:', cacheName);
 
         // Now use the cached content with the generative model
         // Note: SDK expects full CachedContent type, but API only needs { name: string }

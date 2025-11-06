@@ -85,12 +85,14 @@ CREATE TABLE user_settings (
   ai_reasoning_level TEXT DEFAULT 'low' CHECK (ai_reasoning_level IN ('minimal', 'low', 'medium', 'high')),
   use_integrated_ai BOOLEAN DEFAULT true,
   dismiss_history_limit_warning BOOLEAN DEFAULT false,
+  dont_ask_ai_offers BOOLEAN DEFAULT false,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 COMMENT ON COLUMN user_settings.max_events_per_day IS 'Maximum number of events to display per day in calendar month view (NULL = show all)';
 COMMENT ON COLUMN user_settings.dismiss_history_limit_warning IS 'When true, user has permanently dismissed the history limit warning modal (free tier only)';
+COMMENT ON COLUMN user_settings.dont_ask_ai_offers IS 'When true, user has consented to AI-enhanced offer detection and won''t be prompted again. When false, user will see consent modal before AI analysis.';
 
 -- Subscriptions table
 CREATE TABLE subscriptions (
@@ -230,10 +232,18 @@ CREATE TABLE ai_usage (
   -- Performance metrics
   response_time_ms INTEGER NOT NULL,
 
-  -- Cost tracking (in USD cents to avoid floating point issues)
-  prompt_cost_cents INTEGER NOT NULL,
-  completion_cost_cents INTEGER NOT NULL,
-  total_cost_cents INTEGER NOT NULL,
+  -- Cost tracking (in USD cents with fractional precision for accurate tracking)
+  -- NUMERIC(10,5) supports fractional cents needed for low-cost models
+  -- Example: Flash-Lite at $0.10 per 1M tokens = 0.0001 cents per token
+  prompt_cost_cents NUMERIC(10,5) NOT NULL,
+  completion_cost_cents NUMERIC(10,5) NOT NULL,
+  total_cost_cents NUMERIC(10,5) NOT NULL,
+
+  -- Context caching metrics (Gemini-specific feature)
+  cache_hit BOOLEAN DEFAULT false, -- Whether cached content was used
+  cached_tokens INTEGER DEFAULT 0, -- Number of tokens served from cache (75% discount)
+  cache_name TEXT, -- Gemini cache resource name (e.g., "cachedContents/xyz")
+  cache_key TEXT, -- Application-defined cache key for tracking
 
   -- Additional context
   request_id TEXT, -- Internal request ID generated for this AI call
@@ -251,6 +261,9 @@ CREATE INDEX idx_ai_usage_created_at ON ai_usage(created_at DESC);
 CREATE INDEX idx_ai_usage_user_created ON ai_usage(user_id, created_at);
 CREATE INDEX idx_ai_usage_endpoint ON ai_usage(endpoint);
 CREATE INDEX idx_ai_usage_model ON ai_usage(model);
+-- Cache analytics index
+CREATE INDEX idx_ai_usage_cache_hit ON ai_usage(cache_hit) WHERE cache_hit = true;
+CREATE INDEX idx_ai_usage_cache_key ON ai_usage(cache_key) WHERE cache_key IS NOT NULL;
 
 -- Monthly aggregated view for quick limit checking
 CREATE MATERIALIZED VIEW ai_usage_monthly AS
@@ -261,8 +274,11 @@ SELECT
   SUM(total_tokens) AS total_tokens,
   SUM(prompt_tokens) AS prompt_tokens,
   SUM(completion_tokens) AS completion_tokens,
+  SUM(cached_tokens) AS cached_tokens,
   SUM(total_cost_cents) AS total_cost_cents,
   AVG(response_time_ms) AS avg_response_time_ms,
+  COUNT(*) FILTER (WHERE cache_hit = true) AS cache_hits,
+  COUNT(*) FILTER (WHERE cache_hit = false) AS cache_misses,
   MAX(created_at) AS last_request_at
 FROM ai_usage
 GROUP BY user_id, date_trunc('month', created_at);
@@ -783,6 +799,7 @@ SELECT
   us.ai_reasoning_level AS "aiReasoningLevel",
   us.use_integrated_ai AS "useIntegratedAI",
   us.dismiss_history_limit_warning AS "dismissHistoryLimitWarning",
+  us.dont_ask_ai_offers AS "dontAskAiOffers",
 
   -- Email preferences as nested object
   json_build_object(
@@ -869,7 +886,7 @@ BEGIN
     v_settings := p_settings::JSONB;
 
     INSERT INTO user_settings (
-      user_id, last_selected_budget_id, planner_header_type, max_events_per_day, timezone, ai_enabled, ai_reasoning_level, use_integrated_ai, dismiss_history_limit_warning
+      user_id, last_selected_budget_id, planner_header_type, max_events_per_day, timezone, ai_enabled, ai_reasoning_level, use_integrated_ai, dismiss_history_limit_warning, dont_ask_ai_offers
     ) VALUES (
       p_user_id,
       (v_settings->>'bgt')::UUID,
@@ -879,7 +896,8 @@ BEGIN
       (v_settings->>'aiEnabled')::BOOLEAN,
       v_settings->>'aiReasoningLevel',
       (v_settings->>'useIntegratedAI')::BOOLEAN,
-      (v_settings->>'dismissHistoryLimitWarning')::BOOLEAN
+      (v_settings->>'dismissHistoryLimitWarning')::BOOLEAN,
+      (v_settings->>'dontAskAiOffers')::BOOLEAN
     )
     ON CONFLICT (user_id) DO UPDATE SET
       last_selected_budget_id = CASE WHEN v_settings ? 'bgt' THEN EXCLUDED.last_selected_budget_id ELSE user_settings.last_selected_budget_id END,
@@ -890,6 +908,7 @@ BEGIN
       ai_reasoning_level = CASE WHEN v_settings ? 'aiReasoningLevel' THEN EXCLUDED.ai_reasoning_level ELSE user_settings.ai_reasoning_level END,
       use_integrated_ai = CASE WHEN v_settings ? 'useIntegratedAI' THEN EXCLUDED.use_integrated_ai ELSE user_settings.use_integrated_ai END,
       dismiss_history_limit_warning = CASE WHEN v_settings ? 'dismissHistoryLimitWarning' THEN EXCLUDED.dismiss_history_limit_warning ELSE user_settings.dismiss_history_limit_warning END,
+      dont_ask_ai_offers = CASE WHEN v_settings ? 'dontAskAiOffers' THEN EXCLUDED.dont_ask_ai_offers ELSE user_settings.dont_ask_ai_offers END,
       updated_at = NOW();
   END IF;
 END;

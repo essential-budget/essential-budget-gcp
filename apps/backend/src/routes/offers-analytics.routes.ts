@@ -1,14 +1,17 @@
 /**
- * Opportunities Analytics Routes
+ * Offers Analytics Routes
  *
- * API endpoints for affiliate opportunity analytics tracking and reporting.
+ * API endpoints for affiliate offer analytics tracking and reporting.
  *
  * Single Responsibility: Route handlers for analytics features
  */
 
 import { Hono } from 'hono';
 import { authMiddleware } from '../middleware/auth';
-import { createUserRepository, createAffiliateAnalyticsRepository } from '../repositories';
+import {
+  createUserRepository,
+  createAffiliateAnalyticsRepository,
+} from '../repositories';
 import { z } from 'zod';
 import { HTTPException } from 'hono/http-exception';
 import type { DecodedIdToken } from 'firebase-admin/auth';
@@ -40,15 +43,20 @@ async function ensurePostgresUser(
 // Validation schemas
 const AnalyticsEventSchema = z.object({
   affiliateId: z.string(),
-  eventType: z.enum(['opportunity_shown', 'opportunity_clicked', 'opportunity_dismissed', 'conversion_reported']),
+  eventType: z.enum([
+    'offer_shown',
+    'offer_clicked',
+    'offer_dismissed',
+    'conversion_reported',
+  ]),
   context: z.record(z.string(), z.unknown()).optional().default({}),
-  sessionId: z.string().optional()
+  sessionId: z.string().optional(),
 });
 
 /**
- * POST /api/opportunities/analytics
+ * POST /api/offers/analytics
  *
- * Track affiliate opportunity interaction events.
+ * Track affiliate offer interaction events.
  * Used for data-driven optimization of recommendations.
  *
  * Security:
@@ -58,7 +66,7 @@ const AnalyticsEventSchema = z.object({
  * Request Body:
  * {
  *   "affiliateId": "hysa-cit-bank",
- *   "eventType": "opportunity_shown" | "opportunity_clicked" | "opportunity_dismissed" | "conversion_reported",
+ *   "eventType": "offer_shown" | "offer_clicked" | "offer_dismissed" | "conversion_reported",
  *   "context": {...},  // Optional metadata
  *   "sessionId": "..."  // Optional session tracking
  * }
@@ -77,7 +85,7 @@ router.post('/', async (c) => {
   if (!validationResult.success) {
     throw new HTTPException(400, {
       message: 'Invalid analytics data',
-      cause: validationResult.error
+      cause: validationResult.error,
     });
   }
 
@@ -91,21 +99,20 @@ router.post('/', async (c) => {
       eventType,
       context: context || {},
       sessionId: sessionId || null,
-      correlationId: c.get('correlationId') || null
+      correlationId: c.get('correlationId') || null,
     });
 
     return c.json({ success: true });
-
   } catch (error) {
     console.error('Error tracking analytics event:', error);
     throw new HTTPException(500, {
-      message: 'Failed to track event'
+      message: 'Failed to track event',
     });
   }
 });
 
 /**
- * GET /api/opportunities/analytics/performance
+ * GET /api/offers/analytics/performance
  *
  * Get affiliate performance metrics (last 30 days).
  * Returns CTR, conversion rates, revenue estimates.
@@ -126,66 +133,10 @@ router.get('/performance', async (c) => {
     const performance = await analyticsRepo.getPerformanceMetrics();
 
     return c.json({ performance });
-
   } catch (error) {
     console.error('Error fetching performance data:', error);
     throw new HTTPException(500, {
-      message: 'Failed to fetch performance data'
-    });
-  }
-});
-
-/**
- * GET /api/opportunities/analytics/insights
- *
- * Get actionable insights for optimization.
- * Includes top performers, underperformers, and recommendations.
- *
- * Security:
- * - Requires authentication
- *
- * Response:
- * {
- *   "topPerformers": [...],
- *   "underperformers": [...],
- *   "userEngagement": {...}
- * }
- */
-router.get('/insights', async (c) => {
-  const user = c.get('user');
-  if (!user) return c.json({ error: 'Unauthorized' }, 401);
-
-  const options = getRepositoryOptions(c);
-  const pgUser = await ensurePostgresUser(user.uid, user.email, options);
-
-  try {
-    const analyticsRepo = createAffiliateAnalyticsRepository(options);
-
-    // Fetch analytics data
-    const [topPerformers, underperformers, userEngagement, overallStats] = await Promise.all([
-      analyticsRepo.getTopPerformers(),
-      analyticsRepo.getUnderperformers(),
-      analyticsRepo.getUserEngagement(pgUser.id),
-      analyticsRepo.getOverallStats()
-    ]);
-
-    return c.json({
-      topPerformers,
-      underperformers,
-      userEngagement: userEngagement || {
-        shown_count: 0,
-        click_count: 0,
-        unique_opportunities_seen: 0,
-        engagement_rate: 0,
-        engagement_segment: 'new'
-      },
-      overallStats
-    });
-
-  } catch (error) {
-    console.error('Error fetching insights:', error);
-    throw new HTTPException(500, {
-      message: 'Failed to fetch insights'
+      message: 'Failed to fetch performance data',
     });
   }
 });

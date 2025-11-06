@@ -198,14 +198,16 @@ export class TrackedAIProvider {
         promptCostCents: costs.promptCostCents,
         completionCostCents: costs.completionCostCents,
         totalCostCents: costs.totalCostCents,
+        // Cache fields
+        cacheHit: response.cacheInfo?.cacheHit || false,
+        cachedTokens: response.cacheInfo?.cachedTokens || 0,
+        cacheName: response.cacheInfo?.cacheName,
+        cacheKey: cacheConfig.cacheKey,
+        // Request tracking
         requestId,
         correlationId,
         metadata: {
           temperature: response.temperature,
-          cacheHit: response.cacheInfo?.cacheHit || false,
-          cachedTokens: response.cacheInfo?.cachedTokens || 0,
-          cacheName: response.cacheInfo?.cacheName,
-          cacheKey: cacheConfig.cacheKey,
         },
       });
 
@@ -238,12 +240,16 @@ export class TrackedAIProvider {
         promptCostCents: 0,
         completionCostCents: 0,
         totalCostCents: 0,
+        // Cache fields (failed request)
+        cacheHit: false,
+        cachedTokens: 0,
+        cacheKey: cacheConfig.cacheKey,
+        // Request tracking
         requestId,
         correlationId,
         error: error instanceof Error ? error.message : 'Unknown error',
         metadata: {
           cacheAttempted: true,
-          cacheKey: cacheConfig.cacheKey,
         },
       });
 

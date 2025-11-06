@@ -1,7 +1,11 @@
 import { Item } from '@my-eb-app/shared/types/budget-tracker';
 import type { UpdateItem } from '@my-eb-app/shared';
 import { BaseRepository, RepositoryOptions } from './base.repository';
-import { createItemEvent, createBulkEvent, createCompositeEvent } from '../types/events';
+import {
+  createItemEvent,
+  createBulkEvent,
+  createCompositeEvent,
+} from '../types/events';
 
 // Type alias for item data without runtime fields
 type FrontendItemData = Omit<Item, 'id' | 'bgt' | 'category' | 'account'>;
@@ -109,13 +113,15 @@ export class ItemRepository extends BaseRepository<Item> {
 
     // Get all relations for each item
     const itemsWithRelations = await Promise.all(
-      items.map(item => this.getItemWithRelationsHelper((item as { id: string }).id))
+      items.map((item) =>
+        this.getItemWithRelationsHelper((item as { id: string }).id),
+      ),
     );
 
     // Transform to frontend format
     return itemsWithRelations
-      .filter(item => item !== null)
-      .map(item => this.transformToFrontend(item));
+      .filter((item) => item !== null)
+      .map((item) => this.transformToFrontend(item));
   }
 
   /**
@@ -152,7 +158,9 @@ export class ItemRepository extends BaseRepository<Item> {
               one_time_date, start_date, has_end, end_date
             ) VALUES (
               ${item.id}, ${schedule.amt}, ${schedule.rep || false},
-              ${Boolean(('wkly' in schedule && schedule.wkly) || schedule.weekly)}, ${schedule.evy || null},
+              ${Boolean(
+                ('wkly' in schedule && schedule.wkly) || schedule.weekly,
+              )}, ${schedule.evy || null},
               ${schedule.on || null}, ${schedule.beg || null},
               ${schedule.hasEnd || false}, ${schedule.end || null}
             )
@@ -192,8 +200,20 @@ export class ItemRepository extends BaseRepository<Item> {
 
       // Fetch category and account within the transaction
       const [category, account] = await Promise.all([
-        item.category_id ? this.sqlClient<DbCategory[]>`SELECT * FROM categories WHERE id = ${item.category_id}`.then(rows => rows[0] || null) : Promise.resolve(null),
-        item.account_id ? this.sqlClient<DbAccount[]>`SELECT * FROM accounts WHERE id = ${item.account_id}`.then(rows => rows[0] || null) : Promise.resolve(null)
+        item.category_id
+          ? this.sqlClient<
+              DbCategory[]
+            >`SELECT * FROM categories WHERE id = ${item.category_id}`.then(
+              (rows) => rows[0] || null,
+            )
+          : Promise.resolve(null),
+        item.account_id
+          ? this.sqlClient<
+              DbAccount[]
+            >`SELECT * FROM accounts WHERE id = ${item.account_id}`.then(
+              (rows) => rows[0] || null,
+            )
+          : Promise.resolve(null),
       ]);
 
       console.log('*** ItemRepository.create: Item returned from DB:', {
@@ -247,9 +267,21 @@ export class ItemRepository extends BaseRepository<Item> {
       // Publish event (will be queued in transaction)
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
       if (!this.firebaseUid) {
-        throw new Error(`[ITEM CREATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+        throw new Error(
+          `[ITEM CREATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`,
+        );
       }
-      await this.publishEvent(createItemEvent('create', this.firebaseUid, budgetId, item.id, frontendItem as Item, this.correlationId, sharedUsers));
+      await this.publishEvent(
+        createItemEvent(
+          'create',
+          this.firebaseUid,
+          budgetId,
+          item.id,
+          frontendItem as Item,
+          this.correlationId,
+          sharedUsers,
+        ),
+      );
 
       return frontendItem;
     });
@@ -283,7 +315,9 @@ export class ItemRepository extends BaseRepository<Item> {
       // CRITICAL CASCADE RULE: If schedules are changing, DELETE ALL RELATED DATA
       // Reason: Schedule changes cause position recalculation, making old data point to wrong events
       if (schedulesChanged) {
-        console.log(`[Item Update] Schedules changed for item ${itemId}, cascading delete of all transactions and item_event_changes`);
+        console.log(
+          `[Item Update] Schedules changed for item ${itemId}, cascading delete of all transactions and item_event_changes`,
+        );
         await this.sqlClient`
           DELETE FROM transactions WHERE item_id = ${itemId}
         `;
@@ -297,7 +331,9 @@ export class ItemRepository extends BaseRepository<Item> {
         const { sql } = await import('../db/config');
         const [updated] = await this.sqlClient`
           UPDATE items
-          SET ${sql(updateData)}, updated_at = NOW() /* sql-injection-ignore: postgres.js helper - safe */
+          SET ${sql(
+            updateData,
+          )}, updated_at = NOW() /* sql-injection-ignore: postgres.js helper - safe */
           WHERE id = ${itemId}
           RETURNING *
         `;
@@ -321,7 +357,9 @@ export class ItemRepository extends BaseRepository<Item> {
               one_time_date, start_date, has_end, end_date
             ) VALUES (
               ${itemId}, ${schedule.amt}, ${schedule.rep || false},
-              ${Boolean(('wkly' in schedule && schedule.wkly) || schedule.weekly)}, ${schedule.evy || null},
+              ${Boolean(
+                ('wkly' in schedule && schedule.wkly) || schedule.weekly,
+              )}, ${schedule.evy || null},
               ${schedule.on || null}, ${schedule.beg || null},
               ${schedule.hasEnd || false}, ${schedule.end || null}
             )
@@ -351,7 +389,10 @@ export class ItemRepository extends BaseRepository<Item> {
       // Update resolved positions if provided (supports Fresh Start vs Preserve Sequence)
       // Uses bulk operations for scalability (5M MAU)
       if (data.res !== undefined) {
-        console.log(`[Item Update] Updating resolved positions for item ${itemId}:`, data.res);
+        console.log(
+          `[Item Update] Updating resolved positions for item ${itemId}:`,
+          data.res,
+        );
 
         if (data.res.length === 0) {
           // Fresh Start: Delete all positions
@@ -379,7 +420,10 @@ export class ItemRepository extends BaseRepository<Item> {
       // Update deleted positions if provided (supports Fresh Start vs Preserve Sequence)
       // Uses bulk operations for scalability (5M MAU)
       if (data.del !== undefined) {
-        console.log(`[Item Update] Updating deleted positions for item ${itemId}:`, data.del);
+        console.log(
+          `[Item Update] Updating deleted positions for item ${itemId}:`,
+          data.del,
+        );
 
         if (data.del.length === 0) {
           // Fresh Start: Delete all positions
@@ -409,14 +453,28 @@ export class ItemRepository extends BaseRepository<Item> {
       const frontendItem = this.transformToFrontend(itemWithRelations);
 
       // Get shared users for SSE event distribution
-      const sharedUsers = await this.getSharedUserIds(itemWithRelations!.budget_id);
+      const sharedUsers = await this.getSharedUserIds(
+        itemWithRelations!.budget_id,
+      );
 
       // Publish event (will be queued in transaction)
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
       if (!this.firebaseUid) {
-        throw new Error(`[ITEM UPDATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+        throw new Error(
+          `[ITEM UPDATE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`,
+        );
       }
-      await this.publishEvent(createItemEvent('update', this.firebaseUid, itemWithRelations!.budget_id, itemId, frontendItem as Item, this.correlationId, sharedUsers));
+      await this.publishEvent(
+        createItemEvent(
+          'update',
+          this.firebaseUid,
+          itemWithRelations!.budget_id,
+          itemId,
+          frontendItem as Item,
+          this.correlationId,
+          sharedUsers,
+        ),
+      );
 
       return frontendItem;
     });
@@ -466,20 +524,23 @@ export class ItemRepository extends BaseRepository<Item> {
   /**
    * Reorder items within a budget
    */
-  async reorderItems(budgetId: string, itemOrders: Array<{ id: string; sort: number }>) {
+  async reorderItems(
+    budgetId: string,
+    itemOrders: Array<{ id: string; sort: number }>,
+  ) {
     // Update sort order for multiple items in a transaction
     const promises = itemOrders.map(({ id, sort }) =>
-      this.queryUpdate(id, { sort_order: sort })
+      this.queryUpdate(id, { sort_order: sort }),
     );
     const results = await Promise.all(promises);
     // Count only successful updates (non-null results)
-    const updatedCount = results.filter(result => result !== null).length;
+    const updatedCount = results.filter((result) => result !== null).length;
 
     // Fetch updated items with full category/account objects and send bulk event
     if (updatedCount > 0 && this.firebaseUid) {
-      const itemIds = itemOrders.map(o => o.id);
+      const itemIds = itemOrders.map((o) => o.id);
       const updatedItems = await Promise.all(
-        itemIds.map(id => this.getItemWithRelationsHelper(id))
+        itemIds.map((id) => this.getItemWithRelationsHelper(id)),
       );
 
       // Get shared users for SSE event distribution
@@ -487,23 +548,25 @@ export class ItemRepository extends BaseRepository<Item> {
 
       // Transform to frontend format and prepare entities array
       const entities = updatedItems
-        .filter(item => item !== null)
-        .map(item => ({
+        .filter((item) => item !== null)
+        .map((item) => ({
           id: item!.id,
           data: this.transformToFrontend(item),
         }));
 
       // Send ONE bulk event with all full entities
-      await this.publishEvent(createBulkEvent(
-        'item',
-        'reorder',
-        budgetId,
-        entities,
-        { itemOrders },
-        this.firebaseUid,
-        this.correlationId,
-        sharedUsers,
-      ));
+      await this.publishEvent(
+        createBulkEvent(
+          'item',
+          'reorder',
+          budgetId,
+          entities,
+          { itemOrders },
+          this.firebaseUid,
+          this.correlationId,
+          sharedUsers,
+        ),
+      );
     }
 
     return updatedCount;
@@ -513,7 +576,11 @@ export class ItemRepository extends BaseRepository<Item> {
    * Bulk update account references
    * Uses a single SQL UPDATE for all items (fast!)
    */
-  async updateAccountReferences(budgetId: string, oldAccountId: string, newAccountId?: string) {
+  async updateAccountReferences(
+    budgetId: string,
+    oldAccountId: string,
+    newAccountId?: string,
+  ) {
     // Bulk update all items with the old account ID in a SINGLE query
     const accountUpdated = await this.sqlClient<Array<{ id: string }>>`
       UPDATE items
@@ -535,11 +602,11 @@ export class ItemRepository extends BaseRepository<Item> {
     // Fetch updated items with full category/account objects and send bulk event
     if (totalUpdatedCount > 0 && this.firebaseUid) {
       const allItemIds = [
-        ...accountUpdated.map(i => i.id),
-        ...transferUpdated.map(i => i.id)
+        ...accountUpdated.map((i) => i.id),
+        ...transferUpdated.map((i) => i.id),
       ];
       const updatedItems = await Promise.all(
-        allItemIds.map(id => this.getItemWithRelationsHelper(id))
+        allItemIds.map((id) => this.getItemWithRelationsHelper(id)),
       );
 
       // Get shared users for SSE event distribution
@@ -547,23 +614,25 @@ export class ItemRepository extends BaseRepository<Item> {
 
       // Transform to frontend format and prepare entities array
       const entities = updatedItems
-        .filter(item => item !== null)
-        .map(item => ({
+        .filter((item) => item !== null)
+        .map((item) => ({
           id: item!.id,
           data: this.transformToFrontend(item),
         }));
 
       // Send ONE bulk event with all full entities
-      await this.publishEvent(createBulkEvent(
-        'item',
-        'updateAccountReferences',
-        budgetId,
-        entities,
-        { oldAccountId, newAccountId },
-        this.firebaseUid,
-        this.correlationId,
-        sharedUsers,
-      ));
+      await this.publishEvent(
+        createBulkEvent(
+          'item',
+          'updateAccountReferences',
+          budgetId,
+          entities,
+          { oldAccountId, newAccountId },
+          this.firebaseUid,
+          this.correlationId,
+          sharedUsers,
+        ),
+      );
     }
 
     return totalUpdatedCount;
@@ -573,7 +642,10 @@ export class ItemRepository extends BaseRepository<Item> {
    * Bulk delete all items associated with an account
    * Sends a composite delete SSE event
    */
-  async bulkDeleteByAccountId(budgetId: string, accountId: string): Promise<number> {
+  async bulkDeleteByAccountId(
+    budgetId: string,
+    accountId: string,
+  ): Promise<number> {
     // First, get all item IDs that will be deleted
     const itemsToDelete = await this.sqlClient<Array<{ id: string }>>`
       SELECT id FROM items
@@ -584,7 +656,7 @@ export class ItemRepository extends BaseRepository<Item> {
       return 0;
     }
 
-    const itemIds = itemsToDelete.map(item => item.id);
+    const itemIds = itemsToDelete.map((item) => item.id);
 
     // Delete all items in a single query (CASCADE will handle schedules, monthly_dates, etc.)
     await this.sqlClient`
@@ -600,7 +672,7 @@ export class ItemRepository extends BaseRepository<Item> {
       // Send composite event for bulk item deletion
       const event = createCompositeEvent(
         'deleted',
-        itemIds.map(id => ({ entityType: 'item', entityId: id })),
+        itemIds.map((id) => ({ entityType: 'item', entityId: id })),
         budgetId,
         this.firebaseUid,
         this.correlationId,
@@ -627,7 +699,10 @@ export class ItemRepository extends BaseRepository<Item> {
    * Bulk delete all items associated with a category
    * Sends a composite delete SSE event
    */
-  async bulkDeleteByCategoryId(budgetId: string, categoryId: string): Promise<number> {
+  async bulkDeleteByCategoryId(
+    budgetId: string,
+    categoryId: string,
+  ): Promise<number> {
     // First, get all item IDs that will be deleted
     const itemsToDelete = await this.sqlClient<Array<{ id: string }>>`
       SELECT id FROM items
@@ -638,7 +713,7 @@ export class ItemRepository extends BaseRepository<Item> {
       return 0;
     }
 
-    const itemIds = itemsToDelete.map(item => item.id);
+    const itemIds = itemsToDelete.map((item) => item.id);
 
     // Delete all items in a single query (CASCADE will handle schedules, monthly_dates, etc.)
     await this.sqlClient`
@@ -654,7 +729,7 @@ export class ItemRepository extends BaseRepository<Item> {
       // Send composite event for bulk item deletion
       const event = createCompositeEvent(
         'deleted',
-        itemIds.map(id => ({ entityType: 'item', entityId: id })),
+        itemIds.map((id) => ({ entityType: 'item', entityId: id })),
         budgetId,
         this.firebaseUid,
         this.correlationId,
@@ -680,24 +755,30 @@ export class ItemRepository extends BaseRepository<Item> {
   /**
    * Bulk update category references
    */
-  async updateCategoryReferences(budgetId: string, oldCategoryId: string, newCategoryId?: string) {
+  async updateCategoryReferences(
+    budgetId: string,
+    oldCategoryId: string,
+    newCategoryId?: string,
+  ) {
     // Find all items with the old category ID
     const items = await this.queryFindByCategoryId(budgetId, oldCategoryId);
 
     // Update each item with the new category ID (or empty string if removing)
-    const promises = items.map(item =>
-      this.queryUpdate((item as { id: string }).id, { category_id: newCategoryId || '' })
+    const promises = items.map((item) =>
+      this.queryUpdate((item as { id: string }).id, {
+        category_id: newCategoryId || '',
+      }),
     );
     const results = await Promise.all(promises);
 
     // Count only successful updates (non-null results)
-    const updatedCount = results.filter(result => result !== null).length;
+    const updatedCount = results.filter((result) => result !== null).length;
 
     // Fetch updated items with full category/account objects and send bulk event
     if (updatedCount > 0 && this.firebaseUid) {
-      const itemIds = items.map(i => (i as { id: string }).id);
+      const itemIds = items.map((i) => (i as { id: string }).id);
       const updatedItems = await Promise.all(
-        itemIds.map(id => this.getItemWithRelationsHelper(id))
+        itemIds.map((id) => this.getItemWithRelationsHelper(id)),
       );
 
       // Get shared users for SSE event distribution
@@ -705,23 +786,25 @@ export class ItemRepository extends BaseRepository<Item> {
 
       // Transform to frontend format and prepare entities array
       const entities = updatedItems
-        .filter(item => item !== null)
-        .map(item => ({
+        .filter((item) => item !== null)
+        .map((item) => ({
           id: item!.id,
           data: this.transformToFrontend(item),
         }));
 
       // Send ONE bulk event with all full entities
-      await this.publishEvent(createBulkEvent(
-        'item',
-        'updateCategoryReferences',
-        budgetId,
-        entities,
-        { oldCategoryId, newCategoryId },
-        this.firebaseUid,
-        this.correlationId,
-        sharedUsers,
-      ));
+      await this.publishEvent(
+        createBulkEvent(
+          'item',
+          'updateCategoryReferences',
+          budgetId,
+          entities,
+          { oldCategoryId, newCategoryId },
+          this.firebaseUid,
+          this.correlationId,
+          sharedUsers,
+        ),
+      );
     }
 
     return updatedCount;
@@ -751,9 +834,21 @@ export class ItemRepository extends BaseRepository<Item> {
       // Publish event (will be queued in transaction)
       // MUST use Firebase UID for SSE routing (SSE connections are keyed by Firebase UID)
       if (!this.firebaseUid) {
-        throw new Error(`[ITEM DELETE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`);
+        throw new Error(
+          `[ITEM DELETE] Missing firebaseUid! Cannot route SSE events. PostgreSQL ID (${userId}) won't work.`,
+        );
       }
-      await this.publishEvent(createItemEvent('delete', this.firebaseUid, item.budget_id, itemId, {} as Item, this.correlationId, sharedUsers));
+      await this.publishEvent(
+        createItemEvent(
+          'delete',
+          this.firebaseUid,
+          item.budget_id,
+          itemId,
+          {} as Item,
+          this.correlationId,
+          sharedUsers,
+        ),
+      );
     });
   }
 
@@ -791,17 +886,20 @@ export class ItemRepository extends BaseRepository<Item> {
     `;
   }
 
-  private async queryUpdate(id: string, data: Partial<{
-    name: string;
-    description: string;
-    bank_description: string;
-    track_actuals: boolean;
-    auto_pay: boolean;
-    sort_order: number;
-    account_id: string;
-    category_id: string;
-    transfer_to_account_id: string | null;
-  }>) {
+  private async queryUpdate(
+    id: string,
+    data: Partial<{
+      name: string;
+      description: string;
+      bank_description: string;
+      track_actuals: boolean;
+      auto_pay: boolean;
+      sort_order: number;
+      account_id: string;
+      category_id: string;
+      transfer_to_account_id: string | null;
+    }>,
+  ) {
     const setClauses: string[] = [];
     const values: Array<string | number | boolean | null> = [id];
     let paramIndex = 2;
@@ -836,7 +934,7 @@ export class ItemRepository extends BaseRepository<Item> {
       WHERE item_id = ${itemId}
       ORDER BY position
     `;
-    return result.map(r => (r as { position: number }).position);
+    return result.map((r) => (r as { position: number }).position);
   }
 
   private async getResolvedPositions(itemId: string) {
@@ -845,7 +943,7 @@ export class ItemRepository extends BaseRepository<Item> {
       WHERE item_id = ${itemId}
       ORDER BY position
     `;
-    return result.map(r => (r as { position: number }).position);
+    return result.map((r) => (r as { position: number }).position);
   }
 
   private async addDeletedPositionQuery(itemId: string, position: number) {
@@ -878,14 +976,18 @@ export class ItemRepository extends BaseRepository<Item> {
         WHERE schedule_id = ${schedule.id}
         ORDER BY day_of_month
       `;
-      schedule.monthly_dates = monthlyDates.map(d => (d as { day_of_month: number }).day_of_month);
+      schedule.monthly_dates = monthlyDates.map(
+        (d) => (d as { day_of_month: number }).day_of_month,
+      );
 
       const weekDays = await this.sqlClient`
         SELECT day_of_week FROM schedule_weekdays
         WHERE schedule_id = ${schedule.id}
         ORDER BY day_of_week
       `;
-      schedule.week_days = weekDays.map(d => (d as { day_of_week: number }).day_of_week);
+      schedule.week_days = weekDays.map(
+        (d) => (d as { day_of_week: number }).day_of_week,
+      );
     }
 
     return schedules;
@@ -900,17 +1002,38 @@ export class ItemRepository extends BaseRepository<Item> {
     `;
   }
 
-  private async getItemWithRelationsHelper(itemId: string): Promise<DbItemWithRelations | null> {
+  private async getItemWithRelationsHelper(
+    itemId: string,
+  ): Promise<DbItemWithRelations | null> {
     const item = await this.queryFindById(itemId);
     if (!item) return null;
 
-    const [schedules, deletedPositions, resolvedPositions, transactionHashes, category, account] = await Promise.all([
+    const [
+      schedules,
+      deletedPositions,
+      resolvedPositions,
+      transactionHashes,
+      category,
+      account,
+    ] = await Promise.all([
       this.findSchedulesByItemId(itemId),
       this.getDeletedPositions(itemId),
       this.getResolvedPositions(itemId),
       this.findTransactionHashesByItemId(itemId),
-      item.category_id ? this.sqlClient<DbCategory[]>`SELECT * FROM categories WHERE id = ${item.category_id}`.then(rows => rows[0] || null) : Promise.resolve(null),
-      item.account_id ? this.sqlClient<DbAccount[]>`SELECT * FROM accounts WHERE id = ${item.account_id}`.then(rows => rows[0] || null) : Promise.resolve(null)
+      item.category_id
+        ? this.sqlClient<
+            DbCategory[]
+          >`SELECT * FROM categories WHERE id = ${item.category_id}`.then(
+            (rows) => rows[0] || null,
+          )
+        : Promise.resolve(null),
+      item.account_id
+        ? this.sqlClient<
+            DbAccount[]
+          >`SELECT * FROM accounts WHERE id = ${item.account_id}`.then(
+            (rows) => rows[0] || null,
+          )
+        : Promise.resolve(null),
     ]);
 
     return {
@@ -932,7 +1055,7 @@ export class ItemRepository extends BaseRepository<Item> {
       resolved_positions: resolvedPositions,
       transaction_hashes: transactionHashes as unknown as DbTransactionHash[],
       category: category as unknown as DbCategory | null,
-      account: account as unknown as DbAccount | null
+      account: account as unknown as DbAccount | null,
     };
   }
 
@@ -942,38 +1065,41 @@ export class ItemRepository extends BaseRepository<Item> {
   private transformToFrontend(item: DbItemWithRelations | null): Item | null {
     if (!item) return null;
 
-    console.log('*** ItemRepository.transformToFrontend: Input item:', {
-      id: item.id,
-      name: item.name,
-      transfer_to_account_id: item.transfer_to_account_id,
-      account_id: item.account_id,
-    });
-
     // CRITICAL: Validate data integrity - fail fast if references are broken
     if (!item.category) {
-      throw new Error(`Item ${item.id} ("${item.name}") has invalid category_id: ${item.category_id}. Database integrity violation.`);
+      throw new Error(
+        `Item ${item.id} ("${item.name}") has invalid category_id: ${item.category_id}. Database integrity violation.`,
+      );
     }
     if (!item.account) {
-      throw new Error(`Item ${item.id} ("${item.name}") has invalid account_id: ${item.account_id}. Database integrity violation.`);
+      throw new Error(
+        `Item ${item.id} ("${item.name}") has invalid account_id: ${item.account_id}. Database integrity violation.`,
+      );
     }
 
     // Transform schedules
-    const schedules = item.schedules.map(schedule => ({
+    const schedules = item.schedules.map((schedule) => ({
       amt: schedule.amount,
       rep: schedule.is_repeating,
       weekly: schedule.is_weekly,
       evy: schedule.interval_every,
-      on: schedule.one_time_date ? this.normalizeDateToNoonUTC(schedule.one_time_date) : undefined,
+      on: schedule.one_time_date
+        ? this.normalizeDateToNoonUTC(schedule.one_time_date)
+        : undefined,
       dts: schedule.monthly_dates || [],
-      beg: schedule.start_date ? this.normalizeDateToNoonUTC(schedule.start_date) : undefined,
+      beg: schedule.start_date
+        ? this.normalizeDateToNoonUTC(schedule.start_date)
+        : undefined,
       hasEnd: schedule.has_end,
-      end: schedule.end_date ? this.normalizeDateToNoonUTC(schedule.end_date) : undefined,
+      end: schedule.end_date
+        ? this.normalizeDateToNoonUTC(schedule.end_date)
+        : undefined,
       dys: schedule.week_days || [],
     }));
 
     // Transform transaction hashes to frontend format
     // Frontend expects: { h: hash, t: timestamp }
-    const txHsh = item.transaction_hashes.map(hash => ({
+    const txHsh = item.transaction_hashes.map((hash) => ({
       h: hash.hash,
       t: this.normalizeDateToNoonUTC(hash.processed_date), // Use 't' for timestamp, not 'd'
     }));
@@ -1026,13 +1152,6 @@ export class ItemRepository extends BaseRepository<Item> {
       upd: item.updated_at.toISOString(),
     } as Item;
 
-    console.log('*** ItemRepository.transformToFrontend: Output item:', {
-      id: result.id,
-      nm: result.nm,
-      xfr: result.xfr,
-      act: result.act,
-    });
-
     return result;
   }
 
@@ -1049,12 +1168,13 @@ export class ItemRepository extends BaseRepository<Item> {
         AND (expires_at IS NULL OR expires_at > NOW())
     `;
 
-    return shares.map(s => s.shared_with_user_id);
+    return shares.map((s) => s.shared_with_user_id);
   }
 }
 
-
 // Factory function to create repository with options
-export function createItemRepository(options?: RepositoryOptions): ItemRepository {
+export function createItemRepository(
+  options?: RepositoryOptions,
+): ItemRepository {
   return new ItemRepository(options);
 }

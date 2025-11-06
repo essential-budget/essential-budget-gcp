@@ -1383,6 +1383,7 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
   v_current_user_id UUID;
+  v_owner_count INTEGER;
 BEGIN
   -- Safely get current user ID (returns NULL if not set or empty)
   BEGIN
@@ -1405,6 +1406,24 @@ BEGIN
     RETURN COALESCE(NEW, OLD);
   END IF;
 
+  -- Allow deletion when this is the last owner
+  -- This happens during budget deletion via fn_delete_budget()
+  IF TG_OP = 'DELETE' AND OLD.permission = 'owner' AND OLD.accepted_at IS NOT NULL THEN
+    -- Count remaining owners (excluding the one being deleted)
+    SELECT COUNT(*) INTO v_owner_count
+    FROM budget_access
+    WHERE budget_id = OLD.budget_id
+      AND permission = 'owner'
+      AND accepted_at IS NOT NULL
+      AND id != OLD.id;
+
+    -- If this is the last owner, allow the deletion
+    -- This enables fn_delete_budget() to work via CASCADE
+    IF v_owner_count = 0 THEN
+      RETURN OLD;
+    END IF;
+  END IF;
+
   -- Block modification of other accepted owners
   -- Once an owner invitation is accepted, only the owner themselves can modify it
   IF OLD.permission = 'owner' AND OLD.accepted_at IS NOT NULL THEN
@@ -1418,7 +1437,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION fn_prevent_owner_modification IS
-  'Prevents owners from modifying other accepted owners'' access. Allows self-modification and modification of pending invitations.';
+  'Prevents owners from modifying other accepted owners'' access. Allows self-modification, modification of pending invitations, and deletion of last owner during budget deletion.';
 
 -- Trigger for UPDATE operations (changing permission, etc.)
 CREATE TRIGGER trigger_prevent_owner_modification_update

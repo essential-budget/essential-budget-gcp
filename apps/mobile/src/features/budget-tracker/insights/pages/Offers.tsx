@@ -1,106 +1,104 @@
 /**
- * InsightsPage (Opportunities Only)
+ * OffersPage
  *
- * Displays affiliate savings opportunities using deterministic matching
+ * Displays affiliate offers using deterministic matching
  * with optional AI enhancement after user consent.
  *
- * Single Responsibility: Orchestrate opportunity detection and render UI.
- *
- * NOTE: Financial Insights segment removed due to legal risk of AI-generated
- * financial advice. This page now focuses solely on affiliate opportunities.
+ * Single Responsibility: Orchestrate offer detection and render UI.
  */
 
 import React, { useState, useEffect } from 'react';
-import {
-  IonContent,
-  IonPage,
-  IonIcon,
-  IonText,
-} from '@ionic/react';
+import { IonContent, IonPage, IonIcon, IonText } from '@ionic/react';
 import { sparklesOutline } from 'ionicons/icons';
 import { useParams } from 'react-router-dom';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
-import OpportunitiesWidget from '../components/OpportunitiesWidget';
+import OffersWidget from '../components/OffersWidget';
 import AIConsentModal from '../components/AIConsentModal';
 import {
-  detectDeterministicOpportunities,
-  detectAIEnhancedOpportunities,
+  detectDeterministicOffers,
+  detectAIEnhancedOffers,
   updateAIConsent,
-  type OpportunityResult,
-  type OpportunitySummary,
-} from '@/api/opportunities.api';
-import './InsightsPage.scss';
+  type OfferResult,
+  type OfferSummary,
+} from '@/api/offers.api';
+import './OffersPage.scss';
 
 interface RouteParams {
   budgetId: string;
 }
 
-const InsightsPage: React.FC = () => {
+const OffersPage: React.FC = () => {
   const { budgetId } = useParams<RouteParams>();
 
-  const [opportunities, setOpportunities] = useState<OpportunityResult[]>([]);
-  const [summary, setSummary] = useState<OpportunitySummary | null>(null);
+  const [offers, setOffers] = useState<OfferResult[]>([]);
+  const [summary, setSummary] = useState<OfferSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [mode, setMode] = useState<'deterministic' | 'ai-enhanced'>('deterministic');
+  const [mode, setMode] = useState<'deterministic' | 'ai-enhanced'>(
+    'deterministic',
+  );
   const [showConsentModal, setShowConsentModal] = useState(false);
   const [hasAIConsent, setHasAIConsent] = useState(false);
 
   /**
-   * Load deterministic opportunities (no AI, no consent required)
+   * Load deterministic offers (no AI, no consent required)
    */
-  const loadDeterministicOpportunities = async () => {
+  const loadDeterministicOffers = async () => {
     if (!budgetId) return;
 
     setLoading(true);
     setError(null);
 
     try {
-      console.log('[Opportunities] Loading deterministic opportunities for budget:', budgetId);
-      const result = await detectDeterministicOpportunities(budgetId);
-      setOpportunities(result.opportunities);
+      console.log(
+        '[Offers] Loading deterministic offers for budget:',
+        budgetId,
+      );
+      const result = await detectDeterministicOffers(budgetId);
+      setOffers(result.offers);
       setSummary(result.summary);
       setMode(result.usedAI ? 'ai-enhanced' : 'deterministic');
     } catch (err) {
-      console.error('Failed to load deterministic opportunities:', err);
-      setError(
-        err instanceof Error ? err.message : 'Failed to load opportunities',
-      );
+      console.error('Failed to load deterministic offers:', err);
+      setError(err instanceof Error ? err.message : 'Failed to load offers');
     } finally {
       setLoading(false);
     }
   };
 
   /**
-   * Load AI-enhanced opportunities (requires consent)
+   * Load AI-enhanced offers (requires consent)
    */
-  const loadAIEnhancedOpportunities = async () => {
+  const loadAIEnhancedOffers = async () => {
     if (!budgetId) return;
 
     setLoading(true);
     setError(null);
 
     try {
-      console.log('[Opportunities] Loading AI-enhanced opportunities for budget:', budgetId);
-      const result = await detectAIEnhancedOpportunities(budgetId);
-      console.log('[Opportunities] Backend response:', {
+      console.log('[Offers] Loading AI-enhanced offers for budget:', budgetId);
+      const result = await detectAIEnhancedOffers(budgetId);
+      console.log('[Offers] Backend response:', {
         usedAI: result.usedAI,
         method: result.method,
-        opportunitiesCount: result.opportunities.length
+        offersCount: result.offers.length,
       });
-      setOpportunities(result.opportunities);
+      setOffers(result.offers);
       setSummary(result.summary);
       setMode(result.usedAI ? 'ai-enhanced' : 'deterministic');
-      console.log('[Opportunities] Mode set to:', result.usedAI ? 'ai-enhanced' : 'deterministic');
+      console.log(
+        '[Offers] Mode set to:',
+        result.usedAI ? 'ai-enhanced' : 'deterministic',
+      );
     } catch (err) {
-      console.error('Failed to load AI-enhanced opportunities:', err);
+      console.error('Failed to load AI-enhanced offers:', err);
 
       // If error is consent-related, show consent modal
       if (err instanceof Error && err.message.includes('consent')) {
         setShowConsentModal(true);
       } else {
         setError(
-          err instanceof Error ? err.message : 'Failed to load AI opportunities',
+          err instanceof Error ? err.message : 'Failed to load AI offers',
         );
       }
     } finally {
@@ -122,11 +120,11 @@ const InsightsPage: React.FC = () => {
       // Close modal
       setShowConsentModal(false);
 
-      // Load AI-enhanced opportunities
-      console.log('[AI Consent] Loading AI-enhanced opportunities...');
-      await loadAIEnhancedOpportunities();
+      // Load AI-enhanced offers
+      console.log('[AI Consent] Loading AI-enhanced offers...');
+      await loadAIEnhancedOffers();
     } catch (err) {
-      console.error('Failed to update consent or load AI opportunities:', err);
+      console.error('Failed to update consent or load AI offers:', err);
       setError('Failed to enable AI enhancement');
     }
   };
@@ -139,23 +137,22 @@ const InsightsPage: React.FC = () => {
     setShowConsentModal(true);
   };
 
-  // Load deterministic opportunities on mount
+  // Load deterministic offers on mount
   useEffect(() => {
-    loadDeterministicOpportunities();
+    loadDeterministicOffers();
   }, [budgetId]);
 
   return (
     <IonPage>
       <AppHeader />
 
-      <IonContent fullscreen className="insights-page">
-        <div className="opportunities-container">
+      <IonContent fullscreen className="offers-page">
+        <div className="offers-container">
           <div className="section-header">
-            <h2>Savings Opportunities</h2>
+            <h2>Personalized Offers</h2>
             <p className="section-description">
               {mode === 'deterministic' ? (
                 <IonText color="medium">
-                  Want more personalized recommendations?{' '}
                   <a onClick={handleRequestAI} className="ai-link">
                     <IonIcon icon={sparklesOutline} /> Try AI analysis
                   </a>
@@ -166,8 +163,8 @@ const InsightsPage: React.FC = () => {
             </p>
           </div>
 
-          <OpportunitiesWidget
-            opportunities={opportunities}
+          <OffersWidget
+            offers={offers}
             loading={loading}
             error={error}
             mode={mode}
@@ -184,4 +181,4 @@ const InsightsPage: React.FC = () => {
   );
 };
 
-export default InsightsPage;
+export default OffersPage;

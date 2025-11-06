@@ -36,7 +36,12 @@ async function ensurePostgresUser(
   timezone?: string,
 ) {
   const userRepository = createUserRepository(options);
-  return userRepository.findOrCreate(firebaseUid, email || '', undefined, timezone);
+  return userRepository.findOrCreate(
+    firebaseUid,
+    email || '',
+    undefined,
+    timezone,
+  );
 }
 
 // GET /api/budgets - Get all budgets for the authenticated user
@@ -51,14 +56,18 @@ budgetRoutes.get('/', async (c) => {
   try {
     logger.debug('Fetching budgets for user', { userId: user.uid });
     const timezone = c.req.header('X-Timezone');
-    const _pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
-
-    console.log('[BUDGETS DEBUG] pgUser:', _pgUser);
-    console.log('[BUDGETS DEBUG] pgUser.id:', _pgUser.id);
-    console.log('[BUDGETS DEBUG] pgUser.id type:', typeof _pgUser.id);
+    const _pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const budgetRepository = createBudgetRepository(options);
-    const budgets = await budgetRepository.findByUserId(_pgUser.id, _pgUser.eml);
+    const budgets = await budgetRepository.findByUserId(
+      _pgUser.id,
+      _pgUser.eml,
+    );
 
     logger.info(`Found ${budgets.length} budgets`);
     return c.json({ budgets });
@@ -110,7 +119,12 @@ budgetRoutes.post('/', async (c) => {
     logger.debug('Creating budget', { name: validated.nm });
 
     const timezone = c.req.header('X-Timezone');
-    const _pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const _pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
 
     const budgetRepository = createBudgetRepository(options);
 
@@ -153,11 +167,7 @@ budgetRoutes.put('/:id', requireBudgetAccess('edit'), async (c) => {
     const validated = UpdateBudgetSchema.parse(body);
 
     const budgetRepository = createBudgetRepository(options);
-    const budget = await budgetRepository.update(
-      pgUserId,
-      budgetId,
-      validated,
-    );
+    const budget = await budgetRepository.update(pgUserId, budgetId, validated);
 
     if (!budget) {
       return c.json({ error: 'Budget not found' }, 404);
@@ -193,11 +203,7 @@ budgetRoutes.patch('/:id', requireBudgetAccess('edit'), async (c) => {
     const validated = UpdateBudgetSchema.parse(body);
 
     const budgetRepository = createBudgetRepository(options);
-    const budget = await budgetRepository.update(
-      pgUserId,
-      budgetId,
-      validated,
-    );
+    const budget = await budgetRepository.update(pgUserId, budgetId, validated);
 
     if (!budget) {
       return c.json({ error: 'Budget not found' }, 404);
@@ -252,7 +258,8 @@ budgetRoutes.delete('/:id', requireBudgetAccess('owner'), async (c) => {
     console.error('Error deleting budget:', error);
 
     // Return more detailed error message for debugging
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+    const errorMessage =
+      error instanceof Error ? error.message : 'Unknown error';
     console.error('Detailed error:', {
       budgetId,
       pgUserId,
@@ -261,10 +268,13 @@ budgetRoutes.delete('/:id', requireBudgetAccess('owner'), async (c) => {
       stack: error instanceof Error ? error.stack : undefined,
     });
 
-    return c.json({
-      error: 'Failed to delete budget',
-      details: errorMessage
-    }, 500);
+    return c.json(
+      {
+        error: 'Failed to delete budget',
+        details: errorMessage,
+      },
+      500,
+    );
   }
 });
 
@@ -293,7 +303,12 @@ budgetRoutes.post('/reorder', async (c) => {
     }
 
     const timezone = c.req.header('X-Timezone');
-    const pgUser = await ensurePostgresUser(user.uid, user.email, options, timezone);
+    const pgUser = await ensurePostgresUser(
+      user.uid,
+      user.email,
+      options,
+      timezone,
+    );
     // Reordering would need to be implemented
     const budgetRepository = createBudgetRepository(options);
     // Verify user owns the budget before reordering

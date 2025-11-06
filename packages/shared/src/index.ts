@@ -65,15 +65,6 @@ export {
   type ShareErrorResponse,
 } from './schemas/budget-tracker/budget-sharing.schema';
 
-export {
-  StructuredInsightsSchema,
-  type StructuredInsights,
-  InsightItemSchema,
-  type InsightItem,
-  LegacyInsightsSchema,
-  type LegacyInsights,
-} from './schemas/budget-tracker/insights.schemas';
-
 // Constants
 export * from './constants';
 

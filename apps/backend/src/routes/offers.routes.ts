@@ -1,9 +1,9 @@
 /**
- * Opportunities Routes
+ * Offers Routes
  *
- * API endpoints for affiliate opportunity detection using deterministic and AI methods.
+ * API endpoints for affiliate offer detection using deterministic and AI methods.
  *
- * Single Responsibility: Route handlers for opportunity detection
+ * Single Responsibility: Route handlers for offer detection
  */
 
 import { Hono } from 'hono';
@@ -11,25 +11,24 @@ import { authMiddleware } from '../middleware/auth';
 import { createUserRepository } from '../repositories';
 import { AffiliatesRepository } from '../repositories/affiliates.repository';
 import { createBudgetRepository } from '../repositories/budget.repository';
-import { createDeterministicOpportunitiesRepository } from '../repositories/deterministic-opportunities.repository';
+import { createDeterministicOffersRepository } from '../repositories/deterministic-offers.repository';
 import {
-  OpportunityAnalyzerService,
+  OfferAnalyzerService,
   type ItemEvent,
-  type OpportunityResult
-} from '../services/opportunity-analyzer.service';
+  type OfferResult,
+} from '../services/offer-analyzer.service';
 import { createAccountAnalyticsService } from '../services/account-analytics.service';
 import { createTrackedAIProvider } from '../lib/services/ai-provider-tracked.service';
 import {
-  filterAndShuffleOpportunities,
-  mergeAndDeduplicateOpportunities,
-  calculateConservativeSavings
-} from '../utils/opportunity-helpers';
+  filterAndShuffleOffers,
+  mergeAndDeduplicateOffers,
+  calculateConservativeSavings,
+} from '../utils/offer-helpers';
 import { z } from 'zod';
 import { HTTPException } from 'hono/http-exception';
 import { sql } from '../db/config';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { getRepositoryOptions } from '../utils/repository-helpers';
-import { calculateItemEvents } from '@my-eb-app/shared';
 
 // Type for user context from auth middleware
 interface UserContext {
@@ -57,13 +56,13 @@ async function ensurePostgresUser(
 // Validation schemas
 const AnalyzeRequestSchema = z.object({
   budgetId: z.string().uuid(),
-  useAI: z.boolean().optional().default(false)
+  useAI: z.boolean().optional().default(false),
 });
 
 /**
- * POST /api/opportunities/analyze
+ * POST /api/offers/analyze
  *
- * **CONSOLIDATED ENDPOINT** - Detects affiliate opportunities:
+ * **CONSOLIDATED ENDPOINT** - Detects affiliate offers:
  * 1. Deterministic matching (always, fast, no cost)
  * 2. AI enhancement (if explicitly requested via useAI parameter, slower, costs money, better results)
  *
@@ -86,7 +85,7 @@ router.post('/analyze', async (c) => {
   if (!validationResult.success) {
     throw new HTTPException(400, {
       message: 'Invalid request data',
-      cause: validationResult.error
+      cause: validationResult.error,
     });
   }
 
@@ -95,7 +94,11 @@ router.post('/analyze', async (c) => {
   try {
     // SECURITY: Verify budget access
     const budgetRepository = createBudgetRepository(options);
-    const hasAccess = await budgetRepository.userHasAccess(pgUser.id, budgetId, user.email);
+    const hasAccess = await budgetRepository.userHasAccess(
+      pgUser.id,
+      budgetId,
+      user.email,
+    );
 
     if (!hasAccess) {
       throw new HTTPException(403, { message: 'Access denied to this budget' });
@@ -108,29 +111,42 @@ router.post('/analyze', async (c) => {
     }
 
     // Step 1: Run deterministic detection (fast, free, rule-based)
-    console.log('[Opportunities] Running deterministic detection...');
-    const deterministicRepo = createDeterministicOpportunitiesRepository(options);
-    const deterministicAffiliates = await deterministicRepo.detectOpportunities(pgUser.id, budgetId);
-
-    // Convert to OpportunityResult format
-    const affiliatesRepo = new AffiliatesRepository(sql);
-    const deterministicOpps = deterministicAffiliates.map(aff =>
-      affiliatesRepo.toOpportunityResult(aff)
+    console.log('[Offers] Running deterministic detection...');
+    const deterministicRepo = createDeterministicOffersRepository(options);
+    const deterministicAffiliates = await deterministicRepo.detectOffers(
+      pgUser.id,
+      budgetId,
     );
-    console.log(`[Opportunities] Deterministic found: ${deterministicOpps.length} opportunities`);
 
-    let aiOpps: OpportunityResult[] = [];
+    // Convert to OfferResult format
+    const affiliatesRepo = new AffiliatesRepository(sql);
+    const deterministicOpps = deterministicAffiliates.map((aff) =>
+      affiliatesRepo.toOfferResult(aff),
+    );
+    console.log(
+      `[Offers] Deterministic found: ${deterministicOpps.length} offers`,
+    );
+
+    let aiOpps: OfferResult[] = [];
     let usedAI = false;
 
     // Step 2: If frontend explicitly requested AI, enhance with AI
     if (useAI) {
-      console.log('[Opportunities] AI explicitly requested - running AI enhancement...');
+      console.log(
+        '[Offers] AI explicitly requested - running AI enhancement...',
+      );
 
       try {
-        // Fetch all necessary data for event calculation
-        const { createItemRepository } = await import('../repositories/item.repository');
-        const { createAccountRepository } = await import('../repositories/account.repository');
-        const { createCategoryRepository } = await import('../repositories/category.repository');
+        // Fetch items and accounts (no need for categories or event calculation)
+        const { createItemRepository } = await import(
+          '../repositories/item.repository'
+        );
+        const { createAccountRepository } = await import(
+          '../repositories/account.repository'
+        );
+        const { createCategoryRepository } = await import(
+          '../repositories/category.repository'
+        );
 
         const itemRepository = createItemRepository(options);
         const accountRepository = createAccountRepository(options);
@@ -139,59 +155,91 @@ router.post('/analyze', async (c) => {
         const [items, accounts, categories] = await Promise.all([
           itemRepository.findByBudgetId(budgetId),
           accountRepository.findByBudgetId(budgetId),
-          categoryRepository.findByBudgetId(budgetId)
+          categoryRepository.findByBudgetId(budgetId),
         ]);
 
-        console.log(`[Opportunities] Fetched ${items.length} items, ${accounts.length} accounts, ${categories.length} categories for AI analysis`);
+        console.log(
+          `[Offers] Fetched ${items.length} items, ${accounts.length} accounts for AI analysis`,
+        );
 
-        // Use ItemEventCalculator to generate 1 year of events
-        const gridEvents = calculateItemEvents({
-          items: items.filter((item): item is NonNullable<typeof item> => item !== null),
-          changes: [], // No changes for AI analysis
-          accounts,
-          categories,
-          settings: {
-            plnHd: 0 // No specific plan header needed for AI analysis
-          },
-          forecastYears: 1 // Generate 1 year of events for AI analysis
-        });
-
-        // Filter out header rows and deleted events, extract ItemEvents
-        const itemEvents = gridEvents.filter((e) => !e.header && e.sts !== 'D') as ItemEvent[];
-
-        console.log(`[Opportunities] Generated ${itemEvents.length} events from ${items.length} items using ItemEventCalculator`);
-
-        if (itemEvents.length === 0) {
-          console.log('[Opportunities] No scheduled items found - skipping AI analysis');
+        if (items.length === 0 && accounts.length === 0) {
+          console.log('[Offers] No data found - skipping AI analysis');
         } else {
           const affiliates = await affiliatesRepo.findByTier(0);
-          console.log(`[Opportunities] Found ${affiliates.length} affiliates for AI context`);
+          console.log(
+            `[Offers] Found ${affiliates.length} affiliates for AI context`,
+          );
 
           if (affiliates.length === 0) {
-            console.log('[Opportunities] No affiliates available - skipping AI analysis');
+            console.log(
+              '[Offers] No affiliates available - skipping AI analysis',
+            );
           } else {
-            // Calculate financial health metrics
-            const accountAnalyticsService = createAccountAnalyticsService(options);
-            const accountAnalysis = await accountAnalyticsService.calculateMetrics(pgUser.id, itemEvents);
+            // Build lightweight budget summary (no events needed)
+            const budgetSummary =
+              OfferAnalyzerService.buildBudgetSummary(
+                items.filter((item): item is NonNullable<typeof item> => item !== null),
+                accounts,
+                categories,
+              );
 
-            // Build AI messages with context caching
-            const { messages, cacheConfig } = OpportunityAnalyzerService.buildMessagesForCache(
-              itemEvents,
-              affiliates,
-              accountAnalysis
+            console.log(
+              `[Offers] Built summary: ${budgetSummary.items.length} items, ${budgetSummary.accounts.length} accounts`,
             );
 
+            // Calculate simplified financial health metrics
+            const accountAnalyticsService =
+              createAccountAnalyticsService(options);
+
+            // Build minimal item events for account analytics (just need current state, not 12 months)
+            const minimalEvents = items
+              .filter((item): item is NonNullable<typeof item> => item !== null)
+              .flatMap((item) => {
+                const category = categories.find((c) => c.id === item.cat);
+                const account = accounts.find((a) => a.id === item.act);
+
+                // Create one event per schedule
+                return item.sch.map((schedule) => ({
+                  id: item.id,
+                  nm: item.nm,
+                  amt: schedule.amt,
+                  sts: 'S' as const,
+                  category: category ? { nm: category.nm, typ: category.typ } : undefined,
+                  account: account ? { nm: account.nm, bal: account.bal } : undefined,
+                  totals: accounts.map(a => ({ nm: a.nm, bal: a.bal })),
+                  schedule: {
+                    amt: schedule.amt,
+                    rep: schedule.rep ?? false,
+                  },
+                  bnk: item.bnk ?? undefined,
+                }));
+              });
+
+            const accountAnalysis =
+              await accountAnalyticsService.calculateMetrics(
+                pgUser.id,
+                minimalEvents as ItemEvent[],
+              );
+
+            // Build AI messages with context caching
+            const { messages, cacheConfig } =
+              OfferAnalyzerService.buildMessagesForCache(
+                budgetSummary,
+                affiliates,
+                accountAnalysis,
+              );
+
             // Call AI
-            console.log('[Opportunities] Calling AI provider...');
+            console.log('[Offers] Calling AI provider...');
             const aiProvider = createTrackedAIProvider(options);
             const aiResponse = await aiProvider.getCompletionWithCache(
               pgUser.id,
-              'opportunities-analyze',
+              'offers-analyze',
               messages,
               cacheConfig,
               'minimal',
               0.1,
-              c.get('correlationId')
+              c.get('correlationId'),
             );
 
             // Mark that we used AI
@@ -200,60 +248,72 @@ router.post('/analyze', async (c) => {
             // Log cache effectiveness
             if (aiResponse.cacheInfo) {
               console.log(
-                `[Opportunities] AI Cache ${aiResponse.cacheInfo.cacheHit ? 'HIT' : 'MISS'}: ` +
-                `${aiResponse.cacheInfo.cachedTokens} tokens cached`
+                `[Offers] AI Cache ${
+                  aiResponse.cacheInfo.cacheHit ? 'HIT' : 'MISS'
+                }: ` + `${aiResponse.cacheInfo.cachedTokens} tokens cached`,
               );
             }
 
             // Parse AI response
-            const aiResult = OpportunityAnalyzerService.parseResponse(aiResponse.content);
-            aiOpps = aiResult.opportunities;
-            console.log(`[Opportunities] AI found: ${aiOpps.length} opportunities`);
+            const aiResult = OfferAnalyzerService.parseResponse(
+              aiResponse.content,
+            );
+            aiOpps = aiResult.offers;
+            console.log(`[Offers] AI found: ${aiOpps.length} offers`);
           }
         }
       } catch (error) {
-        console.error('[Opportunities] AI enhancement failed, falling back to deterministic only:', error);
+        console.error(
+          '[Offers] AI enhancement failed, falling back to deterministic only:',
+          error,
+        );
         usedAI = false;
       }
     } else {
-      console.log('[Opportunities] AI not requested - using deterministic only');
+      console.log('[Offers] AI not requested - using deterministic only');
     }
 
     // Step 4: Merge and deduplicate results
-    const merged = mergeAndDeduplicateOpportunities(deterministicOpps, aiOpps);
-    console.log(`[Opportunities] Merged: ${merged.length} unique opportunities`);
+    const merged = mergeAndDeduplicateOffers(deterministicOpps, aiOpps);
+    console.log(`[Offers] Merged: ${merged.length} unique offers`);
 
     // Step 5: Filter to max 2 per category and shuffle
-    const opportunities = filterAndShuffleOpportunities(merged);
-    console.log(`[Opportunities] Final (after 2-per-category limit): ${opportunities.length} opportunities`);
+    const offers = filterAndShuffleOffers(merged);
+    console.log(
+      `[Offers] Final (after 2-per-category limit): ${offers.length} offers`,
+    );
 
     // Step 6: Calculate summary
     const summary = {
-      totalOpportunitiesFound: opportunities.length,
-      totalPotentialCommission: opportunities.reduce((sum, opp) => sum + opp.commission, 0),
-      totalConservativeSavings: calculateConservativeSavings(opportunities),
-      categoriesTriggered: Array.from(new Set(opportunities.map(opp => opp.purposeCategory || 'other')))
+      totalOffersFound: offers.length,
+      totalPotentialCommission: offers.reduce(
+        (sum, opp) => sum + opp.commission,
+        0,
+      ),
+      totalConservativeSavings: calculateConservativeSavings(offers),
+      categoriesTriggered: Array.from(
+        new Set(offers.map((opp) => opp.purposeCategory || 'other')),
+      ),
     };
 
     // Return results
     return c.json({
-      opportunities,
+      offers,
       method: usedAI ? 'deterministic+ai' : 'deterministic',
       usedAI,
       summary,
-      generatedAt: new Date().toISOString()
+      generatedAt: new Date().toISOString(),
     });
-
   } catch (error) {
-    console.error('[Opportunities] Analysis error:', error);
+    console.error('[Offers] Analysis error:', error);
     throw new HTTPException(500, {
-      message: 'Failed to analyze opportunities. Please try again later.'
+      message: 'Failed to analyze offers. Please try again later.',
     });
   }
 });
 
 /**
- * GET /api/opportunities/available
+ * GET /api/offers/available
  *
  * Quick check if any affiliate programs are configured.
  */
@@ -265,19 +325,19 @@ router.get('/available', async (c) => {
 
     return c.json({
       available: totalCount > 0,
-      count: totalCount
+      count: totalCount,
     });
   } catch (error) {
     console.error('Error checking affiliate availability:', error);
     return c.json({
       available: false,
-      count: 0
+      count: 0,
     });
   }
 });
 
 /**
- * GET /api/opportunities/affiliates
+ * GET /api/offers/affiliates
  *
  * Returns list of available affiliate programs for UI display.
  */
@@ -306,19 +366,18 @@ router.get('/affiliates', async (c) => {
 
     return c.json({
       affiliates: formattedAffiliates,
-      count: formattedAffiliates.length
+      count: formattedAffiliates.length,
     });
-
   } catch (error) {
     console.error('Error fetching affiliates:', error);
     throw new HTTPException(500, {
-      message: 'Failed to fetch affiliates'
+      message: 'Failed to fetch affiliates',
     });
   }
 });
 
 /**
- * GET /api/opportunities/stats
+ * GET /api/offers/stats
  *
  * Returns statistics about available affiliate programs.
  */
@@ -329,19 +388,18 @@ router.get('/stats', async (c) => {
     const [byTier, byCategory, total] = await Promise.all([
       affiliatesRepo.countByTier(),
       affiliatesRepo.countByCategory(),
-      affiliatesRepo.countAll()
+      affiliatesRepo.countAll(),
     ]);
 
     return c.json({
       totalAffiliates: total,
       byTier,
-      byCategory
+      byCategory,
     });
-
   } catch (error) {
     console.error('Error fetching stats:', error);
     throw new HTTPException(500, {
-      message: 'Failed to fetch statistics'
+      message: 'Failed to fetch statistics',
     });
   }
 });
