@@ -69,23 +69,30 @@ const setupCloudSQLConnection = ():
   }
 
   // Fall back to unix socket connection parsing
-  // Extract database name (everything after @/ and before ?)
-  const databaseMatch = connectionString.match(/@\/([^?]+)/);
-  if (!databaseMatch) {
-    throw new Error(
-      'Invalid DATABASE_URL format. Expected: postgresql://USER@HOST:PORT/DATABASE or postgresql://USER@/DATABASE?host=...',
-    );
-  }
-  const database = databaseMatch[1];
+  // Extract database name (either after @/ or after ///)
+  let database: string;
+  let username: string | undefined;
 
-  // Extract username (everything after :// and before @/)
-  const usernameMatch = connectionString.match(/^postgresql:\/\/([^@]+)@\//);
-  if (!usernameMatch) {
-    throw new Error(
-      'Invalid DATABASE_URL format. Expected: postgresql://USER@HOST:PORT/DATABASE or postgresql://USER@/DATABASE?host=...',
-    );
+  // Check if username is provided: postgresql://USER@/DATABASE
+  const databaseWithUserMatch = connectionString.match(/@\/([^?]+)/);
+  if (databaseWithUserMatch) {
+    database = databaseWithUserMatch[1];
+    // Extract username (everything after :// and before @/)
+    const usernameMatch = connectionString.match(/^postgresql:\/\/([^@]+)@\//);
+    if (usernameMatch) {
+      username = decodeURIComponent(usernameMatch[1]);
+    }
+  } else {
+    // No username: postgresql:///DATABASE (IAM authentication)
+    const databaseNoUserMatch = connectionString.match(/^postgresql:\/\/\/([^?]+)/);
+    if (!databaseNoUserMatch) {
+      throw new Error(
+        'Invalid DATABASE_URL format. Expected: postgresql://USER@HOST:PORT/DATABASE, postgresql://USER@/DATABASE?host=..., or postgresql:///DATABASE?host=...',
+      );
+    }
+    database = databaseNoUserMatch[1];
+    username = undefined; // IAM identity will be used automatically
   }
-  const username = decodeURIComponent(usernameMatch[1]);
 
   // Extract unix socket path from host parameter
   // Format: host=/cloudsql/PROJECT:REGION:INSTANCE
@@ -104,13 +111,13 @@ const setupCloudSQLConnection = ():
   console.log('[Cloud SQL] Connecting via unix socket');
   console.log('  - Socket path:', fullSocketPath);
   console.log('  - Database:', database);
-  console.log('  - Username:', username);
+  console.log('  - Username:', username || '(auto-detected from service account)');
   console.log('  - Authentication:', password ? 'password' : 'IAM (passwordless)');
 
   return {
     path: fullSocketPath, // Full socket path including .s.PGSQL.5432
     database,
-    user: username,
+    user: username, // undefined for IAM (auto-derived from service account)
     password: password || undefined, // Undefined for IAM authentication
     // Connection pool and timeout options
     max: poolSize,
