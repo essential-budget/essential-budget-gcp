@@ -1,5 +1,6 @@
 import postgres from 'postgres'; // v3.4.7
 import { existsSync } from 'fs';
+import { GoogleAuth } from 'google-auth-library';
 
 // Database connection configuration
 const connectionString = process.env.DATABASE_URL;
@@ -13,6 +14,11 @@ const isLocalhost =
 // DB_POOL_SIZE environment variable allows configuring pool size without code changes
 // Recommended: 10 for beta (Cloud SQL 628 MB RAM), scale up as needed
 const poolSize = parseInt(process.env.DB_POOL_SIZE || '10', 10);
+
+// Initialize Google Auth for IAM token generation
+const auth = new GoogleAuth({
+  scopes: ['https://www.googleapis.com/auth/sqlservice.admin'],
+});
 
 // Setup Cloud SQL connection via Unix socket (Cloud Run only)
 const setupCloudSQLConnection = (): postgres.Options<Record<string, never>> => {
@@ -57,24 +63,28 @@ const setupCloudSQLConnection = (): postgres.Options<Record<string, never>> => {
   // Cloud SQL mounts the socket at /cloudsql/INSTANCE_CONNECTION_NAME/.s.PGSQL.5432
   const fullSocketPath = `${socketPath}/.s.PGSQL.5432`;
 
-  // Cloud Run: Use Unix socket directly with IAM authentication
-  // The built-in Cloud SQL proxy handles token generation automatically
-  console.log('[Cloud SQL] Connecting via Cloud Run Unix socket');
+  // Cloud Run: Use Unix socket with IAM authentication
+  // IAM tokens are fetched dynamically using google-auth-library
+  console.log('[Cloud SQL] Connecting via Cloud Run Unix socket with IAM');
   console.log('  - Socket Path:', fullSocketPath);
   console.log('  - Database:', database);
   console.log('  - IAM User:', iamUser);
-  console.log('  - Auth Type: IAM (Cloud Run automatic)');
+  console.log('  - Auth Type: IAM (token-based)');
 
   return {
     path: fullSocketPath, // Use 'path' for Unix sockets, not 'host'
     database,
     user: iamUser,
-    // No password - Cloud Run proxy handles IAM authentication
+    // IAM authentication: password is an async function that returns access token
+    password: async () => {
+      const token = await auth.getAccessToken();
+      return token || '';
+    },
     max: poolSize,
     idle_timeout: 20,
     connect_timeout: 60,
     max_lifetime: 60 * 30,
-    ssl: false, // Not needed for Unix socket
+    ssl: 'prefer', // SSL required for IAM authentication
     prepare: true,
     transform: { undefined: null },
     debug: process.env.NODE_ENV === 'development',
