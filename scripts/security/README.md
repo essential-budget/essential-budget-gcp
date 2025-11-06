@@ -8,7 +8,8 @@ Security, secrets management, and configuration verification scripts.
 security/
 ├── secrets/                       # Secrets management
 ├── verification/                  # Security verification
-└── reset-backend-app-password.sh # Database password reset
+├── enable-container-scanning.sh   # Enable GCP container vulnerability scanning
+└── reset-backend-app-password.sh  # Database password reset
 ```
 
 ## Secrets Management
@@ -85,6 +86,48 @@ Verifies production security configuration:
 - ✅ Cloud Run service has secret bindings
 - ✅ CORS and security headers configured
 
+## Container Vulnerability Scanning
+
+### Enable Container Scanning
+```bash
+./scripts/security/enable-container-scanning.sh
+```
+Enables GCP Container Vulnerability Scanning for Artifact Registry:
+- ✅ Enables Container Scanning API
+- ✅ Enables Container Analysis API
+- ✅ Configures automatic scanning on image push
+- ✅ Provides commands to view scan results
+
+**When to use**:
+- Initial GCP project setup
+- After creating new Artifact Registry repository
+- To verify scanning is enabled
+
+**How it works**:
+1. **Trivy in CI/CD**: Scans images during build (GitHub Actions)
+   - Fails build if CRITICAL or HIGH vulnerabilities found
+   - Results uploaded to GitHub Security tab
+   - Fast feedback before deployment
+
+2. **GCP Container Scanning**: Continuous monitoring after deployment
+   - Automatic scan on push to Artifact Registry
+   - Scans complete within minutes
+   - Results available in GCP Console
+
+**View scan results**:
+```bash
+# List all images with scan status
+gcloud artifacts docker images list us-central1-docker.pkg.dev/your-firebase-app/cloud-run-source-deploy \
+  --include-tags \
+  --project=your-firebase-app
+
+# Get detailed scan results for specific image
+gcloud artifacts docker images describe \
+  us-central1-docker.pkg.dev/your-firebase-app/cloud-run-source-deploy/backend:latest \
+  --show-all-metadata \
+  --project=your-firebase-app
+```
+
 ## Database Password Management
 
 ### Reset Backend App Password
@@ -151,6 +194,8 @@ Scripts use these GCP settings:
 - Run verification scripts before deployment
 - Rotate secrets on a schedule
 - Use separate keys for test/prod environments
+- Enable container vulnerability scanning (both Trivy and GCP)
+- Review vulnerability scan results before deploying
 
 ### ❌ Don't
 - Commit secrets to git (`.env.local` is gitignored)
