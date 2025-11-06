@@ -1,5 +1,14 @@
 -- Grant IAM User Database Permissions
--- This grants the Cloud Run service account permissions to access the database
+-- This creates and grants the Cloud Run service account permissions to access the database
+
+-- Create IAM user if it doesn't exist
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'your-firebase-app@appspot') THEN
+    CREATE ROLE "your-firebase-app@appspot" WITH LOGIN;
+  END IF;
+END
+$$;
 
 -- Grant connection to database
 GRANT CONNECT ON DATABASE "my-eb-app" TO "your-firebase-app@appspot";

@@ -24,7 +24,7 @@ steps:
 
         # Run IAM permission grants as postgres superuser
         echo "🔐 Granting IAM permissions to your-firebase-app@appspot..."
-        PGPASSWORD="$$DATABASE_PASSWORD" psql -h localhost -p 5432 -U postgres -d my-eb-app -f migrations/grant-iam-permissions.sql
+        PGPASSWORD="$$DATABASE_PASSWORD" psql -h localhost -p 5432 -U postgres -d my-eb-app -f apps/backend/migrations/004_grant-iam-permissions.sql
 
         echo ""
         echo "✅ IAM permissions granted successfully!"
