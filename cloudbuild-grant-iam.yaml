@@ -1,0 +1,47 @@
+steps:
+  # Grant IAM user permissions using postgres superuser
+  - name: 'gcr.io/cloud-builders/gcloud'
+    entrypoint: 'bash'
+    secretEnv: ['DATABASE_PASSWORD']
+    args:
+      - '-c'
+      - |
+        # Install Cloud SQL Proxy
+        curl -o cloud-sql-proxy https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/v2.15.0/cloud-sql-proxy.linux.amd64
+        chmod +x cloud-sql-proxy
+
+        # Install PostgreSQL client
+        apt-get update && apt-get install -y postgresql-client
+
+        # Start Cloud SQL Proxy in background
+        ./cloud-sql-proxy your-firebase-app:us-central1:your-app-prod --port 5432 &
+        PROXY_PID=$$!
+
+        # Wait for proxy to be ready
+        echo "⏳ Waiting for Cloud SQL Proxy to initialize..."
+        sleep 10
+        echo "✅ Cloud SQL Proxy should be ready"
+
+        # Run IAM permission grants as postgres superuser
+        echo "🔐 Granting IAM permissions to your-firebase-app@appspot..."
+        PGPASSWORD="$$DATABASE_PASSWORD" psql -h localhost -p 5432 -U postgres -d my-eb-app -f migrations/grant-iam-permissions.sql
+
+        echo ""
+        echo "✅ IAM permissions granted successfully!"
+        echo ""
+        echo "🔍 Verifying IAM user..."
+        PGPASSWORD="$$DATABASE_PASSWORD" psql -h localhost -p 5432 -U postgres -d my-eb-app -c '\du "your-firebase-app@appspot"'
+
+        # Stop proxy
+        kill $$PROXY_PID || true
+
+availableSecrets:
+  secretManager:
+    - versionName: projects/your-firebase-app/secrets/DATABASE_PASSWORD/versions/latest
+      env: 'DATABASE_PASSWORD'
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+  machineType: 'E2_MEDIUM'
+
+timeout: '600s'
