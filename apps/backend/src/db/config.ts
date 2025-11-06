@@ -21,12 +21,9 @@ const setupCloudSQLConnection = ():
     throw new Error('DATABASE_URL environment variable is required');
   }
 
+  // For IAM authentication with unix socket, no password is required
+  // For TCP connections, DATABASE_PASSWORD is required
   const password = process.env.DATABASE_PASSWORD;
-  if (!password) {
-    throw new Error(
-      'DATABASE_PASSWORD environment variable is required for Cloud SQL connection',
-    );
-  }
 
   // Check if this is a TCP connection (has @host:port format)
   // Format: postgresql://USER@HOST:PORT/DATABASE
@@ -42,6 +39,13 @@ const setupCloudSQLConnection = ():
     console.log('  - Database:', database);
     console.log('  - Username:', decodeURIComponent(username));
     console.log('  - Password configured:', password ? 'yes' : 'no');
+
+    // For TCP connections, password is required
+    if (!password) {
+      throw new Error(
+        'DATABASE_PASSWORD environment variable is required for TCP connections',
+      );
+    }
 
     // For TCP connections, use connection string with password injected
     const connectionStringWithPassword = `postgresql://${username}:${encodeURIComponent(
@@ -101,13 +105,13 @@ const setupCloudSQLConnection = ():
   console.log('  - Socket path:', fullSocketPath);
   console.log('  - Database:', database);
   console.log('  - Username:', username);
-  console.log('  - Password configured:', password ? 'yes' : 'no');
+  console.log('  - Authentication:', password ? 'password' : 'IAM (passwordless)');
 
   return {
     path: fullSocketPath, // Full socket path including .s.PGSQL.5432
     database,
     user: username,
-    password,
+    password: password || undefined, // Undefined for IAM authentication
     // Connection pool and timeout options
     max: poolSize,
     idle_timeout: 20,

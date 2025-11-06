@@ -60,10 +60,11 @@ echo ""
 
 # Define secrets to manage (using parallel arrays for bash 3 compatibility)
 # Using consistent uppercase naming for both environment variables and secret names
-SECRET_ENV_VARS=("STRIPE_SECRET_KEY" "STRIPE_WEBHOOK_SECRET" "GEMINI_API_KEY" "DATABASE_PASSWORD")
-SECRET_NAMES=("STRIPE_SECRET_KEY" "STRIPE_WEBHOOK_SECRET" "GEMINI_API_KEY" "DATABASE_PASSWORD")
-SECRET_DESCRIPTIONS=("Stripe API Secret Key" "Stripe Webhook Endpoint Secret" "Google Gemini API Key" "PostgreSQL Database Password")
-SECRET_HELP_TEXTS=("Get from https://dashboard.stripe.com/apikeys" "Get from https://dashboard.stripe.com/webhooks" "Get from https://aistudio.google.com/apikey" "Password for Cloud SQL user 'backend-app'")
+# Note: DATABASE_PASSWORD removed - backend uses Cloud SQL IAM authentication (passwordless)
+SECRET_ENV_VARS=("STRIPE_SECRET_KEY" "STRIPE_WEBHOOK_SECRET" "GEMINI_API_KEY")
+SECRET_NAMES=("STRIPE_SECRET_KEY" "STRIPE_WEBHOOK_SECRET" "GEMINI_API_KEY")
+SECRET_DESCRIPTIONS=("Stripe API Secret Key" "Stripe Webhook Endpoint Secret" "Google Gemini API Key")
+SECRET_HELP_TEXTS=("Get from https://dashboard.stripe.com/apikeys" "Get from https://dashboard.stripe.com/webhooks" "Get from https://aistudio.google.com/apikey")
 
 echo -e "${BLUE}================================================${NC}"
 echo -e "${BLUE}  Step 2: Update Secrets  ${NC}"

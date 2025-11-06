@@ -180,7 +180,8 @@ Scripts use these GCP settings:
 - `STRIPE_SECRET_KEY` - Stripe API secret key
 - `STRIPE_WEBHOOK_SECRET` - Stripe webhook signing secret
 - `GEMINI_API_KEY` - Google Gemini AI API key
-- `DATABASE_PASSWORD` - PostgreSQL password for `backend-app` user
+
+**Note**: `DATABASE_PASSWORD` is no longer required. The backend uses Cloud SQL IAM authentication (passwordless) via service account. See `docs/deployment/cloud-sql-iam.md` for setup.
 
 ### Optional Secrets
 - `SENTRY_DSN` - Error tracking (if using Sentry)

@@ -1,5 +1,5 @@
 # Production Dockerfile using Bun for maximum performance
-FROM oven/bun:1.2.22-alpine
+FROM oven/bun:1.3.1-alpine
 
 WORKDIR /app
 
