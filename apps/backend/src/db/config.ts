@@ -84,7 +84,7 @@ const setupCloudSQLConnection = (): postgres.Options<Record<string, never>> => {
     idle_timeout: 20,
     connect_timeout: 60,
     max_lifetime: 60 * 30,
-    ssl: 'prefer', // SSL required for IAM authentication
+    ssl: false, // SSL not needed for Unix sockets (local IPC already secure)
     prepare: true,
     transform: { undefined: null },
     debug: process.env.NODE_ENV === 'development',
