@@ -78,15 +78,16 @@ const setupCloudSQLConnection = (): postgres.Options<Record<string, never>> => {
 };
 
 // Initialize connection config
-const connectionConfig = (() => {
-  if (isLocalhost) {
-    // For localhost, use simple connection string
-    console.log('[Database] Connecting to localhost PostgreSQL');
-    const dbMatch = connectionString!.match(/\/([^?]+)/);
-    return {
-      host: 'localhost',
-      port: 5432,
-      database: dbMatch?.[1] || 'my_eb_app_dev',
+let connectionConfig:
+  | [string, postgres.Options<Record<string, never>>]
+  | [postgres.Options<Record<string, never>>];
+
+if (isLocalhost) {
+  // For localhost, use connection string + options (original working config)
+  console.log('[Database] Connecting to localhost PostgreSQL');
+  connectionConfig = [
+    connectionString!,
+    {
       max: poolSize,
       idle_timeout: 20,
       connect_timeout: 60,
@@ -96,15 +97,20 @@ const connectionConfig = (() => {
       transform: { undefined: null },
       debug: process.env.NODE_ENV === 'development',
       onnotice: () => {},
-    };
-  } else {
-    // For Cloud Run, use Unix socket with IAM authentication
-    return setupCloudSQLConnection();
-  }
-})();
+    },
+  ];
+} else {
+  // For Cloud Run, use Unix socket with IAM authentication
+  console.log('[Cloud SQL] Initializing IAM connection...');
+  const cloudSqlConfig = setupCloudSQLConnection();
+  connectionConfig = [cloudSqlConfig];
+  console.log('[Cloud SQL] IAM connection config initialized successfully');
+}
 
 // Create postgres instance
-export const sql = postgres(connectionConfig);
+export const sql = postgres(
+  ...(connectionConfig as Parameters<typeof postgres>),
+);
 
 // Helper for transactions
 export async function transaction<T>(
