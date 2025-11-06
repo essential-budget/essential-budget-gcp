@@ -1,4 +1,5 @@
 import postgres from 'postgres'; // v3.4.7
+import { Connector } from '@google-cloud/cloud-sql-connector';
 
 // Database connection configuration
 const connectionString = process.env.DATABASE_URL;
@@ -13,88 +14,36 @@ const isLocalhost =
 // Recommended: 10 for beta (Cloud SQL 628 MB RAM), scale up as needed
 const poolSize = parseInt(process.env.DB_POOL_SIZE || '10', 10);
 
-// Parse DATABASE_URL and setup Cloud SQL connection
-const setupCloudSQLConnection = ():
-  | postgres.Options<Record<string, never>>
-  | [string, postgres.Options<Record<string, never>>] => {
+// Global connector instance (reused across connections)
+let connector: Connector | null = null;
+
+// Setup Cloud SQL connection using official Google Cloud SQL Connector
+// Uses startLocalProxy() method for compatibility with postgres.js (unsupported driver)
+// This method is documented as the correct approach for drivers not in the supported list (pg, mysql2, tedious)
+const setupCloudSQLConnection = async (): Promise<postgres.Options<Record<string, never>>> => {
   if (!connectionString) {
     throw new Error('DATABASE_URL environment variable is required');
   }
 
-  // For IAM authentication with unix socket, no password is required
-  // For TCP connections, DATABASE_PASSWORD is required
-  const password = process.env.DATABASE_PASSWORD;
-
-  // Check if this is a TCP connection (has @host:port format)
-  // Format: postgresql://USER@HOST:PORT/DATABASE
-  const tcpMatch = connectionString.match(
-    /^postgresql:\/\/([^@]+)@([^:/]+):(\d+)\/([^?]+)/,
-  );
-  if (tcpMatch) {
-    const [, username, host, port, database] = tcpMatch;
-
-    console.log('[Cloud SQL] Connecting via TCP (private IP)');
-    console.log('  - Host:', host);
-    console.log('  - Port:', port);
-    console.log('  - Database:', database);
-    console.log('  - Username:', decodeURIComponent(username));
-    console.log('  - Password configured:', password ? 'yes' : 'no');
-
-    // For TCP connections, password is required
-    if (!password) {
-      throw new Error(
-        'DATABASE_PASSWORD environment variable is required for TCP connections',
-      );
-    }
-
-    // For TCP connections, use connection string with password injected
-    const connectionStringWithPassword = `postgresql://${username}:${encodeURIComponent(
-      password,
-    )}@${host}:${port}/${database}`;
-
-    return [
-      connectionStringWithPassword,
-      {
-        max: poolSize,
-        idle_timeout: 20,
-        connect_timeout: 120, // Increased for production migrations via Cloud SQL Proxy
-        max_lifetime: 60 * 30,
-        ssl: false, // Not needed for private IP within VPC
-        prepare: true,
-        transform: { undefined: null },
-        debug: process.env.NODE_ENV === 'development',
-        onnotice: () => {},
-      },
-    ];
+  // Parse connection string to extract instance connection name and database
+  // Format: postgresql://IAM_USERNAME@/DATABASE?host=/cloudsql/PROJECT:REGION:INSTANCE
+  const databaseMatch = connectionString.match(/@\/([^?]+)/);
+  if (!databaseMatch) {
+    throw new Error(
+      'Invalid DATABASE_URL format for Cloud SQL. Expected: postgresql://USER@/DATABASE?host=/cloudsql/PROJECT:REGION:INSTANCE',
+    );
   }
+  const database = databaseMatch[1];
 
-  // Fall back to unix socket connection parsing
-  // Extract database name (either after @/ or after ///)
-  let database: string;
-  let username: string | undefined;
-
-  // Check if username is provided: postgresql://USER@/DATABASE
-  const databaseWithUserMatch = connectionString.match(/@\/([^?]+)/);
-  if (databaseWithUserMatch) {
-    database = databaseWithUserMatch[1];
-    // Extract username (everything after :// and before @/)
-    const usernameMatch = connectionString.match(/^postgresql:\/\/([^@]+)@\//);
-    if (usernameMatch) {
-      username = decodeURIComponent(usernameMatch[1]);
-    }
-  } else {
-    // No username: postgresql:///DATABASE (IAM authentication)
-    const databaseNoUserMatch = connectionString.match(/^postgresql:\/\/\/([^?]+)/);
-    if (!databaseNoUserMatch) {
-      throw new Error(
-        'Invalid DATABASE_URL format. Expected: postgresql://USER@HOST:PORT/DATABASE, postgresql://USER@/DATABASE?host=..., or postgresql:///DATABASE?host=...',
-      );
-    }
-    database = databaseNoUserMatch[1];
-    username = undefined; // IAM identity will be used automatically
+  // Extract IAM username (format: SERVICE_ACCOUNT without .gserviceaccount.com)
+  // Example: your-firebase-app@appspot.gserviceaccount.com → your-firebase-app@appspot
+  const usernameMatch = connectionString.match(/^postgresql:\/\/(.+)@\//);
+  if (!usernameMatch) {
+    throw new Error('DATABASE_URL must include IAM username for Cloud SQL');
   }
+  const iamUser = decodeURIComponent(usernameMatch[1]);
 
-  // Extract unix socket path from host parameter
+  // Extract instance connection name from host parameter
   // Format: host=/cloudsql/PROJECT:REGION:INSTANCE
   const hostMatch = connectionString.match(/[?&]host=(\/cloudsql\/[^&]+)/);
   if (!hostMatch) {
@@ -104,74 +53,84 @@ const setupCloudSQLConnection = ():
   }
   const socketPath = decodeURIComponent(hostMatch[1]);
 
-  // PostgreSQL requires the .s.PGSQL.5432 suffix for unix socket files
-  // Cloud SQL mounts the socket at /cloudsql/INSTANCE_CONNECTION_NAME/.s.PGSQL.5432
-  const fullSocketPath = `${socketPath}/.s.PGSQL.5432`;
+  // Convert socket path to instance connection name
+  // /cloudsql/my-project:us-central1:my-instance → my-project:us-central1:my-instance
+  const instanceConnectionName = socketPath.replace('/cloudsql/', '');
 
-  console.log('[Cloud SQL] Connecting via unix socket');
-  console.log('  - Socket path:', fullSocketPath);
+  console.log('[Cloud SQL] Initializing connection with official connector...');
+  console.log('  - Instance:', instanceConnectionName);
   console.log('  - Database:', database);
-  console.log('  - Username:', username || '(auto-detected from service account)');
-  console.log('  - Authentication:', password ? 'password' : 'IAM (passwordless)');
+  console.log('  - IAM User:', iamUser);
+  console.log('  - Auth Type: IAM (automatic token refresh)');
+  console.log('  - Driver: postgres.js (via startLocalProxy)');
 
+  // Create connector instance (reuse if already created)
+  if (!connector) {
+    connector = new Connector();
+  }
+
+  // Start local proxy for postgres.js (unsupported driver)
+  // This creates a local proxy server that postgres.js can connect to using standard host/port
+  // The connector handles IAM authentication, token refresh, and TLS encryption internally
+  // Official docs: https://github.com/GoogleCloudPlatform/cloud-sql-nodejs-connector#usage-for-unsupported-drivers
+  const proxyOptions = await connector.startLocalProxy({
+    instanceConnectionName,
+    authType: 'IAM',
+  });
+
+  console.log('  - Proxy Host:', proxyOptions.host);
+  console.log('  - Proxy Port:', proxyOptions.port);
+  console.log('[Cloud SQL] Local proxy started successfully');
+
+  // Return postgres configuration using the local proxy
+  // The proxy handles all IAM authentication and token management
   return {
-    path: fullSocketPath, // Full socket path including .s.PGSQL.5432
+    host: proxyOptions.host,
+    port: proxyOptions.port,
     database,
-    user: username, // undefined for IAM (auto-derived from service account)
-    password: password || undefined, // Undefined for IAM authentication
-    // Connection pool and timeout options
+    user: iamUser,
     max: poolSize,
     idle_timeout: 20,
-    connect_timeout: 60, // Increased for production migrations via Cloud SQL Proxy
+    connect_timeout: 120, // Increased for IAM auth setup
     max_lifetime: 60 * 30,
-    ssl: false, // Disabled for unix socket (encrypted by Cloud SQL)
+    ssl: false, // Not needed - connector handles encryption
     prepare: true,
-    transform: {
-      undefined: null,
-    },
+    transform: { undefined: null },
     debug: process.env.NODE_ENV === 'development',
     onnotice: () => {},
-  } as const;
+  };
 };
 
-let connectionConfig:
-  | [string, postgres.Options<Record<string, never>>]
-  | [postgres.Options<Record<string, never>>];
-if (isLocalhost) {
-  // For localhost, use connection string + options
-  connectionConfig = [
-    connectionString!,
-    {
+// Initialize connection config
+const connectionConfig = await (async (): Promise<
+  postgres.Options<Record<string, never>>
+> => {
+  if (isLocalhost) {
+    // For localhost, use simple connection string
+    console.log('[Database] Connecting to localhost PostgreSQL');
+    const dbMatch = connectionString!.match(/\/([^?]+)/);
+    return {
+      host: 'localhost',
+      port: 5432,
+      database: dbMatch?.[1] || 'my_eb_app_dev',
       max: poolSize,
       idle_timeout: 20,
-      connect_timeout: 60, // Increased for production migrations via Cloud SQL Proxy
+      connect_timeout: 60,
       max_lifetime: 60 * 30,
       ssl: false,
       prepare: true,
       transform: { undefined: null },
       debug: process.env.NODE_ENV === 'development',
       onnotice: () => {},
-    },
-  ];
-} else {
-  console.log('[Cloud SQL] Initializing connection...');
-  const cloudSqlConfig = setupCloudSQLConnection();
-
-  // Handle both return types: [string, options] or [options]
-  if (Array.isArray(cloudSqlConfig)) {
-    // TCP connection: [connectionString, options]
-    connectionConfig = cloudSqlConfig;
+    };
   } else {
-    // Unix socket connection: options only
-    connectionConfig = [cloudSqlConfig];
+    // For Cloud SQL, use official connector with IAM auth via local proxy
+    return await setupCloudSQLConnection();
   }
-  console.log('[Cloud SQL] Connection config initialized successfully');
-}
+})();
 
 // Create postgres instance
-export const sql = postgres(
-  ...(connectionConfig as Parameters<typeof postgres>),
-);
+export const sql = postgres(connectionConfig);
 
 // Helper for transactions
 export async function transaction<T>(
@@ -195,5 +154,8 @@ export async function checkConnection(): Promise<boolean> {
 // Cleanup function for graceful shutdown
 export async function closeConnection(): Promise<void> {
   await sql.end();
+  if (connector) {
+    connector.close();
+  }
   console.log('PostgreSQL connection closed');
 }
