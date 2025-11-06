@@ -53,18 +53,23 @@ const setupCloudSQLConnection = (): postgres.Options<Record<string, never>> => {
     );
   }
 
+  // PostgreSQL requires the .s.PGSQL.5432 suffix for unix socket files
+  // Cloud SQL mounts the socket at /cloudsql/INSTANCE_CONNECTION_NAME/.s.PGSQL.5432
+  const fullSocketPath = `${socketPath}/.s.PGSQL.5432`;
+
   // Cloud Run: Use Unix socket directly with IAM authentication
   // The built-in Cloud SQL proxy handles token generation automatically
   console.log('[Cloud SQL] Connecting via Cloud Run Unix socket');
-  console.log('  - Socket Path:', socketPath);
+  console.log('  - Socket Path:', fullSocketPath);
   console.log('  - Database:', database);
   console.log('  - IAM User:', iamUser);
   console.log('  - Auth Type: IAM (Cloud Run automatic)');
 
   return {
-    host: socketPath,
+    path: fullSocketPath, // Use 'path' for Unix sockets, not 'host'
     database,
     user: iamUser,
+    // No password - Cloud Run proxy handles IAM authentication
     max: poolSize,
     idle_timeout: 20,
     connect_timeout: 60,
