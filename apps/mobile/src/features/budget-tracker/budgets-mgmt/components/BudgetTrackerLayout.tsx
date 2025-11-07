@@ -6,6 +6,7 @@ import { AppHeaderProvider, useAppHeaderConfig } from '@/core/components/AppHead
 import { ROUTES } from '@/core/features/app/Routes';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import TabsLayout from './TabsLayout';
+import './BudgetTrackerLayout.scss';
 
 const BudgetsPage = lazy(
   () => import('@/features/budget-tracker/budgets-mgmt/pages/BudgetsPage'),
@@ -25,7 +26,7 @@ const BudgetTrackerLayoutInner: React.FC = () => {
         filteredCount={config.filteredCount}
         additionalToolbar={config.additionalToolbar}
       />
-      <IonContent>
+      <IonContent scrollY={false} className="budget-tracker-layout-content">
         <Switch>
           <Route
             exact

@@ -1,0 +1,14 @@
+// Prevent the layout IonContent from blocking touch events on iOS
+.budget-tracker-layout-content {
+  // Don't handle any touch/pointer events - let children handle them
+  pointer-events: none;
+
+  // Allow all child elements to receive events normally
+  & > * {
+    pointer-events: auto;
+  }
+
+  // Disable scroll handling since we set scrollY={false}
+  --offset-bottom: 0;
+  --overflow: hidden;
+}
