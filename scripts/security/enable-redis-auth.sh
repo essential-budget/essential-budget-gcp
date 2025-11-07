@@ -52,7 +52,7 @@ echo ""
 
 # Step 3: Retrieve AUTH token
 echo "Step 3: Retrieving AUTH token..."
-REDIS_AUTH=$(gcloud redis instances describe $REDIS_INSTANCE \
+REDIS_AUTH=$(gcloud redis instances get-auth-string $REDIS_INSTANCE \
   --region=$REGION \
   --project=$PROJECT_ID \
   --format="value(authString)")
