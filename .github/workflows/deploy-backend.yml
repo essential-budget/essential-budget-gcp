@@ -32,6 +32,13 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Build Docker image
+        run: |
+          # Build BEFORE gcloud auth to prevent credentials from being copied into image
+          docker build -t ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }} .
+          docker tag ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }} \
+                     ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:latest
+
       - name: Setup Google Cloud Auth
         uses: google-github-actions/auth@v2
         with:
@@ -44,13 +51,6 @@ jobs:
         run: |
           gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev
 
-      - name: Build Docker image
-        run: |
-          # Build the Docker image with explicit tag
-          docker build -t ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }} .
-          docker tag ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }} \
-                     ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:latest
-
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@0.28.0
         with:
@@ -58,7 +58,7 @@ jobs:
           format: 'sarif'
           output: 'trivy-results.sarif'
           severity: 'CRITICAL'  # Only fail on CRITICAL, allow HIGH (can fix incrementally)
-          exit-code: '0'  # TEMPORARY: Disable failure while investigating SARIF format exit code issue
+          exit-code: '1'  # Fail build on CRITICAL vulnerabilities
           scanners: 'vuln,secret'  # Check vulnerabilities and secrets only
           vuln-type: 'os,library'  # Exclude gobinary (build-time dependencies)
           ignore-unfixed: 'true'  # Only report vulnerabilities with available fixes

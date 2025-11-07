@@ -40,6 +40,9 @@
 **/jest.config.*
 **/vitest.config.*
 
+# GitHub Actions credentials (CRITICAL: never include in image)
+gha-creds-*.json
+
 # Mobile app - not needed for backend
 apps/mobile/
 
