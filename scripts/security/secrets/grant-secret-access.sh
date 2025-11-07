@@ -31,6 +31,7 @@ SECRETS=(
     "STRIPE_SECRET_KEY"
     "STRIPE_WEBHOOK_SECRET"
     "GEMINI_API_KEY"
+    "REDIS_AUTH_TOKEN"
 )
 
 # Grant access to each secret
