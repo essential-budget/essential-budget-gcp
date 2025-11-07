@@ -10,6 +10,11 @@ import type { DataChangeEvent } from '../types/events';
 const REDIS_CONFIG = {
   host: process.env.REDIS_HOST || 'localhost',
   port: parseInt(process.env.REDIS_PORT || '6379', 10),
+  password: process.env.REDIS_AUTH_TOKEN, // From Secret Manager in production
+  tls:
+    process.env.NODE_ENV === 'production'
+      ? {} // Enable TLS in production (Cloud Memorystore requires this when AUTH is enabled)
+      : undefined, // Disable TLS in local development
   lazyConnect: process.env.NODE_ENV === 'development',
 };
 

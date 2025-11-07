@@ -57,8 +57,8 @@ jobs:
           image-ref: '${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/cloud-run-source-deploy/${{ env.SERVICE }}:${{ github.sha }}'
           format: 'sarif'
           output: 'trivy-results.sarif'
-          severity: 'CRITICAL,HIGH'
-          exit-code: '0'  # Don't fail build (report only) - TODO: investigate and fix vulnerabilities
+          severity: 'CRITICAL'  # Only fail on CRITICAL, allow HIGH (can fix incrementally)
+          exit-code: '1'  # Fail build on CRITICAL vulnerabilities
           scanners: 'vuln,secret'  # Check vulnerabilities and secrets only
           vuln-type: 'os,library'  # Exclude gobinary (build-time dependencies)
           ignore-unfixed: 'true'  # Only report vulnerabilities with available fixes
@@ -109,7 +109,7 @@ jobs:
             --subnet default \
             --vpc-egress all-traffic \
             --env-vars-file backend.env.yaml \
-            --update-secrets STRIPE_SECRET_KEY=STRIPE_SECRET_KEY:latest,STRIPE_WEBHOOK_SECRET=STRIPE_WEBHOOK_SECRET:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest \
+            --update-secrets STRIPE_SECRET_KEY=STRIPE_SECRET_KEY:latest,STRIPE_WEBHOOK_SECRET=STRIPE_WEBHOOK_SECRET:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest,REDIS_AUTH_TOKEN=REDIS_AUTH_TOKEN:latest \
             --project ${{ env.PROJECT_ID }} \
             --quiet
 
