@@ -64,6 +64,21 @@ jobs:
           ignore-unfixed: 'true'  # Only report vulnerabilities with available fixes
           skip-dirs: 'app/node_modules'  # Exclude node_modules (build-time only, removed from production image)
 
+      - name: Display Trivy scan results
+        if: always()
+        run: |
+          echo "=== Trivy SARIF Results ==="
+          if [ -f trivy-results.sarif ]; then
+            # Extract and display CRITICAL vulnerabilities from SARIF
+            jq -r '.runs[].results[] | select(.level=="error") | "CRITICAL: \(.ruleId) in \(.locations[].physicalLocation.artifactLocation.uri)"' trivy-results.sarif || echo "No CRITICAL vulnerabilities found"
+
+            # Show full result count
+            CRITICAL_COUNT=$(jq '[.runs[].results[] | select(.level=="error")] | length' trivy-results.sarif)
+            echo "Total CRITICAL vulnerabilities: ${CRITICAL_COUNT}"
+          else
+            echo "No SARIF file found"
+          fi
+
       - name: Upload Trivy results to GitHub Security
         uses: github/codeql-action/upload-sarif@v3
         if: always()  # Upload results even if Trivy scan fails
