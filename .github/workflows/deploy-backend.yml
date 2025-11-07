@@ -62,6 +62,7 @@ jobs:
           scanners: 'vuln,secret'  # Check vulnerabilities and secrets only
           vuln-type: 'os,library'  # Exclude gobinary (build-time dependencies)
           ignore-unfixed: 'true'  # Only report vulnerabilities with available fixes
+          skip-dirs: 'app/node_modules'  # Exclude node_modules (build-time only, removed from production image)
 
       - name: Upload Trivy results to GitHub Security
         uses: github/codeql-action/upload-sarif@v3
