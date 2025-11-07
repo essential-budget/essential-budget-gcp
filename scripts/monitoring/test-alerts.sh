@@ -38,7 +38,7 @@ echo ""
 # Get email channel ID
 EMAIL_CHANNEL_ID=$(gcloud alpha monitoring channels list \
   --project=$PROJECT_ID \
-  --filter="displayName:'Email - All Alerts'" \
+  --filter='displayName="Email - All Alerts"' \
   --format="value(name)")
 
 if [ -z "$EMAIL_CHANNEL_ID" ]; then
@@ -47,20 +47,37 @@ if [ -z "$EMAIL_CHANNEL_ID" ]; then
   exit 1
 fi
 
-# Create test alert
-gcloud alpha monitoring policies create \
-  --project=$PROJECT_ID \
-  --notification-channels=$EMAIL_CHANNEL_ID \
-  --display-name="[TEST] Delete Me - Email Test" \
-  --condition-threshold-value=0 \
-  --condition-threshold-duration=60s \
-  --condition-threshold-comparison=COMPARISON_GT \
-  --condition-filter='
-    metric.type="run.googleapis.com/request_count"
-    resource.type="cloud_run_revision"
-  ' 2>/dev/null || echo "Test alert already exists"
+# Create test alert using YAML
+TEMP_YAML="/tmp/test-alert-$$.yaml"
+cat > "$TEMP_YAML" <<EOF
+displayName: "[TEST] Delete Me - Email Test"
+combiner: OR
+enabled: true
+notificationChannels:
+  - ${EMAIL_CHANNEL_ID}
+conditions:
+  - displayName: "Test condition (always fires)"
+    conditionThreshold:
+      filter: 'metric.type="run.googleapis.com/request_count" resource.type="cloud_run_revision"'
+      comparison: COMPARISON_GT
+      thresholdValue: 0
+      duration: 60s
+      aggregations:
+        - alignmentPeriod: 60s
+          perSeriesAligner: ALIGN_RATE
+      trigger:
+        count: 1
+EOF
 
-echo "✅ Test alert created"
+if gcloud alpha monitoring policies create \
+  --project=$PROJECT_ID \
+  --policy-from-file="$TEMP_YAML" 2>/dev/null; then
+  echo "✅ Test alert created"
+else
+  echo "⚠️  Test alert may already exist"
+fi
+
+rm -f "$TEMP_YAML"
 echo ""
 echo "Wait 1-2 minutes and check your email for:"
 echo "  Subject: [TEST] Delete Me - Email Test"
@@ -71,11 +88,20 @@ read -p "Press Enter after receiving the email..."
 # Delete test alert
 echo ""
 echo "Deleting test alert..."
-gcloud alpha monitoring policies delete "[TEST] Delete Me - Email Test" \
-  --project=$PROJECT_ID \
-  --quiet 2>/dev/null || echo "Test alert not found (already deleted?)"
 
-echo "✅ Test alert deleted"
+# Get the test alert policy ID
+TEST_POLICY_ID=$(gcloud alpha monitoring policies list \
+  --project=$PROJECT_ID \
+  --filter='displayName="[TEST] Delete Me - Email Test"' \
+  --format="value(name)" 2>/dev/null || echo "")
+
+if [ -n "$TEST_POLICY_ID" ]; then
+  gcloud alpha monitoring policies delete "$TEST_POLICY_ID" \
+    --project=$PROJECT_ID \
+    --quiet 2>/dev/null && echo "✅ Test alert deleted"
+else
+  echo "⚠️  Test alert not found (may not have been created)"
+fi
 
 echo ""
 echo "════════════════════════════════════════════════════════════════"
