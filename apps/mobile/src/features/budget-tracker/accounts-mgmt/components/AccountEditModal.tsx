@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  IonContent,
   IonList,
   IonItem,
   IonInput,
@@ -243,10 +242,9 @@ const AccountForm: React.FC<AccountFormProps> = ({
         isDuplicateName
       }
     >
-      <IonContent>
-        <IonList inset={true}>
-          <IonItem>
-            <div style={{ width: '100%' }}>
+      <IonList inset={true}>
+        <IonItem>
+          <div style={{ width: '100%' }}>
               <FieldLabel label="Account Name" required={!isReadOnly} />
               <IonInput
                 ref={nameInputRef}
@@ -280,11 +278,11 @@ const AccountForm: React.FC<AccountFormProps> = ({
                 }
                 show={!isClosingRef.current && isOpen && touched.nm && (!formData.nm.trim() || isDuplicateName)}
               />
-            </div>
-          </IonItem>
+          </div>
+        </IonItem>
 
-          <IonItem>
-            <div style={{ width: '100%' }}>
+        <IonItem>
+          <div style={{ width: '100%' }}>
               <FieldLabel label="Current Balance" required={!isReadOnly} />
               {isReadOnly ? (
                 <div style={{ padding: '10px 0', fontSize: '16px' }}>
@@ -308,11 +306,11 @@ const AccountForm: React.FC<AccountFormProps> = ({
                   touched={touched.bal}
                 />
               )}
-            </div>
-          </IonItem>
+          </div>
+        </IonItem>
 
-          <IonItem>
-            <div style={{ width: '100%' }}>
+        <IonItem>
+          <div style={{ width: '100%' }}>
               <FieldLabel label="Description" required={false} />
               {isReadOnly ? (
                 <div style={{ padding: '10px 0', fontSize: '16px' }}>
@@ -335,63 +333,62 @@ const AccountForm: React.FC<AccountFormProps> = ({
                   autocapitalize="off"
                 />
               )}
-            </div>
-          </IonItem>
-
-          <IonItem>
-            <IconPicker
-              label="Account Icon"
-              selectedIcon={BudgetIcons.find(
-                (icon) => icon.icon === formData.icn,
-              )}
-              color={formData.clr}
-              backgroundColor={formData.bg}
-              onIconChange={(icon) =>
-                setFormData((prev) => ({
-                  ...prev,
-                  icn: icon.icon as BudgetingIcons,
-                }))
-              }
-              disabled={isSaving || isReadOnly}
-            />
-          </IonItem>
-          <IonItem>
-            <ColorPicker
-              label="Icon Background"
-              selectedColor={formData.bg ?? 'navy'}
-              onColorChange={(color) =>
-                setFormData((prev) => ({ ...prev, bg: color }))
-              }
-              disabled={isSaving || isReadOnly}
-            />
-          </IonItem>
-          <IonItem>
-            <ColorPicker
-              label="Icon Color"
-              selectedColor={formData.clr || 'white'}
-              onColorChange={(color) =>
-                setFormData((prev) => ({ ...prev, clr: color }))
-              }
-              disabled={isSaving || isReadOnly}
-            />
-          </IonItem>
-        </IonList>
-
-        {/* Delete Button */}
-        {isEditing && !isReadOnly && (
-          <div className="modal-delete-button-container">
-            <IonButton
-              fill="clear"
-              color="danger"
-              onClick={handleDeleteAccount}
-              disabled={isSaving}
-            >
-              <IonIcon className="lucide-icon" slot="start" src="/assets/icons/trash.svg" />
-              Delete Account
-            </IonButton>
           </div>
-        )}
-      </IonContent>
+        </IonItem>
+
+        <IonItem>
+          <IconPicker
+            label="Account Icon"
+            selectedIcon={BudgetIcons.find(
+              (icon) => icon.icon === formData.icn,
+            )}
+            color={formData.clr}
+            backgroundColor={formData.bg}
+            onIconChange={(icon) =>
+              setFormData((prev) => ({
+                ...prev,
+                icn: icon.icon as BudgetingIcons,
+              }))
+            }
+            disabled={isSaving || isReadOnly}
+          />
+        </IonItem>
+        <IonItem>
+          <ColorPicker
+            label="Icon Background"
+            selectedColor={formData.bg ?? 'navy'}
+            onColorChange={(color) =>
+              setFormData((prev) => ({ ...prev, bg: color }))
+            }
+            disabled={isSaving || isReadOnly}
+          />
+        </IonItem>
+        <IonItem>
+          <ColorPicker
+            label="Icon Color"
+            selectedColor={formData.clr || 'white'}
+            onColorChange={(color) =>
+              setFormData((prev) => ({ ...prev, clr: color }))
+            }
+            disabled={isSaving || isReadOnly}
+          />
+        </IonItem>
+      </IonList>
+
+      {/* Delete Button */}
+      {isEditing && !isReadOnly && (
+        <div className="modal-delete-button-container">
+          <IonButton
+            fill="clear"
+            color="danger"
+            onClick={handleDeleteAccount}
+            disabled={isSaving}
+          >
+            <IonIcon className="lucide-icon" slot="start" src="/assets/icons/trash.svg" />
+            Delete Account
+          </IonButton>
+        </div>
+      )}
 
       {/* Account Delete Confirmation Dialog */}
       {showDeleteConfirmDialog && account && (

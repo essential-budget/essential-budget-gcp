@@ -6,8 +6,6 @@ import {
   IonRow,
   IonCol,
   IonItem,
-  IonContent,
-  IonButton,
 } from '@ionic/react';
 import { Icon } from '@/core/components/Icon';
 import {
@@ -77,8 +75,14 @@ const IconPicker: React.FC<IconPickerProps> = ({
 
   const handleOpen = () => {
     if (!disabled) {
+      setSearchText(''); // Reset search when opening
       setIsIconPickerOpen(true);
     }
+  };
+
+  const handleClose = () => {
+    setSearchText(''); // Reset search when closing
+    setIsIconPickerOpen(false);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -123,78 +127,74 @@ const IconPicker: React.FC<IconPickerProps> = ({
 
       <StandardModalLayout
         isOpen={isIconPickerOpen}
-        onClose={() => {
-          setIsIconPickerOpen(false);
-        }}
+        onClose={handleClose}
         title="Select Icon"
         onSave={() => {
           if (tempIcon) {
             onIconChange(tempIcon);
           }
-          setIsIconPickerOpen(false);
+          handleClose();
         }}
         saveDisabled={!tempIcon}
       >
-        <IonContent>
-          <div className="icon-picker-content">
-            {/* Search Bar */}
-            <IonItem lines="none" className="search-container">
-              <IonSearchbar
-                value={searchText}
-                onIonInput={(e) => setSearchText(e.detail.value!)}
-                placeholder="Search icons"
-                debounce={300}
-                className="ion-no-padding"
-              />
-            </IonItem>
+        <div className="icon-picker-content">
+          {/* Search Bar */}
+          <IonItem lines="none" className="search-container">
+            <IonSearchbar
+              value={searchText}
+              onIonInput={(e) => setSearchText(e.detail.value!)}
+              placeholder="Search icons"
+              debounce={0}
+              className="ion-no-padding"
+            />
+          </IonItem>
 
-            {/* Icon List by Category */}
-            <div className="icon-grid-container">
-              {Object.entries(filteredAndGroupedIcons).map(
-                ([category, categoryIcons]) => (
-                  <div key={category}>
-                    <IonLabel color="medium" className="ion-padding-horizontal">
-                      <h2>{category}</h2>
-                    </IonLabel>
+          {/* Icon List by Category */}
+          <div className="icon-grid-container">
+            {Object.entries(filteredAndGroupedIcons).map(
+              ([category, categoryIcons]) => (
+                <div key={category}>
+                  <IonLabel color="medium" className="ion-padding-horizontal">
+                    <h2>{category}</h2>
+                  </IonLabel>
 
-                    <IonGrid>
-                      <IonRow>
-                        {categoryIcons.map((icon) => (
-                          <IonCol
-                            size="1.5"
-                            size-sm="1"
-                            key={icon.name}
-                            className="ion-text-center"
-                            style={{ padding: 0 }}
+                  <IonGrid>
+                    <IonRow>
+                      {categoryIcons.map((icon) => (
+                        <IonCol
+                          size="1.5"
+                          size-sm="1"
+                          key={icon.name}
+                          className="ion-text-center"
+                          style={{ padding: 0 }}
+                        >
+                          <div
+                            onClick={() => setTempIcon(icon)}
+                            className={`icon-wrapper ${
+                              tempIcon?.icon === icon.icon
+                                ? 'selected-icon'
+                                : ''
+                            }`}
+                            title={icon.name}
                           >
-                            <div
-                              onClick={() => setTempIcon(icon)}
-                              className={`icon-wrapper ${
-                                tempIcon?.icon === icon.icon
-                                  ? 'selected-icon'
-                                  : ''
-                              }`}
-                              title={icon.name}
-                            >
-                              <Icon
-                                className="icon-picker-grid-icon"
-                                icon={icon.icon as BudgetingIcons}
-                                color={color}
-                                backgroundColor={backgroundColor}
-                                width="1.875rem"
-                                border={true}
-                              />
-                            </div>
-                          </IonCol>
-                        ))}
-                      </IonRow>
-                    </IonGrid>
-                  </div>
-                ),
-              )}
-            </div>
+                            <Icon
+                              className="icon-picker-grid-icon"
+                              icon={icon.icon as BudgetingIcons}
+                              color={color}
+                              backgroundColor={backgroundColor}
+                              width="1.875rem"
+                              border={true}
+                            />
+                          </div>
+                        </IonCol>
+                      ))}
+                    </IonRow>
+                  </IonGrid>
+                </div>
+              ),
+            )}
           </div>
-        </IonContent>
+        </div>
       </StandardModalLayout>
     </>
   );

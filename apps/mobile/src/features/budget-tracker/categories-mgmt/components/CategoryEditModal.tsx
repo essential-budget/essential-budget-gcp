@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  IonContent,
   IonList,
   IonItem,
   IonInput,
@@ -285,10 +284,9 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
       onSave={!isReadOnly ? handleFormSave : undefined}
       saveDisabled={isSaving || !formData.nm?.trim() || isDuplicateName}
     >
-      <IonContent>
-        <IonList inset={true}>
-          <IonItem>
-            <div style={{ width: '100%' }}>
+      <IonList inset={true}>
+        <IonItem>
+          <div style={{ width: '100%' }}>
               <FieldLabel label="Category Name" required={!isReadOnly} />
               <IonInput
                 ref={nameInputRef}
@@ -324,10 +322,10 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
                 show={!isClosingRef.current && isOpen && touched.nm && (!formData.nm.trim() || isDuplicateName)}
               />
             </div>
-          </IonItem>
+        </IonItem>
 
-          <IonItem>
-            <div style={{ width: '100%' }}>
+        <IonItem>
+          <div style={{ width: '100%' }}>
               <FieldLabel label="Description" required={false} />
               {isReadOnly ? (
                 <div style={{ padding: '10px 0', fontSize: '16px' }}>
@@ -351,10 +349,10 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
                 />
               )}
             </div>
-          </IonItem>
+        </IonItem>
 
-          <IonItem>
-            <div style={{ width: '100%' }}>
+        <IonItem>
+          <div style={{ width: '100%' }}>
               <FieldLabel label="Type" required={false} />
               <IonSelect
                 value={formData.typ}
@@ -370,10 +368,10 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
                 ))}
               </IonSelect>
             </div>
-          </IonItem>
+        </IonItem>
 
-          <IonItem>
-            <div style={{ width: '100%' }}>
+        <IonItem>
+          <div style={{ width: '100%' }}>
               <FieldLabel label="Parent Category" required={false} />
               <IonSelect
                 value={formData.par || 'none'}
@@ -404,45 +402,45 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
                   ))}
               </IonSelect>
             </div>
-          </IonItem>
+        </IonItem>
 
-          <IonItem>
-            <IconPicker
-              label="Category Icon"
-              selectedIcon={BudgetIcons.find(
-                (icon) => icon.icon === formData.icn,
-              )}
-              color={formData.clr || 'black'}
-              backgroundColor={formData.bg || 'white'}
-              onIconChange={(icon) =>
-                setFormData((prev) => ({
-                  ...prev,
-                  icn: icon.icon as BudgetingIcons,
-                }))
-              }
-              disabled={isSaving || isReadOnly}
-            />
-          </IonItem>
-          <IonItem>
-            <ColorPicker
-              label="Icon Background"
-              selectedColor={formData.bg ?? 'navy'}
-              onColorChange={(color) =>
-                setFormData((prev) => ({ ...prev, bg: color }))
-              }
-              disabled={isSaving || isReadOnly}
-            />
-          </IonItem>
-          <IonItem>
-            <ColorPicker
-              label="Icon Color"
-              selectedColor={formData.clr || 'white'}
-              onColorChange={(color) =>
-                setFormData((prev) => ({ ...prev, clr: color }))
-              }
-              disabled={isSaving || isReadOnly}
-            />
-          </IonItem>
+        <IonItem>
+          <IconPicker
+            label="Category Icon"
+            selectedIcon={BudgetIcons.find(
+              (icon) => icon.icon === formData.icn,
+            )}
+            color={formData.clr || 'black'}
+            backgroundColor={formData.bg || 'white'}
+            onIconChange={(icon) =>
+              setFormData((prev) => ({
+                ...prev,
+                icn: icon.icon as BudgetingIcons,
+              }))
+            }
+            disabled={isSaving || isReadOnly}
+          />
+        </IonItem>
+        <IonItem>
+          <ColorPicker
+            label="Icon Background"
+            selectedColor={formData.bg ?? 'navy'}
+            onColorChange={(color) =>
+              setFormData((prev) => ({ ...prev, bg: color }))
+            }
+            disabled={isSaving || isReadOnly}
+          />
+        </IonItem>
+        <IonItem>
+          <ColorPicker
+            label="Icon Color"
+            selectedColor={formData.clr || 'white'}
+            onColorChange={(color) =>
+              setFormData((prev) => ({ ...prev, clr: color }))
+            }
+            disabled={isSaving || isReadOnly}
+          />
+        </IonItem>
         </IonList>
 
         {/* Delete Button */}
@@ -459,7 +457,6 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
             </IonButton>
           </div>
         )}
-      </IonContent>
 
       {/* Category Delete Confirmation Dialog */}
       {showDeleteConfirmDialog && category && (
