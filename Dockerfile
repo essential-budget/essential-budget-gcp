@@ -28,8 +28,8 @@ WORKDIR /app/apps/backend
 RUN bun run build
 
 # Remove node_modules after build (not needed in production, reduces image size and attack surface)
-WORKDIR /app
-RUN rm -rf node_modules
+# Use absolute path to stay in backend directory
+RUN rm -rf /app/node_modules
 
 # Set production environment
 ENV NODE_ENV=production
