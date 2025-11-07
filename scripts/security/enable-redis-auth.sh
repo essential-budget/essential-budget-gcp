@@ -32,16 +32,19 @@ fi
 
 # Step 2: Enable AUTH on Redis instance
 # Note: This operation takes 5-10 minutes and cannot be rolled back easily
+# Note: TLS (transit encryption) can only be set at instance creation, not updated
 echo ""
 echo "Step 2: Enabling AUTH on Redis instance (this will take 5-10 minutes)..."
 echo "⚠️  WARNING: This cannot be easily rolled back. Redis will restart."
+echo ""
+echo "ℹ️  Note: TLS/transit encryption can only be enabled at instance creation."
+echo "   AUTH alone is secure since Redis is on private VPC (traffic never leaves Google's network)."
 echo ""
 
 gcloud redis instances update $REDIS_INSTANCE \
   --region=$REGION \
   --project=$PROJECT_ID \
-  --enable-auth \
-  --transit-encryption-mode=SERVER_AUTHENTICATION
+  --enable-auth
 
 echo ""
 echo "✅ Redis AUTH enabled successfully"
