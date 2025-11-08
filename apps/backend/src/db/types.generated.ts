@@ -1225,8 +1225,8 @@ const schedules = {
 export interface Subscriptions {
   id: string;
   user_id: string;
-  stripe_customer_id: string | null;
-  stripe_subscription_id: string | null;
+  customer_id: string | null;
+  subscription_id: string | null;
   status: string;
   tier: string;
   source: string | null;
@@ -1239,12 +1239,13 @@ export interface Subscriptions {
   trial_end: Date | null;
   created_at: Date;
   updated_at: Date;
+  transaction_id: string | null;
 }
 export interface SubscriptionsInput {
   id?: string;
   user_id: string;
-  stripe_customer_id?: string | null;
-  stripe_subscription_id?: string | null;
+  customer_id?: string | null;
+  subscription_id?: string | null;
   status?: string;
   tier?: string;
   source?: string | null;
@@ -1257,10 +1258,11 @@ export interface SubscriptionsInput {
   trial_end?: Date | null;
   created_at?: Date;
   updated_at?: Date;
+  transaction_id?: string | null;
 }
 const subscriptions = {
   tableName: 'subscriptions',
-  columns: ['id', 'user_id', 'stripe_customer_id', 'stripe_subscription_id', 'status', 'tier', 'source', 'current_period_start', 'current_period_end', 'expires_at', 'cancel_at', 'canceled_at', 'trial_start', 'trial_end', 'created_at', 'updated_at'],
+  columns: ['id', 'user_id', 'customer_id', 'subscription_id', 'status', 'tier', 'source', 'current_period_start', 'current_period_end', 'expires_at', 'cancel_at', 'canceled_at', 'trial_start', 'trial_end', 'created_at', 'updated_at', 'transaction_id'],
   requiredForInsert: ['user_id'],
   primaryKey: 'id',
   foreignKeys: { user_id: { table: 'users', column: 'id', $type: null as unknown as Users }, },
