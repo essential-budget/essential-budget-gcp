@@ -9,8 +9,8 @@ set -e
 PROJECT_ID="your-firebase-app"
 TEMP_DIR="/tmp/monitoring-alerts-$$"
 
-echo "📊 Phase 2: Observability & Alerting"
-echo "====================================="
+echo "📊 Monitoring & Alerting Setup"
+echo "==============================="
 echo ""
 echo "This script will create:"
 echo "  • 1 email notification channel"
@@ -46,7 +46,7 @@ fi
 
 echo ""
 echo "════════════════════════════════════════════════════════════════"
-echo "Phase 2.0: Setup Notification Channels"
+echo "Setup Notification Channels"
 echo "════════════════════════════════════════════════════════════════"
 echo ""
 
@@ -124,13 +124,13 @@ else
   echo "  ✓ bank_upload_success already exists"
 fi
 
-if gcloud logging metrics create stripe_webhook_failures \
+if gcloud logging metrics create paddle_webhook_failures \
   --project=$PROJECT_ID \
-  --description="Stripe webhook processing failures" \
-  --log-filter='resource.type="cloud_run_revision" severity="ERROR" jsonPayload.message=~"Stripe webhook.*failed|Webhook signature verification failed"' 2>/dev/null; then
-  echo "  ✓ Created: stripe_webhook_failures"
+  --description="Paddle webhook processing failures" \
+  --log-filter='resource.type="cloud_run_revision" severity="ERROR" jsonPayload.message=~"Paddle webhook.*failed|Webhook signature verification failed"' 2>/dev/null; then
+  echo "  ✓ Created: paddle_webhook_failures"
 else
-  echo "  ✓ stripe_webhook_failures already exists"
+  echo "  ✓ paddle_webhook_failures already exists"
 fi
 
 if gcloud logging metrics create cloud_run_crashes \
@@ -173,7 +173,7 @@ echo "✅ Log-based metrics ready"
 
 echo ""
 echo "════════════════════════════════════════════════════════════════"
-echo "Phase 2.1 & 2.2: Creating Alert Policies"
+echo "Creating Alert Policies"
 echo "════════════════════════════════════════════════════════════════"
 echo ""
 
@@ -373,9 +373,9 @@ conditions:
 EOF
 create_alert 8 "Bank Upload Anomalies"
 
-# Alert 9: Stripe Webhook Failures (HIGH) - Log-based
+# Alert 9: Paddle Webhook Failures (HIGH) - Log-based
 cat > "$TEMP_DIR/alert-9.yaml" <<EOF
-displayName: "[HIGH] Stripe Webhook Failures"
+displayName: "[HIGH] Paddle Webhook Failures"
 combiner: OR
 enabled: true
 notificationChannels:
@@ -383,7 +383,7 @@ notificationChannels:
 conditions:
   - displayName: "Webhook failures > 3 in 10min"
     conditionThreshold:
-      filter: 'metric.type="logging.googleapis.com/user/stripe_webhook_failures" resource.type="cloud_run_revision"'
+      filter: 'metric.type="logging.googleapis.com/user/paddle_webhook_failures" resource.type="cloud_run_revision"'
       comparison: COMPARISON_GT
       thresholdValue: 3
       duration: 600s
@@ -393,7 +393,7 @@ conditions:
       trigger:
         count: 1
 EOF
-create_alert 9 "Stripe Webhook Failures"
+create_alert 9 "Paddle Webhook Failures"
 
 # Alert 10: Cloud Run Instance Crashes (HIGH)
 cat > "$TEMP_DIR/alert-10.yaml" <<EOF
@@ -526,7 +526,7 @@ echo "Channel ID: $EMAIL_CHANNEL_ID"
 echo ""
 echo "View alerts: https://console.cloud.google.com/monitoring/alerting/policies?project=$PROJECT_ID"
 echo ""
-echo "🎉 Phase 2.0-2.2 Complete!"
+echo "🎉 Alert Setup Complete!"
 echo ""
 echo "Next steps:"
 echo "1. Install Google Cloud Console mobile app for push notifications"

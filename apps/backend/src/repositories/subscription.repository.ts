@@ -6,8 +6,9 @@ import type { SubscriptionChangeEvent } from '../types/events';
 export interface Subscription {
   id: string;
   userId: string;
-  stripeCustomerId: string;
-  stripeSubscriptionId: string;
+  customerId: string;
+  subscriptionId: string;
+  transactionId?: string;
   status: string;
   tier: string;
   source?: string;
@@ -29,10 +30,12 @@ export interface Subscription {
 interface SubscriptionData {
   user_id?: string;
   userId?: string;
-  stripe_customer_id?: string;
-  stripeCustomerId?: string;
-  stripe_subscription_id?: string;
-  stripeSubscriptionId?: string;
+  customer_id?: string;
+  customerId?: string;
+  subscription_id?: string;
+  subscriptionId?: string;
+  transaction_id?: string;
+  transactionId?: string;
   status?: string;
   tier?: string;
   source?: string;
@@ -66,8 +69,9 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
 
     const dbData = {
       user_id: (data.user_id || data.userId) as string,
-      stripe_customer_id: data.stripe_customer_id || data.stripeCustomerId,
-      stripe_subscription_id: data.stripe_subscription_id || data.stripeSubscriptionId,
+      customer_id: data.customer_id || data.customerId,
+      subscription_id: data.subscription_id || data.subscriptionId,
+      transaction_id: data.transaction_id || data.transactionId,
       status: data.status,
       tier: data.tier,
       source: data.source,
@@ -110,22 +114,6 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
     return transformedSubscription;
   }
 
-  async updateStripeInfo(
-    userId: string,
-    stripeCustomerId: string,
-    stripeSubscriptionId: string,
-    status: string,
-    tier: string
-  ): Promise<void> {
-    await this.upsert({
-      user_id: userId,
-      stripe_customer_id: stripeCustomerId,
-      stripe_subscription_id: stripeSubscriptionId,
-      status: status,
-      tier: tier,
-    });
-  }
-
   async findOrCreateForUser(userId: string) {
     const existing = await this.findByUserId(userId);
     if (existing) return existing;
@@ -134,8 +122,9 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
       user_id: userId,
       status: 'free',
       tier: 'free',
-      stripe_customer_id: undefined,
-      stripe_subscription_id: undefined,
+      customer_id: undefined,
+      subscription_id: undefined,
+      transaction_id: undefined,
       source: undefined,
       current_period_start: undefined,
       current_period_end: undefined,
@@ -151,8 +140,9 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
       SELECT
         s.id,
         s.user_id,
-        s.stripe_customer_id,
-        s.stripe_subscription_id,
+        s.customer_id,
+        s.subscription_id,
+        s.transaction_id,
         s.status,
         s.tier,
         s.source,
@@ -179,8 +169,9 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
 
   private async queryUpsert(data: {
     user_id: string;
-    stripe_customer_id?: string;
-    stripe_subscription_id?: string;
+    customer_id?: string;
+    subscription_id?: string;
+    transaction_id?: string;
     status?: string;
     tier?: string;
     source?: string;
@@ -193,20 +184,21 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
   }) {
     const [subscription] = await sql`
       INSERT INTO subscriptions (
-        user_id, stripe_customer_id, stripe_subscription_id,
+        user_id, customer_id, subscription_id, transaction_id,
         status, tier, source, current_period_start, current_period_end,
         cancel_at, canceled_at, trial_start, trial_end
       ) VALUES (
-        ${data.user_id}, ${data.stripe_customer_id || null},
-        ${data.stripe_subscription_id || null}, ${data.status || 'free'},
-        ${data.tier || 'free'}, ${data.source || null},
+        ${data.user_id}, ${data.customer_id || null},
+        ${data.subscription_id || null}, ${data.transaction_id || null},
+        ${data.status || 'free'}, ${data.tier || 'free'}, ${data.source || null},
         ${data.current_period_start || null}, ${data.current_period_end || null},
         ${data.cancel_at || null}, ${data.canceled_at || null},
         ${data.trial_start || null}, ${data.trial_end || null}
       )
       ON CONFLICT (user_id) DO UPDATE SET
-        stripe_customer_id = EXCLUDED.stripe_customer_id,
-        stripe_subscription_id = EXCLUDED.stripe_subscription_id,
+        customer_id = EXCLUDED.customer_id,
+        subscription_id = EXCLUDED.subscription_id,
+        transaction_id = EXCLUDED.transaction_id,
         status = EXCLUDED.status,
         tier = EXCLUDED.tier,
         source = EXCLUDED.source,
@@ -228,8 +220,9 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
     return {
       id: subscription.id as string,
       userId: subscription.user_id as string,
-      stripeCustomerId: subscription.stripe_customer_id as string,
-      stripeSubscriptionId: subscription.stripe_subscription_id as string,
+      customerId: subscription.customer_id as string,
+      subscriptionId: subscription.subscription_id as string,
+      transactionId: subscription.transaction_id as string | undefined,
       status: subscription.status as string,
       tier: subscription.tier as string,
       source: subscription.source as string | undefined,

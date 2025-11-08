@@ -1,0 +1,111 @@
+/**
+ * Paddle Service
+ * Handles Paddle.js initialization and checkout overlay
+ *
+ * Usage:
+ * 1. Initialize Paddle on app load: await paddleService.initialize()
+ * 2. Open checkout: await paddleService.openCheckout(priceId, userEmail, firebaseUid)
+ * 3. Redirect to portal: await paddleService.redirectToPortal()
+ */
+
+import { initializePaddle, type Paddle } from '@paddle/paddle-js';
+
+class PaddleService {
+  private paddle: Paddle | undefined;
+  private initialized = false;
+
+  /**
+   * Initialize Paddle.js
+   * Call this once on app load (e.g., in App.tsx or main component)
+   */
+  async initialize(): Promise<void> {
+    if (this.initialized) {
+      console.log('[Paddle] Already initialized');
+      return;
+    }
+
+    const clientToken = import.meta.env.VITE_PADDLE_CLIENT_TOKEN;
+    const environment = import.meta.env.VITE_PADDLE_ENVIRONMENT as 'sandbox' | 'production';
+
+    if (!clientToken) {
+      throw new Error('VITE_PADDLE_CLIENT_TOKEN is not configured');
+    }
+
+    if (!environment || !['sandbox', 'production'].includes(environment)) {
+      throw new Error('VITE_PADDLE_ENVIRONMENT must be "sandbox" or "production"');
+    }
+
+    console.log(`[Paddle] Initializing in ${environment} mode`);
+
+    this.paddle = await initializePaddle({
+      environment,
+      token: clientToken,
+    });
+
+    this.initialized = true;
+    console.log('[Paddle] Initialized successfully');
+  }
+
+  /**
+   * Open Paddle checkout overlay
+   *
+   * @param priceId - Paddle price ID (format: pri_...)
+   * @param userEmail - User's email to pre-fill
+   * @param firebaseUid - Firebase UID to pass in custom_data (used by webhook)
+   */
+  async openCheckout(priceId: string, userEmail: string, firebaseUid: string): Promise<void> {
+    if (!this.paddle) {
+      throw new Error('[Paddle] Not initialized. Call initialize() first.');
+    }
+
+    console.log('[Paddle] Opening checkout for price:', priceId);
+
+    this.paddle.Checkout.open({
+      items: [{ priceId, quantity: 1 }],
+      customer: {
+        email: userEmail,
+      },
+      customData: {
+        firebase_uid: firebaseUid,
+      },
+    });
+  }
+
+  /**
+   * Redirect to customer portal
+   * Makes API call to backend to get authenticated portal URL
+   */
+  async redirectToPortal(): Promise<void> {
+    try {
+      // Get portal URL from backend
+      const response = await fetch('/api/subscription/portal', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          // Add Firebase auth token header here
+          // Authorization: `Bearer ${await auth.currentUser?.getIdToken()}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to create portal session');
+      }
+
+      const { url } = await response.json();
+      window.location.href = url;
+    } catch (error) {
+      console.error('[Paddle] Error redirecting to portal:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Check if Paddle is initialized
+   */
+  isInitialized(): boolean {
+    return this.initialized;
+  }
+}
+
+// Export singleton instance
+export const paddleService = new PaddleService();

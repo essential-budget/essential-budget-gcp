@@ -11,9 +11,10 @@ interface EnvConfig {
     databaseId?: string;
     storageBucket?: string;
   };
-  stripe: {
-    secretKey?: string;
+  paddle: {
+    apiKey?: string;
     webhookSecret?: string;
+    environment?: 'sandbox' | 'production';
   };
   ai: {
     geminiApiKey?: string;
@@ -65,10 +66,11 @@ export const config: EnvConfig = {
     storageBucket: getOptionalEnv('FIREBASE_STORAGE_BUCKET'),
   },
 
-  // Stripe configuration (from Secret Manager in production)
-  stripe: {
-    secretKey: getOptionalEnv('STRIPE_SECRET_KEY'),
-    webhookSecret: getOptionalEnv('STRIPE_WEBHOOK_SECRET'),
+  // Paddle configuration (from Secret Manager in production)
+  paddle: {
+    apiKey: getOptionalEnv('PADDLE_API_KEY'),
+    webhookSecret: getOptionalEnv('PADDLE_WEBHOOK_SECRET'),
+    environment: (getOptionalEnv('PADDLE_ENVIRONMENT') as 'sandbox' | 'production') || 'sandbox',
   },
 
   // AI configuration (from Secret Manager in production)
@@ -100,11 +102,14 @@ export function validateEnvironment(): void {
   const errors: string[] = [];
 
   if (config.nodeEnv === 'production') {
-    if (!config.stripe.secretKey) {
-      errors.push('STRIPE_SECRET_KEY is required in production');
+    if (!config.paddle.apiKey) {
+      errors.push('PADDLE_API_KEY is required in production');
     }
-    if (!config.stripe.webhookSecret) {
-      errors.push('STRIPE_WEBHOOK_SECRET is required in production');
+    if (!config.paddle.webhookSecret) {
+      errors.push('PADDLE_WEBHOOK_SECRET is required in production');
+    }
+    if (!config.paddle.environment) {
+      errors.push('PADDLE_ENVIRONMENT is required in production');
     }
     if (!config.ai.geminiApiKey) {
       errors.push('GEMINI_API_KEY is required in production');
@@ -150,8 +155,9 @@ export const env = {
   FIREBASE_PROJECT_ID: config.firebase.projectId,
   FIREBASE_DATABASE_ID: config.firebase.databaseId,
   FIREBASE_STORAGE_BUCKET: config.firebase.storageBucket,
-  STRIPE_SECRET_KEY: config.stripe.secretKey,
-  STRIPE_WEBHOOK_SECRET: config.stripe.webhookSecret,
+  PADDLE_API_KEY: config.paddle.apiKey,
+  PADDLE_WEBHOOK_SECRET: config.paddle.webhookSecret,
+  PADDLE_ENVIRONMENT: config.paddle.environment,
   GEMINI_API_KEY: config.ai.geminiApiKey,
   FRONTEND_URL: config.frontend.url,
   CLOUD_RUN_REGION: config.cloudRun.region,

@@ -26,6 +26,7 @@
         "@googleapis/youtube": "^29.0.0",
         "@hono/zod-validator": "^0.7.3",
         "@my-eb-app/shared": "*",
+        "@paddle/paddle-node-sdk": "^3.3.0",
         "app-store-scraper": "^0.18.0",
         "dotenv": "^17.2.2",
         "firebase-admin": "^13.5.0",
@@ -36,7 +37,6 @@
         "postgres": "^3.4.7",
         "rss-parser": "^3.13.0",
         "snoowrap": "^1.23.0",
-        "stripe": "^18.5.0",
         "uuid": "^13.0.0",
         "zod": "^4.1.11",
       },
@@ -55,7 +55,7 @@
     },
     "apps/mobile": {
       "name": "@my-eb-app/mobile",
-      "version": "1.0.133",
+      "version": "1.0.140",
       "dependencies": {
         "@capacitor-firebase/authentication": "^7.2.0",
         "@capacitor/android": "^7.4.1",
@@ -85,6 +85,7 @@
         "@ionic/react-router": "^8.5.7",
         "@microsoft/fetch-event-source": "^2.0.1",
         "@my-eb-app/shared": "*",
+        "@paddle/paddle-js": "^1.4.2",
         "@types/d3-sankey": "^0.12.4",
         "@types/react-router": "^5.1.20",
         "@types/react-router-dom": "^5.3.3",
@@ -751,6 +752,10 @@
     "@nodelib/fs.walk": ["@nodelib/fs.walk@1.2.8", "", { "dependencies": { "@nodelib/fs.scandir": "2.1.5", "fastq": "^1.6.0" } }, "sha512-oGB+UxlgWcgQkgwo8GcEGwemoTFt3FIO9ababBmaGwXIoBKZ+GTy0pP185beGg7Llih/NSHSV2XAs1lnznocSg=="],
 
     "@opentelemetry/api": ["@opentelemetry/api@1.9.0", "", {}, "sha512-3giAOQvZiH5F9bMlMiv8+GSPMeqg0dbaeo58/0SlA9sxSqZhnUtxzX9/2FzyhS9sWQf5S0GJE0AKBrFqjpeYcg=="],
+
+    "@paddle/paddle-js": ["@paddle/paddle-js@1.4.2", "", {}, "sha512-pY9jYS+g3vk6ecc7GbCsVSuBEo1Yh+hxYE4i2XoY5/ZBAZLuCkQi/80hOmSBkFoaETohOpDmurILlQdgUHUcvw=="],
+
+    "@paddle/paddle-node-sdk": ["@paddle/paddle-node-sdk@3.3.0", "", {}, "sha512-di/eXGFjmzt6eHharQ04JM5tEvE6QClw4Jzhahti8oQree5QwUDUk53mNsNTJIVHxT8P4S3RcwTA92+QB9ZYpQ=="],
 
     "@paralleldrive/cuid2": ["@paralleldrive/cuid2@2.2.2", "", { "dependencies": { "@noble/hashes": "^1.1.5" } }, "sha512-ZOBkgDwEdoYVlSeRbYYXs0S9MejQofiVYoTbKzy/6GQa39/q5tQU2IX46+shYnUkpEl3wc+J6wRlar7r2EK2xA=="],
 
@@ -2675,8 +2680,6 @@
     "strip-json-comments": ["strip-json-comments@3.1.1", "", {}, "sha512-6fPc+R4ihwqP6N/aIv2f1gMH8lOVtWQHoqC4yK6oSDVVocumAsfCqjkXnqiYMhmMwS/mEHLp7Vehlt3ql6lEig=="],
 
     "strip-literal": ["strip-literal@3.0.0", "", { "dependencies": { "js-tokens": "^9.0.1" } }, "sha512-TcccoMhJOM3OebGhSBEmp3UZ2SfDMZUEBdRA/9ynfLi8yYajyWX3JiXArcJt4Umh4vISpspkQIY8ZZoCqjbviA=="],
-
-    "stripe": ["stripe@18.5.0", "", { "dependencies": { "qs": "^6.11.0" }, "peerDependencies": { "@types/node": ">=12.x.x" }, "optionalPeers": ["@types/node"] }, "sha512-Hp+wFiEQtCB0LlNgcFh5uVyKznpDjzyUZ+CNVEf+I3fhlYvh7rZruIg+jOwzJRCpy0ZTPMjlzm7J2/M2N6d+DA=="],
 
     "strnum": ["strnum@1.1.2", "", {}, "sha512-vrN+B7DBIoTTZjnPNewwhx6cBA/H+IS7rfW68n7XxC1y7uoiGQBxaKzqucGUgavX15dJgiGztLJ8vxuEzwqBdA=="],
 

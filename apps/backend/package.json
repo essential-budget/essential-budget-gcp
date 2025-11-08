@@ -36,6 +36,7 @@
     "@googleapis/youtube": "^29.0.0",
     "@hono/zod-validator": "^0.7.3",
     "@my-eb-app/shared": "*",
+    "@paddle/paddle-node-sdk": "^3.3.0",
     "app-store-scraper": "^0.18.0",
     "dotenv": "^17.2.2",
     "firebase-admin": "^13.5.0",
@@ -46,7 +47,6 @@
     "postgres": "^3.4.7",
     "rss-parser": "^3.13.0",
     "snoowrap": "^1.23.0",
-    "stripe": "^18.5.0",
     "uuid": "^13.0.0",
     "zod": "^4.1.11"
   },
