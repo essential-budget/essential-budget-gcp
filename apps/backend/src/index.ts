@@ -27,6 +27,7 @@ import changesApp from './routes/changes';
 import sseApp from './routes/sse';
 import aiUsageApp from './routes/ai-usage';
 import internalApp from './routes/internal';
+import cronJobsApp from './routes/cron-jobs';
 import usersApp from './routes/users';
 import legalApp from './routes/legal';
 import backupApp from './routes/backup';
@@ -126,6 +127,9 @@ app.route('/api/sse', sseApp); // Routes are /api/sse/events
 
 // Mount internal routes (for health checks, etc.)
 app.route('/internal', internalApp); // Routes are /internal/*
+
+// Mount cron job routes (for Cloud Scheduler automated tasks)
+app.route('/cron', cronJobsApp); // Routes are /cron/*
 
 // Mount legal/compliance and backup routes
 app.route('/api/legal', legalApp); // Routes are /api/legal/*

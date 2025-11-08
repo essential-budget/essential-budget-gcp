@@ -1,6 +1,6 @@
 /**
  * History Retention Integration Tests
- * Tests tiered history retention (1000 records for free, 5 years for premium)
+ * Tests history retention (5 years for all users)
  */
 
 import { describe, test, expect, beforeAll, afterAll } from 'bun:test';
@@ -11,6 +11,8 @@ describe('History Retention', () => {
   let testUserId: string;
   let testBudgetId: string;
   let testCategoryId: string;
+  let testAccountId: string;
+  let testItemIds: string[] = [];
 
   beforeAll(async () => {
     // Create test user
@@ -29,8 +31,15 @@ describe('History Retention', () => {
 
     // Create budget access (owner)
     await sql`
-      INSERT INTO budget_access (budget_id, shared_with_user_id, permission, accepted_at)
-      VALUES (${testBudgetId}, ${testUserId}, 'owner', NOW())
+      INSERT INTO budget_access (budget_id, shared_with_user_id, shared_with_email, permission, accepted_at)
+      VALUES (${testBudgetId}, ${testUserId}, 'test@example.com', 'owner', NOW())
+    `;
+
+    // Create test account
+    testAccountId = randomUUID();
+    await sql`
+      INSERT INTO accounts (id, budget_id, name, balance, sort_order)
+      VALUES (${testAccountId}, ${testBudgetId}, 'Test Account', 0, 0)
     `;
 
     // Create test category
@@ -39,6 +48,16 @@ describe('History Retention', () => {
       INSERT INTO categories (id, budget_id, name, type, sort_order)
       VALUES (${testCategoryId}, ${testBudgetId}, 'Test Category', 'E', 0)
     `;
+
+    // Create enough test items for all tests (max 1500 needed)
+    for (let i = 0; i < 1600; i++) {
+      const itemId = randomUUID();
+      testItemIds.push(itemId);
+      await sql`
+        INSERT INTO items (id, budget_id, account_id, category_id, name, sort_order)
+        VALUES (${itemId}, ${testBudgetId}, ${testAccountId}, ${testCategoryId}, ${'Test Item ' + i}, ${i})
+      `;
+    }
   });
 
   afterAll(async () => {
@@ -51,53 +70,76 @@ describe('History Retention', () => {
     await sql`DELETE FROM users WHERE id = ${testUserId}`;
   });
 
-  test('Non-premium user: should enforce 1000 record limit (FIFO)', async () => {
-    // Ensure user is non-premium
+  test('Free user: should keep 5 years + current year (same as premium)', async () => {
+    // Ensure user is free (no subscription)
     await sql`DELETE FROM subscriptions WHERE user_id = ${testUserId}`;
 
-    // Insert 1005 history records
+    const currentYear = new Date().getFullYear();
+    const retentionCutoff = new Date(currentYear - 5, 0, 1); // Jan 1, 5 years ago
+
+    // Insert records: some within retention, some outside
     const insertPromises = [];
-    for (let i = 1; i <= 1005; i++) {
+
+    // 10 records older than retention period (should be deleted)
+    for (let i = 0; i < 10; i++) {
+      const oldDate = new Date(currentYear - 6, 0, 1 + i); // 6 years ago
+      const recordName = `Old Record ${i}`;
       insertPromises.push(sql`
         INSERT INTO history (
           budget_id, item_id, position, status, due_date,
           name, amount, category_id, category_type, category_name, created_at
         ) VALUES (
-          ${testBudgetId}, ${randomUUID()}, ${i}, 'R',
-          NOW() - INTERVAL '${1005 - i} days',
-          'Test Item ${i}', 100.00, ${testCategoryId}, 'E', 'Test Category',
-          NOW() - INTERVAL '${1005 - i} days'
+          ${testBudgetId}, ${testItemIds[i]}, ${i}, 'R', ${oldDate},
+          ${recordName}, 100.00, ${testCategoryId}, 'E', 'Test Category', ${oldDate}
         )
       `);
     }
+
+    // 20 records within retention period (should be kept)
+    for (let i = 0; i < 20; i++) {
+      const recentDate = new Date(currentYear - 2, i % 12, 1); // 2 years ago
+      const recordName = `Recent Record ${i}`;
+      insertPromises.push(sql`
+        INSERT INTO history (
+          budget_id, item_id, position, status, due_date,
+          name, amount, category_id, category_type, category_name, created_at
+        ) VALUES (
+          ${testBudgetId}, ${testItemIds[10 + i]}, ${100 + i}, 'R', ${recentDate},
+          ${recordName}, 100.00, ${testCategoryId}, 'E', 'Test Category', ${recentDate}
+        )
+      `);
+    }
+
     await Promise.all(insertPromises);
 
-    // Trigger enforcement by inserting one more record
+    // Trigger retention by inserting one more record
     await sql`
       INSERT INTO history (
         budget_id, item_id, position, status, due_date,
         name, amount, category_id, category_type, category_name
       ) VALUES (
-        ${testBudgetId}, ${randomUUID()}, 1006, 'R', NOW(),
+        ${testBudgetId}, ${testItemIds[30]}, 1000, 'R', NOW(),
         'Trigger Record', 100.00, ${testCategoryId}, 'E', 'Test Category'
       )
     `;
 
-    // Check count - should be exactly 1000
-    const [result] = await sql`
-      SELECT COUNT(*)::INTEGER as count FROM history WHERE budget_id = ${testBudgetId}
-    `;
-    expect(result.count).toBe(1000);
-
-    // Verify oldest records were deleted (FIFO)
-    const [oldestRecord] = await sql`
-      SELECT name FROM history
+    // Check that old records were deleted
+    const [oldRecordCount] = await sql`
+      SELECT COUNT(*)::INTEGER as count
+      FROM history
       WHERE budget_id = ${testBudgetId}
-      ORDER BY created_at ASC
-      LIMIT 1
+        AND created_at < ${retentionCutoff}
     `;
-    // Should be "Test Item 7" (items 1-6 deleted)
-    expect(oldestRecord.name).toMatch(/Test Item (7|8|9|10)/); // Allow some variance due to trigger timing
+    expect(oldRecordCount.count).toBe(0);
+
+    // Check that recent records are still there (20 + 1 trigger record)
+    const [recentRecordCount] = await sql`
+      SELECT COUNT(*)::INTEGER as count
+      FROM history
+      WHERE budget_id = ${testBudgetId}
+        AND created_at >= ${retentionCutoff}
+    `;
+    expect(recentRecordCount.count).toBe(21);
   });
 
   test('Premium user: should keep 5 years + current year', async () => {
@@ -122,13 +164,14 @@ describe('History Retention', () => {
     // 10 records older than retention period (should be deleted)
     for (let i = 0; i < 10; i++) {
       const oldDate = new Date(currentYear - 6, 0, 1 + i); // 6 years ago
+      const recordName = `Old Record ${i}`;
       insertPromises.push(sql`
         INSERT INTO history (
           budget_id, item_id, position, status, due_date,
           name, amount, category_id, category_type, category_name, created_at
         ) VALUES (
-          ${testBudgetId}, ${randomUUID()}, ${i}, 'R', ${oldDate},
-          'Old Record ${i}', 100.00, ${testCategoryId}, 'E', 'Test Category', ${oldDate}
+          ${testBudgetId}, ${testItemIds[i]}, ${i}, 'R', ${oldDate},
+          ${recordName}, 100.00, ${testCategoryId}, 'E', 'Test Category', ${oldDate}
         )
       `);
     }
@@ -136,13 +179,14 @@ describe('History Retention', () => {
     // 20 records within retention period (should be kept)
     for (let i = 0; i < 20; i++) {
       const recentDate = new Date(currentYear - 2, i % 12, 1); // 2 years ago
+      const recordName = `Recent Record ${i}`;
       insertPromises.push(sql`
         INSERT INTO history (
           budget_id, item_id, position, status, due_date,
           name, amount, category_id, category_type, category_name, created_at
         ) VALUES (
-          ${testBudgetId}, ${randomUUID()}, ${100 + i}, 'R', ${recentDate},
-          'Recent Record ${i}', 100.00, ${testCategoryId}, 'E', 'Test Category', ${recentDate}
+          ${testBudgetId}, ${testItemIds[10 + i]}, ${100 + i}, 'R', ${recentDate},
+          ${recordName}, 100.00, ${testCategoryId}, 'E', 'Test Category', ${recentDate}
         )
       `);
     }
@@ -155,7 +199,7 @@ describe('History Retention', () => {
         budget_id, item_id, position, status, due_date,
         name, amount, category_id, category_type, category_name
       ) VALUES (
-        ${testBudgetId}, ${randomUUID()}, 1000, 'R', NOW(),
+        ${testBudgetId}, ${testItemIds[30]}, 1000, 'R', NOW(),
         'Trigger Record', 100.00, ${testCategoryId}, 'E', 'Test Category'
       )
     `;
@@ -179,31 +223,28 @@ describe('History Retention', () => {
     expect(recentRecordCount.count).toBe(21);
   });
 
-  test('Premium user: no arbitrary limit on record count', async () => {
+  test('All users: no arbitrary limit on record count (only time-based)', async () => {
     // Clean up
     await sql`DELETE FROM history WHERE budget_id = ${testBudgetId}`;
 
-    // Ensure user is premium
-    await sql`
-      INSERT INTO subscriptions (user_id, tier, status)
-      VALUES (${testUserId}, 'premium', 'active')
-      ON CONFLICT (user_id) DO UPDATE SET
-        tier = 'premium',
-        status = 'active'
-    `;
+    // User can be free or premium - doesn't matter
+    await sql`DELETE FROM subscriptions WHERE user_id = ${testUserId}`;
 
-    // Insert 1500 records (more than free limit, but all recent)
+    // Insert 1500 records (all recent - within 5 years)
     const insertPromises = [];
     for (let i = 0; i < 1500; i++) {
+      const recordDate = new Date();
+      recordDate.setDate(recordDate.getDate() - i);
+      const recordName = `Record ${i}`;
       insertPromises.push(sql`
         INSERT INTO history (
           budget_id, item_id, position, status, due_date,
           name, amount, category_id, category_type, category_name, created_at
         ) VALUES (
-          ${testBudgetId}, ${randomUUID()}, ${i}, 'R',
-          NOW() - INTERVAL '${i} days',
-          'Premium Record ${i}', 100.00, ${testCategoryId}, 'E', 'Test Category',
-          NOW() - INTERVAL '${i} days'
+          ${testBudgetId}, ${testItemIds[i]}, ${i}, 'R',
+          ${recordDate},
+          ${recordName}, 100.00, ${testCategoryId}, 'E', 'Test Category',
+          ${recordDate}
         )
       `);
     }
@@ -215,41 +256,44 @@ describe('History Retention', () => {
         budget_id, item_id, position, status, due_date,
         name, amount, category_id, category_type, category_name
       ) VALUES (
-        ${testBudgetId}, ${randomUUID()}, 2000, 'R', NOW(),
+        ${testBudgetId}, ${testItemIds[1500]}, 2000, 'R', NOW(),
         'Trigger Record', 100.00, ${testCategoryId}, 'E', 'Test Category'
       )
     `;
 
-    // Should keep all 1501 records (no arbitrary limit for premium)
+    // Should keep all 1501 records (no arbitrary count limit)
     const [result] = await sql`
       SELECT COUNT(*)::INTEGER as count FROM history WHERE budget_id = ${testBudgetId}
     `;
     expect(result.count).toBe(1501);
   });
 
-  test('Manual premium override: should get premium retention', async () => {
+  test('Manual premium override: same retention as all users (5 years)', async () => {
     // Clean up
     await sql`DELETE FROM history WHERE budget_id = ${testBudgetId}`;
 
-    // Set manual premium override
+    // Set manual premium override (shouldn't affect history retention)
     await sql`
       UPDATE users
       SET manual_premium_override = true
       WHERE id = ${testUserId}
     `;
 
-    // Insert records beyond free limit
+    // Insert 1200 recent records
     const insertPromises = [];
     for (let i = 0; i < 1200; i++) {
+      const recordDate = new Date();
+      recordDate.setDate(recordDate.getDate() - i);
+      const recordName = `Override Record ${i}`;
       insertPromises.push(sql`
         INSERT INTO history (
           budget_id, item_id, position, status, due_date,
           name, amount, category_id, category_type, category_name, created_at
         ) VALUES (
-          ${testBudgetId}, ${randomUUID()}, ${i}, 'R',
-          NOW() - INTERVAL '${i} days',
-          'Override Record ${i}', 100.00, ${testCategoryId}, 'E', 'Test Category',
-          NOW() - INTERVAL '${i} days'
+          ${testBudgetId}, ${testItemIds[i]}, ${i}, 'R',
+          ${recordDate},
+          ${recordName}, 100.00, ${testCategoryId}, 'E', 'Test Category',
+          ${recordDate}
         )
       `);
     }
@@ -261,12 +305,12 @@ describe('History Retention', () => {
         budget_id, item_id, position, status, due_date,
         name, amount, category_id, category_type, category_name
       ) VALUES (
-        ${testBudgetId}, ${randomUUID()}, 5000, 'R', NOW(),
+        ${testBudgetId}, ${testItemIds[1200]}, 5000, 'R', NOW(),
         'Trigger Record', 100.00, ${testCategoryId}, 'E', 'Test Category'
       )
     `;
 
-    // Should keep all records (premium treatment)
+    // Should keep all records (same as any user)
     const [result] = await sql`
       SELECT COUNT(*)::INTEGER as count FROM history WHERE budget_id = ${testBudgetId}
     `;

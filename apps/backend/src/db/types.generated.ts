@@ -1462,6 +1462,8 @@ export interface Users {
   attested_us_resident: boolean | null;
   created_at: Date;
   updated_at: Date;
+  /** Timestamp when user was warned about account deletion due to 12+ months inactivity. Account will be deleted 30 days after this date if user does not log in. */
+  deletion_warning_sent_at: Date | null;
 }
 export interface UsersInput {
   id?: string;
@@ -1488,10 +1490,12 @@ export interface UsersInput {
   attested_us_resident?: boolean | null;
   created_at?: Date;
   updated_at?: Date;
+  /** Timestamp when user was warned about account deletion due to 12+ months inactivity. Account will be deleted 30 days after this date if user does not log in. */
+  deletion_warning_sent_at?: Date | null;
 }
 const users = {
   tableName: 'users',
-  columns: ['id', 'firebase_uid', 'email', 'display_name', 'provider', 'locale', 'photo_url', 'last_login', 'manual_premium_override', 'manual_premium_reason', 'manual_premium_set_at', 'manual_premium_set_by', 'signup_country', 'signup_ip_address', 'attested_us_resident', 'created_at', 'updated_at'],
+  columns: ['id', 'firebase_uid', 'email', 'display_name', 'provider', 'locale', 'photo_url', 'last_login', 'manual_premium_override', 'manual_premium_reason', 'manual_premium_set_at', 'manual_premium_set_by', 'signup_country', 'signup_ip_address', 'attested_us_resident', 'created_at', 'updated_at', 'deletion_warning_sent_at'],
   requiredForInsert: ['firebase_uid', 'email'],
   primaryKey: 'id',
   foreignKeys: {},

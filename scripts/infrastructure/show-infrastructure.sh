@@ -297,6 +297,83 @@ fi
 echo ""
 
 # ===========================
+# Cloud Scheduler (Cron Jobs)
+# ===========================
+echo -e "${GREEN}⏰ CLOUD SCHEDULER (CRON JOBS)${NC}"
+echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+
+# Get all scheduler jobs
+SCHEDULER_JOBS=$(gcloud scheduler jobs list \
+  --location="$REGION" \
+  --format="value(name)" 2>/dev/null || echo "")
+
+if [[ -n "$SCHEDULER_JOBS" ]]; then
+  JOB_COUNT=$(echo "$SCHEDULER_JOBS" | wc -l | tr -d ' ')
+  echo "  Total Jobs:         $JOB_COUNT"
+  echo ""
+
+  # Display each job
+  while IFS= read -r job_name; do
+    if [[ -n "$job_name" ]]; then
+      JOB_SCHEDULE=$(gcloud scheduler jobs describe "$job_name" \
+        --location="$REGION" \
+        --format="value(schedule)" 2>/dev/null || echo "ERROR")
+
+      JOB_STATE=$(gcloud scheduler jobs describe "$job_name" \
+        --location="$REGION" \
+        --format="value(state)" 2>/dev/null || echo "ERROR")
+
+      JOB_URI=$(gcloud scheduler jobs describe "$job_name" \
+        --location="$REGION" \
+        --format="value(httpTarget.uri)" 2>/dev/null || echo "ERROR")
+
+      JOB_METHOD=$(gcloud scheduler jobs describe "$job_name" \
+        --location="$REGION" \
+        --format="value(httpTarget.httpMethod)" 2>/dev/null || echo "ERROR")
+
+      # Get last execution status
+      LAST_ATTEMPT_TIME=$(gcloud scheduler jobs describe "$job_name" \
+        --location="$REGION" \
+        --format="value(status.lastAttemptTime)" 2>/dev/null || echo "Never")
+
+      # Display job info
+      echo "  ┌─ $job_name"
+      echo "  │  Schedule:        $JOB_SCHEDULE"
+
+      if [[ "$JOB_STATE" == "ENABLED" ]]; then
+        echo -e "  │  State:           ${GREEN}$JOB_STATE${NC}"
+      else
+        echo -e "  │  State:           ${YELLOW}$JOB_STATE${NC}"
+      fi
+
+      echo "  │  Method:          $JOB_METHOD"
+      echo "  │  Target:          $JOB_URI"
+
+      if [[ "$LAST_ATTEMPT_TIME" != "Never" ]]; then
+        echo "  │  Last Run:        $LAST_ATTEMPT_TIME"
+      else
+        echo -e "  │  Last Run:        ${YELLOW}Never${NC}"
+      fi
+      echo "  └─"
+      echo ""
+    fi
+  done <<< "$SCHEDULER_JOBS"
+
+  # Show free tier usage
+  if [[ $JOB_COUNT -le 3 ]]; then
+    echo -e "  Free Tier Usage:    ${GREEN}$JOB_COUNT of 3 (free)${NC}"
+  else
+    PAID_JOBS=$((JOB_COUNT - 3))
+    echo -e "  Free Tier Usage:    ${YELLOW}3 of 3 (free)${NC}"
+    echo -e "  Paid Jobs:          ${YELLOW}$PAID_JOBS × \$0.10/month${NC}"
+  fi
+else
+  echo -e "  ${YELLOW}No Cloud Scheduler jobs configured${NC}"
+fi
+
+echo ""
+
+# ===========================
 # Capacity Summary
 # ===========================
 echo -e "${GREEN}📊 CAPACITY SUMMARY${NC}"
