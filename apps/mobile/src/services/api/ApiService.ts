@@ -48,6 +48,29 @@ import {
 import { z } from 'zod';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
 import { EnhancedApiMutationService } from './EnhancedApiMutationService';
+import { ApiErrorHandler, type SanitizedError } from './ApiErrorHandler';
+
+/**
+ * Request history entry for rate limit detection
+ */
+interface RequestHistoryEntry {
+  timestamp: number;
+  failed: boolean;
+  error?: string;
+}
+
+/**
+ * Custom error class for sanitized API errors
+ */
+export class SanitizedApiError extends Error {
+  constructor(
+    message: string,
+    public code: string,
+  ) {
+    super(message);
+    this.name = 'SanitizedApiError';
+  }
+}
 
 /**
  * Unified API Service that handles all entity types
@@ -57,6 +80,13 @@ export class ApiService {
 
   // Enhanced mutation service for optimistic updates
   private enhancedMutationService = new EnhancedApiMutationService();
+
+  // Error handler for sanitizing errors
+  private errorHandler = new ApiErrorHandler();
+
+  // Request history for rate limit detection (keep last 20 requests)
+  private requestHistory: RequestHistoryEntry[] = [];
+  private readonly MAX_HISTORY_SIZE = 20;
 
   // Observable subjects for each entity type
   private budgetsSubject = new BehaviorSubject<Budget[] | null>(null);
@@ -144,50 +174,151 @@ export class ApiService {
     path: string,
     body?: any,
   ): Promise<T> {
-    const token = await this.getAuthToken();
-    const url = buildApiUrl(path);
+    try {
+      const token = await this.getAuthToken();
+      const url = buildApiUrl(path);
 
-    // Generate correlationId for backend tracing (no longer tracked for SSE filtering)
-    const correlationId = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+      // Generate correlationId for backend tracing (no longer tracked for SSE filtering)
+      const correlationId = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 
-    const response = await fetch(url, {
-      method,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-        'X-Correlation-ID': correlationId,
-        'X-Timezone': this.getUserTimezone(),
-      },
-      body: body ? JSON.stringify(body) : undefined,
-    });
+      const response = await fetch(url, {
+        method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          'X-Correlation-ID': correlationId,
+          'X-Timezone': this.getUserTimezone(),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
 
-    if (!response.ok) {
-      const errorText = await response.text();
+      if (!response.ok) {
+        const errorText = await response.text();
 
-      // Handle 401 AUTH_INVALID by signing out (triggers redirect to login)
-      if (response.status === 401) {
-        try {
-          const errorData = JSON.parse(errorText);
-          if (
-            errorData.code === 'AUTH_INVALID' ||
-            errorData.code === 'AUTH_REQUIRED'
-          ) {
-            console.log('[ApiService] Auth invalid, signing out user');
-            // Sign out - this will trigger AuthContext to set user to null
-            // which will cause PrivateRoute to redirect to login
-            await AuthService.logout();
-            throw new Error('Session expired');
+        // Handle 401 AUTH_INVALID by signing out (triggers redirect to login)
+        if (response.status === 401) {
+          try {
+            const errorData = JSON.parse(errorText);
+            if (
+              errorData.code === 'AUTH_INVALID' ||
+              errorData.code === 'AUTH_REQUIRED'
+            ) {
+              console.log('[ApiService] Auth invalid, signing out user');
+              // Sign out - this will trigger AuthContext to set user to null
+              // which will cause PrivateRoute to redirect to login
+              await AuthService.logout();
+              throw new Error('Session expired');
+            }
+          } catch (parseError) {
+            // If JSON parse fails, continue with normal error handling
           }
-        } catch (parseError) {
-          // If JSON parse fails, continue with normal error handling
         }
+
+        // Record failure before throwing
+        this.recordRequestFailure(`HTTP ${response.status}`);
+
+        // Sanitize error before throwing
+        const sanitized = this.errorHandler.sanitize({
+          response: {
+            status: response.status,
+            data: errorText,
+          },
+        });
+
+        throw new SanitizedApiError(sanitized.message, sanitized.code);
       }
 
-      throw new Error(`API error: ${response.status} - ${errorText}`);
+      // Record success
+      this.recordRequestSuccess();
+
+      const data = await response.json();
+      return this.convertDatesToObjects(data);
+    } catch (error) {
+      // If it's already a SanitizedApiError, re-throw it
+      if (error instanceof SanitizedApiError) {
+        throw error;
+      }
+
+      // Check if this is likely a rate limit error masked as CORS
+      if (this.isLikelyRateLimit(error)) {
+        this.recordRequestFailure('Rate limit (detected)');
+        throw new SanitizedApiError(
+          'Too many requests. Please wait a moment and try again.',
+          'RATE_LIMITED',
+        );
+      }
+
+      // Record failure
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      this.recordRequestFailure(errorMessage);
+
+      // Sanitize all other errors
+      const sanitized = this.errorHandler.sanitize(error);
+      throw new SanitizedApiError(sanitized.message, sanitized.code);
+    }
+  }
+
+  /**
+   * Record a successful request
+   */
+  private recordRequestSuccess(): void {
+    this.requestHistory.push({
+      timestamp: Date.now(),
+      failed: false,
+    });
+
+    // Keep only last N requests
+    if (this.requestHistory.length > this.MAX_HISTORY_SIZE) {
+      this.requestHistory.shift();
+    }
+  }
+
+  /**
+   * Record a failed request
+   */
+  private recordRequestFailure(error: string): void {
+    this.requestHistory.push({
+      timestamp: Date.now(),
+      failed: true,
+      error,
+    });
+
+    // Keep only last N requests
+    if (this.requestHistory.length > this.MAX_HISTORY_SIZE) {
+      this.requestHistory.shift();
+    }
+  }
+
+  /**
+   * Detect if error is likely rate limiting masked as CORS/network error
+   *
+   * When Cloud Armor rate limits a request, it blocks it before CORS headers
+   * are added, causing the browser to throw "Failed to fetch" (appears as CORS error).
+   *
+   * Pattern: Multiple "Failed to fetch" errors in quick succession = rate limiting
+   */
+  private isLikelyRateLimit(error: any): boolean {
+    const errorMessage = error instanceof Error ? error.message : '';
+
+    // Must be a "Failed to fetch" error
+    const isFailedToFetch =
+      errorMessage.includes('Failed to fetch') ||
+      errorMessage.includes('fetch failed') ||
+      errorMessage.includes('NetworkError');
+
+    if (!isFailedToFetch) {
+      return false;
     }
 
-    const data = await response.json();
-    return this.convertDatesToObjects(data);
+    // Check recent failures (last 60 seconds)
+    const now = Date.now();
+    const recentFailures = this.requestHistory.filter(
+      (entry) => entry.failed && entry.timestamp > now - 60000,
+    );
+
+    // If we see 3+ failures in 60 seconds with "Failed to fetch",
+    // it's likely rate limiting, not a network issue
+    return recentFailures.length >= 3;
   }
 
   /**

@@ -10,8 +10,15 @@ BEGIN
 END
 $$;
 
--- Grant connection to database
-GRANT CONNECT ON DATABASE "my-eb-app" TO "your-firebase-app@appspot";
+-- Grant connection to database (dynamic - works in any database)
+DO $$
+BEGIN
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO %I',
+    current_database(),
+    'your-firebase-app@appspot'
+  );
+END
+$$;
 
 -- Grant schema usage
 GRANT USAGE ON SCHEMA public TO "your-firebase-app@appspot";

@@ -29,6 +29,81 @@ echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━�
 echo ""
 
 # ===========================
+# Load Balancer Configuration
+# ===========================
+echo -e "${GREEN}🌐 LOAD BALANCER CONFIGURATION${NC}"
+echo -e "${BLUE}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
+
+LB_IP=$(gcloud compute addresses describe backend-lb-ip \
+  --global \
+  --format="value(address)" 2>/dev/null || echo "ERROR")
+
+LB_IP_STATUS=$(gcloud compute addresses describe backend-lb-ip \
+  --global \
+  --format="value(status)" 2>/dev/null || echo "ERROR")
+
+SSL_CERT_DOMAINS=$(gcloud compute ssl-certificates describe backend-cert-new \
+  --global \
+  --format="value(managed.domains)" 2>/dev/null || echo "ERROR")
+
+SSL_CERT_STATUS=$(gcloud compute ssl-certificates describe backend-cert-new \
+  --global \
+  --format="value(managed.status)" 2>/dev/null || echo "ERROR")
+
+SSL_POLICY_NAME=$(gcloud compute target-https-proxies describe backend-https-proxy \
+  --global \
+  --format="value(sslPolicy.basename())" 2>/dev/null || echo "None")
+
+if [[ "$SSL_POLICY_NAME" != "None" && "$SSL_POLICY_NAME" != "ERROR" ]]; then
+  SSL_POLICY_PROFILE=$(gcloud compute ssl-policies describe "$SSL_POLICY_NAME" \
+    --global \
+    --format="value(profile)" 2>/dev/null || echo "ERROR")
+
+  SSL_POLICY_MIN_TLS=$(gcloud compute ssl-policies describe "$SSL_POLICY_NAME" \
+    --global \
+    --format="value(minTlsVersion)" 2>/dev/null || echo "ERROR")
+else
+  SSL_POLICY_PROFILE="COMPATIBLE (default)"
+  SSL_POLICY_MIN_TLS="TLS_1_0 (default)"
+fi
+
+BACKEND_SERVICE=$(gcloud compute backend-services describe backend-service \
+  --global \
+  --format="value(name)" 2>/dev/null || echo "ERROR")
+
+BACKEND_TIMEOUT=$(gcloud compute backend-services describe backend-service \
+  --global \
+  --format="value(timeoutSec)" 2>/dev/null || echo "ERROR")
+
+echo "  Domain:             api.eb.app"
+echo "  IP Address:         $LB_IP"
+echo "  IP Status:          $LB_IP_STATUS"
+echo ""
+echo "  SSL Certificate:"
+echo "    Domain:           $SSL_CERT_DOMAINS"
+echo "    Status:           $SSL_CERT_STATUS"
+echo ""
+echo "  TLS Configuration:"
+if [[ "$SSL_POLICY_NAME" != "None" && "$SSL_POLICY_NAME" != "ERROR" ]]; then
+  echo "    SSL Policy:       $SSL_POLICY_NAME"
+  echo "    Profile:          $SSL_POLICY_PROFILE"
+
+  # Format TLS version for display
+  TLS_MIN_DISPLAY="${SSL_POLICY_MIN_TLS/TLS_/TLS }"
+  TLS_MIN_DISPLAY="${TLS_MIN_DISPLAY//_/.}"
+  echo "    Min TLS Version:  $TLS_MIN_DISPLAY"
+else
+  echo -e "    SSL Policy:       ${YELLOW}⚠ None configured${NC}"
+  echo -e "    ${YELLOW}WARNING: Using GCP defaults (TLS 1.0 minimum)${NC}"
+  echo -e "    ${YELLOW}Run: gcloud compute ssl-policies create tls-12-minimum --profile MODERN --min-tls-version 1.2${NC}"
+fi
+echo ""
+echo "  Backend Service:"
+echo "    Name:             $BACKEND_SERVICE"
+echo "    Timeout:          ${BACKEND_TIMEOUT}s"
+echo ""
+
+# ===========================
 # Cloud Run Configuration
 # ===========================
 echo -e "${GREEN}📦 CLOUD RUN CONFIGURATION${NC}"

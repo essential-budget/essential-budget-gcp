@@ -34,6 +34,7 @@ import bulkResolutionApp from './routes/bulk-resolution';
 import geolocationApp from './routes/geolocation';
 import offersApp from './routes/offers.routes';
 import offersAnalyticsApp from './routes/offers-analytics.routes';
+import errorsApp from './routes/errors';
 
 // Import placeholder apps (to be implemented)
 import { receiptsRoutes } from './routes/receipts';
@@ -129,6 +130,9 @@ app.route('/internal', internalApp); // Routes are /internal/*
 // Mount legal/compliance and backup routes
 app.route('/api/legal', legalApp); // Routes are /api/legal/*
 app.route('/api/backup', backupApp); // Routes are /api/backup/*
+
+// Mount error logging routes
+app.route('/api/errors', errorsApp); // Routes are /api/errors/*
 
 // Mount offers routes
 app.route('/api/offers', offersApp); // Routes are /api/offers/*

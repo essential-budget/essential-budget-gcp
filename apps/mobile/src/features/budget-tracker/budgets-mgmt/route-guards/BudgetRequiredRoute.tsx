@@ -1,11 +1,14 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Redirect, RouteComponentProps } from 'react-router-dom';
+import { IonAlert } from '@ionic/react';
 import { ROUTES } from '@/core/features/app/Routes';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import PrivateRoute, {
   PrivateRouteProps,
 } from '../../../../core/route-guards/PrivateRoute';
 import { useApp } from '../../../../core/features/app/contexts/AppContext';
+import { ApiErrorHandler } from '@/services/api/ApiErrorHandler';
+import { SanitizedApiError } from '@/services/api/ApiService';
 
 interface RouteParams {
   budgetId?: string;
@@ -25,11 +28,13 @@ const BudgetGuard: React.FC<{
   const [accountsReceived, setAccountsReceived] = useState(false);
   const [categoriesReceived, setCategoriesReceived] = useState(false);
   const [itemsReceived, setItemsReceived] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const loadingBudgetIdRef = useRef<string | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isMountedRef = useRef(true);
   const loadingStartedRef = useRef<boolean>(false);
   const rafRef = useRef<number | null>(null);
+  const errorHandlerRef = useRef(new ApiErrorHandler());
 
   // Cleanup on unmount
   useEffect(() => {
@@ -247,9 +252,54 @@ const BudgetGuard: React.FC<{
           cancelAnimationFrame(rafRef.current);
           rafRef.current = null;
         }
+
+        // Show error message to user
+        let message: string;
+        if (error instanceof SanitizedApiError) {
+          message = error.message;
+        } else {
+          const sanitized = errorHandlerRef.current.sanitize(error);
+          message = sanitized.message;
+        }
+        setErrorMessage(message);
       });
     }
   }, [budgetId, budgetTrackerService]);
+
+  /**
+   * Retry loading the budget
+   */
+  const handleRetry = () => {
+    if (!budgetId) return;
+
+    setErrorMessage(null);
+    setIsLoadingFromUrl(true);
+    loadingStartedRef.current = false;
+
+    budgetTrackerService.selectBudget(budgetId).catch((error) => {
+      if (!isMountedRef.current) return;
+
+      console.error('[BudgetGuard] Retry failed:', error);
+      setIsLoadingFromUrl(false);
+
+      // Show error message again
+      let message: string;
+      if (error instanceof SanitizedApiError) {
+        message = error.message;
+      } else {
+        const sanitized = errorHandlerRef.current.sanitize(error);
+        message = sanitized.message;
+      }
+      setErrorMessage(message);
+    });
+  };
+
+  /**
+   * Dismiss error and redirect to budgets page
+   */
+  const handleDismissError = () => {
+    setErrorMessage(null);
+  };
 
   // If we're loading from URL or budget mismatch, wait before rendering
   if (isLoadingFromUrl) {
@@ -258,7 +308,28 @@ const BudgetGuard: React.FC<{
 
   // If no budget ID in URL or no selected budget, redirect to budgets page
   if (!budgetId || !selectedBudget) {
-    return <Redirect to={ROUTES.BUDGET_TRACKER_BUDGETS} />;
+    return (
+      <>
+        <IonAlert
+          isOpen={!!errorMessage}
+          onDidDismiss={handleDismissError}
+          header="Error Loading Budget"
+          message={errorMessage || ''}
+          buttons={[
+            {
+              text: 'Go Back',
+              role: 'cancel',
+              handler: handleDismissError,
+            },
+            {
+              text: 'Retry',
+              handler: handleRetry,
+            },
+          ]}
+        />
+        <Redirect to={ROUTES.BUDGET_TRACKER_BUDGETS} />
+      </>
+    );
   }
 
   // Verify the selected budget matches the URL
@@ -268,11 +339,28 @@ const BudgetGuard: React.FC<{
   }
 
   // Use render prop if provided, otherwise use component
-  return render ? (
-    render(routeProps)
-  ) : Component ? (
-    <Component {...routeProps} />
-  ) : null;
+  return (
+    <>
+      <IonAlert
+        isOpen={!!errorMessage}
+        onDidDismiss={handleDismissError}
+        header="Error Loading Budget"
+        message={errorMessage || ''}
+        buttons={[
+          {
+            text: 'Go Back',
+            role: 'cancel',
+            handler: handleDismissError,
+          },
+          {
+            text: 'Retry',
+            handler: handleRetry,
+          },
+        ]}
+      />
+      {render ? render(routeProps) : Component ? <Component {...routeProps} /> : null}
+    </>
+  );
 };
 
 const BudgetRequiredRoute: React.FC<PrivateRouteProps> = ({

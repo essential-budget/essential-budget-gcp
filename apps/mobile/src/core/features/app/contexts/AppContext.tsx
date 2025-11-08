@@ -19,7 +19,8 @@ import { ApiItemChangeService } from '@/features/budget-tracker/items-mgmt/repos
 import { ApiHistoryService } from '@/features/budget-tracker/history/repositories/ApiHistoryService';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
 import { ApiErrorRepository } from '@/core/features/error-logging/repositories/ApiErrorRepository';
-import { ApiService } from '@/services/api/ApiService';
+import { ApiService, SanitizedApiError } from '@/services/api/ApiService';
+import { ApiErrorHandler } from '@/services/api/ApiErrorHandler';
 import { useIonToast } from '@ionic/react';
 import { Budget, Settings } from '@my-eb-app/shared/types/budget-tracker';
 import {
@@ -260,12 +261,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           }
         } catch (error) {
           console.error('Error setting user:', JSON.stringify(error, null, 2));
+
+          // Get sanitized error message
+          let errorMessage: string;
+          if (error instanceof SanitizedApiError) {
+            errorMessage = error.message;
+          } else {
+            const errorHandler = new ApiErrorHandler();
+            const sanitized = errorHandler.sanitize(error);
+            errorMessage = sanitized.message;
+          }
+
           // Don't show toast for session expired errors - auth flow handles redirect
-          const errorMessage = error instanceof Error ? error.message : 'Unknown error';
           if (!errorMessage.includes('Session expired') && !errorMessage.includes('AUTH_INVALID')) {
             presentToast({
-              message: `Error setting user: ${errorMessage}`,
-              duration: 3000,
+              message: errorMessage,
+              duration: 5000,
               color: 'danger',
             });
           }

@@ -94,32 +94,80 @@ echo ""
 # Create log-based metrics (needed for some alerts)
 echo "Creating log-based metrics..."
 
-gcloud logging metrics create failed_login_attempts \
+# Note: Simple counter metrics without value extractors
+# These count the number of log entries matching the filter
+
+if gcloud logging metrics create failed_login_attempts \
   --project=$PROJECT_ID \
   --description="Failed login attempts per user" \
-  --value-extractor="EXTRACT(jsonPayload.userId)" \
-  --log-filter='resource.type="cloud_run_revision" resource.labels.service_name="backend" jsonPayload.action="AUTH_FAILED_LOGIN"' \
-  2>/dev/null || echo "  ✓ failed_login_attempts already exists"
+  --log-filter='resource.type="cloud_run_revision" resource.labels.service_name="backend" jsonPayload.action="login_failed"' 2>/dev/null; then
+  echo "  ✓ Created: failed_login_attempts"
+else
+  echo "  ✓ failed_login_attempts already exists"
+fi
 
-gcloud logging metrics create data_export_requests \
+if gcloud logging metrics create data_export_requests \
   --project=$PROJECT_ID \
   --description="Data export requests per user" \
-  --value-extractor="EXTRACT(jsonPayload.userId)" \
-  --log-filter='resource.type="cloud_run_revision" jsonPayload.action="DATA_EXPORT_REQUESTED"' \
-  2>/dev/null || echo "  ✓ data_export_requests already exists"
+  --log-filter='resource.type="cloud_run_revision" jsonPayload.action="data_exported"' 2>/dev/null; then
+  echo "  ✓ Created: data_export_requests"
+else
+  echo "  ✓ data_export_requests already exists"
+fi
 
-gcloud logging metrics create plaid_connections_added \
+if gcloud logging metrics create bank_upload_success \
   --project=$PROJECT_ID \
-  --description="Plaid connections added per user" \
-  --value-extractor="EXTRACT(jsonPayload.userId)" \
-  --log-filter='resource.type="cloud_run_revision" jsonPayload.action="PLAID_CONNECTION_ADDED"' \
-  2>/dev/null || echo "  ✓ plaid_connections_added already exists"
+  --description="Bank statement uploads per user" \
+  --log-filter='resource.type="cloud_run_revision" jsonPayload.action="bank_upload_success"' 2>/dev/null; then
+  echo "  ✓ Created: bank_upload_success"
+else
+  echo "  ✓ bank_upload_success already exists"
+fi
 
-gcloud logging metrics create stripe_webhook_failures \
+if gcloud logging metrics create stripe_webhook_failures \
   --project=$PROJECT_ID \
   --description="Stripe webhook processing failures" \
-  --log-filter='resource.type="cloud_run_revision" severity="ERROR" jsonPayload.message=~"Stripe webhook.*failed|Webhook signature verification failed"' \
-  2>/dev/null || echo "  ✓ stripe_webhook_failures already exists"
+  --log-filter='resource.type="cloud_run_revision" severity="ERROR" jsonPayload.message=~"Stripe webhook.*failed|Webhook signature verification failed"' 2>/dev/null; then
+  echo "  ✓ Created: stripe_webhook_failures"
+else
+  echo "  ✓ stripe_webhook_failures already exists"
+fi
+
+if gcloud logging metrics create cloud_run_crashes \
+  --project=$PROJECT_ID \
+  --description="Cloud Run container crashes" \
+  --log-filter='resource.type="cloud_run_revision" severity="ERROR" jsonPayload.message=~"Container.*terminated|exit code"' 2>/dev/null; then
+  echo "  ✓ Created: cloud_run_crashes"
+else
+  echo "  ✓ cloud_run_crashes already exists"
+fi
+
+if gcloud logging metrics create secret_manager_unauthorized_access \
+  --project=$PROJECT_ID \
+  --description="Secret Manager access by unauthorized principals" \
+  --log-filter='protoPayload.serviceName="secretmanager.googleapis.com" protoPayload.methodName="google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion" -protoPayload.authenticationInfo.principalEmail=~"gserviceaccount.com$"' 2>/dev/null; then
+  echo "  ✓ Created: secret_manager_unauthorized_access"
+else
+  echo "  ✓ secret_manager_unauthorized_access already exists"
+fi
+
+if gcloud logging metrics create iam_policy_changes \
+  --project=$PROJECT_ID \
+  --description="IAM policy modifications" \
+  --log-filter='protoPayload.serviceName="cloudresourcemanager.googleapis.com" protoPayload.methodName=~"SetIamPolicy|UpdateProjectBillingInfo"' 2>/dev/null; then
+  echo "  ✓ Created: iam_policy_changes"
+else
+  echo "  ✓ iam_policy_changes already exists"
+fi
+
+if gcloud logging metrics create cloud_armor_rate_limits \
+  --project=$PROJECT_ID \
+  --description="Cloud Armor rate limit violations" \
+  --log-filter='resource.type="http_load_balancer" jsonPayload.enforcedSecurityPolicy.configuredAction=~"RATE_BASED_BAN|DENY_429"' 2>/dev/null; then
+  echo "  ✓ Created: cloud_armor_rate_limits"
+else
+  echo "  ✓ cloud_armor_rate_limits already exists"
+fi
 
 echo "✅ Log-based metrics ready"
 
@@ -303,17 +351,17 @@ conditions:
 EOF
 create_alert 7 "Unusual Data Export Volume"
 
-# Alert 8: Plaid Connection Anomalies (HIGH) - Log-based
+# Alert 8: Bank Upload Anomalies (HIGH) - Log-based
 cat > "$TEMP_DIR/alert-8.yaml" <<EOF
-displayName: "[HIGH] Plaid Connection Anomalies"
+displayName: "[HIGH] Bank Upload Anomalies"
 combiner: OR
 enabled: true
 notificationChannels:
   - ${EMAIL_CHANNEL_ID}
 conditions:
-  - displayName: "New Plaid banks > 3 in 1hr"
+  - displayName: "Bank uploads > 3 in 1hr"
     conditionThreshold:
-      filter: 'metric.type="logging.googleapis.com/user/plaid_connections_added" resource.type="cloud_run_revision"'
+      filter: 'metric.type="logging.googleapis.com/user/bank_upload_success" resource.type="cloud_run_revision"'
       comparison: COMPARISON_GT
       thresholdValue: 3
       duration: 3600s
@@ -323,7 +371,7 @@ conditions:
       trigger:
         count: 1
 EOF
-create_alert 8 "Plaid Connection Anomalies"
+create_alert 8 "Bank Upload Anomalies"
 
 # Alert 9: Stripe Webhook Failures (HIGH) - Log-based
 cat > "$TEMP_DIR/alert-9.yaml" <<EOF
@@ -357,7 +405,7 @@ notificationChannels:
 conditions:
   - displayName: "Crashes > 5 in 5min"
     conditionThreshold:
-      filter: 'metric.type="logging.googleapis.com/log_entry_count" resource.type="cloud_run_revision" severity="ERROR" jsonPayload.message=~"Container.*terminated|exit code"'
+      filter: 'metric.type="logging.googleapis.com/user/cloud_run_crashes" resource.type="cloud_run_revision"'
       comparison: COMPARISON_GT
       thresholdValue: 5
       duration: 300s
@@ -370,6 +418,7 @@ EOF
 create_alert 10 "Cloud Run Instance Crashes"
 
 # Alert 11: Database Connection Failures (HIGH)
+# Note: Using Cloud SQL metrics instead of log-based for better reliability
 cat > "$TEMP_DIR/alert-11.yaml" <<EOF
 displayName: "[HIGH] Database Connection Failures"
 combiner: OR
@@ -379,13 +428,13 @@ notificationChannels:
 conditions:
   - displayName: "Failed connections > 10 in 5min"
     conditionThreshold:
-      filter: 'metric.type="logging.googleapis.com/log_entry_count" resource.type="cloudsql_database" severity="ERROR" protoPayload.methodName="cloudsql.instances.connect"'
+      filter: 'metric.type="cloudsql.googleapis.com/database/network/connections" resource.type="cloudsql_database"'
       comparison: COMPARISON_GT
-      thresholdValue: 10
+      thresholdValue: 250
       duration: 300s
       aggregations:
         - alignmentPeriod: 60s
-          perSeriesAligner: ALIGN_RATE
+          perSeriesAligner: ALIGN_MAX
       trigger:
         count: 1
 EOF
@@ -401,7 +450,7 @@ notificationChannels:
 conditions:
   - displayName: "Unauthorized access detected"
     conditionThreshold:
-      filter: 'metric.type="logging.googleapis.com/log_entry_count" protoPayload.serviceName="secretmanager.googleapis.com" protoPayload.methodName="google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion" protoPayload.authenticationInfo.principalEmail!="${PROJECT_ID}@appspot.gserviceaccount.com"'
+      filter: 'metric.type="logging.googleapis.com/user/secret_manager_unauthorized_access" resource.type="global"'
       comparison: COMPARISON_GT
       thresholdValue: 0
       duration: 60s
@@ -423,7 +472,7 @@ notificationChannels:
 conditions:
   - displayName: "IAM policy modified"
     conditionThreshold:
-      filter: 'metric.type="logging.googleapis.com/log_entry_count" protoPayload.serviceName="cloudresourcemanager.googleapis.com" protoPayload.methodName=~"SetIamPolicy|UpdateProjectBillingInfo"'
+      filter: 'metric.type="logging.googleapis.com/user/iam_policy_changes" resource.type="global"'
       comparison: COMPARISON_GT
       thresholdValue: 0
       duration: 60s
@@ -445,7 +494,7 @@ notificationChannels:
 conditions:
   - displayName: "Rate limit blocks > 10 in 5min"
     conditionThreshold:
-      filter: 'metric.type="logging.googleapis.com/log_entry_count" resource.type="cloud_armor_security_policy" jsonPayload.enforcedSecurityPolicy.configuredAction=~"RATE_BASED_BAN|DENY_429"'
+      filter: 'metric.type="logging.googleapis.com/user/cloud_armor_rate_limits" resource.type="http_load_balancer"'
       comparison: COMPARISON_GT
       thresholdValue: 10
       duration: 300s

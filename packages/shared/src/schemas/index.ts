@@ -266,3 +266,16 @@ export const createItemWithRelationsDto = z.object({
 export type CreateItemWithRelationsDto = z.infer<
   typeof createItemWithRelationsDto
 >;
+
+// Frontend error schema
+export const frontendErrorSchema = z.object({
+  error_name: z.string().max(255),
+  error_message: z.string().max(2000),
+  error_stack: z.string().max(10000).nullable().optional(),
+  component_stack: z.string().max(10000).nullable().optional(),
+  url: z.string().max(2000),
+  user_agent: z.string().max(500).nullable().optional(),
+  app_version: z.string().max(50).nullable().optional(),
+});
+
+export type FrontendError = z.infer<typeof frontendErrorSchema>;

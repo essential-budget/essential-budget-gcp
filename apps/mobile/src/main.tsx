@@ -1,6 +1,9 @@
 import { createRoot } from 'react-dom/client';
 import App from './core/features/app/App';
 import { setupIonicReact } from '@ionic/react';
+import { ErrorBoundary } from './core/components/ErrorBoundary';
+import { ApiErrorRepository } from './core/features/error-logging/repositories/ApiErrorRepository';
+import type { ErrorInfo } from 'react';
 import {
   ModuleRegistry,
   ClientSideRowModelModule,
@@ -66,8 +69,30 @@ setupIonicReact({
   mode: 'md',
 });
 
+// Create error repository for logging app-level errors
+const errorRepository = new ApiErrorRepository();
+
+// Handler for app-level errors caught by ErrorBoundary
+const handleError = (error: Error, errorInfo: ErrorInfo) => {
+  // Augment error with React component stack
+  const augmentedError = error as Error & { componentStack?: string };
+  augmentedError.componentStack = errorInfo.componentStack || undefined;
+
+  // Log to backend (fire-and-forget, won't block UI)
+  errorRepository.logError(augmentedError, {
+    operation: 'render',
+    entity: 'App',
+    data: {
+      componentStack: errorInfo.componentStack || undefined,
+      url: window.location.href,
+    },
+  });
+};
+
 root.render(
   // <React.StrictMode>
-  <App />,
+  <ErrorBoundary onError={handleError}>
+    <App />
+  </ErrorBoundary>,
   // </React.StrictMode>,
 );

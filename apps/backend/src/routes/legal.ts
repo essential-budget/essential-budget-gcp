@@ -6,6 +6,7 @@ import type { AuthenticatedUser } from '../middleware/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { createUserRepository } from '../repositories';
 import { getRepositoryOptions } from '../utils/repository-helpers';
+import { getCorrelationId } from '../middleware/correlationId';
 
 // Type-safe Hono app
 type Variables = {
@@ -157,6 +158,8 @@ app.post('/audit', async (c) => {
       });
     }
 
+    const correlationId = getCorrelationId(c);
+
     const [audit] = await sql`
       INSERT INTO audit_logs (
         user_id,
@@ -166,6 +169,7 @@ app.post('/audit', async (c) => {
         metadata,
         ip_address,
         user_agent,
+        correlation_id,
         created_at
       ) VALUES (
         ${pgUser.id},
@@ -175,6 +179,7 @@ app.post('/audit', async (c) => {
         ${metadata ? JSON.stringify(metadata) : null},
         ${c.req.header('x-forwarded-for') || c.req.header('x-real-ip') || 'unknown'},
         ${c.req.header('user-agent') || 'unknown'},
+        ${correlationId},
         NOW()
       )
       RETURNING id, created_at
