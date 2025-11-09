@@ -3,6 +3,8 @@
  * Checks for new versions and prompts user to reload
  */
 
+import { StorageUtils } from './StorageUtils';
+
 const STORAGE_KEY = 'app_version';
 const CHECK_INTERVAL_MS = 5 * 60 * 1000; // Check every 5 minutes
 
@@ -39,22 +41,22 @@ async function fetchCurrentVersion(): Promise<VersionInfo | null> {
 }
 
 /**
- * Get the stored version from localStorage
+ * Get the stored version from Capacitor Preferences
  */
-function getStoredVersion(): string | null {
+async function getStoredVersion(): Promise<string | null> {
   try {
-    return localStorage.getItem(STORAGE_KEY);
+    return await StorageUtils.get(STORAGE_KEY);
   } catch {
     return null;
   }
 }
 
 /**
- * Store the current version in localStorage
+ * Store the current version in Capacitor Preferences
  */
-function storeVersion(version: string): void {
+async function storeVersion(version: string): Promise<void> {
   try {
-    localStorage.setItem(STORAGE_KEY, version);
+    await StorageUtils.set(STORAGE_KEY, version);
   } catch (error) {
     console.warn('Failed to store version:', error);
   }
@@ -70,18 +72,18 @@ async function checkForUpdates(): Promise<boolean> {
     return false;
   }
 
-  const storedVersion = getStoredVersion();
+  const storedVersion = await getStoredVersion();
 
   // If no stored version, this is first load - store and continue
   if (!storedVersion) {
-    storeVersion(currentVersion.version);
+    await storeVersion(currentVersion.version);
     return false;
   }
 
   // If versions differ, new deployment is available
   if (storedVersion !== currentVersion.version) {
     console.log(`New version available: ${currentVersion.version} (current: ${storedVersion})`);
-    storeVersion(currentVersion.version);
+    await storeVersion(currentVersion.version);
 
     // Reload to get the latest version
     // Use location.reload(true) to force bypass cache

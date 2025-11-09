@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { IonContent, IonPage, IonSegment, IonSegmentButton, IonLabel, IonToolbar } from '@ionic/react';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import AccountsView from '@/features/budget-tracker/setup/components/AccountsView';
@@ -27,24 +27,27 @@ const SetupPage: React.FC = () => {
     [],
   );
 
-  // Segment control to be placed in AppHeader's additionalToolbar
-  const segmentControl = (
-    <IonToolbar>
-      <IonSegment
-        value={selectedSegment}
-        onIonChange={(e) => setSelectedSegment(e.detail.value as SegmentValue)}
-      >
-        <IonSegmentButton value="accounts">
-          <IonLabel>Accounts</IonLabel>
-        </IonSegmentButton>
-        <IonSegmentButton value="categories">
-          <IonLabel>Categories</IonLabel>
-        </IonSegmentButton>
-        <IonSegmentButton value="items">
-          <IonLabel>Items</IonLabel>
-        </IonSegmentButton>
-      </IonSegment>
-    </IonToolbar>
+  // Segment control to be placed in AppHeader's additionalToolbar - memoize to prevent unnecessary re-renders
+  const segmentControl = useMemo(
+    () => (
+      <IonToolbar>
+        <IonSegment
+          value={selectedSegment}
+          onIonChange={(e) => setSelectedSegment(e.detail.value as SegmentValue)}
+        >
+          <IonSegmentButton value="accounts">
+            <IonLabel>Accounts</IonLabel>
+          </IonSegmentButton>
+          <IonSegmentButton value="categories">
+            <IonLabel>Categories</IonLabel>
+          </IonSegmentButton>
+          <IonSegmentButton value="items">
+            <IonLabel>Items</IonLabel>
+          </IonSegmentButton>
+        </IonSegment>
+      </IonToolbar>
+    ),
+    [selectedSegment],
   );
 
   return (

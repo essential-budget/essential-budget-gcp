@@ -14,6 +14,7 @@ import {
 } from '@ionic/react';
 import { auth } from '@/core/config/firebase-config';
 import { ConsentManager } from '../services/ConsentManager';
+import { StorageUtils } from '@/core/utils/StorageUtils';
 
 interface BankUploadConsentProps {
   isOpen: boolean;
@@ -54,11 +55,11 @@ export const BankUploadConsent: React.FC<BankUploadConsentProps> = ({
     try {
       // Record consent
       await ConsentManager.recordBankUploadConsent(auth.currentUser.uid);
-      
-      // Also store in localStorage for quick checks
-      localStorage.setItem('bankUploadConsent', 'true');
-      localStorage.setItem('bankUploadConsentDate', Date.now().toString());
-      
+
+      // Also store in Capacitor Preferences for quick checks
+      await StorageUtils.set('bankUploadConsent', 'true');
+      await StorageUtils.set('bankUploadConsentDate', Date.now().toString());
+
       onAccept();
     } catch (error) {
       console.error('Error recording bank upload consent:', error);

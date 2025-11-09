@@ -9,6 +9,7 @@ import { BehaviorSubject, Observable } from 'rxjs';
 import { auth } from '@/core/config/firebase-config';
 import { buildApiUrl } from '@/config/api';
 import { AuthService } from '../services/AuthService';
+import { StorageUtils } from '@/core/utils/StorageUtils';
 
 export class ApiUserRepository implements UserRepository {
   private userSubject = new BehaviorSubject<User | null>(null);
@@ -53,7 +54,7 @@ export class ApiUserRepository implements UserRepository {
     const url = buildApiUrl(path);
 
     // Include attestation ID if present (for geo-blocking)
-    const attestationId = localStorage.getItem('attestationId');
+    const attestationId = await StorageUtils.get('attestationId');
     const headers: Record<string, string> = {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
@@ -97,8 +98,8 @@ export class ApiUserRepository implements UserRepository {
       if (response.status === 403) {
         if (errorData?.code === 'GEO_BLOCKED_NEW_NON_US') {
           console.log('[ApiUserRepository] Geo-blocking: New signup from non-US location blocked');
-          // Store error in localStorage so LoginPage can display it
-          localStorage.setItem('geoBlockingError', JSON.stringify({
+          // Store error in Capacitor Preferences so LoginPage can display it
+          await StorageUtils.set('geoBlockingError', JSON.stringify({
             code: 'GEO_BLOCKED_NEW_NON_US',
             message: 'New signups are only available from the United States',
             timestamp: Date.now()
@@ -107,8 +108,8 @@ export class ApiUserRepository implements UserRepository {
           throw new Error('New signups are only available from the United States. Your account has been removed.');
         } else if (errorData?.code === 'GEO_BLOCKED_EXISTING_NON_US') {
           console.log('[ApiUserRepository] Geo-blocking: Non-US account detected and removed');
-          // Store error in localStorage so LoginPage can display it
-          localStorage.setItem('geoBlockingError', JSON.stringify({
+          // Store error in Capacitor Preferences so LoginPage can display it
+          await StorageUtils.set('geoBlockingError', JSON.stringify({
             code: 'GEO_BLOCKED_EXISTING_NON_US',
             message: 'Your account is not eligible for access',
             timestamp: Date.now()

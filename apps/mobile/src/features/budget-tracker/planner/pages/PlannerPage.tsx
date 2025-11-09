@@ -61,6 +61,41 @@ const isItemEventHeader = (event: GridItemEvent): event is ItemEventHeader => {
 };
 
 /**
+ * Orders columns based on saved column order
+ * @param columnOrder Array of column IDs in saved order
+ * @param sourceColumns Array of columns to order
+ * @returns Ordered array of columns
+ */
+function buildOrderedColumns(
+  columnOrder: string[],
+  sourceColumns: DataGridColumn[],
+): DataGridColumn[] {
+  if (columnOrder.length === 0) {
+    return sourceColumns;
+  }
+
+  const columnMap = new Map(sourceColumns.map((col) => [col.key, col]));
+  const orderedColumns: DataGridColumn[] = [];
+
+  // Build columns in saved order
+  columnOrder.forEach((colId) => {
+    const column = columnMap.get(colId);
+    if (column) {
+      orderedColumns.push(column);
+    }
+  });
+
+  // Add any new columns not in saved state
+  sourceColumns.forEach((col) => {
+    if (!orderedColumns.some((orderedCol) => orderedCol.key === col.key)) {
+      orderedColumns.push(col);
+    }
+  });
+
+  return orderedColumns;
+}
+
+/**
  * Finds the nearest non-header ItemEvent from a given index
  * @param events Array of GridItemEvents to search
  * @param startIndex Starting index position
@@ -388,34 +423,21 @@ const PlannerPage: React.FC = () => {
     }
   }, [itemEvents, searchQuery]);
 
-  const activeColumns = useMemo(() => {
-    // Get visible columns in the correct order
-    const columnOrder = columnStateService.getColumnOrder('planner');
-    const visibleCols = allColumns.filter((col) => visibleColumns.has(col.key));
+  // State for active columns
+  const [activeColumns, setActiveColumns] = useState<DataGridColumn[]>(() => {
+    return allColumns.filter((col) => visibleColumns.has(col.key));
+  });
 
-    if (columnOrder.length === 0) {
-      return visibleCols;
-    }
+  // Load column order asynchronously and update active columns
+  useEffect(() => {
+    const loadColumnOrder = async () => {
+      const columnOrder = await columnStateService.getColumnOrder('planner');
+      const visibleCols = allColumns.filter((col) => visibleColumns.has(col.key));
+      const orderedColumns = buildOrderedColumns(columnOrder, visibleCols);
+      setActiveColumns(orderedColumns);
+    };
 
-    const columnMap = new Map(visibleCols.map((col) => [col.key, col]));
-    const orderedColumns: DataGridColumn[] = [];
-
-    // Build columns in saved order
-    columnOrder.forEach((colId) => {
-      const column = columnMap.get(colId);
-      if (column) {
-        orderedColumns.push(column);
-      }
-    });
-
-    // Add any new visible columns not in saved state
-    visibleCols.forEach((col) => {
-      if (!orderedColumns.some((orderedCol) => orderedCol.key === col.key)) {
-        orderedColumns.push(col);
-      }
-    });
-
-    return orderedColumns;
+    loadColumnOrder();
   }, [allColumns, visibleColumns]);
 
   const toggleColumn = async (key: string) => {
@@ -711,38 +733,11 @@ const PlannerPage: React.FC = () => {
                       side="bottom"
                       alignment="end"
                       size="auto"
-                      onWillPresent={() => {
+                      onWillPresent={async () => {
                         // Update column order when popover opens
                         const columnOrder =
-                          columnStateService.getColumnOrder('planner');
-                        if (columnOrder.length === 0) {
-                          setMenuColumns(allColumns);
-                          return;
-                        }
-
-                        const columnMap = new Map(
-                          allColumns.map((col) => [col.key, col]),
-                        );
-                        const orderedColumns: DataGridColumn[] = [];
-
-                        columnOrder.forEach((colId) => {
-                          const column = columnMap.get(colId);
-                          if (column) {
-                            orderedColumns.push(column);
-                          }
-                        });
-
-                        // Add any new columns not in saved state
-                        allColumns.forEach((col) => {
-                          if (
-                            !orderedColumns.some(
-                              (orderedCol) => orderedCol.key === col.key,
-                            )
-                          ) {
-                            orderedColumns.push(col);
-                          }
-                        });
-
+                          await columnStateService.getColumnOrder('planner');
+                        const orderedColumns = buildOrderedColumns(columnOrder, allColumns);
                         setMenuColumns(orderedColumns);
                       }}
                     >

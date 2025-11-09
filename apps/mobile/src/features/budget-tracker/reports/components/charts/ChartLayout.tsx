@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect, ReactNode } from 'react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useFontSize } from '@/core/hooks/useFontSize';
+import { StorageUtils } from '@/core/utils/StorageUtils';
 
 interface ChartLayoutProps {
   /** Title of the chart (optional - page may already have title) */
@@ -45,16 +46,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
   const { fontSize } = useFontSize();
   const containerRef = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
-  const [legendWidth, setLegendWidth] = useState(() => {
-    const savedWidth = localStorage.getItem('chartLayout.legendWidth');
-    if (savedWidth !== null) {
-      const width = parseInt(savedWidth, 10);
-      if (!isNaN(width) && width >= 0 && width <= 600) {
-        return width;
-      }
-    }
-    return 300;
-  });
+  const [legendWidth, setLegendWidth] = useState(300);
   const [isDragging, setIsDragging] = useState(false);
   const [isHovering, setIsHovering] = useState(false);
   const dragStartX = useRef(0);
@@ -62,6 +54,20 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
 
   // Derived state: legend is "open" when width is above threshold
   const legendOpen = legendWidth > 50;
+
+  // Load saved legend width from Capacitor Preferences
+  useEffect(() => {
+    const loadLegendWidth = async () => {
+      const savedWidth = await StorageUtils.get('chartLayout.legendWidth');
+      if (savedWidth !== null) {
+        const width = parseInt(savedWidth, 10);
+        if (!isNaN(width) && width >= 0 && width <= 600) {
+          setLegendWidth(width);
+        }
+      }
+    };
+    loadLegendWidth();
+  }, []);
 
   // Handle container resize
   useEffect(() => {
@@ -85,11 +91,14 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
     return () => resizeObserver.disconnect();
   }, []);
 
-  // Save legend width to localStorage
+  // Save legend width to Capacitor Preferences
   useEffect(() => {
-    if (legendWidth >= 0 && legendWidth <= 600) {
-      localStorage.setItem('chartLayout.legendWidth', String(legendWidth));
-    }
+    const saveLegendWidth = async () => {
+      if (legendWidth >= 0 && legendWidth <= 600) {
+        await StorageUtils.set('chartLayout.legendWidth', String(legendWidth));
+      }
+    };
+    saveLegendWidth();
   }, [legendWidth]);
 
   // Handle mouse drag for resizing

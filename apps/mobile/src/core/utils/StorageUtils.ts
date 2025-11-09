@@ -4,8 +4,6 @@ import { PlannerHeaderType } from '@my-eb-app/shared/types/budget-tracker';
 
 const PLANNER_COLUMNS_KEY = 'planner-visible-columns';
 const PLANNER_HEADER_TYPE_KEY = 'planner-header-type';
-const PLANNER_COLUMN_STATE_KEY = 'planner-column-state';
-const PLANNER_COLUMN_WIDTHS_KEY = 'planner-column-widths';
 const CHARTS_PERIOD_TYPE_KEY = 'charts-period-type';
 
 export const StorageUtils = {
@@ -30,6 +28,30 @@ export const StorageUtils = {
       await Preferences.set({ key, value });
     } catch (error) {
       console.error(`Error saving preference ${key}:`, error);
+    }
+  },
+
+  /**
+   * Generic remove method for deleting a preference
+   */
+  remove: async (key: string): Promise<void> => {
+    try {
+      await Preferences.remove({ key });
+    } catch (error) {
+      console.error(`Error removing preference ${key}:`, error);
+    }
+  },
+
+  /**
+   * Get all preference keys
+   */
+  keys: async (): Promise<string[]> => {
+    try {
+      const { keys } = await Preferences.keys();
+      return keys;
+    } catch (error) {
+      console.error('Error retrieving preference keys:', error);
+      return [];
     }
   },
 

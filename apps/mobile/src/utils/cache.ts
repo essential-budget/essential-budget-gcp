@@ -1,9 +1,11 @@
 /**
  * Cache Utility
  *
- * Provides localStorage-based caching with TTL support.
+ * Provides Capacitor Preferences-based caching with TTL support.
  * Single Responsibility: Cache management
  */
+
+import { StorageUtils } from '@/core/utils/StorageUtils';
 
 interface CacheEntry<T> {
   data: T;
@@ -14,14 +16,14 @@ interface CacheEntry<T> {
 /**
  * Set item in cache with TTL
  */
-export function setCacheItem<T>(key: string, data: T, ttlMs: number): void {
+export async function setCacheItem<T>(key: string, data: T, ttlMs: number): Promise<void> {
   try {
     const entry: CacheEntry<T> = {
       data,
       timestamp: Date.now(),
       ttl: ttlMs
     };
-    localStorage.setItem(key, JSON.stringify(entry));
+    await StorageUtils.set(key, JSON.stringify(entry));
   } catch (error) {
     console.error(`[Cache] Failed to set cache item: ${key}`, error);
   }
@@ -31,9 +33,9 @@ export function setCacheItem<T>(key: string, data: T, ttlMs: number): void {
  * Get item from cache if not expired
  * Returns null if not found or expired
  */
-export function getCacheItem<T>(key: string): T | null {
+export async function getCacheItem<T>(key: string): Promise<T | null> {
   try {
-    const item = localStorage.getItem(key);
+    const item = await StorageUtils.get(key);
     if (!item) return null;
 
     const entry: CacheEntry<T> = JSON.parse(item);
@@ -43,7 +45,7 @@ export function getCacheItem<T>(key: string): T | null {
     // Check if expired
     if (age > entry.ttl) {
       // Remove expired entry
-      localStorage.removeItem(key);
+      await StorageUtils.remove(key);
       return null;
     }
 
@@ -57,9 +59,9 @@ export function getCacheItem<T>(key: string): T | null {
 /**
  * Clear specific cache item
  */
-export function clearCacheItem(key: string): void {
+export async function clearCacheItem(key: string): Promise<void> {
   try {
-    localStorage.removeItem(key);
+    await StorageUtils.remove(key);
   } catch (error) {
     console.error(`[Cache] Failed to clear cache item: ${key}`, error);
   }
@@ -68,12 +70,12 @@ export function clearCacheItem(key: string): void {
 /**
  * Clear all cache items matching a prefix
  */
-export function clearCachePrefix(prefix: string): void {
+export async function clearCachePrefix(prefix: string): Promise<void> {
   try {
-    const keys = Object.keys(localStorage);
+    const keys = await StorageUtils.keys();
     for (const key of keys) {
       if (key.startsWith(prefix)) {
-        localStorage.removeItem(key);
+        await StorageUtils.remove(key);
       }
     }
   } catch (error) {
@@ -84,6 +86,7 @@ export function clearCachePrefix(prefix: string): void {
 /**
  * Check if cache item exists and is valid
  */
-export function hasCacheItem(key: string): boolean {
-  return getCacheItem(key) !== null;
+export async function hasCacheItem(key: string): Promise<boolean> {
+  const item = await getCacheItem(key);
+  return item !== null;
 }

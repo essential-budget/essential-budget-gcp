@@ -28,6 +28,7 @@ import { PlatformService } from '@/core/features/platform/services/PlatformServi
 import { ROUTES } from '@/core/features/app/Routes';
 import GoogleSignInButton from '@/core/features/user-account/components/GoogleSignInButton';
 import { buildApiUrl } from '@/config/api';
+import { StorageUtils } from '@/core/utils/StorageUtils';
 // import AppleSignInButton from '@/core/features/user-account/components/AppleSignInButton';
 import './LoginPage.scss';
 
@@ -65,22 +66,25 @@ const LoginPage: React.FC = () => {
 
   // Check for geo-blocking error on mount
   useEffect(() => {
-    const storedError = localStorage.getItem('geoBlockingError');
-    if (storedError) {
-      try {
-        const errorData = JSON.parse(storedError);
-        // Only show error if it's recent (within last 5 minutes)
-        if (Date.now() - errorData.timestamp < 5 * 60 * 1000) {
-          setGeoBlockingError(errorData);
-        } else {
-          // Clear old error
-          localStorage.removeItem('geoBlockingError');
+    const checkGeoBlockingError = async () => {
+      const storedError = await StorageUtils.get('geoBlockingError');
+      if (storedError) {
+        try {
+          const errorData = JSON.parse(storedError);
+          // Only show error if it's recent (within last 5 minutes)
+          if (Date.now() - errorData.timestamp < 5 * 60 * 1000) {
+            setGeoBlockingError(errorData);
+          } else {
+            // Clear old error
+            await StorageUtils.remove('geoBlockingError');
+          }
+        } catch (error) {
+          console.error('Failed to parse geo-blocking error:', error);
+          await StorageUtils.remove('geoBlockingError');
         }
-      } catch (error) {
-        console.error('Failed to parse geo-blocking error:', error);
-        localStorage.removeItem('geoBlockingError');
       }
-    }
+    };
+    checkGeoBlockingError();
   }, []);
 
   // Fetch user's geolocation on mount
@@ -91,8 +95,8 @@ const LoginPage: React.FC = () => {
         const data = await response.json();
         setUserCountry(data.country);
 
-        // Check localStorage for existing attestation ID
-        const storedAttestationId = localStorage.getItem('attestationId');
+        // Check Capacitor Preferences for existing attestation ID
+        const storedAttestationId = await StorageUtils.get('attestationId');
         if (storedAttestationId) {
           setAttestationId(storedAttestationId);
         }
@@ -108,9 +112,9 @@ const LoginPage: React.FC = () => {
     fetchGeolocation();
   }, []);
 
-  const dismissGeoBlockingError = useCallback(() => {
+  const dismissGeoBlockingError = useCallback(async () => {
     setGeoBlockingError(null);
-    localStorage.removeItem('geoBlockingError');
+    await StorageUtils.remove('geoBlockingError');
   }, []);
 
   const getErrorMessage = (error: AuthError): string => {
@@ -153,7 +157,7 @@ const LoginPage: React.FC = () => {
         }),
       });
 
-      localStorage.setItem('attestationId', newAttestationId);
+      await StorageUtils.set('attestationId', newAttestationId);
       setAttestationId(newAttestationId);
       return newAttestationId;
     } catch (error) {

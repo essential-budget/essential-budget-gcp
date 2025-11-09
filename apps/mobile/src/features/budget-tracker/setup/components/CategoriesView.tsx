@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { Category } from '@my-eb-app/shared/types/budget-tracker';
 import CategoriesToolbar, {
   CategoriesToolbarRef,
@@ -57,19 +57,23 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
     return [...children].sort((a, b) => (a.sort || 0) - (b.sort || 0));
   }, []);
 
-  // Use the tree search hook - pass sorted root categories from local state
+  // Memoize sorted root categories to prevent unnecessary re-renders
+  const sortedRootCategories = useMemo(() => {
+    if (!categories) return [];
+    return categories
+      .filter((c) => !c.par)
+      .slice()
+      .sort((a, b) => (a.sort || 0) - (b.sort || 0));
+  }, [categories]);
+
+  // Use the tree search hook - pass memoized sorted root categories
   const {
     searchQuery,
     filteredCount,
     handleSearch,
     itemsToDisplay: filteredCategories,
   } = useTreeSearch({
-    items:
-      categories
-        ?.filter((c) => !c.par)
-        // Create a copy before sorting to avoid mutating read-only arrays
-        .slice()
-        .sort((a, b) => (a.sort || 0) - (b.sort || 0)) || [],
+    items: sortedRootCategories,
     searchFields: [{ field: 'nm' }],
     getChildren,
   });
@@ -89,7 +93,7 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
     toolbarRef.current?.handleEdit();
   };
 
-  const mapCategory = (c: Category): TreeItem => {
+  const mapCategory = useCallback((c: Category): TreeItem => {
     return {
       id: c.id,
       text: c.nm,
@@ -99,14 +103,12 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
       iconBackgroundColor: c.bg,
       children: c.children?.map((child) => mapCategory(child)) ?? [],
     };
-  };
+  }, []);
 
-  const getCategories = (): TreeItem[] => {
-    // Use the filtered categories when searching
-    const rootCategories = filteredCategories;
-    const treeItems = rootCategories.map((c) => mapCategory(c));
-    return treeItems;
-  };
+  // Memoize tree items to prevent creating new objects on every render
+  const treeItems = useMemo(() => {
+    return filteredCategories.map((c) => mapCategory(c));
+  }, [filteredCategories, mapCategory]);
 
   /**
    * Updates the database when a category item is dropped.
@@ -200,17 +202,26 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
       }
 
       // Check if this category needs updating
-      const needsParentUpdate = draggedCategory.par !== (parentId || '');
+      // Normalize parent values: undefined and empty string are the same (top-level)
+      const currentParent = draggedCategory.par || '';
+      const newParent = parentId || '';
+      const needsParentUpdate = currentParent !== newParent;
       const needsSortUpdate = draggedCategory.sort !== newSort;
 
       if (needsParentUpdate || needsSortUpdate) {
-        const updatedCategory = {
-          ...draggedCategory,
-          par: parentId || '',
+        // Only update the fields that changed (but include required fields for validation)
+        const updatedCategory: Partial<Category> & { id: string; bgt: string } = {
+          id: draggedCategory.id,
+          bgt: draggedCategory.bgt, // Required for budget ownership validation
           sort: newSort,
         };
 
-        await budgetTrackerService.updateCategories([updatedCategory]);
+        // Only include parent field if it's actually changing
+        if (needsParentUpdate) {
+          updatedCategory.par = newParent;
+        }
+
+        await budgetTrackerService.updateCategories([updatedCategory as Category]);
       }
     } catch (error) {
       console.error('Error updating categories:', error);
@@ -226,8 +237,8 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
   }
 
   return (
-    <>
-      {getCategories().length === 0 ? (
+    <div className="page-layout">
+      {treeItems.length === 0 ? (
         searchQuery.trim() ? (
           <>
             <CategoriesToolbar
@@ -261,23 +272,25 @@ const CategoriesView: React.FC<CategoriesViewProps> = ({ onReady }) => {
             categories={categories}
             selectedCategory={selectedCategory ?? undefined}
           />
-          <SortableTree
-            items={getCategories()}
-            collapsible
-            onSelect={handleSelect}
-            onDoubleClick={handleRowDoubleClick}
-            maxLevel={MAX_CATEGORY_LEVEL}
-            maxLevelMessage="Only two category levels are supported."
-            onDrop={
-              canEdit && !isReordering
-                ? (activeId, parentId, overId, items) =>
-                    handleDrop(activeId, parentId, overId, items)
-                : undefined
-            }
-          />
+          <div className="tree-container">
+            <SortableTree
+              items={treeItems}
+              collapsible
+              onSelect={handleSelect}
+              onDoubleClick={handleRowDoubleClick}
+              maxLevel={MAX_CATEGORY_LEVEL}
+              maxLevelMessage="Only two category levels are supported."
+              onDrop={
+                canEdit && !isReordering
+                  ? (activeId, parentId, overId, items) =>
+                      handleDrop(activeId, parentId, overId, items)
+                  : undefined
+              }
+            />
+          </div>
         </>
       )}
-    </>
+    </div>
   );
 };
 

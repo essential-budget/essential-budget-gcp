@@ -354,6 +354,26 @@ export function SortableTree({
       return;
     }
 
+    // Prevent moving categories with children to a different parent
+    if (
+      activeItem?.children?.length &&
+      projected.parentId !== activeItem.parentId
+    ) {
+      presentToast({
+        message: 'Cannot move a category with subcategories to a different parent. Please move or delete subcategories first.',
+        duration: 3000,
+        position: 'bottom',
+        color: 'warning',
+        buttons: [
+          {
+            text: 'Ok',
+            role: 'cancel',
+          },
+        ],
+      });
+      return;
+    }
+
     if (over) {
       const { depth, parentId } = projected;
       const clonedItems: FlattenedItem[] = JSON.parse(

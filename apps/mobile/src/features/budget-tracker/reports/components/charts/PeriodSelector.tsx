@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { IonSelect, IonSelectOption } from '@ionic/react';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
+import { StorageUtils } from '@/core/utils/StorageUtils';
 
 export type PeriodType =
   | 'daily'
@@ -43,31 +44,34 @@ const PeriodSelector: React.FC<PeriodSelectorProps> = ({
 
   useEffect(() => {
     if (!hasLoaded) {
-      const saved = localStorage.getItem(storageKey);
-      if (
-        saved &&
-        [
-          'daily',
-          'weekly',
-          'payperiod',
-          'monthly',
-          'quarterly',
-          'yearly',
-        ].includes(saved)
-      ) {
-        // Only call onChange if the saved value is different from current value
-        if (saved !== value) {
-          onChange(saved as PeriodType);
+      const loadSavedPeriod = async () => {
+        const saved = await StorageUtils.get(storageKey);
+        if (
+          saved &&
+          [
+            'daily',
+            'weekly',
+            'payperiod',
+            'monthly',
+            'quarterly',
+            'yearly',
+          ].includes(saved)
+        ) {
+          // Only call onChange if the saved value is different from current value
+          if (saved !== value) {
+            onChange(saved as PeriodType);
+          }
         }
-      }
-      setHasLoaded(true);
+        setHasLoaded(true);
+      };
+      loadSavedPeriod();
     }
   }, [hasLoaded, storageKey, value, onChange]);
 
   // Save period preference when changed
-  const handleChange = (newValue: PeriodType) => {
+  const handleChange = async (newValue: PeriodType) => {
     onChange(newValue);
-    localStorage.setItem(storageKey, newValue);
+    await StorageUtils.set(storageKey, newValue);
   };
 
   return (

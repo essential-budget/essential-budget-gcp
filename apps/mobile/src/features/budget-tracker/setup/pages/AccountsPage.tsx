@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { IonContent, IonSegment, IonSegmentButton, IonLabel, IonToolbar } from '@ionic/react';
 import { useHistory, useParams } from 'react-router-dom';
 import { ROUTES } from '@/core/features/app/Routes';
@@ -31,31 +31,34 @@ const AccountsPage: React.FC = () => {
     [],
   );
 
-  // Segment control for navigation
-  const segmentControl = (
-    <IonToolbar>
-      <IonSegment
-        value="accounts"
-        onIonChange={(e) => {
-          const value = e.detail.value;
-          if (value === 'categories') {
-            history.push(ROUTES.BUDGET_TRACKER_CATEGORIES.replace(':budgetId', budgetId));
-          } else if (value === 'items') {
-            history.push(ROUTES.BUDGET_TRACKER_ITEMS.replace(':budgetId', budgetId));
-          }
-        }}
-      >
-        <IonSegmentButton value="accounts">
-          <IonLabel>Accounts</IonLabel>
-        </IonSegmentButton>
-        <IonSegmentButton value="categories">
-          <IonLabel>Categories</IonLabel>
-        </IonSegmentButton>
-        <IonSegmentButton value="items">
-          <IonLabel>Items</IonLabel>
-        </IonSegmentButton>
-      </IonSegment>
-    </IonToolbar>
+  // Segment control for navigation - memoize to prevent infinite loop
+  const segmentControl = useMemo(
+    () => (
+      <IonToolbar>
+        <IonSegment
+          value="accounts"
+          onIonChange={(e) => {
+            const value = e.detail.value;
+            if (value === 'categories') {
+              history.push(ROUTES.BUDGET_TRACKER_CATEGORIES.replace(':budgetId', budgetId));
+            } else if (value === 'items') {
+              history.push(ROUTES.BUDGET_TRACKER_ITEMS.replace(':budgetId', budgetId));
+            }
+          }}
+        >
+          <IonSegmentButton value="accounts">
+            <IonLabel>Accounts</IonLabel>
+          </IonSegmentButton>
+          <IonSegmentButton value="categories">
+            <IonLabel>Categories</IonLabel>
+          </IonSegmentButton>
+          <IonSegmentButton value="items">
+            <IonLabel>Items</IonLabel>
+          </IonSegmentButton>
+        </IonSegment>
+      </IonToolbar>
+    ),
+    [history, budgetId],
   );
 
   // Configure the shared AppHeader whenever this page's state changes

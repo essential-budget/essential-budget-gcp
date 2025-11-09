@@ -1,4 +1,5 @@
 import { GridApi } from 'ag-grid-community';
+import { StorageUtils } from '@/core/utils/StorageUtils';
 
 export class ColumnStateService {
   private static instance: ColumnStateService;
@@ -44,7 +45,7 @@ export class ColumnStateService {
     }
 
     // Debounce the save operation
-    const timeoutId = setTimeout(() => {
+    const timeoutId = setTimeout(async () => {
       try {
         // Get the current visible column state
         const visibleState = gridApi.getColumnState();
@@ -120,11 +121,11 @@ export class ColumnStateService {
         
         // Store the complete state
         this.completeColumnState.set(gridId, newCompleteState);
-        
-        // Save to localStorage as a single item
+
+        // Save to Capacitor Preferences as a single item
         const key = `grid-state-${gridId}`;
-        localStorage.setItem(key, JSON.stringify(newCompleteState));
-        
+        await StorageUtils.set(key, JSON.stringify(newCompleteState));
+
         this.pendingSaves.delete(gridId);
       } catch (error) {
         console.error(`Failed to save column state for grid ${gridId}:`, error);
@@ -140,7 +141,7 @@ export class ColumnStateService {
   async restoreColumnState(gridId: string, gridApi: GridApi): Promise<boolean> {
     try {
       const key = `grid-state-${gridId}`;
-      const savedState = localStorage.getItem(key);
+      const savedState = await StorageUtils.get(key);
 
       if (!savedState) {
         return false; // No saved state
@@ -233,7 +234,7 @@ export class ColumnStateService {
   async clearColumnState(gridId: string): Promise<void> {
     try {
       const key = `grid-state-${gridId}`;
-      localStorage.removeItem(key);
+      await StorageUtils.remove(key);
     } catch (error) {
       console.error(`Failed to clear column state for grid ${gridId}:`, error);
     }
@@ -242,7 +243,7 @@ export class ColumnStateService {
   /**
    * Gets the column order for a grid
    */
-  getColumnOrder(gridId: string): string[] {
+  async getColumnOrder(gridId: string): Promise<string[]> {
     // First try to get from our in-memory complete state (most up-to-date)
     const completeState = this.completeColumnState.get(gridId);
     if (completeState && completeState.length > 0) {
@@ -251,10 +252,10 @@ export class ColumnStateService {
         .filter((id: string) => id !== 'drag-handle');
     }
     
-    // Fall back to saved state in localStorage
+    // Fall back to saved state in Capacitor Preferences
     try {
       const key = `grid-state-${gridId}`;
-      const savedState = localStorage.getItem(key);
+      const savedState = await StorageUtils.get(key);
       if (savedState) {
         const state = JSON.parse(savedState);
         return state
@@ -264,7 +265,7 @@ export class ColumnStateService {
     } catch (error) {
       console.error(`Failed to get column order for grid ${gridId}:`, error);
     }
-    
+
     return [];
   }
 }
