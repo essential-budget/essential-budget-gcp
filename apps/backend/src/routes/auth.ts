@@ -31,7 +31,7 @@ app.get('/sys-check-7f3x9k', async (c) => {
         api: 'operational',
         database: databaseOk ? 'operational' : 'degraded',
         authentication: 'operational',
-        stripe: process.env.STRIPE_SECRET_KEY ? 'configured' : 'not_configured',
+        paddle: process.env.PADDLE_API_KEY ? 'configured' : 'not_configured',
         gemini: process.env.GEMINI_API_KEY ? 'configured' : 'not_configured',
       },
       environment: process.env.NODE_ENV || 'production',

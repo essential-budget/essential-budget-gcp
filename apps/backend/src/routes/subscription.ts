@@ -43,16 +43,21 @@ async function getUserFromFirebaseUid(firebaseUid: string) {
 
 // Webhook endpoint (no auth, verified by Paddle signature)
 app.post('/webhook', async (c) => {
-  console.log('====== PADDLE WEBHOOK RECEIVED ======');
+  const requestId = crypto.randomUUID().substring(0, 8);
+  console.log(`[${requestId}] ====== PADDLE WEBHOOK RECEIVED ======`);
+
   const body = await c.req.text();
   const signature = c.req.header('Paddle-Signature');
 
-  console.log('Webhook headers:', {
+  console.log(`[${requestId}] Webhook headers:`, {
     hasSignature: !!signature,
     signaturePrefix: signature?.substring(0, 20),
+    contentLength: body.length,
+    timestamp: new Date().toISOString(),
   });
 
   if (!signature) {
+    console.error(`[${requestId}] ❌ Missing Paddle-Signature header`);
     throw new HTTPException(400, { message: 'No Paddle-Signature provided' });
   }
 
@@ -60,41 +65,58 @@ app.post('/webhook', async (c) => {
   try {
     const webhookSecret = process.env.PADDLE_WEBHOOK_SECRET;
     if (!webhookSecret) {
-      console.error('PADDLE_WEBHOOK_SECRET not configured');
+      console.error(`[${requestId}] ❌ PADDLE_WEBHOOK_SECRET not configured in environment`);
       throw new HTTPException(500, { message: 'Webhook not configured' });
     }
 
     const isValid = verifyPaddleWebhook(body, signature, webhookSecret);
     if (!isValid) {
-      console.error('Paddle webhook signature verification failed');
+      console.error(`[${requestId}] ❌ Paddle webhook signature verification failed`);
+      console.error(`[${requestId}] Body preview:`, body.substring(0, 200));
       throw new HTTPException(400, { message: 'Invalid webhook signature' });
     }
 
-    console.log('Paddle webhook signature verified');
+    console.log(`[${requestId}] ✅ Paddle webhook signature verified`);
   } catch (err) {
     const error = err as Error;
-    console.error('Webhook verification error:', error.message);
+    console.error(`[${requestId}] ❌ Webhook verification error:`, error.message);
     throw new HTTPException(400, { message: `Webhook Error: ${error.message}` });
   }
 
   // Parse the webhook event
   const event = JSON.parse(body);
-  console.log('Processing Paddle event:', event.event_type, event.event_id);
+  console.log(`[${requestId}] 📦 Processing Paddle event:`, {
+    eventType: event.event_type,
+    eventId: event.event_id,
+    occurredAt: event.occurred_at,
+  });
 
   try {
     switch (event.event_type) {
       case 'transaction.completed': {
         const transaction = event.data;
-        console.log('Transaction completed:', transaction.id);
+        console.log(`[${requestId}] 💰 Transaction completed:`, {
+          transactionId: transaction.id,
+          customerId: transaction.customer_id,
+          amount: transaction.details?.totals?.total,
+          currency: transaction.currency_code,
+        });
 
         const firebaseUid = getFirebaseUidFromEvent(transaction);
         if (!firebaseUid) {
-          console.error('No firebase_uid in transaction custom_data');
+          console.error(`[${requestId}] ❌ No firebase_uid in transaction custom_data`);
+          console.error(`[${requestId}] Transaction custom_data:`, JSON.stringify(transaction.custom_data));
           break;
         }
 
+        console.log(`[${requestId}] 🔍 Looking up user with Firebase UID:`, firebaseUid);
         const user = await getUserFromFirebaseUid(firebaseUid);
-        if (!user) break;
+        if (!user) {
+          console.error(`[${requestId}] ❌ User not found in PostgreSQL for Firebase UID:`, firebaseUid);
+          break;
+        }
+
+        console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, { userId: user.id, email: user.eml });
 
         // Initial subscription creation (full details come in subscription.created)
         const subscriptionRepo = createSubscriptionRepository();
@@ -106,22 +128,39 @@ app.post('/webhook', async (c) => {
           tier: 'premium',
           source: 'paddle',
         });
-        console.log('Created subscription for:', firebaseUid);
+        console.log(`[${requestId}] ✅ Created/updated subscription for user:`, {
+          firebaseUid,
+          userId: user.id,
+          customerId: transaction.customer_id,
+          transactionId: transaction.id,
+        });
         break;
       }
 
       case 'subscription.created': {
         const subscription = event.data;
-        console.log('Subscription created:', subscription.id);
+        console.log(`[${requestId}] 📋 Subscription created:`, {
+          subscriptionId: subscription.id,
+          customerId: subscription.customer_id,
+          status: subscription.status,
+          billingCycle: subscription.billing_cycle?.interval,
+        });
 
         const firebaseUid = getFirebaseUidFromEvent(subscription);
         if (!firebaseUid) {
-          console.error('No firebase_uid in subscription custom_data');
+          console.error(`[${requestId}] ❌ No firebase_uid in subscription custom_data`);
+          console.error(`[${requestId}] Subscription custom_data:`, JSON.stringify(subscription.custom_data));
           break;
         }
 
+        console.log(`[${requestId}] 🔍 Looking up user with Firebase UID:`, firebaseUid);
         const user = await getUserFromFirebaseUid(firebaseUid);
-        if (!user) break;
+        if (!user) {
+          console.error(`[${requestId}] ❌ User not found in PostgreSQL for Firebase UID:`, firebaseUid);
+          break;
+        }
+
+        console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, { userId: user.id, email: user.eml });
 
         // Store full subscription details
         const subscriptionRepo = createSubscriptionRepository();
@@ -139,22 +178,41 @@ app.post('/webhook', async (c) => {
             ? new Date(subscription.current_billing_period.ends_at)
             : undefined,
         });
-        console.log('Updated subscription details for:', firebaseUid);
+        console.log(`[${requestId}] ✅ Updated subscription details:`, {
+          firebaseUid,
+          userId: user.id,
+          subscriptionId: subscription.id,
+          status: subscription.status,
+          periodStart: subscription.current_billing_period?.starts_at,
+          periodEnd: subscription.current_billing_period?.ends_at,
+        });
         break;
       }
 
       case 'subscription.updated': {
         const subscription = event.data;
-        console.log('Subscription updated:', subscription.id, 'Status:', subscription.status);
+        console.log(`[${requestId}] 🔄 Subscription updated:`, {
+          subscriptionId: subscription.id,
+          status: subscription.status,
+          scheduledChange: subscription.scheduled_change?.action || 'none',
+          previousStatus: event.data.previous_status,
+        });
 
         const firebaseUid = getFirebaseUidFromEvent(subscription);
         if (!firebaseUid) {
-          console.error('No firebase_uid in subscription custom_data');
+          console.error(`[${requestId}] ❌ No firebase_uid in subscription custom_data`);
+          console.error(`[${requestId}] Subscription custom_data:`, JSON.stringify(subscription.custom_data));
           break;
         }
 
+        console.log(`[${requestId}] 🔍 Looking up user with Firebase UID:`, firebaseUid);
         const user = await getUserFromFirebaseUid(firebaseUid);
-        if (!user) break;
+        if (!user) {
+          console.error(`[${requestId}] ❌ User not found in PostgreSQL for Firebase UID:`, firebaseUid);
+          break;
+        }
+
+        console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, { userId: user.id, email: user.eml });
 
         const updateData: Record<string, unknown> = {
           user_id: user.id,
@@ -169,6 +227,7 @@ app.post('/webhook', async (c) => {
         if (subscription.scheduled_change?.action === 'cancel') {
           updateData.cancelAtPeriodEnd = true;
           updateData.canceledAt = new Date();
+          console.log(`[${requestId}] ⚠️ Subscription scheduled to cancel at period end`);
         } else {
           updateData.cancelAtPeriodEnd = false;
         }
@@ -176,29 +235,40 @@ app.post('/webhook', async (c) => {
         // Update subscription in PostgreSQL
         const subscriptionRepo = createSubscriptionRepository();
         await subscriptionRepo.upsert(updateData);
-        console.log(
-          'Updated subscription for user:',
+        console.log(`[${requestId}] ✅ Updated subscription in database:`, {
           firebaseUid,
-          'Status:',
-          subscription.status,
-          'Scheduled change:',
-          subscription.scheduled_change?.action || 'none'
-        );
+          userId: user.id,
+          status: subscription.status,
+          tier: updateData.tier,
+          cancelAtPeriodEnd: updateData.cancelAtPeriodEnd,
+          periodEnd: subscription.current_billing_period?.ends_at,
+        });
         break;
       }
 
       case 'subscription.canceled': {
         const subscription = event.data;
-        console.log('Subscription canceled:', subscription.id);
+        console.log(`[${requestId}] ❌ Subscription canceled:`, {
+          subscriptionId: subscription.id,
+          customerId: subscription.customer_id,
+          canceledAt: subscription.canceled_at,
+        });
 
         const firebaseUid = getFirebaseUidFromEvent(subscription);
         if (!firebaseUid) {
-          console.error('No firebase_uid in subscription custom_data');
+          console.error(`[${requestId}] ❌ No firebase_uid in subscription custom_data`);
+          console.error(`[${requestId}] Subscription custom_data:`, JSON.stringify(subscription.custom_data));
           break;
         }
 
+        console.log(`[${requestId}] 🔍 Looking up user with Firebase UID:`, firebaseUid);
         const user = await getUserFromFirebaseUid(firebaseUid);
-        if (!user) break;
+        if (!user) {
+          console.error(`[${requestId}] ❌ User not found in PostgreSQL for Firebase UID:`, firebaseUid);
+          break;
+        }
+
+        console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, { userId: user.id, email: user.eml });
 
         // Update subscription to canceled
         const subscriptionRepo = createSubscriptionRepository();
@@ -207,22 +277,37 @@ app.post('/webhook', async (c) => {
           status: 'canceled',
           tier: 'free',
         });
-        console.log('Subscription canceled for user:', firebaseUid);
+        console.log(`[${requestId}] ✅ Subscription canceled in database:`, {
+          firebaseUid,
+          userId: user.id,
+          tier: 'free',
+        });
         break;
       }
 
       case 'transaction.payment_failed': {
         const transaction = event.data;
-        console.log('Payment failed for transaction:', transaction.id);
+        console.log(`[${requestId}] 🚨 Payment failed:`, {
+          transactionId: transaction.id,
+          customerId: transaction.customer_id,
+          attemptNumber: transaction.payments?.[0]?.attempt_number,
+        });
 
         const firebaseUid = getFirebaseUidFromEvent(transaction);
         if (!firebaseUid) {
-          console.error('No firebase_uid in transaction custom_data');
+          console.error(`[${requestId}] ❌ No firebase_uid in transaction custom_data`);
+          console.error(`[${requestId}] Transaction custom_data:`, JSON.stringify(transaction.custom_data));
           break;
         }
 
+        console.log(`[${requestId}] 🔍 Looking up user with Firebase UID:`, firebaseUid);
         const user = await getUserFromFirebaseUid(firebaseUid);
-        if (!user) break;
+        if (!user) {
+          console.error(`[${requestId}] ❌ User not found in PostgreSQL for Firebase UID:`, firebaseUid);
+          break;
+        }
+
+        console.log(`[${requestId}] ✅ Found user in PostgreSQL:`, { userId: user.id, email: user.eml });
 
         // Update subscription to past_due
         const subscriptionRepo = createSubscriptionRepository();
@@ -230,15 +315,22 @@ app.post('/webhook', async (c) => {
           user_id: user.id,
           status: 'past_due',
         });
-        console.log('Set subscription to past_due for user:', firebaseUid);
+        console.log(`[${requestId}] ⚠️ Set subscription to past_due:`, {
+          firebaseUid,
+          userId: user.id,
+          transactionId: transaction.id,
+        });
         break;
       }
 
       default:
-        console.log('Unhandled Paddle event type:', event.event_type);
+        console.log(`[${requestId}] ⚠️ Unhandled Paddle event type:`, event.event_type);
     }
+
+    console.log(`[${requestId}] ✅ Webhook processed successfully`);
   } catch (error) {
-    console.error('Error processing Paddle webhook:', error);
+    console.error(`[${requestId}] ❌ Error processing Paddle webhook:`, error);
+    console.error(`[${requestId}] Error stack:`, error instanceof Error ? error.stack : 'No stack trace');
     throw new HTTPException(500, { message: 'Webhook processing failed' });
   }
 

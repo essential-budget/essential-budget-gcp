@@ -28,8 +28,8 @@ echo ""
 # List of secrets that need access
 # Using consistent uppercase naming for all secrets
 SECRETS=(
-    "STRIPE_SECRET_KEY"
-    "STRIPE_WEBHOOK_SECRET"
+    "PADDLE_API_KEY"
+    "PADDLE_WEBHOOK_SECRET"
     "GEMINI_API_KEY"
     "REDIS_AUTH_TOKEN"
     "CRON_AUTH_TOKEN"

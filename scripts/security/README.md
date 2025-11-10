@@ -19,7 +19,7 @@ security/
 ./scripts/security/secrets/setup-secrets.sh
 ```
 Interactive setup wizard for:
-- Stripe API keys
+- Paddle API keys
 - Gemini API key
 - Database passwords
 - Firebase configuration
@@ -34,7 +34,7 @@ Stores a single secret in Google Cloud Secret Manager.
 
 Examples:
 ```bash
-./scripts/security/secrets/store-secret.sh STRIPE_SECRET_KEY "sk_test_..."
+./scripts/security/secrets/store-secret.sh PADDLE_API_KEY "pdl_..."
 ./scripts/security/secrets/store-secret.sh GEMINI_API_KEY "AIza..."
 ```
 
@@ -70,9 +70,9 @@ Updates Cloud Run environment variables without secrets:
 ```bash
 ./scripts/security/verification/verify-local-secrets.sh
 ```
-Checks `.env.local` for:
+Checks macOS Keychain for:
 - ✅ All required secrets present
-- ✅ Correct format (e.g., `sk_test_` for Stripe test keys)
+- ✅ Correct format (e.g., `pdl_` for Paddle API keys)
 - ✅ No placeholder values
 - ⚠️ Warnings for missing optional secrets
 
@@ -150,7 +150,7 @@ Resets the `backend-app` PostgreSQL user password:
 Recommended rotation schedule:
 - **Database passwords**: Every 90 days
 - **API keys**: When provider recommends
-- **Stripe keys**: When moving from test to live
+- **Paddle keys**: When moving from sandbox to production
 
 ### Rotation Process
 ```bash
@@ -177,8 +177,8 @@ Scripts use these GCP settings:
 ## Required Secrets
 
 ### Required for Backend
-- `STRIPE_SECRET_KEY` - Stripe API secret key
-- `STRIPE_WEBHOOK_SECRET` - Stripe webhook signing secret
+- `PADDLE_API_KEY` - Paddle API key
+- `PADDLE_WEBHOOK_SECRET` - Paddle webhook signing secret
 - `GEMINI_API_KEY` - Google Gemini AI API key
 
 **Note**: `DATABASE_PASSWORD` is no longer required. The backend uses Cloud SQL IAM authentication (passwordless) via service account. See `docs/deployment/cloud-sql-iam.md` for setup.
@@ -190,8 +190,10 @@ Scripts use these GCP settings:
 ## Security Best Practices
 
 ### ✅ Do
-- Store all secrets in Secret Manager (never in code)
-- Use `.env.local` for local development only
+- **Backend secrets (local)**: Store in macOS Keychain via `./scripts/security/secrets/store-secret.sh`
+- **Backend secrets (production)**: Store in Google Secret Manager via `./scripts/security/secrets/set-prod-secrets.sh`
+- **Backend non-secrets (local)**: Use `apps/backend/.env.local` for non-sensitive config only (ports, URLs, feature flags)
+- **Backend non-secrets (production)**: Update `backend.env.yaml` and deploy via `./scripts/set-prod-vars.sh`
 - Run verification scripts before deployment
 - Rotate secrets on a schedule
 - Use separate keys for test/prod environments
@@ -199,8 +201,9 @@ Scripts use these GCP settings:
 - Review vulnerability scan results before deploying
 
 ### ❌ Don't
-- Commit secrets to git (`.env.local` is gitignored)
-- Share `.env.local` files via Slack/email
+- Put secrets in `.env.local` files (use Keychain for local, Secret Manager for production)
+- Commit secrets to git
+- Share secrets via Slack/email
 - Use production keys in development
 - Store secrets in environment variables on Cloud Run (use Secret Manager)
 - Hardcode secrets in scripts
@@ -232,7 +235,7 @@ gcloud secrets list --project=your-firebase-app
 # Force redeploy
 gcloud run services update backend \
   --region=us-central1 \
-  --update-secrets=STRIPE_SECRET_KEY=STRIPE_SECRET_KEY:latest
+  --update-secrets=PADDLE_API_KEY=PADDLE_API_KEY:latest
 
 # Or use the convenience script
 ./scripts/security/secrets/set-prod-secrets.sh
@@ -240,10 +243,11 @@ gcloud run services update backend \
 
 ## Getting API Keys
 
-### Stripe
-1. Go to https://dashboard.stripe.com/apikeys
-2. Create test keys for development
-3. Create live keys for production (after account activation)
+### Paddle
+1. Go to Paddle Dashboard → Developer Tools → Authentication
+2. Create API key with required permissions (see docs/subscriptions/PADDLE_SETUP.md)
+3. Use sandbox credentials for development
+4. Use production credentials for production (after account activation)
 
 ### Gemini AI
 1. Go to https://makersuite.google.com/app/apikey

@@ -74,7 +74,7 @@ jobs:
             --max-instances 100 \
             --timeout 60 \
             --service-account ${{ env.PROJECT_ID }}@appspot.gserviceaccount.com \
-            --set-env-vars "NODE_ENV=${{ environment.name }},FRONTEND_URL=${{ env.FRONTEND_URL }},FIREBASE_PROJECT_ID=${{ env.PROJECT_ID }},FIREBASE_DATABASE_ID=${{ env.DATABASE_ID }},STRIPE_SECRET_KEY=${{ secrets.STRIPE_SECRET_KEY }},STRIPE_WEBHOOK_SECRET=${{ secrets.STRIPE_WEBHOOK_SECRET }},GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}" \
+            --set-env-vars "NODE_ENV=${{ environment.name }},FRONTEND_URL=${{ env.FRONTEND_URL }},FIREBASE_PROJECT_ID=${{ env.PROJECT_ID }},FIREBASE_DATABASE_ID=${{ env.DATABASE_ID }},PADDLE_API_KEY=${{ secrets.PADDLE_API_KEY }},PADDLE_WEBHOOK_SECRET=${{ secrets.PADDLE_WEBHOOK_SECRET }},GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}" \
             --project ${{ env.PROJECT_ID }} \
             --quiet
 

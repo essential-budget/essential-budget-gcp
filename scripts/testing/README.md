@@ -74,13 +74,13 @@ node scripts/testing/manual/generate-test-transactions.js
 ```
 Generates realistic test transaction data for development.
 
-### Test Stripe Checkout
+### Test Paddle Checkout
 ```bash
 npm run test:checkout
 # or
 node scripts/testing/manual/test-checkout.js
 ```
-Tests Stripe checkout flow with test cards.
+Tests Paddle checkout flow with test cards.
 
 ## Prerequisites
 
@@ -97,16 +97,16 @@ Tests Stripe checkout flow with test cards.
 
 ### Manual Tests
 - Node.js installed
-- Valid Stripe test API keys
+- Valid Paddle sandbox API keys
 - Firebase Auth configured
 
 ## Environment Variables
 
-Required in `.env.local`:
+Required secrets (stored in macOS Keychain):
 - `DATABASE_URL` - PostgreSQL connection
 - `FIREBASE_AUTH_EMULATOR_HOST` - Firebase auth emulator (if using)
 - `TEST_EMAIL` and `TEST_PASSWORD` - For auth tests
-- `STRIPE_SECRET_KEY` - Stripe test key
+- `PADDLE_API_KEY` - Paddle sandbox API key
 
 ## Common Workflows
 

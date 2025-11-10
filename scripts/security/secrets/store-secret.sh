@@ -20,8 +20,8 @@ echo ""
 
 # List of valid secret names
 VALID_SECRETS=(
-    "STRIPE_SECRET_KEY"
-    "STRIPE_WEBHOOK_SECRET"
+    "PADDLE_API_KEY"
+    "PADDLE_WEBHOOK_SECRET"
     "GEMINI_API_KEY"
     "DATABASE_PASSWORD"
 )
@@ -71,17 +71,17 @@ fi
 # Provide guidance based on secret type
 echo ""
 case "$SECRET_NAME" in
-    "STRIPE_SECRET_KEY")
-        echo -e "${CYAN}📝 Stripe Secret Key${NC}"
-        echo "  This should start with 'sk_test_' for test mode"
-        echo "  or 'sk_live_' for production mode"
-        echo "  Find it at: https://dashboard.stripe.com/apikeys"
+    "PADDLE_API_KEY")
+        echo -e "${CYAN}📝 Paddle API Key${NC}"
+        echo "  This should start with 'pdl_'"
+        echo "  Find it at: Paddle Dashboard → Developer Tools → Authentication"
+        echo "  Make sure to select the required permissions (see docs/subscriptions/PADDLE_SETUP.md)"
         ;;
-    "STRIPE_WEBHOOK_SECRET")
-        echo -e "${CYAN}📝 Stripe Webhook Secret${NC}"
-        echo "  This should start with 'whsec_'"
-        echo "  Find it at: https://dashboard.stripe.com/webhooks"
-        echo "  (Click on your webhook endpoint to see the signing secret)"
+    "PADDLE_WEBHOOK_SECRET")
+        echo -e "${CYAN}📝 Paddle Webhook Secret${NC}"
+        echo "  This should start with 'pdl_ntfset_'"
+        echo "  Find it at: Paddle Dashboard → Developer Tools → Notifications"
+        echo "  (Create a webhook endpoint to generate the secret)"
         ;;
     "GEMINI_API_KEY")
         echo -e "${CYAN}📝 Gemini API Key${NC}"
@@ -108,11 +108,11 @@ if [ -z "$SECRET_VALUE" ]; then
     exit 1
 fi
 
-# Additional validation for Stripe keys
+# Additional validation for Paddle keys
 case "$SECRET_NAME" in
-    "STRIPE_SECRET_KEY")
-        if [[ ! "$SECRET_VALUE" =~ ^sk_(test|live)_ ]]; then
-            echo -e "${YELLOW}⚠️  Warning: Stripe secret key should start with 'sk_test_' or 'sk_live_'${NC}"
+    "PADDLE_API_KEY")
+        if [[ ! "$SECRET_VALUE" =~ ^pdl_ ]]; then
+            echo -e "${YELLOW}⚠️  Warning: Paddle API key should start with 'pdl_'${NC}"
             read -p "Continue anyway? (y/N): " -n 1 -r
             echo
             if [[ ! $REPLY =~ ^[Yy]$ ]]; then
@@ -120,9 +120,9 @@ case "$SECRET_NAME" in
             fi
         fi
         ;;
-    "STRIPE_WEBHOOK_SECRET")
-        if [[ ! "$SECRET_VALUE" =~ ^whsec_ ]]; then
-            echo -e "${YELLOW}⚠️  Warning: Stripe webhook secret should start with 'whsec_'${NC}"
+    "PADDLE_WEBHOOK_SECRET")
+        if [[ ! "$SECRET_VALUE" =~ ^pdl_ntfset_ ]]; then
+            echo -e "${YELLOW}⚠️  Warning: Paddle webhook secret should start with 'pdl_ntfset_'${NC}"
             read -p "Continue anyway? (y/N): " -n 1 -r
             echo
             if [[ ! $REPLY =~ ^[Yy]$ ]]; then

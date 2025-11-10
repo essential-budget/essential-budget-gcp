@@ -24,8 +24,8 @@ echo ""
 
 # Required secrets
 SECRETS=(
-    "STRIPE_SECRET_KEY"
-    "STRIPE_WEBHOOK_SECRET"
+    "PADDLE_API_KEY"
+    "PADDLE_WEBHOOK_SECRET"
     "GEMINI_API_KEY"
     "DATABASE_PASSWORD"
 )
@@ -61,11 +61,12 @@ echo -e "${CYAN}  Where to Find Your Secrets${NC}"
 echo -e "${CYAN}═══════════════════════════════════════════${NC}"
 echo ""
 
-echo -e "${YELLOW}1. Stripe Secrets:${NC}"
-echo "   • Go to: https://dashboard.stripe.com/apikeys"
-echo "   • Copy your test mode secret key (starts with 'sk_test_')"
-echo "   • For webhook secret: https://dashboard.stripe.com/webhooks"
-echo "     Click on your webhook endpoint to see the signing secret"
+echo -e "${YELLOW}1. Paddle Secrets:${NC}"
+echo "   • Go to: Paddle Dashboard → Developer Tools → Authentication"
+echo "   • Copy your API key (starts with 'pdl_')"
+echo "   • Select required permissions (see docs/subscriptions/PADDLE_SETUP.md)"
+echo "   • For webhook secret: Paddle Dashboard → Developer Tools → Notifications"
+echo "     Create a webhook endpoint to generate the secret (starts with 'pdl_ntfset_')"
 echo ""
 
 echo -e "${YELLOW}2. Gemini API Key:${NC}"
@@ -171,18 +172,18 @@ if [ $EXISTING_COUNT -gt 0 ]; then
     echo ""
 fi
 
-# Stripe Secret Key
+# Paddle API Key
 store_secret \
-    "STRIPE_SECRET_KEY" \
-    "1/3: Stripe Secret Key (should start with 'sk_test_' for test mode)" \
-    "^sk_(test|live)_" \
+    "PADDLE_API_KEY" \
+    "1/4: Paddle API Key (should start with 'pdl_')" \
+    "^pdl_" \
     "$SKIP_EXISTING"
 
-# Stripe Webhook Secret
+# Paddle Webhook Secret
 store_secret \
-    "STRIPE_WEBHOOK_SECRET" \
-    "2/3: Stripe Webhook Secret (should start with 'whsec_')" \
-    "^whsec_" \
+    "PADDLE_WEBHOOK_SECRET" \
+    "2/4: Paddle Webhook Secret (should start with 'pdl_ntfset_')" \
+    "^pdl_ntfset_" \
     "$SKIP_EXISTING"
 
 # Gemini API Key

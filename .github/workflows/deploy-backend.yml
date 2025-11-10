@@ -104,7 +104,7 @@ jobs:
       - name: Deploy to Cloud Run (Production Mode)
         run: |
           # Deploy with environment variables from backend.env.yaml
-          # Secrets are loaded from Secret Manager (STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, GEMINI_API_KEY)
+          # Secrets are loaded from Secret Manager (PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET, GEMINI_API_KEY)
           # Database authentication via Cloud SQL IAM (passwordless)
           # To update Cloud Run settings without code changes, run: ./scripts/security/secrets/set-prod-vars.sh
           gcloud run deploy ${{ env.SERVICE }} \
@@ -125,7 +125,7 @@ jobs:
             --subnet default \
             --vpc-egress all-traffic \
             --env-vars-file backend.env.yaml \
-            --update-secrets STRIPE_SECRET_KEY=STRIPE_SECRET_KEY:latest,STRIPE_WEBHOOK_SECRET=STRIPE_WEBHOOK_SECRET:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest,REDIS_AUTH_TOKEN=REDIS_AUTH_TOKEN:latest \
+            --update-secrets PADDLE_API_KEY=PADDLE_API_KEY:latest,PADDLE_WEBHOOK_SECRET=PADDLE_WEBHOOK_SECRET:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest,REDIS_AUTH_TOKEN=REDIS_AUTH_TOKEN:latest \
             --project ${{ env.PROJECT_ID }} \
             --quiet
 

@@ -61,8 +61,8 @@ fi
 
 # Define all expected secrets
 REQUIRED_SECRETS=(
-    "STRIPE_SECRET_KEY"
-    "STRIPE_WEBHOOK_SECRET"
+    "PADDLE_API_KEY"
+    "PADDLE_WEBHOOK_SECRET"
     "GEMINI_API_KEY"
 )
 
