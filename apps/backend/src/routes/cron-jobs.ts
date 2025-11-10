@@ -81,6 +81,7 @@ app.delete('/inactive-accounts', async (c) => {
     // Mark warning as sent (actual email sending would happen here in production)
     if (accountsToWarn.length > 0) {
       const userIds = accountsToWarn.map((u) => u.id);
+      // row-security-ignore: Cron job - updating users from filtered query results above
       await sql`
         UPDATE users
         SET deletion_warning_sent_at = NOW()

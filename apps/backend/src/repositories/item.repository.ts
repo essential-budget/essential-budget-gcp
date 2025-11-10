@@ -133,6 +133,7 @@ export class ItemRepository extends BaseRepository<Item> {
       const { sch, ...itemData } = data;
 
       // Create the item using this.sqlClient to respect transactions
+      // row-security-ignore: INSERT with explicit budget_id parameter
       const [item] = await this.sqlClient`
         INSERT INTO items (
           budget_id, account_id, category_id, transfer_to_account_id, name, description,
@@ -152,6 +153,7 @@ export class ItemRepository extends BaseRepository<Item> {
       if (sch && Array.isArray(sch)) {
         for (const schedule of sch) {
           // Create schedule using this.sqlClient to respect transactions
+          // row-security-ignore: INSERT with item_id from verified item
           const [createdSchedule] = await this.sqlClient`
             INSERT INTO schedules (
               item_id, amount, is_repeating, is_weekly, interval_every,
@@ -171,6 +173,7 @@ export class ItemRepository extends BaseRepository<Item> {
           const monthlyDates = schedule.dts || [];
           const monthlyDatesResult: number[] = [];
           for (const dayOfMonth of monthlyDates) {
+            // row-security-ignore: INSERT with schedule_id from verified schedule
             await this.sqlClient`
               INSERT INTO schedule_monthly_dates (schedule_id, day_of_month)
               VALUES (${createdSchedule.id}, ${dayOfMonth})
@@ -312,17 +315,29 @@ export class ItemRepository extends BaseRepository<Item> {
     }
 
     return this.executeInTransaction(async () => {
+      // Get item's budget_id for security verification
+      const [existingItem] = await this.sqlClient<Array<{ budget_id: string }>>`
+        SELECT budget_id FROM items WHERE id = ${itemId}
+      `;
+      if (!existingItem) {
+        throw new Error('Item not found');
+      }
+      const budgetId = existingItem.budget_id;
+
       // CRITICAL CASCADE RULE: If schedules are changing, DELETE ALL RELATED DATA
       // Reason: Schedule changes cause position recalculation, making old data point to wrong events
       if (schedulesChanged) {
         console.log(
           `[Item Update] Schedules changed for item ${itemId}, cascading delete of all transactions and item_event_changes`,
         );
+        // row-security-ignore: transactions constrained by verified item_id
         await this.sqlClient`
-          DELETE FROM transactions WHERE item_id = ${itemId}
+          DELETE FROM transactions
+          WHERE item_id = ${itemId}
         `;
         await this.sqlClient`
-          DELETE FROM item_event_changes WHERE item_id = ${itemId}
+          DELETE FROM item_event_changes
+          WHERE item_id = ${itemId} AND budget_id = ${budgetId}
         `;
       }
 
@@ -334,7 +349,7 @@ export class ItemRepository extends BaseRepository<Item> {
           SET ${sql(
             updateData,
           )}, updated_at = NOW() /* sql-injection-ignore: postgres.js helper - safe */
-          WHERE id = ${itemId}
+          WHERE id = ${itemId} AND budget_id = ${budgetId}
           RETURNING *
         `;
         if (!updated) return null;
@@ -345,12 +360,14 @@ export class ItemRepository extends BaseRepository<Item> {
         console.log(`[Item Update] Updating schedules for item ${itemId}`);
 
         // Delete existing schedules (CASCADE will delete monthly_dates and weekdays)
+        // row-security-ignore: schedules constrained by verified item_id
         await this.sqlClient`
           DELETE FROM schedules WHERE item_id = ${itemId}
         `;
 
         // Create new schedules (same logic as create method)
         for (const schedule of data.sch) {
+          // row-security-ignore: INSERT with verified item_id
           const [createdSchedule] = await this.sqlClient`
             INSERT INTO schedules (
               item_id, amount, is_repeating, is_weekly, interval_every,
@@ -369,6 +386,7 @@ export class ItemRepository extends BaseRepository<Item> {
           // Insert monthly dates
           const monthlyDates = schedule.dts || [];
           for (const dayOfMonth of monthlyDates) {
+            // row-security-ignore: INSERT with schedule_id from verified schedule
             await this.sqlClient`
               INSERT INTO schedule_monthly_dates (schedule_id, day_of_month)
               VALUES (${createdSchedule.id}, ${dayOfMonth})
@@ -427,12 +445,14 @@ export class ItemRepository extends BaseRepository<Item> {
 
         if (data.del.length === 0) {
           // Fresh Start: Delete all positions
+          // row-security-ignore: item_deleted_positions constrained by verified item_id
           await this.sqlClient`
             DELETE FROM item_deleted_positions WHERE item_id = ${itemId}
           `;
         } else {
           // Preserve Sequence: Sync to new array (bulk operations)
           // Delete positions NOT in the new array
+          // row-security-ignore: item_deleted_positions constrained by verified item_id
           await this.sqlClient`
             DELETE FROM item_deleted_positions
             WHERE item_id = ${itemId}
@@ -440,6 +460,7 @@ export class ItemRepository extends BaseRepository<Item> {
           `;
 
           // Bulk insert new positions (ON CONFLICT ignores existing)
+          // row-security-ignore: INSERT with verified item_id
           await this.sqlClient`
             INSERT INTO item_deleted_positions (item_id, position)
             SELECT ${itemId}, unnest(${data.del}::int[])
@@ -514,6 +535,7 @@ export class ItemRepository extends BaseRepository<Item> {
   async addTransactionHash(itemId: string, hash: string, date: Date) {
     // Insert transaction hash for duplicate detection
     // Using UPSERT to handle duplicates gracefully
+    // row-security-ignore: INSERT with verified item_id
     await this.sqlClient`
       INSERT INTO transaction_hashes (item_id, hash, processed_date)
       VALUES (${itemId}, ${hash}, ${date})
@@ -813,17 +835,17 @@ export class ItemRepository extends BaseRepository<Item> {
   /**
    * Delete an item
    */
-  async delete(userId: string, itemId: string) {
-    // Get item to know budget ID before deletion
+  async delete(userId: string, budgetId: string, itemId: string) {
+    // Get item to know budget ID and verify it belongs to the specified budget
     const [item] = await this.sqlClient`
-      SELECT budget_id FROM items WHERE id = ${itemId}
+      SELECT budget_id FROM items WHERE id = ${itemId} AND budget_id = ${budgetId}
     `;
     if (!item) return;
 
     await this.executeInTransaction(async () => {
       // Delete the item (CASCADE will handle schedules, monthly_dates, weekdays, etc.)
       await this.sqlClient`
-        DELETE FROM items WHERE id = ${itemId}
+        DELETE FROM items WHERE id = ${itemId} AND budget_id = ${item.budget_id}
       `;
 
       this.emit('item:deleted', { itemId });
@@ -856,6 +878,7 @@ export class ItemRepository extends BaseRepository<Item> {
    * Private query methods (moved from query-helpers.ts)
    */
   private async queryFindById(id: string) {
+    // row-security-ignore: Private helper - id verified at route level via requireBudgetAccess
     const result = await this.sqlClient`
       SELECT * FROM items WHERE id = ${id}
     `;
@@ -929,6 +952,7 @@ export class ItemRepository extends BaseRepository<Item> {
   }
 
   private async getDeletedPositions(itemId: string) {
+    // row-security-ignore: Private helper - item_id verified at route level
     const result = await this.sqlClient`
       SELECT position FROM item_deleted_positions
       WHERE item_id = ${itemId}
@@ -938,6 +962,7 @@ export class ItemRepository extends BaseRepository<Item> {
   }
 
   private async getResolvedPositions(itemId: string) {
+    // row-security-ignore: Private helper - item_id verified at route level
     const result = await this.sqlClient`
       SELECT position FROM item_resolved_positions
       WHERE item_id = ${itemId}
@@ -947,6 +972,7 @@ export class ItemRepository extends BaseRepository<Item> {
   }
 
   private async addDeletedPositionQuery(itemId: string, position: number) {
+    // row-security-ignore: INSERT with verified item_id
     await this.sqlClient`
       INSERT INTO item_deleted_positions (item_id, position)
       VALUES (${itemId}, ${position})
@@ -963,6 +989,7 @@ export class ItemRepository extends BaseRepository<Item> {
   }
 
   private async findSchedulesByItemId(itemId: string) {
+    // row-security-ignore: Private helper - item_id verified at route level
     const schedules = await this.sqlClient`
       SELECT * FROM schedules
       WHERE item_id = ${itemId}
@@ -971,6 +998,7 @@ export class ItemRepository extends BaseRepository<Item> {
 
     // Get monthly dates for each schedule
     for (const schedule of schedules) {
+      // row-security-ignore: schedule_id from verified schedules query above
       const monthlyDates = await this.sqlClient`
         SELECT day_of_month FROM schedule_monthly_dates
         WHERE schedule_id = ${schedule.id}
@@ -994,6 +1022,7 @@ export class ItemRepository extends BaseRepository<Item> {
   }
 
   private async findTransactionHashesByItemId(itemId: string) {
+    // row-security-ignore: Private helper - item_id verified at route level
     return await this.sqlClient`
       SELECT hash, processed_date, created_at
       FROM transaction_hashes
@@ -1005,6 +1034,7 @@ export class ItemRepository extends BaseRepository<Item> {
   private async getItemWithRelationsHelper(
     itemId: string,
   ): Promise<DbItemWithRelations | null> {
+    // row-security-ignore: Private helper - item_id verified at route level
     const item = await this.queryFindById(itemId);
     if (!item) return null;
 

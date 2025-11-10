@@ -121,7 +121,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Get changes for a specific item
    */
-  async findByItemId(itemId: string): Promise<ItemEventChange[]> {
+  async findByItemId(itemId: string, budgetId: string): Promise<ItemEventChange[]> {
     const changes = await this.sqlClient`
       SELECT
         c.id,
@@ -140,6 +140,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.updated_at
       FROM item_event_changes c
       WHERE c.item_id = ${itemId}
+        AND c.budget_id = ${budgetId}
         AND c.in_history = false
       ORDER BY c.position
     `;
@@ -185,6 +186,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   async findByPosition(
     itemId: string,
     position: number,
+    budgetId: string,
   ): Promise<ItemEventChange | null> {
     const [change] = await this.sqlClient`
       SELECT
@@ -205,6 +207,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       FROM item_event_changes c
       WHERE c.item_id = ${itemId}
         AND c.position = ${position}
+        AND c.budget_id = ${budgetId}
         AND c.in_history = false
     `;
 
@@ -390,7 +393,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Find change by ID
    */
-  async findById(changeId: string): Promise<ItemEventChange | null> {
+  async findById(changeId: string, budgetId: string): Promise<ItemEventChange | null> {
     const [change] = await this.sqlClient`
       SELECT
         c.id,
@@ -408,7 +411,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         c.paid_date,
         c.updated_at
       FROM item_event_changes c
-      WHERE c.id = ${changeId}
+      WHERE c.id = ${changeId} AND c.budget_id = ${budgetId}
     `;
 
     if (!change) return null;
@@ -473,14 +476,14 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Delete a change
    */
-  async delete(userId: string, changeId: string): Promise<void> {
+  async delete(userId: string, budgetId: string, changeId: string): Promise<void> {
     // Get change details before deletion
-    const change = await this.findById(changeId);
+    const change = await this.findById(changeId, budgetId);
     if (!change) return;
 
     await this.sqlClient`
       DELETE FROM item_event_changes
-      WHERE id = ${changeId}
+      WHERE id = ${changeId} AND budget_id = ${budgetId}
     `;
 
     this.emit('change:deleted', { changeId });
@@ -505,16 +508,17 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
    */
   async deleteByPosition(
     userId: string,
+    budgetId: string,
     itemId: string,
     position: number,
   ): Promise<void> {
     // Get change details before deletion
-    const change = await this.findByPosition(itemId, position);
+    const change = await this.findByPosition(itemId, position, budgetId);
     if (!change) return;
 
     await this.sqlClient`
       DELETE FROM item_event_changes
-      WHERE item_id = ${itemId} AND position = ${position}
+      WHERE item_id = ${itemId} AND position = ${position} AND budget_id = ${budgetId}
     `;
 
     this.emit('change:deleted', { itemId, position });
@@ -524,7 +528,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       createItemEventChangeEvent(
         'deleted',
         change.id,
-        change.budgetId,
+        budgetId,
         itemId,
         {} as ItemEventChange, // Empty data for deletion
         userId,
@@ -539,6 +543,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
    */
   async addTransaction(
     changeId: string,
+    budgetId: string,
     transaction: {
       amount: number;
       date: Date;
@@ -546,7 +551,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     },
   ): Promise<void> {
     // Get change to find item_id and position
-    const change = await this.findById(changeId);
+    const change = await this.findById(changeId, budgetId);
     if (!change) throw new Error('Change not found');
 
     await this.sqlClient`
@@ -577,6 +582,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   async updateTransactions(
     userId: string,
     changeId: string,
+    budgetId: string,
     itemId: string,
     transactions: Array<{
       date: string;
@@ -586,7 +592,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     }>,
   ): Promise<void> {
     // Get change to find position
-    const changeRecord = await this.findById(changeId);
+    const changeRecord = await this.findById(changeId, budgetId);
     if (!changeRecord) throw new Error('Change not found');
 
     await this.executeInTransaction(async (tx) => {
@@ -661,14 +667,14 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     });
 
     // Get change details for event
-    const change = await this.findById(changeId);
+    const change = await this.findById(changeId, budgetId);
     if (change) {
       // Publish event
       await this.publishEvent(
         createItemEventChangeEvent(
           'updated',
           changeId,
-          change.budgetId,
+          budgetId,
           itemId,
           change,
           userId,
@@ -682,15 +688,15 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Mark change as in history (when resolved/deleted)
    */
-  async markAsInHistory(userId: string, changeId: string): Promise<void> {
+  async markAsInHistory(userId: string, changeId: string, budgetId: string): Promise<void> {
     // Get change details before updating
-    const change = await this.findById(changeId);
+    const change = await this.findById(changeId, budgetId);
     if (!change) return;
 
     await this.sqlClient`
       UPDATE item_event_changes
       SET in_history = true
-      WHERE id = ${changeId}
+      WHERE id = ${changeId} AND budget_id = ${budgetId}
     `;
 
     this.emit('change:in-history', { changeId });
@@ -713,15 +719,15 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   /**
    * Restore change from history (undo)
    */
-  async restoreFromHistory(userId: string, changeId: string): Promise<void> {
+  async restoreFromHistory(userId: string, changeId: string, budgetId: string): Promise<void> {
     // Get change details before updating
-    const change = await this.findById(changeId);
+    const change = await this.findById(changeId, budgetId);
     if (!change) return;
 
     await this.sqlClient`
       UPDATE item_event_changes
       SET in_history = false
-      WHERE id = ${changeId}
+      WHERE id = ${changeId} AND budget_id = ${budgetId}
     `;
 
     this.emit('change:restored', { changeId });

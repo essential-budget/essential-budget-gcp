@@ -1,13 +1,17 @@
 #!/usr/bin/env bun
 /**
- * SQL Injection Vulnerability Scanner
+ * SQL Security Scanner
  *
- * Scans TypeScript files for potential SQL injection vulnerabilities:
- * 1. String concatenation in SQL queries
- * 2. Template literals without tagged templates (sql`...`)
- * 3. Dynamic identifiers without validation
- * 4. Use of .unsafe() without proper parameterization
- * 5. Direct string interpolation in query builders
+ * Scans TypeScript files for potential SQL security vulnerabilities:
+ * 1. SQL injection vulnerabilities
+ *    - String concatenation in SQL queries
+ *    - Template literals without tagged templates (sql`...`)
+ *    - Dynamic identifiers without validation
+ *    - Use of .unsafe() without proper parameterization
+ * 2. Row-level security issues (application-level authorization)
+ *    - Missing budget_id filters on budget-scoped tables
+ *    - Missing user_id filters on user-scoped tables
+ *    - Budget access without budget_access verification
  *
  * Usage:
  *   bun scripts/security/scan-sql-injection.ts
@@ -82,6 +86,180 @@ const PATTERNS = {
     /JOIN\s+\$\{/gi,
   ],
 };
+
+/**
+ * Table security scope mappings
+ * Defines which tables require budget_id or user_id filters
+ */
+const TABLE_SCOPES = {
+  // Budget-scoped tables: Must have budget_id filter OR budget_access JOIN
+  budgetScoped: [
+    'items',
+    'accounts',
+    'categories',
+    'history',
+    'schedules',
+    'schedule_monthly_dates',
+    'item_event_changes',
+    'history_search_terms',
+    'item_deleted_positions',
+    'transaction_hashes',
+  ],
+
+  // User-scoped tables: Must have user_id filter
+  userScoped: [
+    'users',
+    'user_budget_sort',
+    'user_settings',
+    'user_preferences',
+  ],
+
+  // Tables that use budget_access for authorization
+  // Queries on these tables should verify access via budget_access JOIN
+  budgetAccessRequired: [
+    'budgets',
+  ],
+
+  // Public/lookup tables: No filtering required
+  public: [
+    'budget_access',
+    'public_budget_users',
+    'admin_audit_logs',
+    'rate_limit_log',
+    'market_intelligence_data',
+    'intelligence_sources',
+    'intelligence_keywords',
+  ],
+};
+
+/**
+ * Extract table name from SQL query
+ * Returns null if table name cannot be extracted
+ */
+function extractTableName(query: string): string | null {
+  // Match: FROM table_name, UPDATE table_name, DELETE FROM table_name, INSERT INTO table_name
+  const patterns = [
+    /FROM\s+([a-z_]+)/i,
+    /UPDATE\s+([a-z_]+)/i,
+    /DELETE\s+FROM\s+([a-z_]+)/i,
+    /INSERT\s+INTO\s+([a-z_]+)/i,
+    /JOIN\s+([a-z_]+)/i,
+  ];
+
+  for (const pattern of patterns) {
+    const match = query.match(pattern);
+    if (match && match[1]) {
+      return match[1].toLowerCase();
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Check if query has budget_id filter
+ */
+function hasBudgetIdFilter(query: string): boolean {
+  // Look for: WHERE ... budget_id = ${...}
+  // Or: AND budget_id = ${...}
+  // Or: JOIN ... ON ... budget_id = ${...}
+  const patterns = [
+    /WHERE[^`]*budget_id\s*=/i,
+    /AND[^`]*budget_id\s*=/i,
+    /ON[^`]*budget_id\s*=/i,
+    /budget_id\s*=\s*\$\{/i,
+  ];
+
+  return patterns.some(pattern => pattern.test(query));
+}
+
+/**
+ * Check if query has user_id filter
+ */
+function hasUserIdFilter(query: string): boolean {
+  const patterns = [
+    /WHERE[^`]*user_id\s*=/i,
+    /AND[^`]*user_id\s*=/i,
+    /ON[^`]*user_id\s*=/i,
+    /user_id\s*=\s*\$\{/i,
+    /WHERE[^`]*shared_with_user_id\s*=/i,
+    /AND[^`]*shared_with_user_id\s*=/i,
+  ];
+
+  return patterns.some(pattern => pattern.test(query));
+}
+
+/**
+ * Check if query has budget_access JOIN for authorization
+ */
+function hasBudgetAccessJoin(query: string): boolean {
+  const patterns = [
+    /JOIN\s+budget_access/i,
+    /INNER\s+JOIN\s+budget_access/i,
+    /LEFT\s+JOIN\s+budget_access/i,
+    /FROM\s+budget_access/i,
+  ];
+
+  return patterns.some(pattern => pattern.test(query));
+}
+
+/**
+ * Check if query uses authorization function
+ */
+function usesAuthorizationFunction(query: string): boolean {
+  const patterns = [
+    /fn_user_can_access_budget/i,
+    /userHasAccess/i,
+    /canAccess/i,
+    /requireBudgetAccess/i,
+  ];
+
+  return patterns.some(pattern => pattern.test(query));
+}
+
+/**
+ * Check if line has row-security suppression comment
+ */
+function hasRowSecuritySuppression(lines: string[], lineIndex: number): boolean {
+  // Check current line
+  if (lines[lineIndex].includes('row-security-ignore')) {
+    return true;
+  }
+
+  // Check previous line
+  if (lineIndex > 0) {
+    const prevLine = lines[lineIndex - 1].trim();
+    if (prevLine.includes('row-security-ignore')) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Extract full SQL query from line (handles multi-line queries)
+ */
+function extractSqlQuery(lines: string[], startIndex: number): string {
+  let query = lines[startIndex];
+  let index = startIndex;
+
+  // Look for sql` or sqlClient` start
+  const hasTaggedTemplate = /sql`|sqlClient`|this\.sqlClient`/.test(query);
+  if (!hasTaggedTemplate) {
+    return query;
+  }
+
+  // Find closing backtick
+  while (index < lines.length && !query.includes('`;')) {
+    index++;
+    if (index < lines.length) {
+      query += '\n' + lines[index];
+    }
+  }
+
+  return query;
+}
 
 /**
  * Check if line is a comment
@@ -283,6 +461,105 @@ async function scanFile(filePath: string): Promise<void> {
         }
       }
     });
+
+    // ========== ROW-LEVEL SECURITY CHECKS ==========
+
+    // Skip if row-security suppression is present
+    if (hasRowSecuritySuppression(lines, lineIndex)) {
+      return;
+    }
+
+    // Check if line contains a SQL query (tagged template)
+    const hasSqlQuery = /sql`|sqlClient`|this\.sqlClient`/.test(line);
+    if (!hasSqlQuery) {
+      return;
+    }
+
+    // Extract full query (may span multiple lines)
+    const fullQuery = extractSqlQuery(lines, lineIndex);
+
+    // Skip if query uses authorization function
+    if (usesAuthorizationFunction(fullQuery)) {
+      return;
+    }
+
+    // Extract table name from query
+    const tableName = extractTableName(fullQuery);
+    if (!tableName) {
+      return;
+    }
+
+    // Check budget-scoped tables
+    if (TABLE_SCOPES.budgetScoped.includes(tableName)) {
+      const hasBudgetFilter = hasBudgetIdFilter(fullQuery);
+      const hasBudgetAccess = hasBudgetAccessJoin(fullQuery);
+
+      if (!hasBudgetFilter && !hasBudgetAccess) {
+        // Check if it's a SELECT query (high severity for data exposure)
+        const isSelect = /SELECT/i.test(fullQuery);
+        const isUpdate = /UPDATE/i.test(fullQuery);
+        const isDelete = /DELETE/i.test(fullQuery);
+
+        vulnerabilities.push({
+          file: filePath,
+          line: lineIndex + 1,
+          column: 0,
+          type: isSelect ? 'high' : 'high',
+          category: 'Missing budget_id Filter',
+          description: `Query on budget-scoped table '${tableName}' without budget_id filter - allows unauthorized ${isSelect ? 'access' : isUpdate ? 'modification' : isDelete ? 'deletion' : 'operation'}`,
+          code: line.trim(),
+          recommendation: `Add: WHERE budget_id = \${budgetId} OR join with budget_access table to verify authorization`,
+        });
+      }
+    }
+
+    // Check user-scoped tables
+    if (TABLE_SCOPES.userScoped.includes(tableName)) {
+      const hasUserFilter = hasUserIdFilter(fullQuery);
+
+      if (!hasUserFilter) {
+        const isSelect = /SELECT/i.test(fullQuery);
+        const isUpdate = /UPDATE/i.test(fullQuery);
+        const isDelete = /DELETE/i.test(fullQuery);
+
+        vulnerabilities.push({
+          file: filePath,
+          line: lineIndex + 1,
+          column: 0,
+          type: 'high',
+          category: 'Missing user_id Filter',
+          description: `Query on user-scoped table '${tableName}' without user_id filter - allows unauthorized ${isSelect ? 'access' : isUpdate ? 'modification' : isDelete ? 'deletion' : 'operation'}`,
+          code: line.trim(),
+          recommendation: `Add: WHERE user_id = \${userId} OR WHERE shared_with_user_id = \${userId}`,
+        });
+      }
+    }
+
+    // Check budgets table (requires budget_access JOIN)
+    if (TABLE_SCOPES.budgetAccessRequired.includes(tableName)) {
+      const hasBudgetAccess = hasBudgetAccessJoin(fullQuery);
+      const hasUserFilter = hasUserIdFilter(fullQuery);
+
+      // Budgets table should have either:
+      // 1. JOIN with budget_access to verify user access
+      // 2. Direct user_id filter (for old queries, but these should migrate)
+      if (!hasBudgetAccess && !hasUserFilter) {
+        const isSelect = /SELECT/i.test(fullQuery);
+        const isUpdate = /UPDATE/i.test(fullQuery);
+        const isDelete = /DELETE/i.test(fullQuery);
+
+        vulnerabilities.push({
+          file: filePath,
+          line: lineIndex + 1,
+          column: 0,
+          type: isUpdate || isDelete ? 'high' : 'medium',
+          category: 'Missing budget_access Verification',
+          description: `Query on '${tableName}' table without budget_access verification - may allow unauthorized ${isSelect ? 'access' : isUpdate ? 'modification' : isDelete ? 'deletion' : 'operation'}`,
+          code: line.trim(),
+          recommendation: `Join with budget_access table: INNER JOIN budget_access ba ON ba.budget_id = b.id WHERE ba.shared_with_user_id = \${userId}`,
+        });
+      }
+    }
   });
 }
 
@@ -316,7 +593,9 @@ async function scanDirectory(dirPath: string): Promise<void> {
  */
 function printResults(baseDir: string): void {
   if (vulnerabilities.length === 0) {
-    console.log('✅ No SQL injection vulnerabilities found!');
+    console.log('✅ No SQL security vulnerabilities found!');
+    console.log('   - SQL injection: ✓');
+    console.log('   - Row-level security: ✓');
     return;
   }
 
@@ -325,7 +604,20 @@ function printResults(baseDir: string): void {
   const medium = vulnerabilities.filter(v => v.type === 'medium');
   const low = vulnerabilities.filter(v => v.type === 'low');
 
-  console.log('\n🔍 SQL Injection Vulnerability Scan Results\n');
+  // Group by category
+  const sqlInjection = vulnerabilities.filter(v =>
+    v.category.includes('Injection') ||
+    v.category.includes('Concatenation') ||
+    v.category.includes('Template') ||
+    v.category.includes('unsafe')
+  );
+  const rowSecurity = vulnerabilities.filter(v =>
+    v.category.includes('budget_id') ||
+    v.category.includes('user_id') ||
+    v.category.includes('budget_access')
+  );
+
+  console.log('\n🔍 SQL Security Scan Results\n');
   console.log('='.repeat(80));
 
   // Summary
@@ -333,7 +625,11 @@ function printResults(baseDir: string): void {
   console.log(`   🔴 High Severity:   ${high.length}`);
   console.log(`   🟡 Medium Severity: ${medium.length}`);
   console.log(`   🟢 Low Severity:    ${low.length}`);
-  console.log(`   Total:              ${vulnerabilities.length}\n`);
+  console.log(`   Total:              ${vulnerabilities.length}`);
+  console.log(`\n   By Category:`);
+  console.log(`   💉 SQL Injection:        ${sqlInjection.length}`);
+  console.log(`   🔒 Row-Level Security:   ${rowSecurity.length}`);
+  console.log(`   ⚙️  Other:                ${vulnerabilities.length - sqlInjection.length - rowSecurity.length}\n`);
 
   // Print vulnerabilities by severity
   const printVulnerabilities = (vulns: Vulnerability[], emoji: string) => {
@@ -398,7 +694,8 @@ async function main() {
   const baseDir = process.cwd();
   const fullPath = join(baseDir, scanPath);
 
-  console.log(`🔍 Scanning for SQL injection vulnerabilities...\n`);
+  console.log(`🔍 Scanning for SQL security vulnerabilities...\n`);
+  console.log(`   Checks: SQL Injection + Row-Level Security`);
   console.log(`   Path: ${scanPath}`);
   console.log(`   Base: ${baseDir}\n`);
 

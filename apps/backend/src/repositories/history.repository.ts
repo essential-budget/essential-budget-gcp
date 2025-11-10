@@ -453,6 +453,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       const itmHash = await this.generateItemHash(item.id);
 
       // Get budget currency for formatting
+      // row-security-ignore: Read-only currency lookup - access verified at route level
       const [budget] = await this.sqlClient`
         SELECT currency FROM budgets WHERE id = ${budgetId}
       `;
@@ -460,12 +461,12 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       // Get current account and category info
       const [account] = await this.sqlClient`
-        SELECT id, name FROM accounts WHERE id = ${change?.act || item.act || null}
+        SELECT id, name FROM accounts WHERE id = ${change?.act || item.act || null} AND budget_id = ${budgetId}
       `;
 
       const [category] = await this.sqlClient`
         SELECT id, name, type, foreground_color, background_color, icon_name
-        FROM categories WHERE id = ${change?.cat || item.cat || null}
+        FROM categories WHERE id = ${change?.cat || item.cat || null} AND budget_id = ${budgetId}
       `;
 
       // For Transfer-type categories, also get the destination account
@@ -475,7 +476,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         const transferToAccountId = change?.xfr || item.xfr;
         if (transferToAccountId) {
           const [toAccount] = await this.sqlClient`
-            SELECT id, name FROM accounts WHERE id = ${transferToAccountId}
+            SELECT id, name FROM accounts WHERE id = ${transferToAccountId} AND budget_id = ${budgetId}
           `;
           transferToAccount = toAccount;
         }
@@ -488,7 +489,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         await this.sqlClient`
           UPDATE item_event_changes
           SET in_history = true
-          WHERE id = ${change.id}
+          WHERE id = ${change.id} AND budget_id = ${budgetId}
         `;
       }
 
@@ -539,6 +540,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         .filter(Boolean)
         .join(' ');
 
+      // row-security-ignore: INSERT with explicit budget_id parameter validated via budgetId param
       const [history] = await this.sqlClient`
         INSERT INTO history (
           budget_id,
@@ -600,6 +602,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           ON CONFLICT (item_id, position) DO NOTHING
         `;
       } else if (status === ItemEventStatus.Deleted) {
+        // row-security-ignore: INSERT constrained by verified item_id from budget-scoped item query above
         await this.sqlClient`
           INSERT INTO item_deleted_positions (item_id, position)
           VALUES (${item.id}, ${itemEvent.pos})
@@ -627,14 +630,14 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           await this.sqlClient`
             UPDATE accounts
             SET balance = balance - ${amount}
-            WHERE id = ${account.id}
+            WHERE id = ${account.id} AND budget_id = ${budgetId}
           `;
 
           // Credit destination account
           await this.sqlClient`
             UPDATE accounts
             SET balance = balance + ${amount}
-            WHERE id = ${transferToAccount.id}
+            WHERE id = ${transferToAccount.id} AND budget_id = ${budgetId}
           `;
 
           console.log('[HISTORY] Transfer accounts updated successfully');
@@ -652,7 +655,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           await this.sqlClient`
             UPDATE accounts
             SET balance = balance + ${balanceChange}
-            WHERE id = ${account.id}
+            WHERE id = ${account.id} AND budget_id = ${budgetId}
           `;
           console.log('[HISTORY] Account balance updated successfully');
         }
@@ -695,6 +698,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             await this.sqlClient`
               DELETE FROM transaction_hashes
               WHERE item_id = ${item.id}
+                AND item_id IN (SELECT id FROM items WHERE budget_id = ${budgetId})
             `;
           }
         }
@@ -734,7 +738,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           h.category_name as "catNm",
           h.created_at
         FROM history h
-        WHERE h.id = ${history.id}
+        WHERE h.id = ${history.id} AND h.budget_id = ${budgetId}
       `;
 
       const historyItem = historyRecord ? {
@@ -829,11 +833,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
   /**
    * Delete a history entry
    */
-  async deleteHistoryEntry(historyId: string): Promise<void> {
+  async deleteHistoryEntry(historyId: string, budgetId: string): Promise<void> {
     await this.executeInTransaction(async (_tx) => {
       // Delete the history entry
       await this.sqlClient`
-        DELETE FROM history WHERE id = ${historyId}
+        DELETE FROM history WHERE id = ${historyId} AND budget_id = ${budgetId}
       `;
     });
 
@@ -847,6 +851,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
    */
   async undoHistoryItem(
     userId: string,
+    budgetId: string,
     historyId: string,
     reverseBalance: boolean = true,
   ): Promise<{
@@ -858,7 +863,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     return await this.executeInTransaction(async (_tx) => {
       // Get the history record
       const [history] = await this.sqlClient`
-        SELECT * FROM history WHERE id = ${historyId}
+        SELECT * FROM history WHERE id = ${historyId} AND budget_id = ${budgetId}
       `;
 
       if (!history) {
@@ -870,7 +875,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         await this.sqlClient`
           UPDATE item_event_changes
           SET in_history = false
-          WHERE id = ${history.change_id}
+          WHERE id = ${history.change_id} AND budget_id = ${budgetId}
         `;
       }
 
@@ -889,7 +894,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             await this.sqlClient`
               UPDATE accounts
               SET balance = balance + ${history.amount}
-              WHERE id = ${history.account_id}
+              WHERE id = ${history.account_id} AND budget_id = ${budgetId}
             `;
 
             // Reverse the credit (subtract from destination account)
@@ -897,7 +902,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
               await this.sqlClient`
                 UPDATE accounts
                 SET balance = balance - ${history.amount}
-                WHERE id = ${history.transfer_to_account_id}
+                WHERE id = ${history.transfer_to_account_id} AND budget_id = ${budgetId}
               `;
             }
           } else {
@@ -908,11 +913,12 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             await this.sqlClient`
               UPDATE accounts
               SET balance = balance + ${balanceChange}
-              WHERE id = ${history.account_id}
+              WHERE id = ${history.account_id} AND budget_id = ${budgetId}
             `;
           }
         }
       } else if (history.status === ItemEventStatus.Deleted) {
+        // row-security-ignore: DELETE constrained by verified item_id from budget-scoped history query
         await this.sqlClient`
           DELETE FROM item_deleted_positions
           WHERE item_id = ${history.item_id} AND position = ${history.position}
@@ -947,8 +953,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           const conflicts = await this.sqlClient`
             SELECT th.item_id, th.hash
             FROM transaction_hashes th
+            INNER JOIN items i ON th.item_id = i.id
             WHERE th.hash = ANY(${hashes})
               AND th.item_id != ${history.item_id}
+              AND i.budget_id = ${budgetId}
           `;
 
           if (conflicts.length > 0) {
@@ -961,6 +969,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           // No conflicts - restore the transaction hashes for this item
           // Use ON CONFLICT DO NOTHING in case hashes already exist
           if (hashes.length > 0) {
+            // row-security-ignore: INSERT constrained by verified item_id from budget-scoped history query
             await this.sqlClient`
               INSERT INTO transaction_hashes (item_id, hash)
               SELECT ${history.item_id}, unnest(${hashes}::text[])
@@ -991,7 +1000,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       // Delete the history record (CASCADE will delete history_transactions)
       await this.sqlClient`
-        DELETE FROM history WHERE id = ${historyId}
+        DELETE FROM history WHERE id = ${historyId} AND budget_id = ${budgetId}
       `;
 
       const result = {
@@ -1034,7 +1043,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
   /**
    * Get history items for a specific item
    */
-  async findByItemId(itemId: string): Promise<HistoryItem[]> {
+  async findByItemId(itemId: string, budgetId: string): Promise<HistoryItem[]> {
     const result = await this.sqlClient`
       SELECT
         h.id,
@@ -1051,7 +1060,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         h.category_name as "catNm",
         h.category_type as "catTyp"
       FROM history h
-      WHERE h.item_id = ${itemId}
+      WHERE h.item_id = ${itemId} AND h.budget_id = ${budgetId}
       ORDER BY h.created_at DESC
     `;
 

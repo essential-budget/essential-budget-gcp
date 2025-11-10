@@ -58,7 +58,7 @@ itemEventsApp.put('/budgets/:budgetId/item-events/bulk-update', requireBudgetAcc
         }
 
         // Find the change by ID and update it
-        const existingChange = await itemEventChangeRepository.findById(update.id);
+        const existingChange = await itemEventChangeRepository.findById(update.id, budgetId);
         if (!existingChange) {
           return { id: update.id, error: 'Not found' };
         }

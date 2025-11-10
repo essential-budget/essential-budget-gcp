@@ -86,6 +86,55 @@ Verifies production security configuration:
 - ✅ Cloud Run service has secret bindings
 - ✅ CORS and security headers configured
 
+## SQL Security Scanner
+
+### Scan for SQL Vulnerabilities
+```bash
+# Scan entire backend
+bun scripts/security/scan-sql-injection.ts
+
+# Scan specific directory
+bun scripts/security/scan-sql-injection.ts --path apps/backend/src/routes
+```
+
+Detects two types of vulnerabilities:
+
+**1. SQL Injection**
+- String concatenation in SQL queries
+- Template literals without tagged templates (`sql\`...\``)
+- Dynamic identifiers without validation
+- Improper use of `.unsafe()`
+
+**2. Row-Level Security (Application-Level)**
+- Missing `budget_id` filters on budget-scoped tables
+- Missing `user_id` filters on user-scoped tables
+- Budget queries without `budget_access` verification
+
+**Table Security Scopes:**
+- **Budget-scoped**: `items`, `accounts`, `categories`, `history`, `schedules`
+  - Require: `WHERE budget_id = ${budgetId}` OR `budget_access` JOIN
+- **User-scoped**: `users`, `user_budget_sort`, `user_settings`
+  - Require: `WHERE user_id = ${userId}`
+- **Budget access**: `budgets`
+  - Require: `INNER JOIN budget_access` OR authorization function
+
+**Suppression Comments:**
+```typescript
+// sql-injection-ignore: Using validated identifier
+const column = validateColumn(input);
+
+// row-security-ignore: Verified at middleware layer
+const budgetId = c.get('budgetId'); // From requireBudgetAccess()
+```
+
+**Exit codes:**
+- `0`: No vulnerabilities found ✅
+- `1`: High severity vulnerabilities found ❌
+
+Use in CI/CD to fail builds on security issues.
+
+See [scan-sql-injection.ts](./scan-sql-injection.ts) for implementation details.
+
 ## Container Vulnerability Scanning
 
 ### Enable Container Scanning

@@ -38,13 +38,14 @@ changesApp.get('/budgets/:budgetId/changes', requireBudgetAccess(), async (c) =>
 
 // GET /api/budgets/:budgetId/items/:itemId/changes - Get changes for a specific item
 changesApp.get('/budgets/:budgetId/items/:itemId/changes', requireBudgetAccess(), async (c) => {
+  const budgetId = c.get('budgetId')!;
   const itemId = c.req.param('itemId');
 
   try {
     const options = getRepositoryOptions(c);
     const itemEventChangeRepository = createItemEventChangeRepository(options);
 
-    const changes = await itemEventChangeRepository.findByItemId(itemId);
+    const changes = await itemEventChangeRepository.findByItemId(itemId, budgetId);
     return c.json(changes);
   } catch (error) {
     console.error('Error fetching item changes:', error);
@@ -54,6 +55,7 @@ changesApp.get('/budgets/:budgetId/items/:itemId/changes', requireBudgetAccess()
 
 // GET /api/budgets/:budgetId/items/:itemId/changes/:position - Get change for specific position
 changesApp.get('/budgets/:budgetId/items/:itemId/changes/:position', requireBudgetAccess(), async (c) => {
+  const budgetId = c.get('budgetId')!;
   const itemId = c.req.param('itemId');
   const position = parseInt(c.req.param('position'));
 
@@ -65,7 +67,7 @@ changesApp.get('/budgets/:budgetId/items/:itemId/changes/:position', requireBudg
     const options = getRepositoryOptions(c);
     const itemEventChangeRepository = createItemEventChangeRepository(options);
 
-    const change = await itemEventChangeRepository.findByPosition(itemId, position);
+    const change = await itemEventChangeRepository.findByPosition(itemId, position, budgetId);
     if (!change) {
       return c.json({ error: 'Change not found' }, 404);
     }
@@ -135,7 +137,7 @@ changesApp.post('/budgets/:budgetId/changes', requireBudgetAccess('edit'), async
         date: tx.date instanceof Date ? tx.date.toISOString() : tx.date,
         description: tx.description || '',
       }));
-      await itemEventChangeRepository.updateTransactions(user.uid, change.id, change.itemId, txsWithStringDates);
+      await itemEventChangeRepository.updateTransactions(user.uid, change.id, budgetId, change.itemId, txsWithStringDates);
 
       // Add transactions to the response
       change.txs = txs;
@@ -164,7 +166,7 @@ changesApp.put('/budgets/:budgetId/changes/:id', requireBudgetAccess('edit'), as
     const options = getRepositoryOptions(c);
     const itemEventChangeRepository = createItemEventChangeRepository(options);
 
-    const existingChange = await itemEventChangeRepository.findById(changeId);
+    const existingChange = await itemEventChangeRepository.findById(changeId, budgetId);
     if (!existingChange) {
       return c.json({ error: 'Change not found' }, 404);
     }
@@ -196,7 +198,7 @@ changesApp.put('/budgets/:budgetId/changes/:id', requireBudgetAccess('edit'), as
         date: tx.date instanceof Date ? tx.date.toISOString() : tx.date,
         description: tx.description || '',
       }));
-      await itemEventChangeRepository.updateTransactions(user.uid, changeId, existingChange.itemId, txsWithStringDates);
+      await itemEventChangeRepository.updateTransactions(user.uid, changeId, budgetId, existingChange.itemId, txsWithStringDates);
 
       // Add transactions to the response
       change.txs = txs;
@@ -214,6 +216,7 @@ changesApp.put('/budgets/:budgetId/changes/:id', requireBudgetAccess('edit'), as
 
 // POST /api/budgets/:budgetId/changes/:id/transaction - Add a transaction to a change
 changesApp.post('/budgets/:budgetId/changes/:id/transaction', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId')!;
   const changeId = c.req.param('id');
 
   try {
@@ -223,7 +226,7 @@ changesApp.post('/budgets/:budgetId/changes/:id/transaction', requireBudgetAcces
     const options = getRepositoryOptions(c);
     const itemEventChangeRepository = createItemEventChangeRepository(options);
 
-    await itemEventChangeRepository.addTransaction(changeId, validated);
+    await itemEventChangeRepository.addTransaction(changeId, budgetId, validated);
     return c.json({ success: true });
   } catch (error) {
     if (error instanceof ZodError) {
@@ -236,6 +239,7 @@ changesApp.post('/budgets/:budgetId/changes/:id/transaction', requireBudgetAcces
 
 // POST /api/budgets/:budgetId/changes/:id/mark-history - Mark change as in history
 changesApp.post('/budgets/:budgetId/changes/:id/mark-history', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId')!;
   const changeId = c.req.param('id');
   const user = c.get('user');
 
@@ -244,7 +248,7 @@ changesApp.post('/budgets/:budgetId/changes/:id/mark-history', requireBudgetAcce
     const itemEventChangeRepository = createItemEventChangeRepository(options);
 
     // Pass Firebase UID for SSE event routing
-    await itemEventChangeRepository.markAsInHistory(user.uid, changeId);
+    await itemEventChangeRepository.markAsInHistory(user.uid, changeId, budgetId);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error marking change as in history:', error);
@@ -254,6 +258,7 @@ changesApp.post('/budgets/:budgetId/changes/:id/mark-history', requireBudgetAcce
 
 // POST /api/budgets/:budgetId/changes/:id/restore - Restore change from history
 changesApp.post('/budgets/:budgetId/changes/:id/restore', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId')!;
   const changeId = c.req.param('id');
   const user = c.get('user');
 
@@ -262,7 +267,7 @@ changesApp.post('/budgets/:budgetId/changes/:id/restore', requireBudgetAccess('e
     const itemEventChangeRepository = createItemEventChangeRepository(options);
 
     // Pass Firebase UID for SSE event routing
-    await itemEventChangeRepository.restoreFromHistory(user.uid, changeId);
+    await itemEventChangeRepository.restoreFromHistory(user.uid, changeId, budgetId);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error restoring change:', error);
@@ -272,6 +277,7 @@ changesApp.post('/budgets/:budgetId/changes/:id/restore', requireBudgetAccess('e
 
 // DELETE /api/budgets/:budgetId/changes/:id - Delete a change
 changesApp.delete('/budgets/:budgetId/changes/:id', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId')!;
   const changeId = c.req.param('id');
   const user = c.get('user');
 
@@ -280,7 +286,7 @@ changesApp.delete('/budgets/:budgetId/changes/:id', requireBudgetAccess('edit'),
     const itemEventChangeRepository = createItemEventChangeRepository(options);
 
     // Pass Firebase UID for SSE event routing
-    await itemEventChangeRepository.delete(user.uid, changeId);
+    await itemEventChangeRepository.delete(user.uid, budgetId, changeId);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error deleting change:', error);
@@ -290,6 +296,7 @@ changesApp.delete('/budgets/:budgetId/changes/:id', requireBudgetAccess('edit'),
 
 // DELETE /api/budgets/:budgetId/items/:itemId/changes/:position - Delete change by position
 changesApp.delete('/budgets/:budgetId/items/:itemId/changes/:position', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId')!;
   const itemId = c.req.param('itemId');
   const position = parseInt(c.req.param('position'));
   const user = c.get('user');
@@ -303,7 +310,7 @@ changesApp.delete('/budgets/:budgetId/items/:itemId/changes/:position', requireB
     const itemEventChangeRepository = createItemEventChangeRepository(options);
 
     // Pass Firebase UID for SSE event routing
-    await itemEventChangeRepository.deleteByPosition(user.uid, itemId, position);
+    await itemEventChangeRepository.deleteByPosition(user.uid, budgetId, itemId, position);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error deleting change by position:', error);

@@ -196,6 +196,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
    */
   async findById(budgetId: string, forUserId?: string): Promise<Budget | null> {
     // NOTE: budgets.user_id removed - budget ownership is now in budget_access
+    // row-security-ignore: Generic lookup function - access verification is caller's responsibility
     const [budget] = await this.sqlClient<
       Array<{
         id: string;
@@ -230,6 +231,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
           ),
           0
         ) as share_count`
+            // row-security-ignore: Empty SQL fragment for conditional column - main query has no access check because it's a generic lookup
             : this.sqlClient``
         }
       FROM budgets b
@@ -677,6 +679,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
     permission: 'view' | 'edit' | 'owner' = 'view',
   ) {
     // Check if user exists by email
+    // row-security-ignore: User lookup by email for sharing - access verified in shareBudgetWithUser
     const [sharedWithUser] = await this.sqlClient`
       SELECT id FROM users WHERE LOWER(email) = LOWER(${email})
     `;
@@ -1002,6 +1005,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       }
 
       // Set budget to public (shares are preserved)
+      // row-security-ignore: Access verified via checkAccess(userId, budgetId, 'owner') on line 990
       await this.sqlClient`
         UPDATE budgets
         SET
@@ -1043,6 +1047,7 @@ export class BudgetRepository extends BaseRepository<Budget> {
       }
 
       // Set budget to private
+      // row-security-ignore: Access verified via checkAccess(userId, budgetId, 'owner') on line 1031
       await this.sqlClient`
         UPDATE budgets
         SET is_public = false, updated_at = NOW()

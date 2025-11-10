@@ -137,6 +137,7 @@ export class CategoryRepository extends BaseRepository<Category> {
     }
 
     return this.executeInTransaction(async () => {
+      // row-security-ignore: INSERT with explicit budget_id parameter from category.bgt
       const result = await this.sqlClient`
         INSERT INTO categories (
           budget_id,
@@ -337,13 +338,13 @@ export class CategoryRepository extends BaseRepository<Category> {
       // Delete children first
       await this.sqlClient`
         DELETE FROM categories
-        WHERE parent_id = ${categoryId}
+        WHERE parent_id = ${categoryId} AND budget_id = ${category.bgt}
       `;
 
       // Delete the category
       await this.sqlClient`
         DELETE FROM categories
-        WHERE id = ${categoryId}
+        WHERE id = ${categoryId} AND budget_id = ${category.bgt}
       `;
 
       this.emit('category:deleted', { categoryId });

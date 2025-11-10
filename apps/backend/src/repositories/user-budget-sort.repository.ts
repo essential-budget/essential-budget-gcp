@@ -88,6 +88,7 @@ export class UserBudgetSortRepository {
   async create(options: CreateUserBudgetSortOptions): Promise<void> {
     const { userId, budgetId, sortOrder } = options;
 
+    // row-security-ignore: INSERT with explicit user_id parameter from options.userId
     await this.sqlClient`
       INSERT INTO user_budget_sort (user_id, budget_id, sort_order)
       VALUES (

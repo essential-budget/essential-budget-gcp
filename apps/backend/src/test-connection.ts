@@ -56,6 +56,7 @@ async function testPostgreSQLSetup() {
   console.log('\n4. Testing data operations...');
   try {
     // Insert a test user
+    // row-security-ignore: Test code - creating test user for connection verification
     const testUser = await sql`
       INSERT INTO users (firebase_uid, email, display_name)
       VALUES ('test_' || gen_random_uuid(), 'test@example.com', 'Test User')
@@ -67,6 +68,7 @@ async function testPostgreSQLSetup() {
       console.log('✅ Successfully inserted test user:', testUser[0].email);
 
       // Clean up test user
+      // row-security-ignore: Test code - cleaning up test user created above
       await sql`DELETE FROM users WHERE id = ${testUser[0].id}`;
       console.log('✅ Successfully cleaned up test data');
     }

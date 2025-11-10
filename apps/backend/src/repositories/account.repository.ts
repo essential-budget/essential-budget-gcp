@@ -250,7 +250,7 @@ export class AccountRepository extends BaseRepository<Account> {
       // Delete the account
       await this.sqlClient`
         DELETE FROM accounts
-        WHERE id = ${accountId}
+        WHERE id = ${accountId} AND budget_id = ${account.bgt}
       `;
 
       this.emit('account:deleted', { accountId });

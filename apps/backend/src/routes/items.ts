@@ -468,13 +468,14 @@ itemsApp.post('/budgets/:budgetId/items/:id/transaction-hash', requireBudgetAcce
 
 // DELETE /api/budgets/:budgetId/items/:id - Delete an item
 itemsApp.delete('/budgets/:budgetId/items/:id', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId')!;
   const itemId = c.req.param('id');
   const pgUserId = c.get('pgUserId');
 
   try {
     const options = getRepositoryOptions(c);
     const itemRepository = createItemRepository(options);
-    await itemRepository.delete(pgUserId, itemId);
+    await itemRepository.delete(pgUserId, budgetId, itemId);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error deleting item:', error);

@@ -73,8 +73,8 @@ usersApp.post('/login', async (c) => {
     if (existingUser) {
       // EXISTING USER - Check if they signed up from US
       if (existingUser.signup_country === 'US') {
-        // US resident traveling - allow access
-        console.log(
+        // sql-injection-ignore: Logging only, not a SQL query - US resident traveling
+        console.log( // sql-injection-ignore
           `[GEO-BLOCKING] Existing US user ${existingUser.id} accessing from ${clientCountry} - ALLOWED`,
         );
 
@@ -118,7 +118,8 @@ usersApp.post('/login', async (c) => {
 
     // NEW USER SIGNUP - Enforce US-only policy
     if (clientCountry !== 'US') {
-      console.error(
+      // sql-injection-ignore: Logging only, not a SQL query - non-US signup rejection
+      console.error( // sql-injection-ignore
         `[GEO-BLOCKING] New signup attempt from ${clientCountry} - REJECTED`,
       );
 
@@ -162,8 +163,10 @@ usersApp.post('/login', async (c) => {
       );
     }
 
-    // NEW US USER - Create account
-    console.log(`[GEO-BLOCKING] New US signup from ${clientCountry} - ALLOWED`);
+    // sql-injection-ignore: Logging only, not a SQL query - new US user signup allowed
+    console.log( // sql-injection-ignore
+      `[GEO-BLOCKING] New US signup from ${clientCountry} - ALLOWED`
+    );
 
     const pgUser = await userRepository.create(
       fbUser.uid,

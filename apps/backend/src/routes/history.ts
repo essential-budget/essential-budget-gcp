@@ -68,12 +68,13 @@ historyApp.get('/budgets/:budgetId/history', requireBudgetAccess(), async (c) =>
 
 // GET /api/budgets/:budgetId/history/item/:itemId - Get history for a specific item
 historyApp.get('/budgets/:budgetId/history/item/:itemId', requireBudgetAccess(), async (c) => {
+  const budgetId = c.get('budgetId')!;
   const itemId = c.req.param('itemId');
 
   try {
     const options = getRepositoryOptions(c);
     const historyRepository = createHistoryRepository(options);
-    const history = await historyRepository.findByItemId(itemId);
+    const history = await historyRepository.findByItemId(itemId, budgetId);
     return c.json(history);
   } catch (error) {
     console.error('Error fetching item history:', error);
@@ -186,6 +187,7 @@ historyApp.post('/budgets/:budgetId/history', requireBudgetAccess('edit'), async
 
 // POST /api/budgets/:budgetId/history/:id/undo - Undo a history item
 historyApp.post('/budgets/:budgetId/history/:id/undo', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId');
   const historyId = c.req.param('id');
   const pgUserId = c.get('pgUserId');
   const body = await c.req.json();
@@ -195,7 +197,7 @@ historyApp.post('/budgets/:budgetId/history/:id/undo', requireBudgetAccess('edit
     const options = getRepositoryOptions(c);
     const historyRepository = createHistoryRepository(options);
 
-    const result = await historyRepository.undoHistoryItem(pgUserId, historyId, reverseBalance);
+    const result = await historyRepository.undoHistoryItem(pgUserId, budgetId, historyId, reverseBalance);
     return c.json(result);
   } catch (error) {
     console.error('Error undoing history item:', error);
@@ -205,12 +207,13 @@ historyApp.post('/budgets/:budgetId/history/:id/undo', requireBudgetAccess('edit
 
 // DELETE /api/budgets/:budgetId/history/:id - Delete a history entry
 historyApp.delete('/budgets/:budgetId/history/:id', requireBudgetAccess('edit'), async (c) => {
+  const budgetId = c.get('budgetId');
   const historyId = c.req.param('id');
 
   try {
     const options = getRepositoryOptions(c);
     const historyRepository = createHistoryRepository(options);
-    await historyRepository.deleteHistoryEntry(historyId);
+    await historyRepository.deleteHistoryEntry(historyId, budgetId);
     return c.json({ success: true });
   } catch (error) {
     console.error('Error deleting history entry:', error);
