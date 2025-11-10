@@ -118,7 +118,13 @@ class PaddleService {
       }
 
       const { url } = await response.json();
-      window.location.href = url;
+
+      // Open portal in a new tab so users can close it and return to the app
+      const portalWindow = window.open(url, '_blank', 'noopener,noreferrer');
+
+      if (!portalWindow) {
+        throw new Error('Failed to open portal window. Please allow popups for this site.');
+      }
     } catch (error) {
       console.error('[Paddle] Error redirecting to portal:', error);
       throw error;

@@ -343,77 +343,39 @@ app.post('/webhook', async (c) => {
 // Create customer portal session
 // Note: Using requireAuth (not requirePremium) to allow cancelled/expired users to access portal
 app.post('/portal', requireAuth, async (c) => {
-  const requestId = crypto.randomUUID().substring(0, 8);
-  console.log(`[${requestId}] ====== PORTAL REQUEST RECEIVED ======`);
-
+  const paddle = getPaddleClient();
   const user = c.get('user');
-  console.log(`[${requestId}] Firebase user:`, { uid: user.uid, email: user.email });
 
   try {
-    const paddle = getPaddleClient();
-    console.log(`[${requestId}] ✅ Paddle client initialized`);
-
     const options = getRepositoryOptions(c);
     const userRepo = createUserRepository(options);
     const subscriptionRepo = createSubscriptionRepository(options);
 
     // Get user from PostgreSQL
-    console.log(`[${requestId}] 🔍 Looking up PostgreSQL user with Firebase UID:`, user.uid);
     const dbUser = await userRepo.findByFirebaseUid(user.uid);
     if (!dbUser) {
-      console.error(`[${requestId}] ❌ User not found in PostgreSQL for Firebase UID:`, user.uid);
       throw new HTTPException(404, { message: 'User not found' });
     }
-    console.log(`[${requestId}] ✅ Found PostgreSQL user:`, { userId: dbUser.id, email: dbUser.eml });
 
     // Get subscription from PostgreSQL
-    console.log(`[${requestId}] 🔍 Looking up subscription for user ID:`, dbUser.id);
     const subscription = await subscriptionRepo.findByUserId(dbUser.id);
-    console.log(`[${requestId}] Subscription data:`, {
-      found: !!subscription,
-      customerId: subscription?.customerId || null,
-      subscriptionId: subscription?.subscriptionId || null,
-      status: subscription?.status || null,
-      tier: subscription?.tier || null,
-    });
-
     if (!subscription?.customerId) {
-      console.error(`[${requestId}] ❌ No subscription or customerId found for user ID:`, dbUser.id);
       throw new HTTPException(404, { message: 'No subscription found' });
     }
 
     // Create Paddle customer portal session
-    console.log(`[${requestId}] 🔄 Creating Paddle portal session...`, {
-      customerId: subscription.customerId,
-      subscriptionId: subscription.subscriptionId || 'none',
-    });
-
     const portalSession: CustomerPortalSession = await paddle.customerPortalSessions.create(
       subscription.customerId,
       subscription.subscriptionId ? [subscription.subscriptionId] : []
     );
 
-    console.log(`[${requestId}] ✅ Portal session created:`, {
-      sessionId: portalSession.id,
-      hasUrl: !!portalSession.urls?.general?.overview,
-    });
-
     // Extract overview URL from portal session
-    const portalUrl = portalSession.urls.general.overview;
-    console.log(`[${requestId}] ✅ Returning portal URL`);
-    return c.json({ url: portalUrl });
+    return c.json({ url: portalSession.urls.general.overview });
   } catch (error) {
-    console.error(`[${requestId}] ❌ Error creating Paddle portal session:`, error);
-    console.error(`[${requestId}] Error details:`, {
-      message: error instanceof Error ? error.message : 'Unknown error',
-      stack: error instanceof Error ? error.stack : 'No stack trace',
-      type: error?.constructor?.name,
-    });
-
+    console.error('Error creating Paddle portal session:', error);
     if (error instanceof HTTPException) {
       throw error;
     }
-
     throw new HTTPException(500, { message: 'Failed to create portal session' });
   }
 });
