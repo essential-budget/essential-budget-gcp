@@ -97,6 +97,7 @@ jobs:
           echo "🔄 Running database migrations via Cloud Build (inside VPC)..."
           gcloud builds submit \
             --config cloudbuild-migrate.yaml \
+            --region ${{ env.REGION }} \
             --project=${{ env.PROJECT_ID }} \
             --quiet
           echo "✅ Migrations completed successfully"
