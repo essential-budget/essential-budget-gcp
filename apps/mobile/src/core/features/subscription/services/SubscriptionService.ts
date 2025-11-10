@@ -291,22 +291,6 @@ export class SubscriptionService {
     await this.fetchSubscriptionStatus();
   }
 
-  /**
-   * Handle post-checkout success
-   */
-  async handleCheckoutSuccess(sessionId?: string): Promise<void> {
-    // If we have a session ID, process it with the backend first
-    if (sessionId) {
-      console.log('Processing checkout success for session:', sessionId);
-      try {
-        const { stripeService } = await import('./StripeService');
-        await stripeService.processCheckoutSuccess(sessionId);
-        console.log('Checkout success processed, subscription created');
-      } catch (error) {
-        console.error('Failed to process checkout success:', error);
-      }
-    }
-  }
 
   /**
    * Handle checkout cancellation

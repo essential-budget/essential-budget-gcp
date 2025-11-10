@@ -3,7 +3,6 @@
  */
 
 // Services
-export { stripeService } from './services/StripeService';
 export { subscriptionService } from './services/SubscriptionService';
 
 // Components

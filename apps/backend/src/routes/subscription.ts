@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { getPaddleClient, verifyPaddleWebhook } from '../lib/services/paddle-client';
-import { requireAuth, requirePremium } from '../middleware/auth';
+import { requireAuth } from '../middleware/auth';
 import { createSubscriptionRepository } from '../repositories/subscription.repository';
 import { createUserRepository } from '../repositories/user.repository';
 import { createSubscriptionService } from '../lib/services/subscription.service';
@@ -341,7 +341,8 @@ app.post('/webhook', async (c) => {
 // Paddle.js handles checkout directly on the frontend
 
 // Create customer portal session
-app.post('/portal', requirePremium, async (c) => {
+// Note: Using requireAuth (not requirePremium) to allow cancelled/expired users to access portal
+app.post('/portal', requireAuth, async (c) => {
   const paddle = getPaddleClient();
   const user = c.get('user');
 

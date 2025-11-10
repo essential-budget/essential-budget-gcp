@@ -11,12 +11,14 @@ import {
   IonButton,
   IonAlert,
   IonToggle,
+  IonToast,
 } from '@ionic/react';
 import { lockClosedOutline, sparklesOutline } from 'ionicons/icons';
 import { User, Settings } from '@my-eb-app/shared/types/budget-tracker';
 import { ApiUserRepository } from '@/core/features/user-account/repositories/ApiUserRepository';
-import { stripeService } from '@/core/features/subscription/services/StripeService';
+import { paddleService } from '@/core/services/PaddleService';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
+import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import './AISettings.scss';
 
 interface AISettingsProps {
@@ -26,12 +28,15 @@ interface AISettingsProps {
 }
 
 const AISettings: React.FC<AISettingsProps> = ({ user, settings, onUpdate }) => {
+  const { user: authUser } = useAuth();
   const [aiEnabled, setAiEnabled] = useState<boolean>(true); // Default to enabled
   const [reasoningLevel, setReasoningLevel] = useState<
     'minimal' | 'low' | 'medium' | 'high'
   >('low');
   const [showUpgradeAlert, setShowUpgradeAlert] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [showErrorToast, setShowErrorToast] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
   const userRepository = new ApiUserRepository();
 
   const subscriptionStatus = subscriptionService.getCurrentStatus();
@@ -234,13 +239,44 @@ const AISettings: React.FC<AISettingsProps> = ({ user, settings, onUpdate }) => 
           {
             text: 'Upgrade - $9.99/month',
             handler: async () => {
-              const priceId = import.meta.env.VITE_STRIPE_PRICE_ID;
-              if (priceId) {
-                await stripeService.redirectToCheckout(priceId);
+              // Check if running on localhost
+              const isLocalhost = window.location.hostname === 'localhost' ||
+                                 window.location.hostname === '127.0.0.1' ||
+                                 window.location.hostname.startsWith('192.168.');
+
+              if (isLocalhost) {
+                setErrorMessage('Paddle is not configured for local testing. Please test subscription features on the deployed staging or production environment.');
+                setShowErrorToast(true);
+                return;
+              }
+
+              const priceId = import.meta.env.VITE_PADDLE_PRICE_ID;
+              if (priceId && authUser) {
+                try {
+                  await paddleService.initialize();
+                  await paddleService.openCheckout(priceId, authUser.email || '', authUser.uid);
+                } catch (error) {
+                  console.error('Error opening checkout:', error);
+                  setErrorMessage('Failed to open checkout. Please try again.');
+                  setShowErrorToast(true);
+                }
+              } else {
+                setErrorMessage('Subscription configuration error. Please contact support.');
+                setShowErrorToast(true);
               }
             },
           },
         ]}
+      />
+
+      {/* Error Toast */}
+      <IonToast
+        isOpen={showErrorToast}
+        onDidDismiss={() => setShowErrorToast(false)}
+        message={errorMessage}
+        duration={5000}
+        color="danger"
+        position="top"
       />
     </>
   );

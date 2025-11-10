@@ -13,9 +13,10 @@ export interface PremiumFeature {
  */
 export const FEATURE_IDS = {
   AI_AUTOMATION: 'AI_AUTOMATION',
-  TRANSACTION_HISTORY: 'TRANSACTION_HISTORY',
-  BUDGET_SHARING: 'BUDGET_SHARING',
+  BANK_LINKING: 'BANK_LINKING',
   PUBLIC_BUDGETS: 'PUBLIC_BUDGETS',
+  INCREASED_LIMITS: 'INCREASED_LIMITS',
+  // BUDGET_SHARING: 'BUDGET_SHARING',
   // RECEIPT_SCANNING: 'RECEIPT_SCANNING',
   // PRICE_INTELLIGENCE: 'PRICE_INTELLIGENCE',
   // PLANNER: 'PLANNER', // Not a premium feature - always available
@@ -30,16 +31,44 @@ export type FeatureId = (typeof FEATURE_IDS)[keyof typeof FEATURE_IDS];
  *
  * Icon names map to ionicons in the frontend:
  * - 'bot' is a custom icon (Lucide Bot component)
+ * - 'landmark' is a custom icon (Lucide Landmark component)
  * - Others map to ionicons (e.g., 'time-outline' -> timeOutline)
  */
 export const PREMIUM_FEATURES: PremiumFeature[] = [
   {
     id: FEATURE_IDS.AI_AUTOMATION,
-    name: 'AI Automation',
-    title: 'AI Automation',
+    name: 'Integrated AI Budget Generation and Reconciliation',
+    title: 'Integrated AI Budget Generation and Reconciliation',
     description:
       'Use integrated AI to automatically create a complete budget and match transactions to events',
     icon: 'bot', // Custom icon (Lucide Bot component)
+    isPremium: true,
+  },
+  {
+    id: FEATURE_IDS.BANK_LINKING,
+    name: 'Bank Account Linking',
+    title: 'Bank Account Linking',
+    description:
+      'Connect your bank accounts to automatically import transactions and keep your budget in sync',
+    icon: 'landmark', // Custom icon (Lucide Landmark component)
+    isPremium: true,
+  },
+  {
+    id: FEATURE_IDS.PUBLIC_BUDGETS,
+    name: 'Public Budget Creation',
+    title: 'Public Budget Creation',
+    description:
+      'Create public budgets that anyone can access (read-only) with a link',
+    icon: 'globe-outline',
+    isPremium: true,
+  },
+  {
+    id: FEATURE_IDS.INCREASED_LIMITS,
+    name: 'Increased Limits on Current and Upcoming Features',
+    title: 'Increased Limits on Current and Upcoming Features',
+    description:
+      'Get higher limits on budgets, transactions, AI requests, and all upcoming features',
+    icon: 'trending-up-outline',
     isPremium: true,
   },
   // {
@@ -51,24 +80,6 @@ export const PREMIUM_FEATURES: PremiumFeature[] = [
   //   icon: 'people-outline',
   //   isPremium: true,
   // },
-  // {
-  //   id: FEATURE_IDS.PUBLIC_BUDGETS,
-  //   name: 'Public Budgets',
-  //   title: 'Public Budgets',
-  //   description:
-  //     'Create public budgets that anyone can access (read-only) with a link',
-  //   icon: 'globe-outline',
-  //   isPremium: true,
-  // },
-  {
-    id: FEATURE_IDS.TRANSACTION_HISTORY,
-    name: '5 Year Transaction History',
-    title: '5 Year Transaction History',
-    description:
-      'View and analyze all of your resolved events and transactions for the past 5 years',
-    icon: 'time-outline',
-    isPremium: true,
-  },
   // Receipt scanning and price intelligence features are in development
   // {
   //   id: FEATURE_IDS.RECEIPT_SCANNING,

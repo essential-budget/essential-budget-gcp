@@ -9,6 +9,7 @@
  */
 
 import { initializePaddle, type Paddle } from '@paddle/paddle-js';
+import { auth } from '@/core/config/firebase-config';
 
 class PaddleService {
   private paddle: Paddle | undefined;
@@ -77,13 +78,19 @@ class PaddleService {
    */
   async redirectToPortal(): Promise<void> {
     try {
+      const user = auth.currentUser;
+      if (!user) {
+        throw new Error('User not authenticated');
+      }
+
+      const token = await user.getIdToken();
+
       // Get portal URL from backend
       const response = await fetch('/api/subscription/portal', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          // Add Firebase auth token header here
-          // Authorization: `Bearer ${await auth.currentUser?.getIdToken()}`,
+          Authorization: `Bearer ${token}`,
         },
       });
 
