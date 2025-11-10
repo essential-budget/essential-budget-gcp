@@ -188,13 +188,11 @@ export const WebSubscriptionManagement: React.FC = () => {
 
   const handleManageSubscription = async () => {
     try {
-      setIsProcessing(true);
       await paddleService.redirectToPortal();
     } catch (error) {
       console.error('Error redirecting to portal:', error);
       setErrorMessage('Failed to open subscription management. Please try again.');
       setShowErrorToast(true);
-      setIsProcessing(false);
     }
   };
 
