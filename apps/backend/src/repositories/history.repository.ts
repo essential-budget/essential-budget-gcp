@@ -100,6 +100,16 @@ interface HistoryRow {
   chg_sort: number | null;
 }
 
+interface HistoryTransactionRow {
+  history_id: string;
+  item_id: string;
+  position: number;
+  amount: number;
+  date: Date | string;
+  description: string | null;
+  source: string;
+}
+
 /**
  * HistoryRepository - Backend repository for history operations
  * Returns data in exact frontend format for compatibility
@@ -153,10 +163,32 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         return [];
       }
 
+      // Fetch transactions for all history items
+      const historyIds = result.map((r) => r.id);
+      let transactions: HistoryTransactionRow[] = [];
+      if (historyIds.length > 0) {
+        transactions = await this.sqlClient`
+          SELECT
+            ht.history_id,
+            ht.item_id,
+            ht.position,
+            ht.amount,
+            ht.date,
+            ht.description,
+            ht.source
+          FROM history_transactions ht
+          INNER JOIN history h ON ht.history_id = h.id
+          WHERE ht.history_id = ANY(${historyIds})
+            AND h.budget_id = ${budgetId}
+          ORDER BY ht.date ASC, ht.position ASC
+        `;
+      }
+
       // Transform the results - fn_search_history now includes all fields
       return this.transformSearchResults(
         result as unknown as SearchHistoryRow[],
         timezone,
+        transactions,
       );
     }
 
@@ -237,9 +269,31 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
     const result = await query;
 
+    // Fetch transactions for all history items
+    const historyIds = result.map((r) => r.id);
+    let transactions: HistoryTransactionRow[] = [];
+    if (historyIds.length > 0) {
+      transactions = await this.sqlClient`
+        SELECT
+          ht.history_id,
+          ht.item_id,
+          ht.position,
+          ht.amount,
+          ht.date,
+          ht.description,
+          ht.source
+        FROM history_transactions ht
+        INNER JOIN history h ON ht.history_id = h.id
+        WHERE ht.history_id = ANY(${historyIds})
+          AND h.budget_id = ${budgetId}
+        ORDER BY ht.date ASC, ht.position ASC
+      `;
+    }
+
     return this.transformHistoryResults(
       result as unknown as HistoryRow[],
       timezone,
+      transactions,
     );
   }
 
@@ -249,7 +303,30 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
   private transformSearchResults(
     result: SearchHistoryRow[],
     timezone: string,
+    transactions: HistoryTransactionRow[] = [],
   ): HistoryItem[] {
+    // Group transactions by history_id
+    const transactionsByHistoryId = new Map<
+      string,
+      Array<{
+        id: string;
+        amount: number;
+        date: Date;
+        description?: string;
+      }>
+    >();
+    transactions.forEach((tx) => {
+      const historyId = tx.history_id;
+      if (!transactionsByHistoryId.has(historyId)) {
+        transactionsByHistoryId.set(historyId, []);
+      }
+      transactionsByHistoryId.get(historyId)!.push({
+        id: `${tx.history_id}-${tx.item_id}-${tx.position}`,
+        amount: Number(tx.amount),
+        date: this.normalizeDateToNoonUTC(tx.date)!,
+        ...(tx.description && { description: tx.description }),
+      });
+    });
     const items = result.map((h) => {
       // Extract and structure change data if present
       let chg = undefined;
@@ -270,6 +347,12 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           }), // DATE field
           ...(h.chg_sort_order != null && { sort: Number(h.chg_sort_order) }),
         };
+
+        // Add transactions if they exist for this history item
+        const historyTransactions = transactionsByHistoryId.get(h.id);
+        if (historyTransactions && historyTransactions.length > 0) {
+          (chg as any).txs = historyTransactions;
+        }
       }
 
       const item: HistoryItem = {
@@ -319,7 +402,30 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
   private transformHistoryResults(
     result: HistoryRow[],
     timezone: string,
+    transactions: HistoryTransactionRow[] = [],
   ): HistoryItem[] {
+    // Group transactions by history_id
+    const transactionsByHistoryId = new Map<
+      string,
+      Array<{
+        id: string;
+        amount: number;
+        date: Date;
+        description?: string;
+      }>
+    >();
+    transactions.forEach((tx) => {
+      const historyId = tx.history_id;
+      if (!transactionsByHistoryId.has(historyId)) {
+        transactionsByHistoryId.set(historyId, []);
+      }
+      transactionsByHistoryId.get(historyId)!.push({
+        id: `${tx.history_id}-${tx.item_id}-${tx.position}`,
+        amount: Number(tx.amount),
+        date: this.normalizeDateToNoonUTC(tx.date)!,
+        ...(tx.description && { description: tx.description }),
+      });
+    });
     const items = result.map((h) => {
       // Extract and structure change data if present
       let chg = undefined;
@@ -338,6 +444,12 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           ...(h.chg_pdOn && { pdOn: this.normalizeDateToNoonUTC(h.chg_pdOn) }), // DATE field
           ...(h.chg_sort != null && { sort: Number(h.chg_sort) }),
         };
+
+        // Add transactions if they exist for this history item
+        const historyTransactions = transactionsByHistoryId.get(h.id);
+        if (historyTransactions && historyTransactions.length > 0) {
+          (chg as any).txs = historyTransactions;
+        }
       }
 
       const item: HistoryItem = {

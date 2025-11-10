@@ -20,6 +20,7 @@ import {
 } from '@my-eb-app/shared/types/budget-tracker';
 import { Icon } from '@/core/components/Icon';
 import FieldLabel from '@/core/components/FieldLabel';
+import ProgressBar from '@/core/components/ProgressBar';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { formatScheduleSummary } from '@/features/budget-tracker/utils/ScheduleUtils';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -372,78 +373,124 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
               {historyItem.chg?.txs && historyItem.chg.txs.length > 0 && (
                 <IonItem>
                   <div style={{ width: '100%' }}>
-                    <FieldLabel label="Transactions" required={false} />
-                    <div style={{ marginTop: '8px' }}>
-                      {historyItem.chg.txs.map((tx: any, index: number) => {
-                        const txCount = historyItem.chg?.txs?.length || 0;
-                        const isLastTx = index === txCount - 1;
-                        return (
-                          <div
-                            key={tx.id || index}
-                            style={{
-                              marginBottom: !isLastTx ? '8px' : '0',
-                              paddingBottom: !isLastTx ? '8px' : '0',
-                              borderBottom: !isLastTx
-                                ? '1px solid var(--ion-color-light-shade)'
-                                : 'none',
-                            }}
-                          >
-                            <div
-                              style={{
-                                display: 'flex',
-                                justifyContent: 'space-between',
-                                alignItems: 'center',
-                              }}
-                            >
-                              <IonText>
-                                {tx.description || 'Transaction'}
-                              </IonText>
-                              <IonText style={{ fontWeight: 600 }}>
-                                {NumberUtils.formatCurrency(
-                                  tx.amount,
-                                  currency,
-                                )}
-                              </IonText>
-                            </div>
-                            {tx.date && (
-                              <IonText
-                                color="medium"
-                                style={{ fontSize: '0.85em' }}
-                              >
-                                {formatDate(tx.date)}
-                              </IonText>
-                            )}
-                          </div>
-                        );
-                      })}
+                    <FieldLabel label="Tracked Spending" required={false} />
+
+                    {/* Progress bar */}
+                    <div className="ion-padding-vertical">
+                      <ProgressBar
+                        value={
+                          (historyItem.bgtAmt ?? 0) > 0
+                            ? Math.round(
+                                ((historyItem.chg?.txs?.reduce(
+                                  (sum: number, tx: any) => sum + tx.amount,
+                                  0,
+                                ) || 0) /
+                                  (historyItem.bgtAmt ?? 1)) *
+                                  100,
+                              )
+                            : 0
+                        }
+                        height={6}
+                      />
                       <div
+                        className="ion-padding-top"
                         style={{
-                          marginTop: '12px',
-                          paddingTop: '8px',
-                          borderTop: '2px solid var(--ion-color-light-shade)',
+                          display: 'flex',
+                          justifyContent: 'space-between',
                         }}
                       >
-                        <div
-                          style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                          }}
-                        >
-                          <IonText style={{ fontWeight: 600 }}>
-                            Total Tracked:
-                          </IonText>
-                          <IonText style={{ fontWeight: 600 }}>
+                        <IonText color="medium">
+                          <small>
                             {NumberUtils.formatCurrency(
                               historyItem.chg?.txs?.reduce(
                                 (sum: number, tx: any) => sum + tx.amount,
                                 0,
                               ) || 0,
                               currency,
+                            )}{' '}
+                            of{' '}
+                            {NumberUtils.formatCurrency(
+                              historyItem.bgtAmt ?? 0,
+                              currency,
                             )}
-                          </IonText>
-                        </div>
+                          </small>
+                        </IonText>
+                        <IonText
+                          color={
+                            (historyItem.bgtAmt ?? 0) > 0 &&
+                            ((historyItem.chg?.txs?.reduce(
+                              (sum: number, tx: any) => sum + tx.amount,
+                              0,
+                            ) || 0) /
+                              (historyItem.bgtAmt ?? 1)) *
+                              100 >=
+                              100
+                              ? 'danger'
+                              : 'medium'
+                          }
+                        >
+                          <small>
+                            {(historyItem.bgtAmt ?? 0) > 0
+                              ? Math.round(
+                                  ((historyItem.chg?.txs?.reduce(
+                                    (sum: number, tx: any) => sum + tx.amount,
+                                    0,
+                                  ) || 0) /
+                                    (historyItem.bgtAmt ?? 1)) *
+                                    100,
+                                )
+                              : 0}
+                            %
+                          </small>
+                        </IonText>
                       </div>
+                    </div>
+
+                    {/* Transaction list - read-only, styled like planner */}
+                    <div>
+                      {historyItem.chg.txs.map((tx: any) => (
+                        <div
+                          key={tx.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            padding: '12px',
+                            marginBottom: '8px',
+                            backgroundColor: 'var(--ion-color-light)',
+                            borderRadius: '8px',
+                          }}
+                        >
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <IonText>
+                              <small>{formatDate(tx.date)}</small>
+                            </IonText>
+                            {tx.description && (
+                              <div
+                                style={{
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                <IonText color="medium-shade">
+                                  <small>{tx.description}</small>
+                                </IonText>
+                              </div>
+                            )}
+                          </div>
+                          <div style={{ flexShrink: 0, paddingLeft: '12px' }}>
+                            <IonText>
+                              <strong>
+                                {NumberUtils.formatCurrency(
+                                  tx.amount,
+                                  currency,
+                                )}
+                              </strong>
+                            </IonText>
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </IonItem>
