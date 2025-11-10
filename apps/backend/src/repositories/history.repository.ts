@@ -22,6 +22,27 @@ interface HistoryOptions {
   lastDoc?: string; // For pagination
 }
 
+interface HistoryTransaction {
+  id: string;
+  amount: number;
+  date: Date;
+  description?: string;
+}
+
+interface HistoryChange {
+  id: string;
+  budgetId: string | null;
+  itemId: string | null;
+  pos: number | null;
+  nm?: string;
+  des?: string;
+  amt?: number;
+  payOn?: Date | null;
+  pdOn?: Date | null;
+  sort?: number;
+  txs?: HistoryTransaction[];
+}
+
 // Database result types
 interface SearchHistoryRow {
   id: string;
@@ -329,7 +350,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     });
     const items = result.map((h) => {
       // Extract and structure change data if present
-      let chg = undefined;
+      let chg: HistoryChange | undefined = undefined;
       if (h.chg_id) {
         chg = {
           id: h.chg_id,
@@ -351,7 +372,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         // Add transactions if they exist for this history item
         const historyTransactions = transactionsByHistoryId.get(h.id);
         if (historyTransactions && historyTransactions.length > 0) {
-          (chg as any).txs = historyTransactions;
+          chg.txs = historyTransactions;
         }
       }
 
@@ -428,7 +449,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     });
     const items = result.map((h) => {
       // Extract and structure change data if present
-      let chg = undefined;
+      let chg: HistoryChange | undefined = undefined;
       if (h.chg_id) {
         chg = {
           id: h.chg_id,
@@ -448,7 +469,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         // Add transactions if they exist for this history item
         const historyTransactions = transactionsByHistoryId.get(h.id);
         if (historyTransactions && historyTransactions.length > 0) {
-          (chg as any).txs = historyTransactions;
+          chg.txs = historyTransactions;
         }
       }
 
