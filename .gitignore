@@ -71,3 +71,8 @@ apps/backend/nginx-test.conf
 scripts/testing/.pids/
 scripts/testing/logs/
 scripts/testing/nginx-test.conf
+
+# Claude automation artifacts
+.claude/
+.claude-task-loop.log
+.claude-task-status
