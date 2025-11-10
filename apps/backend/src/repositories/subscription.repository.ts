@@ -196,18 +196,18 @@ export class SubscriptionRepository extends BaseRepository<Subscription> {
         ${data.trial_start || null}, ${data.trial_end || null}
       )
       ON CONFLICT (user_id) DO UPDATE SET
-        customer_id = EXCLUDED.customer_id,
-        subscription_id = EXCLUDED.subscription_id,
-        transaction_id = EXCLUDED.transaction_id,
-        status = EXCLUDED.status,
-        tier = EXCLUDED.tier,
-        source = EXCLUDED.source,
-        current_period_start = EXCLUDED.current_period_start,
-        current_period_end = EXCLUDED.current_period_end,
-        cancel_at = EXCLUDED.cancel_at,
-        canceled_at = EXCLUDED.canceled_at,
-        trial_start = EXCLUDED.trial_start,
-        trial_end = EXCLUDED.trial_end,
+        customer_id = COALESCE(EXCLUDED.customer_id, subscriptions.customer_id),
+        subscription_id = COALESCE(EXCLUDED.subscription_id, subscriptions.subscription_id),
+        transaction_id = COALESCE(EXCLUDED.transaction_id, subscriptions.transaction_id),
+        status = COALESCE(EXCLUDED.status, subscriptions.status),
+        tier = COALESCE(EXCLUDED.tier, subscriptions.tier),
+        source = COALESCE(EXCLUDED.source, subscriptions.source),
+        current_period_start = COALESCE(EXCLUDED.current_period_start, subscriptions.current_period_start),
+        current_period_end = COALESCE(EXCLUDED.current_period_end, subscriptions.current_period_end),
+        cancel_at = COALESCE(EXCLUDED.cancel_at, subscriptions.cancel_at),
+        canceled_at = COALESCE(EXCLUDED.canceled_at, subscriptions.canceled_at),
+        trial_start = COALESCE(EXCLUDED.trial_start, subscriptions.trial_start),
+        trial_end = COALESCE(EXCLUDED.trial_end, subscriptions.trial_end),
         updated_at = NOW()
       RETURNING *
     `;
