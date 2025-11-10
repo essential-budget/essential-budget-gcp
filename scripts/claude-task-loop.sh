@@ -90,40 +90,31 @@ expect {
 # Send the task workflow prompt
 send "Read /docs/claude-asana-workflow.md and complete the top task in Doing status. When finished, write the final status (TASK_SUCCEEDED, TASK_FAILED, or TASK_STOPPED) to .claude-task-status file.\r"
 
-# Continuously display output and watch for completion status
-set status_detected ""
-expect {
-    -re "(TASK_SUCCEEDED|TASK_FAILED|TASK_STOPPED)" {
-        set status_detected $expect_out(1,string)
-        send_user "\n\n\[AUTOMATION\] Task completed with status: $status_detected\n"
+puts "\n\[AUTOMATION\] Prompt sent. Claude is now working...\n"
+puts "\[AUTOMATION\] All output will be shown below. Monitoring for completion...\n\n"
+flush stdout
 
-        # Write status to file
-        set status_file [open "$project_dir/.claude-task-status" w]
-        puts $status_file $status_detected
-        close $status_file
-
-        # Give Claude a moment to finish any final output
-        sleep 2
-
-        # Exit Claude gracefully
-        send "exit\r"
-        expect eof
-    }
-    timeout {
-        send_user "\n\[ERROR\] Timeout waiting for completion status\n"
-        set status_file [open "$project_dir/.claude-task-status" w]
-        puts $status_file "TASK_FAILED"
-        close $status_file
-        send "exit\r"
-        expect eof
-        exit 1
+# Use interact to show all output and monitor for status file
+# This allows full passthrough while monitoring
+interact {
+    # Check for status file on every line of output
+    -o
+    -re ".+" {
+        # Check if status file exists
+        if {[file exists "$project_dir/.claude-task-status"]} {
+            puts "\n\n\[AUTOMATION\] Task completed, exiting Claude...\n"
+            flush stdout
+            send "exit\r"
+            expect eof
+            exit 0
+        }
     }
     eof {
-        send_user "\n\[ERROR\] Claude exited unexpectedly - check if task wrote status file\n"
-        # Check if status file exists (Claude may have written it before exiting)
-        if {[file exists "$project_dir/.claude-task-status"]} {
-            send_user "\[INFO\] Status file found, task may have completed\n"
-        } else {
+        puts "\n\[AUTOMATION\] Claude exited\n"
+        flush stdout
+        # Check if status file was created before exit
+        if {![file exists "$project_dir/.claude-task-status"]} {
+            puts "\[ERROR\] No status file found\n"
             set status_file [open "$project_dir/.claude-task-status" w]
             puts $status_file "TASK_FAILED"
             close $status_file
@@ -131,24 +122,31 @@ expect {
         exit 0
     }
 }
+
+# If interact returns, check final status
+if {[file exists "$project_dir/.claude-task-status"]} {
+    exit 0
+} else {
+    set status_file [open "$project_dir/.claude-task-status" w]
+    puts $status_file "TASK_FAILED"
+    close $status_file
+    exit 1
+}
 EXPECT_SCRIPT
 
     chmod +x /tmp/claude-task-expect.exp
 }
 
 # Run Claude task and wait for completion
-# This function runs the expect script and lets all output go to terminal
-# Status is written to STATUS_FILE by the expect script
 run_claude_task() {
     local iteration=$1
 
     log_info "Iteration $iteration: Starting Claude task..."
     echo ""  # Blank line for readability
 
-    # Run expect script - ALL output goes directly to terminal (not captured)
+    # Run expect script - ALL output goes directly to terminal
     /tmp/claude-task-expect.exp "$PROJECT_DIR" "$iteration"
 
-    # Expect script has finished, just return success/failure
     return $?
 }
 
