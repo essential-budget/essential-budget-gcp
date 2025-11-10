@@ -137,23 +137,19 @@ EXPECT_SCRIPT
 }
 
 # Run Claude task and wait for completion
+# This function runs the expect script and lets all output go to terminal
+# Status is written to STATUS_FILE by the expect script
 run_claude_task() {
     local iteration=$1
 
     log_info "Iteration $iteration: Starting Claude task..."
+    echo ""  # Blank line for readability
 
-    # Run expect script (output goes directly to terminal, not captured)
+    # Run expect script - ALL output goes directly to terminal (not captured)
     /tmp/claude-task-expect.exp "$PROJECT_DIR" "$iteration"
-    local expect_exit_code=$?
 
-    # Read status from file after expect completes
-    if [[ $expect_exit_code -eq 0 ]] && [[ -f "$STATUS_FILE" ]]; then
-        local status=$(cat "$STATUS_FILE")
-        rm -f "$STATUS_FILE"
-        echo "$status"
-    else
-        echo "TASK_FAILED"
-    fi
+    # Expect script has finished, just return success/failure
+    return $?
 }
 
 # Main loop
@@ -179,8 +175,16 @@ main() {
         log_info "Starting iteration $iteration"
         log_info "========================================="
 
-        # Run task
-        status=$(run_claude_task "$iteration")
+        # Run task (output goes directly to terminal)
+        run_claude_task "$iteration"
+
+        # Read status from file (written by expect script)
+        if [[ -f "$STATUS_FILE" ]]; then
+            status=$(cat "$STATUS_FILE")
+            rm -f "$STATUS_FILE"
+        else
+            status="TASK_FAILED"
+        fi
 
         case "$status" in
             TASK_SUCCEEDED)
