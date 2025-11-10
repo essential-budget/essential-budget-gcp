@@ -120,11 +120,8 @@ class PaddleService {
       const { url } = await response.json();
 
       // Open portal in a new tab so users can close it and return to the app
-      const portalWindow = window.open(url, '_blank', 'noopener,noreferrer');
-
-      if (!portalWindow) {
-        throw new Error('Failed to open portal window. Please allow popups for this site.');
-      }
+      // Note: If popup is blocked, browser will show its own message
+      window.open(url, '_blank', 'noopener,noreferrer');
     } catch (error) {
       console.error('[Paddle] Error redirecting to portal:', error);
       throw error;
