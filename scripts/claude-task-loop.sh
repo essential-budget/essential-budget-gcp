@@ -49,20 +49,63 @@ init_logs() {
 
 # No need for expect script - Claude has --print mode!
 
+# Parse and display progress markers from Claude's output
+parse_progress() {
+    while IFS= read -r line; do
+        # Echo to log file
+        echo "$line" >> "$LOG_FILE"
+
+        # Parse and highlight progress markers
+        if [[ "$line" =~ 🔍\ CHECKING\ SECTIONS ]]; then
+            echo -e "${BLUE}[PROGRESS]${NC} Checking Asana sections..."
+        elif [[ "$line" =~ 📊\ DOING\ SECTION:\ ([0-9]+) ]]; then
+            echo -e "${BLUE}[PROGRESS]${NC} Doing section: ${BASH_REMATCH[1]} tasks"
+        elif [[ "$line" =~ 📊\ TO\ DO\ SECTION:\ ([0-9]+) ]]; then
+            echo -e "${BLUE}[PROGRESS]${NC} To do section: ${BASH_REMATCH[1]} tasks"
+        elif [[ "$line" =~ 📝\ SELECTED\ TASK:\ (.+)\ \(ID: ]]; then
+            echo -e "${GREEN}[TASK]${NC} Selected: ${BASH_REMATCH[1]}"
+        elif [[ "$line" =~ 📋\ TASK\ CONTEXT:\ (.+) ]]; then
+            echo -e "${BLUE}[CONTEXT]${NC} ${BASH_REMATCH[1]}"
+        elif [[ "$line" =~ ✅\ MOVED\ TO\ DOING ]]; then
+            echo -e "${GREEN}[PROGRESS]${NC} Task moved to Doing section"
+        elif [[ "$line" =~ 🌿\ CREATED\ BRANCH:\ (.+) ]]; then
+            echo -e "${GREEN}[PROGRESS]${NC} Created branch: ${BASH_REMATCH[1]}"
+        elif [[ "$line" =~ 🔨\ RUNNING\ VERIFICATION ]]; then
+            echo -e "${YELLOW}[BUILD]${NC} Running verification (lint, type-check, build)..."
+        elif [[ "$line" =~ ✅\ BUILD\ PASSED ]]; then
+            echo -e "${GREEN}[BUILD]${NC} ✅ Build passed with 0 errors and 0 warnings"
+        elif [[ "$line" =~ 📤\ PUSHING\ BRANCH:\ (.+) ]]; then
+            echo -e "${BLUE}[GIT]${NC} Pushing branch: ${BASH_REMATCH[1]}"
+        elif [[ "$line" =~ ✅\ PUSHED\ BRANCH ]]; then
+            echo -e "${GREEN}[GIT]${NC} Branch pushed successfully"
+        elif [[ "$line" =~ 🔀\ CREATING\ PULL\ REQUEST ]]; then
+            echo -e "${BLUE}[PR]${NC} Creating pull request..."
+        elif [[ "$line" =~ ✅\ CREATED\ PR:\ (.+) ]]; then
+            echo -e "${GREEN}[PR]${NC} ✅ Created PR: ${BASH_REMATCH[1]}"
+        elif [[ "$line" =~ 📋\ MOVING\ TO\ REVIEW ]]; then
+            echo -e "${BLUE}[PROGRESS]${NC} Moving task to Review section..."
+        elif [[ "$line" =~ ✅\ MOVED\ TO\ REVIEW ]]; then
+            echo -e "${GREEN}[PROGRESS]${NC} ✅ Task moved to Review section"
+        fi
+    done
+}
+
 # Run Claude task and wait for completion
 run_claude_task() {
     local iteration=$1
 
+    log_info "========================================="
     log_info "Iteration $iteration: Starting Claude task..."
-    log_info "All Claude output will be logged to: $LOG_FILE"
+    log_info "Watch for progress markers below:"
+    log_info "========================================="
     echo ""  # Blank line for readability
 
     # Use Claude's non-interactive mode with the workflow prompt
-    # All output (tool calls, thinking, file operations) goes to log
+    # Parse output for progress markers and log everything
     claude --print \
         --permission-mode bypassPermissions \
         "Read /docs/claude-asana-workflow.md and complete the top task in Doing status. When finished, write the final status (TASK_SUCCEEDED, TASK_FAILED, or TASK_STOPPED) to .claude-task-status file." \
-        2>&1 | tee -a "$LOG_FILE"
+        2>&1 | parse_progress
 
     local exit_code=${PIPESTATUS[0]}
 
@@ -93,11 +136,7 @@ main() {
     local consecutive_failures=0
 
     while true; do
-        log_info "========================================="
-        log_info "Starting iteration $iteration"
-        log_info "========================================="
-
-        # Run task (output goes to log file via tee)
+        # Run task (progress markers will be displayed)
         run_claude_task "$iteration"
 
         # Read status from file (written by Claude during task execution)
