@@ -59,17 +59,28 @@ class PaddleService {
       throw new Error('[Paddle] Not initialized. Call initialize() first.');
     }
 
-    console.log('[Paddle] Opening checkout for price:', priceId);
-
-    this.paddle.Checkout.open({
-      items: [{ priceId, quantity: 1 }],
-      customer: {
-        email: userEmail,
-      },
-      customData: {
-        firebase_uid: firebaseUid,
-      },
+    const environment = import.meta.env.VITE_PADDLE_ENVIRONMENT;
+    console.log('[Paddle] Opening checkout with config:', {
+      environment,
+      priceId,
+      userEmail,
+      firebaseUid
     });
+
+    try {
+      this.paddle.Checkout.open({
+        items: [{ priceId, quantity: 1 }],
+        customer: {
+          email: userEmail,
+        },
+        customData: {
+          firebase_uid: firebaseUid,
+        },
+      });
+    } catch (error) {
+      console.error('[Paddle] Checkout error:', error);
+      throw error;
+    }
   }
 
   /**
@@ -85,8 +96,14 @@ class PaddleService {
 
       const token = await user.getIdToken();
 
+      // Get backend URL from environment
+      const backendUrl = import.meta.env.VITE_BACKEND_URL;
+      if (!backendUrl) {
+        throw new Error('Backend URL not configured');
+      }
+
       // Get portal URL from backend
-      const response = await fetch('/api/subscription/portal', {
+      const response = await fetch(`${backendUrl}/api/subscription/portal`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -95,6 +112,8 @@ class PaddleService {
       });
 
       if (!response.ok) {
+        const errorText = await response.text();
+        console.error('[Paddle] Portal API error:', errorText);
         throw new Error('Failed to create portal session');
       }
 

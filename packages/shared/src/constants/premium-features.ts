@@ -37,8 +37,8 @@ export type FeatureId = (typeof FEATURE_IDS)[keyof typeof FEATURE_IDS];
 export const PREMIUM_FEATURES: PremiumFeature[] = [
   {
     id: FEATURE_IDS.AI_AUTOMATION,
-    name: 'Integrated AI Budget Generation and Reconciliation',
-    title: 'Integrated AI Budget Generation and Reconciliation',
+    name: 'Integrated AI Budget Creation and Reconciliation',
+    title: 'Integrated AI Budget Creation and Reconciliation',
     description:
       'Use integrated AI to automatically create a complete budget and match transactions to events',
     icon: 'bot', // Custom icon (Lucide Bot component)
