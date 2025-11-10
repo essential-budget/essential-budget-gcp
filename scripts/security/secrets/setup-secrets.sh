@@ -28,6 +28,7 @@ SECRETS=(
     "PADDLE_WEBHOOK_SECRET"
     "GEMINI_API_KEY"
     "DATABASE_PASSWORD"
+    "LOCAL_ASANA_PERSONAL_ACCESS_TOKEN"
 )
 
 # Check if any secrets are already configured
@@ -77,6 +78,14 @@ echo ""
 echo -e "${YELLOW}3. Database Password:${NC}"
 echo "   • This is the password for the Cloud SQL PostgreSQL user 'backend-app'"
 echo "   • You will set this password when creating the database user"
+echo ""
+
+echo -e "${YELLOW}4. Asana Personal Access Token:${NC}"
+echo "   • Go to: https://app.asana.com/0/my-apps"
+echo "   • Click 'Create new token' or 'Personal access tokens'"
+echo "   • Give it a name (e.g., 'My EB App Development')"
+echo "   • Copy the token (starts with '1/' or '0/')"
+echo "   • Note: This is LOCAL ONLY and will NOT be deployed to production"
 echo ""
 
 echo -e "${CYAN}═══════════════════════════════════════════${NC}"
@@ -196,7 +205,14 @@ store_secret \
 # Database Password
 store_secret \
     "DATABASE_PASSWORD" \
-    "4/4: PostgreSQL Database Password (for Cloud SQL user 'backend-app')" \
+    "4/5: PostgreSQL Database Password (for Cloud SQL user 'backend-app')" \
+    "" \
+    "$SKIP_EXISTING"
+
+# Asana Personal Access Token
+store_secret \
+    "LOCAL_ASANA_PERSONAL_ACCESS_TOKEN" \
+    "5/5: Asana Personal Access Token (LOCAL ONLY - starts with '1/' or '0/')" \
     "" \
     "$SKIP_EXISTING"
 

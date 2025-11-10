@@ -24,6 +24,7 @@ VALID_SECRETS=(
     "PADDLE_WEBHOOK_SECRET"
     "GEMINI_API_KEY"
     "DATABASE_PASSWORD"
+    "LOCAL_ASANA_PERSONAL_ACCESS_TOKEN"
 )
 
 # Function to check if secret name is valid
@@ -93,6 +94,15 @@ case "$SECRET_NAME" in
         echo "  This is the password for the Cloud SQL PostgreSQL user 'backend-app'"
         echo "  You will set this when you create the database user with:"
         echo "  gcloud sql users create backend-app --instance=your-app-prod --password=YOUR_PASSWORD"
+        ;;
+    "LOCAL_ASANA_PERSONAL_ACCESS_TOKEN")
+        echo -e "${CYAN}📝 Asana Personal Access Token${NC}"
+        echo "  Get your Personal Access Token from Asana:"
+        echo "  1. Go to: https://app.asana.com/0/my-apps"
+        echo "  2. Click 'Create new token' or 'Personal access tokens'"
+        echo "  3. Give it a name (e.g., 'My EB App Development')"
+        echo "  4. Copy the token (starts with '1/' or '0/')"
+        echo "  Note: This token is LOCAL ONLY and will NOT be deployed to production"
         ;;
 esac
 echo ""
