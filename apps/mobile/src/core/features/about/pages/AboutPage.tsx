@@ -23,6 +23,7 @@ import {
   locationOutline,
   libraryOutline,
   globeOutline,
+  cardOutline,
 } from 'ionicons/icons';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
@@ -50,6 +51,14 @@ export const AboutPage: React.FC = () => {
       await Browser.open({ url: 'https://eb.app/terms-of-service.html' });
     } catch (error) {
       console.error('Failed to open terms of service:', error);
+    }
+  };
+
+  const handleBillingPolicy = async () => {
+    try {
+      await Browser.open({ url: 'https://eb.app/billing-policy.html' });
+    } catch (error) {
+      console.error('Failed to open billing policy:', error);
     }
   };
 
@@ -166,6 +175,13 @@ export const AboutPage: React.FC = () => {
                   <IonLabel>
                     <h3>Terms of Service</h3>
                     <p>View our terms of service</p>
+                  </IonLabel>
+                </IonItem>
+                <IonItem button lines="none" onClick={handleBillingPolicy}>
+                  <IonIcon icon={cardOutline} slot="start" />
+                  <IonLabel>
+                    <h3>Billing Policy</h3>
+                    <p>View our billing policy</p>
                   </IonLabel>
                 </IonItem>
               </IonList>

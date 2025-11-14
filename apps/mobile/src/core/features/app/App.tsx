@@ -241,7 +241,14 @@ const AppContent: React.FC = () => {
 
         // Only redirect to login if not in redirect flow and not already on login page
         if (!hasRedirectConsent && history.location.pathname !== ROUTES.LOGIN) {
-          history.replace(ROUTES.LOGIN);
+          const currentUrl = history.location.pathname + history.location.search + history.location.hash;
+          // Don't add redirect parameter for home page - just go to login
+          if (currentUrl === '/') {
+            history.replace(ROUTES.LOGIN);
+          } else {
+            // Include redirect URL in query string for visibility and bookmarkability
+            history.replace(`${ROUTES.LOGIN}?redirect=${encodeURIComponent(currentUrl)}`);
+          }
         }
       }
       // Note: We don't need to handle authenticated user on login page here
@@ -266,15 +273,18 @@ const AppContent: React.FC = () => {
     return (
       <div id="main-content">
         <Switch>
-          {/* Intercept login route: if user is authenticated, redirect to budgets immediately */}
+          {/* Intercept login route: if user is authenticated, redirect to intended destination */}
           <Route
             exact
             path={ROUTES.LOGIN}
-            render={() => {
+            render={(props) => {
               if (user) {
-                console.log(
-                  '[App] Intercepting login route - user authenticated, redirecting to budgets',
-                );
+                // Check for redirect URL from query parameter
+                const params = new URLSearchParams(props.location.search);
+                const redirectUrl = params.get('redirect');
+                if (redirectUrl) {
+                  return <Redirect to={redirectUrl} />;
+                }
                 return <Redirect to={ROUTES.BUDGET_TRACKER_BUDGETS} />;
               }
               return <LoginPage />;
@@ -303,7 +313,7 @@ const AppContent: React.FC = () => {
               </Suspense>
             )}
           />
-          <Route
+          <PrivateRoute
             exact
             path={ROUTES.USER_ACCOUNT}
             render={() => (
@@ -312,7 +322,7 @@ const AppContent: React.FC = () => {
               </Suspense>
             )}
           />
-          <Route
+          <PrivateRoute
             exact
             path={ROUTES.USER_SETTINGS}
             render={() => (

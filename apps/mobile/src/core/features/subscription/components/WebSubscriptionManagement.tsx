@@ -149,12 +149,15 @@ export const WebSubscriptionManagement: React.FC = () => {
 
   const handleOpenCheckout = async () => {
     // Check if running on localhost
-    const isLocalhost = window.location.hostname === 'localhost' ||
-                       window.location.hostname === '127.0.0.1' ||
-                       window.location.hostname.startsWith('192.168.');
+    const isLocalhost =
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1' ||
+      window.location.hostname.startsWith('192.168.');
 
     if (isLocalhost) {
-      setErrorMessage('Paddle is not configured for local testing. Please test subscription features on the deployed staging or production environment.');
+      setErrorMessage(
+        'Paddle is not configured for local testing. Please test subscription features on the deployed staging or production environment.',
+      );
       setShowErrorToast(true);
       return;
     }
@@ -167,7 +170,9 @@ export const WebSubscriptionManagement: React.FC = () => {
 
     const priceId = import.meta.env.VITE_PADDLE_PRICE_ID;
     if (!priceId) {
-      setErrorMessage('Subscription configuration error. Please contact support.');
+      setErrorMessage(
+        'Subscription configuration error. Please contact support.',
+      );
       setShowErrorToast(true);
       console.error('VITE_PADDLE_PRICE_ID not configured');
       return;
@@ -191,7 +196,9 @@ export const WebSubscriptionManagement: React.FC = () => {
       await paddleService.redirectToPortal();
     } catch (error) {
       console.error('Error redirecting to portal:', error);
-      setErrorMessage('Failed to open subscription management. Please try again.');
+      setErrorMessage(
+        'Failed to open subscription management. Please try again.',
+      );
       setShowErrorToast(true);
     }
   };
@@ -277,17 +284,40 @@ export const WebSubscriptionManagement: React.FC = () => {
             </div>
           )}
           {/* Subscription Management Actions */}
-          <div style={{ marginTop: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div
+            style={{
+              marginTop: '20px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '12px',
+            }}
+          >
             {!isPremium ? (
-              <IonButton
-                expand="block"
-                color="primary"
-                onClick={handleOpenCheckout}
-                disabled={isProcessing}
-              >
-                <IonIcon icon={cartOutline} slot="start" />
-                {isProcessing ? 'Processing...' : 'Subscribe to Premium'}
-              </IonButton>
+              <>
+                <div
+                  style={{
+                    padding: '12px 16px',
+                    backgroundColor: 'var(--ion-color-light)',
+                    borderRadius: '8px',
+                    border: '1px solid var(--ion-color-medium)',
+                    marginBottom: '8px',
+                  }}
+                >
+                  <IonText color="dark">
+                    <p style={{ margin: 0, fontSize: '0.9rem' }}>
+                      <strong>Note:</strong> Subscriptions are not available during the beta period.
+                    </p>
+                  </IonText>
+                </div>
+                <IonButton
+                  expand="block"
+                  color="primary"
+                  disabled
+                >
+                  <IonIcon icon={cartOutline} slot="start" />
+                  Subscribe to Premium
+                </IonButton>
+              </>
             ) : (
               <IonButton
                 expand="block"
@@ -320,7 +350,8 @@ export const WebSubscriptionManagement: React.FC = () => {
           <div style={{ padding: 0 }}>
             {getPremiumFeatures().map((feature) => {
               const iconComponent = getIconForFeature(feature.icon);
-              const isCustomIcon = feature.icon === 'bot' || feature.icon === 'landmark';
+              const isCustomIcon =
+                feature.icon === 'bot' || feature.icon === 'landmark';
               const iconColor = feature.available
                 ? 'var(--ion-color-success)'
                 : 'var(--ion-color-medium)';
@@ -328,9 +359,13 @@ export const WebSubscriptionManagement: React.FC = () => {
               // Render custom icon based on type
               let customIcon = null;
               if (feature.icon === 'bot') {
-                customIcon = <Bot size={32} color={iconColor} strokeWidth={1.5} />;
+                customIcon = (
+                  <Bot size={32} color={iconColor} strokeWidth={1.5} />
+                );
               } else if (feature.icon === 'landmark') {
-                customIcon = <Landmark size={32} color={iconColor} strokeWidth={1.5} />;
+                customIcon = (
+                  <Landmark size={32} color={iconColor} strokeWidth={1.5} />
+                );
               }
 
               return (
@@ -353,15 +388,15 @@ export const WebSubscriptionManagement: React.FC = () => {
                       flexShrink: 0,
                     }}
                   >
-                    {isCustomIcon
-                      ? customIcon
-                      : iconComponent ? (
-                          <IonIcon
-                            icon={iconComponent}
-                            color={feature.available ? 'success' : 'medium'}
-                            style={{ fontSize: '2rem' }}
-                          />
-                        ) : null}
+                    {isCustomIcon ? (
+                      customIcon
+                    ) : iconComponent ? (
+                      <IonIcon
+                        icon={iconComponent}
+                        color={feature.available ? 'success' : 'medium'}
+                        style={{ fontSize: '2rem' }}
+                      />
+                    ) : null}
                   </div>
                   <div style={{ flex: 1 }}>
                     <IonText color={feature.available ? undefined : 'medium'}>
