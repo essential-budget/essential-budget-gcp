@@ -234,12 +234,27 @@ export const WebSubscriptionManagement: React.FC = () => {
           <IonList>
             <IonItem>
               <IonLabel>
-                <h3>Current Plan</h3>
-                <p>{isPremium ? 'Essential Budget Premium' : 'Free Plan'}</p>
+                <h3>Free Plan</h3>
               </IonLabel>
-              <IonBadge color={isPremium ? 'success' : 'medium'} slot="end">
-                {isPremium ? 'Premium' : 'Free'}
-              </IonBadge>
+              {!isPremium && (
+                <IonBadge color="medium" slot="end">
+                  Current Plan
+                </IonBadge>
+              )}
+            </IonItem>
+
+            <IonItem>
+              <IonLabel>
+                <h3>Premium Plan</h3>
+              </IonLabel>
+              <IonLabel slot="end">
+                <p>$9.99 per month</p>
+              </IonLabel>
+              {isPremium && (
+                <IonBadge color="success" slot="end">
+                  Current Plan
+                </IonBadge>
+              )}
             </IonItem>
 
             {isPremium && (
@@ -305,15 +320,12 @@ export const WebSubscriptionManagement: React.FC = () => {
                 >
                   <IonText color="dark">
                     <p style={{ margin: 0, fontSize: '0.9rem' }}>
-                      <strong>Note:</strong> Subscriptions are not available during the beta period.
+                      <strong>Note:</strong> Subscriptions are not available
+                      during the beta period.
                     </p>
                   </IonText>
                 </div>
-                <IonButton
-                  expand="block"
-                  color="primary"
-                  disabled
-                >
+                <IonButton expand="block" color="primary" disabled>
                   <IonIcon icon={cartOutline} slot="start" />
                   Subscribe to Premium
                 </IonButton>
@@ -323,7 +335,8 @@ export const WebSubscriptionManagement: React.FC = () => {
                 expand="block"
                 fill="outline"
                 onClick={handleManageSubscription}
-                disabled={isProcessing}
+                disabled
+                // disabled={isProcessing}
               >
                 <IonIcon icon={settingsOutline} slot="start" />
                 {isProcessing ? 'Processing...' : 'Manage Subscription'}
