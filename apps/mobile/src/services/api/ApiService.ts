@@ -3234,6 +3234,34 @@ export class ApiService {
     this.selectedHistoryItemSubject.next(historyItem);
   }
 
+  /**
+   * Bulk upsert multiple item event changes
+   */
+  async bulkUpsertChanges(changes: ItemEventChange[]): Promise<void> {
+    if (!this.budgetId) throw new Error('No budget selected');
+    if (changes.length === 0) return;
+
+    // Optimistic update
+    const currentChanges = this.changesSubject.value || [];
+    const changeMap = new Map(
+      currentChanges.map((c) => [`${c.itemId}_${c.pos}`, c]),
+    );
+
+    changes.forEach((change) => {
+      changeMap.set(`${change.itemId}_${change.pos}`, change);
+    });
+
+    const updatedChanges = Array.from(changeMap.values());
+    this.changesSubject.next(updatedChanges);
+
+    // Send to API
+    await this.request(
+      'POST',
+      `/api/budgets/${this.budgetId}/items/events/changes/bulk`,
+      { changes },
+    );
+  }
+
   // ============= CLEANUP =============
 
   dispose(): void {

@@ -766,6 +766,137 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
   }
 
   /**
+   * Bulk upsert multiple changes in a single transaction
+   * Only publishes a single bulk SSE event
+   */
+  async bulkUpsert(
+    userId: string,
+    changes: Array<Omit<ItemEventChange, 'id'> & { id?: string }>,
+  ): Promise<ItemEventChange[]> {
+    if (changes.length === 0) return [];
+
+    const budgetId = changes[0].budgetId;
+    const results: ItemEventChange[] = [];
+
+    await this.executeInTransaction(async (tx) => {
+      for (const change of changes) {
+        const [result] = await tx`
+          INSERT INTO item_event_changes (
+            budget_id,
+            item_id,
+            position,
+            name,
+            description,
+            category_id,
+            account_id,
+            transfer_to_account_id,
+            sort_order,
+            amount,
+            status,
+            pay_on_date,
+            paid_date,
+            in_history
+          ) VALUES (
+            ${change.budgetId},
+            ${change.itemId},
+            ${change.pos},
+            ${change.nm ?? null},
+            ${change.des ?? null},
+            ${change.cat ?? null},
+            ${change.act ?? null},
+            ${change.xfr ?? null},
+            ${change.sort ?? null},
+            ${change.amt ?? null},
+            ${change.sts ?? null},
+            ${change.payOn ?? null},
+            ${change.pdOn ?? null},
+            false
+          )
+          ON CONFLICT (item_id, position) DO UPDATE SET
+            name = EXCLUDED.name,
+            description = EXCLUDED.description,
+            category_id = EXCLUDED.category_id,
+            account_id = EXCLUDED.account_id,
+            transfer_to_account_id = EXCLUDED.transfer_to_account_id,
+            sort_order = EXCLUDED.sort_order,
+            amount = EXCLUDED.amount,
+            status = EXCLUDED.status,
+            pay_on_date = EXCLUDED.pay_on_date,
+            paid_date = EXCLUDED.paid_date,
+            updated_at = NOW()
+          RETURNING *
+        `;
+
+        const transformed = {
+          id: result.id,
+          budgetId: result.budget_id,
+          itemId: result.item_id,
+          pos: result.position,
+          ...(result.name !== null && result.name !== undefined
+            ? { nm: result.name }
+            : {}),
+          ...(result.description !== null && result.description !== undefined
+            ? { des: result.description }
+            : {}),
+          ...(result.category_id !== null && result.category_id !== undefined
+            ? { cat: result.category_id }
+            : {}),
+          ...(result.account_id !== null && result.account_id !== undefined
+            ? { act: result.account_id }
+            : {}),
+          ...(result.transfer_to_account_id !== null &&
+          result.transfer_to_account_id !== undefined
+            ? { xfr: result.transfer_to_account_id }
+            : {}),
+          ...(result.sort_order != null
+            ? { sort: Number(result.sort_order) }
+            : {}),
+          ...(result.amount != null ? { amt: Number(result.amount) } : {}),
+          ...(result.status !== null && result.status !== undefined
+            ? { sts: result.status }
+            : {}),
+          ...(result.pay_on_date != null
+            ? { payOn: this.normalizeDateToNoonUTC(result.pay_on_date) }
+            : {}),
+          ...(result.paid_date != null
+            ? { pdOn: this.normalizeDateToNoonUTC(result.paid_date) }
+            : {}),
+          upd: result.updated_at.toISOString(),
+        } as ItemEventChange;
+
+        results.push(transformed);
+      }
+    });
+
+    // Publish a single bulk event
+    // Get shared users for SSE event distribution
+    const sharedUsers = await this.getSharedUserIds(budgetId);
+
+    // Construct the bulk event payload expected by the frontend
+    const bulkPayload = {
+      eventType: 'bulk',
+      operation: 'updated',
+      budgetId,
+      timestamp: new Date().toISOString(),
+      correlationId: this.correlationId,
+      changes: results.map((change) => ({
+        entityType: 'item-event',
+        entityId: change.pos, // Using pos as ID for item-event in bulk handler logic (see ApiService.ts)
+        operation: 'updated',
+        data: change,
+      })),
+    };
+
+    await this.publishEvent({
+      ...bulkPayload,
+      userId: this.firebaseUid || userId,
+      sharedWithUsers: sharedUsers,
+    } as any);
+
+    return results;
+  }
+
+  /**
    * Get list of user IDs that have access to a budget (for event distribution)
    */
   private async getSharedUserIds(budgetId: string): Promise<string[]> {
