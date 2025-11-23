@@ -890,7 +890,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     await this.publishEvent({
       ...bulkPayload,
       userId: this.firebaseUid || userId,
-      sharedWithUsers: sharedUsers,
+      sharedUserIds: sharedUsers,
     } as any);
 
     return results;

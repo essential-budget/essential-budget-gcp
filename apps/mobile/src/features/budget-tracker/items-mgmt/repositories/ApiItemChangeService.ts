@@ -368,6 +368,11 @@ export class ApiItemChangeService implements ItemChangeService {
       // Check each change against original values and delete if no actual changes
       const upserts: ItemEventChange[] = [];
       const deletes: string[] = [];
+      
+      // If more than 1 item was updated, we triggered a healing/re-sort operation.
+      // In this case, we MUST force the sort order to be persisted to maintain the sequence,
+      // even if an item's new sort happens to match its base sort.
+      const isHealing = newSorts.size > 1;
 
       await Promise.all(
         changes.map(async (change, index) => {
@@ -378,6 +383,7 @@ export class ApiItemChangeService implements ItemChangeService {
             change,
             event,
             didPositionChange,
+            isHealing, // Pass forceSort flag
           );
 
           if (cleanedChange === null) {
@@ -581,6 +587,7 @@ export class ApiItemChangeService implements ItemChangeService {
     change: ItemEventChange,
     itemEvent: ItemEvent,
     positionActuallyChanged: boolean = true,
+    forceSort: boolean = false,
   ): Promise<ItemEventChange | null> {
     const cleanedChange = { ...change };
     let hasChanges = false;
@@ -608,9 +615,9 @@ export class ApiItemChangeService implements ItemChangeService {
       }
     }
 
-    // Check sort - but only keep it if the position actually changed
+    // Check sort - but only keep it if the position actually changed OR if we are forcing a re-sort (healing)
     if (cleanedChange.sort !== undefined) {
-      if (!positionActuallyChanged) {
+      if (!positionActuallyChanged && !forceSort) {
         cleanedChange.sort = undefined;
       } else {
         hasChanges = true;
