@@ -501,14 +501,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         }
       }
 
-      // Clean up undefined values from change object
-      // When a field is set to undefined, it means we want to remove the override
-      // So we delete the property from the object entirely
-      Object.keys(change).forEach((key) => {
-        if (change[key as keyof typeof change] === undefined) {
-          delete change[key as keyof typeof change];
-        }
-      });
+
 
       // Handle the save logic
       if (isResolving) {
