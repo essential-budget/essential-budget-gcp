@@ -193,8 +193,10 @@ export class ApiItemChangeService implements ItemChangeService {
         newPayOn = closestEvent.payOn;
       }
 
+      // Normalize to noon UTC to ensure consistency
+      newPayOn = DateUtils.toDateAtNoon(newPayOn);
+
       // CRITICAL: Temporarily update the dragged event's payOn to the new date
-      // so it's included when we filter for events on the target date
       draggedEvent.payOn = newPayOn;
 
       // Find all events on the target date, sorted by their CURRENT sort values
@@ -245,59 +247,42 @@ export class ApiItemChangeService implements ItemChangeService {
         eventAfter = otherSameCategoryEvents[positionInCategory];
       }
 
-      console.log('[REORDER] Drag operation:', JSON.stringify({
-        draggedEventName: draggedEvent.displayName,
-        draggedEventCategory: draggedEvent.item.category.typ,
-        fromIndex,
-        toIndex,
-        oldDate: draggedEvent.payOn,
-        newDate: newPayOn,
-        dateChanged: this.compareDatesByDay(draggedEvent.payOn, newPayOn) !== 0,
-        eventsInVisualOrder: eventsOnTargetDateInVisualOrder.map(e => ({
-          name: e.displayName,
-          sort: e.sort,
-          category: e.item.category.typ,
-          isDragged: e.id === draggedEvent.id
-        })),
-        sameCategoryEvents: sameCategoryEvents.map(e => ({
-          name: e.displayName,
-          sort: e.sort,
-          category: e.item.category.typ,
-          isDragged: e.id === draggedEvent.id
-        })),
-        positionInCategory,
-        draggedVisualPosition,
-        eventBefore: eventBefore ? { name: eventBefore.displayName, sort: eventBefore.sort, category: eventBefore.item.category.typ } : null,
-        eventAfter: eventAfter ? { name: eventAfter.displayName, sort: eventAfter.sort, category: eventAfter.item.category.typ } : null,
-      }, null, 2));
+      // Create changes array for batch update
+      // Filter to only process events of the same type to avoid "Income Priority" skewing
+      const sameTypeEvents = eventsOnTargetDateInVisualOrder.filter(
+        (e) => e.item.category.typ === draggedEvent.item.category.typ,
+      );
 
       // Handle collisions and sort distribution for ALL events on the target date
       // This fixes issues where existing items might have identical sort values (collisions)
       const newSorts = this.resolveSortCollisions(
-        eventsOnTargetDateInVisualOrder,
+        sameTypeEvents,
         draggedEvent.id,
       );
 
       // Create changes array for batch update
-      const changes: ItemEventChange[] = eventsOnTargetDateInVisualOrder.map(
-        (event) =>
-          ({
-            // Copy existing change fields or create minimal required object
-            ...(event.change ?? {}),
+      // Only include items that have a new sort value assigned (in newSorts map)
+      const changes: ItemEventChange[] = sameTypeEvents // Use sameTypeEvents here too
+        .filter((event) => newSorts.has(event.id))
+        .map(
+          (event) =>
+            ({
+              // Copy existing change fields or create minimal required object
+              ...(event.change ?? {}),
 
-            // Ensure required fields
-            id: event.change?.id ?? this.generateChangeId(),
+              // Ensure required fields
+              id: event.change?.id ?? this.generateChangeId(),
 
-            budgetId: event.item.bgt,
-            itemId: event.item.id,
-            pos: event.pos,
+              budgetId: event.item.bgt,
+              itemId: event.item.id,
+              pos: event.pos,
 
-            // All affected events have the same payOn date
-            payOn: newPayOn,
+              // All affected events have the same payOn date
+              payOn: newPayOn,
 
-            sort: newSorts.get(event.id),
-          }) as ItemEventChange,
-      );
+              sort: newSorts.get(event.id),
+            }) as ItemEventChange,
+        );
 
       // For single event changes on same date, check if position actually changed
       // by looking at events immediately above and below that DON'T have sort changes
@@ -306,7 +291,7 @@ export class ApiItemChangeService implements ItemChangeService {
 
       // Only run the position check optimization if we are truly just moving one item (dragged)
       // and no other sorts were adjusted.
-      const otherItemsChanged = eventsOnTargetDateInVisualOrder.some(
+      const otherItemsChanged = sameTypeEvents.some(
         (e) =>
           e.id !== draggedEvent.id &&
           newSorts.has(e.id) &&
@@ -331,8 +316,9 @@ export class ApiItemChangeService implements ItemChangeService {
               if (e.header) return false;
               if (e.id === draggedEvent.id) return false;
               const evt = e as ItemEvent;
-              if (this.compareDatesByDay(evt.payOn, newPayOn) !== 0)
-                return false;
+              // Filter by date AND type
+              if (this.compareDatesByDay(evt.payOn, newPayOn) !== 0) return false;
+              if (evt.item.category.typ !== draggedEvent.item.category.typ) return false;
               return true;
             })
             .map((e) => e as ItemEvent)
@@ -365,55 +351,45 @@ export class ApiItemChangeService implements ItemChangeService {
       }
 
       // Clean up and batch update all affected events
-      // Check each change against original values and delete if no actual changes
       const upserts: ItemEventChange[] = [];
-      const deletes: string[] = [];
       
-      // If more than 1 item was updated, we triggered a healing/re-sort operation.
-      // In this case, we MUST force the sort order to be persisted to maintain the sequence,
-      // even if an item's new sort happens to match its base sort.
-      const isHealing = newSorts.size > 1;
+      // CRITICAL: We always force the sort order to be persisted during drag-and-drop.
+      // This ensures the visual order is maintained even if the new sort happens to match the base sort.
+      // We do not want to delete change records here as it can cause items to "jump" if they revert to base sort
+      // while their neighbors have overridden sorts.
+      const forcePersist = true;
 
       await Promise.all(
         changes.map(async (change, index) => {
-          const event = eventsOnTargetDateInVisualOrder[index];
+          // Note: changes array aligns with sameTypeEvents filtered by newSorts presence.
+          // We need to access the correct event object.
+          // Since we mapped sameTypeEvents to create changes, we can't use index directly
+          // if we filtered inside the map. But here we filtered first.
+          // Wait, 'changes' length might differ from 'sameTypeEvents'.
+          // We need to look up the event by ID or rethink the loop.
+          
+          // Safer approach:
+          const event = sameTypeEvents.find(e => e.item.id === change.itemId && e.pos === change.pos)!;
+          
           const didPositionChange =
             positionActuallyChanged.get(event.id) ?? true;
           const cleanedChange = await this.cleanupChange(
             change,
             event,
             didPositionChange,
-            isHealing, // Pass forceSort flag
+            forcePersist, 
           );
 
-          if (cleanedChange === null) {
-            // No actual changes - delete the change record if it was previously persisted
-            // Only delete if this event already had a persisted change
-            if (event.change?.id) {
-              deletes.push(event.change.id);
-            }
-          } else {
-            // Has changes - add to upsert batch
+          if (cleanedChange) {
             upserts.push(cleanedChange);
           }
         }),
       );
 
-      // Execute batch operations
-      const promises: Promise<void>[] = [];
-
+      // Execute batch operations - only upserts
       if (upserts.length > 0) {
-        promises.push(this.apiService.bulkUpsertChanges(upserts));
+        await this.apiService.bulkUpsertChanges(upserts);
       }
-
-      if (deletes.length > 0) {
-        // Deletes are still individual for now, but parallelized
-        deletes.forEach((id) => {
-          promises.push(this.apiService.deleteChange(id));
-        });
-      }
-
-      await Promise.all(promises);
     } catch (error) {
       console.error('Error in reorderItemEvent:', error);
       throw error;
@@ -440,6 +416,15 @@ export class ApiItemChangeService implements ItemChangeService {
     const draggedIndex = affectedEvents.findIndex(
       (e) => e.id === draggedEventId,
     );
+    
+    // Debug logging for sort resolution
+    console.log('[SORT DEBUG]', {
+      draggedEventId,
+      draggedIndex,
+      totalEvents: affectedEvents.length,
+      visualOrder: affectedEvents.map(e => ({ id: e.id, sort: e.sort, nm: e.nm }))
+    });
+
     if (draggedIndex === -1) return newSorts; // Should not happen
 
     const prevEvent = draggedIndex > 0 ? affectedEvents[draggedIndex - 1] : null;
@@ -469,26 +454,11 @@ export class ApiItemChangeService implements ItemChangeService {
       (prevEvent && Math.abs(proposedSort - prevEvent.sort) < MIN_SPACING) ||
       (nextEvent && Math.abs(nextEvent.sort - proposedSort) < MIN_SPACING);
 
-    // Optimization: Check if the list is ALREADY broken (existing collisions)
-    // If so, we must heal it regardless of where we dropped.
-    // CRITICAL: We must ignore the dragged item itself in this check, as it is
-    // expected to be out of order (since we just moved it visually).
-    let listIsBroken = false;
-    let lastSort = -Infinity;
-
-    for (let i = 0; i < affectedEvents.length; i++) {
-      const event = affectedEvents[i];
-      // Skip the dragged item for sequential integrity check
-      if (event.id === draggedEventId) continue;
-
-      if (event.sort <= lastSort + MIN_SPACING) {
-        listIsBroken = true;
-        break;
-      }
-      lastSort = event.sort;
-    }
-
-    if (!isCollision && !listIsBroken) {
+    // Optimization: Removed the "listIsBroken" check that scans the entire list.
+    // We now strictly only care about whether the *dragged item* can fit in its new spot.
+    // If the rest of the list has issues (e.g. collisions further down), we ignore them
+    // to prevent "healing" updates from touching unrelated items.
+    if (!isCollision) {
       // HAPPY PATH: Simple update is safe. Only update the dragged item.
       newSorts.set(draggedEventId, proposedSort);
       return newSorts;
@@ -587,7 +557,7 @@ export class ApiItemChangeService implements ItemChangeService {
     change: ItemEventChange,
     itemEvent: ItemEvent,
     positionActuallyChanged: boolean = true,
-    forceSort: boolean = false,
+    forcePersist: boolean = false,
   ): Promise<ItemEventChange | null> {
     const cleanedChange = { ...change };
     let hasChanges = false;
@@ -607,17 +577,20 @@ export class ApiItemChangeService implements ItemChangeService {
       const normalizedOriginal = DateUtils.toDateAtNoon(itemEvent.dueOn);
       const normalizedNew = DateUtils.toDateAtNoon(cleanedChange.payOn);
 
-      // Only clear if new matches ORIGINAL due date
-      if (normalizedNew.getTime() === normalizedOriginal.getTime()) {
+      // Only clear if new matches ORIGINAL due date AND we are not forcing persistence
+      if (
+        normalizedNew.getTime() === normalizedOriginal.getTime() &&
+        !forcePersist
+      ) {
         cleanedChange.payOn = undefined;
       } else {
         hasChanges = true;
       }
     }
 
-    // Check sort - but only keep it if the position actually changed OR if we are forcing a re-sort (healing)
+    // Check sort - but only keep it if the position actually changed OR if we are forcing persistence
     if (cleanedChange.sort !== undefined) {
-      if (!positionActuallyChanged && !forceSort) {
+      if (!positionActuallyChanged && !forcePersist) {
         cleanedChange.sort = undefined;
       } else {
         hasChanges = true;
