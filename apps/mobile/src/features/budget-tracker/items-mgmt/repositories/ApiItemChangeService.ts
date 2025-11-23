@@ -309,7 +309,8 @@ export class ApiItemChangeService implements ItemChangeService {
       const otherItemsChanged = eventsOnTargetDateInVisualOrder.some(
         (e) =>
           e.id !== draggedEvent.id &&
-          Math.abs(e.sort - (newSorts.get(e.id) || 0)) > Number.EPSILON,
+          newSorts.has(e.id) &&
+          Math.abs(e.sort - newSorts.get(e.id)!) > Number.EPSILON,
       );
 
       if (!otherItemsChanged) {
@@ -463,13 +464,22 @@ export class ApiItemChangeService implements ItemChangeService {
       (nextEvent && Math.abs(nextEvent.sort - proposedSort) < MIN_SPACING);
 
     // Optimization: Check if the list is ALREADY broken (existing collisions)
-    // If so, we must heal it regardless of where we dropped
+    // If so, we must heal it regardless of where we dropped.
+    // CRITICAL: We must ignore the dragged item itself in this check, as it is
+    // expected to be out of order (since we just moved it visually).
     let listIsBroken = false;
-    for (let i = 0; i < affectedEvents.length - 1; i++) {
-      if (affectedEvents[i+1].sort <= affectedEvents[i].sort + MIN_SPACING) {
+    let lastSort = -Infinity;
+
+    for (let i = 0; i < affectedEvents.length; i++) {
+      const event = affectedEvents[i];
+      // Skip the dragged item for sequential integrity check
+      if (event.id === draggedEventId) continue;
+
+      if (event.sort <= lastSort + MIN_SPACING) {
         listIsBroken = true;
         break;
       }
+      lastSort = event.sort;
     }
 
     if (!isCollision && !listIsBroken) {

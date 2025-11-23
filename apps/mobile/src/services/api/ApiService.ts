@@ -1153,15 +1153,25 @@ export class ApiService {
 
         for (const change of itemEventChanges) {
           if (change.data) {
+            // Convert dates in the payload before storing
+            const convertedChangeData = this.convertDatesToObjects<ItemEventChange>(change.data);
+            
             // Upsert: update if exists, add if new
             const index = updated.findIndex(
               (c) =>
-                c.itemId === change.data.itemId && c.pos === change.data.pos,
+                c.itemId === convertedChangeData.itemId && c.pos === convertedChangeData.pos,
             );
-            if (index >= 0) {
-              updated[index] = change.data;
+            
+            // Correct variable usage:
+            const indexCorrect = updated.findIndex(
+              (c) =>
+                c.itemId === convertedChangeData.itemId && c.pos === convertedChangeData.pos,
+            );
+
+            if (indexCorrect >= 0) {
+              updated[indexCorrect] = convertedChangeData;
             } else {
-              updated.push(change.data);
+              updated.push(convertedChangeData);
             }
           } else {
             // Deletion (data is empty/null)
