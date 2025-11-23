@@ -415,10 +415,11 @@ export class ApiItemChangeService implements ItemChangeService {
 
   /**
    * Resolves sort collisions and calculates new sort values for a list of events.
-   * Ensures strict spacing and handles the dragged item's placement logic.
+   * Uses a "lazy healing" strategy: tries to update only the dragged item first.
+   * Only falls back to re-sorting neighbors if a collision or precision issue is detected.
    *
    * @param affectedEvents - List of events in their desired visual order
-   * @param draggedEventId - ID of the event that was dragged (to prioritize its placement)
+   * @param draggedEventId - ID of the event that was dragged
    * @returns Map of event IDs to their new sort values
    */
   private resolveSortCollisions(
@@ -426,62 +427,105 @@ export class ApiItemChangeService implements ItemChangeService {
     draggedEventId: string,
   ): Map<string, number> {
     const newSorts = new Map<string, number>();
-    let currentSortVal = -Infinity;
-    const MIN_SPACING = 0.001;
+    const MIN_SPACING = 0.0001; // Minimum sort difference to consider "safe"
     const DEFAULT_SPACING = 1.0;
 
+    const draggedIndex = affectedEvents.findIndex(
+      (e) => e.id === draggedEventId,
+    );
+    if (draggedIndex === -1) return newSorts; // Should not happen
+
+    const prevEvent = draggedIndex > 0 ? affectedEvents[draggedIndex - 1] : null;
+    const nextEvent =
+      draggedIndex < affectedEvents.length - 1
+        ? affectedEvents[draggedIndex + 1]
+        : null;
+
+    let proposedSort: number;
+
+    if (!prevEvent && !nextEvent) {
+      // Case 1: Only item in list
+      proposedSort = 1.0;
+    } else if (!prevEvent) {
+      // Case 2: Moved to start
+      proposedSort = nextEvent!.sort - DEFAULT_SPACING;
+    } else if (!nextEvent) {
+      // Case 3: Moved to end
+      proposedSort = prevEvent!.sort + DEFAULT_SPACING;
+    } else {
+      // Case 4: Between two items
+      proposedSort = (prevEvent!.sort + nextEvent!.sort) / 2;
+    }
+
+    // Check for collisions or precision exhaustion
+    const isCollision =
+      (prevEvent && Math.abs(proposedSort - prevEvent.sort) < MIN_SPACING) ||
+      (nextEvent && Math.abs(nextEvent.sort - proposedSort) < MIN_SPACING);
+
+    // Optimization: Check if the list is ALREADY broken (existing collisions)
+    // If so, we must heal it regardless of where we dropped
+    let listIsBroken = false;
+    for (let i = 0; i < affectedEvents.length - 1; i++) {
+      if (affectedEvents[i+1].sort <= affectedEvents[i].sort + MIN_SPACING) {
+        listIsBroken = true;
+        break;
+      }
+    }
+
+    if (!isCollision && !listIsBroken) {
+      // HAPPY PATH: Simple update is safe. Only update the dragged item.
+      newSorts.set(draggedEventId, proposedSort);
+      return newSorts;
+    }
+
+    // FALLBACK: Heal the list (re-sort everything from scratch)
+    // This handles the rare cases of collision, precision loss, or pre-existing bad data
+    console.log('[REORDER] Collision/Precision issue detected or list broken. Healing sort order...');
+    
+    let currentSortVal = -Infinity;
+    
     for (let i = 0; i < affectedEvents.length; i++) {
       const event = affectedEvents[i];
-      let proposedSort = event.sort;
+      let sort = event.sort;
 
+      // For the dragged item (or if list is broken), we might need to force a new value
+      // If we are in "healing" mode, we basically re-assign everything to be sequential
+      // but we try to respect existing values if they are valid to minimize churn
+      
+      // Simple healing logic: Ensure strict ascending order with min spacing
+      // If the current item's sort is not > previous + spacing, push it forward
       if (i === 0) {
-        // First item
-        if (event.id === draggedEventId) {
-          // If dragged item is first, try to place it before the next item
-          if (affectedEvents.length > 1) {
-            // If next item has a valid sort, put this one before it
-            proposedSort = affectedEvents[1].sort - DEFAULT_SPACING;
-          } else {
-            // Only item
-            proposedSort = 1.0;
-          }
-        }
-        // Else keep existing sort of first item
+         // Start at 1.0 if the first item is < 1.0 or undefined, otherwise keep it
+         // unless it's the dragged item, which we place relative to next if possible
+         if (event.id === draggedEventId && affectedEvents.length > 1) {
+             // If dragged is first, try to be before second
+             sort = affectedEvents[1].sort - DEFAULT_SPACING;
+         } else if (!sort) {
+             sort = 1.0;
+         }
       } else {
-        // Subsequent items
-        // Check for collision with previous or if it's the dragged item
-        if (
-          proposedSort <= currentSortVal + MIN_SPACING ||
-          event.id === draggedEventId
-        ) {
-          if (event.id === draggedEventId) {
-            // Dragged item: try to fit in gap if possible
-            const nextSort =
-              i < affectedEvents.length - 1 ? affectedEvents[i + 1].sort : null;
-            if (
-              nextSort !== null &&
-              nextSort > currentSortVal + 2 * MIN_SPACING
-            ) {
-              // Fit in gap
-              proposedSort = (currentSortVal + nextSort) / 2;
-            } else {
-              // No gap, push down
-              proposedSort = currentSortVal + DEFAULT_SPACING;
-            }
-          } else {
-            // Collision of non-dragged item: Push down
-            proposedSort = currentSortVal + DEFAULT_SPACING;
-          }
-        }
+         // Ensure strictly greater than previous
+         if (sort <= currentSortVal + MIN_SPACING) {
+             sort = currentSortVal + DEFAULT_SPACING;
+         }
+         // Special case: If this is the dragged item, put it exactly between if possible
+         if (event.id === draggedEventId) {
+             const next = i < affectedEvents.length - 1 ? affectedEvents[i+1] : null;
+             if (next && next.sort > currentSortVal + 2 * MIN_SPACING) {
+                 sort = (currentSortVal + next.sort) / 2;
+             } else {
+                 sort = currentSortVal + DEFAULT_SPACING;
+             }
+         }
+      }
+      
+      // Safety check: Ensure we really are increasing
+      if (sort <= currentSortVal) {
+          sort = currentSortVal + MIN_SPACING;
       }
 
-      // Ensure we strictly increase
-      if (proposedSort <= currentSortVal) {
-        proposedSort = currentSortVal + MIN_SPACING;
-      }
-
-      currentSortVal = proposedSort;
-      newSorts.set(event.id, proposedSort);
+      currentSortVal = sort;
+      newSorts.set(event.id, sort);
     }
 
     return newSorts;
