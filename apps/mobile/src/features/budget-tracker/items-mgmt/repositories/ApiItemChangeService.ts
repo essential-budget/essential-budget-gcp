@@ -325,9 +325,6 @@ export class ApiItemChangeService implements ItemChangeService {
         if (this.compareDatesByDay(newPayOn, currentPayOn) !== 0) {
           positionActuallyChanged.set(draggedEvent.id, true);
         } else {
-          // Staying on same date - check if position changed
-          // Find all events on the same date (excluding the dragged event) that DON'T have sort changes
-          // These represent the natural sort order on this date
           const eventsWithNaturalSort = currentEvents
             .filter((e) => {
               if (e.header) return false;
@@ -335,8 +332,7 @@ export class ApiItemChangeService implements ItemChangeService {
               const evt = e as ItemEvent;
               if (this.compareDatesByDay(evt.payOn, newPayOn) !== 0)
                 return false;
-              // Only include events that don't have sort changes
-              return !evt.change || evt.change.sort === undefined;
+              return true;
             })
             .map((e) => e as ItemEvent)
             .sort((a, b) => a.sort - b.sort);
