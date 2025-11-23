@@ -365,6 +365,9 @@ export class ApiItemChangeService implements ItemChangeService {
 
       // Clean up and batch update all affected events
       // Check each change against original values and delete if no actual changes
+      const upserts: ItemEventChange[] = [];
+      const deletes: string[] = [];
+
       await Promise.all(
         changes.map(async (change, index) => {
           const event = eventsOnTargetDateInVisualOrder[index];
@@ -380,14 +383,30 @@ export class ApiItemChangeService implements ItemChangeService {
             // No actual changes - delete the change record if it was previously persisted
             // Only delete if this event already had a persisted change
             if (event.change?.id) {
-              await this.apiService.deleteChange(event.change.id);
+              deletes.push(event.change.id);
             }
           } else {
-            // Has changes - upsert
-            await this.apiService.upsertChange(cleanedChange);
+            // Has changes - add to upsert batch
+            upserts.push(cleanedChange);
           }
         }),
       );
+
+      // Execute batch operations
+      const promises: Promise<void>[] = [];
+
+      if (upserts.length > 0) {
+        promises.push(this.apiService.bulkUpsertChanges(upserts));
+      }
+
+      if (deletes.length > 0) {
+        // Deletes are still individual for now, but parallelized
+        deletes.forEach((id) => {
+          promises.push(this.apiService.deleteChange(id));
+        });
+      }
+
+      await Promise.all(promises);
     } catch (error) {
       console.error('Error in reorderItemEvent:', error);
       throw error;
