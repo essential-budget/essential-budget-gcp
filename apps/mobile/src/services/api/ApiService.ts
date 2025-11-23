@@ -1484,7 +1484,10 @@ export class ApiService {
 
     // Update local state
     const current = this.budgetsSubject.value ?? [];
-    this.budgetsSubject.next([...current, created]);
+    // Check if budget already exists (e.g. from SSE event)
+    if (!current.find((b) => b.id === created.id)) {
+      this.budgetsSubject.next([...current, created]);
+    }
 
     return created;
   }
@@ -1683,7 +1686,10 @@ export class ApiService {
 
     // Update local state
     const current = this.accountsSubject.value ?? [];
-    this.accountsSubject.next([...current, created]);
+    // Check if account already exists (e.g. from SSE event)
+    if (!current.find((a) => a.id === created.id)) {
+      this.accountsSubject.next([...current, created]);
+    }
 
     return created;
   }
