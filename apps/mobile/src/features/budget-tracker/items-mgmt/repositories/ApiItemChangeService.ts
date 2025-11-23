@@ -271,66 +271,16 @@ export class ApiItemChangeService implements ItemChangeService {
         eventAfter: eventAfter ? { name: eventAfter.displayName, sort: eventAfter.sort, category: eventAfter.item.category.typ } : null,
       }, null, 2));
 
-      // Find all events within same payOn date that need sort updates
-      const affectedEvents: ItemEvent[] = [draggedEvent];
-
-      // Determine the new sort value based on the surrounding events
-      let startSort: number = 0;
-      let endSort: number | null = null;
-
-      if (!eventBefore && !eventAfter) {
-        // Only event on the date
-        startSort = 0;
-        endSort = 1;
-      } else if (!eventBefore) {
-        // First event on the date (nothing before, something after)
-        endSort = eventAfter!.sort;
-        startSort = endSort - 1;
-      } else if (!eventAfter) {
-        // Last event on the date (something before, nothing after)
-        startSort = eventBefore.sort;
-        endSort = startSort + 1;
-      } else {
-        // Between two events
-        startSort = eventBefore.sort;
-        endSort = eventAfter.sort;
-      }
-
-      console.log('[REORDER] Sort calculation:', JSON.stringify({
-        draggedVisualPosition,
-        eventBeforeSort: eventBefore?.sort,
-        eventAfterSort: eventAfter?.sort,
-        startSort,
-        endSort,
-        calculatedSort: (startSort + endSort) / 2,
-      }, null, 2));
-
-      // New position-based logic replaces all the old walking logic above
-
-      // Convert to numbers (defensive - backend should return numbers but handle cached string data)
-      startSort = typeof startSort === 'string' ? Number(startSort) : startSort;
-      endSort =
-        endSort !== null
-          ? typeof endSort === 'string'
-            ? Number(endSort)
-            : endSort
-          : null;
-
-      // Ensure that endSort is always greater than startSort
-      if (!endSort || endSort <= startSort) {
-        endSort = startSort + 1;
-      }
-
-      // Generate evenly distributed sort values for affected events
-      const sortValues = this.generateSortValues(
-        affectedEvents.length,
-        startSort,
-        endSort,
+      // Handle collisions and sort distribution for ALL events on the target date
+      // This fixes issues where existing items might have identical sort values (collisions)
+      const newSorts = this.resolveSortCollisions(
+        eventsOnTargetDateInVisualOrder,
+        draggedEvent.id,
       );
 
       // Create changes array for batch update
-      const changes: ItemEventChange[] = affectedEvents.map(
-        (event, index) =>
+      const changes: ItemEventChange[] = eventsOnTargetDateInVisualOrder.map(
+        (event) =>
           ({
             // Copy existing change fields or create minimal required object
             ...(event.change ?? {}),
@@ -345,7 +295,7 @@ export class ApiItemChangeService implements ItemChangeService {
             // All affected events have the same payOn date
             payOn: newPayOn,
 
-            sort: sortValues[index],
+            sort: newSorts.get(event.id),
           }) as ItemEventChange,
       );
 
@@ -354,9 +304,16 @@ export class ApiItemChangeService implements ItemChangeService {
       // (to determine the natural sort order)
       const positionActuallyChanged = new Map<string, boolean>();
 
-      if (affectedEvents.length === 1) {
-        const draggedEvent = affectedEvents[0];
-        const newSort = sortValues[0];
+      // Only run the position check optimization if we are truly just moving one item (dragged)
+      // and no other sorts were adjusted.
+      const otherItemsChanged = eventsOnTargetDateInVisualOrder.some(
+        (e) =>
+          e.id !== draggedEvent.id &&
+          Math.abs(e.sort - (newSorts.get(e.id) || 0)) > Number.EPSILON,
+      );
+
+      if (!otherItemsChanged) {
+        const draggedNewSort = newSorts.get(draggedEvent.id)!;
 
         // Get current payOn (either from existing change or original dueOn)
         const currentPayOn = draggedEvent.change?.payOn
@@ -376,7 +333,8 @@ export class ApiItemChangeService implements ItemChangeService {
               if (e.header) return false;
               if (e.id === draggedEvent.id) return false;
               const evt = e as ItemEvent;
-              if (this.compareDatesByDay(evt.payOn, newPayOn) !== 0) return false;
+              if (this.compareDatesByDay(evt.payOn, newPayOn) !== 0)
+                return false;
               // Only include events that don't have sort changes
               return !evt.change || evt.change.sort === undefined;
             })
@@ -389,16 +347,17 @@ export class ApiItemChangeService implements ItemChangeService {
             // Determine which sort to compare against:
             // - If on ORIGINAL date: compare against item.sort (to see if we need to store any change)
             // - If on DIFFERENT date: compare against change.sort (current position on that date)
-            const isOnOriginalDate = this.compareDatesByDay(currentPayOn, draggedEvent.dueOn) === 0;
+            const isOnOriginalDate =
+              this.compareDatesByDay(currentPayOn, draggedEvent.dueOn) === 0;
             const compareSort = isOnOriginalDate
               ? draggedEvent.item.sort
-              : (draggedEvent.change?.sort ?? draggedEvent.item.sort);
+              : draggedEvent.change?.sort ?? draggedEvent.item.sort;
 
             let comparePosition = 0;
             let newPosition = 0;
             for (const evt of eventsWithNaturalSort) {
               if (compareSort > evt.sort) comparePosition++;
-              if (newSort > evt.sort) newPosition++;
+              if (draggedNewSort > evt.sort) newPosition++;
             }
 
             const posChanged = comparePosition !== newPosition;
@@ -412,7 +371,7 @@ export class ApiItemChangeService implements ItemChangeService {
       // Check each change against original values and delete if no actual changes
       await Promise.all(
         changes.map(async (change, index) => {
-          const event = affectedEvents[index];
+          const event = eventsOnTargetDateInVisualOrder[index];
           const didPositionChange =
             positionActuallyChanged.get(event.id) ?? true;
           const cleanedChange = await this.cleanupChange(
@@ -437,6 +396,80 @@ export class ApiItemChangeService implements ItemChangeService {
       console.error('Error in reorderItemEvent:', error);
       throw error;
     }
+  }
+
+  /**
+   * Resolves sort collisions and calculates new sort values for a list of events.
+   * Ensures strict spacing and handles the dragged item's placement logic.
+   *
+   * @param affectedEvents - List of events in their desired visual order
+   * @param draggedEventId - ID of the event that was dragged (to prioritize its placement)
+   * @returns Map of event IDs to their new sort values
+   */
+  private resolveSortCollisions(
+    affectedEvents: ItemEvent[],
+    draggedEventId: string,
+  ): Map<string, number> {
+    const newSorts = new Map<string, number>();
+    let currentSortVal = -Infinity;
+    const MIN_SPACING = 0.001;
+    const DEFAULT_SPACING = 1.0;
+
+    for (let i = 0; i < affectedEvents.length; i++) {
+      const event = affectedEvents[i];
+      let proposedSort = event.sort;
+
+      if (i === 0) {
+        // First item
+        if (event.id === draggedEventId) {
+          // If dragged item is first, try to place it before the next item
+          if (affectedEvents.length > 1) {
+            // If next item has a valid sort, put this one before it
+            proposedSort = affectedEvents[1].sort - DEFAULT_SPACING;
+          } else {
+            // Only item
+            proposedSort = 1.0;
+          }
+        }
+        // Else keep existing sort of first item
+      } else {
+        // Subsequent items
+        // Check for collision with previous or if it's the dragged item
+        if (
+          proposedSort <= currentSortVal + MIN_SPACING ||
+          event.id === draggedEventId
+        ) {
+          if (event.id === draggedEventId) {
+            // Dragged item: try to fit in gap if possible
+            const nextSort =
+              i < affectedEvents.length - 1 ? affectedEvents[i + 1].sort : null;
+            if (
+              nextSort !== null &&
+              nextSort > currentSortVal + 2 * MIN_SPACING
+            ) {
+              // Fit in gap
+              proposedSort = (currentSortVal + nextSort) / 2;
+            } else {
+              // No gap, push down
+              proposedSort = currentSortVal + DEFAULT_SPACING;
+            }
+          } else {
+            // Collision of non-dragged item: Push down
+            proposedSort = currentSortVal + DEFAULT_SPACING;
+          }
+        }
+      }
+
+      // Ensure we strictly increase
+      if (proposedSort <= currentSortVal) {
+        proposedSort = currentSortVal + MIN_SPACING;
+      }
+
+      currentSortVal = proposedSort;
+      newSorts.set(event.id, proposedSort);
+    }
+
+    return newSorts;
   }
 
   /**
@@ -493,18 +526,13 @@ export class ApiItemChangeService implements ItemChangeService {
       hasChanges = true;
     }
 
-    // Check payOn - compare against current payOn (from existing change or original dueOn)
+    // Check payOn - compare against ORIGINAL dueOn (item schedule date)
     if (cleanedChange.payOn !== undefined) {
       const normalizedOriginal = DateUtils.toDateAtNoon(itemEvent.dueOn);
       const normalizedNew = DateUtils.toDateAtNoon(cleanedChange.payOn);
 
-      // Get current payOn - either from existing change or original dueOn
-      const currentPayOn = itemEvent.change?.payOn
-        ? DateUtils.toDateAtNoon(itemEvent.change.payOn)
-        : normalizedOriginal;
-
-      // Clear if new matches current (no actual change from current state)
-      if (normalizedNew.getTime() === currentPayOn.getTime()) {
+      // Only clear if new matches ORIGINAL due date
+      if (normalizedNew.getTime() === normalizedOriginal.getTime()) {
         cleanedChange.payOn = undefined;
       } else {
         hasChanges = true;
