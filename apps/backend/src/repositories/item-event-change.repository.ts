@@ -366,6 +366,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
       this.emit('change:updated', transformed);
 
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(change.budgetId);
+
       // Publish event (unless suppressed - caller will publish after adding transactions)
       if (!suppressEvent) {
         await this.publishEvent(
@@ -375,8 +378,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
             change.budgetId,
             change.itemId,
             transformed,
-            userId,
-            undefined, // sharedUserIds
+            this.firebaseUid || userId, // Use firebaseUid if available, else userId
+            sharedUsers,
             this.correlationId,
           ),
         );
@@ -488,6 +491,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     this.emit('change:deleted', { changeId });
 
+    // Get shared users for SSE event distribution
+    const sharedUsers = await this.getSharedUserIds(budgetId);
+
     // Publish event
     await this.publishEvent(
       createItemEventChangeEvent(
@@ -496,8 +502,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         change.budgetId,
         change.itemId,
         {} as ItemEventChange, // Empty data for deletion
-        userId,
-        undefined, // sharedUserIds
+        this.firebaseUid || userId, // Use firebaseUid if available, else userId
+        sharedUsers,
         this.correlationId,
       ),
     );
@@ -523,6 +529,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     this.emit('change:deleted', { itemId, position });
 
+    // Get shared users for SSE event distribution
+    const sharedUsers = await this.getSharedUserIds(budgetId);
+
     // Publish event
     await this.publishEvent(
       createItemEventChangeEvent(
@@ -531,8 +540,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         budgetId,
         itemId,
         {} as ItemEventChange, // Empty data for deletion
-        userId,
-        undefined, // sharedUserIds
+        this.firebaseUid || userId, // Use firebaseUid if available, else userId
+        sharedUsers,
         this.correlationId,
       ),
     );
@@ -669,6 +678,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     // Get change details for event
     const change = await this.findById(changeId, budgetId);
     if (change) {
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(budgetId);
+
       // Publish event
       await this.publishEvent(
         createItemEventChangeEvent(
@@ -677,8 +689,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
           budgetId,
           itemId,
           change,
-          userId,
-          undefined, // sharedUserIds
+          this.firebaseUid || userId, // Use firebaseUid if available, else userId
+          sharedUsers,
           this.correlationId,
         ),
       );
@@ -701,6 +713,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     this.emit('change:in-history', { changeId });
 
+    // Get shared users for SSE event distribution
+    const sharedUsers = await this.getSharedUserIds(budgetId);
+
     // Publish event to pub/sub
     await this.publishEvent(
       createItemEventChangeEvent(
@@ -709,8 +724,8 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         change.budgetId,
         change.itemId,
         change,
-        userId,
-        undefined, // sharedUserIds
+        this.firebaseUid || userId, // Use firebaseUid if available, else userId
+        sharedUsers,
         this.correlationId,
       ),
     );
@@ -732,6 +747,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
 
     this.emit('change:restored', { changeId });
 
+    // Get shared users for SSE event distribution
+    const sharedUsers = await this.getSharedUserIds(budgetId);
+
     // Publish event to pub/sub
     await this.publishEvent(
       createItemEventChangeEvent(
@@ -740,11 +758,28 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         change.budgetId,
         change.itemId,
         change,
-        userId,
-        undefined, // sharedUserIds
+        this.firebaseUid || userId, // Use firebaseUid if available, else userId
+        sharedUsers,
         this.correlationId,
       ),
     );
+  }
+
+  /**
+   * Get list of user IDs that have access to a budget (for event distribution)
+   */
+  private async getSharedUserIds(budgetId: string): Promise<string[]> {
+    const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
+      SELECT DISTINCT u.firebase_uid
+      FROM budget_access ba
+      INNER JOIN users u ON u.id = ba.shared_with_user_id
+      WHERE ba.budget_id = ${budgetId}::uuid
+        AND ba.shared_with_user_id IS NOT NULL
+        AND ba.accepted_at IS NOT NULL
+        AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+    `;
+
+    return shares.map((s) => s.firebase_uid);
   }
 }
 

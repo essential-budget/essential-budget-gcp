@@ -1301,8 +1301,10 @@ export class ApiService {
       }
     }
 
-    // Handle item deletions
-    if (itemIds && itemIds.length > 0 && event.operation === 'deleted') {
+    // Handle item deletions (explicit delete)
+    const isItemRemoval = event.operation === 'deleted';
+
+    if (itemIds && itemIds.length > 0 && isItemRemoval) {
       const items = this.itemsSubject.value;
       if (items) {
         const updatedItems = items.filter((i) => !itemIds.includes(i.id));
@@ -1320,7 +1322,11 @@ export class ApiService {
 
     // Handle updates/creations - use data from event if available, otherwise fetch
     // This handles operations like resolve/delete where multiple entities are updated
-    if (event.operation === 'updated' || event.operation === 'created') {
+    if (
+      event.operation === 'updated' ||
+      event.operation === 'created' ||
+      event.operation === 'historyUndone'
+    ) {
       console.log(
         '[SSE] Composite event - affected entities:',
         JSON.stringify(
@@ -1343,23 +1349,29 @@ export class ApiService {
           '[SSE] Event includes data, updating state directly without fetching',
         );
 
-        // Update items from event data
+        // Update items from event data (for undo operations where items reappear)
         if (event.data.items && event.data.items.length > 0) {
-          const items = this.itemsSubject.value;
-          if (items) {
-            const updated = items.map((i) => {
-              const eventItem = event.data.items.find(
-                (ei: any) => ei.id === i.id,
-              );
-              return eventItem ? eventItem : i;
-            });
-            this.itemsSubject.next(updated);
-            console.log(
-              '[SSE] Updated',
-              event.data.items.length,
-              'items from event data',
-            );
-          }
+          const items = this.itemsSubject.value || [];
+          // Merge incoming items: update existing, add new
+          const incomingItems = event.data.items as Item[];
+          
+          // Create a map of existing items for O(1) lookup
+          const itemMap = new Map(items.map(i => [i.id, i]));
+          
+          // Update or add incoming items
+          incomingItems.forEach(item => {
+            itemMap.set(item.id, item);
+          });
+          
+          // Convert back to array and sort
+          const updated = Array.from(itemMap.values()).sort((a, b) => (a.sort || 0) - (b.sort || 0));
+          
+          this.itemsSubject.next(updated);
+          console.log(
+            '[SSE] Updated/Added',
+            event.data.items.length,
+            'items from event data',
+          );
         }
 
         // Update accounts from event data

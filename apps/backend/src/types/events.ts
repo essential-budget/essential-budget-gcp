@@ -538,6 +538,7 @@ export function createCompositeEvent(
   userId?: string,
   correlationId?: string,
   entityData?: CompositeChangeEvent['data'],
+  sharedUserIds?: string[],
 ): CompositeChangeEvent {
   // Convert the simple array format to the expected format
   const formattedEntities: CompositeChangeEvent['affectedEntities'] = {};
@@ -587,7 +588,7 @@ export function createCompositeEvent(
       context,
       userId,
       budgetId,
-      undefined, // sharedUserIds
+      sharedUserIds,
       correlationId,
     ),
     data: entityData,

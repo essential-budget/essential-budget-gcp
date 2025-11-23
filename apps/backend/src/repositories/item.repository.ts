@@ -330,6 +330,13 @@ export class ItemRepository extends BaseRepository<Item> {
         console.log(
           `[Item Update] Schedules changed for item ${itemId}, cascading delete of all transactions and item_event_changes`,
         );
+        
+        // Get IDs of changes to be deleted for SSE notification
+        const changesToDelete = await this.sqlClient<Array<{ id: string }>>`
+          SELECT id FROM item_event_changes
+          WHERE item_id = ${itemId} AND budget_id = ${budgetId}
+        `;
+        
         // row-security-ignore: transactions constrained by verified item_id
         await this.sqlClient`
           DELETE FROM transactions
@@ -339,6 +346,24 @@ export class ItemRepository extends BaseRepository<Item> {
           DELETE FROM item_event_changes
           WHERE item_id = ${itemId} AND budget_id = ${budgetId}
         `;
+
+        // Publish delete event for changes if any were deleted
+        if (changesToDelete.length > 0 && this.firebaseUid) {
+          const changeIds = changesToDelete.map(c => c.id);
+          const sharedUsers = await this.getSharedUserIds(budgetId);
+          
+          await this.publishEvent(
+            createCompositeEvent(
+              'deleted',
+              changeIds.map(id => ({ entityType: 'item-event', entityId: id })),
+              budgetId,
+              this.firebaseUid,
+              this.correlationId,
+              undefined,
+              sharedUsers
+            )
+          );
+        }
       }
 
       // Update item fields if any
@@ -1189,16 +1214,17 @@ export class ItemRepository extends BaseRepository<Item> {
    * Get list of user IDs that have access to a budget (for event distribution)
    */
   private async getSharedUserIds(budgetId: string): Promise<string[]> {
-    const shares = await this.sqlClient<Array<{ shared_with_user_id: string }>>`
-      SELECT DISTINCT shared_with_user_id
-      FROM budget_access
-      WHERE budget_id = ${budgetId}::uuid
-        AND shared_with_user_id IS NOT NULL
-        AND accepted_at IS NOT NULL
-        AND (expires_at IS NULL OR expires_at > NOW())
+    const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
+      SELECT DISTINCT u.firebase_uid
+      FROM budget_access ba
+      INNER JOIN users u ON u.id = ba.shared_with_user_id
+      WHERE ba.budget_id = ${budgetId}::uuid
+        AND ba.shared_with_user_id IS NOT NULL
+        AND ba.accepted_at IS NOT NULL
+        AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
     `;
 
-    return shares.map((s) => s.shared_with_user_id);
+    return shares.map((s) => s.firebase_uid);
   }
 }
 

@@ -944,18 +944,22 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       const accounts = [updatedAccount, updatedTransferToAccount].filter(Boolean);
 
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(budgetId);
+
       await this.publishEvent(
         createCompositeEvent(
           status === ItemEventStatus.Resolved ? 'itemResolved' : 'itemDeleted',
           entities,
           budgetId,
-          userId,
+          this.firebaseUid,
           this.correlationId,
           {
             items: updatedItem ? [updatedItem] : [],
             history: historyItem ? [historyItem] : [],
             accounts,
           },
+          sharedUsers,
         ),
       );
 
@@ -976,7 +980,21 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
     this.emit('history:deleted', { historyId });
 
-    // Note: We don't publish an event here as this is typically part of an undo operation
+    // Get shared users for SSE event distribution
+    const sharedUsers = await this.getSharedUserIds(budgetId);
+
+    // Publish composite event for deletion
+    await this.publishEvent(
+      createCompositeEvent(
+        'deleted',
+        [{ entityType: 'history', entityId: historyId }],
+        budgetId,
+        this.firebaseUid, // Use repository firebaseUid (usually set from token)
+        this.correlationId,
+        undefined, // No entity data for deletion
+        sharedUsers,
+      ),
+    );
   }
 
   /**
@@ -1145,7 +1163,40 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       this.emit('history:undone', result);
 
-      // Publish composite event for undo
+      // Fetch updated Item with full details
+      const itemRepository = createItemRepository({
+        transactionClient: this.transactionClient,
+        firebaseUid: this.firebaseUid,
+        correlationId: this.correlationId,
+        eventQueue: this.eventQueue,
+        suppressEvents: true,
+      });
+      const updatedItem = await itemRepository.findById(history.item_id);
+
+      // Fetch updated Accounts
+      let updatedAccount = null;
+      let updatedTransferToAccount = null;
+      if (reverseBalance && history.account_id) {
+        const accountRepository = createAccountRepository({
+          transactionClient: this.transactionClient,
+          firebaseUid: this.firebaseUid,
+          correlationId: this.correlationId,
+          eventQueue: this.eventQueue,
+          suppressEvents: true,
+        });
+        updatedAccount = await accountRepository.findById(history.account_id);
+
+        if (history.category_type === 'T' && history.transfer_to_account_id) {
+          updatedTransferToAccount = await accountRepository.findById(history.transfer_to_account_id);
+        }
+      }
+
+      const accounts = [updatedAccount, updatedTransferToAccount].filter(Boolean);
+
+      // Get shared users for SSE event distribution
+      const sharedUsers = await this.getSharedUserIds(history.budget_id);
+
+      // Publish composite event for undo with updated data
       // Include account(s) in the event if balance was reversed
       const undoEntities = [
         { entityType: 'history', entityId: historyId },
@@ -1164,13 +1215,36 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           'historyUndone',
           undoEntities,
           history.budget_id,
-          userId,
+          this.firebaseUid,
           this.correlationId,
+          {
+            items: updatedItem ? [updatedItem] : [],
+            accounts,
+            history: [], // History item is deleted, so empty array
+          },
+          sharedUsers,
         ),
       );
 
       return result;
     });
+  }
+
+  /**
+   * Get list of user IDs that have access to a budget (for event distribution)
+   */
+  private async getSharedUserIds(budgetId: string): Promise<string[]> {
+    const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
+      SELECT DISTINCT u.firebase_uid
+      FROM budget_access ba
+      INNER JOIN users u ON u.id = ba.shared_with_user_id
+      WHERE ba.budget_id = ${budgetId}::uuid
+        AND ba.shared_with_user_id IS NOT NULL
+        AND ba.accepted_at IS NOT NULL
+        AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+    `;
+
+    return shares.map((s) => s.firebase_uid);
   }
 
   /**
