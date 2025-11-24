@@ -67,14 +67,23 @@ jobs:
       - name: Display Trivy scan results
         if: always()
         run: |
-          echo "=== Trivy SARIF Results ==="
+          echo "=== CRITICAL Vulnerabilities Found ==="
           if [ -f trivy-results.sarif ]; then
-            # Extract and display CRITICAL vulnerabilities from SARIF
-            jq -r '.runs[].results[] | select(.level=="error") | "CRITICAL: \(.ruleId) in \(.locations[].physicalLocation.artifactLocation.uri)"' trivy-results.sarif || echo "No CRITICAL vulnerabilities found"
+            # Extract CVE details from SARIF with package info
+            jq -r '
+              .runs[].results[] |
+              select(.level=="error") |
+              "CVE: \(.ruleId)\nPackage: \(.locations[0].physicalLocation.artifactLocation.uri)\nMessage: \(.message.text)\n---"
+            ' trivy-results.sarif 2>/dev/null || echo "No CRITICAL vulnerabilities in SARIF"
 
-            # Show full result count
-            CRITICAL_COUNT=$(jq '[.runs[].results[] | select(.level=="error")] | length' trivy-results.sarif)
-            echo "Total CRITICAL vulnerabilities: ${CRITICAL_COUNT}"
+            # Also show the rules (contains fix version info)
+            echo ""
+            echo "=== Fix Information ==="
+            jq -r '
+              .runs[].tool.driver.rules[] |
+              select(.defaultConfiguration.level=="error") |
+              "ID: \(.id)\nTitle: \(.shortDescription.text)\nFix: \(.help.text // "See fullDescription")\n---"
+            ' trivy-results.sarif 2>/dev/null | head -50 || echo "No rule details found"
           else
             echo "No SARIF file found"
           fi
