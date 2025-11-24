@@ -28,7 +28,7 @@ import { DateUtils, TimeUnit } from '@my-eb-app/shared';
  * 3. Simplicity: Avoids confusion between "end of day" (11:59:59 PM) vs "start of next day" (12:00 AM)
  *
  * DATE COMPARISONS:
- * All date range filtering uses: event.dueOn >= startDate && event.dueOn < endDate
+ * All date range filtering uses: event.payOn >= startDate && event.payOn < endDate
  * - This works correctly because events also use the noon convention
  * - The exclusive end ensures no overlap between adjacent periods
  *
@@ -106,7 +106,7 @@ export function getDateRangeForPeriod(
             return category?.typ === 'I';
           })
           .forEach((event) => {
-            const date = event.dueOn;
+            const date = event.payOn;
             const dateKey = date.toISOString().split('T')[0];
             if (!incomeEventsMap.has(dateKey)) {
               incomeEventsMap.set(dateKey, date);
@@ -392,7 +392,7 @@ export function filterEventsByPeriod(
   );
 
   return events.filter((event) => {
-    const eventDate = event.dueOn;
+    const eventDate = event.payOn;
     return eventDate >= startDate && eventDate < endDate;
   });
 }
@@ -507,7 +507,7 @@ export function hasDataInPeriod(
   );
 
   return events.some((event) => {
-    const eventDate = event.dueOn;
+    const eventDate = event.payOn;
     return eventDate >= startDate && eventDate < endDate;
   });
 }
@@ -546,7 +546,7 @@ export function canNavigateToPreviousPeriod(
     );
 
     return events.some((event) => {
-      const eventDate = event.dueOn;
+      const eventDate = event.payOn;
       if (!(eventDate >= startDate && eventDate < endDate)) return false;
       if (event.sts === ItemEventStatus.Deleted) return false;
 
@@ -593,7 +593,7 @@ export function canNavigateToNextPeriod(
     );
 
     return events.some((event) => {
-      const eventDate = event.dueOn;
+      const eventDate = event.payOn;
       if (eventDate < startDate) return false;
       if (event.sts === ItemEventStatus.Deleted) return false;
 
@@ -626,7 +626,7 @@ export function canNavigateToNextPeriod(
   );
 
   return events.some((event) => {
-    const eventDate = event.dueOn;
+    const eventDate = event.payOn;
     if (!(eventDate >= startDate && eventDate < endDate)) return false;
     if (event.sts === ItemEventStatus.Deleted) return false;
 

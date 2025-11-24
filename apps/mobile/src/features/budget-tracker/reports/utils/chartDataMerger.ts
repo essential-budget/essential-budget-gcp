@@ -252,10 +252,10 @@ export function mergeResolvedItemsIntoEvents(
   // Combine updated events with newly added events
   const allEvents = [...updatedEvents, ...addedEvents];
 
-  // Sort by due date
+  // Sort by pay date (the actual/override date)
   allEvents.sort((a, b) => {
-    const dateA = a.dueOn;
-    const dateB = b.dueOn;
+    const dateA = a.payOn;
+    const dateB = b.payOn;
     return dateA.getTime() - dateB.getTime();
   });
 

@@ -160,10 +160,10 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     const sortedBills = [...allBills].sort((a, b) => {
       const aDate = (a as any).eventDate
         ? (a as any).eventDate.getTime()
-        : a.event.dueOn.getTime();
+        : a.event.payOn.getTime();
       const bDate = (b as any).eventDate
         ? (b as any).eventDate.getTime()
-        : b.event.dueOn.getTime();
+        : b.event.payOn.getTime();
       return aDate - bDate;
     });
 

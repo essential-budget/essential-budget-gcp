@@ -52,7 +52,7 @@ export function getEventsForPeriod(
 
   itemEvents
     .filter((event) => {
-      const eventDate = event.dueOn;
+      const eventDate = event.payOn;
       return (
         event.sts !== ItemEventStatus.Deleted &&
         eventDate >= periodStart &&
@@ -60,7 +60,7 @@ export function getEventsForPeriod(
       );
     })
     .forEach((event) => {
-      const date = event.dueOn;
+      const date = event.payOn;
       const dateKey = date.toISOString().split('T')[0];
 
       if (!dataMap.has(dateKey)) {
@@ -425,7 +425,7 @@ export function getExpensesByCategory(
 
   itemEvents
     .filter((event) => {
-      const eventDate = event.dueOn;
+      const eventDate = event.payOn;
       // First check if category is embedded in the event (from resolved history)
       // Otherwise look it up in the current categories array
       const category =

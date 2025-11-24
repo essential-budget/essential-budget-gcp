@@ -219,7 +219,7 @@ const CategoryBreakdown3LevelChart: React.FC<
         // Skip header events
         if (event.header) return false;
 
-        const eventDate = event.dueOn;
+        const eventDate = event.payOn;
         const category =
           event.item?.category ||
           categories.find((c) => c.id === event.item?.cat);
