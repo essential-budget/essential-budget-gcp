@@ -1,6 +1,9 @@
 # Production Dockerfile using Bun for maximum performance
 FROM oven/bun:1.3.3-alpine
 
+# Update Alpine packages to fix known CVEs (busybox)
+RUN apk upgrade --no-cache
+
 WORKDIR /app
 
 # Copy package files and workspace config for better caching
