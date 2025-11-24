@@ -67,23 +67,19 @@ jobs:
       - name: Display Trivy scan results
         if: always()
         run: |
-          echo "=== CRITICAL Vulnerabilities Found ==="
+          echo "=== Trivy Scan Results ==="
           if [ -f trivy-results.sarif ]; then
-            # Extract CVE details from SARIF with package info
-            jq -r '
-              .runs[].results[] |
-              select(.level=="error") |
-              "CVE: \(.ruleId)\nPackage: \(.locations[0].physicalLocation.artifactLocation.uri)\nMessage: \(.message.text)\n---"
-            ' trivy-results.sarif 2>/dev/null || echo "No CRITICAL vulnerabilities in SARIF"
+            # Show ALL results (vulnerabilities and secrets)
+            echo "All findings:"
+            jq -r '.runs[].results[] | "Level: \(.level) | Rule: \(.ruleId) | Location: \(.locations[0].physicalLocation.artifactLocation.uri)"' trivy-results.sarif 2>/dev/null || echo "No results found"
 
-            # Also show the rules (contains fix version info)
             echo ""
-            echo "=== Fix Information ==="
-            jq -r '
-              .runs[].tool.driver.rules[] |
-              select(.defaultConfiguration.level=="error") |
-              "ID: \(.id)\nTitle: \(.shortDescription.text)\nFix: \(.help.text // "See fullDescription")\n---"
-            ' trivy-results.sarif 2>/dev/null | head -50 || echo "No rule details found"
+            echo "Result count by level:"
+            jq -r '[.runs[].results[].level] | group_by(.) | map({level: .[0], count: length}) | .[] | "\(.level): \(.count)"' trivy-results.sarif 2>/dev/null || echo "Could not count"
+
+            echo ""
+            echo "=== Full messages (first 20) ==="
+            jq -r '.runs[].results[0:20][] | "---\nRule: \(.ruleId)\nLevel: \(.level)\nMessage: \(.message.text[0:500])\nLocation: \(.locations[0].physicalLocation.artifactLocation.uri)"' trivy-results.sarif 2>/dev/null || echo "No messages"
           else
             echo "No SARIF file found"
           fi
