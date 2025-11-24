@@ -22,9 +22,10 @@ export const AI_BACKEND_CONFIG = {
     },
   },
 
-  // API Keys (Gemini is required)
-  apiKeys: {
-    gemini: process.env.GEMINI_API_KEY,
+  // GCP Configuration (Vertex AI)
+  gcp: {
+    projectId: process.env.GCP_PROJECT_ID || process.env.FIREBASE_PROJECT_ID,
+    location: process.env.GCP_LOCATION || 'us-central1', // Use us-central1 as default, can be overridden to 'global' via env
   },
 
   // Rate limiting per user
@@ -84,8 +85,8 @@ export const AI_BACKEND_CONFIG = {
 
   // Error messages
   errors: {
-    noApiKey:
-      'Gemini API key not configured. Please set GEMINI_API_KEY environment variable.',
+    noGcpProject:
+      'GCP Project ID not configured. Please set GCP_PROJECT_ID environment variable.',
     rateLimitExceeded: 'AI rate limit exceeded. Please try again later.',
     invalidModel: 'Invalid model specified. Using default model.',
   },
@@ -93,8 +94,8 @@ export const AI_BACKEND_CONFIG = {
 
 // Validate configuration on startup
 export function validateAIConfig(): void {
-  if (!AI_BACKEND_CONFIG.apiKeys.gemini) {
-    console.error(AI_BACKEND_CONFIG.errors.noApiKey);
+  if (!AI_BACKEND_CONFIG.gcp.projectId) {
+    console.error(AI_BACKEND_CONFIG.errors.noGcpProject);
     // Don't throw - allow app to start but AI features won't work
   }
 }

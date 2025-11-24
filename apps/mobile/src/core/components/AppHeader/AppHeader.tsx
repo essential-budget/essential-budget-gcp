@@ -7,7 +7,7 @@ import {
   IonSearchbar,
   IonPopover,
 } from '@ionic/react';
-import { layersOutline, search, menu } from 'ionicons/icons';
+import { search, menu } from 'ionicons/icons';
 import { ReactNode, useEffect, useRef, useState, useCallback } from 'react';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -191,7 +191,7 @@ const AppHeader: React.FC<AppHeaderProps> = ({
                 aria-label="All Budgets"
                 title="All Budgets"
               >
-                <IonIcon slot="icon-only" icon={layersOutline} />
+                <IonIcon slot="icon-only" src="/icons/home.svg" />
               </IonButton>
             )}
 

@@ -83,7 +83,7 @@ const setupCloudSQLConnection = (): postgres.Options<Record<string, never>> => {
     max: poolSize,
     idle_timeout: 20,
     connect_timeout: 60,
-    max_lifetime: 60 * 30,
+    max_lifetime: 60 * 30, // 30 minutes for production
     ssl: false, // SSL not needed for Unix sockets (local IPC already secure)
     prepare: true,
     transform: { undefined: null },
@@ -106,7 +106,7 @@ if (isLocalhost) {
       max: poolSize,
       idle_timeout: 20,
       connect_timeout: 60,
-      max_lifetime: 60 * 30,
+      max_lifetime: 60 * 60 * 24, // 24 hours for dev (prevents negative timeout warnings)
       ssl: false,
       prepare: true,
       transform: { undefined: null },

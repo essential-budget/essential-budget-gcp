@@ -34,6 +34,22 @@ export {
 } from './schemas/backup/backup.schema';
 
 export {
+  aiBudgetDataSchema,
+  type AIBudgetData,
+  type AISchedule,
+  type AIWeeklySchedule,
+  type AIMonthlySchedule,
+} from './schemas/ai-budget.schema';
+
+export {
+  aiTransactionMatchingResponseSchema,
+  type AITransactionMatchingResponse,
+  type AITransactionMatch,
+  type AIItemEventMatch,
+  type AIAccountMatches,
+} from './schemas/ai-transaction-matching.schema';
+
+export {
   BulkTransactionDataSchema,
   BulkResolutionMatchSchema,
   BulkResolveTransactionsSchema,

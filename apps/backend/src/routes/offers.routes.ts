@@ -221,8 +221,8 @@ router.post('/analyze', async (c) => {
                 minimalEvents as ItemEvent[],
               );
 
-            // Build AI messages with context caching
-            const { messages, cacheConfig } =
+            // Build AI messages
+            const { messages } =
               OfferAnalyzerService.buildMessagesForCache(
                 budgetSummary,
                 affiliates,
@@ -232,11 +232,10 @@ router.post('/analyze', async (c) => {
             // Call AI
             console.log('[Offers] Calling AI provider...');
             const aiProvider = createTrackedAIProvider(options);
-            const aiResponse = await aiProvider.getCompletionWithCache(
+            const aiResponse = await aiProvider.getCompletion(
               pgUser.id,
               'offers-analyze',
               messages,
-              cacheConfig,
               'minimal',
               0.1,
               c.get('correlationId'),
@@ -244,15 +243,6 @@ router.post('/analyze', async (c) => {
 
             // Mark that we used AI
             usedAI = true;
-
-            // Log cache effectiveness
-            if (aiResponse.cacheInfo) {
-              console.log(
-                `[Offers] AI Cache ${
-                  aiResponse.cacheInfo.cacheHit ? 'HIT' : 'MISS'
-                }: ` + `${aiResponse.cacheInfo.cachedTokens} tokens cached`,
-              );
-            }
 
             // Parse AI response
             const aiResult = OfferAnalyzerService.parseResponse(

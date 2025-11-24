@@ -31,6 +31,9 @@ const HTML_COLOR_NAMES = [
 
 const validIconNames = Object.values(BudgetingIcons) as string[];
 
+// Icon enum values as a tuple for z.enum() - used in AI/backup schemas for JSON Schema generation
+export const iconEnumValues = validIconNames as [string, ...string[]];
+
 // Create a case-insensitive lookup map: lowercase -> correct case
 const iconNameMap = new Map<string, string>(
   validIconNames.map((name) => [name.toLowerCase(), name])

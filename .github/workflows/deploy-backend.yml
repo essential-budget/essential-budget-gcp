@@ -126,7 +126,7 @@ jobs:
             --subnet default \
             --vpc-egress private-ranges-only \
             --env-vars-file backend.env.yaml \
-            --update-secrets PADDLE_API_KEY=PADDLE_API_KEY:latest,PADDLE_WEBHOOK_SECRET=PADDLE_WEBHOOK_SECRET:latest,GEMINI_API_KEY=GEMINI_API_KEY:latest,REDIS_AUTH_TOKEN=REDIS_AUTH_TOKEN:latest \
+            --update-secrets PADDLE_API_KEY=PADDLE_API_KEY:latest,PADDLE_WEBHOOK_SECRET=PADDLE_WEBHOOK_SECRET:latest,REDIS_AUTH_TOKEN=REDIS_AUTH_TOKEN:latest \
             --project ${{ env.PROJECT_ID }} \
             --quiet
 

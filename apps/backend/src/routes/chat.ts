@@ -1,5 +1,4 @@
 import { Hono } from 'hono';
-import { streamSSE } from 'hono/streaming';
 import { HTTPException } from 'hono/http-exception';
 import { requirePremium } from '../middleware/auth';
 import { aiProvider, type AIMessage, type ReasoningLevel } from '../lib/ai-providers';
@@ -63,10 +62,9 @@ app.post('/', requirePremium, async (c) => {
       user.uid
     );
 
-    const result = await aiProvider.generateResponse(
+    const result = await aiProvider.getCompletion(
       contextualizedMessages,
-      body.reasoningLevel || 'medium',
-      { format: 'text' }
+      body.reasoningLevel || 'medium'
     );
 
     if (result.content) {
@@ -82,9 +80,8 @@ app.post('/', requirePremium, async (c) => {
 
     return c.json({
       response: result.content,
-      usage: result.usage,
+      tokens: result.tokens,
       model: result.model,
-      reasoningTokens: result.reasoningTokens,
       sessionId: sessionId
     });
   } catch (error) {
@@ -95,91 +92,5 @@ app.post('/', requirePremium, async (c) => {
   }
 });
 
-// Streaming chat endpoint (Hono SSE pattern)
-app.post('/stream', requirePremium, async (c) => {
-  const user = c.get('user');
-  const body: ChatRequest = await c.req.json();
-
-  // Validation
-  if (!body.messages || !Array.isArray(body.messages) || body.messages.length === 0) {
-    throw new HTTPException(400, { message: 'Messages array is required' });
-  }
-
-  const options = getRepositoryOptions(c);
-  const sessionManager = createSessionManager(options);
-
-  // Use Hono's SSE streaming helper
-  return streamSSE(c, async (stream) => {
-    try {
-      const sessionId = body.sessionId || crypto.randomUUID();
-
-      // Send session ID
-      await stream.writeSSE({
-        data: JSON.stringify({ type: 'session', sessionId }),
-      });
-
-      const contextualizedMessages = sessionManager.getContextualizedMessages(
-        body.messages,
-        sessionId,
-        user.uid
-      );
-
-      let fullResponse = '';
-      const streamResponse = await aiProvider.generateStreamResponse(
-        contextualizedMessages,
-        body.reasoningLevel || 'medium',
-        { format: 'text' }
-      );
-
-      // Stream chunks
-      for await (const chunk of streamResponse) {
-        if (chunk.type === 'content') {
-          fullResponse += chunk.content;
-          await stream.writeSSE({
-            data: JSON.stringify({
-              type: 'chunk',
-              content: chunk.content
-            }),
-          });
-        } else if (chunk.type === 'usage') {
-          await stream.writeSSE({
-            data: JSON.stringify({
-              type: 'usage',
-              usage: chunk.usage,
-              model: chunk.model,
-              reasoningTokens: chunk.reasoningTokens
-            }),
-          });
-        }
-      }
-
-      // Save conversation
-      if (fullResponse) {
-        sessionManager.addMessage(sessionId, user.uid, {
-          role: 'user',
-          content: body.messages[body.messages.length - 1].content
-        });
-        sessionManager.addMessage(sessionId, user.uid, {
-          role: 'assistant',
-          content: fullResponse
-        });
-      }
-
-      // Send completion signal
-      await stream.writeSSE({
-        data: '[DONE]',
-      });
-    } catch (error) {
-      console.error('Stream error:', error);
-      await stream.writeSSE({
-        data: JSON.stringify({
-          type: 'error',
-          error: 'Failed to generate response',
-          message: error instanceof Error ? error.message : 'Unknown error'
-        }),
-      });
-    }
-  });
-});
 
 export default app;

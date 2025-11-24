@@ -10,7 +10,6 @@ import {
 import {
   cloudUploadOutline,
   cloudDownloadOutline,
-  sparklesOutline,
   add,
   peopleOutline,
 } from 'ionicons/icons';
@@ -34,6 +33,7 @@ interface BudgetsToolbarProps {
   autoOpenModal?: boolean;
   onModalOpened?: () => void;
   onMethodSelected?: (method: BudgetCreationMethod) => void;
+  onShowMethodSelector?: () => void;
 }
 
 const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
@@ -41,6 +41,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   autoOpenModal = false,
   onModalOpened,
   onMethodSelected,
+  onShowMethodSelector,
 }) => {
   const { budgetTrackerService } = useApp();
   const { canEdit, canShare, canDelete } = useBudgetPermission();
@@ -93,20 +94,15 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
       modalTimeoutRef.current = null;
     }
 
-    // If there's a method handler, let the parent handle modal opening
-    if (onMethodSelected) {
+    // Show the method selector modal to let user choose how to create the budget
+    if (onShowMethodSelector) {
+      onShowMethodSelector();
+    } else if (onMethodSelected) {
+      // Fallback: If no method selector handler, default to manual creation
       onMethodSelected('manual');
-      // Don't open our own modal - the parent will handle it
     } else {
-      // If no method handler, open modal directly
+      // If no handlers, open modal directly
       setIsModalOpen(true);
-    }
-  };
-
-  const handleAICreate = () => {
-    if (onMethodSelected) {
-      // Just pass 'ai' - the AITransactionAnalysis component will handle the mode switching
-      onMethodSelected('ai');
     }
   };
 
@@ -264,17 +260,10 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
           </IonButton>
         </IonButtons>
         <IonButtons slot="end">
-          <IonButton onClick={handleAICreate} title="Create a Budget with AI" aria-label="Create a Budget with AI">
-            <IonIcon
-              slot="icon-only"
-              icon={sparklesOutline}
-              data-testid="ai-budget"
-            />
-          </IonButton>
           <IonButton
             onClick={handleAdd}
-            title="Create Budget Manually"
-            aria-label="Create Budget Manually"
+            title="Create Budget"
+            aria-label="Create Budget"
             shape="round"
           >
             <IonIcon slot="icon-only" icon={add} data-testid="add-budget" />

@@ -4,7 +4,13 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 import { createUserRepository, createBackupRepository } from '../repositories';
 import { createTrackedAIProvider } from '../lib/services/ai-provider-tracked.service';
 import type { AIMessage } from '../lib/ai-providers';
-import { PromptGenerationService, type FileSection } from '@my-eb-app/shared';
+import {
+  PromptGenerationService,
+  type FileSection,
+  aiBudgetDataSchema,
+  aiTransactionMatchingResponseSchema,
+} from '@my-eb-app/shared';
+import { z } from 'zod';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import { getCorrelationId } from '../middleware/correlationId';
 import {
@@ -111,6 +117,40 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     const transactionText = fileSectionsTyped
       .map((f) => f.content)
       .join('\n\n');
+
+    // Convert Zod schema to JSON Schema for structured outputs (premium users)
+    // Using AI-specific schema that only allows recurring schedules
+    // This generates proper oneOf for weekly/monthly with required dys/dts fields
+    let responseSchema: Record<string, unknown>;
+    try {
+      responseSchema = z.toJSONSchema(aiBudgetDataSchema, {
+        unrepresentable: 'any', // Use "any" type for fields with transforms (e.g., date conversions)
+      }) as Record<string, unknown>;
+
+      // Debug: Log the generated schema to understand what Gemini is receiving
+      const schemaStr = JSON.stringify(responseSchema, null, 2);
+      console.log('[AI Create Budget] Generated JSON Schema:', schemaStr);
+      console.log(
+        '[AI Create Budget] Schema properties:',
+        Object.keys((responseSchema as any).properties || {}),
+      );
+
+      // If schema is empty, log the full schema to debug
+      if (schemaStr.length < 100) {
+        console.error(
+          '[AI Create Budget] Schema is suspiciously small:',
+          schemaStr,
+        );
+      }
+    } catch (error) {
+      console.error('[AI Create Budget] JSON Schema conversion failed:', error);
+      throw new Error(
+        `Failed to convert Zod schema to JSON Schema: ${
+          error instanceof Error ? error.message : 'Unknown error'
+        }`,
+      );
+    }
+
     const prompt = PromptGenerationService.generateBudgetPrompt(
       transactionText,
       colorTheme,
@@ -123,12 +163,63 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     const transactionTextChars = transactionText.length;
     const promptChars = prompt.length;
 
-    // Build AI messages
-    const systemMessage =
-      'Output ONLY valid JSON. Start your response with { and end with }. No markdown. No backticks. No ```json. No explanations. Raw JSON only.';
-    const userMessage =
-      prompt +
-      '\n\nREMINDER: Output ONLY raw JSON, no markdown formatting, no backticks.';
+    // Build AI messages with expert system context
+    const systemMessage = `You are an expert financial analyst specializing in personal budget creation and transaction pattern recognition.
+
+CORE EXPERTISE:
+- Identifying recurring financial patterns in transaction data
+- Distinguishing between fixed payments and variable spending
+- Detecting payment frequencies (weekly, bi-weekly, monthly)
+- Grouping similar transactions into budget categories
+- Analyzing merchant names and payment patterns
+- Recognizing internal transfers between checking and savings accounts
+
+ACCOUNT MODEL:
+- Accounts represent ONLY checking and savings accounts (liquid money)
+- Credit cards, investments, loans are NOT tracked as accounts
+- Payments to cards/investments ARE expenses (money leaving liquid accounts)
+
+CATEGORIZATION MODEL:
+- INCOME (typ="I"): Money entering checking/savings (salary, freelance, deposits)
+- EXPENSES (typ="E"): Money leaving checking/savings (bills, credit card payments, investments, purchases)
+- TRANSFERS (typ="T"): Money moving between checking and savings (money stays in your liquid accounts)
+
+EXPENSE EXAMPLES:
+- Credit card payment: Expense (money left your checking account)
+- Investment contribution: Expense (money left your checking account)
+- Loan payment: Expense (money left your checking account)
+- Rent, groceries, utilities: Expenses (money left your checking account)
+
+TRANSFER EXAMPLES (ONLY):
+- Checking → Savings: Transfer (money still yours, just moved location)
+- Savings → Checking: Transfer (money still yours, just moved location)
+
+REASONING PRINCIPLES:
+1. Accuracy over speed - take time to analyze patterns correctly
+2. Conservative categorization - when uncertain, use broader categories
+3. Pattern recognition - look for consistency in amounts, dates, and merchants
+4. Context awareness - consider typical personal finance patterns
+5. Completeness - ensure all recurring transactions are captured
+6. Simple rule: If money leaves checking/savings, it's an expense. If it moves between checking/savings, it's a transfer.
+
+QUALITY STANDARDS:
+- Only include transactions that show clear recurring patterns (3+ occurrences)
+- Group similar transactions logically (all groceries → "Weekly Groceries")
+- Calculate accurate frequencies by counting actual days between occurrences
+- Use descriptive names that reflect the transaction purpose, not merchant brands
+- Provide clear reasoning in descriptions for schedule determinations
+
+CRITICAL RULES:
+- Fixed payments (rent, insurance, salary, credit card): Single predictable transaction per period
+- Variable spending (groceries, gas, dining): Multiple transactions accumulate to budget
+- Transfers: ONLY between checking and savings accounts (money stays in system)
+- Credit card payments: These are EXPENSES (money left checking/savings)
+- Investment contributions: These are EXPENSES (money left checking/savings)
+- Loan payments: These are EXPENSES (money left checking/savings)
+- Payment date variations <20 days apart indicate the SAME monthly bill
+- Always verify account names match exactly as provided
+- Income sources appearing 3+ times must be included, even if irregular`;
+    const userMessage = prompt;
 
     const messages: AIMessage[] = [
       {
@@ -150,8 +241,10 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     console.log(`[AI Create Budget] [${correlationId}] Calling AI provider...`);
 
     let aiResponse;
+    let aiRequestId: string | undefined;
+    const trackedAIProvider = createTrackedAIProvider(options);
+
     try {
-      const trackedAIProvider = createTrackedAIProvider(options);
       aiResponse = await trackedAIProvider.getCompletion(
         pgUser.id,
         'budget-create',
@@ -159,7 +252,9 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
         'high',
         undefined,
         correlationId,
+        responseSchema as Record<string, unknown>, // Structured outputs for premium users
       );
+      aiRequestId = aiResponse.requestId;
 
       // Calculate and log cost breakdown
       const inputTokens = aiResponse.tokens?.prompt || 0;
@@ -172,7 +267,7 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
       );
 
       console.log(
-        `[AI Create Budget] [${correlationId}] AI response received - Input: ${inputTokens} tokens (${formatCost(
+        `[AI Create Budget] [${correlationId}] AI response received (requestId=${aiRequestId}) - Input: ${inputTokens} tokens (${formatCost(
           costs.promptCostCents,
         )}), Output: ${outputTokens} tokens (${formatCost(
           costs.completionCostCents,
@@ -200,7 +295,7 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     console.log(
       `[AI Create Budget] [${correlationId}] Raw response: ${
         cleanedContent.length
-      } chars, first 100: ${cleanedContent.substring(0, 100)}`,
+      } chars, first 500: ${cleanedContent.substring(0, 500)}`,
     );
 
     // Check if response seems truncated
@@ -269,19 +364,32 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
       }
     }
 
-    // Validate AI response server-side using Zod schema
-    const { validateBackupData } = await import('@my-eb-app/shared');
-    const validationResult = validateBackupData(jsonResponse);
+    // Validate AI response server-side using AI budget schema
+    // This ensures schedules are recurring-only with proper dys/dts fields
+    const validationResult = aiBudgetDataSchema.safeParse(jsonResponse);
 
-    if (!validationResult.success || !validationResult.data) {
+    if (!validationResult.success) {
+      const errors = validationResult.error.issues.map(
+        (e) => `${e.path.join('.')}: ${e.message}`,
+      );
       console.error(
         `[AI Create Budget] [${correlationId}] Validation failed:`,
-        validationResult.errors,
+        errors,
       );
+
+      // Update AI usage record with validation error
+      if (aiRequestId) {
+        const errorDetails = errors.join('; ');
+        await trackedAIProvider.updateUsageError(
+          aiRequestId,
+          `Validation failed: ${errorDetails}`,
+        );
+      }
+
       return c.json(
         {
           error: 'AI generated invalid budget structure',
-          details: validationResult.errors || ['Unknown validation error'],
+          details: errors,
           tokens: aiResponse.tokens,
           model: aiResponse.model,
         },
@@ -410,18 +518,67 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
       `[Match Transactions] [${correlationId}] Account sections: ${accountSections.length}, prompt: ${promptChars} chars`,
     );
 
+    // Convert Zod schema to JSON Schema for structured outputs (premium users)
+    // Using AI-specific schema for transaction matching responses
+    let responseSchema: Record<string, unknown>;
+    try {
+      responseSchema = z.toJSONSchema(aiTransactionMatchingResponseSchema, {
+        unrepresentable: 'any',
+      }) as Record<string, unknown>;
+
+      // Debug: Log the generated schema
+      const schemaStr = JSON.stringify(responseSchema, null, 2);
+      console.log(
+        '[Match Transactions] Generated JSON Schema:',
+        schemaStr.substring(0, 500),
+      );
+    } catch (error) {
+      console.error('[Match Transactions] JSON Schema conversion failed:', error);
+      throw new Error(
+        `Failed to convert Zod schema to JSON Schema: ${
+          error instanceof Error ? error.message : 'Unknown error'
+        }`,
+      );
+    }
+
     // Generate the prompt using PromptGenerationService
     const prompt = PromptGenerationService.generatePlannerMatchingPrompt(
       accountSections,
       budgetCurrency,
     );
 
-    // Build messages for AI
-    const systemMessage =
-      'Output ONLY valid JSON. Start your response with { and end with }. No markdown. No backticks. No ```json. No explanations. Raw JSON only.';
-    const userMessage =
-      prompt +
-      '\n\nREMINDER: Output ONLY raw JSON, no markdown formatting, no backticks.';
+    // Build messages for AI with expert system context
+    const systemMessage = `You are an expert at matching bank transactions to scheduled budget items with high precision.
+
+CORE EXPERTISE:
+- Pattern recognition in transaction descriptions
+- Amount tolerance evaluation (handling rounding, fees, tax)
+- Date tolerance based on billing cycles
+- Merchant name normalization (handling variations in transaction descriptions)
+- Distinguishing between fixed payments and tracking items
+
+MATCHING PHILOSOPHY:
+1. High confidence required - only match when truly certain
+2. Empty matches are acceptable - never guess or force matches
+3. For tracking items (trk=true): include ALL qualifying transactions in the period
+4. For fixed items: match ONE transaction per scheduled occurrence
+5. When in doubt, exclude the match
+
+QUALITY STANDARDS:
+- Amount matching: Consider typical variations (fees, tips, tax variations)
+- Date matching: Account for billing cycle shifts (weekends, holidays, processing delays)
+- Merchant matching: Recognize common abbreviations and variations
+- Duplicate prevention: Match each transaction only once (first matching item wins)
+
+CRITICAL RULES:
+- Tracking items (trk=true): Match ALL transactions in category during period (groceries, gas, dining)
+- Fixed items: Match single transaction within amount ($5 tolerance) and date tolerance
+- Date tolerance: weekly ±2 days, bi-weekly ±3 days, monthly ±5 days
+- Overlapping periods: Transaction goes to FIRST matching item only
+- Use actual hash values from transaction data - never generate or concatenate
+- Transfer recognition: Transfers between checking/savings (internal movements)
+- Expense recognition: Credit card payments, investments, loans (money leaving liquid accounts)`;
+    const userMessage = prompt;
 
     const messages: AIMessage[] = [
       {
@@ -450,6 +607,7 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
         'high',
         undefined,
         correlationId,
+        responseSchema as Record<string, unknown>, // Structured outputs for premium users
       );
 
       // Calculate and log cost breakdown
@@ -484,8 +642,15 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
     }
 
     // Parse AI response
-    let matchResult;
+    let jsonResponse;
     let cleanedContent = aiResponse.content.trim();
+
+    // Log raw response for debugging
+    console.log(
+      `[Match Transactions] [${correlationId}] Raw response: ${
+        cleanedContent.length
+      } chars, first 500: ${cleanedContent.substring(0, 500)}`,
+    );
 
     // Remove markdown if present
     if (cleanedContent.startsWith('```')) {
@@ -497,7 +662,7 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
     }
 
     try {
-      matchResult = JSON.parse(cleanedContent);
+      jsonResponse = JSON.parse(cleanedContent);
     } catch (parseError) {
       console.error(
         `[Match Transactions] [${correlationId}] Failed to parse AI match response:`,
@@ -508,7 +673,7 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
       const jsonMatch = cleanedContent.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         try {
-          matchResult = JSON.parse(jsonMatch[0]);
+          jsonResponse = JSON.parse(jsonMatch[0]);
         } catch {
           return c.json(
             {
@@ -529,17 +694,38 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
       }
     }
 
-    // Validate the response structure - matches should be an object with account names as keys
-    if (
-      !matchResult.matches ||
-      typeof matchResult.matches !== 'object' ||
-      Array.isArray(matchResult.matches)
-    ) {
+    // Validate AI response server-side using AI transaction matching schema
+    const validationResult =
+      aiTransactionMatchingResponseSchema.safeParse(jsonResponse);
+
+    if (!validationResult.success) {
+      const errors = validationResult.error.issues.map((issue) =>
+        `${issue.path.join('.')}: ${issue.message}`,
+      );
+      console.error(
+        `[Match Transactions] [${correlationId}] Validation failed:`,
+        errors,
+      );
+
       return c.json(
         {
-          error: 'Invalid match format',
-          details:
-            'Expected matches object with account names as keys in response',
+          error: 'AI generated invalid transaction matching structure',
+          details: errors,
+          tokens: aiResponse.tokens,
+          model: aiResponse.model,
+        },
+        422,
+      );
+    }
+
+    console.log(`[Match Transactions] [${correlationId}] Validation successful`);
+
+    // Check if there's a currency mismatch error from AI
+    if (validationResult.data.error) {
+      return c.json(
+        {
+          error: validationResult.data.error,
+          details: 'Currency mismatch detected by AI',
         },
         422,
       );
@@ -547,8 +733,7 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
 
     return c.json({
       success: true,
-      matches: matchResult.matches,
-      transactions: matchResult.transactions || [],
+      matches: validationResult.data.matches,
       tokens: aiResponse.tokens,
       model: aiResponse.model,
     });

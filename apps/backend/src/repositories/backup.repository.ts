@@ -142,9 +142,7 @@ export class BackupRepository extends BaseRepository<unknown> {
       // Transform schedule to backup format with date normalization
       const backupSchedule: ValidatedBackupSchedule = {
         amt: schedule.amount,
-        ...(schedule.is_repeating !== undefined && schedule.is_repeating !== null && {
-          rep: schedule.is_repeating,
-        }),
+        rep: schedule.is_repeating ?? true, // Default to true for recurring schedules
         ...(schedule.is_weekly !== undefined && schedule.is_weekly !== null && { weekly: schedule.is_weekly }),
         ...(schedule.interval_every !== undefined &&
           schedule.interval_every !== null && { evy: schedule.interval_every }),

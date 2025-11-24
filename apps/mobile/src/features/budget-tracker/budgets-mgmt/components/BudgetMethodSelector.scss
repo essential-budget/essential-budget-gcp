@@ -1,224 +1,377 @@
 .budget-method-selector {
-  padding: 16px;
-  min-height: 0; // Allow container to shrink if needed
-  overflow-y: auto; // Enable scrolling if content overflows
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0.75rem 1rem 2rem 1rem;
+  flex-shrink: 0;
+
+  .method-cards-container {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2rem;
+    align-items: stretch;
+    justify-content: center;
+  }
+
+  .method-card-wrapper {
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    height: 100%;
+
+    // Desktop: Reorder cards - BYOAI, Integrated AI (center), Manual
+    &:nth-child(1) { order: 2; } // Integrated AI to center
+    &:nth-child(2) { order: 1; } // BYOAI to left
+    &:nth-child(3) { order: 3; } // Manual to right
+
+    &:hover {
+      transform: translateY(-8px);
+
+      .method-card {
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
+      }
+    }
+
+    &.premium-card {
+      .method-card {
+        border: 2px solid var(--ion-color-success);
+        background: linear-gradient(
+          135deg,
+          rgba(var(--ion-color-success-rgb), 0.03) 0%,
+          rgba(var(--ion-color-success-rgb), 0.08) 100%
+        );
+        position: relative;
+        overflow: hidden;
+      }
+
+      &:hover .method-card {
+        box-shadow: 0 24px 48px rgba(var(--ion-color-success-rgb), 0.25);
+        border-color: var(--ion-color-success-shade);
+      }
+    }
+  }
 
   .method-card {
-    height: auto; // Change from 100% to auto to allow natural height
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 2.5rem 2rem;
+    border-radius: 16px;
+    background: var(--ion-card-background, #fff);
+    border: 1px solid var(--ion-border-color, rgba(0, 0, 0, 0.1));
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+  }
 
-    &:hover:not(.locked) {
-      transform: translateY(-2px);
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-    }
+  .method-badge {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.35rem 0.75rem;
+    border-radius: 20px;
+    letter-spacing: 0.3px;
+    text-transform: uppercase;
+  }
 
-    &.locked {
-      opacity: 0.6;
-      cursor: not-allowed;
-    }
+  .method-icon-circle {
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 1.5rem;
+    background: linear-gradient(
+      135deg,
+      var(--ion-color-light) 0%,
+      var(--ion-color-light-shade) 100%
+    );
+    transition: all 0.3s ease;
 
-    &.premium-highlight {
-      border: 2px solid var(--ion-color-primary);
-      box-shadow: 0 0 20px rgba(var(--ion-color-primary-rgb), 0.2);
-      
-      .method-badge {
-        animation: pulse 2s infinite;
+    ion-icon {
+      font-size: 48px;
+      color: var(--ion-color-medium);
+
+      &.icon-primary {
+        color: var(--ion-color-primary);
+      }
+
+      &.icon-success {
+        color: var(--ion-color-success);
       }
     }
 
-    &.premium-upsell {
-      border: 2px solid var(--ion-color-success); // Use Ionic's success green
-      
-      ion-card-title,
-      ion-card-subtitle,
-      .method-description {
-        color: var(--ion-text-color); // Ensure text is not grayed out
-        opacity: 1; // Full opacity
+    svg {
+      color: var(--ion-color-primary);
+
+      &.icon-primary {
+        color: var(--ion-color-primary);
       }
-      
-      .method-badge {
-        animation: pulse 2s infinite;
+
+      &.icon-success {
+        color: var(--ion-color-success);
       }
     }
-    
-    .select-method-button.premium-upgrade-btn {
-      --background: #5a8c5a !important;
-      --background-hover: #4a7c4a !important;
-      --background-activated: #4a7c4a !important;
-      --background-focused: #4a7c4a !important;
-      --color: white !important;
-      --color-hover: white !important;
-      --color-activated: white !important;
-      --color-focused: white !important;
+  }
+
+  .method-card-wrapper:hover .method-icon-circle {
+    transform: scale(1.1);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+  }
+
+  .premium-card .method-icon-circle {
+    background: linear-gradient(
+      135deg,
+      rgba(var(--ion-color-success-rgb), 0.1) 0%,
+      rgba(var(--ion-color-success-rgb), 0.2) 100%
+    );
+
+    svg {
+      color: var(--ion-color-success);
+      filter: drop-shadow(0 2px 4px rgba(var(--ion-color-success-rgb), 0.2));
+    }
+  }
+
+  .method-title {
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin: 0 0 0.25rem 0;
+    color: var(--ion-text-color);
+    line-height: 1.3;
+  }
+
+  .method-subtitle {
+    font-size: 0.9rem;
+    font-weight: 600;
+    margin: 0 0 0.75rem 0;
+    color: var(--ion-color-medium);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .premium-card .method-subtitle {
+    color: var(--ion-color-success);
+  }
+
+  .method-description {
+    font-size: 1rem;
+    line-height: 1.6;
+    margin: 0 0 1.25rem 0;
+    color: var(--ion-color-medium);
+    flex-grow: 0;
+  }
+
+  .time-estimate {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    background: var(--ion-color-light);
+    border-radius: 20px;
+    margin-bottom: 1.5rem;
+    font-size: 0.9rem;
+    color: var(--ion-color-medium);
+    font-weight: 500;
+
+    ion-icon {
+      font-size: 1.1rem;
+    }
+  }
+
+  .feature-list {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 1.5rem 0;
+    flex-grow: 1;
+    width: 100%;
+
+    li {
+      position: relative;
+      padding: 0.5rem 0 0.5rem 1.75rem;
+      font-size: 0.95rem;
+      color: var(--ion-color-step-600);
+      text-align: left;
+      line-height: 1.5;
+
+      &::before {
+        content: '✓';
+        position: absolute;
+        left: 0;
+        top: 0.5rem;
+        width: 1.25rem;
+        height: 1.25rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--ion-color-success);
+        font-weight: bold;
+        font-size: 1rem;
+      }
+    }
+  }
+
+  .premium-card .feature-list li::before {
+    color: var(--ion-color-success);
+  }
+
+  .select-method-button {
+    width: 100%;
+    margin: 0;
+    --border-radius: 12px;
+    --padding-top: 1rem;
+    --padding-bottom: 1rem;
+    font-size: 1.05rem;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+    text-transform: none;
+    --box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    transition: all 0.2s ease;
+
+    &:hover {
+      --box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+    }
+  }
+
+  // Tablet & Mobile - Single column (vertical), Integrated AI first
+  @media (max-width: 1024px) {
+    padding: 0.5rem 0.75rem 1.5rem;
+
+    .method-cards-container {
+      grid-template-columns: 1fr;
+      gap: 1.25rem;
     }
 
-    @keyframes pulse {
-      0% {
-        transform: scale(1);
-      }
-      50% {
-        transform: scale(1.05);
-      }
-      100% {
-        transform: scale(1);
-      }
+    .method-card-wrapper {
+      // Reset order for tablet/mobile - Integrated AI first
+      &:nth-child(1) { order: 1; }
+      &:nth-child(2) { order: 2; }
+      &:nth-child(3) { order: 3; }
     }
 
-    .card-header-content {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      margin-bottom: 8px;
-
-      .icon-badge-container {
-        position: relative;
-
-        .lock-overlay {
-          position: absolute;
-          top: 50%;
-          left: 50%;
-          transform: translate(-50%, -50%);
-          background: rgba(255, 255, 255, 0.9);
-          border-radius: 50%;
-          padding: 4px;
-        }
-      }
+    .method-card {
+      padding: 2rem 1.5rem;
     }
 
     .method-badge {
-      font-size: 0.7em;
-      padding: 4px 8px;
+      top: 0.75rem;
+      right: 0.75rem;
+      font-size: 0.7rem;
+      padding: 0.25rem 0.6rem;
     }
 
-    .method-description {
-      color: var(--ion-color-medium);
-      margin-bottom: 12px;
-      font-size: 0.9em;
-      line-height: 1.4;
-    }
-
-    .time-estimate {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      margin-bottom: 12px;
-      color: var(--ion-color-medium);
-      font-size: 0.85em;
+    .method-icon-circle {
+      width: 80px;
+      height: 80px;
+      margin-bottom: 1.25rem;
 
       ion-icon {
-        --ionicon-stroke-width: 32px;
+        font-size: 40px;
+      }
+
+      svg {
+        width: 40px;
+        height: 40px;
       }
     }
 
+    .method-title {
+      font-size: 1.35rem;
+    }
+
+    .method-subtitle {
+      font-size: 0.85rem;
+    }
+
+    .method-description {
+      font-size: 0.95rem;
+      margin-bottom: 1rem;
+    }
+
+    .time-estimate {
+      font-size: 0.85rem;
+      padding: 0.4rem 0.85rem;
+      margin-bottom: 1.25rem;
+    }
+
     .feature-list {
-      list-style: none;
-      padding: 0;
-      margin: 12px 0;
+      margin-bottom: 1.25rem;
 
       li {
-        position: relative;
-        padding-left: 16px;
-        margin-bottom: 6px;
-        font-size: 0.85em;
-        color: var(--ion-color-step-600);
-
-        &::before {
-          content: '✓';
-          position: absolute;
-          left: 0;
-          color: var(--ion-color-success);
-          font-weight: bold;
-        }
+        font-size: 0.9rem;
+        padding: 0.4rem 0 0.4rem 1.5rem;
       }
     }
 
     .select-method-button {
-      margin-top: 16px;
-      --border-radius: 8px;
+      --padding-top: 0.9rem;
+      --padding-bottom: 0.9rem;
+      font-size: 1rem;
     }
   }
 
-  // Mobile styles - ultra compact to fit all 3 cards on screen
-  @media (max-width: 768px) {
-    padding: 4px;
-    
+  // Very small screens
+  @media (max-width: 375px) {
+    padding: 0.75rem 0.5rem;
+
+    .method-cards-container {
+      gap: 1rem;
+    }
+
     .method-card {
-      margin-bottom: 8px;
-      
-      ion-card-header {
-        padding: 8px 12px 4px;
+      padding: 1.5rem 1.25rem;
+    }
+
+    .method-icon-circle {
+      width: 72px;
+      height: 72px;
+      margin-bottom: 1rem;
+
+      ion-icon {
+        font-size: 36px;
       }
-      
-      ion-card-content {
-        padding: 0 12px 8px;
-      }
-      
-      ion-card-title {
-        font-size: 1rem;
-        margin-bottom: 2px;
-      }
-      
-      ion-card-subtitle {
-        font-size: 0.75rem;
-        margin-bottom: 4px;
-      }
-      
-      .card-header-content {
-        margin-bottom: 2px;
-        
-        ion-icon {
-          font-size: 20px;
-        }
-      }
-      
-      .method-badge {
-        font-size: 0.6em;
-        padding: 1px 4px;
-      }
-      
-      .method-description {
-        font-size: 0.75em;
-        margin-bottom: 6px;
-        line-height: 1.2;
-      }
-      
-      .time-estimate {
-        display: none; // Hide on mobile to save space
-      }
-      
-      .feature-list {
-        display: none; // Hide on mobile to ensure all cards fit
-      }
-      
-      .select-method-button {
-        margin-top: 4px;
-        height: 32px;
-        font-size: 0.85rem;
-        --padding-top: 0;
-        --padding-bottom: 0;
+
+      svg {
+        width: 36px;
+        height: 36px;
       }
     }
-  }
-  
-  // Even smaller screens (iPhone SE, etc)
-  @media (max-width: 375px) {
-    padding: 2px;
-    
-    .method-card {
-      margin-bottom: 6px;
-      
-      ion-card-header {
-        padding: 6px 10px 2px;
+
+    .method-title {
+      font-size: 1.25rem;
+    }
+
+    .method-subtitle {
+      font-size: 0.8rem;
+      margin-bottom: 0.5rem;
+    }
+
+    .method-description {
+      font-size: 0.9rem;
+      margin-bottom: 0.85rem;
+    }
+
+    .time-estimate {
+      font-size: 0.8rem;
+      padding: 0.35rem 0.75rem;
+      margin-bottom: 1rem;
+    }
+
+    .feature-list {
+      margin-bottom: 1rem;
+
+      li {
+        font-size: 0.85rem;
+        padding: 0.35rem 0 0.35rem 1.5rem;
       }
-      
-      ion-card-content {
-        padding: 0 10px 6px;
-      }
-      
-      .select-method-button {
-        height: 28px;
-        font-size: 0.8rem;
-      }
+    }
+
+    .select-method-button {
+      --padding-top: 0.85rem;
+      --padding-bottom: 0.85rem;
+      font-size: 0.95rem;
     }
   }
 }

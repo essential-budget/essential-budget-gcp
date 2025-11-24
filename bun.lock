@@ -22,7 +22,7 @@
       "dependencies": {
         "@google-cloud/tasks": "^6.2.0",
         "@google-cloud/vision": "^5.3.3",
-        "@google/generative-ai": "^0.24.1",
+        "@google/genai": "^1.30.0",
         "@googleapis/youtube": "^29.0.0",
         "@hono/zod-validator": "^0.7.3",
         "@my-eb-app/shared": "*",
@@ -55,7 +55,7 @@
     },
     "apps/mobile": {
       "name": "@my-eb-app/mobile",
-      "version": "1.0.140",
+      "version": "1.0.153",
       "dependencies": {
         "@capacitor-firebase/authentication": "^7.2.0",
         "@capacitor/android": "^7.4.1",
@@ -669,7 +669,7 @@
 
     "@google-cloud/vision": ["@google-cloud/vision@5.3.3", "", { "dependencies": { "@google-cloud/promisify": "^5.0.0", "google-gax": "^5.0.0" } }, "sha512-zByFQWEJiOcEDYjHLh6zzt3f8cW5k9f4yMF37TeBhPzaG/W0tKdmLHnFFIz1gKAhXgyvh2VNwotSbYlgH9iPGA=="],
 
-    "@google/generative-ai": ["@google/generative-ai@0.24.1", "", {}, "sha512-MqO+MLfM6kjxcKoy0p1wRzG3b4ZZXtPI+z2IE26UogS2Cm/XHO+7gGRBh6gcJsOiIVoH93UwKvW4HdgiOZCy9Q=="],
+    "@google/genai": ["@google/genai@1.30.0", "", { "dependencies": { "google-auth-library": "^10.3.0", "ws": "^8.18.0" }, "peerDependencies": { "@modelcontextprotocol/sdk": "^1.20.1" }, "optionalPeers": ["@modelcontextprotocol/sdk"] }, "sha512-3MRcgczBFbUat1wIlZoLJ0vCCfXgm7Qxjh59cZi2X08RgWLtm9hKOspzp7TOg1TV2e26/MLxR2GR5yD5GmBV2w=="],
 
     "@googleapis/youtube": ["@googleapis/youtube@29.0.0", "", { "dependencies": { "googleapis-common": "^8.0.0" } }, "sha512-acBkxsgF2GkaQJ/5mFKkhWOwXTUybEacwrojpBMmVC+ciXjGF0Oa2jL3nbnE7pgI6d84WgSWxYJbIaGFnDAbxA=="],
 

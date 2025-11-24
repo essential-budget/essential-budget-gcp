@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" stroke="currentColor" stroke-width="32" stroke-linecap="round" stroke-linejoin="round">
+  <!-- House roof -->
+  <path d="M80 256L256 96l176 160"/>
+  <!-- House body -->
+  <path d="M128 240v192h256V240"/>
+  <!-- Door -->
+  <path d="M208 432V320h96v112"/>
+</svg>

@@ -19,7 +19,7 @@ import {
 } from '@ionic/react';
 import {
   checkmark,
-  sparklesOutline,
+  shuffleOutline,
   reorderFourSharp,
   calendarOutline,
   chevronBack,
@@ -360,7 +360,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
                 title="Reconcile Transactions and Events with AI"
                 aria-label="Reconcile Transactions and Events with AI"
               >
-                <IonIcon slot="icon-only" icon={sparklesOutline} />
+                <IonIcon slot="icon-only" icon={shuffleOutline} />
               </IonButton>
             )}
 

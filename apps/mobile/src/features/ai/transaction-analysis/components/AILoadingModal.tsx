@@ -120,7 +120,7 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
               marginTop: '1rem',
             }}
           >
-            This usually takes 1-3 minutes
+            This usually takes 1-2 minutes
           </p>
         </div>
 

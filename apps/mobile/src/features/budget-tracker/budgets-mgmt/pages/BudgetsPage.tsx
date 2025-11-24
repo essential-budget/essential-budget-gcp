@@ -17,7 +17,7 @@ import {
   IonLabel,
   IonContent,
 } from '@ionic/react';
-import { ellipse } from 'ionicons/icons';
+import { ellipse, close } from 'ionicons/icons';
 import { take } from 'rxjs';
 import BudgetsGrid from '@/features/budget-tracker/budgets-mgmt/components/BudgetsGrid';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -60,7 +60,9 @@ const BudgetsPage: React.FC = () => {
     undefined,
   );
   const [isCreateModalOpen, setIsCreateModalOpen] = React.useState(false);
+  const [showMethodSelectorOnPage, setShowMethodSelectorOnPage] = React.useState(false);
   const [isAIDialogOpen, setIsAIDialogOpen] = React.useState(false);
+  const [selectedAIMethod, setSelectedAIMethod] = React.useState<'byoai' | 'integrated-ai' | null>(null);
 
   // AI budget creation hook - persists when dialog closes
   const {
@@ -101,14 +103,23 @@ const BudgetsPage: React.FC = () => {
 
   // Handle method selection
   const handleMethodSelection = (method: BudgetCreationMethod) => {
+    // Hide the method selector on page
+    setShowMethodSelectorOnPage(false);
+
     switch (method) {
       case 'manual':
         // Always open the create modal here, regardless of budget count
         // This avoids the toolbar having to manage its own modal
         setIsCreateModalOpen(true);
         break;
-      case 'ai':
-        // Open AI dialog
+      case 'byoai':
+        // Open AI dialog with BYOAI mode (free)
+        setSelectedAIMethod('byoai');
+        setIsAIDialogOpen(true);
+        break;
+      case 'integrated-ai':
+        // Open AI dialog with integrated AI mode (premium)
+        setSelectedAIMethod('integrated-ai');
         setIsAIDialogOpen(true);
         break;
     }
@@ -216,9 +227,40 @@ const BudgetsPage: React.FC = () => {
           autoOpenModal={shouldOpenModal}
           onModalOpened={() => setShouldOpenModal(false)}
           onMethodSelected={handleMethodSelection}
+          onShowMethodSelector={() => setShowMethodSelectorOnPage(true)}
         />
 
-        {budgetsToDisplay.length === 0 ? (
+        {showMethodSelectorOnPage ? (
+          <div className="budget-creation-options" style={{ position: 'relative' }}>
+            <IonButton
+              fill="clear"
+              onClick={() => setShowMethodSelectorOnPage(false)}
+              style={{
+                position: 'absolute',
+                top: '8px',
+                right: '8px',
+                zIndex: 10,
+                '--color': 'var(--ion-color-medium)',
+              }}
+              title="Cancel"
+              aria-label="Cancel and return to budgets"
+            >
+              <IonIcon
+                slot="icon-only"
+                icon={close}
+                style={{ fontSize: '24px' }}
+              />
+            </IonButton>
+            <div className="page-header ion-padding">
+              <h1>Create a New Budget</h1>
+              <p>Choose how you'd like to get started:</p>
+            </div>
+            <BudgetMethodSelector
+              onMethodSelected={handleMethodSelection}
+              showTimeEstimates={true}
+            />
+          </div>
+        ) : budgetsToDisplay.length === 0 ? (
           searchQuery.trim() ? (
             <EmptyListMessage
               listName="Results"
@@ -275,9 +317,13 @@ const BudgetsPage: React.FC = () => {
 
       <AITransactionAnalysisDialog
         isOpen={isAIDialogOpen}
-        onClose={() => setIsAIDialogOpen(false)}
+        onClose={() => {
+          setIsAIDialogOpen(false);
+          setSelectedAIMethod(null);
+        }}
         mode="budget"
         onCreateBudget={createBudget}
+        initialUseIntegratedAI={selectedAIMethod === 'integrated-ai' ? true : selectedAIMethod === 'byoai' ? false : undefined}
       />
 
       {/* AI Loading Modal - managed by parent to persist after dialog closes */}

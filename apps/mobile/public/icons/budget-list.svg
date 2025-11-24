@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none" stroke="currentColor" stroke-width="32" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Row 1: Dollar sign and line -->
+  <text x="32" y="135" font-family="system-ui, sans-serif" font-size="140" font-weight="600" fill="currentColor" stroke="none">$</text>
+  <line x1="200" y1="96" x2="480" y2="96"/>
+  <!-- Row 2: Dollar sign and line -->
+  <text x="32" y="295" font-family="system-ui, sans-serif" font-size="140" font-weight="600" fill="currentColor" stroke="none">$</text>
+  <line x1="200" y1="256" x2="480" y2="256"/>
+  <!-- Row 3: Dollar sign and line -->
+  <text x="32" y="455" font-family="system-ui, sans-serif" font-size="140" font-weight="600" fill="currentColor" stroke="none">$</text>
+  <line x1="200" y1="416" x2="480" y2="416"/>
+</svg>

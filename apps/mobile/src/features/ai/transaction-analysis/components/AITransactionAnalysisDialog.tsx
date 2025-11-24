@@ -10,6 +10,10 @@ import {
   IonToggle,
   IonList,
   IonItem,
+  IonLabel,
+  useIonAlert,
+  IonAccordion,
+  IonAccordionGroup,
 } from '@ionic/react';
 import { useHistory } from 'react-router-dom';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
@@ -67,6 +71,7 @@ interface AITransactionAnalysisDialogProps {
   existingBudgetId?: string;
   budgetAccounts?: any[];
   plannerItems?: ItemEvent[];
+  initialUseIntegratedAI?: boolean;
   onConfirm?: (
     resolutions: any[],
     transactions?: any[],
@@ -104,12 +109,14 @@ const AITransactionAnalysisDialog: React.FC<
   existingBudgetId,
   budgetAccounts,
   plannerItems,
+  initialUseIntegratedAI,
   onConfirm,
   onCreateBudget,
   onLoadingChange,
 }) => {
   const { budgetTrackerService, setBudgetCreationSuccess } = useApp();
   const [presentToast] = useIonToast();
+  const [presentAlert] = useIonAlert();
 
   // Core state
   const [budgetUser, setBudgetUser] = useState<User | null>(null);
@@ -122,6 +129,7 @@ const AITransactionAnalysisDialog: React.FC<
   const [scheduleStartDate, setScheduleStartDate] = useState(
     DateUtils.toDateAtNoon(new Date()).toISOString(),
   );
+  const [initialMatchCount, setInitialMatchCount] = useState<number>(0);
 
   const service = TransactionAnalysisService.getInstance();
 
@@ -159,11 +167,37 @@ const AITransactionAnalysisDialog: React.FC<
   } = matching;
 
   const {
-    useIntegratedAI,
+    useIntegratedAI: hookUseIntegratedAI,
     setUseIntegratedAI,
-    effectiveUseIntegratedAI,
+    effectiveUseIntegratedAI: hookEffectiveUseIntegratedAI,
     isPremium,
+    handleToggle,
   } = aiMode;
+
+  // Local state to override the hook value when initialUseIntegratedAI is provided
+  const [localUseIntegratedAI, setLocalUseIntegratedAI] = React.useState<boolean | null>(null);
+
+  // Use local override if provided, otherwise use hook value
+  const useIntegratedAI = localUseIntegratedAI ?? hookUseIntegratedAI;
+  const effectiveUseIntegratedAI = userIsPremium ? useIntegratedAI : false;
+
+  // Initialize with initialUseIntegratedAI when dialog opens
+  React.useEffect(() => {
+    if (isOpen && initialUseIntegratedAI !== undefined) {
+      setLocalUseIntegratedAI(initialUseIntegratedAI);
+    } else if (!isOpen) {
+      // Reset local override when dialog closes
+      setLocalUseIntegratedAI(null);
+      // Reset initial match count
+      setInitialMatchCount(0);
+    }
+  }, [isOpen, initialUseIntegratedAI]);
+
+  // Wrap handleToggle to update local state
+  const handleToggleWrapper = async (checked: boolean) => {
+    setLocalUseIntegratedAI(checked);
+    await handleToggle(checked);
+  };
 
   // Use custom hooks
   // Convert boolean to AIType for the hook
@@ -218,15 +252,14 @@ const AITransactionAnalysisDialog: React.FC<
       (!fileHandling.transactionText.trim() ||
         !allFilesHaveAccountNames ||
         (mode === 'budget' && (!formData.name.trim() || isDuplicateName)))) ||
-    (step === 'paste' &&
-      (!aiResponse.trim() || validationErrors.length > 0));
+    (step === 'paste' && (!aiResponse.trim() || validationErrors.length > 0));
 
   const isFormValid = !isSaveDisabled;
 
   // Use the form validation highlight hook (must be called at top level)
   const shouldHighlight = useFormValidationHighlight(isFormValid, isOpen);
 
-  const handleAIModeToggle = aiMode.handleToggle;
+  const handleAIModeToggle = handleToggleWrapper;
 
   const handleGeneratePrompt = () => {
     // For planner mode, use specialized prompt generation
@@ -257,6 +290,7 @@ const AITransactionAnalysisDialog: React.FC<
 
     // Both budget and accounts mode use the same prompt generation
     // (accounts mode just doesn't show the budget name field in the UI)
+    // Free users get full prompt WITH response format instructions (for copy/paste to their own AI)
     const prompt = PromptGenerationService.generateBudgetPrompt(
       fileHandling.transactionText,
       colorTheme,
@@ -471,6 +505,7 @@ const AITransactionAnalysisDialog: React.FC<
         );
 
         if (matchesArray.length > 0) {
+          setInitialMatchCount(matchesArray.length);
           matching.openMatchReview(matchesArray, transactionsArray);
         } else {
           // Show info modal instead of error for no matches
@@ -733,6 +768,33 @@ const AITransactionAnalysisDialog: React.FC<
     }
   };
 
+  const handleCanDismiss = async (): Promise<boolean> => {
+    // If we're showing the match review modal and no transactions have been resolved yet
+    if (showMatchReview && initialMatchCount > 0 && aiMatches.length === initialMatchCount) {
+      // Show confirmation dialog
+      return new Promise((resolve) => {
+        presentAlert({
+          header: 'Discard Matches?',
+          message: 'You have not resolved any transactions yet. Are you sure you want to close without taking action?',
+          buttons: [
+            {
+              text: 'Cancel',
+              role: 'cancel',
+              handler: () => resolve(false),
+            },
+            {
+              text: 'Close Anyway',
+              role: 'destructive',
+              handler: () => resolve(true),
+            },
+          ],
+        });
+      });
+    }
+    // Allow dismiss in all other cases
+    return true;
+  };
+
   return (
     <StandardModalLayout
       isOpen={isOpen}
@@ -740,13 +802,16 @@ const AITransactionAnalysisDialog: React.FC<
       title={getTitle()}
       breakpoints={[0, 1]}
       initialBreakpoint={1}
+      canDismiss={handleCanDismiss}
       onSave={handleSave}
       saveDisabled={isSaveDisabled}
       hideSave={hideSaveButton}
       onNext={showNextButton ? handleNext : undefined}
       nextDisabled={step === 'input' && isSaveDisabled}
       onBack={showBackButton ? handleBack : undefined}
-      highlightNext={!effectiveUseIntegratedAI && step === 'input' && shouldHighlight}
+      highlightNext={
+        !effectiveUseIntegratedAI && step === 'input' && shouldHighlight
+      }
       highlightSave={
         (effectiveUseIntegratedAI && step === 'input' && shouldHighlight) ||
         (step === 'paste' && shouldHighlight)
@@ -755,6 +820,65 @@ const AITransactionAnalysisDialog: React.FC<
       <IonContent className="ai-dialog-content">
         <div className="ai-budget-creation-view">
           <div className="content-wrapper">
+            {/* Description for planner mode */}
+            {mode === 'planner' && (
+              <IonAccordionGroup style={{ margin: '0 0 16px 0' }}>
+                <IonAccordion value="help">
+                  <IonItem slot="header" color="light">
+                    <IonLabel style={{ fontSize: '0.9rem', fontWeight: '500' }}>
+                      How does AI Transaction Matching work?
+                    </IonLabel>
+                  </IonItem>
+                  <div slot="content">
+                    <IonCard
+                      style={{
+                        margin: '0',
+                        boxShadow: 'none',
+                        border: 'none',
+                        background: 'var(--ion-color-light)',
+                      }}
+                    >
+                      <IonCardContent>
+                        <div
+                          style={{
+                            fontSize: '0.875rem',
+                            lineHeight: '1.6',
+                            color: 'var(--ion-color-step-600)',
+                          }}
+                        >
+                          <p style={{ margin: '0 0 12px 0' }}>
+                            Upload your bank account statements to reconcile
+                            transactions with scheduled events. AI will analyze and
+                            suggest matches for you to review.
+                          </p>
+                          <p style={{ margin: '0 0 12px 0' }}>
+                            <strong>Regular events:</strong> Confirming a match
+                            resolves the event and moves it to history.
+                          </p>
+                          <p style={{ margin: '0 0 12px 0' }}>
+                            <strong>Track actual spending:</strong> Transactions are
+                            added to the event. The event resolves and moves to
+                            history when the total reaches or exceeds the budgeted
+                            amount.
+                          </p>
+                          <p
+                            style={{
+                              margin: 0,
+                              fontSize: '0.8125rem',
+                              fontStyle: 'italic',
+                            }}
+                          >
+                            AI matching is optional—you can always resolve events
+                            manually using the toolbar.
+                          </p>
+                        </div>
+                      </IonCardContent>
+                    </IonCard>
+                  </div>
+                </IonAccordion>
+              </IonAccordionGroup>
+            )}
+
             {/* Show AI Mode Toggle */}
             <IonList>
               <IonItem style={itemStyle}>
@@ -782,7 +906,7 @@ const AITransactionAnalysisDialog: React.FC<
 
             {/* Show SubscriptionView if free user has switch ON */}
             {useIntegratedAI && !isPremium ? (
-              <SubscriptionView onClose={() => setUseIntegratedAI(false)} />
+              <SubscriptionView onClose={() => setLocalUseIntegratedAI(false)} />
             ) : effectiveUseIntegratedAI || step === 'input' ? (
               <div>
                 <BudgetFormSection

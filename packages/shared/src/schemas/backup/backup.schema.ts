@@ -12,6 +12,7 @@ import {
   descriptionSchema,
   colorRequiredSchema,
   iconNameRequiredSchema,
+  iconEnumValues,
   dateStringSchema,
 } from '../validation-helpers';
 
@@ -180,14 +181,16 @@ const backupAccountSchema = AccountBaseSchema.omit({ sort: true })
  */
 const backupCategorySchema = CategoryBaseSchema.omit({ sort: true })
   .extend({
-    icn: iconNameRequiredSchema, // REQUIRED with validation
+    icn: z.enum(iconEnumValues), // REQUIRED - valid BudgetingIcons enum values (for JSON Schema generation)
     clr: colorRequiredSchema, // REQUIRED color
     bg: colorRequiredSchema, // REQUIRED color
   })
   .strip(); // Strip extra keys instead of erroring - allows AI to include sort without validation errors
 
 /**
- * Schedule schema - extends base with backup-specific validations
+ * Schedule schema - with detailed field descriptions for JSON Schema generation
+ * Field descriptions guide AI models on proper usage and requirements
+ *
  * Note: Amount (amt) is always positive and stored in minor units (e.g., cents for USD).
  * The associated category type determines behavior:
  * - Category type 'I' (Income): amount is added to running totals
@@ -202,11 +205,73 @@ const backupScheduleSchema = ScheduleBaseSchema.omit({
   endDate: true,
 })
   .extend({
-    on: dateStringSchema.optional(), // Use string format for backup
-    beg: dateStringSchema.optional(),
-    end: dateStringSchema.optional(),
+    amt: z
+      .number()
+      .int('Amount must be an integer (stored in minor units, e.g., cents)')
+      .min(0, 'Amount must be positive')
+      .describe('Amount in minor units (e.g., cents). Always positive.'),
+    rep: z
+      .boolean()
+      .describe(
+        'Whether this is a repeating schedule. If true, must include either dys (weekly) or dts (monthly). If false, must include on field.',
+      ),
+    weekly: z
+      .boolean()
+      .optional()
+      .describe(
+        'For repeating schedules: true=weekly (requires dys array), false=monthly (requires dts array)',
+      ),
+    dys: z
+      .array(z.number().int().min(1).max(7))
+      .min(1, 'At least one day required')
+      .max(7, 'Maximum 7 days')
+      .optional()
+      .describe(
+        'Days of week for weekly schedules. Array of 1-7 where 1=Sunday, 7=Saturday. Required when rep=true AND weekly=true.',
+      ),
+    dts: z
+      .array(z.number().int().min(1).max(32))
+      .min(1, 'At least one date required')
+      .max(32, 'Maximum 32 dates')
+      .optional()
+      .describe(
+        'Dates of month for monthly schedules. Array of 1-32 where 32=last day of month. Required when rep=true AND weekly=false.',
+      ),
+    evy: z
+      .number()
+      .int()
+      .min(1)
+      .max(99)
+      .optional()
+      .describe(
+        'Interval for repeating schedules. 1=every week/month, 2=every 2 weeks/months, etc.',
+      ),
+    on: dateStringSchema
+      .optional()
+      .describe(
+        'Date for one-time schedules. Required when rep=false. Do not use for repeating schedules.',
+      ),
+    beg: dateStringSchema
+      .optional()
+      .describe(
+        'Start date for repeating schedules. Required when rep=true. ISO format: YYYY-MM-DD',
+      ),
+    end: dateStringSchema
+      .optional()
+      .describe(
+        'End date for repeating schedules with hasEnd=true. ISO format: YYYY-MM-DD',
+      ),
+    hasEnd: z
+      .boolean()
+      .optional()
+      .describe(
+        'Whether the repeating schedule has an end date. If true, end field is required.',
+      ),
   })
-  .strip() // Strip extra keys instead of erroring - allows AI to include omitted fields without validation errors
+  .strip() // Strip extra keys instead of erroring
+  .describe(
+    'Schedule object. For repeating (rep=true): include either dys (weekly) OR dts (monthly) plus beg. For one-time (rep=false): include on field only.',
+  )
   .refine((data) => {
     // Validation: If hasEnd is true, end date must be provided
     if (data.hasEnd && !data.end) {
@@ -435,7 +500,64 @@ export const backupDataSchema = z
     }
 
     return invalidItems.length === 0;
-  }, 'One or more items reference non-existent accounts or categories (check console for details)');
+  }, 'One or more items reference non-existent accounts or categories (check console for details)')
+  .refine((data) => {
+    // Validate transfer items have xfr field and reference valid accounts
+    const accountNames = new Set(data.accounts.map((a) => a.nm));
+    const categoryMap = new Map(data.categories.map((c) => [c.nm, c]));
+    const invalidTransfers: Array<{
+      item: string;
+      issue: string;
+    }> = [];
+
+    data.items.forEach((item) => {
+      const category = categoryMap.get(item.cat);
+      if (!category) return; // Already caught by previous validation
+
+      const isTransferCategory = category.typ === 'T';
+      const hasXfrField = item.xfr !== undefined && item.xfr !== null;
+
+      // Rule 1: Transfer categories MUST have xfr field
+      if (isTransferCategory && !hasXfrField) {
+        invalidTransfers.push({
+          item: item.nm,
+          issue: `has transfer category "${item.cat}" but missing xfr field`,
+        });
+      }
+
+      // Rule 2: Non-transfer categories MUST NOT have xfr field
+      if (!isTransferCategory && hasXfrField) {
+        invalidTransfers.push({
+          item: item.nm,
+          issue: `has xfr field but category "${item.cat}" is not a transfer (type ${category.typ})`,
+        });
+      }
+
+      // Rule 3: xfr field must reference an existing account
+      if (hasXfrField && !accountNames.has(item.xfr!)) {
+        invalidTransfers.push({
+          item: item.nm,
+          issue: `xfr field "${item.xfr}" does not match any account`,
+        });
+      }
+    });
+
+    if (invalidTransfers.length > 0) {
+      console.error('Invalid transfer items found:');
+      invalidTransfers.forEach(({ item, issue }) => {
+        console.error(`  Item "${item}": ${issue}`);
+      });
+      console.error('Available accounts:', Array.from(accountNames));
+      console.error(
+        'Transfer categories:',
+        Array.from(categoryMap.values())
+          .filter((c) => c.typ === 'T')
+          .map((c) => c.nm),
+      );
+    }
+
+    return invalidTransfers.length === 0;
+  }, 'One or more transfer items are invalid (check console for details)');
 
 /**
  * Type exports for use in the service
@@ -583,8 +705,9 @@ function findNextWeeklyOccurrence(
     // If the calculated date doesn't match (due to DST, timezone issues, etc.),
     // fall back to iterating day-by-day until we find a matching day
     console.warn(
-      `Date calculation mismatch. Expected day in [${targetDays.join(', ')}], got ${resultSchemaDay}. ` +
-      `Retrying with day-by-day iteration...`
+      `Date calculation mismatch. Expected day in [${targetDays.join(
+        ', ',
+      )}], got ${resultSchemaDay}. ` + `Retrying with day-by-day iteration...`,
     );
 
     // Start from current date and check each day forward (max 7 days)
@@ -598,7 +721,11 @@ function findNextWeeklyOccurrence(
       if (targetDays.includes(testSchemaDay)) {
         result = testResult;
         resultSchemaDay = testSchemaDay;
-        console.log(`Found matching day after ${daysAhead} days: ${result.toISOString().split('T')[0]} (day ${resultSchemaDay})`);
+        console.log(
+          `Found matching day after ${daysAhead} days: ${
+            result.toISOString().split('T')[0]
+          } (day ${resultSchemaDay})`,
+        );
         break;
       }
     }
@@ -607,7 +734,9 @@ function findNextWeeklyOccurrence(
     if (!targetDays.includes(resultSchemaDay)) {
       throw new Error(
         `Unable to find matching day. This should never happen. ` +
-        `Current: ${currentDate.toISOString().split('T')[0]}, Target days: [${targetDays.join(', ')}]`
+          `Current: ${
+            currentDate.toISOString().split('T')[0]
+          }, Target days: [${targetDays.join(', ')}]`,
       );
     }
   }
@@ -682,7 +811,9 @@ function findNextMonthlyOccurrence(
     if (validDatesInMonth.length > 0) {
       // Found a valid date in this month
       const nextDate = DateUtils.toDateAtNoon(
-        `${checkYear}-${String(checkMonth + 1).padStart(2, '0')}-${String(validDatesInMonth[0]).padStart(2, '0')}`,
+        `${checkYear}-${String(checkMonth + 1).padStart(2, '0')}-${String(
+          validDatesInMonth[0],
+        ).padStart(2, '0')}`,
       );
       return nextDate;
     }
@@ -719,11 +850,7 @@ export function sanitizeMonthlyScheduleDates(
 ): ValidatedBackupSchedule {
   // Only process monthly schedules with multiple dates
   // Don't check rep flag - it's optional and may be undefined
-  if (
-    schedule.weekly ||
-    !schedule.dts ||
-    schedule.dts.length <= 1
-  ) {
+  if (schedule.weekly || !schedule.dts || schedule.dts.length <= 1) {
     return schedule;
   }
 
@@ -737,7 +864,9 @@ export function sanitizeMonthlyScheduleDates(
 
   if (hasStartOfMonth && hasEndOfMonth) {
     console.warn(
-      `Monthly schedule has dates at both start and end of month [${sortedDates.join(', ')}]. ` +
+      `Monthly schedule has dates at both start and end of month [${sortedDates.join(
+        ', ',
+      )}]. ` +
         `This likely represents payment date variation, not multiple payments. Using earliest date.`,
     );
 
@@ -842,8 +971,10 @@ export function correctScheduleStartDate(
   // Only correct if this is a recurring schedule (has weekly days or monthly dates)
   // Infer schedule type from presence of dys/dts arrays, not from weekly flag
   // This handles cases where backup files may have incomplete metadata
-  const hasWeeklyPattern = sanitizedSchedule.dys && sanitizedSchedule.dys.length > 0;
-  const hasMonthlyPattern = sanitizedSchedule.dts && sanitizedSchedule.dts.length > 0;
+  const hasWeeklyPattern =
+    sanitizedSchedule.dys && sanitizedSchedule.dys.length > 0;
+  const hasMonthlyPattern =
+    sanitizedSchedule.dts && sanitizedSchedule.dts.length > 0;
 
   if (!hasWeeklyPattern && !hasMonthlyPattern) {
     return sanitizedSchedule;
@@ -860,16 +991,31 @@ export function correctScheduleStartDate(
       const originalDay = convertJsDayToSchemaDay(startDate.getDay());
       const correctedDay = convertJsDayToSchemaDay(correctedDate.getDay());
       console.log(
-        `${logPrefix} Weekly schedule corrected: ${sanitizedSchedule.beg} (day ${originalDay}) -> ${correctedDate.toISOString().split('T')[0]} (day ${correctedDay}), target days: [${sanitizedSchedule.dys!.join(', ')}]`,
+        `${logPrefix} Weekly schedule corrected: ${
+          sanitizedSchedule.beg
+        } (day ${originalDay}) -> ${
+          correctedDate.toISOString().split('T')[0]
+        } (day ${correctedDay}), target days: [${sanitizedSchedule.dys!.join(
+          ', ',
+        )}]`,
       );
     }
   } else if (hasMonthlyPattern) {
     // Monthly schedule: align to next matching date of month
-    correctedDate = findNextMonthlyOccurrence(startDate, sanitizedSchedule.dts!);
+    correctedDate = findNextMonthlyOccurrence(
+      startDate,
+      sanitizedSchedule.dts!,
+    );
 
     if (correctedDate.getTime() !== startDate.getTime()) {
       console.log(
-        `${logPrefix} Monthly schedule corrected: ${sanitizedSchedule.beg} (date ${startDate.getDate()}) -> ${correctedDate.toISOString().split('T')[0]} (date ${correctedDate.getDate()}), target dates: [${sanitizedSchedule.dts!.join(', ')}]`,
+        `${logPrefix} Monthly schedule corrected: ${
+          sanitizedSchedule.beg
+        } (date ${startDate.getDate()}) -> ${
+          correctedDate.toISOString().split('T')[0]
+        } (date ${correctedDate.getDate()}), target dates: [${sanitizedSchedule.dts!.join(
+          ', ',
+        )}]`,
       );
     }
   } else {

@@ -399,6 +399,24 @@ export class AIUsageRepository {
     const usage = await this.getUserMonthlyUsage(userId);
     return Math.max(0, limit - usage.totalTokens);
   }
+
+  /**
+   * Update error field for an existing usage record
+   * Used when post-processing (e.g., validation) fails after AI call succeeded
+   */
+  async updateUsageError(requestId: string, error: string): Promise<void> {
+    try {
+      await sql`
+        UPDATE ai_usage
+        SET error = ${error}
+        WHERE request_id = ${requestId}
+      `;
+      console.log(`[AI Usage] Updated error for requestId=${requestId}`);
+    } catch (updateError) {
+      console.error('[AI Usage] Failed to update error:', updateError);
+      // Don't throw - error logging is best-effort
+    }
+  }
 }
 
 /**

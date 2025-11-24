@@ -1,0 +1,83 @@
+/**
+ * Abstract AI Provider Base Class
+ *
+ * Defines the contract that all AI providers must implement.
+ * Supports single prompt-response interactions with optional structured outputs.
+ */
+
+export type ReasoningLevel = 'minimal' | 'low' | 'medium' | 'high';
+
+export interface AIMessage {
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+}
+
+export interface AIResponse {
+  content: string;
+  tokens: {
+    prompt: number;
+    completion: number;
+    total: number;
+  };
+  provider: string; // Provider identifier (e.g., 'gemini', 'gemini-thinking')
+  model: string; // Model name (e.g., 'gemini-2.0-flash-exp')
+  temperature?: number;
+}
+
+export interface CompletionConfig {
+  temperature?: number;
+  responseSchema?: Record<string, unknown>; // JSON Schema for structured outputs
+}
+
+/**
+ * Abstract base class for AI providers
+ *
+ * Each concrete provider (Gemini, future Google AI services, etc.) extends this class
+ * and implements the required methods.
+ */
+export abstract class AIProvider {
+  /**
+   * Provider identifier (e.g., 'gemini', 'gemini-thinking')
+   */
+  abstract readonly providerId: string;
+
+  /**
+   * Get completion from AI provider
+   *
+   * @param messages - Array of messages (system, user, assistant)
+   * @param level - Reasoning level (determines model selection)
+   * @param config - Optional configuration (temperature, structured outputs)
+   * @returns AI response with content and token usage
+   */
+  abstract getCompletion(
+    messages: AIMessage[],
+    level: ReasoningLevel,
+    config?: CompletionConfig,
+  ): Promise<AIResponse>;
+
+  /**
+   * Get the model name for a given reasoning level
+   *
+   * @param level - Reasoning level
+   * @returns Model identifier
+   */
+  abstract getModelForLevel(level: ReasoningLevel): string;
+
+  /**
+   * Estimate token count from text (rough approximation)
+   * Default implementation: 1 token ≈ 4 characters
+   *
+   * Providers can override this for more accurate estimates.
+   */
+  estimateTokens(text: string): number {
+    return Math.ceil(text.length / 4);
+  }
+
+  /**
+   * Get default temperature for a reasoning level
+   * Can be overridden by providers for level-specific defaults
+   */
+  protected getDefaultTemperature(_level: ReasoningLevel): number {
+    return 0.7; // Moderate creativity - good for general tasks
+  }
+}

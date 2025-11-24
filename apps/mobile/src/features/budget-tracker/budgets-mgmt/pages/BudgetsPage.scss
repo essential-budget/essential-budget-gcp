@@ -1,36 +1,75 @@
 .budget-creation-options {
-  overflow-y: auto; // Enable vertical scrolling
-  height: 100%; // Take full height of container
+  overflow-y: auto;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
+  background: linear-gradient(180deg,
+    rgba(var(--ion-color-primary-rgb), 0.02) 0%,
+    rgba(var(--ion-color-primary-rgb), 0) 30%
+  );
 
   .page-header {
     text-align: center;
+    max-width: 700px;
+    margin: 0 auto;
+    padding: 1.5rem 1.5rem 0.75rem;
+    flex-shrink: 0;
 
     h1 {
-      margin: 0.5rem 0;
-      font-size: 1.5rem;
-      font-weight: 600;
+      font-size: 2.5rem;
+      font-weight: 800;
+      margin: 0 0 1rem 0;
+      color: var(--ion-text-color);
+      line-height: 1.2;
+      letter-spacing: -0.5px;
+      background: linear-gradient(135deg,
+        var(--ion-color-primary) 0%,
+        var(--ion-color-secondary) 100%
+      );
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
     }
 
     p {
-      margin: 0.5rem 0 1rem;
+      font-size: 1.25rem;
+      line-height: 1.6;
+      margin: 0;
       color: var(--ion-color-medium);
-      font-size: 0.95rem;
+      font-weight: 400;
     }
   }
 
-  // Mobile styles - ultra compact header
-  @media (max-width: 768px) {
+  // Tablet styles
+  @media (max-width: 992px) and (min-width: 769px) {
     .page-header {
-      padding: 8px 12px 4px !important;
+      padding: 2.5rem 1.25rem 1.25rem;
 
       h1 {
-        font-size: 1.1rem;
-        margin: 0.15rem 0;
+        font-size: 2.25rem;
       }
 
       p {
-        font-size: 0.85rem;
-        margin: 0.15rem 0 0.25rem;
+        font-size: 1.15rem;
+      }
+    }
+  }
+
+  // Mobile styles
+  @media (max-width: 768px) {
+    .page-header {
+      padding: 2rem 1.25rem 1rem;
+
+      h1 {
+        font-size: 2rem;
+        margin-bottom: 0.75rem;
+        letter-spacing: -0.3px;
+      }
+
+      p {
+        font-size: 1.1rem;
       }
     }
   }
@@ -38,16 +77,15 @@
   // Very small screens
   @media (max-width: 375px) {
     .page-header {
-      padding: 6px 10px 2px !important;
+      padding: 1.5rem 1rem 0.75rem;
 
       h1 {
-        font-size: 1rem;
-        margin: 0.1rem 0;
+        font-size: 1.75rem;
+        margin-bottom: 0.5rem;
       }
 
       p {
-        font-size: 0.8rem;
-        margin: 0.1rem 0;
+        font-size: 1rem;
       }
     }
   }
