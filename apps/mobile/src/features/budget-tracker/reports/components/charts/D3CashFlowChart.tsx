@@ -100,6 +100,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
 
   const { isMobile } = useApp();
   const svgRef = useRef<SVGSVGElement>(null);
+  const yAxisSvgRef = useRef<SVGSVGElement>(null); // Fixed Y-axis SVG
   const [scrollContainerNode, setScrollContainerNode] =
     useState<HTMLDivElement | null>(null);
   const scrollContainerRef = useCallback((node: HTMLDivElement | null) => {
@@ -110,6 +111,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   const dimensionsRef = useRef({ width: 0, height: 0 });
   const [dimensionsKey, setDimensionsKey] = useState(0);
   const svgWidthRef = useRef(800); // Track actual SVG width for scrolling (use ref to avoid recreating renderChartContent)
+  const [yAxisWidth, setYAxisWidth] = useState(70); // Dynamic width for Y-axis area
   const [sankeyDimensions, setSankeyDimensions] = useState({ width: 0, height: 0 }); // Track effective Sankey dimensions for minimum sizing
   const [svgElement, setSvgElement] = useState<SVGSVGElement | null>(null);
   const [hoveredBar, setHoveredBar] = useState<{
@@ -442,11 +444,19 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
 
     if (!chartData.length) {
       svg.selectAll('*').remove();
+      if (yAxisSvgRef.current) {
+        select(yAxisSvgRef.current).selectAll('*').remove();
+      }
       return;
     }
 
     // Handle Sankey mode
     if (chartMode === 'sankey') {
+      // Clear Y-axis SVG in Sankey mode (not used)
+      if (yAxisSvgRef.current) {
+        select(yAxisSvgRef.current).selectAll('*').remove();
+      }
+
       const result = renderSankeyChart({
         svgElement,
         chartData,
@@ -471,27 +481,31 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     }
 
     // Handle bars mode (original implementation)
-    const isMobile = dimensions.width < 768;
+    const isMobileView = dimensions.width < 768;
 
     // Calculate required width based on number of data points
     const MIN_GROUP_WIDTH = 80; // Minimum width per group (two bars + gap)
     const numGroups = chartData.length;
     const totalRequiredWidth = numGroups * MIN_GROUP_WIDTH;
 
-    // Use either container width or calculated width (whichever is larger)
-    const chartWidth = Math.max(dimensions.width, totalRequiredWidth);
+    // Available width for chart content (excluding fixed Y-axis)
+    const availableWidth = dimensions.width - yAxisWidth;
 
+    // Use either available width or calculated width (whichever is larger)
+    const chartContentWidth = Math.max(availableWidth, totalRequiredWidth);
+
+    // Margins for scrollable chart (no left margin - Y-axis is separate)
     const margins = {
       top: 30,
-      right: isMobile ? 10 : 20,
+      right: isMobileView ? 10 : 20,
       bottom: 70,
-      left: 70,
+      left: 0,
     };
 
-    const dims = calculateDimensions(chartWidth, dimensions.height, margins);
+    const dims = calculateDimensions(chartContentWidth, dimensions.height, margins);
 
     // Update SVG width ref for horizontal scrolling (use ref to avoid triggering renderChartContent recreation)
-    svgWidthRef.current = chartWidth;
+    svgWidthRef.current = chartContentWidth;
 
     // Clear previous content
     svg.selectAll('*').remove();
@@ -713,40 +727,79 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
 
     g.select('.x-axis').select('.domain').remove();
 
-    // Add Y axis
+    // Render Y-axis in fixed SVG
     // Y-axis values are in major units (dollars) from chartData
     // Use compact formatter for large values
-    const yAxis = axisLeft(yScale)
-      .ticks(5)
-      .tickFormat((d) => {
-        const value = d as number;
-        // For values >= 1000, use compact notation
-        if (Math.abs(value) >= 1000) {
-          return new Intl.NumberFormat('en-US', {
-            style: 'currency',
-            currency,
-            notation: 'compact',
-            maximumFractionDigits: 1,
-          }).format(value);
-        }
-        // For smaller values, use standard formatting with no decimals
+    const formatYAxisValue = (d: number) => {
+      const value = d as number;
+      // For values >= 1000, use compact notation
+      if (Math.abs(value) >= 1000) {
         return new Intl.NumberFormat('en-US', {
           style: 'currency',
           currency,
-          minimumFractionDigits: 0,
-          maximumFractionDigits: 0,
+          notation: 'compact',
+          maximumFractionDigits: 1,
         }).format(value);
+      }
+      // For smaller values, use standard formatting with no decimals
+      return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency,
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+      }).format(value);
+    };
+
+    if (yAxisSvgRef.current) {
+      const yAxisSvg = select(yAxisSvgRef.current);
+      yAxisSvg.selectAll('*').remove();
+
+      // Measure the widest Y-axis label to determine axis width
+      const yTickValues = yScale.ticks(5);
+      let maxLabelWidth = 0;
+      yTickValues.forEach((tickValue) => {
+        const labelText = formatYAxisValue(tickValue);
+        const tempText = yAxisSvg
+          .append('text')
+          .style('font-size', `${scaledFontSizes.yAxisTick}px`)
+          .style('font-family', 'var(--ion-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif)')
+          .style('visibility', 'hidden')
+          .text(labelText);
+        const labelWidth = (tempText.node() as SVGTextElement)?.getComputedTextLength() || 0;
+        maxLabelWidth = Math.max(maxLabelWidth, labelWidth);
+        tempText.remove();
       });
 
-    g.append('g')
-      .attr('class', 'y-axis')
-      .call(yAxis)
-      .selectAll('text')
-      .style('font-size', `${scaledFontSizes.yAxisTick}px`)
-      .style('fill', 'var(--ion-text-color)');
+      // Calculate Y-axis width: label width + padding
+      // Use a small multiplier (1.1) to account for any font rendering differences
+      const measuredWidth = Math.ceil(maxLabelWidth * 1.1);
+      const leftPadding = 4;
+      const rightPadding = 6;
+      const calculatedYAxisWidth = measuredWidth + leftPadding + rightPadding;
 
-    g.select('.y-axis').select('.domain').remove();
-    g.selectAll('.y-axis .tick line').remove();
+      // Update Y-axis width state if changed
+      if (calculatedYAxisWidth !== yAxisWidth) {
+        setYAxisWidth(calculatedYAxisWidth);
+      }
+
+      const yAxis = axisLeft(yScale)
+        .ticks(5)
+        .tickFormat((d) => formatYAxisValue(d as number));
+
+      // Position axis so labels are right-aligned within the Y-axis area
+      const yAxisGroup = yAxisSvg
+        .append('g')
+        .attr('transform', `translate(${calculatedYAxisWidth - rightPadding},${dims.marginTop})`);
+
+      yAxisGroup
+        .call(yAxis)
+        .selectAll('text')
+        .style('font-size', `${scaledFontSizes.yAxisTick}px`)
+        .style('fill', 'var(--ion-text-color)');
+
+      yAxisGroup.select('.domain').remove();
+      yAxisGroup.selectAll('.tick line').remove();
+    }
 
     // Add vertical crosshair line (hidden by default)
     const crosshair = g
@@ -849,6 +902,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     currency,
     dimensionsKey,
     chartMode,
+    yAxisWidth,
     categories,
     displayLevels,
     showAmountsInDiagram,
@@ -1037,13 +1091,29 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
           height: layoutDimensions.height,
         }}
       >
+        {/* Fixed Y-axis SVG (only for bars mode) */}
+        {chartMode === 'bars' && (
+          <svg
+            ref={yAxisSvgRef}
+            width={yAxisWidth}
+            height={layoutDimensions.height}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              zIndex: 2,
+              backgroundColor: 'var(--ion-background-color)',
+            }}
+          />
+        )}
+
         {/* Chart scroll container */}
         <div
           ref={scrollContainerRef}
           style={{
             position: 'absolute',
             top: 0,
-            left: 0,
+            left: chartMode === 'bars' ? yAxisWidth : 0,
             right: 0,
             bottom: 0,
             overflow: 'auto',
@@ -1066,29 +1136,15 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
             style={{
               display: 'block',
               minWidth:
-                chartMode === 'sankey' ? 'auto' : layoutDimensions.width,
+                chartMode === 'sankey' ? 'auto' : layoutDimensions.width - yAxisWidth,
             }}
           />
         </div>
 
         {/* Scroll indicators - fade gradients on edges (only for bars mode) */}
         {chartMode === 'bars' &&
-          svgWidthRef.current > layoutDimensions.width && (
+          svgWidthRef.current > layoutDimensions.width - yAxisWidth && (
             <>
-              {/* Left scroll indicator */}
-              <div
-                style={{
-                  position: 'absolute',
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: '40px',
-                  background:
-                    'linear-gradient(to right, var(--ion-background-color), transparent)',
-                  pointerEvents: 'none',
-                  zIndex: 1,
-                }}
-              />
               {/* Right scroll indicator */}
               <div
                 style={{

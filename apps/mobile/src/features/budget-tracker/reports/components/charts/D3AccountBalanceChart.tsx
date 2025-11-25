@@ -76,10 +76,12 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
 }) => {
   const { isMobile, currency } = useApp();
   const svgRef = useRef<SVGSVGElement>(null);
+  const yAxisSvgRef = useRef<SVGSVGElement>(null); // Fixed Y-axis SVG
   const dimensionsRef = useRef({ width: 0, height: 0 });
   const [dimensionsKey, setDimensionsKey] = useState(0);
   const [svgElement, setSvgElement] = useState<SVGSVGElement | null>(null);
   const hasAnimatedRef = useRef(false);
+  const [yAxisWidth, setYAxisWidth] = useState(70); // Dynamic width for Y-axis area
   const [hoveredAccount] = useState<string | null>(null);
   const [hoveredLegendItem, setHoveredLegendItem] =
     useState<TreeLegendItem | null>(null);
@@ -799,17 +801,21 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     }
 
     const svg = select(svgElement);
-    const isMobile = dimensions.width < 768;
+    const isMobileView = dimensions.width < 768;
 
+    // Available width for chart content (excluding fixed Y-axis)
+    const availableWidth = dimensions.width - yAxisWidth;
+
+    // Margins for scrollable chart (no left margin - Y-axis is separate)
     const margins = {
       top: 20,
-      right: isMobile ? 10 : 20,
+      right: isMobileView ? 10 : 20,
       bottom: 60,
-      left: 70,
+      left: 0,
     };
 
     const dims = calculateDimensions(
-      dimensions.width,
+      availableWidth,
       dimensions.height,
       margins,
     );
@@ -1204,48 +1210,83 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         g.selectAll('.tick line').attr('stroke', 'var(--ion-color-medium)'),
       );
 
-    // Add Y axis
+    // Render Y-axis in fixed SVG
     // Y-axis values are in minor units (cents) from account balances
     // Convert to major units and use compact notation for large values
     const decimals = NumberUtils.getDecimalPlaces(currency);
-    const yAxis = axisLeft(yScale)
-      .ticks(5)
-      .tickFormat((d) => {
-        const minorUnits = d as number;
-        const majorUnits = minorUnits / Math.pow(10, decimals);
+    const formatYAxisValue = (d: number) => {
+      const minorUnits = d as number;
+      const majorUnits = minorUnits / Math.pow(10, decimals);
 
-        // For values >= 1000, use compact notation
-        if (Math.abs(majorUnits) >= 1000) {
-          return new Intl.NumberFormat('en-US', {
-            style: 'currency',
-            currency,
-            notation: 'compact',
-            maximumFractionDigits: 1,
-          }).format(majorUnits);
-        }
-
-        // For smaller values, use standard formatting with no decimals
+      // For values >= 1000, use compact notation
+      if (Math.abs(majorUnits) >= 1000) {
         return new Intl.NumberFormat('en-US', {
           style: 'currency',
           currency,
-          minimumFractionDigits: 0,
-          maximumFractionDigits: 0,
+          notation: 'compact',
+          maximumFractionDigits: 1,
         }).format(majorUnits);
+      }
+
+      // For smaller values, use standard formatting with no decimals
+      return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency,
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+      }).format(majorUnits);
+    };
+
+    if (yAxisSvgRef.current) {
+      const yAxisSvg = select(yAxisSvgRef.current);
+      yAxisSvg.selectAll('*').remove();
+
+      // Measure the widest Y-axis label to determine axis width
+      const yTickValues = yScale.ticks(5);
+      let maxLabelWidth = 0;
+      yTickValues.forEach((tickValue) => {
+        const labelText = formatYAxisValue(tickValue);
+        const tempText = yAxisSvg
+          .append('text')
+          .style('font-size', `${scaledFontSizes.yAxisTick}px`)
+          .style('font-family', 'var(--ion-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif)')
+          .style('visibility', 'hidden')
+          .text(labelText);
+        const labelWidth = (tempText.node() as SVGTextElement)?.getComputedTextLength() || 0;
+        maxLabelWidth = Math.max(maxLabelWidth, labelWidth);
+        tempText.remove();
       });
 
-    g
-      .append('g')
-      .attr('class', 'y-axis')
-      .call(yAxis)
-      .call((g) =>
-        g
-          .selectAll('text')
-          .style('font-size', `${scaledFontSizes.yAxisTick}px`)
-          .attr('fill', 'currentColor')
-          .style('color', 'var(--ion-text-color)'),
-      )
-      .call((g) => g.select('.domain').remove())
-      .call((g) => g.selectAll('.tick line').remove());
+      // Calculate Y-axis width: label width + padding
+      // Use a small multiplier (1.1) to account for any font rendering differences
+      const measuredWidth = Math.ceil(maxLabelWidth * 1.1);
+      const leftPadding = 4;
+      const rightPadding = 6;
+      const calculatedYAxisWidth = measuredWidth + leftPadding + rightPadding;
+
+      // Update Y-axis width state if changed
+      if (calculatedYAxisWidth !== yAxisWidth) {
+        setYAxisWidth(calculatedYAxisWidth);
+      }
+
+      const yAxis = axisLeft(yScale)
+        .ticks(5)
+        .tickFormat((d) => formatYAxisValue(d as number));
+
+      // Position axis so labels are right-aligned within the Y-axis area
+      const yAxisGroup = yAxisSvg
+        .append('g')
+        .attr('transform', `translate(${calculatedYAxisWidth - rightPadding},${dims.marginTop})`);
+
+      yAxisGroup
+        .call(yAxis)
+        .selectAll('text')
+        .style('font-size', `${scaledFontSizes.yAxisTick}px`)
+        .style('fill', 'var(--ion-text-color)');
+
+      yAxisGroup.select('.domain').remove();
+      yAxisGroup.selectAll('.tick line').remove();
+    }
 
     // Add vertical crosshair line (hidden by default)
     const crosshair = g
@@ -1386,6 +1427,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
     vizMode,
     accountTransactionData,
     dimensionsKey,
+    yAxisWidth,
   ]);
 
 
@@ -1587,11 +1629,30 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
             height: '100%',
           }}
         >
+          {/* Fixed Y-axis SVG */}
+          <svg
+            ref={yAxisSvgRef}
+            width={yAxisWidth}
+            height={layoutDimensions.height}
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              zIndex: 2,
+              backgroundColor: 'var(--ion-background-color)',
+            }}
+          />
+          {/* Main chart SVG */}
           <svg
             ref={svgCallbackRef}
-            width={layoutDimensions.width}
+            width={layoutDimensions.width - yAxisWidth}
             height={layoutDimensions.height}
-            style={{ display: 'block' }}
+            style={{
+              display: 'block',
+              position: 'absolute',
+              top: 0,
+              left: yAxisWidth,
+            }}
           />
           <D3Tooltip
             visible={tooltipData.visible}
@@ -1844,6 +1905,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       tooltipData,
       scaledFontSizes,
       svgCallbackRef,
+      yAxisWidth,
       accountColors,
       accounts,
       currency,

@@ -49,6 +49,9 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
   const { fontSize } = useFontSize();
   const containerRef = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
+  const [isLandscape, setIsLandscape] = useState(
+    typeof window !== 'undefined' ? window.innerWidth > window.innerHeight : false
+  );
 
   // Desktop: horizontal split (legend width)
   const [legendWidth, setLegendWidth] = useState(300);
@@ -107,7 +110,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
     loadLegendDimensions();
   }, []);
 
-  // Handle container resize
+  // Handle container resize and orientation changes
   useEffect(() => {
     const updateDimensions = () => {
       if (!containerRef.current) return;
@@ -117,16 +120,28 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
       }
     };
 
+    const updateOrientation = () => {
+      setIsLandscape(window.innerWidth > window.innerHeight);
+    };
+
     updateDimensions();
+    updateOrientation();
+
     const resizeObserver = new ResizeObserver(() => {
       requestAnimationFrame(updateDimensions);
+      updateOrientation();
     });
 
     if (containerRef.current) {
       resizeObserver.observe(containerRef.current);
     }
 
-    return () => resizeObserver.disconnect();
+    window.addEventListener('resize', updateOrientation);
+
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener('resize', updateOrientation);
+    };
   }, []);
 
   // Save legend dimensions to Capacitor Preferences
@@ -224,8 +239,8 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
         minHeight: 0,
       }}
     >
-      {/* Header (only if title or subtitle provided) */}
-      {(title || subtitle) && (
+      {/* Header (only if title or subtitle provided, hidden on mobile) */}
+      {(title || subtitle) && !isMobile && (
         <div
           style={{
             marginBottom: '20px',
@@ -306,12 +321,13 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
         <div
           style={{
             display: 'flex',
-            flexDirection: isMobile ? 'column' : 'row',
+            flexDirection: isMobile && !isLandscape ? 'column' : 'row',
             gap: '0',
             alignItems: 'stretch',
             flex: '1 1 auto',
             minHeight: 0,
             overflow: 'visible',
+            position: 'relative', // For absolute positioning of legend in landscape
           }}
         >
           {/* Chart Container */}
@@ -324,6 +340,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
               display: 'flex',
               flexDirection: 'column',
               justifyContent: 'center',
+              marginBottom: '8px',
             }}
           >
             {/* Chart */}
@@ -448,7 +465,10 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
           {isMobile && legendDimensionsLoaded && (
             <div
               style={{
-                position: 'relative',
+                position: isLandscape ? 'absolute' : 'relative',
+                bottom: isLandscape ? `${legendHeight}px` : undefined,
+                left: isLandscape ? 0 : undefined,
+                right: isLandscape ? 0 : undefined,
                 height: '8px',
                 width: '100%',
                 flexShrink: 0,
@@ -459,7 +479,8 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
                 transition: isDragging ? 'none' : 'background-color 0.2s ease',
                 userSelect: 'none',
                 touchAction: 'none',
-                marginTop: 'auto', // Push to bottom when legend is collapsed
+                marginTop: isLandscape ? undefined : 'auto', // Push to bottom when legend is collapsed (portrait only)
+                zIndex: isLandscape ? 20 : undefined,
               }}
               onMouseDown={handleMouseDown}
               onTouchStart={handleTouchStart}
@@ -518,6 +539,10 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
           {isMobile && legendDimensionsLoaded && (
             <div
               style={{
+                position: isLandscape ? 'absolute' : 'relative',
+                bottom: isLandscape ? 0 : undefined,
+                left: isLandscape ? 0 : undefined,
+                right: isLandscape ? 0 : undefined,
                 width: '100%',
                 height: `${legendHeight}px`,
                 flex: 'none',
@@ -525,7 +550,10 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
                 flexDirection: 'column',
                 flexShrink: 0,
                 overflow: 'hidden',
-                marginTop: '12px',
+                marginTop: isLandscape ? undefined : '12px',
+                zIndex: isLandscape ? 10 : undefined,
+                backgroundColor: isLandscape ? 'var(--ion-background-color)' : undefined,
+                borderTop: isLandscape ? '1px solid var(--ion-color-light)' : undefined,
               }}
             >
               {/* Legend Container */}

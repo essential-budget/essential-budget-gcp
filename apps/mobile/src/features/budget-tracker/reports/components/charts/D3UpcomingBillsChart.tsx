@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect, useRef } from 'react';
+import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { select } from 'd3-selection';
 import { axisBottom, axisLeft } from 'd3-axis';
 import 'd3-transition'; // Import to add .transition() to selections
@@ -78,10 +78,17 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   );
   const { isMobile } = useApp();
   const svgRef = useRef<SVGSVGElement>(null);
-  const scrollContainerRef = useRef<HTMLDivElement>(null); // For horizontal scrolling
+  const yAxisSvgRef = useRef<SVGSVGElement>(null); // Fixed Y-axis SVG
+  const [scrollContainerNode, setScrollContainerNode] = useState<HTMLDivElement | null>(null);
+  const scrollContainerRef = useCallback((node: HTMLDivElement | null) => {
+    if (node) {
+      setScrollContainerNode(node);
+    }
+  }, []);
   const dimensionsRef = useRef({ width: 0, height: 0 });
   const [dimensionsKey, setDimensionsKey] = useState(0);
   const [svgWidth, setSvgWidth] = useState(800); // Track actual SVG width for scrolling
+  const [yAxisWidth, setYAxisWidth] = useState(50); // Dynamic width for Y-axis area
   const [hoveredBar, setHoveredBar] = useState<number | null>(null);
   const [hoveredLegendItem, setHoveredLegendItem] = useState<TreeLegendItem | null>(null);
   const [tooltipData, setTooltipData] = useState<{
@@ -94,6 +101,41 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
   // Recalculate scaled font sizes when fontSize changes
   const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
+
+  // Manual touch scroll handling for mobile (needs passive: false to preventDefault)
+  useEffect(() => {
+    if (!scrollContainerNode) return;
+
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let scrollStartX = 0;
+    let scrollStartY = 0;
+
+    const handleTouchStart = (e: TouchEvent) => {
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+      scrollStartX = scrollContainerNode.scrollLeft;
+      scrollStartY = scrollContainerNode.scrollTop;
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      const deltaX = touchStartX - e.touches[0].clientX;
+      const deltaY = touchStartY - e.touches[0].clientY;
+      scrollContainerNode.scrollLeft = scrollStartX + deltaX;
+      scrollContainerNode.scrollTop = scrollStartY + deltaY;
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+    };
+
+    scrollContainerNode.addEventListener('touchstart', handleTouchStart, { passive: true });
+    scrollContainerNode.addEventListener('touchmove', handleTouchMove, { passive: false });
+
+    return () => {
+      scrollContainerNode.removeEventListener('touchstart', handleTouchStart);
+      scrollContainerNode.removeEventListener('touchmove', handleTouchMove);
+    };
+  }, [scrollContainerNode]);
 
   // Reset offset when period changes
   useEffect(() => {
@@ -236,11 +278,12 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   // Render chart with D3
   useEffect(() => {
     const dimensions = dimensionsRef.current;
-    if (!svgRef.current || !chartData.length || dimensions.width === 0) {
+    if (!svgRef.current || !yAxisSvgRef.current || !chartData.length || dimensions.width === 0) {
       return;
     }
 
     const svg = select(svgRef.current);
+    const yAxisSvg = select(yAxisSvgRef.current);
     const isMobile = dimensions.width < 768;
 
     // Minimum bar width for horizontal scrolling
@@ -251,8 +294,11 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     const numBars = chartData.length;
     const totalBarWidth = numBars * MIN_BAR_WIDTH;
 
-    // Use either container width or calculated width (whichever is larger)
-    const chartWidth = Math.max(dimensions.width, totalBarWidth);
+    // Available width for chart content (excluding fixed Y-axis)
+    const availableWidth = dimensions.width - yAxisWidth;
+
+    // Use either available width or calculated width (whichever is larger)
+    const chartContentWidth = Math.max(availableWidth, totalBarWidth);
 
     // Truncate long labels to prevent cropping
     const MAX_LABEL_LENGTH = isMobile ? 12 : 15;
@@ -292,24 +338,26 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     const maxBottomMargin = Math.floor(dimensions.height * (isMobile ? 0.4 : 0.35));
     const bottomMargin = Math.min(Math.ceil(rotatedHeight) + 20, maxBottomMargin);
 
-    const margins = {
+    // Margins for scrollable chart (no left margin - Y-axis is separate)
+    const chartMargins = {
       top: 10,
       right: isMobile ? 10 : 20,
       bottom: bottomMargin,
-      left: 70, // Currency labels are consistently sized
+      left: 0,
     };
 
     const dims = calculateDimensions(
-      chartWidth, // Use calculated chart width instead of container width
+      chartContentWidth,
       dimensions.height,
-      margins,
+      chartMargins,
     );
 
     // Update SVG width state for horizontal scrolling
-    setSvgWidth(chartWidth);
+    setSvgWidth(chartContentWidth);
 
     // Clear previous content
     svg.selectAll('*').remove();
+    yAxisSvg.selectAll('*').remove();
 
     // Create data with truncated labels for x-axis, preserving original order
     const chartDataWithTruncated = chartData.map((d, index) => ({
@@ -330,10 +378,10 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       [dims.innerHeight, 0],
     );
 
-    // Create chart group
+    // Create chart group (no left offset since Y-axis is separate)
     const g = svg
       .append('g')
-      .attr('transform', `translate(${dims.marginLeft},${dims.marginTop})`);
+      .attr('transform', `translate(0,${dims.marginTop})`);
 
     // Add grid lines
     g.append('g')
@@ -367,13 +415,13 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
         const index = chartDataWithTruncated.findIndex((item) => item === d);
         setHoveredBar(index);
 
-        const container = scrollContainerRef.current?.getBoundingClientRect();
+        const container = scrollContainerNode?.getBoundingClientRect();
 
         if (container) {
           setTooltipData({
             visible: true,
             position: {
-              x: event.clientX - container.left,
+              x: event.clientX - container.left + yAxisWidth,
               y: event.clientY - container.top,
             },
             data: d,
@@ -387,13 +435,13 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
           .attr('stroke-width', 2);
       })
       .on('mousemove', (event: any, d: any) => {
-        const container = scrollContainerRef.current?.getBoundingClientRect();
+        const container = scrollContainerNode?.getBoundingClientRect();
 
         if (container) {
           setTooltipData({
             visible: true,
             position: {
-              x: event.clientX - container.left,
+              x: event.clientX - container.left + yAxisWidth,
               y: event.clientY - container.top,
             },
             data: d,
@@ -448,40 +496,74 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
 
     g.select('.x-axis').select('.domain').remove();
 
-    // Add Y axis
+    // Render Y-axis in fixed SVG
     // Y-axis values are in major units (dollars) from getUpcomingBills
-    const yAxis = axisLeft(yScale)
-      .ticks(5)
-      .tickFormat((d) => {
-        const value = d as number;
-        // For values >= 1000, use compact notation
-        if (Math.abs(value) >= 1000) {
-          return new Intl.NumberFormat('en-US', {
-            style: 'currency',
-            currency,
-            notation: 'compact',
-            maximumFractionDigits: 1,
-          }).format(value);
-        }
-        // For smaller values, use standard formatting with no decimals
+    const formatYAxisValue = (d: number) => {
+      const value = d as number;
+      // For values >= 1000, use compact notation
+      if (Math.abs(value) >= 1000) {
         return new Intl.NumberFormat('en-US', {
           style: 'currency',
           currency,
-          minimumFractionDigits: 0,
-          maximumFractionDigits: 0,
+          notation: 'compact',
+          maximumFractionDigits: 1,
         }).format(value);
-      });
+      }
+      // For smaller values, use standard formatting with no decimals
+      return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency,
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+      }).format(value);
+    };
 
-    g.append('g')
-      .attr('class', 'y-axis')
+    // Measure the widest Y-axis label to determine axis width
+    const yTickValues = yScale.ticks(5);
+    let maxLabelWidth = 0;
+    yTickValues.forEach((tickValue) => {
+      const labelText = formatYAxisValue(tickValue);
+      const tempText = yAxisSvg
+        .append('text')
+        .style('font-size', `${scaledFontSizes.yAxisTick}px`)
+        .style('font-family', 'var(--ion-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif)')
+        .style('visibility', 'hidden')
+        .text(labelText);
+      const labelWidth = (tempText.node() as SVGTextElement)?.getComputedTextLength() || 0;
+      maxLabelWidth = Math.max(maxLabelWidth, labelWidth);
+      tempText.remove();
+    });
+
+    // Calculate Y-axis width: label width + padding
+    // Use a small multiplier (1.1) to account for any font rendering differences
+    const measuredWidth = Math.ceil(maxLabelWidth * 1.1);
+    const leftPadding = 4;
+    const rightPadding = 6;
+    const calculatedYAxisWidth = measuredWidth + leftPadding + rightPadding;
+
+    // Update Y-axis width state if changed
+    if (calculatedYAxisWidth !== yAxisWidth) {
+      setYAxisWidth(calculatedYAxisWidth);
+    }
+
+    const yAxis = axisLeft(yScale)
+      .ticks(5)
+      .tickFormat((d) => formatYAxisValue(d as number));
+
+    // Position axis so labels are left-aligned with small padding
+    const yAxisGroup = yAxisSvg
+      .append('g')
+      .attr('transform', `translate(${calculatedYAxisWidth - rightPadding},${dims.marginTop})`);
+
+    yAxisGroup
       .call(yAxis)
       .selectAll('text')
       .style('font-size', `${scaledFontSizes.yAxisTick}px`)
       .style('fill', 'var(--ion-text-color)');
 
-    g.select('.y-axis').select('.domain').remove();
-    g.selectAll('.y-axis .tick line').remove();
-  }, [chartData, fontSize, scaledFontSizes, currency, dimensionsKey]);
+    yAxisGroup.select('.domain').remove();
+    yAxisGroup.selectAll('.tick line').remove();
+  }, [chartData, fontSize, scaledFontSizes, currency, dimensionsKey, yAxisWidth]);
 
   // Separate effect for hover opacity updates (doesn't trigger re-render of entire chart)
   useEffect(() => {
@@ -529,14 +611,14 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
       );
 
     // Scroll the highlighted bar into view
-    if (scrollToIndex !== null && scrollContainerRef.current) {
+    if (scrollToIndex !== null && scrollContainerNode) {
       const bar = svg.selectAll('.bar').nodes()[scrollToIndex] as SVGRectElement;
       if (bar) {
         const barBBox = bar.getBBox();
         const barX = barBBox.x;
         const barWidth = barBBox.width;
-        const containerScrollLeft = scrollContainerRef.current.scrollLeft;
-        const containerWidth = scrollContainerRef.current.clientWidth;
+        const containerScrollLeft = scrollContainerNode.scrollLeft;
+        const containerWidth = scrollContainerNode.clientWidth;
 
         // Calculate if bar is outside the visible area
         const barLeft = barX;
@@ -547,7 +629,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
         // Scroll to center the bar if it's not fully visible
         if (barLeft < visibleLeft || barRight > visibleRight) {
           const scrollTarget = barLeft - containerWidth / 2 + barWidth / 2;
-          scrollContainerRef.current.scrollTo({
+          scrollContainerNode.scrollTo({
             left: Math.max(0, scrollTarget),
             behavior: 'smooth',
           });
@@ -643,45 +725,52 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
         ref={containerRef}
         style={{
           position: 'relative',
-          width: '100%',
-          height: '100%',
+          width: layoutDimensions.width,
+          height: layoutDimensions.height,
         }}
       >
+        {/* Fixed Y-axis SVG */}
+        <svg
+          ref={yAxisSvgRef}
+          width={yAxisWidth}
+          height={layoutDimensions.height}
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            zIndex: 2,
+            backgroundColor: 'var(--ion-background-color)',
+          }}
+        />
+
         {/* Chart scroll container */}
         <div
           ref={scrollContainerRef}
           style={{
-            position: 'relative',
-            width: '100%',
-            height: '100%',
-            overflowX: 'auto', // Enable horizontal scrolling
-            overflowY: 'hidden',
+            position: 'absolute',
+            top: 0,
+            left: yAxisWidth,
+            right: 0,
+            bottom: 0,
+            overflow: 'auto',
+            WebkitOverflowScrolling: 'touch',
+            overscrollBehavior: 'contain',
           }}
         >
           <svg
             ref={svgRef}
-            width={svgWidth} // Use calculated width for scrolling
+            width={svgWidth}
             height={layoutDimensions.height}
-            style={{ display: 'block', minWidth: layoutDimensions.width }}
+            style={{
+              display: 'block',
+              minWidth: layoutDimensions.width - yAxisWidth,
+            }}
           />
         </div>
 
         {/* Scroll indicators - fade gradients on edges */}
-        {svgWidth > layoutDimensions.width && (
+        {svgWidth > layoutDimensions.width - yAxisWidth && (
           <>
-            {/* Left scroll indicator */}
-            <div
-              style={{
-                position: 'absolute',
-                left: 0,
-                top: 0,
-                bottom: 0,
-                width: '40px',
-                background: 'linear-gradient(to right, var(--ion-background-color), transparent)',
-                pointerEvents: 'none',
-                zIndex: 1,
-              }}
-            />
             {/* Right scroll indicator */}
             <div
               style={{

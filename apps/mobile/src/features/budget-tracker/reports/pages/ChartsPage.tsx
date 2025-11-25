@@ -421,18 +421,20 @@ const ChartsPage: React.FC = () => {
             settingsButton={toolbarSettingsButton}
           />
           <div className="chart-full-container">
-            <h2
-              style={{
-                margin: 0,
-                marginBottom: '20px',
-                fontSize: `${scaledFontSizes.pageTitle}px`,
-                fontWeight: 600,
-                textAlign: isMobile ? 'center' : 'left',
-                color: 'var(--ion-text-color)',
-              }}
-            >
-              {currentChartTitle}
-            </h2>
+            {!isMobile && (
+              <h2
+                style={{
+                  margin: 0,
+                  marginBottom: '20px',
+                  fontSize: `${scaledFontSizes.pageTitle}px`,
+                  fontWeight: 600,
+                  textAlign: 'left',
+                  color: 'var(--ion-text-color)',
+                }}
+              >
+                {currentChartTitle}
+              </h2>
+            )}
             {renderChart()}
           </div>
         </div>
