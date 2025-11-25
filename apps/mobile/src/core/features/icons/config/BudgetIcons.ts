@@ -7,7 +7,7 @@ export interface BudgetIcon {
   systemOnly?: boolean;
 }
 
-const CATEGORIES = {
+export const ICON_CATEGORIES = {
   BANKING_AND_FINANCE: 'Banking & Finance',
   BUSINESS_AND_WORK: 'Business & Work',
   HOUSING: 'Housing',
@@ -24,6 +24,12 @@ const CATEGORIES = {
   SUBSCRIPTIONS: 'Subscriptions',
   TRACKING: 'Tracking',
 } as const;
+
+/** List of all icon category names for use in icon picker and AI suggestions */
+export const ICON_CATEGORY_NAMES = Object.values(ICON_CATEGORIES);
+
+// Keep internal reference for BudgetIcons array
+const CATEGORIES = ICON_CATEGORIES;
 
 /**
  * Comprehensive budgeting item set with legacy mappings, search synonyms, and categories

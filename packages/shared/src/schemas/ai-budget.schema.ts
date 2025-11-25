@@ -76,7 +76,13 @@ const aiItemSchema = z.object({
  * Backup schema versions (omit sort field, same as backup.schema.ts)
  */
 const aiBudgetSchema = BudgetBaseSchema.omit({ sort: true });
-const aiAccountSchema = AccountBaseSchema.omit({ sort: true });
+const aiAccountSchema = AccountBaseSchema.omit({ sort: true })
+  .extend({
+    icn: z.enum(iconEnumValues), // REQUIRED - valid BudgetingIcons enum values (for JSON Schema generation)
+    clr: colorRequiredSchema, // REQUIRED color
+    bg: colorRequiredSchema, // REQUIRED color
+  })
+  .strip(); // Strip extra keys instead of erroring
 const aiCategorySchema = CategoryBaseSchema.omit({ sort: true })
   .extend({
     icn: z.enum(iconEnumValues), // REQUIRED - valid BudgetingIcons enum values (for JSON Schema generation)

@@ -433,6 +433,7 @@ CRITICAL RULES:
       itemCount: importResult.itemCount,
       accountCount: importResult.accountCount,
       categoryCount: importResult.categoryCount,
+      customIconCount: importResult.customIconCount,
       tokens: aiResponse.tokens,
       model: aiResponse.model,
     });

@@ -51,6 +51,13 @@ export type { Transaction } from '../schemas/budget-tracker/transaction.schema';
 export { ItemEventStatusSchema } from '../schemas/budget-tracker/history.schema';
 export type { ItemEventStatus as ItemEventStatusType } from '../schemas/budget-tracker/history.schema';
 
+// Custom icon helpers
+export {
+  isCustomIconReference,
+  extractCustomIconKey,
+  createCustomIconReference,
+} from '../schemas/budget-tracker/custom-icon.schema';
+
 // Import these for use in the Item type below (runtime-only properties)
 import type { ItemPersisted } from '../schemas/budget-tracker/item.schema';
 import type { Category } from '../schemas/budget-tracker/category.schema';

@@ -37,7 +37,7 @@ import { SortableTreeItem } from '.';
 import { useIonToast } from '@ionic/react';
 import './SortableTree.scss';
 import { useTheme } from '@/core/contexts/ThemeContext';
-import { Icon } from '../Icon';
+import { Icon, CustomIcon } from '../Icon';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 
 const measuring = {
@@ -249,9 +249,14 @@ export function SortableTree({
               icon,
               iconColor,
               iconBackgroundColor,
+              customIconSvg,
             }) => {
-              // Check if this is a custom icon (not default/undefined)
-              const isCustomIcon = icon && icon !== 'GripHorizontal';
+              // Check if this is a custom icon (has SVG data)
+              const hasCustomIcon = !!customIconSvg;
+              // Check if icon is a custom icon reference but SVG not loaded yet
+              const isCustomIconLoading = icon?.startsWith('custom:') && !customIconSvg;
+              // Check if this has any icon styling (not default/undefined)
+              const hasIconStyling = icon && icon !== 'GripHorizontal';
 
               return (
                 <SortableTreeItem
@@ -274,13 +279,30 @@ export function SortableTree({
                   disableDragging={!onDrop}
                   grabHandle={
                     <span style={{ display: 'inline-flex', alignItems: 'center', opacity: !onDrop ? 0.5 : 1 }}>
-                      <Icon
-                        icon={icon as BudgetingIcons}
-                        color={iconColor}
-                        backgroundColor={iconBackgroundColor}
-                        border={isCustomIcon || undefined}
-                        useCssBorderColor={isCustomIcon || undefined}
-                      />
+                      {hasCustomIcon ? (
+                        <CustomIcon
+                          svg={customIconSvg}
+                          color={iconColor}
+                          backgroundColor={iconBackgroundColor}
+                          border={true}
+                        />
+                      ) : isCustomIconLoading ? (
+                        // Custom icon expected but SVG not loaded yet - show placeholder
+                        <Icon
+                          icon={BudgetingIcons.Landmark}
+                          color={iconColor}
+                          backgroundColor={iconBackgroundColor}
+                          border={true}
+                        />
+                      ) : (
+                        <Icon
+                          icon={icon as BudgetingIcons}
+                          color={iconColor}
+                          backgroundColor={iconBackgroundColor}
+                          border={hasIconStyling || undefined}
+                          useCssBorderColor={hasIconStyling || undefined}
+                        />
+                      )}
                     </span>
                   }
                 />

@@ -153,6 +153,7 @@ const CategoriesToolbar = forwardRef<
         category={isEditing ? selectedCategory : undefined}
         parentCategory={!isEditing ? selectedCategory : undefined}
         isSaving={isSaving}
+        budgetId={categories[0]?.bgt || selectedCategory?.bgt || ''}
       />
 
       {selectedCategory && (

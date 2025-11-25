@@ -20,15 +20,6 @@ export class TrackedAIProvider {
   }
 
   /**
-   * Get provider configuration for reasoning level
-   */
-  private getProviderForReasoningLevel(level: ReasoningLevel) {
-    // Map reasoning level to model - currently all use gemini-2.5-pro
-    const model = process.env[`GEMINI_MODEL_${level.toUpperCase()}`] || 'gemini-2.5-pro';
-    return { provider: 'gemini' as const, model };
-  }
-
-  /**
    * Check if user has exceeded monthly token limit
    */
   private async checkTokenLimit(userId: string): Promise<void> {
@@ -191,7 +182,7 @@ export class TrackedAIProvider {
    * Generate unique request ID for tracking
    */
   private generateRequestId(): string {
-    return `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    return `req_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
   }
 
   /**

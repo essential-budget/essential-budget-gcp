@@ -8,6 +8,10 @@ import {
   ItemBaseSchema,
 } from '../budget-tracker';
 import {
+  CustomIconBackupSchema,
+  CustomIconCategoryBackupSchema,
+} from '../budget-tracker/custom-icon.schema';
+import {
   nameSchema,
   descriptionSchema,
   colorRequiredSchema,
@@ -472,6 +476,11 @@ export const backupDataSchema = z
         return circularCategories.length === 0;
       }, 'Circular parent reference detected (check console for details)'),
     items: z.array(backupItemSchema),
+    // Custom icons - optional for backward compatibility with older backups
+    customIcons: z.array(CustomIconBackupSchema).optional(),
+    // Custom icon categories - user-created categories (system categories are predefined)
+    // Optional for backward compatibility with older backups
+    customIconCategories: z.array(CustomIconCategoryBackupSchema).optional(),
   })
   .strip() // Strip extra keys instead of erroring - makes schema more robust when AI includes unexpected fields
   .refine((data) => {
@@ -568,6 +577,11 @@ export type ValidatedBackupAccount = z.infer<typeof backupAccountSchema>;
 export type ValidatedBackupCategory = z.infer<typeof backupCategorySchema>;
 export type ValidatedBackupItem = z.infer<typeof backupItemSchema>;
 export type ValidatedBackupSchedule = z.infer<typeof backupScheduleSchema>;
+// Re-export custom icon types for backup consumers
+export type {
+  CustomIconBackup as ValidatedBackupCustomIcon,
+  CustomIconCategoryBackup as ValidatedBackupCustomIconCategory,
+} from '../budget-tracker/custom-icon.schema';
 
 /**
  * Validation function with detailed error reporting

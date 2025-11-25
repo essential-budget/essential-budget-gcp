@@ -52,7 +52,7 @@ const BudgetMethodSelector: React.FC<BudgetMethodSelectorProps> = ({
       icon: 'copy-blue',
       timeEstimate: '10-15 minutes',
       features: [
-        'Use ChatGPT, Claude, or Gemini',
+        'Use any AI',
         'Copy AI prompt, paste response',
         'Completely free',
       ],
