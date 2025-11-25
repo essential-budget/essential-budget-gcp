@@ -122,8 +122,8 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     useState<TreeLegendItem | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [displayLevels, setDisplayLevels] = useState({
-    incomeCategories: true,
-    incomeSubcategories: true,
+    incomeCategories: false,
+    incomeSubcategories: false,
     incomeItems: true,
     accounts: true,
     expenseCategories: true,
@@ -1371,7 +1371,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       <StandardModalLayout
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
-        title="Cash Flow Analysis - Flow Diagram"
+        title="Flow Diagram"
         hideSave
       >
         <IonList>

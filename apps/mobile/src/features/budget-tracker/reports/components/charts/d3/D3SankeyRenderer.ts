@@ -795,7 +795,7 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
 
   // Minimum inner width: enough for Sankey nodes/links to be readable
   const numColumns = nodesByDepth.size || 4;
-  const minInnerWidth = Math.max(300, numColumns * 50); // 50px per column, min 300px
+  const minInnerWidth = Math.max(400, numColumns * 80); // 80px per column, min 400px
   const minWidth = margins.left + margins.right + minInnerWidth;
 
   // Minimum inner height: prevent label overlap

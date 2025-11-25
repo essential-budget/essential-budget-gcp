@@ -1,6 +1,13 @@
-import React, { useRef, useState, useEffect, ReactNode } from 'react';
+import React, {
+  useRef,
+  useState,
+  useEffect,
+  useCallback,
+  ReactNode,
+} from 'react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useFontSize } from '@/core/hooks/useFontSize';
+import { useTheme } from '@/core/contexts/ThemeContext';
 import { StorageUtils } from '@/core/utils/StorageUtils';
 
 interface ChartLayoutProps {
@@ -13,7 +20,10 @@ interface ChartLayoutProps {
   /** Settings button/icon to show on right side of toolbar (optional) */
   settingsButton?: ReactNode;
   /** Chart SVG element */
-  chart: (containerRef: React.RefObject<HTMLDivElement | null>, dimensions: { width: number; height: number }) => ReactNode;
+  chart: (
+    containerRef: React.RefObject<HTMLDivElement | null>,
+    dimensions: { width: number; height: number },
+  ) => ReactNode;
   /** Legend/summary sidebar content */
   legend: ReactNode;
   /** Loading state */
@@ -46,11 +56,14 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
   emptyMessage,
 }) => {
   const { isMobile } = useApp();
-  const { fontSize } = useFontSize();
+  const { isDark: isDarkMode } = useTheme();
+  useFontSize(); // Subscribe to font size changes for re-render
   const containerRef = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const [isLandscape, setIsLandscape] = useState(
-    typeof window !== 'undefined' ? window.innerWidth > window.innerHeight : false
+    typeof window !== 'undefined'
+      ? window.innerWidth > window.innerHeight
+      : false,
   );
 
   // Desktop: horizontal split (legend width)
@@ -124,23 +137,47 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
       setIsLandscape(window.innerWidth > window.innerHeight);
     };
 
+    // Cap legend height at 50% of container when window resizes (so splitter remains reachable)
+    // Only called on window resize, NOT during user dragging
+    const capLegendHeight = () => {
+      if (!containerRef.current) return;
+      const containerHeight =
+        containerRef.current.parentElement?.getBoundingClientRect().height ||
+        window.innerHeight;
+      const maxHeight = Math.floor(containerHeight * 0.5);
+      setLegendHeight((currentHeight) => {
+        // Only cap if legend is open (height > 50) and exceeds max
+        if (currentHeight > 50 && currentHeight > maxHeight) {
+          return maxHeight;
+        }
+        return currentHeight;
+      });
+    };
+
     updateDimensions();
     updateOrientation();
 
     const resizeObserver = new ResizeObserver(() => {
       requestAnimationFrame(updateDimensions);
       updateOrientation();
+      // Don't cap here - only on window resize
     });
 
     if (containerRef.current) {
       resizeObserver.observe(containerRef.current);
     }
 
-    window.addEventListener('resize', updateOrientation);
+    // Only cap legend height on actual window resize (e.g., orientation change)
+    const handleWindowResize = () => {
+      updateOrientation();
+      capLegendHeight();
+    };
+
+    window.addEventListener('resize', handleWindowResize);
 
     return () => {
       resizeObserver.disconnect();
-      window.removeEventListener('resize', updateOrientation);
+      window.removeEventListener('resize', handleWindowResize);
     };
   }, []);
 
@@ -157,7 +194,10 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
   useEffect(() => {
     const saveLegendHeight = async () => {
       if (legendHeight >= 0 && legendHeight <= 600) {
-        await StorageUtils.set('chartLayout.legendHeight', String(legendHeight));
+        await StorageUtils.set(
+          'chartLayout.legendHeight',
+          String(legendHeight),
+        );
       }
     };
     saveLegendHeight();
@@ -165,6 +205,54 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
 
   // Track if current drag is vertical (mobile) or horizontal (desktop)
   const isDraggingVerticalRef = useRef(false);
+
+  // Track last tap time for double-tap detection on mobile splitter
+  const lastTapTimeRef = useRef(0);
+
+  // Mobile legend scroll container - use callback ref for manual touch handling
+  const [legendScrollNode, setLegendScrollNode] =
+    useState<HTMLDivElement | null>(null);
+  const legendScrollRef = useCallback((node: HTMLDivElement | null) => {
+    if (node) {
+      setLegendScrollNode(node);
+    }
+  }, []);
+
+  // Manual touch scroll handling for mobile legend (same pattern as charts)
+  useEffect(() => {
+    if (!legendScrollNode) return;
+
+    let touchStartY = 0;
+    let scrollStartY = 0;
+
+    const handleTouchStart = (e: TouchEvent) => {
+      touchStartY = e.touches[0].clientY;
+      scrollStartY = legendScrollNode.scrollTop;
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      const touchY = e.touches[0].clientY;
+      const deltaY = touchStartY - touchY;
+      legendScrollNode.scrollTop = scrollStartY + deltaY;
+
+      // Prevent default to stop page scroll, but only if we can scroll
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+    };
+
+    legendScrollNode.addEventListener('touchstart', handleTouchStart, {
+      passive: true,
+    });
+    legendScrollNode.addEventListener('touchmove', handleTouchMove, {
+      passive: false,
+    });
+
+    return () => {
+      legendScrollNode.removeEventListener('touchstart', handleTouchStart);
+      legendScrollNode.removeEventListener('touchmove', handleTouchMove);
+    };
+  }, [legendScrollNode]);
 
   // Handle mouse drag for resizing (desktop - horizontal)
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -182,7 +270,30 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
   };
 
   // Handle touch drag for resizing (mobile - vertical)
+  // Also detects double-tap to toggle legend
   const handleTouchStart = (e: React.TouchEvent) => {
+    const now = Date.now();
+    const timeSinceLastTap = now - lastTapTimeRef.current;
+
+    // Double-tap detected (within 300ms)
+    if (timeSinceLastTap < 300 && timeSinceLastTap > 0) {
+      // Toggle legend
+      if (legendOpen) {
+        setLegendHeight(0);
+      } else {
+        const containerHeight = containerRef.current?.parentElement
+          ? containerRef.current.parentElement.getBoundingClientRect().height
+          : 400;
+        const targetHeight = isLandscape
+          ? containerHeight - 16
+          : Math.floor(containerHeight * 0.4);
+        setLegendHeight(targetHeight);
+      }
+      lastTapTimeRef.current = 0; // Reset to prevent triple-tap
+      return; // Don't start dragging
+    }
+
+    lastTapTimeRef.current = now;
     setIsDragging(true);
     isDraggingVerticalRef.current = true;
     dragStartY.current = e.touches[0].clientY;
@@ -192,15 +303,40 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
   useEffect(() => {
     if (!isDragging) return;
 
+    // Get container dimensions for max bounds (keep slider visible)
+    const getMaxHeight = () => {
+      if (!containerRef.current?.parentElement) return 600;
+      // Leave just 16px so slider stays visible at top
+      return (
+        containerRef.current.parentElement.getBoundingClientRect().height - 16
+      );
+    };
+
+    const getMaxWidth = () => {
+      if (!containerRef.current?.parentElement) return 600;
+      // Leave at least 100px for chart visibility
+      return (
+        containerRef.current.parentElement.getBoundingClientRect().width - 100
+      );
+    };
+
     // Mouse move - check direction based on context
     const handleMouseMove = (e: MouseEvent) => {
       if (isDraggingVerticalRef.current) {
         const deltaY = dragStartY.current - e.clientY;
-        const newHeight = Math.max(0, Math.min(600, dragStartHeight.current + deltaY));
+        const maxHeight = getMaxHeight();
+        const newHeight = Math.max(
+          0,
+          Math.min(maxHeight, dragStartHeight.current + deltaY),
+        );
         setLegendHeight(newHeight);
       } else {
         const deltaX = dragStartX.current - e.clientX;
-        const newWidth = Math.max(0, Math.min(600, dragStartWidth.current + deltaX));
+        const maxWidth = getMaxWidth();
+        const newWidth = Math.max(
+          0,
+          Math.min(maxWidth, dragStartWidth.current + deltaX),
+        );
         setLegendWidth(newWidth);
       }
     };
@@ -208,7 +344,11 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
     // Touch move - always vertical
     const handleTouchMove = (e: TouchEvent) => {
       const deltaY = dragStartY.current - e.touches[0].clientY;
-      const newHeight = Math.max(0, Math.min(600, dragStartHeight.current + deltaY));
+      const maxHeight = getMaxHeight();
+      const newHeight = Math.max(
+        0,
+        Math.min(maxHeight, dragStartHeight.current + deltaY),
+      );
       setLegendHeight(newHeight);
     };
 
@@ -340,7 +480,20 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
               display: 'flex',
               flexDirection: 'column',
               justifyContent: 'center',
-              marginBottom: '8px',
+              // Account for absolutely positioned legend + splitter + margins on desktop
+              marginRight:
+                !isMobile && legendDimensionsLoaded
+                  ? legendOpen
+                    ? `${legendWidth + 32}px`
+                    : '8px' // legend + margins (24) + splitter (8) when open, just splitter when closed
+                  : undefined,
+              // Account for absolutely positioned legend + splitter on mobile
+              marginBottom:
+                isMobile && legendDimensionsLoaded
+                  ? legendOpen
+                    ? `${legendHeight + 8}px`
+                    : '8px' // legend + splitter when open, just splitter when closed
+                  : undefined,
             }}
           >
             {/* Chart */}
@@ -360,66 +513,49 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
           {!isMobile && legendDimensionsLoaded && (
             <div
               style={{
-                position: 'relative',
+                position: 'absolute',
+                right: legendOpen ? `${legendWidth + 24}px` : 0, // legend width + margins (8 left + 16 right) when open, edge when closed
+                top: 0,
+                bottom: 0,
                 width: '8px',
-                flexShrink: 0,
                 cursor: legendOpen ? 'col-resize' : 'ew-resize',
-                backgroundColor: isHovering || isDragging
-                  ? 'var(--ion-color-primary)'
-                  : 'var(--ion-color-light)',
+                backgroundColor:
+                  isHovering || isDragging
+                    ? 'var(--ion-color-primary)'
+                    : isDarkMode
+                      ? '#3a3a3a'
+                      : 'var(--ion-color-light-shade)',
                 transition: isDragging ? 'none' : 'background-color 0.2s ease',
                 userSelect: 'none',
+                zIndex: 20,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '3px',
               }}
               onMouseDown={handleMouseDown}
               onMouseEnter={() => setIsHovering(true)}
               onMouseLeave={() => setIsHovering(false)}
+              onDoubleClick={() => setLegendWidth(legendOpen ? 0 : 300)}
             >
-              {/* Toggle Arrow Button */}
-              <button
-                style={{
-                  position: 'absolute',
-                  bottom: '0',
-                  left: '50%',
-                  transform: 'translateX(-50%)',
-                  width: '24px',
-                  height: '24px',
-                  borderRadius: '50%',
-                  border: '1px solid var(--ion-color-medium)',
-                  backgroundColor: 'var(--ion-background-color)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: 0,
-                  zIndex: 10,
-                  pointerEvents: 'auto',
-                }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setLegendWidth(legendOpen ? 0 : 300);
-                }}
-                aria-label={legendOpen ? 'Hide legend' : 'Show legend'}
-              >
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 12 12"
-                  fill="none"
+              {/* Grip dots */}
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
                   style={{
-                    transform: legendOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                    transition: 'transform 0.2s ease',
+                    width: '4px',
+                    height: '4px',
+                    borderRadius: '50%',
+                    backgroundColor:
+                      isHovering || isDragging
+                        ? 'rgba(255,255,255,0.9)'
+                        : isDarkMode
+                          ? 'rgba(255,255,255,0.5)'
+                          : 'rgba(0,0,0,0.3)',
                   }}
-                >
-                  <path
-                    d="M3 4.5L6 7.5L9 4.5"
-                    stroke="var(--ion-color-medium)"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    transform="rotate(90 6 6)"
-                  />
-                </svg>
-              </button>
+                />
+              ))}
             </div>
           )}
 
@@ -427,14 +563,17 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
           {!isMobile && legendDimensionsLoaded && (
             <div
               style={{
+                position: 'absolute',
+                right: 16,
+                top: 0,
+                bottom: 0,
                 width: `${legendWidth}px`,
-                flex: 'none',
                 display: legendWidth === 0 ? 'none' : 'flex',
                 flexDirection: 'column',
                 gap: '20px',
-                flexShrink: 0,
-                paddingLeft: '12px',
                 overflow: 'hidden',
+                backgroundColor: 'var(--ion-background-color)',
+                zIndex: 10,
               }}
             >
               <div
@@ -465,73 +604,65 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
           {isMobile && legendDimensionsLoaded && (
             <div
               style={{
-                position: isLandscape ? 'absolute' : 'relative',
-                bottom: isLandscape ? `${legendHeight}px` : undefined,
-                left: isLandscape ? 0 : undefined,
-                right: isLandscape ? 0 : undefined,
+                position: 'absolute',
+                bottom: `${legendHeight}px`,
+                left: 0,
+                right: 0,
                 height: '8px',
                 width: '100%',
-                flexShrink: 0,
                 cursor: legendOpen ? 'row-resize' : 'ns-resize',
-                backgroundColor: isHovering || isDragging
-                  ? 'var(--ion-color-primary)'
-                  : 'var(--ion-color-light)',
+                backgroundColor:
+                  isHovering || isDragging
+                    ? 'var(--ion-color-primary)'
+                    : isDarkMode
+                      ? '#3a3a3a'
+                      : 'var(--ion-color-light-shade)',
                 transition: isDragging ? 'none' : 'background-color 0.2s ease',
                 userSelect: 'none',
                 touchAction: 'none',
-                marginTop: isLandscape ? undefined : 'auto', // Push to bottom when legend is collapsed (portrait only)
-                zIndex: isLandscape ? 20 : undefined,
+                zIndex: 20,
+                display: 'flex',
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '3px',
               }}
               onMouseDown={handleMouseDown}
               onTouchStart={handleTouchStart}
               onMouseEnter={() => setIsHovering(true)}
               onMouseLeave={() => setIsHovering(false)}
+              onDoubleClick={() => {
+                if (legendOpen) {
+                  setLegendHeight(0);
+                } else {
+                  const containerHeight = containerRef.current?.parentElement
+                    ? containerRef.current.parentElement.getBoundingClientRect()
+                        .height
+                    : 400;
+                  const targetHeight = isLandscape
+                    ? containerHeight - 16
+                    : Math.floor(containerHeight * 0.4);
+                  setLegendHeight(targetHeight);
+                }
+              }}
             >
-              {/* Toggle Arrow Button */}
-              <button
-                style={{
-                  position: 'absolute',
-                  right: '16px',
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  width: '24px',
-                  height: '24px',
-                  borderRadius: '50%',
-                  border: '1px solid var(--ion-color-medium)',
-                  backgroundColor: 'var(--ion-background-color)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: 0,
-                  zIndex: 10,
-                  pointerEvents: 'auto',
-                }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setLegendHeight(legendOpen ? 0 : 200);
-                }}
-                aria-label={legendOpen ? 'Hide legend' : 'Show legend'}
-              >
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 12 12"
-                  fill="none"
+              {/* Grip dots */}
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
                   style={{
-                    transform: legendOpen ? 'rotate(0deg)' : 'rotate(180deg)',
-                    transition: 'transform 0.2s ease',
+                    width: '4px',
+                    height: '4px',
+                    borderRadius: '50%',
+                    backgroundColor:
+                      isHovering || isDragging
+                        ? 'rgba(255,255,255,0.9)'
+                        : isDarkMode
+                          ? 'rgba(255,255,255,0.5)'
+                          : 'rgba(0,0,0,0.3)',
                   }}
-                >
-                  <path
-                    d="M3 4.5L6 7.5L9 4.5"
-                    stroke="var(--ion-color-medium)"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </button>
+                />
+              ))}
             </div>
           )}
 
@@ -539,25 +670,22 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
           {isMobile && legendDimensionsLoaded && (
             <div
               style={{
-                position: isLandscape ? 'absolute' : 'relative',
-                bottom: isLandscape ? 0 : undefined,
-                left: isLandscape ? 0 : undefined,
-                right: isLandscape ? 0 : undefined,
-                width: '100%',
+                position: 'absolute',
+                bottom: 0,
+                left: dimensions.width < 768 ? 8 : 16, // 8px on phone, 16px on tablet
+                right: dimensions.width < 768 ? 8 : 16,
                 height: `${legendHeight}px`,
-                flex: 'none',
                 display: legendHeight === 0 ? 'none' : 'flex',
                 flexDirection: 'column',
-                flexShrink: 0,
                 overflow: 'hidden',
-                marginTop: isLandscape ? undefined : '12px',
-                zIndex: isLandscape ? 10 : undefined,
-                backgroundColor: isLandscape ? 'var(--ion-background-color)' : undefined,
-                borderTop: isLandscape ? '1px solid var(--ion-color-light)' : undefined,
+                zIndex: 10,
+                backgroundColor: 'var(--ion-background-color)',
+                paddingTop: '8px',
               }}
             >
               {/* Legend Container */}
               <div
+                ref={legendScrollRef}
                 style={{
                   overflowY: 'auto',
                   overflowX: 'hidden',
@@ -565,7 +693,6 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
                   minHeight: 0,
                   WebkitOverflowScrolling: 'touch',
                 }}
-                onTouchMove={(e) => e.stopPropagation()}
               >
                 {legend}
               </div>
