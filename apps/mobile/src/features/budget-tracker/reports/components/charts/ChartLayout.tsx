@@ -34,6 +34,8 @@ interface ChartLayoutProps {
   isEmpty?: boolean;
   /** Empty state message */
   emptyMessage?: ReactNode;
+  /** Additional styles for the chart wrapper div */
+  chartStyle?: React.CSSProperties;
 }
 
 /**
@@ -54,6 +56,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
   loadingMessage,
   isEmpty = false,
   emptyMessage,
+  chartStyle,
 }) => {
   const { isMobile } = useApp();
   const { isDark: isDarkMode } = useTheme();
@@ -75,13 +78,17 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
 
   const [isDragging, setIsDragging] = useState(false);
   const [isHovering, setIsHovering] = useState(false);
+  const isDraggingRef = useRef(false); // Ref for use in ResizeObserver callback
+
+  // Cache the last rendered chart content to avoid re-rendering during splitter drag
+  const lastChartContentRef = useRef<ReactNode>(null);
   const dragStartX = useRef(0);
   const dragStartY = useRef(0);
   const dragStartWidth = useRef(0);
   const dragStartHeight = useRef(0);
 
-  // Derived state: legend is "open" when size is above threshold
-  const legendOpen = isMobile ? legendHeight > 50 : legendWidth > 50;
+  // Derived state: legend is "open" when it has any visibility
+  const legendOpen = isMobile ? legendHeight > 0 : legendWidth > 0;
 
   // Track previous isMobile to detect breakpoint changes
   const prevIsMobileRef = useRef(isMobile);
@@ -126,6 +133,8 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
   // Handle container resize and orientation changes
   useEffect(() => {
     const updateDimensions = () => {
+      // Skip dimension updates while dragging to prevent chart re-renders
+      if (isDraggingRef.current) return;
       if (!containerRef.current) return;
       const { width, height } = containerRef.current.getBoundingClientRect();
       if (width > 0 && height > 0) {
@@ -258,6 +267,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
   const handleMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
     setIsDragging(true);
+    isDraggingRef.current = true;
     if (isMobile) {
       isDraggingVerticalRef.current = true;
       dragStartY.current = e.clientY;
@@ -295,10 +305,24 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
 
     lastTapTimeRef.current = now;
     setIsDragging(true);
+    isDraggingRef.current = true;
     isDraggingVerticalRef.current = true;
     dragStartY.current = e.touches[0].clientY;
     dragStartHeight.current = legendHeight;
   };
+
+  // Minimum dimensions for legend (visual size stays at minimum, but slides off-screen)
+  const MIN_LEGEND_WIDTH = 150;
+  const MIN_LEGEND_HEIGHT = 100;
+
+  // Calculate how much the legend should slide off-screen
+  // When legendWidth < MIN_LEGEND_WIDTH, the legend slides right (off-screen)
+  const legendOffsetX = legendWidth < MIN_LEGEND_WIDTH ? MIN_LEGEND_WIDTH - legendWidth : 0;
+  const legendOffsetY = legendHeight < MIN_LEGEND_HEIGHT ? MIN_LEGEND_HEIGHT - legendHeight : 0;
+
+  // Visual width/height is clamped to minimum (but legend slides off-screen)
+  const visualLegendWidth = Math.max(MIN_LEGEND_WIDTH, legendWidth);
+  const visualLegendHeight = Math.max(MIN_LEGEND_HEIGHT, legendHeight);
 
   useEffect(() => {
     if (!isDragging) return;
@@ -343,6 +367,10 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
 
     // Touch move - always vertical
     const handleTouchMove = (e: TouchEvent) => {
+      // Prevent scrolling while dragging splitter
+      if (e.cancelable) {
+        e.preventDefault();
+      }
       const deltaY = dragStartY.current - e.touches[0].clientY;
       const maxHeight = getMaxHeight();
       const newHeight = Math.max(
@@ -354,11 +382,27 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
 
     const handleEnd = () => {
       setIsDragging(false);
+      isDraggingRef.current = false;
+      // Schedule dimension update for next frame after isDraggingRef is cleared
+      // This allows ResizeObserver logic to run and update dimensions smoothly
+      requestAnimationFrame(() => {
+        if (containerRef.current) {
+          const { width, height } = containerRef.current.getBoundingClientRect();
+          if (width > 0 && height > 0) {
+            setDimensions((prev) => {
+              if (prev.width !== width || prev.height !== height) {
+                return { width, height };
+              }
+              return prev;
+            });
+          }
+        }
+      });
     };
 
     document.addEventListener('mousemove', handleMouseMove);
     document.addEventListener('mouseup', handleEnd);
-    document.addEventListener('touchmove', handleTouchMove, { passive: true });
+    document.addEventListener('touchmove', handleTouchMove, { passive: false });
     document.addEventListener('touchend', handleEnd);
 
     return () => {
@@ -485,7 +529,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
                 !isMobile && legendDimensionsLoaded
                   ? legendOpen
                     ? `${legendWidth + 32}px`
-                    : '8px' // legend + margins (24) + splitter (8) when open, just splitter when closed
+                    : '8px' // legend + left margin (8) + splitter (8) + right margin (16) when open, just splitter when closed
                   : undefined,
               // Account for absolutely positioned legend + splitter on mobile
               marginBottom:
@@ -503,9 +547,19 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
                 width: '100%',
                 flex: '1 1 auto',
                 minHeight: 0,
+                pointerEvents: isDragging ? 'none' : undefined, // Disable interactions during splitter drag
+                ...chartStyle,
               }}
             >
-              {chart(containerRef, dimensions)}
+              {(() => {
+                // During splitter drag, use cached content to prevent re-renders
+                if (isDragging && lastChartContentRef.current) {
+                  return lastChartContentRef.current;
+                }
+                // Otherwise render and cache
+                lastChartContentRef.current = chart(containerRef, dimensions);
+                return lastChartContentRef.current;
+              })()}
             </div>
           </div>
 
@@ -514,7 +568,7 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
             <div
               style={{
                 position: 'absolute',
-                right: legendOpen ? `${legendWidth + 24}px` : 0, // legend width + margins (8 left + 16 right) when open, edge when closed
+                right: legendOpen ? `${legendWidth + 24}px` : 0, // legend width + left margin (8) + right margin (16) when open, edge when closed
                 top: 0,
                 bottom: 0,
                 width: '8px',
@@ -564,16 +618,17 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
             <div
               style={{
                 position: 'absolute',
-                right: 16,
+                right: 16 - legendOffsetX, // 16px margin, slides off-screen when below minimum width
                 top: 0,
                 bottom: 0,
-                width: `${legendWidth}px`,
+                width: `${visualLegendWidth}px`, // Visual width stays at minimum
                 display: legendWidth === 0 ? 'none' : 'flex',
                 flexDirection: 'column',
                 gap: '20px',
                 overflow: 'hidden',
                 backgroundColor: 'var(--ion-background-color)',
                 zIndex: 10,
+                pointerEvents: isDragging ? 'none' : undefined, // Disable hover during splitter drag
               }}
             >
               <div
@@ -671,16 +726,17 @@ const ChartLayout: React.FC<ChartLayoutProps> = ({
             <div
               style={{
                 position: 'absolute',
-                bottom: 0,
+                bottom: -legendOffsetY, // Slides off-screen when below minimum height
                 left: dimensions.width < 768 ? 8 : 16, // 8px on phone, 16px on tablet
                 right: dimensions.width < 768 ? 8 : 16,
-                height: `${legendHeight}px`,
+                height: `${visualLegendHeight}px`, // Visual height stays at minimum
                 display: legendHeight === 0 ? 'none' : 'flex',
                 flexDirection: 'column',
                 overflow: 'hidden',
                 zIndex: 10,
                 backgroundColor: 'var(--ion-background-color)',
                 paddingTop: '8px',
+                pointerEvents: isDragging ? 'none' : undefined, // Disable hover during splitter drag
               }}
             >
               {/* Legend Container */}

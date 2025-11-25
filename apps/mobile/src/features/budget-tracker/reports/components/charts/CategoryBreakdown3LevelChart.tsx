@@ -77,9 +77,9 @@ const CategoryBreakdown3LevelChart: React.FC<
   onNavigationStateChange,
 }) => {
   // Filter out header events for this chart
-  const itemEvents = useMemo(() =>
-    gridItemEvents.filter((e): e is ItemEvent => !e.header),
-    [gridItemEvents]
+  const itemEvents = useMemo(
+    () => gridItemEvents.filter((e): e is ItemEvent => !e.header),
+    [gridItemEvents],
   );
 
   const { isMobile } = useApp();
@@ -159,7 +159,9 @@ const CategoryBreakdown3LevelChart: React.FC<
 
   const canNavigatePrevious = useMemo(() => {
     // Filter out header events for navigation check
-    const nonHeaderEvents = mergedEvents.filter((e): e is ItemEvent => !e.header);
+    const nonHeaderEvents = mergedEvents.filter(
+      (e): e is ItemEvent => !e.header,
+    );
     return canNavigateToPreviousPeriod(
       nonHeaderEvents,
       selectedPeriod,
@@ -171,7 +173,9 @@ const CategoryBreakdown3LevelChart: React.FC<
 
   const canNavigateNext = useMemo(() => {
     // Filter out header events for navigation check
-    const nonHeaderEvents = mergedEvents.filter((e): e is ItemEvent => !e.header);
+    const nonHeaderEvents = mergedEvents.filter(
+      (e): e is ItemEvent => !e.header,
+    );
     return canNavigateToNextPeriod(
       nonHeaderEvents,
       selectedPeriod,
@@ -413,7 +417,9 @@ const CategoryBreakdown3LevelChart: React.FC<
 
   const today = DateUtils.toDateAtNoon(new Date());
   // Filter out header events for date range calculation
-  const nonHeaderEventsForDateRange = mergedEvents.filter((e): e is ItemEvent => !e.header);
+  const nonHeaderEventsForDateRange = mergedEvents.filter(
+    (e): e is ItemEvent => !e.header,
+  );
   const { startDate, endDate } = getDateRangeForPeriod(
     selectedPeriod,
     today,
@@ -473,6 +479,7 @@ const CategoryBreakdown3LevelChart: React.FC<
           data={sunburstData}
           formatValue={(value) => formatCurrency(value)}
           legendTitle={`Total Expenses: ${formatCurrency(summaryStats.totalExpensesInMinorUnits)}`}
+          chartStyle={isMobile ? undefined : { paddingRight: '16px' }}
         />
       )}
     </div>

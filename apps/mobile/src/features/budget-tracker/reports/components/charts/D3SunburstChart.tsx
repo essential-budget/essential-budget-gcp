@@ -30,6 +30,8 @@ interface D3SunburstChartProps {
   loadingMessage?: string;
   isEmpty?: boolean;
   emptyMessage?: string;
+  /** Additional styles for the chart wrapper div */
+  chartStyle?: React.CSSProperties;
 }
 
 // Convert HierarchyNode to TreeLegendItem
@@ -55,6 +57,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
   loadingMessage,
   isEmpty = false,
   emptyMessage,
+  chartStyle,
 }) => {
   const svgRef = useRef<SVGSVGElement>(null);
   const rootRef = useRef<any>(null);
@@ -198,7 +201,8 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
     // Add hover interactions
     path
       .on('mouseover', (event, d) => {
-        select(event.currentTarget).style('opacity', 0.8);
+        // Dim all segments except the hovered one
+        path.style('opacity', (p: any) => (p === d ? 1 : 0.3));
 
         // Update center text with name, value, and percentage on separate lines
         const percentage = root.value
@@ -208,8 +212,9 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
         centerValue.text(formatValue(d.value || 0));
         centerPercentage.text(`${percentage}%`);
       })
-      .on('mouseout', (event) => {
-        select(event.currentTarget).style('opacity', 1);
+      .on('mouseout', () => {
+        // Restore all segments to full opacity
+        path.style('opacity', 1);
       })
       .on('click', (_event, d) => {
         if (onSegmentClick) {
@@ -377,6 +382,7 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
       loadingMessage={loadingMessage}
       isEmpty={isEmpty}
       emptyMessage={emptyMessage}
+      chartStyle={chartStyle}
     />
   );
 };
