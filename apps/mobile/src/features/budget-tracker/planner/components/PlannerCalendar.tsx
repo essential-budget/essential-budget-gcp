@@ -1083,6 +1083,27 @@ const PlannerCalendar = forwardRef<PlannerCalendarRef, PlannerCalendarProps>(
               insertAfterEventId,
             );
           }
+        } else if (!trackedDate && draggedHarnessRef.current) {
+          // Invalid drop location (e.g., between dates or outside calendar)
+          // handleEventDrop won't fire, so restore harness visibility manually
+          // Without this, the event would appear to "disappear" (opacity stays 0)
+          const harness = draggedHarnessRef.current;
+          harness.style.removeProperty('opacity');
+          harness.style.removeProperty('height');
+          harness.style.removeProperty('overflow');
+          // Restore original dimensions if stored
+          if (harness.dataset.originalHeight) {
+            harness.style.height = harness.dataset.originalHeight;
+            delete harness.dataset.originalHeight;
+          }
+          if (harness.dataset.originalMarginTop) {
+            harness.style.marginTop = harness.dataset.originalMarginTop;
+            delete harness.dataset.originalMarginTop;
+          }
+          if (harness.dataset.originalMarginBottom) {
+            harness.style.marginBottom = harness.dataset.originalMarginBottom;
+            delete harness.dataset.originalMarginBottom;
+          }
         }
 
         draggedEventRef.current = null;
