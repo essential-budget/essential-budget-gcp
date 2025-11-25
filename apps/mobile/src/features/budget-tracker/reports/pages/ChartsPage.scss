@@ -9,8 +9,7 @@
     .chart-full-container {
       padding: 16px;
       flex: 1;
-      overflow-y: auto;
-      overflow-x: hidden;
+      min-height: 0;
       display: flex;
       flex-direction: column;
 

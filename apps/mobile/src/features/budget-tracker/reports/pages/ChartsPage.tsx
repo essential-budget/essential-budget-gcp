@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, ReactNode } from 'react';
 import { IonContent, IonText, IonIcon } from '@ionic/react';
 import { useParams, useHistory } from 'react-router-dom';
 import { barChart, analytics } from 'ionicons/icons';
@@ -54,6 +54,7 @@ const ChartsPage: React.FC = () => {
   const [canGoPrevious, setCanGoPrevious] = useState<boolean>(false);
   const [canGoNext, setCanGoNext] = useState<boolean>(false);
   const [isDataLoaded, setIsDataLoaded] = useState<boolean>(false);
+  const [toolbarSettingsButton, setToolbarSettingsButton] = useState<ReactNode>(null);
 
   const { fontSize } = useFontSize(); // Triggers re-render when font size changes
   // Recalculate scaled fonts when fontSize changes - don't memoize to ensure updates
@@ -202,14 +203,29 @@ const ChartsPage: React.FC = () => {
   }, [eventsWithHeaders, itemEvents, selectedChart]);
 
   const currentChartTitle = useMemo(() => {
+    // Search in top-level charts
     const chart = chartTypes.find((c) => c.id === selectedChart);
-    return chart?.name || '';
+    if (chart) return chart.name;
+
+    // Search in children - return parent name only
+    for (const parent of chartTypes) {
+      if (parent.children) {
+        const child = parent.children.find((c) => c.id === selectedChart);
+        if (child) return parent.name;
+      }
+    }
+    return '';
   }, [selectedChart]);
 
   // Reset period offset when period type changes
   useEffect(() => {
     setPeriodOffset(0);
   }, [selectedPeriod]);
+
+  // Clear toolbar settings button when switching charts
+  useEffect(() => {
+    setToolbarSettingsButton(null);
+  }, [selectedChart]);
 
   // Handle period navigation
   const handlePreviousPeriod = () => {
@@ -277,7 +293,7 @@ const ChartsPage: React.FC = () => {
     }
 
     switch (selectedChart) {
-      case 'cashflow':
+      case 'cashflow-bars':
         return (
           <D3CashFlowChart
             itemEvents={filteredEvents}
@@ -290,6 +306,25 @@ const ChartsPage: React.FC = () => {
             onPeriodOffsetChange={setPeriodOffset}
             onDateRangeChange={setDateRangeText}
             onNavigationStateChange={handleNavigationStateChange}
+            onToolbarSettingsButtonChange={setToolbarSettingsButton}
+            chartMode="bars"
+          />
+        );
+      case 'cashflow-sankey':
+        return (
+          <D3CashFlowChart
+            itemEvents={filteredEvents}
+            categories={categories}
+            currency={currency}
+            budgetTrackerService={budgetTrackerService}
+            selectedPeriod={selectedPeriod}
+            onPeriodChange={handlePeriodChange}
+            periodOffset={periodOffset}
+            onPeriodOffsetChange={setPeriodOffset}
+            onDateRangeChange={setDateRangeText}
+            onNavigationStateChange={handleNavigationStateChange}
+            onToolbarSettingsButtonChange={setToolbarSettingsButton}
+            chartMode="sankey"
           />
         );
       case 'category':
@@ -383,6 +418,7 @@ const ChartsPage: React.FC = () => {
             canGoPrevious={canGoPrevious}
             canGoNext={canGoNext}
             disabled={filteredEvents.length === 0}
+            settingsButton={toolbarSettingsButton}
           />
           <div className="chart-full-container">
             <h2

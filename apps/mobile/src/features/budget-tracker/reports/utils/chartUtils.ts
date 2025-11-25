@@ -470,26 +470,21 @@ export function formatDateRange(startDate: Date, endDate: Date): string {
 
   // Check if it's a single day
   if (startDate.toDateString() === adjustedEndDate.toDateString()) {
-    // Single day - show full date with year
-    return startDate.toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
+    // Single day - show compact date with 2-digit year
+    const month = startDate.getMonth() + 1;
+    const day = startDate.getDate();
+    const year = startDate.getFullYear().toString().slice(-2);
+    return `${month}/${day}/${year}`;
   }
 
-  // For date ranges, always show year only at the end
-  const startNoYear = startDate.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-  });
-  const endWithYear = adjustedEndDate.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
+  // For date ranges, use compact format: "11/14-11/27/25"
+  const startMonth = startDate.getMonth() + 1;
+  const startDay = startDate.getDate();
+  const endMonth = adjustedEndDate.getMonth() + 1;
+  const endDay = adjustedEndDate.getDate();
+  const year = adjustedEndDate.getFullYear().toString().slice(-2);
 
-  return `${startNoYear} - ${endWithYear}`;
+  return `${startMonth}/${startDay}-${endMonth}/${endDay}/${year}`;
 }
 
 export function hasDataInPeriod(

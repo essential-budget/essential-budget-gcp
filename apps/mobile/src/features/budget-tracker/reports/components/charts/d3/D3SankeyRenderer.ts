@@ -53,6 +53,7 @@ interface ChartDataPoint {
 function buildSankeyData(
   chartData: ChartDataPoint[],
   categories: Category[],
+  displayLevels: DisplayLevels,
 ): SankeyData {
   const nodes: SankeyDataNode[] = [];
   const links: SankeyDataLink[] = [];
@@ -497,7 +498,138 @@ function buildSankeyData(
     });
   });
 
-  return { nodes, links };
+  // Filter nodes and reconnect links based on displayLevels
+  const filteredNodes: SankeyDataNode[] = [];
+  const nodesToRemove = new Set<string>();
+
+  // Determine which nodes to remove based on displayLevels
+  nodes.forEach((node) => {
+    const shouldRemove =
+      // Income categories (parent) - depth 0
+      (!displayLevels.incomeCategories && node.id.startsWith('income-category-') && node.depth === 0) ||
+      // Income subcategories - depth 1
+      (!displayLevels.incomeSubcategories && node.id.startsWith('income-category-') && node.depth === 1) ||
+      // Income items - depth 2
+      (!displayLevels.incomeItems && node.id.startsWith('income-item-')) ||
+      // Accounts - depth 3
+      (!displayLevels.accounts && node.id.startsWith('account-')) ||
+      // Expense categories - depth 4 (parent categories only)
+      (!displayLevels.expenseCategories && node.id.startsWith('category-') && node.depth === 4) ||
+      // Expense subcategories - depth 5
+      (!displayLevels.expenseSubcategories && node.id.startsWith('category-') && node.depth === 5) ||
+      // Expense items - depth 6
+      (!displayLevels.expenseItems && node.id.startsWith('item-'));
+
+    if (shouldRemove) {
+      nodesToRemove.add(node.id);
+    } else {
+      filteredNodes.push(node);
+    }
+  });
+
+  // Reconnect links: bypass removed nodes
+  // Build a map of node connections for link rewiring
+  const filteredLinks: SankeyDataLink[] = [];
+
+  if (nodesToRemove.size > 0) {
+    // Build adjacency maps
+    const outgoingLinks = new Map<string, SankeyDataLink[]>();
+    const incomingLinks = new Map<string, SankeyDataLink[]>();
+
+    links.forEach((link) => {
+      if (!outgoingLinks.has(link.source)) outgoingLinks.set(link.source, []);
+      if (!incomingLinks.has(link.target)) incomingLinks.set(link.target, []);
+      outgoingLinks.get(link.source)!.push(link);
+      incomingLinks.get(link.target)!.push(link);
+    });
+
+    // For each link, check if source or target is removed
+    // If source is removed, find its incoming links and reconnect
+    // If target is removed, find its outgoing links and reconnect
+    const processedLinks = new Set<string>();
+
+    const findNextValidTarget = (nodeId: string, visited: Set<string>): string | null => {
+      if (visited.has(nodeId)) return null;
+      visited.add(nodeId);
+
+      if (!nodesToRemove.has(nodeId)) return nodeId;
+
+      // Node is removed, find its outgoing links
+      const outgoing = outgoingLinks.get(nodeId) || [];
+      for (const link of outgoing) {
+        const result = findNextValidTarget(link.target, visited);
+        if (result) return result;
+      }
+      return null;
+    };
+
+    const findPrevValidSource = (nodeId: string, visited: Set<string>): string | null => {
+      if (visited.has(nodeId)) return null;
+      visited.add(nodeId);
+
+      if (!nodesToRemove.has(nodeId)) return nodeId;
+
+      // Node is removed, find its incoming links
+      const incoming = incomingLinks.get(nodeId) || [];
+      for (const link of incoming) {
+        const result = findPrevValidSource(link.source, visited);
+        if (result) return result;
+      }
+      return null;
+    };
+
+    links.forEach((link) => {
+      const sourceRemoved = nodesToRemove.has(link.source);
+      const targetRemoved = nodesToRemove.has(link.target);
+
+      if (!sourceRemoved && !targetRemoved) {
+        // Both nodes exist, keep link as is
+        filteredLinks.push(link);
+      } else if (sourceRemoved && !targetRemoved) {
+        // Find valid source
+        const newSource = findPrevValidSource(link.source, new Set());
+        if (newSource) {
+          const linkKey = `${newSource}->${link.target}`;
+          if (!processedLinks.has(linkKey)) {
+            processedLinks.add(linkKey);
+            filteredLinks.push({
+              ...link,
+              source: newSource,
+            });
+          }
+        }
+      } else if (!sourceRemoved && targetRemoved) {
+        // Find valid target
+        const newTarget = findNextValidTarget(link.target, new Set());
+        if (newTarget) {
+          const linkKey = `${link.source}->${newTarget}`;
+          if (!processedLinks.has(linkKey)) {
+            processedLinks.add(linkKey);
+            filteredLinks.push({
+              ...link,
+              target: newTarget,
+            });
+          }
+        }
+      }
+      // If both removed, link is dropped
+    });
+  } else {
+    // No filtering needed
+    filteredLinks.push(...links);
+  }
+
+  return { nodes: filteredNodes, links: filteredLinks };
+}
+
+interface DisplayLevels {
+  incomeCategories: boolean;
+  incomeSubcategories: boolean;
+  incomeItems: boolean;
+  accounts: boolean;
+  expenseCategories: boolean;
+  expenseSubcategories: boolean;
+  expenseItems: boolean;
 }
 
 interface RenderSankeyChartOptions {
@@ -508,6 +640,8 @@ interface RenderSankeyChartOptions {
   width: number;
   height: number;
   fontSize: number;
+  showAmounts?: boolean;
+  displayLevels?: DisplayLevels;
   onLinkHover?: (link: SankeyDataLink | null) => void;
   onNodeHover?: (node: SankeyDataNode | null) => void;
   hoveredEventId?: string | null;
@@ -520,6 +654,8 @@ export interface SankeyChartElements {
     nodes: SankeyNode<SankeyDataNode, SankeyDataLink>[];
     links: SankeyLink<SankeyDataNode, SankeyDataLink>[];
   };
+  effectiveWidth: number;
+  effectiveHeight: number;
 }
 
 /**
@@ -534,6 +670,16 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
     width,
     height,
     fontSize,
+    showAmounts = false,
+    displayLevels = {
+      incomeCategories: true,
+      incomeSubcategories: true,
+      incomeItems: true,
+      accounts: true,
+      expenseCategories: true,
+      expenseSubcategories: true,
+      expenseItems: true,
+    },
     onLinkHover,
     onNodeHover,
     hoveredEventId,
@@ -550,7 +696,7 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
   }
 
   // Build Sankey data
-  const sankeyData = buildSankeyData(chartData, categories);
+  const sankeyData = buildSankeyData(chartData, categories, displayLevels);
 
   console.log('[Sankey] Built data:', JSON.stringify({
     nodeCount: sankeyData.nodes.length,
@@ -586,20 +732,85 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
     return null;
   }
 
-  // Calculate max label width needed
-  const maxLabelLength = Math.max(
-    ...sankeyData.nodes.map(n => (n.name || '').length)
-  );
-  const estimatedLabelWidth = Math.min(maxLabelLength * 7, 150); // ~7px per char, max 150px
+  // Measure actual label widths by creating temporary text elements
+  // (svg already cleared above)
 
-  const margins = {
-    top: 30,
-    right: estimatedLabelWidth + 40, // Space for right-side labels + values
-    bottom: 30,
-    left: estimatedLabelWidth + 40, // Space for left-side labels + values
+  // Screen width scale factor for font sizing
+  const screenWidthScaleFactor = Math.max(1.0, Math.min(2.0, width / 600));
+  const labelFontSize = Math.max(Math.round(fontSize * screenWidthScaleFactor), 12);
+
+  // Create a temporary group for measuring text
+  const measureGroup = svg.append('g').attr('class', 'measure-group');
+
+  // Calculate the value string for each node (for amount display)
+  const getNodeValueString = (node: SankeyDataNode): string => {
+    // We need to find the total value for this node from links
+    const nodeLinks = sankeyData.links.filter(
+      l => l.source === node.id || l.target === node.id
+    );
+    const totalValue = nodeLinks.reduce((sum, l) => sum + l.value, 0);
+    return NumberUtils.formatCurrency(totalValue, currency);
   };
 
-  const dims = calculateDimensions(width, height, margins);
+  // Measure each label's actual rendered width
+  let maxLabelWidth = 0;
+  sankeyData.nodes.forEach((node) => {
+    const nodeName = node.name || '';
+    const labelText = showAmounts
+      ? `${nodeName} (${getNodeValueString(node)})`
+      : nodeName;
+
+    const textEl = measureGroup
+      .append('text')
+      .attr('font-size', `${labelFontSize}px`)
+      .attr('font-family', 'inherit')
+      .text(labelText);
+
+    const textWidth = (textEl.node() as SVGTextElement)?.getComputedTextLength() || 0;
+    maxLabelWidth = Math.max(maxLabelWidth, textWidth);
+  });
+
+  // Remove measurement group
+  measureGroup.remove();
+
+  // Add padding to the measured width
+  const labelPadding = 15;
+  const measuredLabelWidth = maxLabelWidth + labelPadding;
+
+  // Left margin only needs space for "Income" label, not the full measured width
+  const margins = {
+    top: 30,
+    right: measuredLabelWidth,
+    bottom: 30,
+    left: 60, // Fixed small margin for left-side labels
+  };
+
+  // Calculate dynamic minimum dimensions based on content
+  // Count nodes by depth to determine number of columns and max nodes per column
+  const nodesByDepth = new Map<number, number>();
+  sankeyData.nodes.forEach((node) => {
+    const depth = node.depth ?? 0;
+    nodesByDepth.set(depth, (nodesByDepth.get(depth) || 0) + 1);
+  });
+
+  // Minimum inner width: enough for Sankey nodes/links to be readable
+  const numColumns = nodesByDepth.size || 4;
+  const minInnerWidth = Math.max(300, numColumns * 50); // 50px per column, min 300px
+  const minWidth = margins.left + margins.right + minInnerWidth;
+
+  // Minimum inner height: prevent label overlap
+  // Each node needs at least labelFontSize height + nodePadding spacing
+  const maxNodesInColumn = Math.max(...nodesByDepth.values(), 1);
+  const nodePadding = 30; // Must match sankeyLayout.nodePadding() below
+  const minNodeHeight = (labelFontSize + 4) * 0.5; // 50% smaller vertical height per node
+  const minInnerHeight = maxNodesInColumn * minNodeHeight + (maxNodesInColumn - 1) * nodePadding;
+  const minHeight = margins.top + margins.bottom + minInnerHeight;
+
+  // Use the larger of provided dimensions or calculated minimums
+  const effectiveWidth = Math.max(width, minWidth);
+  const effectiveHeight = Math.max(height, minHeight);
+
+  const dims = calculateDimensions(effectiveWidth, effectiveHeight, margins);
 
   // Create Sankey layout with sankeyLeft to use natural depth order
   const sankeyLayout = sankey<SankeyDataNode, SankeyDataLink>()
@@ -705,7 +916,7 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
     });
 
   // Add node labels - positioned based on node size
-  const labelFontSize = Math.max(fontSize - 2, 10);
+  // Font sizes already calculated above for text measurement
 
   const labelGroup = g.append('g')
     .attr('class', 'sankey-labels');
@@ -723,7 +934,9 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
 
     // All labels left-aligned in node segments, theme-dependent color with stroke for readability
     const labelX = x0 + 8; // 8px padding from left edge
-    const smallFontSize = Math.max(labelFontSize - 2, 8);
+    const smallFontSize = Math.max(Math.round(labelFontSize * 0.85), 8);
+
+    const labelText = showAmounts ? `${nodeName} (${nodeValue})` : nodeName;
 
     labelGroup.append('text')
       .attr('x', labelX)
@@ -739,7 +952,7 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
       .style('stroke-linecap', 'round')
       .style('paint-order', 'stroke fill')
       .style('pointer-events', 'none')
-      .text(`${nodeName} (${nodeValue})`);
+      .text(labelText);
   });
 
   // Handle legend hover highlighting
@@ -774,5 +987,11 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
     nodes.attr('opacity', 1);
   }
 
-  return { nodes, links, graph };
+  return {
+    nodes,
+    links,
+    graph,
+    effectiveWidth,
+    effectiveHeight,
+  };
 }

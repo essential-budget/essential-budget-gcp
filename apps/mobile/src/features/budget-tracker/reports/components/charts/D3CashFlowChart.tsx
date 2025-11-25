@@ -63,6 +63,9 @@ interface CashFlowChartProps {
   onPeriodOffsetChange?: (offset: number) => void;
   onDateRangeChange?: (text: string) => void;
   onNavigationStateChange?: (canPrev: boolean, canNext: boolean) => void;
+  onToolbarSettingsButtonChange?: (button: React.ReactNode) => void;
+  /** Chart display mode - 'bars' for bar chart, 'sankey' for flow diagram */
+  chartMode: 'bars' | 'sankey';
 }
 
 interface ChartDataPoint {
@@ -86,6 +89,8 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   onPeriodOffsetChange,
   onDateRangeChange,
   onNavigationStateChange,
+  onToolbarSettingsButtonChange,
+  chartMode,
 }) => {
   // Filter out header events for this chart
   const itemEvents = useMemo(
@@ -105,6 +110,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   const dimensionsRef = useRef({ width: 0, height: 0 });
   const [dimensionsKey, setDimensionsKey] = useState(0);
   const svgWidthRef = useRef(800); // Track actual SVG width for scrolling (use ref to avoid recreating renderChartContent)
+  const [sankeyDimensions, setSankeyDimensions] = useState({ width: 0, height: 0 }); // Track effective Sankey dimensions for minimum sizing
   const [svgElement, setSvgElement] = useState<SVGSVGElement | null>(null);
   const [hoveredBar, setHoveredBar] = useState<{
     index: number;
@@ -112,15 +118,17 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   } | null>(null);
   const [hoveredLegendItem, setHoveredLegendItem] =
     useState<TreeLegendItem | null>(null);
-  const [chartMode, setChartMode] = useState<'bars' | 'sankey'>('bars');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [displayLevels, setDisplayLevels] = useState({
+    incomeCategories: true,
+    incomeSubcategories: true,
+    incomeItems: true,
     accounts: true,
-    incomeSources: true,
-    categories: true,
-    subcategories: true,
-    items: true,
+    expenseCategories: true,
+    expenseSubcategories: true,
+    expenseItems: true,
   });
+  const [showAmountsInDiagram, setShowAmountsInDiagram] = useState(false);
   const [tooltipData, setTooltipData] = useState<{
     visible: boolean;
     position: TooltipPosition;
@@ -136,6 +144,41 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       resizeObserver.observe(scrollContainerNode);
       return () => resizeObserver.disconnect();
     }
+  }, [scrollContainerNode]);
+
+  // Manual touch scroll handling for mobile (needs passive: false to preventDefault)
+  useEffect(() => {
+    if (!scrollContainerNode) return;
+
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let scrollStartX = 0;
+    let scrollStartY = 0;
+
+    const handleTouchStart = (e: TouchEvent) => {
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+      scrollStartX = scrollContainerNode.scrollLeft;
+      scrollStartY = scrollContainerNode.scrollTop;
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      const deltaX = touchStartX - e.touches[0].clientX;
+      const deltaY = touchStartY - e.touches[0].clientY;
+      scrollContainerNode.scrollLeft = scrollStartX + deltaX;
+      scrollContainerNode.scrollTop = scrollStartY + deltaY;
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+    };
+
+    scrollContainerNode.addEventListener('touchstart', handleTouchStart, { passive: true });
+    scrollContainerNode.addEventListener('touchmove', handleTouchMove, { passive: false });
+
+    return () => {
+      scrollContainerNode.removeEventListener('touchstart', handleTouchStart);
+      scrollContainerNode.removeEventListener('touchmove', handleTouchMove);
+    };
   }, [scrollContainerNode]);
 
   const { fontSize } = useFontSize();
@@ -198,6 +241,20 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   useEffect(() => {
     onNavigationStateChange?.(canNavigatePrevious, canNavigateNext);
   }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
+
+  // Register settings button with toolbar when in sankey mode
+  useEffect(() => {
+    if (chartMode === 'sankey') {
+      const settingsButton = (
+        <IonButton fill="clear" onClick={() => setIsSettingsOpen(true)}>
+          <IonIcon slot="icon-only" icon={settingsOutline} />
+        </IonButton>
+      );
+      onToolbarSettingsButtonChange?.(settingsButton);
+    } else {
+      onToolbarSettingsButtonChange?.(null);
+    }
+  }, [chartMode, onToolbarSettingsButtonChange]);
 
   // Process data
   const { chartData, summaryStats, allIncomeEvents, allExpenseEvents } =
@@ -390,7 +447,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
 
     // Handle Sankey mode
     if (chartMode === 'sankey') {
-      renderSankeyChart({
+      const result = renderSankeyChart({
         svgElement,
         chartData,
         categories,
@@ -398,8 +455,18 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
         width: dimensions.width,
         height: dimensions.height,
         fontSize: scaledFontSizes.xAxisTick,
+        showAmounts: showAmountsInDiagram,
+        displayLevels,
         hoveredEventId: hoveredLegendItem?.id || null,
       });
+
+      // Store effective dimensions for SVG sizing (triggers re-render to update SVG size)
+      if (result && (result.effectiveWidth !== sankeyDimensions.width || result.effectiveHeight !== sankeyDimensions.height)) {
+        setSankeyDimensions({
+          width: result.effectiveWidth,
+          height: result.effectiveHeight,
+        });
+      }
       return;
     }
 
@@ -784,6 +851,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     chartMode,
     categories,
     displayLevels,
+    showAmountsInDiagram,
   ]);
 
   // Handle hover effects
@@ -965,29 +1033,36 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       <div
         style={{
           position: 'relative',
-          width: '100%',
-          height: '100%',
+          width: layoutDimensions.width,
+          height: layoutDimensions.height,
         }}
       >
         {/* Chart scroll container */}
         <div
           ref={scrollContainerRef}
           style={{
-            position: 'relative',
-            width: '100%',
-            height: '100%',
-            overflowX: 'auto',
-            overflowY: 'hidden',
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            overflow: 'auto',
+            WebkitOverflowScrolling: 'touch',
+            overscrollBehavior: 'contain',
           }}
         >
           <svg
             ref={svgCallbackRef}
             width={
               chartMode === 'sankey'
-                ? layoutDimensions.width
+                ? Math.max(layoutDimensions.width, sankeyDimensions.width)
                 : svgWidthRef.current
             }
-            height={layoutDimensions.height}
+            height={
+              chartMode === 'sankey'
+                ? Math.max(layoutDimensions.height, sankeyDimensions.height)
+                : layoutDimensions.height
+            }
             style={{
               display: 'block',
               minWidth:
@@ -1218,73 +1293,89 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     );
   };
 
-  // Mode selector (toggle between Bars and Flow Diagram)
-  const modeSelector = (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        width: '100%',
-      }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '12px',
-        }}
-      >
-        <IonLabel
-          style={{
-            fontSize: `${scaledFontSizes.tooltip}px`,
-            fontWeight: '500',
-          }}
-        >
-          Bars
-        </IonLabel>
-        <IonToggle
-          checked={chartMode === 'sankey'}
-          onIonChange={(e) =>
-            setChartMode(e.detail.checked ? 'sankey' : 'bars')
-          }
-        />
-        <IonLabel
-          style={{
-            fontSize: `${scaledFontSizes.tooltip}px`,
-            fontWeight: '500',
-          }}
-        >
-          Flow Diagram
-        </IonLabel>
-      </div>
-      <IonButton fill="clear" onClick={() => setIsSettingsOpen(true)}>
-        <IonIcon slot="icon-only" icon={settingsOutline} />
-      </IonButton>
-    </div>
-  );
-
   const renderSettingsModal = () => {
+    const incomeLevels = ['incomeCategories', 'incomeSubcategories', 'incomeItems'] as const;
+    const expenseLevels = ['expenseCategories', 'expenseSubcategories', 'expenseItems'] as const;
+
     const formatLevelName = (level: string) => {
-      if (level === 'incomeSources') return 'Income sources';
-      return level.charAt(0).toUpperCase() + level.slice(1);
+      const nameMap: Record<string, string> = {
+        incomeCategories: 'Categories',
+        incomeSubcategories: 'Subcategories',
+        incomeItems: 'Items',
+        expenseCategories: 'Categories',
+        expenseSubcategories: 'Subcategories',
+        expenseItems: 'Items',
+      };
+      return nameMap[level] || level;
     };
+
+    const nestedItemStyle = { paddingLeft: '24px' };
 
     return (
       <StandardModalLayout
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
-        title="Chart Settings"
+        title="Cash Flow Analysis - Flow Diagram"
         hideSave
       >
         <IonList>
-          <IonListHeader>Display Settings</IonListHeader>
-          {Object.keys(displayLevels).map((level) => (
-            <IonItem key={level}>
-              <IonLabel>{formatLevelName(level)}</IonLabel>
+          <IonListHeader style={{ fontSize: '18px', fontWeight: 600 }}>
+            General
+          </IonListHeader>
+          <IonItem style={nestedItemStyle}>
+            <IonLabel style={{ fontSize: '14px' }}>Show amounts</IonLabel>
+            <IonToggle
+              slot="end"
+              checked={showAmountsInDiagram}
+              onIonChange={(e) => setShowAmountsInDiagram(e.detail.checked)}
+            />
+          </IonItem>
+
+          <IonListHeader style={{ fontSize: '18px', fontWeight: 600, marginTop: '8px' }}>
+            Income
+          </IonListHeader>
+          {incomeLevels.map((level) => (
+            <IonItem key={level} style={nestedItemStyle}>
+              <IonLabel style={{ fontSize: '14px' }}>{formatLevelName(level)}</IonLabel>
               <IonToggle
                 slot="end"
-                checked={displayLevels[level as keyof typeof displayLevels]}
+                checked={displayLevels[level]}
+                onIonChange={(e) =>
+                  setDisplayLevels((prev) => ({
+                    ...prev,
+                    [level]: e.detail.checked,
+                  }))
+                }
+              />
+            </IonItem>
+          ))}
+
+          <IonListHeader style={{ fontSize: '18px', fontWeight: 600, marginTop: '8px' }}>
+            Accounts
+          </IonListHeader>
+          <IonItem style={nestedItemStyle}>
+            <IonLabel style={{ fontSize: '14px' }}>Show accounts</IonLabel>
+            <IonToggle
+              slot="end"
+              checked={displayLevels.accounts}
+              onIonChange={(e) =>
+                setDisplayLevels((prev) => ({
+                  ...prev,
+                  accounts: e.detail.checked,
+                }))
+              }
+            />
+          </IonItem>
+
+          <IonListHeader style={{ fontSize: '18px', fontWeight: 600, marginTop: '8px' }}>
+            Expenses
+          </IonListHeader>
+          {expenseLevels.map((level) => (
+            <IonItem key={level} style={nestedItemStyle}>
+              <IonLabel style={{ fontSize: '14px' }}>{formatLevelName(level)}</IonLabel>
+              <IonToggle
+                slot="end"
+                checked={displayLevels[level]}
                 onIonChange={(e) =>
                   setDisplayLevels((prev) => ({
                     ...prev,
@@ -1333,7 +1424,6 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   return (
     <>
       <ChartLayout
-        modeSelector={modeSelector}
         chart={renderChartContent}
         legend={legendContent}
         isLoading={isLoadingHistory}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { IonButton, IonIcon } from '@ionic/react';
 import { chevronBack, chevronForward } from 'ionicons/icons';
 import { useFontSize } from '@/core/hooks/useFontSize';
@@ -19,20 +19,8 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
   canGoPrevious = true,
   canGoNext = true,
 }) => {
-  const [isMobile, setIsMobile] = useState(
-    typeof window !== 'undefined' && window.innerWidth < 768,
-  );
-
   const { fontSize } = useFontSize();
   const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
-
-  useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth < 768);
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
 
   // Optionally remove current year from single period formats (not date ranges)
   const formatDateText = (text: string) => {
@@ -64,10 +52,6 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
         gap: '0px',
         fontSize: `${scaledFontSizes.legend}px`,
         color: 'var(--ion-text-color)',
-        // marginLeft: isMobile ? '8px' : '16px',
-        flex: 1,
-        width: `${Math.round(250 * fontSize)}px`,
-        maxWidth: `${Math.round(250 * fontSize)}px`,
       }}
     >
       <IonButton
@@ -75,19 +59,22 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
         size="small"
         onClick={onPrevious}
         disabled={!canGoPrevious}
+        style={{
+          '--padding-start': '0',
+          '--padding-end': '0',
+          minHeight: '32px',
+          height: '32px',
+          width: '32px',
+          minWidth: '32px',
+        }}
       >
-        <IonIcon slot="icon-only" icon={chevronBack} />
+        <IonIcon slot="icon-only" icon={chevronBack} style={{ fontSize: '20px' }} />
       </IonButton>
       <span
         style={{
-          flex: '1 1 auto',
-          minWidth: 0,
-          textAlign: 'center',
           whiteSpace: 'nowrap',
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          fontSize: `${isMobile ? scaledFontSizes.pieLabel : scaledFontSizes.legend}px`,
-          padding: '0 2px',
+          fontSize: `${scaledFontSizes.legend}px`,
+          padding: '0 4px',
           margin: 0,
         }}
       >
@@ -98,8 +85,16 @@ const DateRangeNavigator: React.FC<DateRangeNavigatorProps> = ({
         size="small"
         onClick={onNext}
         disabled={!canGoNext}
+        style={{
+          '--padding-start': '0',
+          '--padding-end': '0',
+          minHeight: '32px',
+          height: '32px',
+          width: '32px',
+          minWidth: '32px',
+        }}
       >
-        <IonIcon slot="icon-only" icon={chevronForward} />
+        <IonIcon slot="icon-only" icon={chevronForward} style={{ fontSize: '20px' }} />
       </IonButton>
     </div>
   );

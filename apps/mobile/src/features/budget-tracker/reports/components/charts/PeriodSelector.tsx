@@ -80,15 +80,16 @@ const PeriodSelector: React.FC<PeriodSelectorProps> = ({
       onIonChange={(e) => handleChange(e.detail.value)}
       interface="alert"
       style={{
-        minWidth: '115px',
-        '--padding-start': '20px',
-        '--padding-end': '20px',
+        '--padding-start': '0',
+        '--padding-end': '0',
         fontSize: `${isMobile ? scaledFontSizes.pieLabel : scaledFontSizes.legend}px`,
         '--border-style': 'none',
         '--highlight-height': '0px',
         '--ripple-color': 'transparent',
         '--padding-top': '4px',
         '--padding-bottom': '4px',
+        marginLeft: isMobile ? 0 : '12px',
+        marginRight: isMobile ? 0 : '12px',
       }}
     >
       {!excludePeriods.includes('daily') && (

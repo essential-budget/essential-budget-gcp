@@ -1,11 +1,12 @@
 import React from 'react';
-import { Activity, PieChart, DollarSign, Calendar } from 'lucide-react';
+import { Activity, PieChart, DollarSign, Calendar, BarChart3, GitBranch } from 'lucide-react';
 
 export interface ChartType {
   id: string;
   name: string;
   icon: React.ReactNode;
   description: string;
+  children?: ChartType[];
 }
 
 export const chartTypes: ChartType[] = [
@@ -32,5 +33,19 @@ export const chartTypes: ChartType[] = [
     name: 'Cash Flow Analysis',
     icon: <Activity size={20} />,
     description: 'Track money in vs out over time',
+    children: [
+      {
+        id: 'cashflow-bars',
+        name: 'Bar Chart',
+        icon: <BarChart3 size={18} />,
+        description: 'Income vs expenses over time',
+      },
+      {
+        id: 'cashflow-sankey',
+        name: 'Flow Diagram',
+        icon: <GitBranch size={18} />,
+        description: 'Visualize money flow',
+      },
+    ],
   },
 ];
