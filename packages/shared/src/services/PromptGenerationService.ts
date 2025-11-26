@@ -639,11 +639,28 @@ ${sectionsText}
 
 FIXED ITEMS (no trk flag): Match ONE transaction per occurrence
 - Amount: within $5
-- Date: weekly ±2 days, biweekly ±3 days, monthly ±5 days
+- Date tolerance: weekly ±2 days, biweekly ±3 days, monthly ±5 days
+- Examples: Netflix subscription, Paycheck, Rent, Insurance
 
 TRACKING ITEMS (trk=true): Match ALL qualifying transactions in period
 - Budget amount is spending limit, not transaction amount
-- Include all matching category transactions (all grocery stores, all gas stations, etc.)
+- Use the Period range to find ALL matching transactions
+- Match ALL in category:
+  * Groceries: WALMART, SAFEWAY, TRADER JOES, KROGER, WHOLE FOODS, COSTCO, etc.
+  * Gas: SHELL, CHEVRON, BP, EXXON, MOBIL, SPEEDWAY, etc.
+  * Dining: Any RESTAURANT, CAFE, GRILL, fast food, delivery (DOORDASH, UBEREATS)
+- Example: "Groceries" Period:09/28-10/04 → match TRADER JOES 09/28, WALMART 09/29, SAFEWAY 09/30 = ALL 3 transactions
+
+TRANSFER ITEMS:
+- Look for: "Transfer to Savings", "Auto Save", "Transfer from Savings"
+- Match debits from checking OR credits to savings
+- ONE match per scheduled occurrence (like fixed items)
+
+EXPENSE ITEMS (Credit Cards, Investments, Loans):
+- Credit card: "Payment to [Card]", "CC Payment", "[Bank] Card Payment"
+- Investment: "401k", "IRA", "Vanguard", "Fidelity"
+- Loans: "Student Loan", "Car Payment", "Loan Payment"
+- These are EXPENSES leaving checking/savings, match to scheduled payment items
 
 === OUTPUT FORMAT ===
 
@@ -655,6 +672,7 @@ TRACKING ITEMS (trk=true): Match ALL qualifying transactions in period
         "eventPos": 1,
         "itemName": "item_name",
         "isTracking": false,
+        "period": "09/28-10/04",
         "matches": [
           {"date": "YYYY-MM-DD", "description": "merchant", "amount": -12.34, "hash": "hash_from_transaction"}
         ]
@@ -663,18 +681,21 @@ TRACKING ITEMS (trk=true): Match ALL qualifying transactions in period
   }
 }
 
-RULES:
-- Use exact hash values from transaction data
-- Empty arrays OK if no confident matches
-- Tracking items: include ALL qualifying transactions
-- Fixed items: ONE match per occurrence${
+=== CRITICAL RULES ===
+
+1. Use EXACT hash values from the Hash column - do not concatenate or modify
+2. Empty arrays OK if no confident matches - do not guess
+3. Tracking items: include ALL qualifying transactions in period
+4. Fixed items: ONE match per occurrence
+5. Overlapping periods: match to FIRST item only${
       budgetCurrency
         ? `
-- Budget currency: ${budgetCurrency}. Return error if transactions use different currency.`
+6. Currency: Budget uses ${budgetCurrency}. If transactions use different currency, return:
+   {"error": "Currency mismatch: Transactions appear to be in [DETECTED] but budget uses ${budgetCurrency}"}`
         : ''
     }
 
-Return ONLY valid JSON.`;
+Return ONLY valid JSON. No markdown, no explanation.`;
   }
 
   /**
