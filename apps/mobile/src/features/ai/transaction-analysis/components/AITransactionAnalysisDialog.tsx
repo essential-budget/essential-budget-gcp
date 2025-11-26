@@ -290,8 +290,9 @@ const AITransactionAnalysisDialog: React.FC<
 
     // Both budget and accounts mode use the same prompt generation
     // (accounts mode just doesn't show the budget name field in the UI)
-    // Free users get full prompt WITH response format instructions (for copy/paste to their own AI)
-    const prompt = PromptGenerationService.generateBudgetPrompt(
+    // Free users get full prompt WITH expert context prepended (for copy/paste to their own AI)
+    // The context provides domain knowledge about account models and categorization rules
+    const prompt = PromptGenerationService.generateBudgetPromptWithContext(
       fileHandling.transactionText,
       colorTheme,
       formData.name.trim(),

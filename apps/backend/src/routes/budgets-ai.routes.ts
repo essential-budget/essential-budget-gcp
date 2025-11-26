@@ -163,62 +163,9 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
     const transactionTextChars = transactionText.length;
     const promptChars = prompt.length;
 
-    // Build AI messages with expert system context
-    const systemMessage = `You are an expert financial analyst specializing in personal budget creation and transaction pattern recognition.
-
-CORE EXPERTISE:
-- Identifying recurring financial patterns in transaction data
-- Distinguishing between fixed payments and variable spending
-- Detecting payment frequencies (weekly, bi-weekly, monthly)
-- Grouping similar transactions into budget categories
-- Analyzing merchant names and payment patterns
-- Recognizing internal transfers between checking and savings accounts
-
-ACCOUNT MODEL:
-- Accounts represent ONLY checking and savings accounts (liquid money)
-- Credit cards, investments, loans are NOT tracked as accounts
-- Payments to cards/investments ARE expenses (money leaving liquid accounts)
-
-CATEGORIZATION MODEL:
-- INCOME (typ="I"): Money entering checking/savings (salary, freelance, deposits)
-- EXPENSES (typ="E"): Money leaving checking/savings (bills, credit card payments, investments, purchases)
-- TRANSFERS (typ="T"): Money moving between checking and savings (money stays in your liquid accounts)
-
-EXPENSE EXAMPLES:
-- Credit card payment: Expense (money left your checking account)
-- Investment contribution: Expense (money left your checking account)
-- Loan payment: Expense (money left your checking account)
-- Rent, groceries, utilities: Expenses (money left your checking account)
-
-TRANSFER EXAMPLES (ONLY):
-- Checking → Savings: Transfer (money still yours, just moved location)
-- Savings → Checking: Transfer (money still yours, just moved location)
-
-REASONING PRINCIPLES:
-1. Accuracy over speed - take time to analyze patterns correctly
-2. Conservative categorization - when uncertain, use broader categories
-3. Pattern recognition - look for consistency in amounts, dates, and merchants
-4. Context awareness - consider typical personal finance patterns
-5. Completeness - ensure all recurring transactions are captured
-6. Simple rule: If money leaves checking/savings, it's an expense. If it moves between checking/savings, it's a transfer.
-
-QUALITY STANDARDS:
-- Only include transactions that show clear recurring patterns (3+ occurrences)
-- Group similar transactions logically (all groceries → "Weekly Groceries")
-- Calculate accurate frequencies by counting actual days between occurrences
-- Use descriptive names that reflect the transaction purpose, not merchant brands
-- Provide clear reasoning in descriptions for schedule determinations
-
-CRITICAL RULES:
-- Fixed payments (rent, insurance, salary, credit card): Single predictable transaction per period
-- Variable spending (groceries, gas, dining): Multiple transactions accumulate to budget
-- Transfers: ONLY between checking and savings accounts (money stays in system)
-- Credit card payments: These are EXPENSES (money left checking/savings)
-- Investment contributions: These are EXPENSES (money left checking/savings)
-- Loan payments: These are EXPENSES (money left checking/savings)
-- Payment date variations <20 days apart indicate the SAME monthly bill
-- Always verify account names match exactly as provided
-- Income sources appearing 3+ times must be included, even if irregular`;
+    // Build AI messages with expert system context (shared with user-provided AI path)
+    const systemMessage =
+      PromptGenerationService.getBudgetCreationSystemContext();
     const userMessage = prompt;
 
     const messages: AIMessage[] = [
