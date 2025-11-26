@@ -1,6 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
 import {
-  IonContent,
   IonButton,
   IonList,
   IonItem,
@@ -12,6 +11,7 @@ import {
   IonCardContent,
   IonCardHeader,
   IonSpinner,
+  IonFooter,
 } from '@ionic/react';
 import {
   checkmarkCircle,
@@ -19,7 +19,6 @@ import {
   chevronDown,
   chevronForward,
   calendar,
-  close,
 } from 'ionicons/icons';
 import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
 import { DateUtils } from '@my-eb-app/shared';
@@ -112,18 +111,29 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
 
   // Track if we're currently processing to avoid resets
   const processingRef = useRef(false);
+  const wasOpenRef = useRef(false);
+  const initialCountCaptured = useRef(false);
 
-  // Initialize when modal opens or completely new matches arrive
+  // Initialize ONLY when modal opens (not on matches updates)
   React.useEffect(() => {
-    // Only reset when modal opens fresh or we get a completely different set of matches
-    if (isOpen && !processingRef.current) {
-      // Store the original count when modal first opens
-      originalMatchCountRef.current = matches.length;
+    const justOpened = isOpen && !wasOpenRef.current;
+
+    if (justOpened) {
+      // Modal just opened - reset state
       setRemainingMatches(matches);
       setBatchesResolved(0);
       setTotalResolved(0);
       setSelectedMatchIds(new Set());
+      processingRef.current = false;
+      initialCountCaptured.current = false;
     }
+
+    if (!isOpen) {
+      // Modal closed - reset for next open
+      initialCountCaptured.current = false;
+    }
+
+    wasOpenRef.current = isOpen;
   }, [isOpen, matches]);
 
   // Enhance matches with item event data and transaction data
@@ -176,6 +186,14 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       }));
     }
   }, [remainingMatches, itemEvents, transactions]);
+
+  // Capture the displayed count once when modal opens
+  React.useEffect(() => {
+    if (isOpen && !initialCountCaptured.current && enhancedMatches.length > 0) {
+      originalMatchCountRef.current = enhancedMatches.length;
+      initialCountCaptured.current = true;
+    }
+  }, [isOpen, enhancedMatches.length]);
 
   // Group matches by account first, then by tracking items
   const groupedByAccount = useMemo(() => {
@@ -1003,6 +1021,31 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
     );
   };
 
+  const footerContent = remainingMatches.length > 0 ? (
+    <IonFooter className="ion-no-border">
+      <div style={{ padding: '12px 16px', paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}>
+        <IonButton
+          expand="block"
+          onClick={handleConfirm}
+          disabled={selectedMatchIds.size === 0 || isResolving}
+        >
+          {isResolving ? (
+            <>
+              <IonSpinner name="crescent" slot="start" />
+              Resolving Transactions...
+            </>
+          ) : (
+            <>
+              <IonIcon icon={checkmarkCircle} slot="start" />
+              Resolve {selectedMatchIds.size} Selected Match
+              {selectedMatchIds.size !== 1 ? 'es' : ''}
+            </>
+          )}
+        </IonButton>
+      </div>
+    </IonFooter>
+  ) : null;
+
   return (
     <StandardModalLayout
       isOpen={isOpen}
@@ -1011,125 +1054,64 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       canDismiss={!isResolving}
       breakpoints={[0, 1]}
       initialBreakpoint={1}
+      footer={footerContent}
     >
-      <IonContent>
-        <div style={{ padding: '16px' }}>
-          {/* Summary */}
-          <IonCard>
-            <IonCardContent>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <div>
-                  <IonText>
-                    <h2 style={{ margin: '0 0 8px 0' }}>Match Summary</h2>
-                    <p style={{ margin: 0 }}>
-                      {batchesResolved > 0 ? (
-                        <>
-                          Resolved {totalResolved} of{' '}
-                          {originalMatchCountRef.current} matches •
-                          {remainingMatches.length > 0 &&
-                            ` ${remainingMatches.length} remaining • `}
-                        </>
-                      ) : (
-                        <>Found {matches.length} matches • </>
-                      )}
-                      <br />
-                      Selected {selectedMatchIds.size} for resolution
-                    </p>
-                  </IonText>
-                </div>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <IonButton
-                    fill="outline"
-                    size="small"
-                    onClick={handleSelectAll}
-                  >
-                    Select All
-                  </IonButton>
-                  <IonButton
-                    fill="outline"
-                    size="small"
-                    onClick={handleDeselectAll}
-                  >
-                    Deselect All
-                  </IonButton>
-                </div>
+      <div style={{ padding: '16px', paddingBottom: remainingMatches.length > 0 ? '80px' : '16px' }}>
+        {/* Summary */}
+        <IonCard>
+          <IonCardContent>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+              <h2 style={{ margin: 0 }}>Match Summary</h2>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <IonButton fill="outline" size="small" onClick={handleSelectAll}>
+                  All
+                </IonButton>
+                <IonButton fill="outline" size="small" onClick={handleDeselectAll}>
+                  None
+                </IonButton>
               </div>
-            </IonCardContent>
-          </IonCard>
+            </div>
+            <IonText color="medium">
+              <p style={{ margin: 0 }}>
+                {batchesResolved > 0
+                  ? `Resolved ${totalResolved} of ${originalMatchCountRef.current} • `
+                  : ''}
+                {selectedMatchIds.size} selected
+              </p>
+            </IonText>
+          </IonCardContent>
+        </IonCard>
 
-          {/* Account Groups with all matches or completion message */}
-          {remainingMatches.length > 0
-            ? renderAccountGroups()
-            : batchesResolved > 0 && (
-                <IonCard>
-                  <IonCardContent>
-                    <div style={{ textAlign: 'center', padding: '2rem' }}>
-                      <IonIcon
-                        icon={checkmarkCircle}
-                        style={{
-                          fontSize: '48px',
-                          color: 'var(--ion-color-success)',
-                        }}
-                      />
-                      <h3 style={{ marginTop: '1rem' }}>
-                        All Matches Resolved
-                      </h3>
-                      <p style={{ color: 'var(--ion-color-medium)' }}>
-                        All {originalMatchCountRef.current} transactions have
-                        been successfully resolved.
-                      </p>
-                      <IonButton
-                        onClick={handleCancel}
-                        style={{ marginTop: '1rem' }}
-                      >
-                        Close
-                      </IonButton>
-                    </div>
-                  </IonCardContent>
-                </IonCard>
-              )}
-        </div>
-      </IonContent>
-
-      <div
-        style={{
-          padding: '16px',
-          marginTop: '2rem',
-          borderTop: '1px solid var(--ion-color-light-shade)',
-          background: 'var(--ion-background-color)',
-        }}
-      >
-        {remainingMatches.length > 0 ? (
-          <IonButton
-            expand="full"
-            onClick={handleConfirm}
-            disabled={selectedMatchIds.size === 0 || isResolving}
-          >
-            {isResolving ? (
-              <>
-                <IonSpinner name="crescent" slot="start" />
-                Resolving Transactions...
-              </>
-            ) : (
-              <>
-                <IonIcon icon={checkmarkCircle} slot="start" />
-                Resolve {selectedMatchIds.size} Selected Match
-                {selectedMatchIds.size !== 1 ? 'es' : ''}
-              </>
+        {/* Account Groups with all matches or completion message */}
+        {remainingMatches.length > 0
+          ? renderAccountGroups()
+          : batchesResolved > 0 && (
+              <IonCard>
+                <IonCardContent>
+                  <div style={{ textAlign: 'center', padding: '2rem' }}>
+                    <IonIcon
+                      icon={checkmarkCircle}
+                      style={{
+                        fontSize: '48px',
+                        color: 'var(--ion-color-success)',
+                      }}
+                    />
+                    <h3 style={{ marginTop: '1rem' }}>All Matches Resolved</h3>
+                    <p style={{ color: 'var(--ion-color-medium)' }}>
+                      All {originalMatchCountRef.current} transactions have been
+                      successfully resolved.
+                    </p>
+                    <IonButton
+                      onClick={handleCancel}
+                      style={{ marginTop: '1rem' }}
+                    >
+                      Close
+                    </IonButton>
+                  </div>
+                </IonCardContent>
+              </IonCard>
             )}
-          </IonButton>
-        ) : (
-          <IonButton expand="full" onClick={handleCancel} color="medium">
-            <IonIcon icon={close} slot="start" />
-            Close
-          </IonButton>
-        )}
+
       </div>
     </StandardModalLayout>
   );

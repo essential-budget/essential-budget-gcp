@@ -7,12 +7,20 @@
 import { z } from 'zod';
 import { backupDataSchema } from '../../packages/shared/src/schemas/backup/backup.schema';
 
+// JSON Schema type for navigating generated schemas
+type JsonSchema = Record<string, unknown> & {
+  properties?: Record<string, JsonSchema>;
+  items?: JsonSchema;
+  type?: string;
+  enum?: string[];
+};
+
 console.log('Testing icon enum in JSON Schema generation...\n');
 
 // Convert Zod schema to JSON Schema
 const jsonSchema = z.toJSONSchema(backupDataSchema, {
   unrepresentable: "any",
-}) as any;
+}) as JsonSchema;
 
 console.log('Full JSON Schema size:', JSON.stringify(jsonSchema).length, 'chars\n');
 
@@ -29,13 +37,14 @@ console.log('\n=== ICON FIELD SCHEMA ===');
 console.log('Icon schema:', JSON.stringify(iconSchema, null, 2));
 
 if (iconSchema?.enum) {
-  console.log('\n✅ SUCCESS: Icon field has enum with', iconSchema.enum.length, 'values');
-  console.log('\nFirst 10 icon values:', iconSchema.enum.slice(0, 10));
-  console.log('Last 10 icon values:', iconSchema.enum.slice(-10));
+  const enumValues = iconSchema.enum;
+  console.log('\n✅ SUCCESS: Icon field has enum with', enumValues.length, 'values');
+  console.log('\nFirst 10 icon values:', enumValues.slice(0, 10));
+  console.log('Last 10 icon values:', enumValues.slice(-10));
 
   // Verify some expected icons (using actual icon names from BudgetingIcons enum)
   const expectedIcons = ['House', 'Car', 'Pizza', 'ShoppingCart', 'Coffee', 'Wallet', 'DollarSign', 'PiggyBank'];
-  const missingIcons = expectedIcons.filter((icon: string) => !iconSchema.enum.includes(icon));
+  const missingIcons = expectedIcons.filter((icon: string) => !enumValues.includes(icon));
 
   if (missingIcons.length === 0) {
     console.log('\n✅ All expected icons found:', expectedIcons.join(', '));

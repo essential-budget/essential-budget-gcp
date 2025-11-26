@@ -1,7 +1,7 @@
 import { sql } from '../db/config';
 import { BaseRepository, RepositoryOptions } from './base.repository';
 import { ItemEventChange } from '@my-eb-app/shared/types/budget-tracker';
-import { createItemEventChangeEvent } from '../types/events';
+import { createItemEventChangeEvent, BulkChangeEvent } from '../types/events';
 
 /**
  * ItemEventChangeRepository - Backend repository for item event change operations
@@ -873,25 +873,22 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
     const sharedUsers = await this.getSharedUserIds(budgetId);
 
     // Construct the bulk event payload expected by the frontend
-    const bulkPayload = {
+    const bulkPayload: BulkChangeEvent = {
       eventType: 'bulk',
       operation: 'updated',
       budgetId,
       timestamp: new Date().toISOString(),
       correlationId: this.correlationId,
+      userId: this.firebaseUid || userId,
+      sharedUserIds: sharedUsers,
       changes: results.map((change) => ({
-        entityType: 'item-event',
-        entityId: change.pos, // Using pos as ID for item-event in bulk handler logic (see ApiService.ts)
-        operation: 'updated',
+        entityType: 'item-event' as const,
+        entityId: String(change.pos), // Using pos as ID for item-event in bulk handler logic (see ApiService.ts)
         data: change,
       })),
     };
 
-    await this.publishEvent({
-      ...bulkPayload,
-      userId: this.firebaseUid || userId,
-      sharedUserIds: sharedUsers,
-    } as any);
+    await this.publishEvent(bulkPayload);
 
     return results;
   }

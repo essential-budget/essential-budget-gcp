@@ -4,7 +4,7 @@
  * Ensures data consistency across multiple tables
  */
 
-import { sql, transaction } from '../db/config';
+import { transaction } from '../db/config';
 import {
   createCompositeChangeEvent,
   createBulkChangeEvent,
@@ -114,7 +114,6 @@ export class AtomicOperations {
       await tx`
         UPDATE item_event_changes
         SET in_history = true,
-            history_id = ${historyItem.id},
             updated_at = NOW()
         WHERE id = ${change.id}
       `;
@@ -370,7 +369,9 @@ export class AtomicOperations {
           const change = changeResult[0];
 
           // Create history entry
-          const historyId = `${resolution.itemId}-${resolution.position}-${Date.now()}`;
+          const historyId = `${resolution.itemId}-${
+            resolution.position
+          }-${Date.now()}`;
 
           await tx`
             INSERT INTO history (
@@ -385,7 +386,12 @@ export class AtomicOperations {
               ${change.account_id},
               ${change.category_id},
               ${resolution.actualAmount || change.amount || 0},
-              ${resolution.actualDate || change.paid_date || change.pay_on_date || new Date().toISOString()},
+              ${
+                resolution.actualDate ||
+                change.paid_date ||
+                change.pay_on_date ||
+                new Date().toISOString()
+              },
               'resolved',
               NOW(),
               ${userId},
@@ -417,7 +423,6 @@ export class AtomicOperations {
           await tx`
             UPDATE item_event_changes
             SET in_history = true,
-                history_id = ${historyId},
                 updated_at = NOW()
             WHERE id = ${change.id}
           `;
@@ -475,230 +480,6 @@ export class AtomicOperations {
         errors: [
           error instanceof Error ? error.message : 'Unknown error occurred',
         ],
-      };
-    });
-  }
-
-  /**
-   * Clone a budget with all its data
-   */
-  async cloneBudget(
-    userId: string,
-    sourceBudgetId: string,
-    newBudgetName: string,
-    options: {
-      includeHistory?: boolean;
-      includeResolved?: boolean;
-      includeChanges?: boolean;
-    } = {},
-    _correlationId?: string,
-  ): Promise<{
-    success: boolean;
-    newBudgetId?: string;
-    error?: string;
-  }> {
-    return await transaction(async (tx) => {
-      // 1. Verify source budget exists and user has access
-      const sourceBudget = await tx`
-        SELECT * FROM budgets
-        WHERE id = ${sourceBudgetId}
-          AND user_id = ${userId}
-      `;
-
-      if (sourceBudget.length === 0) {
-        return {
-          success: false,
-          error: 'Source budget not found or access denied',
-        };
-      }
-
-      // 2. Create new budget
-      const newBudgetResult = await tx`
-        INSERT INTO budgets (
-          user_id, name, currency, sort_order
-        ) VALUES (
-          ${userId},
-          ${newBudgetName},
-          ${sourceBudget[0].currency},
-          ${sourceBudget[0].sort_order}
-        )
-        RETURNING id
-      `;
-
-      const newBudgetId = newBudgetResult[0].id;
-
-      // 3. Clone accounts (creating mapping for foreign keys)
-      const accountMap = new Map<string, string>();
-
-      const accounts = await tx`
-        SELECT * FROM accounts
-        WHERE budget_id = ${sourceBudgetId}
-      `;
-
-      for (const account of accounts) {
-        const newAccount = await tx`
-          INSERT INTO accounts (
-            budget_id, name, type, balance, sort_order
-          ) VALUES (
-            ${newBudgetId},
-            ${account.name},
-            ${account.type},
-            ${account.balance},
-            ${account.sort_order}
-          )
-          RETURNING id
-        `;
-        accountMap.set(account.id, newAccount[0].id);
-      }
-
-      // 4. Clone categories (creating mapping for foreign keys)
-      const categoryMap = new Map<string, string>();
-
-      const categories = await tx`
-        SELECT * FROM categories
-        WHERE budget_id = ${sourceBudgetId}
-      `;
-
-      for (const category of categories) {
-        const newCategory = await tx`
-          INSERT INTO categories (
-            budget_id, name, type, sort_order
-          ) VALUES (
-            ${newBudgetId},
-            ${category.name},
-            ${category.type},
-            ${category.sort_order}
-          )
-          RETURNING id
-        `;
-        categoryMap.set(category.id, newCategory[0].id);
-      }
-
-      // 5. Clone items
-      const itemMap = new Map<string, string>();
-
-      const items = await tx`
-        SELECT * FROM items
-        WHERE budget_id = ${sourceBudgetId}
-      `;
-
-      for (const item of items) {
-        const newItem = await tx`
-          INSERT INTO items (
-            budget_id, account_id, category_id, name, schedules,
-            tracking_mode, sort_order, resolved_positions
-          ) VALUES (
-            ${newBudgetId},
-            ${item.account_id ? accountMap.get(item.account_id) || null : null},
-            ${item.category_id ? categoryMap.get(item.category_id) || null : null},
-            ${item.name},
-            ${item.schedules},
-            ${item.tracking_mode},
-            ${item.sort_order},
-            ${options.includeResolved ? item.resolved_positions : []}
-          )
-          RETURNING id
-        `;
-        itemMap.set(item.id, newItem[0].id);
-      }
-
-      // 6. Optionally clone changes
-      if (options.includeChanges) {
-        const changes = await tx`
-          SELECT * FROM item_event_changes
-          WHERE budget_id = ${sourceBudgetId}
-            ${options.includeResolved ? sql`` : sql`AND in_history = false`}
-        `;
-
-        for (const change of changes) {
-          const newItemId = itemMap.get(change.item_id);
-          if (newItemId) {
-            await tx`
-              INSERT INTO item_event_changes (
-                budget_id, item_id, pos, dt, amt, act_dt, act_amt,
-                notes, in_history, history_id, created_at
-              ) VALUES (
-                ${newBudgetId},
-                ${newItemId},
-                ${change.pos},
-                ${change.dt},
-                ${change.amt},
-                ${change.act_dt},
-                ${change.act_amt},
-                ${change.notes},
-                ${options.includeHistory ? change.in_history : false},
-                ${options.includeHistory ? change.history_id : null},
-                NOW()
-              )
-            `;
-          }
-        }
-      }
-
-      // 7. Optionally clone history
-      if (options.includeHistory) {
-        const history = await tx`
-          SELECT * FROM history
-          WHERE budget_id = ${sourceBudgetId}
-        `;
-
-        for (const entry of history) {
-          const newItemId = itemMap.get(entry.item_id);
-          const newAccountId = entry.account_id
-            ? accountMap.get(entry.account_id) || null
-            : null;
-          const newCategoryId = entry.category_id
-            ? categoryMap.get(entry.category_id) || null
-            : null;
-
-          if (newItemId) {
-            await tx`
-              INSERT INTO history (
-                budget_id, item_id, item_name, account_id, category_id,
-                amount, date, status, resolved_at, resolved_by, change_id,
-                position, metadata, created_at
-              ) VALUES (
-                ${newBudgetId},
-                ${newItemId},
-                ${entry.item_name},
-                ${newAccountId || null},
-                ${newCategoryId || null},
-                ${entry.amount},
-                ${entry.date},
-                ${entry.status},
-                ${entry.resolved_at},
-                ${entry.resolved_by},
-                ${entry.change_id},
-                ${entry.position},
-                ${entry.metadata},
-                NOW()
-              )
-            `;
-          }
-        }
-      }
-
-      // 8. Update totals
-      await tx`
-        UPDATE budgets
-        SET
-          total_accounts = (SELECT COUNT(*) FROM accounts WHERE budget_id = ${newBudgetId}),
-          total_categories = (SELECT COUNT(*) FROM categories WHERE budget_id = ${newBudgetId}),
-          total_items = (SELECT COUNT(*) FROM items WHERE budget_id = ${newBudgetId}),
-          updated_at = NOW()
-        WHERE id = ${newBudgetId}
-      `;
-
-      return {
-        success: true,
-        newBudgetId,
-      };
-    }).catch((error) => {
-      console.error('Error cloning budget:', error);
-      return {
-        success: false,
-        error:
-          error instanceof Error ? error.message : 'Unknown error occurred',
       };
     });
   }
@@ -974,7 +755,7 @@ export class AtomicOperations {
             RETURNING id
           `;
 
-          const historyId = historyResult[0].id;
+          const _historyId = historyResult[0].id;
 
           // Insert into item_resolved_positions
           await tx`
@@ -995,7 +776,6 @@ export class AtomicOperations {
             await tx`
               UPDATE item_event_changes
               SET in_history = true,
-                  history_id = ${historyId},
                   updated_at = NOW()
               WHERE id = ${changeId}
             `;

@@ -132,7 +132,7 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
       console.log('[AI Create Budget] Generated JSON Schema:', schemaStr);
       console.log(
         '[AI Create Budget] Schema properties:',
-        Object.keys((responseSchema as any).properties || {}),
+        Object.keys((responseSchema as Record<string, unknown>).properties as Record<string, unknown> || {}),
       );
 
       // If schema is empty, log the full schema to debug

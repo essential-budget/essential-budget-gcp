@@ -8,12 +8,22 @@
 import { z } from 'zod';
 import { aiBudgetDataSchema } from '../../packages/shared/src/schemas/ai-budget.schema';
 
+// JSON Schema type for navigating generated schemas
+type JsonSchema = Record<string, unknown> & {
+  properties?: Record<string, JsonSchema>;
+  items?: JsonSchema;
+  oneOf?: JsonSchema[];
+  anyOf?: JsonSchema[];
+  required?: string[];
+  const?: unknown;
+};
+
 console.log('Testing AI budget schema JSON Schema generation...\n');
 
 // Convert to JSON Schema
 const jsonSchema = z.toJSONSchema(aiBudgetDataSchema, {
   unrepresentable: 'any',
-}) as any;
+}) as JsonSchema;
 
 // Navigate to items[].sch[]
 const itemsSchema = jsonSchema.properties?.items;
@@ -31,7 +41,7 @@ const variants = scheduleSchema?.oneOf || scheduleSchema?.anyOf;
 if (variants) {
   const unionType = scheduleSchema?.oneOf ? 'oneOf' : 'anyOf';
   console.log(`✅ Discriminated union detected! Found ${unionType} with variants:`);
-  variants.forEach((variant: any, idx: number) => {
+  variants.forEach((variant: JsonSchema, idx: number) => {
     console.log(`\n  Variant ${idx + 1}:`);
     console.log(`    Properties: ${Object.keys(variant.properties || {}).join(', ')}`);
     console.log(`    Required: ${(variant.required || []).join(', ')}`);

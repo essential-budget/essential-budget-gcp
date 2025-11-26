@@ -8,12 +8,20 @@
 import { z } from 'zod';
 import { aiTransactionMatchingResponseSchema } from '../../packages/shared/src/schemas/ai-transaction-matching.schema';
 
+// JSON Schema type for navigating generated schemas
+type JsonSchema = Record<string, unknown> & {
+  properties?: Record<string, JsonSchema>;
+  items?: JsonSchema;
+  type?: string;
+  additionalProperties?: JsonSchema | boolean;
+};
+
 console.log('Testing AI transaction matching schema JSON Schema generation...\n');
 
 // Convert to JSON Schema
 const jsonSchema = z.toJSONSchema(aiTransactionMatchingResponseSchema, {
   unrepresentable: 'any',
-}) as any;
+}) as JsonSchema;
 
 console.log('=== FULL JSON SCHEMA ===');
 console.log(JSON.stringify(jsonSchema, null, 2));
@@ -30,7 +38,7 @@ console.log('\nMatches field:');
 console.log('  Type:', matchesSchema?.type);
 console.log('  Additional Properties:', matchesSchema?.additionalProperties ? 'allowed' : 'not allowed');
 
-if (matchesSchema?.additionalProperties) {
+if (matchesSchema?.additionalProperties && typeof matchesSchema.additionalProperties === 'object') {
   console.log('\n  Account matches schema (additionalProperties):');
   const accountMatchesSchema = matchesSchema.additionalProperties;
   console.log('    Type:', accountMatchesSchema.type);

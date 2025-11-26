@@ -470,18 +470,33 @@ COLORS:
     },
     {
       "typ": "E",
-      "nm": "Financial",
-      "icn": "Landmark",
+      "nm": "Services",
+      "icn": "Phone",
       "clr": "${theme.examples[3].text}",
       "bg": "${theme.examples[3].background}"
+    },
+    {
+      "typ": "E",
+      "nm": "Subscriptions",
+      "par": "Services",
+      "icn": "CirclePlay",
+      "clr": "${theme.examples[3].text}",
+      "bg": "${theme.examples[3].background}"
+    },
+    {
+      "typ": "E",
+      "nm": "Financial",
+      "icn": "Landmark",
+      "clr": "${theme.examples[4] ? theme.examples[4].text : theme.examples[0].text}",
+      "bg": "${theme.examples[4] ? theme.examples[4].background : theme.examples[0].background}"
     },
     {
       "typ": "E",
       "nm": "Credit Cards",
       "par": "Financial",
       "icn": "CreditCard",
-      "clr": "${theme.examples[3].text}",
-      "bg": "${theme.examples[3].background}"
+      "clr": "${theme.examples[4] ? theme.examples[4].text : theme.examples[0].text}",
+      "bg": "${theme.examples[4] ? theme.examples[4].background : theme.examples[0].background}"
     }
   ],
   "items": [
@@ -490,13 +505,73 @@ COLORS:
       "act": "${accountNames[0]}",
       "cat": "Salary",
       "auto": true,
-      "bnk": "DIRECT DEPOSIT",
+      "bnk": "DIRECT DEPOSIT ACME INC",
       "sch": [{
         "amt": 500000,
         "rep": true,
         "weekly": false,
         "evy": 1,
         "dts": [15]
+      }]
+    },
+    {
+      "nm": "Rent Payment",
+      "des": "Monthly rent",
+      "act": "${accountNames[0]}",
+      "cat": "Rent/Mortgage",
+      "auto": true,
+      "bnk": "PARKVIEW APARTMENTS",
+      "sch": [{
+        "amt": 150000,
+        "rep": true,
+        "weekly": false,
+        "evy": 1,
+        "dts": [1]
+      }]
+    },
+    {
+      "nm": "Streaming Service",
+      "des": "Video streaming subscription",
+      "act": "${accountNames[0]}",
+      "cat": "Subscriptions",
+      "auto": true,
+      "bnk": "STREAMINGCO.COM",
+      "sch": [{
+        "amt": 1599,
+        "rep": true,
+        "weekly": false,
+        "evy": 1,
+        "dts": [15]
+      }]
+    },
+    {
+      "nm": "Electric Bill",
+      "des": "Monthly utility",
+      "act": "${accountNames[0]}",
+      "cat": "Utilities",
+      "auto": true,
+      "bnk": "CITY POWER CO",
+      "sch": [{
+        "amt": 12500,
+        "rep": true,
+        "weekly": false,
+        "evy": 1,
+        "dts": [20]
+      }]
+    },
+    {
+      "nm": "Credit Card Payment",
+      "des": "Monthly card payment",
+      "act": "${accountNames[0]}",
+      "cat": "Credit Cards",
+      "auto": true,
+      "bnk": "BANK CARD PAYMENT",
+      "sch": [{
+        "amt": 50000,
+        "rep": true,
+        "weekly": false,
+        "evy": 1,
+        "dts": [25]
       }]
     },
     {
@@ -520,6 +595,7 @@ COLORS:
       "cat": "Savings Transfer",
       "xfr": "Savings Account",
       "auto": true,
+      "bnk": "TRANSFER TO SAVINGS",
       "sch": [{
         "amt": 50000,
         "rep": true,
@@ -585,11 +661,16 @@ COLORS:
    - Expenses (typ="E"): NO green (no #00FF00, #90EE90, #228B22, #32CD32, lime, mint, forest, olive)
    - Transfers (typ="T"): Blue/purple, MUST be top-level (no "par")
 
-9. BANK STATEMENT FIELD ("bnk"):
-   - OMIT for grouped/variable items (groceries, gas, dining) - they match multiple merchants
-   - INCLUDE for specific recurring merchants - use the CONSISTENT part that repeats:
-     * "NETFLIX.COM 10/23" → "NETFLIX.COM 11/23" → bnk: "NETFLIX.COM"
-     * "VERIZON WIRELESS*8472" → "VERIZON WIRELESS*9283" → bnk: "VERIZON WIRELESS"
+9. BANK STATEMENT FIELD ("bnk") - CRITICAL FOR TRANSACTION MATCHING:
+   - INCLUDE for ALL fixed recurring items (rent, utilities, subscriptions, insurance, loans, credit cards, paychecks, transfers)
+   - Extract the CONSISTENT part from transaction descriptions (remove dates, amounts, reference numbers):
+     * "STREAMINGCO.COM 10/23 $15.99" → bnk: "STREAMINGCO.COM"
+     * "MOBILE CARRIER*8472" → bnk: "MOBILE CARRIER"
+     * "BANK CARD PAYMENT 1234" → bnk: "BANK CARD PAYMENT"
+     * "ACH DIRECT DEP EMPLOYER" → bnk: "DIRECT DEP EMPLOYER" or "EMPLOYER"
+     * "TRANSFER TO SAVINGS" → bnk: "TRANSFER TO SAVINGS"
+     * "PARKVIEW APTS PMT" → bnk: "PARKVIEW APTS"
+   - OMIT ONLY for tracking items (trk:true) like groceries, gas, dining - they match multiple merchants
 
 10. DESCRIPTION FIELD ("des"):
     - Use generic descriptions (not brand names)
@@ -640,16 +721,16 @@ ${sectionsText}
 FIXED ITEMS (no trk flag): Match ONE transaction per occurrence
 - Amount: within $5
 - Date tolerance: weekly ±2 days, biweekly ±3 days, monthly ±5 days
-- Examples: Netflix subscription, Paycheck, Rent, Insurance
+- Examples: Streaming subscription, Paycheck, Rent, Insurance
 
 TRACKING ITEMS (trk=true): Match ALL qualifying transactions in period
 - Budget amount is spending limit, not transaction amount
 - Use the Period range to find ALL matching transactions
 - Match ALL in category:
-  * Groceries: WALMART, SAFEWAY, TRADER JOES, KROGER, WHOLE FOODS, COSTCO, etc.
-  * Gas: SHELL, CHEVRON, BP, EXXON, MOBIL, SPEEDWAY, etc.
-  * Dining: Any RESTAURANT, CAFE, GRILL, fast food, delivery (DOORDASH, UBEREATS)
-- Example: "Groceries" Period:09/28-10/04 → match TRADER JOES 09/28, WALMART 09/29, SAFEWAY 09/30 = ALL 3 transactions
+  * Groceries: Any supermarket, grocery store, wholesale club
+  * Gas: Any gas station, fuel station
+  * Dining: Any RESTAURANT, CAFE, GRILL, fast food, delivery service
+- Example: "Groceries" Period:09/28-10/04 → match GROCERY STORE A 09/28, SUPERMARKET B 09/29, MARKET C 09/30 = ALL 3 transactions
 
 TRANSFER ITEMS:
 - Look for: "Transfer to Savings", "Auto Save", "Transfer from Savings"
@@ -658,7 +739,7 @@ TRANSFER ITEMS:
 
 EXPENSE ITEMS (Credit Cards, Investments, Loans):
 - Credit card: "Payment to [Card]", "CC Payment", "[Bank] Card Payment"
-- Investment: "401k", "IRA", "Vanguard", "Fidelity"
+- Investment: "401k", "IRA", retirement accounts, brokerage transfers
 - Loans: "Student Loan", "Car Payment", "Loan Payment"
 - These are EXPENSES leaving checking/savings, match to scheduled payment items
 

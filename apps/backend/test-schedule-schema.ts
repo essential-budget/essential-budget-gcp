@@ -7,12 +7,19 @@
 import { z } from 'zod';
 import { backupDataSchema } from '../../packages/shared/src/schemas/backup/backup.schema';
 
+// JSON Schema type for navigating generated schemas
+type JsonSchema = Record<string, unknown> & {
+  properties?: Record<string, JsonSchema>;
+  items?: JsonSchema;
+  required?: string[];
+};
+
 console.log('Testing schedule validation in JSON Schema...\n');
 
 // Convert to JSON Schema
 const jsonSchema = z.toJSONSchema(backupDataSchema, {
   unrepresentable: "any",
-}) as any;
+}) as JsonSchema;
 
 // Navigate to items[].sch[]
 const itemsSchema = jsonSchema.properties?.items;

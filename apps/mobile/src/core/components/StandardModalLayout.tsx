@@ -17,6 +17,7 @@ interface StandardModalLayoutProps {
   onClose: () => void;
   title: string;
   children: React.ReactNode;
+  footer?: React.ReactNode;
   breakpoints?: number[];
   initialBreakpoint?: number;
   canDismiss?: ((data?: any, role?: string) => Promise<boolean>) | boolean;
@@ -35,6 +36,7 @@ export default function StandardModalLayout({
   onClose,
   title,
   children,
+  footer,
   breakpoints = [0, 1],
   initialBreakpoint = 1,
   canDismiss = true,
@@ -105,6 +107,7 @@ export default function StandardModalLayout({
         </IonToolbar>
       </IonHeader>
       <IonContent>{children}</IonContent>
+      {footer}
     </IonModal>
   );
 }
