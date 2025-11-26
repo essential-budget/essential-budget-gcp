@@ -195,7 +195,7 @@ export class ApiUserRepository implements UserRepository {
 
   async hardDelete(): Promise<void> {
     try {
-      await this.request('DELETE', '/api/users/cascade');
+      await this.request('DELETE', '/api/users/account');
       this.userSubject.next(null);
       this.currentUserId = null;
     } catch (error) {

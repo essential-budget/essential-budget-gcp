@@ -374,4 +374,36 @@ usersApp.get('/sole-owned-budgets', async (c) => {
   }
 });
 
+// DELETE /api/users/account - Permanently delete user account and all associated data
+usersApp.delete('/account', async (c) => {
+  const user = c.get('user');
+  const options = getRepositoryOptions(c);
+
+  try {
+    const userRepository = createUserRepository(options);
+    const pgUser = await userRepository.findByFirebaseUid(user.uid);
+
+    if (!pgUser) {
+      return c.json({ error: 'User not found' }, 404);
+    }
+
+    // Delete all PostgreSQL data (cascades via fn_delete_user)
+    await userRepository.delete(pgUser.id);
+
+    // Delete Firebase user
+    const { deleteUser } = await import('../lib/firebase-admin');
+    try {
+      await deleteUser(user.uid);
+    } catch (fbError) {
+      // Log but don't fail - PostgreSQL data is already deleted
+      console.error('[Account Deletion] Failed to delete Firebase user:', fbError);
+    }
+
+    return c.json({ success: true, message: 'Account deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting user account:', error);
+    return c.json({ error: 'Failed to delete account' }, 500);
+  }
+});
+
 export default usersApp;
