@@ -443,7 +443,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       }
       // If form matches effective but not original, keep existing override
 
-      // For non-resolving status changes, compare against original status (always Scheduled)
+      // Compare against original status (always Scheduled) for non-resolving status changes
       if (!isResolving) {
         // First check if user is reverting to original value
         if (formData.sts === ItemEventStatus.Scheduled) {
@@ -474,56 +474,59 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         }
       }
 
-
-
-      if (isResolving) {
-        // If resolving, save any other field changes first, then resolve
-        // Perform these operations in the background to allow instant modal closure
-        const resolvePromise = async () => {
-          try {
-            if (Object.keys(change).length > 0) {
-              // Set required fields for the change
-              change.budgetId = itemEvent.item.bgt;
-              change.itemId = itemEvent.item.id;
-              change.pos = itemEvent.pos;
-              if (itemEvent.change?.id) {
-                change.id = itemEvent.change.id;
-              }
-
-              // Save other changes first
-              await budgetTrackerService.saveItemEventChange(itemEvent, change);
-            }
-
-            // Now resolve the item event
-            await budgetTrackerService.resolveItemEvent();
-          } catch (error) {
-            console.error('Background resolve failed:', error);
-            // Note: We can't show a toast here easily as the modal component will be unmounted
-          }
-        };
-        resolvePromise();
-      } else {
-        // Standard save logic for non-resolving changes
-        // Perform in background
-        handleItemEventChanges(change, itemEvent, budgetTrackerService).catch(
-          (error) => {
-            console.error('Background save failed:', error);
-          },
-        );
-      }
-
       // Update originalTransactions to match saved state so canDismiss doesn't warn
       setOriginalTransactions([...transactions]);
       isClosingRef.current = true;
       onClose();
+
+      // Defer heavy lifting to allow modal to close smoothly first
+      setTimeout(() => {
+        if (isResolving) {
+          // If resolving, save any other field changes first, then resolve
+          // Perform these operations in the background
+          const resolvePromise = async () => {
+            try {
+              if (Object.keys(change).length > 0) {
+                // Set required fields for the change
+                change.budgetId = itemEvent.item.bgt;
+                change.itemId = itemEvent.item.id;
+                change.pos = itemEvent.pos;
+                if (itemEvent.change?.id) {
+                  change.id = itemEvent.change.id;
+                }
+
+                // Save other changes first
+                await budgetTrackerService.saveItemEventChange(
+                  itemEvent,
+                  change,
+                );
+              }
+
+              // Now resolve the item event
+              await budgetTrackerService.resolveItemEvent();
+            } catch (error) {
+              console.error('Background resolve failed:', error);
+            }
+          };
+          resolvePromise();
+        } else {
+          // Standard save logic for non-resolving changes
+          // Perform in background
+          handleItemEventChanges(change, itemEvent, budgetTrackerService).catch(
+            (error) => {
+              console.error('Background save failed:', error);
+            },
+          );
+        }
+      }, 50);
     } catch (error) {
       console.error('Error preparing item event save:', error);
+      setIsSaving(false);
       await presentToast({
         message: `Error preparing save: ${error instanceof Error ? error.message : 'Unknown error'}`,
         color: 'danger',
         duration: 3000,
       });
-      setIsSaving(false);
     }
   };
 
@@ -538,14 +541,16 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
 
     try {
       setIsSaving(true);
-      // Perform delete in background
-      budgetTrackerService.deleteItemEvent(itemEvent).catch((error) => {
-        console.error('Background delete failed:', error);
-      });
-      
       setShowDeleteConfirm(false);
       isClosingRef.current = true;
       onClose();
+
+      // Perform delete in background with delay to allow modal close
+      setTimeout(() => {
+        budgetTrackerService.deleteItemEvent(itemEvent).catch((error: any) => {
+          console.error('Background delete failed:', error);
+        });
+      }, 50);
     } catch (error) {
       console.error('Error deleting item event:', error);
       setIsSaving(false);
