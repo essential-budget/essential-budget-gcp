@@ -652,6 +652,7 @@ export class AtomicOperations {
           }
 
           const isTrackingItem = eventData.track_actuals === true;
+          let resolvedAmount = match.transaction.amount;
 
           // Step 2: If tracking item, add transaction first
           if (isTrackingItem) {
@@ -701,13 +702,19 @@ export class AtomicOperations {
 
             // Step 3: Check if total transactions >= budgeted amount
             const transactionSumResult = await tx`
-              SELECT COALESCE(SUM(ABS(amount)), 0)::INTEGER as total
+              SELECT 
+                COALESCE(SUM(ABS(amount)), 0)::INTEGER as total_abs,
+                COALESCE(SUM(amount), 0)::INTEGER as total_signed
               FROM transactions
               WHERE item_id = ${match.itemId} AND position = ${match.eventPos}
             `;
 
-            const totalSpent = transactionSumResult[0].total;
+            const totalSpent = transactionSumResult[0].total_abs;
+            const totalSigned = transactionSumResult[0].total_signed;
             const budgetedAmount = Math.abs(eventData.amt || 0);
+
+            // Update the resolved amount to be the sum of all transactions
+            resolvedAmount = totalSigned;
 
             // Only resolve if sum meets or exceeds budgeted amount
             if (totalSpent < budgetedAmount) {
@@ -757,7 +764,7 @@ export class AtomicOperations {
               ${eventData.pay_on_date || new Date().toISOString()},
               ${eventData.name || eventData.item_name},
               ${eventData.description || null},
-              ${match.transaction.amount},
+              ${resolvedAmount},
               ${eventData.amt || match.transaction.amount},
               ${match.transaction.date},
               ${eventData.account_id},
@@ -802,10 +809,10 @@ export class AtomicOperations {
           }
 
           // Update account balance
-          if (eventData.account_id && match.transaction.amount) {
+          if (eventData.account_id && resolvedAmount) {
             await tx`
               UPDATE accounts
-              SET balance = balance + ${match.transaction.amount},
+              SET balance = balance + ${resolvedAmount},
                   updated_at = NOW()
               WHERE id = ${eventData.account_id} AND budget_id = ${budgetId}
             `;

@@ -589,11 +589,13 @@ COLORS:
         "dys": [1]
       }]
     },
-    {
+${
+      accountNames.length > 1
+        ? `{
       "nm": "Savings Auto-Transfer",
       "act": "${accountNames[0]}",
       "cat": "Savings Transfer",
-      "xfr": "Savings Account",
+      "xfr": "${accountNames[1]}",
       "auto": true,
       "bnk": "TRANSFER TO SAVINGS",
       "sch": [{
@@ -603,6 +605,22 @@ COLORS:
         "evy": 1,
         "dts": [1]
       }]
+    }`
+        : `{
+      "nm": "Fuel",
+      "des": "Gas station purchases",
+      "act": "${accountNames[0]}",
+      "cat": "Fuel",
+      "auto": false,
+      "trk": true,
+      "sch": [{
+        "amt": 6000,
+        "rep": true,
+        "weekly": true,
+        "evy": 1,
+        "dys": [1]
+      }]
+    }`
     }
   ]
 }
@@ -639,7 +657,8 @@ COLORS:
    - OMIT for fixed payments: rent, salary, subscriptions, insurance
 
 7. TRANSFERS vs EXPENSES:
-   - Transfer (typ="T"): ONLY checking ↔ savings. Requires "xfr" field. MUST be top-level (no "par").
+   - Transfer (typ="T"): ONLY checking ↔ savings. Requires "xfr" field pointing to an EXISTING account name from the accounts array. MUST be top-level (no "par").
+   - IMPORTANT: Only create transfers if you have 2+ accounts. The "xfr" field MUST match an account "nm" exactly.
    - Expense (typ="E"): Credit card payments, investments, loans, all other outflows. NO "xfr" field.
 
 8. CATEGORIES - CREATE A RICH HIERARCHY:

@@ -462,18 +462,47 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
             // Sum all transaction amounts from selected matches (already in minor units)
             let totalTransactionAmount = 0;
 
-            // For tracking items, sum all transaction amounts
+            // For tracking items, we only adjust balance if the item RESOLVES (total >= budget)
+            // And if it resolves, we adjust by the SUM of all transactions (existing + new)
             accountGroup.trackingGroups.forEach((group) => {
+              const firstMatch = group[0];
               const selectedGroupMatches = group.filter((m) =>
                 selectedMatchIds.has(m.id),
               );
+
+              // 1. Calculate new transactions (signed sum and absolute sum)
+              let newSignedSum = 0;
+              let newAbsSum = 0;
+
               selectedGroupMatches.forEach((match) => {
                 if (match.transaction?.amount) {
-                  // Transaction amounts are already in minor units (integers)
-                  // Preserve sign: positive for income, negative for expenses
-                  totalTransactionAmount += match.transaction.amount;
+                  newSignedSum += match.transaction.amount;
+                  newAbsSum += Math.abs(match.transaction.amount);
                 }
               });
+
+              // 2. Calculate existing transactions (signed sum and absolute sum)
+              const existingTransactions =
+                firstMatch.itemEvent?.change?.txs || [];
+              let existingSignedSum = 0;
+              let existingAbsSum = 0;
+
+              existingTransactions.forEach((tx: { amount: number }) => {
+                existingSignedSum += tx.amount;
+                existingAbsSum += Math.abs(tx.amount);
+              });
+
+              // 3. Check if it will resolve
+              const totalAbs = newAbsSum + existingAbsSum;
+              const budgetAmount = Math.abs(firstMatch.itemEvent?.amt || 0);
+              const willResolve = totalAbs >= budgetAmount;
+
+              // 4. If resolving, add TOTAL signed sum to projected balance update
+              if (willResolve && selectedGroupMatches.length > 0) {
+                // Note: Existing transactions have NOT updated the balance yet (per logic).
+                // So we add (newSignedSum + existingSignedSum).
+                totalTransactionAmount += newSignedSum + existingSignedSum;
+              }
             });
 
             // For regular items, also use transaction amounts
