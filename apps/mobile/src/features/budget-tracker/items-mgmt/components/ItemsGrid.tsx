@@ -30,6 +30,14 @@ const ItemsGrid: React.FC<ItemsGridProps> = ({
       flex: 1,
     },
     {
+      key: 'typ',
+      field: 'category.typ',
+      headerName: 'Type',
+      width: 100,
+      valueFormatter: (params: { value: string }) =>
+        params.value === 'I' ? 'Income' : params.value === 'T' ? 'Transfer' : 'Expense',
+    },
+    {
       key: 'catNm',
       field: 'category.nm',
       headerName: 'Category',

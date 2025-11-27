@@ -743,6 +743,26 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         `;
       }
 
+      // Fetch transactions BEFORE balance update so we can use transaction sum for tracked items
+      const transactions = await this.sqlClient`
+        SELECT id, item_id, position, amount, date, description, source
+        FROM transactions
+        WHERE item_id = ${item.id} AND position = ${itemEvent.pos}
+      `;
+
+      // Calculate the balance amount: for tracked items with transactions, use transaction sum
+      // Otherwise, use the budgeted/effective amount
+      let balanceAmount = amount;
+      if (transactions.length > 0) {
+        const transactionSum = transactions.reduce((sum, t) => sum + Number(t.amount), 0);
+        balanceAmount = transactionSum;
+        console.log('[HISTORY] Using transaction sum for balance:', {
+          budgetedAmount: amount,
+          transactionSum,
+          transactionCount: transactions.length,
+        });
+      }
+
       // If resolved, update account balance(s)
       if (status === ItemEventStatus.Resolved && account) {
         if (category?.type === 'T') {
@@ -756,34 +776,34 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             fromAccountName: account.name,
             toAccountId: transferToAccount.id,
             toAccountName: transferToAccount.name,
-            amount,
+            amount: balanceAmount,
           });
 
           // Debit source account
           await this.sqlClient`
             UPDATE accounts
-            SET balance = balance - ${amount}
+            SET balance = balance - ${balanceAmount}
             WHERE id = ${account.id} AND budget_id = ${budgetId}
           `;
 
           // Credit destination account
           await this.sqlClient`
             UPDATE accounts
-            SET balance = balance + ${amount}
+            SET balance = balance + ${balanceAmount}
             WHERE id = ${transferToAccount.id} AND budget_id = ${budgetId}
           `;
 
           console.log('[HISTORY] Transfer accounts updated successfully');
         } else {
-          // INCOME/EXPENSE: Update ONE account (existing logic)
+          // INCOME/EXPENSE: Update ONE account
           const balanceChange =
-            category?.type === 'I' ? amount : -amount;
+            category?.type === 'I' ? balanceAmount : -balanceAmount;
           console.log('[HISTORY] Updating account balance:', {
             accountId: account.id,
             accountName: account.name,
             categoryType: category?.type,
-            amount,
-            balanceChange
+            amount: balanceAmount,
+            balanceChange,
           });
           await this.sqlClient`
             UPDATE accounts
@@ -796,12 +816,6 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       // Archive transactions: Copy to history_transactions, then delete from transactions
       // This preserves transaction data even if the item is later deleted
-      const transactions = await this.sqlClient`
-        SELECT id, item_id, position, amount, date, description, source
-        FROM transactions
-        WHERE item_id = ${item.id} AND position = ${itemEvent.pos}
-      `;
-
       if (transactions.length > 0) {
         // Copy to history_transactions (including source field)
         await this.sqlClient`

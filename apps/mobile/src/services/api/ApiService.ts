@@ -2555,14 +2555,31 @@ export class ApiService {
 
           // Update account balance (only if status is 'R' - resolved)
           if (accountId && status === 'R') {
-            const amount = itemEvent.change?.amt ?? itemEvent.amt ?? 0;
-            const balanceChange = categoryType === 'I' ? amount : -amount;
+            // For tracked items with transactions, use transaction sum for balance adjustment
+            // Otherwise, use the budgeted/effective amount
+            let balanceAmount = itemEvent.change?.amt ?? itemEvent.amt ?? 0;
+            if (itemEvent.change?.txs && itemEvent.change.txs.length > 0) {
+              const transactionSum = itemEvent.change.txs.reduce(
+                (sum: number, tx: { amount: number }) => sum + tx.amount,
+                0,
+              );
+              balanceAmount = transactionSum;
+              console.log(
+                '[OPTIMISTIC:resolve-item-event-atomic] Using transaction sum for balance:',
+                {
+                  budgetedAmount: itemEvent.change?.amt ?? itemEvent.amt ?? 0,
+                  transactionSum,
+                  transactionCount: itemEvent.change.txs.length,
+                },
+              );
+            }
+            const balanceChange = categoryType === 'I' ? balanceAmount : -balanceAmount;
 
             console.log(
               '[OPTIMISTIC:resolve-item-event-atomic] Updating account balance:',
               {
                 accountId,
-                amount,
+                amount: balanceAmount,
                 categoryType,
                 balanceChange,
               },
