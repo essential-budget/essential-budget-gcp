@@ -23,7 +23,6 @@ import {
   Category,
   ItemEventChange,
   Item,
-  INCOME_CATEGORY,
 } from '@my-eb-app/shared/types/budget-tracker';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FormError from '@/core/components/FormError';
@@ -464,40 +463,15 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       }
 
       // Handle transactions if tracking is enabled
-      let needsBalanceUpdate = false;
-      let balanceAdjustment = 0;
-
+      // Note: We do NOT adjust the account balance here. The running totals in the planner
+      // already use max(budgetedAmount, transactionTotal) to show the projected impact.
+      // The actual account balance should only be updated when the item is resolved.
       if (itemEvent.item.trk) {
-        // Calculate transaction totals
-        const oldTotal = originalTransactions.reduce(
-          (sum, tx) => sum + tx.amount,
-          0,
-        );
-        const newTotal = transactions.reduce((sum, tx) => sum + tx.amount, 0);
-
         if (transactions.length > 0) {
           change.txs = transactions;
-
-          // Calculate balance adjustment for new or modified transactions
-          const difference = newTotal - oldTotal;
-          if (difference !== 0 && !isResolving) {
-            needsBalanceUpdate = true;
-            // For expense categories, deduct from balance; for income, add to balance
-            const isIncome = itemEvent.item.category.typ === INCOME_CATEGORY;
-            balanceAdjustment = isIncome ? difference : -difference;
-          }
-
-          // No auto-resolve even if transactions exceed budget - let user decide
         } else if (itemEvent.change?.txs && transactions.length === 0) {
-          // User deleted all transactions - need to remove txs from change and restore balance
+          // User deleted all transactions - remove txs from change
           change.txs = [];
-
-          if (oldTotal > 0 && !isResolving) {
-            needsBalanceUpdate = true;
-            // Restore the balance by reversing the old transactions
-            const isIncome = itemEvent.item.category.typ === INCOME_CATEGORY;
-            balanceAdjustment = isIncome ? -oldTotal : oldTotal;
-          }
         }
       }
 
@@ -524,24 +498,6 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       } else {
         // Standard save logic for non-resolving changes
         await handleItemEventChanges(change, itemEvent, budgetTrackerService);
-
-        // Update account balance if needed (for tracked items with transaction changes)
-        if (needsBalanceUpdate && balanceAdjustment !== 0) {
-          // Get the current account from the accounts list
-          const currentAccount = accounts.find(
-            (a) => a.id === itemEvent.item.account.id,
-          );
-          if (currentAccount) {
-            // Calculate new balance
-            const newBalance = currentAccount.bal + balanceAdjustment;
-
-            // Update the account balance in the service
-            await budgetTrackerService.updateAccountBalanceDirectly(
-              currentAccount.id,
-              newBalance,
-            );
-          }
-        }
       }
 
       // await presentToast({

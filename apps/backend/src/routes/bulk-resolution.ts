@@ -5,6 +5,8 @@ import { BulkResolveTransactionsSchema } from '@my-eb-app/shared';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { ZodError } from 'zod';
 import { atomicOperations } from '../services/AtomicOperations';
+import { redisService } from '../services/redis';
+import { createCompositeChangeEvent } from '../types/events';
 
 const bulkResolutionApp = new Hono<{
   Variables: {
@@ -62,6 +64,52 @@ bulkResolutionApp.post(
         transactionsAdded: result.transactionsAddedCount,
         failed: result.failedCount,
       });
+
+      // Emit SSE event to notify frontend of resolved items
+      // This allows the grid to remove resolved events automatically
+      if (result.resolvedCount > 0 || result.transactionsAddedCount > 0) {
+        const user = c.get('user');
+        const firebaseUid = user?.uid;
+
+        if (firebaseUid) {
+          // Build list of affected entities
+          const resolvedItemIds = new Set<string>();
+          const failedItemIds = new Set(result.failures?.map(f => f.itemId) || []);
+
+          // Get successfully resolved items (those not in failures)
+          for (const match of matches) {
+            if (!failedItemIds.has(match.itemId)) {
+              resolvedItemIds.add(match.itemId);
+            }
+          }
+
+          const event = createCompositeChangeEvent(
+            'updated',
+            {
+              items: Array.from(resolvedItemIds),
+              itemEvents: matches
+                .filter(m => !failedItemIds.has(m.itemId))
+                .map(m => `${m.itemId}-${m.eventPos}`),
+            },
+            {
+              action: 'ai-transaction-match',
+              primaryEntityId: budgetId,
+              description: `Resolved ${result.resolvedCount} items, added ${result.transactionsAddedCount} transactions`,
+            },
+            firebaseUid,
+            budgetId,
+            undefined,
+            correlationId,
+          );
+
+          // Publish to Redis (non-blocking)
+          redisService.publish('data-changes', event).catch(err => {
+            console.error('[Bulk Resolution] Failed to publish SSE event:', err);
+          });
+
+          console.log(`[Bulk Resolution] [${correlationId}] SSE event published for ${resolvedItemIds.size} items`);
+        }
+      }
 
       return c.json(result);
     } catch (error) {
