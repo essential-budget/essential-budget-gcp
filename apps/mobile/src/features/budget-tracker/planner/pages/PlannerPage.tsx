@@ -133,6 +133,7 @@ export function findNearestItemEvent(
 }
 
 const PlannerPage: React.FC = () => {
+  console.log('>>> Test deployment');
   const { currency, canAccessPremiumFeatures, settings, refreshSettings } =
     useApp();
   const { canEdit } = useBudgetPermission();
@@ -182,9 +183,9 @@ const PlannerPage: React.FC = () => {
   // Extract totals signature to use as stable dependency
   // Only changes when accounts are added/removed, not when headers change
   const totalsSignature = useMemo(() => {
-    const firstEvent = itemEvents.find(
-      (event) => !isItemEventHeader(event),
-    ) as ItemEvent | undefined;
+    const firstEvent = itemEvents.find((event) => !isItemEventHeader(event)) as
+      | ItemEvent
+      | undefined;
     return firstEvent?.totals?.map((t) => t.nm).join(',') || '';
   }, [itemEvents]);
 
@@ -432,7 +433,9 @@ const PlannerPage: React.FC = () => {
   useEffect(() => {
     const loadColumnOrder = async () => {
       const columnOrder = await columnStateService.getColumnOrder('planner');
-      const visibleCols = allColumns.filter((col) => visibleColumns.has(col.key));
+      const visibleCols = allColumns.filter((col) =>
+        visibleColumns.has(col.key),
+      );
       const orderedColumns = buildOrderedColumns(columnOrder, visibleCols);
       setActiveColumns(orderedColumns);
     };
@@ -574,7 +577,11 @@ const PlannerPage: React.FC = () => {
       (event): event is ItemEvent => !isItemEventHeader(event),
     );
 
-    const result = await resolveItems(resolutions, filteredItemEvents, txns || []);
+    const result = await resolveItems(
+      resolutions,
+      filteredItemEvents,
+      txns || [],
+    );
 
     // Keep dialog open so user can import more transactions if needed
     // User can close it manually when done
@@ -737,7 +744,10 @@ const PlannerPage: React.FC = () => {
                         // Update column order when popover opens
                         const columnOrder =
                           await columnStateService.getColumnOrder('planner');
-                        const orderedColumns = buildOrderedColumns(columnOrder, allColumns);
+                        const orderedColumns = buildOrderedColumns(
+                          columnOrder,
+                          allColumns,
+                        );
                         setMenuColumns(orderedColumns);
                       }}
                     >
@@ -773,200 +783,210 @@ const PlannerPage: React.FC = () => {
                     maxEventsPerDay={maxEventsPerDay}
                     onReorder={
                       canEdit
-                        ? async (
-                      eventId,
-                      targetDate,
-                      insertAfterEventId,
-                    ) => {
-                      console.log(
-                        'Calendar drop: eventId:',
-                        eventId,
-                        'targetDate:',
-                        targetDate.toLocaleDateString(),
-                        'insertAfterEventId:',
-                        insertAfterEventId,
-                      );
+                        ? async (eventId, targetDate, insertAfterEventId) => {
+                            console.log(
+                              'Calendar drop: eventId:',
+                              eventId,
+                              'targetDate:',
+                              targetDate.toLocaleDateString(),
+                              'insertAfterEventId:',
+                              insertAfterEventId,
+                            );
 
-                      // Find the dragged event
-                      const draggedEvent = eventsToDisplay.find(
-                        (e) =>
-                          !isItemEventHeader(e) &&
-                          (e as ItemEvent).id === eventId,
-                      ) as ItemEvent | undefined;
+                            // Find the dragged event
+                            const draggedEvent = eventsToDisplay.find(
+                              (e) =>
+                                !isItemEventHeader(e) &&
+                                (e as ItemEvent).id === eventId,
+                            ) as ItemEvent | undefined;
 
-                      if (!draggedEvent) {
-                        console.error('Could not find dragged event:', eventId);
-                        return;
-                      }
+                            if (!draggedEvent) {
+                              console.error(
+                                'Could not find dragged event:',
+                                eventId,
+                              );
+                              return;
+                            }
 
-                      // Check if dragging within same date
-                      const draggedEventDate = DateUtils.toDateAtNoon(
-                        draggedEvent.payOn,
-                      );
-                      const isDraggingWithinSameDate =
-                        draggedEventDate.getTime() === targetDate.getTime();
+                            // Check if dragging within same date
+                            const draggedEventDate = DateUtils.toDateAtNoon(
+                              draggedEvent.payOn,
+                            );
+                            const isDraggingWithinSameDate =
+                              draggedEventDate.getTime() ===
+                              targetDate.getTime();
 
-                      // Find all events on the target date (INCLUDING dragged if same date), sorted by sort order
-                      const allEventsOnTargetDate = eventsToDisplay
-                        .filter((event) => {
-                          if (isItemEventHeader(event)) return false;
-                          const itemEvent = event as ItemEvent;
-                          const eventDate = DateUtils.toDateAtNoon(
-                            itemEvent.payOn,
-                          );
-                          return eventDate.getTime() === targetDate.getTime();
-                        })
-                        .map((e) => e as ItemEvent)
-                        .sort((a, b) => a.sort - b.sort);
+                            // Find all events on the target date (INCLUDING dragged if same date), sorted by sort order
+                            const allEventsOnTargetDate = eventsToDisplay
+                              .filter((event) => {
+                                if (isItemEventHeader(event)) return false;
+                                const itemEvent = event as ItemEvent;
+                                const eventDate = DateUtils.toDateAtNoon(
+                                  itemEvent.payOn,
+                                );
+                                return (
+                                  eventDate.getTime() === targetDate.getTime()
+                                );
+                              })
+                              .map((e) => e as ItemEvent)
+                              .sort((a, b) => a.sort - b.sort);
 
-                      console.log(
-                        `All events on target date (${allEventsOnTargetDate.length} total):`,
-                      );
-                      allEventsOnTargetDate.forEach((e, idx) => {
-                        const isDragged = e.id === eventId;
-                        console.log(
-                          `  [${idx}] ${e.displayName} - sort: ${e.sort}${isDragged ? ' <- DRAGGED' : ''}`,
-                        );
-                      });
+                            console.log(
+                              `All events on target date (${allEventsOnTargetDate.length} total):`,
+                            );
+                            allEventsOnTargetDate.forEach((e, idx) => {
+                              const isDragged = e.id === eventId;
+                              console.log(
+                                `  [${idx}] ${e.displayName} - sort: ${e.sort}${isDragged ? ' <- DRAGGED' : ''}`,
+                              );
+                            });
 
-                      // Remove dragged event from list for calculation
-                      const eventsExcludingDragged =
-                        allEventsOnTargetDate.filter((e) => e.id !== eventId);
+                            // Remove dragged event from list for calculation
+                            const eventsExcludingDragged =
+                              allEventsOnTargetDate.filter(
+                                (e) => e.id !== eventId,
+                              );
 
-                      // Calculate sort value based on insertAfterEventId
-                      let newSort: number;
-                      let sortCalcDetails: any;
+                            // Calculate sort value based on insertAfterEventId
+                            let newSort: number;
+                            let sortCalcDetails: any;
 
-                      if (eventsExcludingDragged.length === 0) {
-                        // No other events on this date - use 1.0 as default
-                        newSort = 1.0;
-                        sortCalcDetails = { case: 'only event on date' };
-                      } else if (insertAfterEventId === null) {
-                        // Insert at start (before all events)
-                        newSort = eventsExcludingDragged[0].sort - 1.0;
-                        sortCalcDetails = {
-                          case: 'before first',
-                          firstSort: eventsExcludingDragged[0].sort,
-                        };
-                      } else {
-                        // Find the event to insert after in the full sorted list
-                        const insertAfterIndex =
-                          eventsExcludingDragged.findIndex(
-                            (e) => e.id === insertAfterEventId,
-                          );
+                            if (eventsExcludingDragged.length === 0) {
+                              // No other events on this date - use 1.0 as default
+                              newSort = 1.0;
+                              sortCalcDetails = { case: 'only event on date' };
+                            } else if (insertAfterEventId === null) {
+                              // Insert at start (before all events)
+                              newSort = eventsExcludingDragged[0].sort - 1.0;
+                              sortCalcDetails = {
+                                case: 'before first',
+                                firstSort: eventsExcludingDragged[0].sort,
+                              };
+                            } else {
+                              // Find the event to insert after in the full sorted list
+                              const insertAfterIndex =
+                                eventsExcludingDragged.findIndex(
+                                  (e) => e.id === insertAfterEventId,
+                                );
 
-                        console.log(
-                          '!!! INDEX CHECK:',
-                          JSON.stringify({
-                            insertAfterIndex,
-                            arrayLength: eventsExcludingDragged.length,
-                            lastIndex: eventsExcludingDragged.length - 1,
-                            isLastIndex:
-                              insertAfterIndex ===
-                              eventsExcludingDragged.length - 1,
-                            insertAfterEventId,
-                          }),
-                        );
+                              console.log(
+                                '!!! INDEX CHECK:',
+                                JSON.stringify({
+                                  insertAfterIndex,
+                                  arrayLength: eventsExcludingDragged.length,
+                                  lastIndex: eventsExcludingDragged.length - 1,
+                                  isLastIndex:
+                                    insertAfterIndex ===
+                                    eventsExcludingDragged.length - 1,
+                                  insertAfterEventId,
+                                }),
+                              );
 
-                        if (insertAfterIndex === -1) {
-                          // Event not found - insert at end as fallback
-                          const lastEvent =
-                            eventsExcludingDragged[
-                              eventsExcludingDragged.length - 1
-                            ];
-                          newSort = lastEvent.sort + 1.0;
-                          sortCalcDetails = {
-                            case: 'after last (fallback)',
-                            lastSort: lastEvent.sort,
-                          };
-                        } else if (
-                          insertAfterIndex ===
-                          eventsExcludingDragged.length - 1
-                        ) {
-                          // Inserting after the last event
-                          const lastEvent =
-                            eventsExcludingDragged[insertAfterIndex];
-                          newSort = lastEvent.sort + 1.0;
-                          sortCalcDetails = {
-                            case: 'after last',
-                            lastSort: lastEvent.sort,
-                            afterEventName: lastEvent.displayName,
-                          };
-                        } else {
-                          // Insert between two events - use midpoint
-                          const prevEvent =
-                            eventsExcludingDragged[insertAfterIndex];
-                          const nextEvent =
-                            eventsExcludingDragged[insertAfterIndex + 1];
+                              if (insertAfterIndex === -1) {
+                                // Event not found - insert at end as fallback
+                                const lastEvent =
+                                  eventsExcludingDragged[
+                                    eventsExcludingDragged.length - 1
+                                  ];
+                                newSort = lastEvent.sort + 1.0;
+                                sortCalcDetails = {
+                                  case: 'after last (fallback)',
+                                  lastSort: lastEvent.sort,
+                                };
+                              } else if (
+                                insertAfterIndex ===
+                                eventsExcludingDragged.length - 1
+                              ) {
+                                // Inserting after the last event
+                                const lastEvent =
+                                  eventsExcludingDragged[insertAfterIndex];
+                                newSort = lastEvent.sort + 1.0;
+                                sortCalcDetails = {
+                                  case: 'after last',
+                                  lastSort: lastEvent.sort,
+                                  afterEventName: lastEvent.displayName,
+                                };
+                              } else {
+                                // Insert between two events - use midpoint
+                                const prevEvent =
+                                  eventsExcludingDragged[insertAfterIndex];
+                                const nextEvent =
+                                  eventsExcludingDragged[insertAfterIndex + 1];
 
-                          // Defensive check: if nextEvent is undefined, treat as "after last"
-                          if (!nextEvent) {
-                            newSort = prevEvent.sort + 1.0;
-                            sortCalcDetails = {
-                              case: 'after last (defensive)',
-                              lastSort: prevEvent.sort,
-                              afterEventName: prevEvent.displayName,
-                            };
-                          } else {
-                            newSort = (prevEvent.sort + nextEvent.sort) / 2;
-                            sortCalcDetails = {
-                              case: 'between',
-                              prevSort: prevEvent.sort,
-                              nextSort: nextEvent.sort,
-                              prevName: prevEvent.displayName,
-                              nextName: nextEvent.displayName,
-                            };
+                                // Defensive check: if nextEvent is undefined, treat as "after last"
+                                if (!nextEvent) {
+                                  newSort = prevEvent.sort + 1.0;
+                                  sortCalcDetails = {
+                                    case: 'after last (defensive)',
+                                    lastSort: prevEvent.sort,
+                                    afterEventName: prevEvent.displayName,
+                                  };
+                                } else {
+                                  newSort =
+                                    (prevEvent.sort + nextEvent.sort) / 2;
+                                  sortCalcDetails = {
+                                    case: 'between',
+                                    prevSort: prevEvent.sort,
+                                    nextSort: nextEvent.sort,
+                                    prevName: prevEvent.displayName,
+                                    nextName: nextEvent.displayName,
+                                  };
+                                }
+                              }
+                            }
+
+                            // Check if sort value would actually change
+                            if (
+                              isDraggingWithinSameDate &&
+                              Math.abs(newSort - draggedEvent.sort) < 0.0001
+                            ) {
+                              console.log(
+                                'Sort value unchanged - skipping update:',
+                                {
+                                  eventName: draggedEvent.displayName,
+                                  currentSort: draggedEvent.sort,
+                                  calculatedSort: newSort,
+                                  difference: Math.abs(
+                                    newSort - draggedEvent.sort,
+                                  ),
+                                  change: draggedEvent.change,
+                                },
+                              );
+                              return;
+                            }
+
+                            console.log('Sort calculation:', {
+                              targetDate: targetDate.toLocaleDateString(),
+                              insertAfterEventId,
+                              totalEventsOnDate: allEventsOnTargetDate.length,
+                              newSort,
+                              ...sortCalcDetails,
+                            });
+
+                            // Directly update the payOn date and sort value
+                            // This is different from grid drag-drop which uses reorderItemEvent
+                            // Calendar knows the exact date and sort, so we set them directly
+                            console.log('Calling saveItemEventChange with:', {
+                              eventId: draggedEvent.id,
+                              itemId: draggedEvent.item.id,
+                              position: draggedEvent.pos,
+                              displayName: draggedEvent.displayName,
+                              oldPayOn: draggedEvent.payOn,
+                              oldSort: draggedEvent.sort,
+                              newPayOn: targetDate.toISOString(),
+                              newSort,
+                            });
+
+                            await budgetTrackerService.saveItemEventChange(
+                              draggedEvent,
+                              {
+                                payOn: targetDate,
+                                sort: newSort,
+                              },
+                            );
+
+                            console.log('saveItemEventChange completed');
                           }
-                        }
-                      }
-
-                      // Check if sort value would actually change
-                      if (
-                        isDraggingWithinSameDate &&
-                        Math.abs(newSort - draggedEvent.sort) < 0.0001
-                      ) {
-                        console.log('Sort value unchanged - skipping update:', {
-                          eventName: draggedEvent.displayName,
-                          currentSort: draggedEvent.sort,
-                          calculatedSort: newSort,
-                          difference: Math.abs(newSort - draggedEvent.sort),
-                          change: draggedEvent.change,
-                        });
-                        return;
-                      }
-
-                      console.log('Sort calculation:', {
-                        targetDate: targetDate.toLocaleDateString(),
-                        insertAfterEventId,
-                        totalEventsOnDate: allEventsOnTargetDate.length,
-                        newSort,
-                        ...sortCalcDetails,
-                      });
-
-                      // Directly update the payOn date and sort value
-                      // This is different from grid drag-drop which uses reorderItemEvent
-                      // Calendar knows the exact date and sort, so we set them directly
-                      console.log('Calling saveItemEventChange with:', {
-                        eventId: draggedEvent.id,
-                        itemId: draggedEvent.item.id,
-                        position: draggedEvent.pos,
-                        displayName: draggedEvent.displayName,
-                        oldPayOn: draggedEvent.payOn,
-                        oldSort: draggedEvent.sort,
-                        newPayOn: targetDate.toISOString(),
-                        newSort,
-                      });
-
-                      await budgetTrackerService.saveItemEventChange(
-                        draggedEvent,
-                        {
-                          payOn: targetDate,
-                          sort: newSort,
-                        },
-                      );
-
-                      console.log('saveItemEventChange completed');
-                    }
                         : undefined
                     }
                     currency={currency}
