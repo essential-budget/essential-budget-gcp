@@ -2924,10 +2924,16 @@ export class ApiService {
           console.log(
             `[API:${isUpdate ? 'update' : 'create'}-change] Calling backend...`,
           );
+
+          // Sanitize payload: remove runtime-only fields that are not in the API schema
+          // The API endpoint uses UpsertChangeSchema which doesn't include id, budgetId, or upd
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          const { id, budgetId, upd, ...payload } = change;
+
           const created = await this.request<ItemEventChange>(
             'POST',
             `/api/budgets/${this.budgetId}/changes`,
-            change,
+            payload,
           );
           console.log(
             `[API:${isUpdate ? 'update' : 'create'}-change] Success:`,
