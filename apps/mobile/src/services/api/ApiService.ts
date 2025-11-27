@@ -2930,6 +2930,26 @@ export class ApiService {
           // eslint-disable-next-line @typescript-eslint/no-unused-vars
           const { id, budgetId, upd, ...payload } = change;
 
+          // Thoroughly sanitize transactions to ensure strict schema compliance
+          if (payload.txs && Array.isArray(payload.txs)) {
+            payload.txs = payload.txs.map((tx) => ({
+              id: tx.id,
+              amount: tx.amount,
+              date: tx.date,
+              description: tx.description,
+            }));
+          }
+
+          // Ensure pos is a number
+          if (typeof payload.pos !== 'number') {
+            payload.pos = Number(payload.pos);
+          }
+
+          console.log(
+            `[API:${isUpdate ? 'update' : 'create'}-change] Payload:`,
+            JSON.stringify(payload),
+          );
+
           const created = await this.request<ItemEventChange>(
             'POST',
             `/api/budgets/${this.budgetId}/changes`,
