@@ -270,13 +270,11 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
 
   const handleSave = async () => {
     if (!itemEvent) {
-      console.log('❌ SAVE FAILED: No itemEvent');
       return;
     }
 
     const isValid = validateForm();
     if (!isValid) {
-      console.log('❌ SAVE FAILED: Form validation failed');
       return;
     }
 
@@ -477,7 +475,6 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
 
 
 
-      // Handle the save logic
       if (isResolving) {
         // If resolving, save any other field changes first, then resolve
         if (Object.keys(change).length > 0) {
@@ -500,14 +497,8 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
         await handleItemEventChanges(change, itemEvent, budgetTrackerService);
       }
 
-      // await presentToast({
-      //   message: isResolving
-      //     ? 'Item event resolved successfully'
-      //     : 'Item event updated successfully',
-      //   color: 'success',
-      //   duration: 2000,
-      // });
-
+      // Update originalTransactions to match saved state so canDismiss doesn't warn
+      setOriginalTransactions([...transactions]);
       onClose();
     } catch (error) {
       console.error('Error saving item event:', error);
