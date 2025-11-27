@@ -620,7 +620,10 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
             {
               text: 'Discard',
               role: 'destructive',
-              handler: () => resolve(true),
+              handler: () => {
+                isClosingRef.current = true;
+                resolve(true);
+              },
             },
           ],
         });
