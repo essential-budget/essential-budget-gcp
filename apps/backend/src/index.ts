@@ -187,6 +187,17 @@ app.onError((err, c) => {
 
   // Handle HTTPException specifically
   if (err instanceof HTTPException) {
+    // For rate limit errors, include the cause data (resetDate, etc.) in the response
+    const cause = err.cause as Record<string, unknown> | undefined;
+    if (cause && typeof cause === 'object') {
+      return c.json(
+        {
+          error: err.message,
+          ...cause,
+        },
+        err.status,
+      );
+    }
     return err.getResponse();
   }
 

@@ -227,6 +227,10 @@ budgetAIRoutes.post('/create-with-ai', async (c) => {
         `[AI Create Budget] [${correlationId}] AI provider error:`,
         aiError,
       );
+      // Preserve HTTPException (e.g., rate limits) to maintain proper status codes
+      if (aiError instanceof HTTPException) {
+        throw aiError;
+      }
       throw new Error(
         `AI provider failed: ${
           aiError instanceof Error ? aiError.message : 'Unknown error'
@@ -582,6 +586,10 @@ CRITICAL RULES:
         `[Match Transactions] [${correlationId}] AI provider error:`,
         aiError,
       );
+      // Preserve HTTPException (e.g., rate limits) to maintain proper status codes
+      if (aiError instanceof HTTPException) {
+        throw aiError;
+      }
       throw new Error(
         `AI provider failed: ${
           aiError instanceof Error ? aiError.message : 'Unknown error'

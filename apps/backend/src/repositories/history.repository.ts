@@ -1352,6 +1352,29 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           }
 
           console.log('[HISTORY UNDO] Transactions restored successfully');
+
+          // Ensure an item_event_change record exists for these transactions
+          // The frontend displays transactions via item_event_changes, so we need a change record
+          // If the event was resolved without a change record (e.g., via AI bulk matching),
+          // we need to create one now so transactions are visible in the UI
+          if (!history.change_id) {
+            const existingChange = await this.sqlClient`
+              SELECT id FROM item_event_changes
+              WHERE item_id = ${history.item_id} AND position = ${history.position} AND budget_id = ${budgetId}
+            `;
+
+            if (existingChange.length === 0) {
+              // Create a minimal change record to link transactions to the event
+              await this.sqlClient`
+                INSERT INTO item_event_changes (
+                  budget_id, item_id, position, in_history
+                ) VALUES (
+                  ${budgetId}, ${history.item_id}, ${history.position}, false
+                )
+              `;
+              console.log('[HISTORY UNDO] Created item_event_change record for restored transactions');
+            }
+          }
         }
       }
 

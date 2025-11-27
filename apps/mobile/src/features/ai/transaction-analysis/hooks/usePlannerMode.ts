@@ -597,6 +597,15 @@ export function usePlannerMode(config: PlannerModeConfig) {
         if (!response.ok) {
           const errorData = await response.json();
           AILogger.logError('ERROR FROM BACKEND', errorData);
+
+          // Handle rate limit errors with a user-friendly message
+          if (response.status === 429) {
+            const resetInfo = errorData.resetDate
+              ? `. Resets on ${new Date(errorData.resetDate).toLocaleDateString()}`
+              : '';
+            throw new Error(`Monthly AI token limit reached${resetInfo}. Please try again next month or contact support.`);
+          }
+
           throw new Error(errorData.error || 'Failed to process with AI');
         }
 
@@ -630,10 +639,13 @@ export function usePlannerMode(config: PlannerModeConfig) {
         const errorMessage =
           err instanceof Error ? err.message : 'An error occurred';
 
+        // Detect rate limit errors for special handling
+        const isRateLimitError = errorMessage.toLowerCase().includes('token limit');
+
         setError({
-          title: 'Transaction Matching Error',
+          title: isRateLimitError ? 'Usage Limit Reached' : 'Transaction Matching Error',
           message: errorMessage,
-          isRetryable: true,
+          isRetryable: !isRateLimitError, // Rate limit errors can't be retried
           originalError: errorMessage,
         });
       } finally {
