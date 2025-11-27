@@ -413,6 +413,33 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                               historyItem.bgtAmt ?? 0,
                               currency,
                             )}
+                            {(() => {
+                              const total =
+                                historyItem.chg?.txs?.reduce(
+                                  (sum: number, tx: any) => sum + tx.amount,
+                                  0,
+                                ) || 0;
+                              const budget = historyItem.bgtAmt ?? 0;
+                              if (total === budget) return null;
+                              return (
+                                <span
+                                  style={{
+                                    color:
+                                      total > budget
+                                        ? 'var(--ion-color-danger)'
+                                        : 'var(--ion-color-success)',
+                                  }}
+                                >
+                                  {' '}
+                                  (
+                                  {NumberUtils.formatCurrency(
+                                    Math.abs(total - budget),
+                                    currency,
+                                  )}{' '}
+                                  {total > budget ? 'over' : 'under'})
+                                </span>
+                              );
+                            })()}
                           </small>
                         </IonText>
                         <IonText

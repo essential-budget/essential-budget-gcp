@@ -127,13 +127,9 @@ export const getColumns = (
       headerName: 'Amount',
       width: 120,
       align: 'right',
+      cellRenderer: 'AmountCellRenderer',
       valueFormatter: (params: { value: number }) =>
         NumberUtils.formatCurrency(params.value ?? 0, currency),
-      cellClass: (params: any) => {
-        const classes = [];
-        if (params.value < 0) classes.push('negative-value');
-        return classes.join(' ');
-      },
     },
   ];
 

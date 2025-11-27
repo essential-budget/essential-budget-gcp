@@ -31,8 +31,8 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
   height = 6,
   maxWidth,
   thresholds = {
-    danger: 100,
-    warning: 75,
+    danger: 100.0001, // Only danger if *over* 100%
+    warning: 100, // Yellow at exactly 100%
     success: 1,
   },
   animated = true,

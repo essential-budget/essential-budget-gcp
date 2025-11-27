@@ -29,6 +29,7 @@ import NameWithBadgeCellRenderer from '@/features/budget-tracker/planner/compone
 import HistoryNameWithBadgeCellRenderer from '@/features/budget-tracker/history/components/HistoryNameWithBadgeCellRenderer';
 import DueDateCellRenderer from '@/features/budget-tracker/planner/components/DueDateCellRenderer';
 import ShareIconCellRenderer from '@/features/budget-tracker/budgets-mgmt/components/ShareIconCellRenderer';
+import AmountCellRenderer from '@/features/budget-tracker/planner/components/AmountCellRenderer';
 import { useTheme } from '@/core/contexts/ThemeContext';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
@@ -337,6 +338,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
         }),
         ...(col.cellRenderer === 'ShareIconCellRenderer' && {
           cellRenderer: ShareIconCellRenderer,
+          cellRendererParams: col.cellRendererParams || {},
+        }),
+        ...(col.cellRenderer === 'AmountCellRenderer' && {
+          cellRenderer: AmountCellRenderer,
           cellRendererParams: col.cellRendererParams || {},
         }),
       };

@@ -1058,8 +1058,19 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             }
           } else {
             // INCOME/EXPENSE: Reverse ONE account
+            let amountToReverse = history.amount;
+
+            // Check for history transactions to get the exact total for tracked items
+            const historyTransactions = await this.sqlClient`
+              SELECT amount FROM history_transactions WHERE history_id = ${historyId}
+            `;
+
+            if (historyTransactions.length > 0) {
+              amountToReverse = historyTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
+            }
+            
             const balanceChange =
-              history.category_type === 'I' ? -history.amount : history.amount;
+              history.category_type === 'I' ? -amountToReverse : amountToReverse;
 
             await this.sqlClient`
               UPDATE accounts

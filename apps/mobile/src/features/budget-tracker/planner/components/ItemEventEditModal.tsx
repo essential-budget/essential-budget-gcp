@@ -97,7 +97,9 @@ const handleItemEventChanges = async (
   // Check if change only contains required fields (no actual overrides)
   const requiredFields = ['budgetId', 'itemId', 'pos', 'id'];
   const hasActualChanges = Object.keys(change).some(
-    (key) => !requiredFields.includes(key) && change[key as keyof typeof change] !== undefined,
+    (key) =>
+      !requiredFields.includes(key) &&
+      change[key as keyof typeof change] !== undefined,
   );
 
   if (!hasActualChanges && itemEvent.change) {
@@ -742,8 +744,9 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
   const calculateProgress = (): number => {
     const total = calculateTransactionTotal();
     const budgetAmount = itemEvent ? itemEvent.amt : 0;
-    if (budgetAmount === 0) return 0;
-    return Math.min(100, Math.round((total / budgetAmount) * 100));
+    if (budgetAmount === 0) return 0; // Handle division by zero
+    // Return actual percentage, even if over 100
+    return (total / budgetAmount) * 100;
   };
 
   // Handle keyboard events for transaction form
@@ -786,7 +789,6 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
           <IonList className="eb-form" inset={true}>
             <div className="top-row">
               <IonText
-                color="success"
                 className="ion-padding-horizontal occurrence-text"
                 style={{ textAlign: 'center' }}
               >
@@ -827,7 +829,9 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                 />
                 <FormError
                   message="Required"
-                  show={!isClosingRef.current && touched.nm && !formData.nm.trim()}
+                  show={
+                    !isClosingRef.current && touched.nm && !formData.nm.trim()
+                  }
                 />
               </div>
             </IonItem>
@@ -884,7 +888,11 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                     />
                     <FormError
                       message="Required"
-                      show={!isClosingRef.current && touched.payOn && !formData.payOn}
+                      show={
+                        !isClosingRef.current &&
+                        touched.payOn &&
+                        !formData.payOn
+                      }
                     />
                   </>
                 )}
@@ -893,8 +901,18 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
 
             <IonItem>
               <div style={{ width: '100%' }}>
-                <FieldLabel label="Category" required={false} icon={lockClosed} />
-                <div style={{ padding: '10px 0', fontSize: '16px', color: 'var(--ion-color-medium)' }}>
+                <FieldLabel
+                  label="Category"
+                  required={false}
+                  icon={lockClosed}
+                />
+                <div
+                  style={{
+                    padding: '10px 0',
+                    fontSize: '16px',
+                    color: 'var(--ion-color-medium)',
+                  }}
+                >
                   {categories.find((c) => c.id === formData.cat)?.nm || 'N/A'}
                 </div>
               </div>
@@ -909,7 +927,8 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                     <FieldLabel label="From Account" required={!isReadOnly} />
                     {isReadOnly ? (
                       <div style={{ padding: '10px 0', fontSize: '16px' }}>
-                        {accounts.find((a) => a.id === formData.act)?.nm || 'N/A'}
+                        {accounts.find((a) => a.id === formData.act)?.nm ||
+                          'N/A'}
                       </div>
                     ) : (
                       <>
@@ -927,14 +946,21 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                           placeholder="Select from account"
                         >
                           {accounts.map((account) => (
-                            <IonSelectOption key={account.id} value={account.id}>
+                            <IonSelectOption
+                              key={account.id}
+                              value={account.id}
+                            >
                               {account.nm}
                             </IonSelectOption>
                           ))}
                         </IonSelect>
                         <FormError
                           message="Required"
-                          show={!isClosingRef.current && touched.act && !formData.act}
+                          show={
+                            !isClosingRef.current &&
+                            touched.act &&
+                            !formData.act
+                          }
                         />
                       </>
                     )}
@@ -947,7 +973,8 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                     <FieldLabel label="To Account" required={!isReadOnly} />
                     {isReadOnly ? (
                       <div style={{ padding: '10px 0', fontSize: '16px' }}>
-                        {accounts.find((a) => a.id === formData.xfr)?.nm || 'N/A'}
+                        {accounts.find((a) => a.id === formData.xfr)?.nm ||
+                          'N/A'}
                       </div>
                     ) : (
                       <>
@@ -967,7 +994,10 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                           {accounts
                             .filter((account) => account.id !== formData.act)
                             .map((account) => (
-                              <IonSelectOption key={account.id} value={account.id}>
+                              <IonSelectOption
+                                key={account.id}
+                                value={account.id}
+                              >
                                 {account.nm}
                               </IonSelectOption>
                             ))}
@@ -1023,7 +1053,9 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                       </IonSelect>
                       <FormError
                         message="Required"
-                        show={!isClosingRef.current && touched.act && !formData.act}
+                        show={
+                          !isClosingRef.current && touched.act && !formData.act
+                        }
                       />
                     </>
                   )}
@@ -1172,14 +1204,41 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                               itemEvent.amt,
                               currency,
                             )}
+                            {calculateTransactionTotal() !== itemEvent.amt && (
+                              <span
+                                style={{
+                                  color:
+                                    calculateTransactionTotal() > itemEvent.amt
+                                      ? 'var(--ion-color-danger)'
+                                      : 'var(--ion-color-success)',
+                                }}
+                              >
+                                {' '}
+                                (
+                                {NumberUtils.formatCurrency(
+                                  Math.abs(
+                                    calculateTransactionTotal() - itemEvent.amt,
+                                  ),
+                                  currency,
+                                )}{' '}
+                                {calculateTransactionTotal() > itemEvent.amt
+                                  ? 'over'
+                                  : 'under'}
+                                )
+                              </span>
+                            )}
                           </small>
                         </IonText>
                         <IonText
                           color={
-                            calculateProgress() >= 100 ? 'danger' : 'medium'
+                            calculateProgress() > 100
+                              ? 'danger'
+                              : calculateProgress() === 100
+                                ? 'warning'
+                                : 'medium'
                           }
                         >
-                          <small>{calculateProgress()}%</small>
+                          <small>{Math.round(calculateProgress())}%</small>
                         </IonText>
                       </div>
                     </div>

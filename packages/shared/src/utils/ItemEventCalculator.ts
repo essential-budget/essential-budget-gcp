@@ -378,18 +378,6 @@ function createEvent(
       event.amt = change.amt;
     }
 
-    // For tracking items with transactions, use the higher of budgeted amount or transaction total
-    if (event.item.trk && change.txs && change.txs.length > 0) {
-      const transactionTotal = change.txs.reduce(
-        (sum, tx) => sum + Math.abs(tx.amount),
-        0,
-      );
-      const budgetedAmount =
-        change.amt !== undefined ? Math.abs(change.amt) : Math.abs(event.amt);
-      // Use the higher amount for display and calculations
-      event.amt =
-        Math.sign(event.amt) * Math.max(budgetedAmount, transactionTotal);
-    }
     if (change.sort !== undefined) {
       event.sort = change.sort;
     }

@@ -119,13 +119,33 @@ export class AtomicOperations {
       `;
 
       // 5. Update account balance if needed
-      if (change.account_id && change.amount) {
-        await tx`
-          UPDATE accounts
-          SET balance = balance + ${change.amount},
-              updated_at = NOW()
-          WHERE id = ${change.account_id} AND budget_id = ${budgetId}
+      if (change.account_id) {
+        let amountToUpdate = change.amount || 0;
+
+        // Check if this is a tracked item (by querying the item's track_actuals flag)
+        // Note: The initial query already joins the items table, so we can check track_actuals from there if we add it to the select list.
+        // However, since we need to fetch transactions anyway if it is tracked, let's just check if transactions exist for this event.
+        
+        // Fetch transactions for this event
+        const transactionsResult = await tx`
+          SELECT amount FROM transactions 
+          WHERE item_id = ${itemId} AND position = ${position}
         `;
+
+        if (transactionsResult.length > 0) {
+          // It has transactions, so use the sum of transactions
+          const transactionSum = transactionsResult.reduce((sum, t) => sum + t.amount, 0);
+          amountToUpdate = transactionSum;
+        }
+
+        if (amountToUpdate !== 0) {
+          await tx`
+            UPDATE accounts
+            SET balance = balance + ${amountToUpdate},
+                updated_at = NOW()
+            WHERE id = ${change.account_id} AND budget_id = ${budgetId}
+          `;
+        }
       }
 
       // 6. Emit event
