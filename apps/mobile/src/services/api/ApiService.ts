@@ -2910,7 +2910,7 @@ export class ApiService {
           console.log(
             `[OPTIMISTIC:${isUpdate ? 'update' : 'create'}-change] Updating change for item ${change.itemId} position ${change.pos}`,
           );
-          let updated = [...currentChanges];
+          const updated = [...currentChanges];
           if (isUpdate) {
             updated[existingIndex] = change;
           } else {
