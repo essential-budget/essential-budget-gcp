@@ -779,6 +779,8 @@ export interface HistoryTransactions {
   /** Source of archived transaction: manual (user-entered) or bank-reconciled (matched from bank statement) */
   source: transaction_source;
   created_at: Date;
+  /** SHA256 hash copied from transactions when archived. Used to restore transaction_hashes when undoing deletions. NULL for manual transactions and legacy archived data. */
+  hash: string | null;
 }
 /** Archives transaction data when events are resolved/deleted. Restored on undo, deleted with history record. */
 export interface HistoryTransactionsInput {
@@ -795,10 +797,12 @@ export interface HistoryTransactionsInput {
   /** Source of archived transaction: manual (user-entered) or bank-reconciled (matched from bank statement) */
   source?: transaction_source;
   created_at?: Date;
+  /** SHA256 hash copied from transactions when archived. Used to restore transaction_hashes when undoing deletions. NULL for manual transactions and legacy archived data. */
+  hash?: string | null;
 }
 const history_transactions = {
   tableName: 'history_transactions',
-  columns: ['id', 'history_id', 'item_id', 'position', 'amount', 'date', 'description', 'source', 'created_at'],
+  columns: ['id', 'history_id', 'item_id', 'position', 'amount', 'date', 'description', 'source', 'created_at', 'hash'],
   requiredForInsert: ['history_id', 'item_id', 'position', 'amount', 'date'],
   primaryKey: 'id',
   foreignKeys: { history_id: { table: 'history', column: 'id', $type: null as unknown as History }, },
@@ -1374,6 +1378,8 @@ export interface Transactions {
   /** Source of transaction: manual (user-entered) or bank-reconciled (matched from bank statement) */
   source: transaction_source;
   created_at: Date;
+  /** SHA256 hash of original raw CSV line for bank-reconciled transactions. Used for deduplication and undo support. NULL for manual transactions. */
+  hash: string | null;
 }
 /** Stores actual transactions matched to budget item events for tracking spending */
 export interface TransactionsInput {
@@ -1388,10 +1394,12 @@ export interface TransactionsInput {
   /** Source of transaction: manual (user-entered) or bank-reconciled (matched from bank statement) */
   source?: transaction_source;
   created_at?: Date;
+  /** SHA256 hash of original raw CSV line for bank-reconciled transactions. Used for deduplication and undo support. NULL for manual transactions. */
+  hash?: string | null;
 }
 const transactions = {
   tableName: 'transactions',
-  columns: ['id', 'item_id', 'position', 'amount', 'date', 'description', 'source', 'created_at'],
+  columns: ['id', 'item_id', 'position', 'amount', 'date', 'description', 'source', 'created_at', 'hash'],
   requiredForInsert: ['item_id', 'position', 'amount', 'date'],
   primaryKey: 'id',
   foreignKeys: { item_id: { table: 'items', column: 'id', $type: null as unknown as Items }, },

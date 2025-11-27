@@ -287,52 +287,71 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
 
               <IonItem>
                 <div style={{ width: '100%' }}>
-                  <FieldLabel label="Actual Amount" required={false} />
-                  <div>
-                    {/* Show actual amount (transaction total for tracked, event amount for non-tracked) */}
-                    <IonText>
-                      {NumberUtils.formatCurrency(historyItem.amt, currency)}
-                    </IonText>
-                    {/* Show original budgeted amount if different from actual */}
-                    {historyItem.bgtAmt &&
-                      historyItem.bgtAmt !== historyItem.amt && (
-                        <div style={{ marginTop: '4px' }}>
-                          <IonText color="medium" style={{ fontSize: '0.9em' }}>
-                            Budgeted:{' '}
-                            {NumberUtils.formatCurrency(
-                              historyItem.bgtAmt,
-                              currency,
-                            )}
-                            {historyItem.bgtAmt < historyItem.amt && (
-                              <span
-                                style={{ color: 'var(--ion-color-warning)' }}
-                              >
-                                {' '}
-                                (+
-                                {NumberUtils.formatCurrency(
-                                  historyItem.amt - historyItem.bgtAmt,
-                                  currency,
-                                )}
-                                )
-                              </span>
-                            )}
-                            {historyItem.bgtAmt > historyItem.amt && (
-                              <span
-                                style={{ color: 'var(--ion-color-success)' }}
-                              >
-                                {' '}
-                                (-
-                                {NumberUtils.formatCurrency(
-                                  historyItem.bgtAmt - historyItem.amt,
-                                  currency,
-                                )}
-                                )
-                              </span>
-                            )}
-                          </IonText>
+                  {historyItem.chg?.txs && historyItem.chg.txs.length > 0 ? (
+                    // Tracked spending: show Actual Amount and Budgeted Amount
+                    (() => {
+                      const actualAmount = historyItem.chg.txs.reduce(
+                        (sum: number, tx: any) => sum + Math.abs(tx.amount),
+                        0,
+                      );
+                      const budgetedAmount = historyItem.bgtAmt ?? historyItem.amt;
+
+                      return (
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            gap: '16px',
+                          }}
+                        >
+                          {/* Actual Amount */}
+                          <div style={{ flex: 1 }}>
+                            <FieldLabel label="Actual Amount" required={false} />
+                            <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', flexWrap: 'wrap' }}>
+                              <IonText>
+                                {NumberUtils.formatCurrency(actualAmount, currency)}
+                              </IonText>
+                              {/* Show difference if budgeted and actual differ */}
+                              {budgetedAmount !== actualAmount && (
+                                <IonText
+                                  color={
+                                    actualAmount > budgetedAmount
+                                      ? 'warning'
+                                      : 'success'
+                                  }
+                                  style={{ fontSize: '0.85em' }}
+                                >
+                                  ({NumberUtils.formatCurrency(
+                                    Math.abs(actualAmount - budgetedAmount),
+                                    currency,
+                                  )}{' '}
+                                  {actualAmount > budgetedAmount ? 'over' : 'under'})
+                                </IonText>
+                              )}
+                            </div>
+                          </div>
+                          {/* Budgeted Amount */}
+                          <div style={{ flex: 1 }}>
+                            <FieldLabel
+                              label="Budgeted Amount"
+                              required={false}
+                            />
+                            <IonText>
+                              {NumberUtils.formatCurrency(budgetedAmount, currency)}
+                            </IonText>
+                          </div>
                         </div>
-                      )}
-                  </div>
+                      );
+                    })()
+                  ) : (
+                    // Non-tracked: show simple Amount field
+                    <>
+                      <FieldLabel label="Amount" required={false} />
+                      <IonText>
+                        {NumberUtils.formatCurrency(historyItem.amt, currency)}
+                      </IonText>
+                    </>
+                  )}
                 </div>
               </IonItem>
 
@@ -343,8 +362,27 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
 
               <IonItem>
                 <div style={{ width: '100%' }}>
-                  <FieldLabel label="Due Date" required={false} />
-                  <IonText>{formatDate(historyItem.due)}</IonText>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      gap: '16px',
+                    }}
+                  >
+                    <div style={{ flex: 1 }}>
+                      <FieldLabel
+                        label={
+                          historyItem.sts === 'D' ? 'Deleted Date' : 'Resolved Date'
+                        }
+                        required={false}
+                      />
+                      <IonText>{formatDate(historyItem.dt)}</IonText>
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <FieldLabel label="Due Date" required={false} />
+                      <IonText>{formatDate(historyItem.due)}</IonText>
+                    </div>
+                  </div>
                 </div>
               </IonItem>
 
@@ -357,171 +395,115 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                 </IonItem>
               )}
 
-              <IonItem>
-                <div style={{ width: '100%' }}>
-                  <FieldLabel
-                    label={
-                      historyItem.sts === 'D' ? 'Deleted Date' : 'Resolved Date'
-                    }
-                    required={false}
-                  />
-                  <IonText>{formatDate(historyItem.dt)}</IonText>
-                </div>
-              </IonItem>
-
               {/* Display transactions if they exist (for tracked spending items) */}
-              {historyItem.chg?.txs && historyItem.chg.txs.length > 0 && (
-                <IonItem>
-                  <div style={{ width: '100%' }}>
-                    <FieldLabel label="Tracked Spending" required={false} />
+              {historyItem.chg?.txs && historyItem.chg.txs.length > 0 &&
+                (() => {
+                  // Calculate total spent from transactions (use absolute values for display)
+                  const totalSpent =
+                    historyItem.chg?.txs?.reduce(
+                      (sum: number, tx: any) => sum + Math.abs(tx.amount),
+                      0,
+                    ) || 0;
+                  const budget = historyItem.bgtAmt ?? 0;
+                  const percentage =
+                    budget > 0 ? Math.round((totalSpent / budget) * 100) : 0;
+                  const difference = totalSpent - budget;
 
-                    {/* Progress bar */}
-                    <div className="ion-padding-vertical">
-                      <ProgressBar
-                        value={
-                          (historyItem.bgtAmt ?? 0) > 0
-                            ? Math.round(
-                                ((historyItem.chg?.txs?.reduce(
-                                  (sum: number, tx: any) => sum + tx.amount,
-                                  0,
-                                ) || 0) /
-                                  (historyItem.bgtAmt ?? 1)) *
-                                  100,
-                              )
-                            : 0
-                        }
-                        height={6}
-                      />
-                      <div
-                        className="ion-padding-top"
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                        }}
-                      >
-                        <IonText color="medium">
-                          <small>
-                            {NumberUtils.formatCurrency(
-                              historyItem.chg?.txs?.reduce(
-                                (sum: number, tx: any) => sum + tx.amount,
-                                0,
-                              ) || 0,
-                              currency,
-                            )}{' '}
-                            of{' '}
-                            {NumberUtils.formatCurrency(
-                              historyItem.bgtAmt ?? 0,
-                              currency,
-                            )}
-                            {(() => {
-                              const total =
-                                historyItem.chg?.txs?.reduce(
-                                  (sum: number, tx: any) => sum + tx.amount,
-                                  0,
-                                ) || 0;
-                              const budget = historyItem.bgtAmt ?? 0;
-                              if (total === budget) return null;
-                              return (
-                                <span
-                                  style={{
-                                    color:
-                                      total > budget
-                                        ? 'var(--ion-color-danger)'
-                                        : 'var(--ion-color-success)',
-                                  }}
-                                >
-                                  {' '}
-                                  (
-                                  {NumberUtils.formatCurrency(
-                                    Math.abs(total - budget),
-                                    currency,
-                                  )}{' '}
-                                  {total > budget ? 'over' : 'under'})
-                                </span>
-                              );
-                            })()}
-                          </small>
-                        </IonText>
-                        <IonText
-                          color={
-                            (historyItem.bgtAmt ?? 0) > 0 &&
-                            ((historyItem.chg?.txs?.reduce(
-                              (sum: number, tx: any) => sum + tx.amount,
-                              0,
-                            ) || 0) /
-                              (historyItem.bgtAmt ?? 1)) *
-                              100 >=
-                              100
-                              ? 'danger'
-                              : 'medium'
-                          }
-                        >
-                          <small>
-                            {(historyItem.bgtAmt ?? 0) > 0
-                              ? Math.round(
-                                  ((historyItem.chg?.txs?.reduce(
-                                    (sum: number, tx: any) => sum + tx.amount,
-                                    0,
-                                  ) || 0) /
-                                    (historyItem.bgtAmt ?? 1)) *
-                                    100,
-                                )
-                              : 0}
-                            %
-                          </small>
-                        </IonText>
-                      </div>
-                    </div>
+                  return (
+                    <IonItem>
+                      <div style={{ width: '100%' }}>
+                        <FieldLabel label="Tracked Spending" required={false} />
 
-                    {/* Transaction list - read-only, styled like planner */}
-                    <div>
-                      {historyItem.chg.txs.map((tx: any) => (
-                        <div
-                          key={tx.id}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            padding: '12px',
-                            marginBottom: '8px',
-                            backgroundColor: 'var(--ion-color-light)',
-                            borderRadius: '8px',
-                          }}
-                        >
-                          <div style={{ flex: 1, minWidth: 0 }}>
-                            <IonText>
-                              <small>{formatDate(tx.date)}</small>
-                            </IonText>
-                            {tx.description && (
-                              <div
-                                style={{
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                  whiteSpace: 'nowrap',
-                                }}
-                              >
-                                <IonText color="medium-shade">
-                                  <small>{tx.description}</small>
-                                </IonText>
-                              </div>
-                            )}
-                          </div>
-                          <div style={{ flexShrink: 0, paddingLeft: '12px' }}>
-                            <IonText>
-                              <strong>
-                                {NumberUtils.formatCurrency(
-                                  tx.amount,
-                                  currency,
+                        {/* Progress bar */}
+                        <div className="ion-padding-vertical">
+                          <ProgressBar value={percentage} height={6} />
+                          <div
+                            className="ion-padding-top"
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                            }}
+                          >
+                            <IonText color="medium">
+                              <small>
+                                {NumberUtils.formatCurrency(totalSpent, currency)}{' '}
+                                of {NumberUtils.formatCurrency(budget, currency)}
+                                {difference !== 0 && (
+                                  <span
+                                    style={{
+                                      color:
+                                        difference > 0
+                                          ? 'var(--ion-color-danger)'
+                                          : 'var(--ion-color-success)',
+                                    }}
+                                  >
+                                    {' '}
+                                    (
+                                    {NumberUtils.formatCurrency(
+                                      Math.abs(difference),
+                                      currency,
+                                    )}{' '}
+                                    {difference > 0 ? 'over' : 'under'})
+                                  </span>
                                 )}
-                              </strong>
+                              </small>
+                            </IonText>
+                            <IonText color={percentage >= 100 ? 'danger' : 'medium'}>
+                              <small>{percentage}%</small>
                             </IonText>
                           </div>
                         </div>
-                      ))}
-                    </div>
-                  </div>
-                </IonItem>
-              )}
+
+                        {/* Transaction list - read-only, styled like planner */}
+                        <div>
+                          {historyItem.chg.txs.map((tx: any) => (
+                            <div
+                              key={tx.id}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                padding: '12px',
+                                marginBottom: '8px',
+                                backgroundColor: 'var(--ion-color-light)',
+                                borderRadius: '8px',
+                              }}
+                            >
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <IonText>
+                                  <small>{formatDate(tx.date)}</small>
+                                </IonText>
+                                {tx.description && (
+                                  <div
+                                    style={{
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis',
+                                      whiteSpace: 'nowrap',
+                                    }}
+                                  >
+                                    <IonText color="medium-shade">
+                                      <small>{tx.description}</small>
+                                    </IonText>
+                                  </div>
+                                )}
+                              </div>
+                              <div style={{ flexShrink: 0, paddingLeft: '12px' }}>
+                                <IonText>
+                                  <strong>
+                                    {NumberUtils.formatCurrency(
+                                      Math.abs(tx.amount),
+                                      currency,
+                                    )}
+                                  </strong>
+                                </IonText>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </IonItem>
+                  );
+                })()}
 
               <IonItem>
                 <div style={{ width: '100%' }}>

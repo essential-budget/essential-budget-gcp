@@ -11,6 +11,8 @@ import {
   HistoryChangeEvent,
   createBaseEvent,
 } from '../types/events';
+import { createHistoryRepository } from '../repositories/history.repository';
+import { ItemEventStatus } from '@my-eb-app/shared';
 
 export class AtomicOperations {
   constructor() {}
@@ -507,6 +509,11 @@ export class AtomicOperations {
   /**
    * Bulk resolve multiple transaction matches atomically
    * Handles both regular items (always resolve) and tracking items (resolve only if sum >= budgeted amount)
+   *
+   * Key behavior:
+   * - Groups matches by itemId+eventPos to handle multiple transactions for one event
+   * - Creates ONE history record per event (not per transaction)
+   * - Archives transactions to history_transactions for tracked spending display
    */
   async bulkResolveTransactions(
     userId: string,
@@ -546,9 +553,31 @@ export class AtomicOperations {
         error: string;
       }> = [];
 
+      // Step 1: Group matches by itemId+eventPos
+      // Multiple transactions for the same event should be processed together
+      const groupedMatches = new Map<
+        string,
+        Array<(typeof matches)[0]>
+      >();
       for (const match of matches) {
+        const key = `${match.itemId}-${match.eventPos}`;
+        if (!groupedMatches.has(key)) {
+          groupedMatches.set(key, []);
+        }
+        groupedMatches.get(key)!.push(match);
+      }
+
+      console.log(
+        `[Bulk Resolution] [${correlationId}] Grouped ${matches.length} matches into ${groupedMatches.size} events`,
+      );
+
+      // Step 2: Process each unique event
+      for (const [eventKey, eventMatches] of groupedMatches) {
+        const firstMatch = eventMatches[0];
+        const { itemId, eventPos } = firstMatch;
+
         try {
-          // Step 1: Try to find a change record (may or may not exist)
+          // Step 2a: Try to find a change record (may or may not exist)
           const changeResult = await tx`
             SELECT
               c.*,
@@ -566,34 +595,18 @@ export class AtomicOperations {
             JOIN items i ON c.item_id = i.id
             LEFT JOIN accounts a ON i.account_id = a.id
             LEFT JOIN categories cat ON i.category_id = cat.id
-            WHERE c.item_id = ${match.itemId}
-              AND c.position = ${match.eventPos}
+            WHERE c.item_id = ${itemId}
+              AND c.position = ${eventPos}
               AND c.budget_id = ${budgetId}
               AND c.in_history = false
           `;
 
           let eventData;
           let changeId = null;
+          let scheduledAmount = 0;
 
           if (changeResult.length === 0) {
-            // No change record - fetch item data directly and use scheduled event
-            // First, check if item exists in ANY budget for debugging
-            const debugResult = await tx`
-              SELECT i.id, i.budget_id, i.name
-              FROM items i
-              WHERE i.id = ${match.itemId}
-            `;
-
-            console.log(
-              `[Bulk Resolution] [${correlationId}] Debug - Item ${match.itemId}:`,
-              debugResult.length === 0
-                ? 'NOT FOUND in any budget'
-                : `Found in budget ${debugResult[0].budget_id}, name: ${debugResult[0].name}`,
-            );
-            console.log(
-              `[Bulk Resolution] [${correlationId}] Expected budget: ${budgetId}`,
-            );
-
+            // No change record - fetch item data and schedule
             const itemResult = await tx`
               SELECT
                 i.name,
@@ -609,23 +622,32 @@ export class AtomicOperations {
               FROM items i
               LEFT JOIN accounts a ON i.account_id = a.id
               LEFT JOIN categories cat ON i.category_id = cat.id
-              WHERE i.id = ${match.itemId}
+              WHERE i.id = ${itemId}
                 AND i.budget_id = ${budgetId}
             `;
 
             if (itemResult.length === 0) {
               failedCount++;
-              const errorMsg =
-                debugResult.length === 0
-                  ? 'Item not found in any budget (may have been deleted)'
-                  : `Item belongs to different budget (${debugResult[0].budget_id})`;
               failures.push({
-                itemId: match.itemId,
-                eventPos: match.eventPos,
-                error: errorMsg,
+                itemId,
+                eventPos,
+                error: 'Item not found',
               });
               continue;
             }
+
+            // Fetch the scheduled amount from the item's schedule
+            const scheduleResult = await tx`
+              SELECT amount FROM schedules
+              WHERE item_id = ${itemId}
+              ORDER BY created_at ASC
+              LIMIT 1
+            `;
+
+            scheduledAmount =
+              scheduleResult.length > 0
+                ? Math.abs(Number(scheduleResult[0].amount))
+                : 0;
 
             // Use scheduled event data (no change record exists)
             eventData = {
@@ -639,9 +661,9 @@ export class AtomicOperations {
               foreground_color: itemResult[0].foreground_color,
               background_color: itemResult[0].background_color,
               icon_name: itemResult[0].icon_name,
-              // For unmodified scheduled events, use transaction amount as budgeted amount
-              amt: Math.abs(match.transaction.amount),
-              pay_on_date: match.transaction.date,
+              // Use schedule amount as budgeted amount (not transaction amount!)
+              amt: scheduledAmount,
+              pay_on_date: null, // Will use first transaction date
               name: null,
               description: null,
             };
@@ -649,22 +671,21 @@ export class AtomicOperations {
             // Change record exists - use it
             eventData = changeResult[0];
             changeId = changeResult[0].id;
+            scheduledAmount = Math.abs(eventData.amt || 0);
           }
 
           const isTrackingItem = eventData.track_actuals === true;
-          let resolvedAmount = match.transaction.amount;
 
-          // Step 2: If tracking item, add transaction first
-          if (isTrackingItem) {
+          // Step 2b: Add ALL transactions for this event
+          for (const match of eventMatches) {
             // Check if hash already exists (idempotency)
             const hashExists = await tx`
               SELECT 1 FROM transaction_hashes
-              WHERE item_id = ${match.itemId} AND hash = ${match.transaction.hash}
+              WHERE item_id = ${itemId} AND hash = ${match.transaction.hash}
             `;
 
             if (hashExists.length === 0) {
-              // Insert transaction (links to ephemeral event by item_id + position)
-              // Mark as bank-reconciled since it comes from bank statement matching
+              // Insert transaction with hash for undo support
               await tx`
                 INSERT INTO transactions (
                   item_id,
@@ -672,14 +693,16 @@ export class AtomicOperations {
                   amount,
                   date,
                   description,
-                  source
+                  source,
+                  hash
                 ) VALUES (
-                  ${match.itemId},
-                  ${match.eventPos},
+                  ${itemId},
+                  ${eventPos},
                   ${match.transaction.amount},
                   ${match.transaction.date},
                   ${match.transaction.description},
-                  'bank-reconciled'
+                  'bank-reconciled',
+                  ${match.transaction.hash}
                 )
               `;
 
@@ -690,7 +713,7 @@ export class AtomicOperations {
                   hash,
                   processed_date
                 ) VALUES (
-                  ${match.itemId},
+                  ${itemId},
                   ${match.transaction.hash},
                   ${match.transaction.date}
                 )
@@ -699,135 +722,101 @@ export class AtomicOperations {
 
               transactionsAddedCount++;
             }
+          }
 
-            // Step 3: Check if total transactions >= budgeted amount
-            const transactionSumResult = await tx`
-              SELECT 
-                COALESCE(SUM(ABS(amount)), 0)::INTEGER as total_abs,
-                COALESCE(SUM(amount), 0)::INTEGER as total_signed
-              FROM transactions
-              WHERE item_id = ${match.itemId} AND position = ${match.eventPos}
-            `;
+          // Step 2c: Calculate total transactions for this event
+          const transactionSumResult = await tx`
+            SELECT COALESCE(SUM(ABS(amount)), 0)::INTEGER as total_spent
+            FROM transactions
+            WHERE item_id = ${itemId} AND position = ${eventPos}
+          `;
 
-            const totalSpent = transactionSumResult[0].total_abs;
-            const totalSigned = transactionSumResult[0].total_signed;
-            const budgetedAmount = Math.abs(eventData.amt || 0);
+          const totalSpent = transactionSumResult[0].total_spent;
+          const budgetedAmount = scheduledAmount;
 
-            // Update the resolved amount to be the sum of all transactions
-            resolvedAmount = totalSigned;
-
-            // Only resolve if sum meets or exceeds budgeted amount
-            if (totalSpent < budgetedAmount) {
-              console.log(
-                `[Bulk Resolution] [${correlationId}] Item ${match.itemId} pos ${match.eventPos}: ` +
-                  `Transaction added but not resolving (${totalSpent} < ${budgetedAmount})`,
-              );
-              continue; // Skip resolution, only transaction was added
-            }
-
+          // Step 2d: For tracking items, check if we should resolve
+          if (isTrackingItem && totalSpent < budgetedAmount) {
             console.log(
-              `[Bulk Resolution] [${correlationId}] Item ${match.itemId} pos ${match.eventPos}: ` +
-                `Resolving (${totalSpent} >= ${budgetedAmount})`,
+              `[Bulk Resolution] [${correlationId}] Event ${eventKey}: ` +
+                `Transactions added but not resolving (${totalSpent} < ${budgetedAmount})`,
             );
+            continue; // Skip resolution, transactions were added
           }
 
-          // Step 4: Resolve the event (for regular items always, for tracking items only if threshold met)
-          // Create history entry (let database generate UUID)
-          const historyResult = await tx`
-            INSERT INTO history (
-              budget_id,
-              item_id,
-              position,
-              status,
-              due_date,
-              name,
-              description,
-              amount,
-              budgeted_amount,
-              paid_date,
-              account_id,
-              account_name,
-              category_id,
-              category_type,
-              category_name,
-              foreground_color,
-              background_color,
-              icon_name,
-              transaction_hash,
-              change_id,
-              created_at
-            ) VALUES (
-              ${budgetId},
-              ${match.itemId},
-              ${match.eventPos},
-              'R',
-              ${eventData.pay_on_date || new Date().toISOString()},
-              ${eventData.name || eventData.item_name},
-              ${eventData.description || null},
-              ${resolvedAmount},
-              ${eventData.amt || match.transaction.amount},
-              ${match.transaction.date},
-              ${eventData.account_id},
-              ${eventData.account_name || null},
-              ${eventData.category_id},
-              ${eventData.category_type || null},
-              ${eventData.category_name || null},
-              ${eventData.foreground_color || null},
-              ${eventData.background_color || null},
-              ${eventData.icon_name || null},
-              ${match.transaction.hash},
-              ${changeId},
-              NOW()
-            )
-            RETURNING id
-          `;
+          console.log(
+            `[Bulk Resolution] [${correlationId}] Event ${eventKey}: ` +
+              `Resolving with ${eventMatches.length} transactions (total: ${totalSpent}, budgeted: ${budgetedAmount})`,
+          );
 
-          const _historyId = historyResult[0].id;
+          // Step 2e: Determine due date and paid date
+          // Use earliest transaction date as paid date, change's pay_on_date or transaction date as due date
+          const earliestTransactionDate = eventMatches.reduce(
+            (earliest, m) =>
+              !earliest || m.transaction.date < earliest
+                ? m.transaction.date
+                : earliest,
+            '' as string,
+          );
 
-          // Insert into item_resolved_positions
-          await tx`
-            INSERT INTO item_resolved_positions (
-              item_id,
-              position,
-              resolved_at
-            ) VALUES (
-              ${match.itemId},
-              ${match.eventPos},
-              NOW()
-            )
-            ON CONFLICT (item_id, position) DO NOTHING
-          `;
+          const dueDate =
+            eventData.pay_on_date || earliestTransactionDate || new Date().toISOString();
 
-          // Mark change as in history (only if change record exists)
-          if (changeId) {
-            await tx`
-              UPDATE item_event_changes
-              SET in_history = true,
-                  updated_at = NOW()
-              WHERE id = ${changeId}
-            `;
-          }
+          // Step 2f: Use shared createHistoryEntry to handle all resolution logic
+          // This eliminates duplication with planner toolbar resolution
+          const historyRepository = createHistoryRepository({
+            transactionClient: tx,
+            correlationId,
+          });
 
-          // Update account balance
-          if (eventData.account_id && resolvedAmount) {
-            await tx`
-              UPDATE accounts
-              SET balance = balance + ${resolvedAmount},
-                  updated_at = NOW()
-              WHERE id = ${eventData.account_id} AND budget_id = ${budgetId}
-            `;
-          }
+          // Construct itemEvent object for createHistoryEntry
+          const itemEventData = {
+            id: itemId, // Required by type but not used
+            pos: eventPos,
+            dueOn: new Date(dueDate),
+            amt: budgetedAmount, // Scheduled amount for budgeted_amount fallback
+            actualAmount: totalSpent, // Actual spent amount for tracked spending
+            schedule: { amt: budgetedAmount },
+            item: {
+              id: itemId,
+              nm: eventData.name || eventData.item_name,
+              des: eventData.description || undefined,
+              act: eventData.account_id || undefined,
+              cat: eventData.category_id || undefined,
+              xfr: undefined,
+            },
+            change: changeId
+              ? {
+                  id: changeId,
+                  nm: eventData.name || undefined,
+                  des: eventData.description || undefined,
+                  amt: eventData.amt || undefined,
+                  act: eventData.account_id || undefined,
+                  cat: eventData.category_id || undefined,
+                  xfr: undefined,
+                  pdOn: earliestTransactionDate
+                    ? new Date(earliestTransactionDate)
+                    : undefined,
+                }
+              : undefined,
+          };
+
+          await historyRepository.createHistoryEntry(
+            userId,
+            budgetId,
+            itemEventData,
+            ItemEventStatus.Resolved,
+          );
 
           resolvedCount++;
         } catch (error) {
           failedCount++;
           failures.push({
-            itemId: match.itemId,
-            eventPos: match.eventPos,
+            itemId,
+            eventPos,
             error: error instanceof Error ? error.message : 'Unknown error',
           });
           console.error(
-            `[Bulk Resolution] [${correlationId}] Failed to resolve item ${match.itemId} pos ${match.eventPos}:`,
+            `[Bulk Resolution] [${correlationId}] Failed to resolve event ${eventKey}:`,
             error,
           );
         }

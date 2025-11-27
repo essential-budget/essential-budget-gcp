@@ -349,6 +349,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     const items = result.map((h) => {
       // Extract and structure change data if present
       let chg: HistoryChange | undefined = undefined;
+      const historyTransactions = transactionsByHistoryId.get(h.id);
+
       if (h.chg_id) {
         chg = {
           id: h.chg_id,
@@ -368,10 +370,19 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         };
 
         // Add transactions if they exist for this history item
-        const historyTransactions = transactionsByHistoryId.get(h.id);
         if (historyTransactions && historyTransactions.length > 0) {
           chg.txs = historyTransactions;
         }
+      } else if (historyTransactions && historyTransactions.length > 0) {
+        // No change record, but we have transactions (from AI transaction matching)
+        // Create a minimal chg object just to hold the transactions
+        chg = {
+          id: h.id, // Use history ID as a placeholder
+          budgetId: h.budget_id,
+          itemId: h.item_id,
+          pos: h.position,
+          txs: historyTransactions,
+        };
       }
 
       const item: HistoryItem = {
@@ -448,6 +459,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     const items = result.map((h) => {
       // Extract and structure change data if present
       let chg: HistoryChange | undefined = undefined;
+      const historyTransactions = transactionsByHistoryId.get(h.id);
+
       if (h.chg_id) {
         chg = {
           id: h.chg_id,
@@ -465,10 +478,19 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         };
 
         // Add transactions if they exist for this history item
-        const historyTransactions = transactionsByHistoryId.get(h.id);
         if (historyTransactions && historyTransactions.length > 0) {
           chg.txs = historyTransactions;
         }
+      } else if (historyTransactions && historyTransactions.length > 0) {
+        // No change record, but we have transactions (from AI transaction matching)
+        // Create a minimal chg object just to hold the transactions
+        chg = {
+          id: h.id, // Use history ID as a placeholder
+          budgetId: h.bgtId,
+          itemId: h.itmId,
+          pos: h.pos,
+          txs: historyTransactions,
+        };
       }
 
       const item: HistoryItem = {
@@ -553,6 +575,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       pos: number;
       dueOn?: Date;
       amt?: number;
+      actualAmount?: number; // For tracked spending: actual amount spent (sum of transactions)
       schedule?: {
         amt?: number;
       };
@@ -627,7 +650,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // Insert history record
       // Required fields: name and amount must not be NULL
       const name = change?.nm || item.nm || 'Unknown Item';
-      const amount = change?.amt ?? itemEvent.amt ?? 0;
+      // For tracked spending, use actualAmount (sum of transactions) if provided
+      // Otherwise fall back to change amount or scheduled amount
+      const amount = itemEvent.actualAmount ?? change?.amt ?? itemEvent.amt ?? 0;
 
       // Build searchable text with formatted values
       // Include multiple representations of amount for better searchability:
@@ -748,59 +773,87 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         WHERE item_id = ${item.id} AND position = ${itemEvent.pos}
       `;
 
-      // Calculate the balance amount: for tracked items with transactions, use transaction sum
-      // Otherwise, use the budgeted/effective amount
-      let balanceAmount = amount;
+      // Calculate the balance amount for account updates
+      // Two transaction types with different sign conventions:
+      // 1. Bank-reconciled: amounts are pre-signed (negative for expenses, positive for income)
+      // 2. Manual: amounts are positive, need sign applied based on category type
+      let balanceChange = 0;
+
       if (transactions.length > 0) {
-        const transactionSum = transactions.reduce((sum, t) => sum + Number(t.amount), 0);
-        balanceAmount = transactionSum;
-        console.log('[HISTORY] Using transaction sum for balance:', {
-          budgetedAmount: amount,
-          transactionSum,
-          transactionCount: transactions.length,
-        });
+        const allBankReconciled = transactions.every(
+          (t) => t.source === 'bank-reconciled',
+        );
+        const transactionSum = transactions.reduce(
+          (sum, t) => sum + Number(t.amount),
+          0,
+        );
+
+        if (allBankReconciled) {
+          // Bank transactions are pre-signed: use directly
+          // Expense: negative amount → subtracts from balance
+          // Income: positive amount → adds to balance
+          balanceChange = transactionSum;
+          console.log('[HISTORY] Using pre-signed bank transaction sum:', {
+            transactionSum,
+            transactionCount: transactions.length,
+          });
+        } else {
+          // Manual transactions: apply sign based on category type
+          const absSum = Math.abs(transactionSum);
+          balanceChange = category?.type === 'I' ? absSum : -absSum;
+          console.log('[HISTORY] Applying sign to manual transaction sum:', {
+            transactionSum,
+            absSum,
+            categoryType: category?.type,
+            balanceChange,
+          });
+        }
+      } else {
+        // No transactions: use the budgeted amount with category sign
+        balanceChange = category?.type === 'I' ? amount : -amount;
       }
 
       // If resolved, update account balance(s)
       if (status === ItemEventStatus.Resolved && account) {
         if (category?.type === 'T') {
           // TRANSFER: Update TWO accounts atomically
+          // For transfers, use absolute value (transfers are always positive direction)
           if (!transferToAccount) {
             throw new Error('Transfer items require a valid destination account');
           }
+
+          const transferAmount = Math.abs(balanceChange) || amount;
 
           console.log('[HISTORY] Updating transfer accounts:', {
             fromAccountId: account.id,
             fromAccountName: account.name,
             toAccountId: transferToAccount.id,
             toAccountName: transferToAccount.name,
-            amount: balanceAmount,
+            amount: transferAmount,
           });
 
           // Debit source account
           await this.sqlClient`
             UPDATE accounts
-            SET balance = balance - ${balanceAmount}
+            SET balance = balance - ${transferAmount}
             WHERE id = ${account.id} AND budget_id = ${budgetId}
           `;
 
           // Credit destination account
           await this.sqlClient`
             UPDATE accounts
-            SET balance = balance + ${balanceAmount}
+            SET balance = balance + ${transferAmount}
             WHERE id = ${transferToAccount.id} AND budget_id = ${budgetId}
           `;
 
           console.log('[HISTORY] Transfer accounts updated successfully');
         } else {
           // INCOME/EXPENSE: Update ONE account
-          const balanceChange =
-            category?.type === 'I' ? balanceAmount : -balanceAmount;
+          // balanceChange is already correctly signed
           console.log('[HISTORY] Updating account balance:', {
             accountId: account.id,
             accountName: account.name,
             categoryType: category?.type,
-            amount: balanceAmount,
             balanceChange,
           });
           await this.sqlClient`
@@ -815,10 +868,10 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // Archive transactions: Copy to history_transactions, then delete from transactions
       // This preserves transaction data even if the item is later deleted
       if (transactions.length > 0) {
-        // Copy to history_transactions (including source field)
+        // Copy to history_transactions (including source and hash for undo support)
         await this.sqlClient`
-          INSERT INTO history_transactions (history_id, item_id, position, amount, date, description, source)
-          SELECT ${history.id}, item_id, position, amount, date, description, source
+          INSERT INTO history_transactions (history_id, item_id, position, amount, date, description, source, hash)
+          SELECT ${history.id}, item_id, position, amount, date, description, source, hash
           FROM transactions
           WHERE item_id = ${item.id} AND position = ${itemEvent.pos}
         `;
@@ -1051,12 +1104,40 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
         // Reverse the account balance change (if requested)
         if (reverseBalance && history.account_id) {
+          // First, get history transactions to determine the actual amounts
+          const historyTransactions = await this.sqlClient`
+            SELECT amount, source FROM history_transactions WHERE history_id = ${historyId}
+          `;
+
           if (history.category_type === 'T') {
             // TRANSFER: Reverse BOTH accounts
+            // Calculate transfer amount - use transactions if available, otherwise history.amount
+            let transferAmount: number;
+
+            if (historyTransactions.length > 0) {
+              // Use absolute value of transaction sum for transfers
+              const transactionSum = historyTransactions.reduce(
+                (sum, t) => sum + Number(t.amount),
+                0,
+              );
+              transferAmount = Math.abs(transactionSum);
+              console.log('[HISTORY UNDO] Transfer with transactions:', {
+                historyId,
+                transactionSum,
+                transferAmount,
+              });
+            } else {
+              transferAmount = Number(history.amount);
+              console.log('[HISTORY UNDO] Transfer without transactions:', {
+                historyId,
+                transferAmount,
+              });
+            }
+
             // Reverse the debit (add back to source account)
             await this.sqlClient`
               UPDATE accounts
-              SET balance = balance + ${history.amount}
+              SET balance = balance + ${transferAmount}
               WHERE id = ${history.account_id} AND budget_id = ${budgetId}
             `;
 
@@ -1064,25 +1145,76 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             if (history.transfer_to_account_id) {
               await this.sqlClient`
                 UPDATE accounts
-                SET balance = balance - ${history.amount}
+                SET balance = balance - ${transferAmount}
                 WHERE id = ${history.transfer_to_account_id} AND budget_id = ${budgetId}
               `;
             }
           } else {
             // INCOME/EXPENSE: Reverse ONE account
-            let amountToReverse = history.amount;
-
-            // Check for history transactions to get the exact total for tracked items
-            const historyTransactions = await this.sqlClient`
-              SELECT amount FROM history_transactions WHERE history_id = ${historyId}
-            `;
+            let balanceChange: number;
 
             if (historyTransactions.length > 0) {
-              amountToReverse = historyTransactions.reduce((sum, t) => sum + Number(t.amount), 0);
+              // Tracked spending: use the actual transaction amounts
+              // Calculate balance change by examining each transaction source individually
+              // to handle mixed bank-reconciled and manual transactions correctly
+              let bankReconciledSum = 0;
+              let manualSum = 0;
+
+              for (const t of historyTransactions) {
+                const amount = Number(t.amount);
+                if (t.source === 'bank-reconciled') {
+                  bankReconciledSum += amount; // Pre-signed
+                } else {
+                  manualSum += Math.abs(amount); // Manual uses absolute value
+                }
+              }
+
+              // Original balance change calculation during resolve:
+              // - Bank-reconciled: balanceChange = transactionSum (pre-signed)
+              // - Manual: balanceChange = category === 'I' ? absSum : -absSum
+              // To reverse, we negate each component
+              if (bankReconciledSum !== 0 && manualSum === 0) {
+                // All bank-reconciled
+                balanceChange = -bankReconciledSum;
+              } else if (bankReconciledSum === 0 && manualSum !== 0) {
+                // All manual
+                balanceChange =
+                  history.category_type === 'I' ? -manualSum : manualSum;
+              } else {
+                // Mixed: This is complex - calculate what the original resolve did
+                // Original: For mixed, it treated all as manual (used absSum with category sign)
+                const totalSum = historyTransactions.reduce(
+                  (sum, t) => sum + Number(t.amount),
+                  0,
+                );
+                const absSum = Math.abs(totalSum);
+                // Reverse what was done: if expense, it subtracted; if income, it added
+                balanceChange =
+                  history.category_type === 'I' ? -absSum : absSum;
+              }
+
+              console.log('[HISTORY UNDO] Reversing tracked spending balance:', {
+                historyId,
+                bankReconciledSum,
+                manualSum,
+                categoryType: history.category_type,
+                balanceChange,
+              });
+            } else {
+              // No transactions: reverse using stored amount and category type
+              const amount = Number(history.amount);
+              // When resolved: balance += (type === 'I' ? amount : -amount)
+              // To reverse: negate that
+              balanceChange =
+                history.category_type === 'I' ? -amount : amount;
+
+              console.log('[HISTORY UNDO] Reversing non-tracked balance:', {
+                historyId,
+                amount,
+                categoryType: history.category_type,
+                balanceChange,
+              });
             }
-            
-            const balanceChange =
-              history.category_type === 'I' ? -amountToReverse : amountToReverse;
 
             await this.sqlClient`
               UPDATE accounts
@@ -1101,27 +1233,24 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         // Note: Deleted events never affected the balance, so we don't reverse it
       }
 
-      // Conflict detection for deleted events with bank-reconciled transactions
-      // When an event was deleted, transaction hashes were removed (allowing re-matching)
-      // Before undo, we check if those transactions have been matched to other events
+      // Transaction hash handling for DELETED events
+      // When events are DELETED (not resolved), transaction_hashes are deleted
+      // to allow bank transactions to be re-matched to different events.
+      // Before undoing, we need to:
+      // 1. Check if the original hashes have been re-matched to other items (conflict)
+      // 2. Restore the original hashes to transaction_hashes
       if (history.status === ItemEventStatus.Deleted) {
-        // Get archived bank-reconciled transactions with their original hashes
-        const bankReconciledHashes = await this.sqlClient`
-          SELECT DISTINCT
-            ht.item_id,
-            encode(sha256(concat(
-              ht.item_id::text,
-              ht.date::text,
-              ht.amount::text,
-              COALESCE(ht.description, '')
-            )::bytea), 'hex') as hash
-          FROM history_transactions ht
-          WHERE ht.history_id = ${historyId}
-            AND ht.source = 'bank-reconciled'
+        // Get archived bank-reconciled transactions with their stored hashes
+        const bankReconciledWithHashes = await this.sqlClient`
+          SELECT hash
+          FROM history_transactions
+          WHERE history_id = ${historyId}
+            AND source = 'bank-reconciled'
+            AND hash IS NOT NULL
         `;
 
-        if (bankReconciledHashes.length > 0) {
-          const hashes = bankReconciledHashes.map((h) => h.hash);
+        if (bankReconciledWithHashes.length > 0) {
+          const hashes = bankReconciledWithHashes.map((h) => h.hash);
 
           // Check if any of these hashes have been re-matched to different items
           const conflicts = await this.sqlClient`
@@ -1141,35 +1270,89 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           }
 
           // No conflicts - restore the transaction hashes for this item
-          // Use ON CONFLICT DO NOTHING in case hashes already exist
-          if (hashes.length > 0) {
-            // row-security-ignore: INSERT constrained by verified item_id from budget-scoped history query
-            await this.sqlClient`
-              INSERT INTO transaction_hashes (item_id, hash)
-              SELECT ${history.item_id}, unnest(${hashes}::text[])
-              ON CONFLICT (item_id, hash) DO NOTHING
-            `;
+          const today = new Date();
+          await this.sqlClient`
+            INSERT INTO transaction_hashes (item_id, hash, processed_date)
+            SELECT ${history.item_id}, unnest(${hashes}::text[]), ${today}
+            ON CONFLICT (item_id, hash) DO NOTHING
+          `;
+
+          console.log('[HISTORY UNDO] Restored transaction hashes:', {
+            historyId,
+            hashCount: hashes.length,
+          });
+        } else {
+          // Check if there are bank-reconciled transactions without hashes (legacy data)
+          const legacyBankReconciled = await this.sqlClient`
+            SELECT COUNT(*)::INTEGER as count
+            FROM history_transactions
+            WHERE history_id = ${historyId}
+              AND source = 'bank-reconciled'
+              AND hash IS NULL
+          `;
+
+          if (legacyBankReconciled[0]?.count > 0) {
+            console.warn(
+              '[HISTORY UNDO] Undoing deletion with legacy bank-reconciled transactions (no stored hash). ' +
+                'Hashes cannot be restored - potential for duplicate matching.',
+              {
+                historyId,
+                legacyTransactionCount: legacyBankReconciled[0].count,
+              },
+            );
           }
         }
       }
 
+      // Check if the item still exists before restoring transactions
+      // The item could have been deleted after the event was resolved/deleted
+      const [itemExists] = await this.sqlClient`
+        SELECT id FROM items WHERE id = ${history.item_id}
+      `;
+
       // Restore transactions: Copy from history_transactions back to transactions
       // This restores the event to its original state with all transaction data
       const archivedTransactions = await this.sqlClient`
-        SELECT item_id, position, amount, date, description, source
+        SELECT item_id, position, amount, date, description, source, hash
         FROM history_transactions
         WHERE history_id = ${historyId}
       `;
 
       if (archivedTransactions.length > 0) {
-        // Restore to transactions table (including source field)
-        await this.sqlClient`
-          INSERT INTO transactions (item_id, position, amount, date, description, source)
-          SELECT item_id, position, amount, date, description, source
-          FROM history_transactions
-          WHERE history_id = ${historyId}
-          ON CONFLICT (item_id, position, date, amount, description) DO NOTHING
-        `;
+        if (!itemExists) {
+          // Item was deleted - we cannot restore transactions (FK constraint)
+          // Log this but don't fail - the event position is still restored
+          console.warn('[HISTORY UNDO] Cannot restore transactions - item was deleted:', {
+            historyId,
+            itemId: history.item_id,
+            transactionCount: archivedTransactions.length,
+          });
+        } else {
+          console.log('[HISTORY UNDO] Restoring transactions:', {
+            historyId,
+            transactionCount: archivedTransactions.length,
+            transactions: archivedTransactions.map((t) => ({
+              amount: t.amount,
+              date: t.date,
+              source: t.source,
+              hasHash: !!t.hash,
+            })),
+          });
+
+          // Restore to transactions table (including source and hash fields)
+          // Note: We don't use ON CONFLICT because:
+          // 1. Transactions were deleted when the event was resolved, so no duplicates should exist
+          // 2. The unique constraint includes `description` which can be NULL, and PostgreSQL's
+          //    NULL handling in unique constraints can cause unexpected behavior with ON CONFLICT
+          for (const tx of archivedTransactions) {
+            await this.sqlClient`
+              INSERT INTO transactions (item_id, position, amount, date, description, source, hash)
+              VALUES (${tx.item_id}, ${tx.position}, ${tx.amount}, ${tx.date}, ${tx.description}, ${tx.source}, ${tx.hash})
+            `;
+          }
+
+          console.log('[HISTORY UNDO] Transactions restored successfully');
+        }
       }
 
       // Delete the history record (CASCADE will delete history_transactions)
