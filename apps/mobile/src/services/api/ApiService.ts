@@ -2935,7 +2935,7 @@ export class ApiService {
               id: tx.id,
               amount: tx.amount,
               date: tx.date,
-              description: tx.description,
+              description: tx.description || undefined, // Ensure null becomes undefined to be stripped by JSON.stringify
             }));
           }
 
