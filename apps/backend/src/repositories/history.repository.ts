@@ -70,7 +70,6 @@ interface SearchHistoryRow {
   category_hash: string | null;
   transaction_hash: string | null;
   change_id: string | null;
-  updated_at: Date | string;
   chg_id: string | null;
   chg_budget_id: string | null;
   chg_item_id: string | null;
@@ -108,7 +107,6 @@ interface HistoryRow {
   actHash: string | null;
   catHash: string | null;
   txHsh: string | null;
-  updated_at: Date | string;
   chg_id: string | null;
   chg_budgetId: string | null;
   chg_itemId: string | null;
