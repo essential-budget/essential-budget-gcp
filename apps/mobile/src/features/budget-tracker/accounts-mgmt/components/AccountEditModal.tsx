@@ -194,14 +194,17 @@ const AccountForm: React.FC<AccountFormProps> = ({
         upd: new Date().toISOString(),
       };
 
+      isClosingRef.current = true;
       await onSave(accountToSave);
     } catch (error) {
       console.error('Error preparing account data:', error);
-      await presentToast({
-        message: `Error ${isEditing ? 'updating' : 'creating'} account: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        color: 'danger',
-        duration: 3000,
-      });
+      if (!isClosingRef.current) {
+        await presentToast({
+          message: `Error ${isEditing ? 'updating' : 'creating'} account: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          color: 'danger',
+          duration: 3000,
+        });
+      }
     }
   };
 
@@ -216,19 +219,20 @@ const AccountForm: React.FC<AccountFormProps> = ({
 
   const handleDeleteConfirm = async (replacementAccountId?: string) => {
     try {
-      await budgetTrackerService.deleteAccount(
-        account!.id,
-        replacementAccountId,
-      );
       setShowDeleteConfirmDialog(false);
+      isClosingRef.current = true;
       onClose();
+
+      setTimeout(() => {
+        budgetTrackerService.deleteAccount(
+          account!.id,
+          replacementAccountId,
+        ).catch(error => {
+          console.error('Background delete account failed:', error);
+        });
+      }, 50);
     } catch (error) {
-      console.error('Error deleting account:', error);
-      await presentToast({
-        message: `Error deleting account: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        color: 'danger',
-        duration: 3000,
-      });
+      console.error('Error preparing delete account:', error);
     }
   };
 

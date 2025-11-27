@@ -182,6 +182,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     if (isOpen) {
       isClosingRef.current = false; // Reset the closing flag when modal opens
       setIsFormInitialized(false); // Reset initialization flag
+      setIsSaving(false); // Reset saving state
       if (item) {
         console.log('*** ItemEditModal: Opening modal with item:', {
           id: item.id,
@@ -606,29 +607,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       upd: new Date().toISOString(),
     };
 
-    // Apply the chosen strategy
-    if (strategy === 'freshStart' && formData.hasSignificantScheduleChange) {
-      // Clear res and del arrays for fresh start
-      const itemToSave = { ...baseItem, res: [], del: [] };
-      await budgetTrackerService.saveItemWithScheduleReset(itemToSave, true);
-    } else if (strategy === 'preserveSequence') {
-      // Keep existing res and del arrays but clear event changes
-      const itemToSave = {
-        ...baseItem,
-        res: formData.res || [],
-        del: formData.del || [],
-      };
-      await budgetTrackerService.saveItemWithScheduleReset(itemToSave, true);
-    } else {
-      // Normal save (no significant schedule change)
-      const itemToSave = {
-        ...baseItem,
-        res: formData.res || [],
-        del: formData.del || [],
-      };
-      await budgetTrackerService.saveItem(itemToSave, true);
-    }
-
     // Mark that we just saved to prevent duplicate check false positives
     setJustSaved(true);
 
@@ -640,8 +618,48 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       xfr: false,
     });
     setIsDuplicateName(false);
+    isClosingRef.current = true;
 
     onClose();
+
+    // Defer heavy lifting to allow modal to close smoothly first
+    setTimeout(async () => {
+      try {
+        // Apply the chosen strategy
+        if (
+          strategy === 'freshStart' &&
+          formData.hasSignificantScheduleChange
+        ) {
+          // Clear res and del arrays for fresh start
+          const itemToSave = { ...baseItem, res: [], del: [] };
+          await budgetTrackerService.saveItemWithScheduleReset(
+            itemToSave,
+            true,
+          );
+        } else if (strategy === 'preserveSequence') {
+          // Keep existing res and del arrays but clear event changes
+          const itemToSave = {
+            ...baseItem,
+            res: formData.res || [],
+            del: formData.del || [],
+          };
+          await budgetTrackerService.saveItemWithScheduleReset(
+            itemToSave,
+            true,
+          );
+        } else {
+          // Normal save (no significant schedule change)
+          const itemToSave = {
+            ...baseItem,
+            res: formData.res || [],
+            del: formData.del || [],
+          };
+          await budgetTrackerService.saveItem(itemToSave, true);
+        }
+      } catch (error) {
+        console.error('Background save item failed:', error);
+      }
+    }, 50);
   };
 
   const handleSave = async () => {
@@ -650,7 +668,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       // Clear any duplicate error immediately to prevent flash during save
       setIsDuplicateName(false);
       await handleFormSave();
-    } finally {
+    } catch (error) {
       setIsSaving(false);
     }
   };
@@ -667,17 +685,17 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   const handleDeleteConfirm = async () => {
     try {
       setIsSaving(true);
-      await budgetTrackerService.deleteItem(item!.id);
       setShowDeleteConfirmDialog(false);
+      isClosingRef.current = true;
       onClose();
+
+      setTimeout(() => {
+        budgetTrackerService.deleteItem(item!.id).catch((error) => {
+          console.error('Background delete item failed:', error);
+        });
+      }, 50);
     } catch (error) {
-      console.error('Error deleting item:', error);
-      await presentToast({
-        message: `Error deleting item: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        color: 'danger',
-        duration: 3000,
-      });
-    } finally {
+      console.error('Error preparing delete item:', error);
       setIsSaving(false);
     }
   };

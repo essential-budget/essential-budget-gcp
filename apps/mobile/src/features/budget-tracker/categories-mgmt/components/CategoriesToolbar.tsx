@@ -38,6 +38,7 @@ const CategoriesToolbar = forwardRef<
 
   /** Opens category modal for adding */
   const handleAdd = () => {
+    setIsSaving(false);
     setIsEditing(false);
     setIsModalOpen(true);
   };
@@ -52,6 +53,7 @@ const CategoriesToolbar = forwardRef<
       return;
     }
 
+    setIsSaving(false);
     setIsEditing(true);
     setIsModalOpen(true);
   };
@@ -77,18 +79,19 @@ const CategoriesToolbar = forwardRef<
     if (!selectedCategory) return;
 
     try {
-      await budgetTrackerService.deleteCategory(
-        selectedCategory.id,
-        replacementCategoryId,
-      );
       setIsDeleteDialogOpen(false);
+      
+      // Defer deletion to allow dialog to close
+      setTimeout(() => {
+        budgetTrackerService.deleteCategory(
+          selectedCategory.id,
+          replacementCategoryId,
+        ).catch(error => {
+          console.error('Background delete category failed:', error);
+        });
+      }, 50);
     } catch (error) {
-      console.error('Error deleting category:', error);
-      await presentToast({
-        message: `Error deleting category: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        color: 'danger',
-        duration: 3000,
-      });
+      console.error('Error preparing delete category:', error);
     }
   };
 
@@ -104,27 +107,21 @@ const CategoriesToolbar = forwardRef<
           : 100;
       }
 
-      await budgetTrackerService.saveCategory(category, true);
-
-      // await presentToast({
-      //   message: `Category ${isEditing ? 'updated' : 'created'} successfully`,
-      //   color: 'success',
-      //   duration: 2000,
-      // });
-
+      // Close modal immediately
       setIsModalOpen(false);
 
-      // Delay resetting isSaving to prevent duplicate validation error during optimistic update
+      // Defer save to allow modal to close
       setTimeout(() => {
-        setIsSaving(false);
-      }, 1000);
+        budgetTrackerService.saveCategory(category, true)
+          .catch(error => {
+            console.error('Background save category failed:', error);
+          })
+          .finally(() => {
+            setIsSaving(false);
+          });
+      }, 50);
     } catch (error) {
-      console.error('Error saving category:', error);
-      await presentToast({
-        message: `Error ${isEditing ? 'updating' : 'creating'} category: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        color: 'danger',
-        duration: 3000,
-      });
+      console.error('Error preparing save category:', error);
       setIsSaving(false);
     }
   };

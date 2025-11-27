@@ -76,6 +76,7 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       isClosingRef.current = false;
+      setIsSaving(false);
       const isNew = !budget;
       setIsAddMode(isNew);
       clearForm();
@@ -142,25 +143,16 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
         upd: new Date().toISOString(),
       };
 
-      await onSave(budgetData);
-
-      // await presentToast({
-      //   message: `Budget ${budget ? 'updated' : 'created'} successfully`,
-      //   color: 'success',
-      //   duration: 2000,
-      // });
-
+      isClosingRef.current = true;
       handleClose();
+
+      setTimeout(() => {
+        onSave(budgetData).catch((error) => {
+          console.error('Background save budget failed:', error);
+        });
+      }, 50);
     } catch (error) {
-      console.error('Error saving budget:', error);
-      const errorMessage =
-        error instanceof Error ? error.message : 'Unknown error';
-      await presentToast({
-        message: `Error ${budget ? 'updating' : 'creating'} budget: ${errorMessage}`,
-        color: 'danger',
-        duration: 3000,
-      });
-    } finally {
+      console.error('Error preparing save budget:', error);
       setIsSaving(false);
     }
   };
@@ -205,21 +197,26 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
     if (!budget) return;
 
     try {
-      await budgetTrackerService.deleteBudget(budget.id);
       setShowLastOwnerWarning(false);
+      isClosingRef.current = true;
       onClose();
-      await presentToast({
-        message: 'Budget deleted successfully',
-        color: 'success',
-        duration: 2000,
-      });
+
+      setTimeout(() => {
+        budgetTrackerService
+          .deleteBudget(budget.id)
+          .then(() => {
+            presentToast({
+              message: 'Budget deleted successfully',
+              color: 'success',
+              duration: 2000,
+            });
+          })
+          .catch((error) => {
+            console.error('Background delete budget failed:', error);
+          });
+      }, 50);
     } catch (error) {
-      console.error('Error deleting budget:', error);
-      await presentToast({
-        message: `Error deleting budget: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        color: 'danger',
-        duration: 3000,
-      });
+      console.error('Error preparing delete budget:', error);
     }
   };
 

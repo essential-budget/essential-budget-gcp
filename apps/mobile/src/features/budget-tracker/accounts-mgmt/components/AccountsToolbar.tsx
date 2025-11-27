@@ -34,6 +34,7 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
     const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
     const handleAdd = () => {
+      setIsSaving(false);
       setIsEditing(false);
       setIsModalOpen(true);
     };
@@ -47,6 +48,7 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
         return;
       }
 
+      setIsSaving(false);
       setIsEditing(true);
       setIsModalOpen(true);
     };
@@ -71,18 +73,19 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
       if (!selectedAccount) return;
 
       try {
-        await budgetTrackerService.deleteAccount(
-          selectedAccount.id,
-          replacementAccountId,
-        );
         setIsDeleteDialogOpen(false);
+
+        // Defer deletion to allow dialog to close
+        setTimeout(() => {
+          budgetTrackerService.deleteAccount(
+            selectedAccount.id,
+            replacementAccountId,
+          ).catch(error => {
+            console.error('Background delete account failed:', error);
+          });
+        }, 50);
       } catch (error) {
-        console.error('Error deleting account:', error);
-        await presentToast({
-          message: `Error deleting account: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          color: 'danger',
-          duration: 3000,
-        });
+        console.error('Error preparing delete account:', error);
       }
     };
 
@@ -90,27 +93,21 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
       try {
         setIsSaving(true);
 
-        await budgetTrackerService.saveAccount(account, true);
-
-        // await presentToast({
-        //   message: `Account ${isEditing ? 'updated' : 'created'} successfully`,
-        //   color: 'success',
-        //   duration: 2000,
-        // });
-
+        // Close modal immediately
         setIsModalOpen(false);
 
-        // Delay resetting isSaving to prevent duplicate validation error during optimistic update
+        // Defer save to allow modal to close
         setTimeout(() => {
-          setIsSaving(false);
-        }, 1000);
+          budgetTrackerService.saveAccount(account, true)
+            .catch(error => {
+              console.error('Background save account failed:', error);
+            })
+            .finally(() => {
+              setIsSaving(false);
+            });
+        }, 50);
       } catch (error) {
-        console.error('Error saving account:', error);
-        await presentToast({
-          message: `Error ${isEditing ? 'updating' : 'creating'} account: ${error instanceof Error ? error.message : 'Unknown error'}`,
-          color: 'danger',
-          duration: 3000,
-        });
+        console.error('Error preparing save account:', error);
         setIsSaving(false);
       }
     };

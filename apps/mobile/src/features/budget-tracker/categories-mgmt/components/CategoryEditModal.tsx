@@ -115,6 +115,11 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       isClosingRef.current = false;
+      // Note: isSaving is a prop here, so we can't reset it directly.
+      // The parent component needs to handle resetting it, or we rely on parent unmounting/remounting logic?
+      // Actually, CategoryEditModal takes isSaving as a prop!
+      // This is different from ItemEditModal which manages isSaving internally.
+      
       if (isEditing && category) {
         setFormData({
           id: category.id,
@@ -230,14 +235,18 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
         upd: new Date().toISOString(),
       };
 
+      isClosingRef.current = true;
       await onSave(categoryToSave);
     } catch (error) {
       console.error('Error preparing category data:', error);
-      await presentToast({
-        message: `Error ${isEditing ? 'updating' : 'creating'} category: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        color: 'danger',
-        duration: 3000,
-      });
+      // Only show toast/error if we haven't closed yet (though onSave closes instantly now)
+      if (!isClosingRef.current) {
+        await presentToast({
+          message: `Error ${isEditing ? 'updating' : 'creating'} category: ${error instanceof Error ? error.message : 'Unknown error'}`,
+          color: 'danger',
+          duration: 3000,
+        });
+      }
     }
   };
 
@@ -252,19 +261,20 @@ const CategoryEditModal: React.FC<CategoryEditModalProps> = ({
 
   const handleDeleteConfirm = async (replacementCategoryId?: string) => {
     try {
-      await budgetTrackerService.deleteCategory(
-        category!.id,
-        replacementCategoryId,
-      );
       setShowDeleteConfirmDialog(false);
+      isClosingRef.current = true;
       onClose();
+
+      setTimeout(() => {
+        budgetTrackerService.deleteCategory(
+          category!.id,
+          replacementCategoryId,
+        ).catch(error => {
+          console.error('Background delete category failed:', error);
+        });
+      }, 50);
     } catch (error) {
-      console.error('Error deleting category:', error);
-      await presentToast({
-        message: `Error deleting category: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        color: 'danger',
-        duration: 3000,
-      });
+      console.error('Error preparing delete category:', error);
     }
   };
 
