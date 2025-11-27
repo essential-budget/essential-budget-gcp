@@ -167,6 +167,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       isClosingRef.current = false;
+      setIsSaving(false); // Reset saving state on open
       if (itemEvent) {
         const formattedAmt = NumberUtils.formatCurrency(
           itemEvent.amt,
