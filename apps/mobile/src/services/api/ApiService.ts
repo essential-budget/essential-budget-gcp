@@ -2892,26 +2892,58 @@ export class ApiService {
   async upsertChange(change: ItemEventChange): Promise<ItemEventChange> {
     if (!this.budgetId) throw new Error('No budget selected');
 
-    const created = await this.request<ItemEventChange>(
-      'POST',
-      `/api/budgets/${this.budgetId}/changes`,
-      change,
-    );
-
-    // Update local state
-    const current = this.changesSubject.value || [];
-    const existingIndex = current.findIndex(
+    const currentChanges = this.changesSubject.value || [];
+    const existingIndex = currentChanges.findIndex(
       (c) => c.itemId === change.itemId && c.pos === change.pos,
     );
+    const isUpdate = existingIndex >= 0;
 
-    if (existingIndex >= 0) {
-      current[existingIndex] = created;
-      this.changesSubject.next([...current]);
-    } else {
-      this.changesSubject.next([...current, created]);
-    }
+    return await this.enhancedMutationService.executeMutation(
+      'change',
+      `budget:${this.budgetId}:item:${change.itemId}:change:${change.pos}`,
+      {
+        operation: isUpdate
+          ? `update-change:${change.id}`
+          : `create-change:${change.itemId}:${change.pos}`,
 
-    return created;
+        optimisticUpdate: () => {
+          console.log(
+            `[OPTIMISTIC:${isUpdate ? 'update' : 'create'}-change] Updating change for item ${change.itemId} position ${change.pos}`,
+          );
+          let updated = [...currentChanges];
+          if (isUpdate) {
+            updated[existingIndex] = change;
+          } else {
+            updated.push(change);
+          }
+          this.changesSubject.next(updated);
+          return change;
+        },
+
+        apiCall: async () => {
+          console.log(
+            `[API:${isUpdate ? 'update' : 'create'}-change] Calling backend...`,
+          );
+          const created = await this.request<ItemEventChange>(
+            'POST',
+            `/api/budgets/${this.budgetId}/changes`,
+            change,
+          );
+          console.log(
+            `[API:${isUpdate ? 'update' : 'create'}-change] Success:`,
+            created.id,
+          );
+          return created;
+        },
+
+        rollback: () => {
+          console.log(
+            `[ROLLBACK:${isUpdate ? 'update' : 'create'}-change] Rolling back change`,
+          );
+          this.changesSubject.next(currentChanges);
+        },
+      },
+    );
   }
 
   async deleteChange(changeId: string): Promise<void> {
