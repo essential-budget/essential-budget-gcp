@@ -2931,18 +2931,12 @@ export class ApiService {
 
           // Thoroughly sanitize transactions to ensure strict schema compliance
           if (payload.txs && Array.isArray(payload.txs)) {
-            if (payload.txs.length === 0) {
-              // If empty, remove the key entirely to avoid potential validation issues with empty arrays
-              // or if the backend expects undefined for "no transactions"
-              delete payload.txs;
-            } else {
-              payload.txs = payload.txs.map((tx) => ({
-                id: tx.id,
-                amount: tx.amount,
-                date: tx.date,
-                description: tx.description || undefined, // Ensure null becomes undefined to be stripped by JSON.stringify
-              }));
-            }
+            payload.txs = payload.txs.map((tx) => ({
+              id: tx.id,
+              amount: tx.amount,
+              date: tx.date,
+              description: tx.description || undefined, // Ensure null becomes undefined to be stripped by JSON.stringify
+            }));
           }
 
           // Ensure pos is a number

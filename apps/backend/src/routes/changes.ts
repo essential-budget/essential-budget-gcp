@@ -151,7 +151,7 @@ changesApp.post(
       const { txs, ...changeData } = validated;
 
       // Determine if we should suppress the upsert event (we'll publish after transactions)
-      const suppressEvent = txs && txs.length > 0;
+      const suppressEvent = txs !== undefined;
 
       // Create/update the change (pass Firebase UID for SSE event routing)
       const change = await itemEventChangeRepository.upsert(
@@ -163,8 +163,8 @@ changesApp.post(
         suppressEvent,
       );
 
-      // If transactions are provided, store them and update hash registry
-      if (txs && txs.length > 0) {
+      // If transactions are provided (even empty array), store them and update hash registry
+      if (txs !== undefined) {
         // Convert Date objects to ISO strings and ensure description is a string for the repository
         const txsWithStringDates = txs.map((tx) => ({
           ...tx,
@@ -223,7 +223,7 @@ changesApp.put(
       const { txs, ...changeData } = validated;
 
       // Determine if we should suppress the upsert event (we'll publish after transactions)
-      const suppressEvent = txs && txs.length > 0;
+      const suppressEvent = txs !== undefined;
 
       // Pass Firebase UID for SSE event routing
       const change = await itemEventChangeRepository.upsert(
@@ -239,7 +239,7 @@ changesApp.put(
       );
 
       // If transactions are provided, update them and hash registry
-      if (txs && txs.length > 0) {
+      if (txs !== undefined) {
         // Convert Date objects to ISO strings and ensure description is a string for the repository
         const txsWithStringDates = txs.map((tx) => ({
           ...tx,
