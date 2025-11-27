@@ -2927,7 +2927,6 @@ export class ApiService {
 
           // Sanitize payload: remove runtime-only fields that are not in the API schema
           // The API endpoint uses UpsertChangeSchema which doesn't include id, budgetId, or upd
-          // eslint-disable-next-line @typescript-eslint/no-unused-vars
           const { id, budgetId, upd, ...payload } = change;
 
           // Thoroughly sanitize transactions to ensure strict schema compliance
