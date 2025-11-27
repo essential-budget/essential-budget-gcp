@@ -499,6 +499,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
 
       // Update originalTransactions to match saved state so canDismiss doesn't warn
       setOriginalTransactions([...transactions]);
+      isClosingRef.current = true;
       onClose();
     } catch (error) {
       console.error('Error saving item event:', error);
@@ -525,6 +526,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
       setIsSaving(true);
       await budgetTrackerService.deleteItemEvent(itemEvent);
       setShowDeleteConfirm(false);
+      isClosingRef.current = true;
       onClose();
     } catch (error) {
       console.error('Error deleting item event:', error);
@@ -580,6 +582,11 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
 
   // Check if modal can be dismissed (for unsaved changes warning)
   const canDismissModal = async () => {
+    // If we are explicitly closing (saved or deleted), allow dismissal
+    if (isClosingRef.current) {
+      return true;
+    }
+
     // Check if there are unsaved transaction changes
     if (itemEvent?.item.trk && hasTransactionChanges()) {
       return new Promise<boolean>((resolve) => {
