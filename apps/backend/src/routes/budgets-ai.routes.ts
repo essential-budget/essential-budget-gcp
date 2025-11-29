@@ -1,7 +1,11 @@
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { createUserRepository, createBackupRepository } from '../repositories';
+import {
+  createUserRepository,
+  createBackupRepository,
+  createBudgetRepository,
+} from '../repositories';
 import { createTrackedAIProvider } from '../lib/services/ai-provider-tracked.service';
 import type { AIMessage } from '../lib/ai-providers';
 import {
@@ -498,11 +502,14 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
       });
     }
 
-    // SECURITY: Verify user owns this budget (defense-in-depth)
-    const budgetOwnershipCheck = await sql`
-      SELECT 1 FROM budgets WHERE id = ${budgetId} AND user_id = ${pgUser.id}
-    `;
-    if (budgetOwnershipCheck.length === 0) {
+    // SECURITY: Verify user has access to this budget (defense-in-depth)
+    const budgetRepository = createBudgetRepository(options);
+    const hasAccess = await budgetRepository.userHasAccess(
+      pgUser.id,
+      budgetId,
+      user.email,
+    );
+    if (!hasAccess) {
       throw new HTTPException(403, {
         message: 'Access denied: You do not have access to this budget',
       });

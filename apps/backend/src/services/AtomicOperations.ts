@@ -557,12 +557,13 @@ export class AtomicOperations {
 
       // Step 1: Group matches by itemId+eventPos
       // Multiple transactions for the same event should be processed together
+      // Use '|' as separator since UUIDs contain dashes
       const groupedMatches = new Map<
         string,
         Array<(typeof matches)[0]>
       >();
       for (const match of matches) {
-        const key = `${match.itemId}-${match.eventPos}`;
+        const key = `${match.itemId}|${match.eventPos}`;
         if (!groupedMatches.has(key)) {
           groupedMatches.set(key, []);
         }
@@ -573,183 +574,251 @@ export class AtomicOperations {
         `[Bulk Resolution] [${correlationId}] Grouped ${matches.length} matches into ${groupedMatches.size} events`,
       );
 
-      // Step 2: Process each unique event
+      // ============================================================
+      // BATCH PHASE 1: Fetch all data upfront (1 query each vs N)
+      // ============================================================
+
+      const allItemIds = [...new Set(matches.map((m) => m.itemId))];
+      const allEventKeys = [...groupedMatches.keys()];
+      const itemIdArray = allEventKeys.map((k) => k.split('|')[0]);
+      const positionArray = allEventKeys.map((k) => parseInt(k.split('|')[1]));
+
+      // 1a. Batch fetch ALL change records (1 query instead of N)
+      const allChanges = await tx`
+        SELECT
+          c.*,
+          i.name as item_name,
+          i.description as item_description,
+          i.account_id,
+          i.category_id,
+          i.track_actuals,
+          a.name as account_name,
+          cat.name as category_name,
+          cat.type as category_type,
+          cat.foreground_color,
+          cat.background_color,
+          cat.icon_name
+        FROM item_event_changes c
+        JOIN items i ON c.item_id = i.id
+        LEFT JOIN accounts a ON i.account_id = a.id
+        LEFT JOIN categories cat ON i.category_id = cat.id
+        WHERE c.budget_id = ${budgetId}
+          AND c.in_history = false
+          AND (c.item_id, c.position) IN (
+            SELECT unnest(${itemIdArray}::uuid[]), unnest(${positionArray}::int[])
+          )
+      `;
+
+      // Build lookup map for O(1) access (using '|' separator since UUIDs contain dashes)
+      const changeMap = new Map<string, (typeof allChanges)[0]>();
+      for (const change of allChanges) {
+        const key = `${change.item_id}|${change.position}`;
+        changeMap.set(key, change);
+      }
+
+      // 1b. Batch fetch ALL item data (for items without changes)
+      const allItems = await tx`
+        SELECT
+          i.id,
+          i.name,
+          i.description,
+          i.account_id,
+          i.category_id,
+          i.track_actuals,
+          a.name as account_name,
+          cat.name as category_name,
+          cat.type as category_type,
+          cat.foreground_color,
+          cat.background_color,
+          cat.icon_name
+        FROM items i
+        LEFT JOIN accounts a ON i.account_id = a.id
+        LEFT JOIN categories cat ON i.category_id = cat.id
+        WHERE i.id = ANY(${allItemIds}::uuid[])
+          AND i.budget_id = ${budgetId}
+      `;
+
+      const itemMap = new Map<string, (typeof allItems)[0]>();
+      for (const item of allItems) {
+        itemMap.set(item.id, item);
+      }
+
+      // 1c. Batch fetch ALL schedule amounts (1 query instead of N)
+      const allSchedules = await tx`
+        SELECT DISTINCT ON (item_id)
+          item_id,
+          amount
+        FROM schedules
+        WHERE item_id = ANY(${allItemIds}::uuid[])
+        ORDER BY item_id, created_at ASC
+      `;
+
+      const scheduleMap = new Map<string, number>();
+      for (const schedule of allSchedules) {
+        scheduleMap.set(schedule.item_id, Math.abs(Number(schedule.amount)));
+      }
+
+      // 1d. Batch check ALL transaction hashes (1 query instead of N)
+      const allHashes = matches.map((m) => m.transaction.hash);
+      const allHashItemIds = matches.map((m) => m.itemId);
+
+      const existingHashes = await tx`
+        SELECT item_id, hash
+        FROM transaction_hashes
+        WHERE (item_id, hash) IN (
+          SELECT unnest(${allHashItemIds}::uuid[]), unnest(${allHashes}::text[])
+        )
+      `;
+
+      const existingHashSet = new Set<string>();
+      for (const row of existingHashes) {
+        existingHashSet.add(`${row.item_id}-${row.hash}`);
+      }
+
+      // ============================================================
+      // BATCH PHASE 2: Insert all transactions (1 multi-value INSERT)
+      // ============================================================
+
+      // Filter out duplicate hashes and build arrays for batch insert
+      const txItemIds: string[] = [];
+      const txPositions: number[] = [];
+      const txAmounts: number[] = [];
+      const txDates: string[] = [];
+      const txDescriptions: string[] = [];
+      const txHashes: string[] = [];
+
+      for (const match of matches) {
+        const hashKey = `${match.itemId}-${match.transaction.hash}`;
+        if (existingHashSet.has(hashKey)) {
+          console.log(`>>> [BULK-RESOLVE] DUPLICATE hash skipped: ${match.transaction.hash.slice(0, 12)}...`);
+          continue;
+        }
+
+        // Add to batch arrays
+        txItemIds.push(match.itemId);
+        txPositions.push(match.eventPos);
+        txAmounts.push(match.transaction.amount);
+        txDates.push(match.transaction.date);
+        txDescriptions.push(match.transaction.description);
+        txHashes.push(match.transaction.hash);
+
+        // Mark as "to be inserted" so we don't re-add
+        existingHashSet.add(hashKey);
+        transactionsAddedCount++;
+      }
+
+      // 2a. Batch insert all transactions
+      if (txItemIds.length > 0) {
+        await tx`
+          INSERT INTO transactions (
+            item_id, position, amount, date, description, source, hash
+          )
+          SELECT
+            unnest(${txItemIds}::uuid[]),
+            unnest(${txPositions}::int[]),
+            unnest(${txAmounts}::numeric[]),
+            unnest(${txDates}::date[]),
+            unnest(${txDescriptions}::text[]),
+            'bank-reconciled',
+            unnest(${txHashes}::text[])
+        `;
+
+        // 2b. Batch insert all hashes
+        await tx`
+          INSERT INTO transaction_hashes (item_id, hash, processed_date)
+          SELECT
+            unnest(${txItemIds}::uuid[]),
+            unnest(${txHashes}::text[]),
+            unnest(${txDates}::date[])
+          ON CONFLICT (item_id, hash) DO NOTHING
+        `;
+      }
+
+      // ============================================================
+      // BATCH PHASE 3: Calculate all transaction sums (1 query)
+      // ============================================================
+
+      const txSums = await tx`
+        SELECT
+          item_id,
+          position,
+          COALESCE(SUM(ABS(amount)), 0)::INTEGER as total_spent
+        FROM transactions
+        WHERE (item_id, position) IN (
+          SELECT unnest(${itemIdArray}::uuid[]), unnest(${positionArray}::int[])
+        )
+        GROUP BY item_id, position
+      `;
+
+      const txSumMap = new Map<string, number>();
+      for (const row of txSums) {
+        const key = `${row.item_id}|${row.position}`;
+        txSumMap.set(key, row.total_spent);
+      }
+
+      // ============================================================
+      // PHASE 4: Process each event using cached data
+      // ============================================================
+
       for (const [eventKey, eventMatches] of groupedMatches) {
         const firstMatch = eventMatches[0];
         const { itemId, eventPos } = firstMatch;
 
         try {
-          // Step 2a: Try to find a change record (may or may not exist)
-          const changeResult = await tx`
-            SELECT
-              c.*,
-              i.name as item_name,
-              i.description as item_description,
-              i.account_id,
-              i.category_id,
-              i.track_actuals,
-              a.name as account_name,
-              cat.name as category_name,
-              cat.type as category_type,
-              cat.foreground_color,
-              cat.background_color,
-              cat.icon_name
-            FROM item_event_changes c
-            JOIN items i ON c.item_id = i.id
-            LEFT JOIN accounts a ON i.account_id = a.id
-            LEFT JOIN categories cat ON i.category_id = cat.id
-            WHERE c.item_id = ${itemId}
-              AND c.position = ${eventPos}
-              AND c.budget_id = ${budgetId}
-              AND c.in_history = false
-          `;
+          // Get event data from cache
+          const change = changeMap.get(eventKey);
+          const item = itemMap.get(itemId);
+
+          if (!change && !item) {
+            failedCount++;
+            failures.push({
+              itemId,
+              eventPos,
+              error: 'Item not found',
+            });
+            continue;
+          }
 
           let eventData;
           let changeId = null;
-          let scheduledAmount = 0;
+          let scheduledAmount = scheduleMap.get(itemId) || 0;
 
-          if (changeResult.length === 0) {
-            // No change record - fetch item data and schedule
-            const itemResult = await tx`
-              SELECT
-                i.name,
-                i.description,
-                i.account_id,
-                i.category_id,
-                i.track_actuals,
-                a.name as account_name,
-                cat.name as category_name,
-                cat.type as category_type,
-                cat.foreground_color,
-                cat.background_color,
-                cat.icon_name
-              FROM items i
-              LEFT JOIN accounts a ON i.account_id = a.id
-              LEFT JOIN categories cat ON i.category_id = cat.id
-              WHERE i.id = ${itemId}
-                AND i.budget_id = ${budgetId}
-            `;
-
-            if (itemResult.length === 0) {
-              failedCount++;
-              failures.push({
-                itemId,
-                eventPos,
-                error: 'Item not found',
-              });
-              continue;
-            }
-
-            // Fetch the scheduled amount from the item's schedule
-            const scheduleResult = await tx`
-              SELECT amount FROM schedules
-              WHERE item_id = ${itemId}
-              ORDER BY created_at ASC
-              LIMIT 1
-            `;
-
-            scheduledAmount =
-              scheduleResult.length > 0
-                ? Math.abs(Number(scheduleResult[0].amount))
-                : 0;
-
-            // Use scheduled event data (no change record exists)
+          if (!change) {
+            // No change record - use item data
             eventData = {
-              item_name: itemResult[0].name,
-              account_id: itemResult[0].account_id,
-              category_id: itemResult[0].category_id,
-              track_actuals: itemResult[0].track_actuals,
-              account_name: itemResult[0].account_name,
-              category_name: itemResult[0].category_name,
-              category_type: itemResult[0].category_type,
-              foreground_color: itemResult[0].foreground_color,
-              background_color: itemResult[0].background_color,
-              icon_name: itemResult[0].icon_name,
-              // Use schedule amount as budgeted amount (not transaction amount!)
+              item_name: item!.name,
+              account_id: item!.account_id,
+              category_id: item!.category_id,
+              track_actuals: item!.track_actuals,
+              account_name: item!.account_name,
+              category_name: item!.category_name,
+              category_type: item!.category_type,
+              foreground_color: item!.foreground_color,
+              background_color: item!.background_color,
+              icon_name: item!.icon_name,
               amt: scheduledAmount,
-              pay_on_date: null, // Will use first transaction date
-              name: null, // Use item_name above
-              description: itemResult[0].description, // Item's description (for notes)
+              pay_on_date: null,
+              name: null,
+              description: item!.description,
             };
           } else {
             // Change record exists - use it
-            eventData = changeResult[0];
-            changeId = changeResult[0].id;
-            scheduledAmount = Math.abs(eventData.amt || 0);
+            eventData = change;
+            changeId = change.id;
+
+            // For scheduled amount, prefer change.amt if set, otherwise use schedule
+            if (change.amt != null) {
+              scheduledAmount = Math.abs(change.amt);
+            }
           }
 
           const isTrackingItem = eventData.track_actuals === true;
-
-          console.log(`>>> [BULK-RESOLVE] Processing event ${eventKey}: isTracking=${isTrackingItem}, matchCount=${eventMatches.length}`);
-
-          // Step 2b: Add ALL transactions for this event
-          for (const match of eventMatches) {
-            // Check if hash already exists (idempotency)
-            const hashExists = await tx`
-              SELECT 1 FROM transaction_hashes
-              WHERE item_id = ${itemId} AND hash = ${match.transaction.hash}
-            `;
-
-            if (hashExists.length > 0) {
-              console.log(`>>> [BULK-RESOLVE] DUPLICATE hash skipped: ${match.transaction.hash.slice(0, 12)}...`);
-              continue;
-            }
-
-            console.log(`>>> [BULK-RESOLVE] Inserting tx: hash=${match.transaction.hash.slice(0, 12)}..., amt=${match.transaction.amount}, date=${match.transaction.date}`);
-
-            // Insert transaction with hash for undo support
-            await tx`
-              INSERT INTO transactions (
-                item_id,
-                position,
-                amount,
-                date,
-                description,
-                source,
-                hash
-              ) VALUES (
-                ${itemId},
-                ${eventPos},
-                ${match.transaction.amount},
-                ${match.transaction.date},
-                ${match.transaction.description},
-                'bank-reconciled',
-                ${match.transaction.hash}
-              )
-            `;
-
-            // Insert hash for deduplication
-            await tx`
-              INSERT INTO transaction_hashes (
-                item_id,
-                hash,
-                processed_date
-              ) VALUES (
-                ${itemId},
-                ${match.transaction.hash},
-                ${match.transaction.date}
-              )
-              ON CONFLICT (item_id, hash) DO NOTHING
-            `;
-
-            console.log(`>>> [BULK-RESOLVE] Stored hash for dedup: ${match.transaction.hash.slice(0, 12)}...`);
-
-            transactionsAddedCount++;
-          }
-
-          // Step 2c: Calculate total transactions for this event
-          const transactionSumResult = await tx`
-            SELECT COALESCE(SUM(ABS(amount)), 0)::INTEGER as total_spent
-            FROM transactions
-            WHERE item_id = ${itemId} AND position = ${eventPos}
-          `;
-
-          const totalSpent = transactionSumResult[0].total_spent;
+          const totalSpent = txSumMap.get(eventKey) || 0;
           const budgetedAmount = scheduledAmount;
 
-          // Step 2d: For tracking items, check if we should resolve
-          console.log(`>>> [BULK-RESOLVE] Resolution check: totalSpent=${totalSpent}, budgeted=${budgetedAmount}, isTracking=${isTrackingItem}`);
+          console.log(`>>> [BULK-RESOLVE] Processing event ${eventKey}: isTracking=${isTrackingItem}, totalSpent=${totalSpent}, budgeted=${budgetedAmount}`);
 
+          // For tracking items, check if we should resolve
           if (isTrackingItem && totalSpent < budgetedAmount) {
             console.log(`>>> [BULK-RESOLVE] NOT resolving: spent (${totalSpent}) < budgeted (${budgetedAmount})`);
             continue; // Skip resolution, transactions were added
@@ -757,8 +826,7 @@ export class AtomicOperations {
 
           console.log(`>>> [BULK-RESOLVE] RESOLVING event ${eventKey}: ${eventMatches.length} txs, total=${totalSpent}`);
 
-          // Step 2e: Determine due date and paid date
-          // Due date comes from frontend (calculated from schedule), paid date is earliest transaction
+          // Determine due date and paid date
           const earliestTransactionDate = eventMatches.reduce(
             (earliest, m) =>
               !earliest || m.transaction.date < earliest
@@ -767,26 +835,22 @@ export class AtomicOperations {
             '' as string,
           );
 
-          // Use the scheduled due date from the frontend (correct), not pay_on_date (which is different)
           const dueDate = firstMatch.eventDueDate;
 
-          // Step 2f: Use shared createHistoryEntry to handle all resolution logic
-          // This eliminates duplication with planner toolbar resolution
+          // Use shared createHistoryEntry
           const historyRepository = createHistoryRepository({
             transactionClient: tx,
             correlationId,
           });
 
-          // Construct itemEvent object for createHistoryEntry
-          // Use change description if available, otherwise fall back to item description
           const effectiveDescription = eventData.description || eventData.item_description || undefined;
 
           const itemEventData = {
-            id: itemId, // Required by type but not used
+            id: itemId,
             pos: eventPos,
             dueOn: new Date(dueDate),
-            amt: budgetedAmount, // Scheduled amount for budgeted_amount fallback
-            actualAmount: totalSpent, // Actual spent amount for tracked spending
+            amt: budgetedAmount,
+            actualAmount: totalSpent,
             schedule: { amt: budgetedAmount },
             item: {
               id: itemId,
@@ -849,7 +913,7 @@ export class AtomicOperations {
             return !firstMatch.isTracking || resolvedCount > 0;
           })
           .map(([key]) => {
-            const [itemId] = key.split('-');
+            const [itemId] = key.split('|');
             return { entityType: 'item' as const, entityId: itemId, data: null };
           });
 

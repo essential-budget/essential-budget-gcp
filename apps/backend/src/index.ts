@@ -20,7 +20,6 @@ import accountsApp from './routes/accounts';
 import categoriesApp from './routes/categories';
 import itemsApp from './routes/items';
 import itemEventsApp from './routes/item-events';
-import transactionsApp from './routes/transactions';
 import historyApp from './routes/history';
 import changesApp from './routes/changes';
 import sseApp from './routes/sse';
@@ -108,7 +107,6 @@ app.route('/api', authApp);
 app.route('/api/subscription', subscriptionApp);
 app.route('/api/budgets', budgetsApp);
 app.route('/api/users', usersApp);
-app.route('/api', transactionsApp); // Routes are /api/transactions
 app.route('/api/ai-usage', aiUsageApp);
 
 // Mount core budget tracker APIs

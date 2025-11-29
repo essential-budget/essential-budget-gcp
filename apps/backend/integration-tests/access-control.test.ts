@@ -13,7 +13,6 @@
  * - /api/budgets/:budgetId/items (items.ts)
  * - /api/budgets/:budgetId/history (history.ts)
  * - /api/budgets/:budgetId/item-events (item-events.ts)
- * - /api/budgets/:budgetId/transactions (transactions.ts)
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
@@ -551,85 +550,6 @@ describe('Comprehensive Access Control Tests', () => {
 
       expect(response.status).toBe(403);
       console.log('\x1b[32m✓ Outsider blocked from item events\x1b[0m');
-    });
-  });
-
-  describe('Transactions Access Control (transactions.ts)', () => {
-    it('should allow editor to match transactions', async () => {
-      console.log('\x1b[34mTesting: Editor can match transactions\x1b[0m');
-
-      const response = await apiRequest({
-        method: 'POST',
-        path: `/api/budgets/${budgetId}/transactions/ai-match`,
-        user: editor,
-        body: {
-          transactions: [{
-            hash: 'test-hash',
-            date: '2025-01-01',
-            description: 'Test Transaction',
-            amount: 100.50,
-            rawLine: 'Test raw line'
-          }],
-          matches: [{
-            transactionHash: 'test-hash',
-            itemId: itemId,
-            itemEventId: `${itemId}-0`,
-            position: 0,
-            confidence: 0.95,
-            isTracked: true
-          }]
-        }
-      });
-
-      // Expecting 201 if successful, or 400/500 if matches fail - but NOT 403
-      expect(response.status).not.toBe(403);
-      console.log('\x1b[32m✓ Editor can attempt transaction matching\x1b[0m');
-    });
-
-    it('should prevent viewer from matching transactions', async () => {
-      console.log('\x1b[34mTesting: Viewer cannot match transactions\x1b[0m');
-
-      const response = await apiRequest({
-        method: 'POST',
-        path: `/api/budgets/${budgetId}/transactions/ai-match`,
-        user: viewer,
-        body: {
-          transactions: [{
-            hash: 'test-hash',
-            date: '2025-01-01',
-            description: 'Test Transaction',
-            amount: 100.50,
-            rawLine: 'Test raw line'
-          }],
-          matches: []
-        }
-      });
-
-      expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Viewer blocked from transaction matching (requires edit)\x1b[0m');
-    });
-
-    it('should prevent outsider from matching transactions', async () => {
-      console.log('\x1b[34mTesting: Outsider cannot match transactions\x1b[0m');
-
-      const response = await apiRequest({
-        method: 'POST',
-        path: `/api/budgets/${budgetId}/transactions/ai-match`,
-        user: outsider,
-        body: {
-          transactions: [{
-            hash: 'test-hash',
-            date: '2025-01-01',
-            description: 'Test Transaction',
-            amount: 100.50,
-            rawLine: 'Test raw line'
-          }],
-          matches: []
-        }
-      });
-
-      expect(response.status).toBe(403);
-      console.log('\x1b[32m✓ Outsider blocked from transaction matching\x1b[0m');
     });
   });
 

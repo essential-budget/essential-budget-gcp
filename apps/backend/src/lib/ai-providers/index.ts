@@ -16,6 +16,7 @@ export type {
 
 // Concrete providers
 export { GeminiProvider } from './gemini.provider';
+export { MockAIProvider } from './mock.provider';
 
 // Provider factory
 export {

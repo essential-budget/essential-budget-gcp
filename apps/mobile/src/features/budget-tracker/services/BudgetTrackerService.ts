@@ -1359,20 +1359,18 @@ export class BudgetTrackerService implements IBudgetTrackerService {
 
   /**
    * Checks if a tracked item cannot be resolved due to no transactions
-   * Returns true if item is tracked and has no positive transactions
+   * Returns true if item is tracked and has no transactions
    */
   needsBalanceConfirmation(itemEvent: ItemEvent): boolean {
     if (!itemEvent.item.trk) {
       return false; // Non-tracked items can always be resolved
     }
 
-    // Check if there's at least one transaction with amount > 0
-    const hasPositiveTransaction =
-      itemEvent.change?.txs?.some((tx: { amount: number }) => tx.amount > 0) ||
-      false;
+    // Check if there's at least one transaction (expenses have negative amounts)
+    const hasTransaction = (itemEvent.change?.txs?.length ?? 0) > 0;
 
-    // Prevent resolution only if there are no positive transactions
-    return !hasPositiveTransaction;
+    // Prevent resolution only if there are no transactions
+    return !hasTransaction;
   }
 
   // Deprecated - kept for backward compatibility

@@ -144,7 +144,8 @@ describe('Transaction Matching & History Undo', () => {
 
   describe('Scenario 1: Bulk Transaction Resolution (Happy Path)', () => {
     let _historyId: string;
-    const txHash = generateTransactionHash('2024-01-15', 'WALMART GROCERY', -9500);
+    // Amount must be >= budgeted amount (10000) for tracking items to resolve
+    const txHash = generateTransactionHash('2024-01-15', 'WALMART GROCERY', -10000);
 
     test('should resolve transactions and create history with correct data', async () => {
       console.log('🧪 Scenario 1: Testing bulk transaction resolution...');
@@ -157,7 +158,7 @@ describe('Transaction Matching & History Undo', () => {
           eventDueDate: tomorrow.toISOString(), // The date shown in PlannerGrid
           isTracking: true,
           transaction: {
-            amount: -9500,
+            amount: -10000, // Must be >= budgeted amount for tracking items
             date: '2024-01-15',
             description: 'WALMART GROCERY',
             hash: txHash,

@@ -533,45 +533,6 @@ describe('Items & Bulk Operations Tests', () => {
   });
 
   describe.skip('AI and Transaction Endpoints (Premium Features)', () => {
-    it('should match transactions using AI', async () => {
-      console.log('🤖 Testing: POST /api/budgets/:budgetId/transactions/ai-match');
-
-      const response = await apiCall({
-        method: 'POST',
-        path: `/api/budgets/${budgetId}/transactions/ai-match`,
-        token: testUser.token,
-        body: {
-          transactions: [
-            {
-              hash: 'tx-hash-001',
-              date: new Date().toISOString(),
-              description: 'WALMART GROCERY',
-              amount: -9500,
-              rawLine: '2024-01-15,WALMART GROCERY,-95.00',
-            },
-          ],
-          matches: [
-            {
-              transactionHash: 'tx-hash-001',
-              itemId: itemId,
-              itemEventId: `${itemId}-1`,
-              position: 1,
-              confidence: 0.95,
-              isTracked: true,
-            },
-          ],
-        },
-        expectedStatus: 200,
-      });
-
-      const result = response.data as { success: boolean; results: unknown[]; summary: { successful: number } };
-      expect(result).toHaveProperty('success', true);
-      expect(result).toHaveProperty('results');
-      expect(result.summary).toHaveProperty('successful');
-      expect(result.summary.successful).toBeGreaterThan(0);
-      console.log(`  ✅ Matched ${result.summary.successful} transaction(s)`);
-    });
-
     it('should create a budget from AI data', async () => {
       console.log('🤖 Testing: POST /api/budgets/ai-create');
 
@@ -770,26 +731,6 @@ describe('Items & Bulk Operations Tests', () => {
       expect(result).toHaveProperty('success', true);
       expect(result).toHaveProperty('updated', 0);
       console.log('  ✅ Empty bulk update handled gracefully');
-    });
-
-    it('should reject invalid transaction match data', async () => {
-      console.log('🛡️ Testing: Invalid transaction match data');
-
-      const response = await apiCall({
-        method: 'POST',
-        path: `/api/budgets/${budgetId}/transactions/ai-match`,
-        token: testUser.token,
-        body: {
-          // Missing required fields
-          transactions: [],
-          // matches is missing
-        },
-        expectedStatus: 400,
-      });
-
-      const errorResult = response.data as { error: string };
-      expect(errorResult).toHaveProperty('error');
-      console.log('  ✅ Invalid data properly rejected');
     });
 
     it('should handle non-existent item in bulk operations', async () => {

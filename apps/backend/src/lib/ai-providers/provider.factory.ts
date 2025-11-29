@@ -7,17 +7,19 @@
 
 import { AIProvider, type ReasoningLevel } from './base.provider';
 import { GeminiProvider } from './gemini.provider';
+import { MockAIProvider } from './mock.provider';
 
 /**
  * Available provider types
  */
-export type ProviderType = 'gemini';
+export type ProviderType = 'gemini' | 'mock';
 
 /**
  * Provider registry - maps provider types to their implementations
  */
 const PROVIDER_REGISTRY: Record<ProviderType, () => AIProvider> = {
   gemini: () => new GeminiProvider(),
+  mock: () => new MockAIProvider(),
   // Future providers can be added here:
   // 'gemini-thinking': () => new GeminiThinkingProvider(),
   // 'vertex-claude': () => new VertexClaudeProvider(),
@@ -76,9 +78,14 @@ export function getProviderForLevel(level: ReasoningLevel): AIProvider {
 }
 
 /**
- * Get default provider (Gemini)
+ * Get default provider
+ *
+ * Returns mock provider when TEST_AI_MOCK=true, otherwise Gemini.
  */
 export function getDefaultProvider(): AIProvider {
+  if (process.env.TEST_AI_MOCK === 'true') {
+    return getProvider('mock');
+  }
   return getProvider('gemini');
 }
 

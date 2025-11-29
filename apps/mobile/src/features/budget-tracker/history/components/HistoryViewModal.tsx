@@ -287,8 +287,8 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
 
               <IonItem>
                 <div style={{ width: '100%' }}>
-                  {historyItem.chg?.txs && historyItem.chg.txs.length > 0 ? (
-                    // Tracked spending: show Actual Amount and Budgeted Amount
+                  {parentItem?.trk && historyItem.chg?.txs && historyItem.chg.txs.length > 0 ? (
+                    // Tracked spending: show Actual Amount and Budgeted Amount (only if parent item has tracking enabled)
                     (() => {
                       const netTotal = historyItem.chg.txs.reduce(
                         (sum: number, tx: any) => sum + tx.amount,
@@ -397,8 +397,8 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                 </IonItem>
               )}
 
-              {/* Display transactions if they exist (for tracked spending items) */}
-              {historyItem.chg?.txs && historyItem.chg.txs.length > 0 &&
+              {/* Display transactions if they exist (for tracked spending items - only if parent item has tracking enabled) */}
+              {parentItem?.trk && historyItem.chg?.txs && historyItem.chg.txs.length > 0 &&
                 (() => {
                   // Calculate total spent from transactions (use absolute values for display)
                   const netTotal =
