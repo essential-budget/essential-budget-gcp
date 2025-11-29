@@ -26,11 +26,17 @@ function getClientCountry(c: Context): string {
  * Helper function to get client's IP address
  */
 function getClientIP(c: Context): string {
-  return (
-    c.req.header('X-Forwarded-For')?.split(',')[0]?.trim() ||
-    c.req.header('X-Real-IP') ||
-    'unknown'
-  );
+  const forwardedFor = c.req.header('X-Forwarded-For')?.split(',')[0]?.trim();
+  const realIp = c.req.header('X-Real-IP');
+
+  if (forwardedFor && forwardedFor.toLowerCase() !== 'unknown') {
+    return forwardedFor;
+  }
+  if (realIp && realIp.toLowerCase() !== 'unknown') {
+    return realIp;
+  }
+
+  return '127.0.0.1';
 }
 
 /**

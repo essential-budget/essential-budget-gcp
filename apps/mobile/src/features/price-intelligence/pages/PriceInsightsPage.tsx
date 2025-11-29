@@ -34,7 +34,7 @@ export const PriceInsightsPage: React.FC = () => {
   const [segment, setSegment] = useState<'list' | 'trends' | 'savings'>('list');
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
   const [optimizedRoute, setOptimizedRoute] = useState<OptimizedRoute | null>(null);
-  const [privacySettings, setPrivacySettings] = useState<PrivacySettings | null>(null);
+  const setPrivacySettings = useState<PrivacySettings | null>(null)[1];
 
   const handleOptimizationComplete = (route: OptimizedRoute) => {
     setOptimizedRoute(route);

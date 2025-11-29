@@ -51,7 +51,8 @@ export type { Transaction } from '../schemas/budget-tracker/transaction.schema';
 export { ItemEventStatusSchema } from '../schemas/budget-tracker/history.schema';
 export type { ItemEventStatus as ItemEventStatusType } from '../schemas/budget-tracker/history.schema';
 
-// Custom icon helpers
+// Custom icon types and helpers
+export type { CustomIcon } from '../schemas/budget-tracker/custom-icon.schema';
 export {
   isCustomIconReference,
   extractCustomIconKey,

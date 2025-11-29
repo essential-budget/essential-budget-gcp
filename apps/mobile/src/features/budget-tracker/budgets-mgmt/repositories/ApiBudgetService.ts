@@ -19,6 +19,10 @@ import type {
   UpdateSharePermissionRequest,
   PermissionLevel,
 } from '@my-eb-app/shared/schemas';
+import {
+  ShareBudgetRequestSchema,
+  UpdateSharePermissionRequestSchema,
+} from '@my-eb-app/shared/schemas';
 
 export class ApiBudgetService implements BudgetService {
   private apiService: ApiService;
@@ -184,7 +188,7 @@ export class ApiBudgetService implements BudgetService {
   }
 
   // Legacy method name for backward compatibility
-  async softDelete(budgetId: string, retentionDays?: number): Promise<void> {
+  async softDelete(budgetId: string, _retentionDays?: number): Promise<void> {
     await this.hardDelete(budgetId);
   }
 
@@ -228,15 +232,15 @@ export class ApiBudgetService implements BudgetService {
     }
   }
 
-  async create(item: Budget, batch?: any): Promise<void> {
+  async create(item: Budget): Promise<void> {
     await this.apiService.createBudget(item);
   }
 
-  async update(item: Partial<Budget> & { id: string }, batch?: any): Promise<void> {
+  async update(item: Partial<Budget> & { id: string }): Promise<void> {
     await this.apiService.updateBudget(item.id, item);
   }
 
-  async delete(id: string, batch?: any): Promise<void> {
+  async delete(id: string): Promise<void> {
     await this.apiService.deleteBudget(id);
   }
 
@@ -254,10 +258,17 @@ export class ApiBudgetService implements BudgetService {
     permission: PermissionLevel = 'view'
   ): Promise<BudgetShareResponse> {
     const request: ShareBudgetRequest = { email, permission };
+
+    // Validate with Zod before sending
+    const validation = ShareBudgetRequestSchema.safeParse(request);
+    if (!validation.success) {
+      throw new Error(`Invalid share data: ${validation.error.message}`);
+    }
+
     const response = await this.apiService.request<{ success: boolean; share: BudgetShareResponse }>(
       'POST',
       `/api/budgets/${budgetId}/share`,
-      request
+      validation.data
     );
     return response.share;
   }
@@ -285,10 +296,17 @@ export class ApiBudgetService implements BudgetService {
     permission: PermissionLevel
   ): Promise<BudgetShareResponse> {
     const request: UpdateSharePermissionRequest = { permission };
+
+    // Validate with Zod before sending
+    const validation = UpdateSharePermissionRequestSchema.safeParse(request);
+    if (!validation.success) {
+      throw new Error(`Invalid permission data: ${validation.error.message}`);
+    }
+
     const response = await this.apiService.request<{ success: boolean; share: BudgetShareResponse }>(
       'PATCH',
       `/api/budgets/${budgetId}/share/${userFirebaseUid}`,
-      request
+      validation.data
     );
     return response.share;
   }

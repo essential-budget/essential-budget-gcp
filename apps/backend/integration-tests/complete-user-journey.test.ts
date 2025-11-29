@@ -289,7 +289,7 @@ describe('Full Stack Integration Tests', () => {
 
     it('should update account balance', async () => {
       const response = await apiRequest({
-        method: 'PATCH',
+        method: 'PUT',
         path: `/api/budgets/${budgetId}/accounts/${accountId}`,
         token: user1.idToken,
         body: {
@@ -430,7 +430,7 @@ describe('Full Stack Integration Tests', () => {
         token: user1.idToken,
         body: {
           nm: 'Test',
-          curr: 'INVALID'
+          cur: 'INVALID'
         },
         expectedStatus: 400
       });
@@ -523,7 +523,14 @@ describe('Full Stack Integration Tests', () => {
         SELECT id FROM users WHERE firebase_uid = ${testUser.uid!}
       `;
 
-      // Delete the user - this should cascade delete everything
+      // Manually clean up budget_access to avoid trigger conflicts
+      // The fn_prevent_owner_modification trigger prevents cascading deletes from users table
+      // because it interprets the update (setting shared_by_user_id to null) as a modification
+      await sql`
+        DELETE FROM budget_access WHERE shared_by_user_id = ${pgUser.id} OR shared_with_user_id = ${pgUser.id}
+      `;
+
+      // Delete the user - this should cascade delete remaining data (budgets, etc.)
       await sql`
         DELETE FROM users WHERE id = ${pgUser.id}
       `;

@@ -10,7 +10,6 @@ import { BudgetTrackerService } from '@/features/budget-tracker/services/BudgetT
 import { Preferences } from '@capacitor/preferences';
 import { isPlatform } from '@ionic/react';
 import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
-import { AuthService } from '@/core/features/user-account/services/AuthService';
 import { ApiBudgetService } from '@/features/budget-tracker/budgets-mgmt/repositories/ApiBudgetService';
 import { ApiAccountService } from '@/features/budget-tracker/accounts-mgmt/repositories/ApiAccountService';
 import { ApiCategoryService } from '@/features/budget-tracker/categories-mgmt/repositories/ApiCategoryService';
@@ -322,12 +321,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     const initPreferences = async () => {
       try {
-        const [themeValue, menuOpenValue, singleTapEditValue] =
-          await Promise.all([
-            Preferences.get({ key: PREFERENCES_KEYS.THEME }),
-            Preferences.get({ key: PREFERENCES_KEYS.MENU_OPEN }),
-            Preferences.get({ key: PREFERENCES_KEYS.SINGLE_TAP_EDIT }),
-          ]);
+        const [themeValue, singleTapEditValue] = await Promise.all([
+          Preferences.get({ key: PREFERENCES_KEYS.THEME }),
+          Preferences.get({ key: PREFERENCES_KEYS.SINGLE_TAP_EDIT }),
+        ]);
 
         setPreferences({
           isDark: themeValue.value ? JSON.parse(themeValue.value) : false,

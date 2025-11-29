@@ -4,7 +4,7 @@ import { requireBudgetAccess } from '../utils/access-control';
 import { createItemRepository, createHistoryRepository, createCategoryRepository } from '../repositories';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { ZodError } from 'zod';
-import { CreateItemSchema, UpdateItemSchema, MarkPositionSchema, AddTransactionHashSchema, ItemEventStatus } from '@my-eb-app/shared';
+import { CreateItemSchema, UpdateItemSchema, MarkPositionSchema, ItemEventStatus } from '@my-eb-app/shared';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 
 const itemsApp = new Hono<{ Variables: { user: DecodedIdToken; pgUserId: string; budgetId: string } }>();
@@ -23,6 +23,38 @@ itemsApp.get('/budgets/:budgetId/items', requireBudgetAccess(), async (c) => {
     return c.json({ items });
   } catch (error) {
     console.error('Error fetching items:', error);
+    return c.json({ error: 'Failed to fetch items' }, 500);
+  }
+});
+
+// GET /api/budgets/:budgetId/items/by-account/:accountId - Get items by account
+itemsApp.get('/budgets/:budgetId/items/by-account/:accountId', requireBudgetAccess(), async (c) => {
+  const budgetId = c.get('budgetId');
+  const accountId = c.req.param('accountId');
+
+  try {
+    const options = getRepositoryOptions(c);
+    const itemRepository = createItemRepository(options);
+    const items = await itemRepository.findByAccountId(budgetId, accountId);
+    return c.json(items);
+  } catch (error) {
+    console.error('Error fetching items by account:', error);
+    return c.json({ error: 'Failed to fetch items' }, 500);
+  }
+});
+
+// GET /api/budgets/:budgetId/items/by-category/:categoryId - Get items by category
+itemsApp.get('/budgets/:budgetId/items/by-category/:categoryId', requireBudgetAccess(), async (c) => {
+  const budgetId = c.get('budgetId');
+  const categoryId = c.req.param('categoryId');
+
+  try {
+    const options = getRepositoryOptions(c);
+    const itemRepository = createItemRepository(options);
+    const items = await itemRepository.findByCategoryId(budgetId, categoryId);
+    return c.json(items);
+  } catch (error) {
+    console.error('Error fetching items by category:', error);
     return c.json({ error: 'Failed to fetch items' }, 500);
   }
 });
@@ -68,6 +100,9 @@ itemsApp.put('/budgets/:budgetId/items/update-account-refs', requireBudgetAccess
     // Validate input
     if (!body.oldAccountId) {
       return c.json({ error: 'oldAccountId is required' }, 400);
+    }
+    if (!body.newAccountId) {
+      return c.json({ error: 'newAccountId is required' }, 400);
     }
 
     const options = getRepositoryOptions(c);
@@ -445,24 +480,6 @@ itemsApp.post('/budgets/:budgetId/items/:id/delete-event', requireBudgetAccess('
       message: error instanceof Error ? error.message : String(error),
     });
     return c.json({ error: 'Failed to delete item event' }, 500);
-  }
-});
-
-// POST /api/budgets/:budgetId/items/:id/transaction-hash - Add transaction hash for duplicate detection
-itemsApp.post('/budgets/:budgetId/items/:id/transaction-hash', requireBudgetAccess('edit'), async (c) => {
-  const itemId = c.req.param('id');
-
-  try {
-    const body = await c.req.json();
-    const validated = AddTransactionHashSchema.parse(body);
-
-    const options = getRepositoryOptions(c);
-    const itemRepository = createItemRepository(options);
-    await itemRepository.addTransactionHash(itemId, validated.hash, validated.date);
-    return c.json({ success: true });
-  } catch (error) {
-    console.error('Error adding transaction hash:', error);
-    return c.json({ error: 'Failed to add transaction hash' }, 500);
   }
 });
 

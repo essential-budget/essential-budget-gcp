@@ -441,6 +441,7 @@ EOF
         print_success "SSE Client 1 received budget events"
     else
         print_error "SSE Client 1 did not receive events"
+        return 1
     fi
 
     # Client 2 shouldn't receive events (different user)
@@ -448,6 +449,7 @@ EOF
         print_success "SSE Client 2 correctly did not receive events (different user)"
     else
         print_error "SSE Client 2 incorrectly received events"
+        return 1
     fi
 
     # Trace the request through logs
@@ -524,6 +526,7 @@ EOF
     if ! ps -p $SSE_A > /dev/null 2>&1; then
         print_error "User A SSE client died immediately! Check logs:"
         tail -20 "$LOGS_DIR/sse-userA.log"
+        return 1
     else
         print_success "User A SSE client is running"
     fi
@@ -531,6 +534,7 @@ EOF
     if ! ps -p $SSE_B > /dev/null 2>&1; then
         print_error "User B SSE client died immediately! Check logs:"
         tail -20 "$LOGS_DIR/sse-userB.log"
+        return 1
     else
         print_success "User B SSE client is running"
     fi
@@ -552,12 +556,14 @@ EOF
         print_success "User A received their own budget updates"
     else
         print_error "User A did not receive their updates"
+        return 1
     fi
 
     if ! grep -q "$PRIVATE_ID" "$LOGS_DIR/sse-userB.log"; then
         print_success "User B correctly did NOT receive User A's private updates"
     else
         print_error "SECURITY ISSUE: User B received User A's private updates!"
+        return 1
     fi
 
     print_success "Authorization boundaries verified"

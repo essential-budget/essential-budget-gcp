@@ -12,7 +12,6 @@ export { ItemRepository } from './item.repository';
 export { HistoryRepository } from './history.repository';
 export { ItemEventChangeRepository } from './item-event-change.repository';
 export { SubscriptionRepository } from './subscription.repository';
-export { AISessionRepository } from './ai-session.repository';
 export { AIUsageRepository } from './ai-usage.repository';
 export { BackupRepository } from './backup.repository';
 export { UserBudgetSortRepository } from './user-budget-sort.repository';
@@ -31,7 +30,6 @@ export { createItemEventChangeRepository } from './item-event-change.repository'
 export { createBackupRepository } from './backup.repository';
 export { createUserBudgetSortRepository } from './user-budget-sort.repository';
 export { createAIUsageRepository } from './ai-usage.repository';
-export { createAISessionRepository } from './ai-session.repository';
 export { createSubscriptionRepository } from './subscription.repository';
 export { createAffiliateAnalyticsRepository } from './affiliate-analytics.repository';
 export { createCustomIconRepository } from './custom-icon.repository';

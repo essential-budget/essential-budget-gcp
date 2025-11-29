@@ -11,7 +11,6 @@ import {
   cloudUploadOutline,
   cloudDownloadOutline,
   add,
-  peopleOutline,
 } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
@@ -44,7 +43,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
   onShowMethodSelector,
 }) => {
   const { budgetTrackerService } = useApp();
-  const { canEdit, canShare, canDelete } = useBudgetPermission();
+  const { canEdit, canDelete } = useBudgetPermission();
   const [presentAlert] = useIonAlert();
   const [presentToast] = useIonToast();
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -119,18 +118,6 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
     setIsModalOpen(true);
   };
 
-  const handleShare = async () => {
-    if (!selectedBudget) {
-      await presentAlert({
-        message: 'Please select a budget to share',
-        buttons: ['OK'],
-      });
-      return;
-    }
-
-    setShowSharingModal(true);
-  };
-
   const handleDelete = async () => {
     if (!selectedBudget) {
       await presentAlert({
@@ -152,8 +139,12 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
       }
 
       // Single owner (last owner) - get budget stats and show warning
-      const accounts = await budgetTrackerService.getAccounts(selectedBudget.id);
-      const categories = await budgetTrackerService.getCategories(selectedBudget.id);
+      const accounts = await budgetTrackerService.getAccounts(
+        selectedBudget.id,
+      );
+      const categories = await budgetTrackerService.getCategories(
+        selectedBudget.id,
+      );
       const items = await budgetTrackerService.getItems(selectedBudget.id);
 
       setBudgetStats({
@@ -282,7 +273,8 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
               data-testid="edit-budget"
             />
           </IonButton>
-          <IonButton
+          {/* Disabled until completed with Accept/Decline/Block features */}
+          {/* <IonButton
             onClick={handleShare}
             disabled={!selectedBudget || !canShare}
             title="Share Budget"
@@ -294,7 +286,7 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
               icon={peopleOutline}
               data-testid="share-budget"
             />
-          </IonButton>
+          </IonButton> */}
           <IonButton
             onClick={handleDelete}
             disabled={!selectedBudget || !canDelete}
@@ -341,7 +333,6 @@ const BudgetsToolbar: React.FC<BudgetsToolbarProps> = ({
           <MultiOwnerDeleteErrorDialog
             isOpen={showMultiOwnerError}
             onClose={() => setShowMultiOwnerError(false)}
-            budget={selectedBudget}
             ownerCount={ownerCount}
           />
         </>

@@ -14,7 +14,6 @@ export {
   CreateItemSchema,
   UpdateItemSchema,
   MarkPositionSchema,
-  AddTransactionHashSchema,
   type UpdateItem,
 } from './schemas/budget-tracker/item.schema';
 

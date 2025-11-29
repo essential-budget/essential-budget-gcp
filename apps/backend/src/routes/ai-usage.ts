@@ -5,25 +5,25 @@
  */
 
 import { Hono } from 'hono';
-import { requirePremium } from '../middleware/auth';
+import { requirePremium, requireAuth } from '../middleware/auth';
 import { createAIUsageRepository } from '../repositories/ai-usage.repository';
 import { createTrackedAIProvider } from '../lib/services/ai-provider-tracked.service';
 import { getMonthlyTokenLimit, formatCost } from '../lib/config/gemini-pricing.config';
 import { getRepositoryOptions } from '../utils/repository-helpers';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 
-const app = new Hono<{ Variables: { user: DecodedIdToken } }>();
+const app = new Hono<{ Variables: { user: DecodedIdToken; pgUserId: string } }>();
 
 /**
  * GET /api/ai-usage/current
  * Get current month's AI usage for authenticated user
  */
 app.get('/current', requirePremium, async (c) => {
-  const user = c.get('user');
+  const pgUserId = c.get('pgUserId');
 
   try {
     const trackedAIProvider = createTrackedAIProvider();
-    const usage = await trackedAIProvider.getUserUsage(user.uid);
+    const usage = await trackedAIProvider.getUserUsage(pgUserId);
     return c.json({
       success: true,
       usage,
@@ -42,7 +42,7 @@ app.get('/current', requirePremium, async (c) => {
  * Get AI usage history for authenticated user
  */
 app.get('/history', requirePremium, async (c) => {
-  const user = c.get('user');
+  const pgUserId = c.get('pgUserId');
   const limit = parseInt(c.req.query('limit') || '100');
   const offset = parseInt(c.req.query('offset') || '0');
 
@@ -50,7 +50,7 @@ app.get('/history', requirePremium, async (c) => {
     const options = getRepositoryOptions(c);
     const aiUsageRepo = createAIUsageRepository(options);
     const history = await aiUsageRepo.getUserUsageHistory(
-      user.uid,
+      pgUserId,
       Math.min(limit, 1000), // Cap at 1000 for performance
       offset
     );
@@ -84,7 +84,7 @@ app.get('/history', requirePremium, async (c) => {
  * Get aggregated AI usage statistics
  */
 app.get('/stats', requirePremium, async (c) => {
-  const user = c.get('user');
+  const pgUserId = c.get('pgUserId');
   const startDate = c.req.query('startDate');
   const endDate = c.req.query('endDate');
 
@@ -92,7 +92,7 @@ app.get('/stats', requirePremium, async (c) => {
     const options = getRepositoryOptions(c);
     const aiUsageRepo = createAIUsageRepository(options);
     const stats = await aiUsageRepo.getUserUsageStats(
-      user.uid,
+      pgUserId,
       startDate ? new Date(startDate) : undefined,
       endDate ? new Date(endDate) : undefined
     );
@@ -138,7 +138,7 @@ app.get('/stats', requirePremium, async (c) => {
  * GET /api/ai-usage/limit
  * Get the monthly token limit configuration
  */
-app.get('/limit', async (c) => {
+app.get('/limit', requireAuth, async (c) => {
   const limit = getMonthlyTokenLimit();
 
   return c.json({

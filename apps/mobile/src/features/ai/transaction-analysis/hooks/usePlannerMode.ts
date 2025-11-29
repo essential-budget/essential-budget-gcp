@@ -4,10 +4,8 @@ import * as AILogger from '@/utils/aiDebugLogger';
 import type {
   Account,
   ItemEvent,
-  GridItemEvent,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { IntelligentTransactionParser, PromptGenerationService, NumberUtils } from '@my-eb-app/shared';
-import { DateUtils, TimeUnit } from '@my-eb-app/shared';
 import { buildApiUrl } from '@/config/api';
 
 // Transaction type for backend communication
@@ -39,6 +37,7 @@ export interface PlannerModeConfig {
   budgetAccounts: Account[];
   plannerItems: ItemEvent[]; // Now expects ItemEvent array directly (headers already filtered)
   isPremium: boolean;
+  budgetId?: string; // UUID of the current budget (for security scoping)
   budgetCurrency?: string; // Currency of the current budget (e.g., 'USD', 'EUR')
   onSuccess: (matches: AIMatchResult) => void;
   onLoadingChange?: (isLoading: boolean, stage?: 'analyzing' | 'creating' | 'finalizing', message?: string) => void;
@@ -233,6 +232,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
           itemId: event.item?.id || event.id,
           pos: event.pos,
           trk: event.item?.trk || false,
+          bnk: event.item?.bnk || undefined, // Bank statement pattern for merchant matching
           frequency,
           periodStart,
           periodEnd,
@@ -589,6 +589,7 @@ export function usePlannerMode(config: PlannerModeConfig) {
           },
           body: JSON.stringify({
             accountSections, // Send structured data instead of prompt
+            budgetId: config.budgetId, // Required for security scoping
             budgetCurrency: config.budgetCurrency,
           }),
           signal: controller.signal,
@@ -632,8 +633,8 @@ export function usePlannerMode(config: PlannerModeConfig) {
         }
 
         // Process the response to convert hierarchical format to flat format
-        // Pass currency to convert amounts at the data boundary
-        processHierarchicalResponse(result, config.budgetCurrency || 'USD');
+        // Pass original transactions for hash-based lookup (don't trust AI-returned amounts/dates)
+        processHierarchicalResponse(result, config.budgetCurrency || 'USD', transactions);
       } catch (err) {
         console.error('Error processing planner AI:', err);
         const errorMessage =
@@ -659,9 +660,22 @@ export function usePlannerMode(config: PlannerModeConfig) {
   };
 
   // Process hierarchical response format to flat format for MatchReviewModal
-  const processHierarchicalResponse = (response: any, currency: string) => {
+  // originalTransactions should always be provided - both integrated AI and copy-paste modes
+  // use hash-based lookup for data integrity. We never trust AI-returned amounts/dates.
+  const processHierarchicalResponse = (response: any, currency: string, originalTransactions?: Transaction[]) => {
     // Handle new hierarchical format
     if (response.matches && typeof response.matches === 'object') {
+      // Create a lookup map from hash -> original transaction
+      // This ensures we use the original parsed data, not AI-returned values
+      const originalTxByHash = new Map<string, Transaction>();
+      if (originalTransactions) {
+        for (const tx of originalTransactions) {
+          if (tx.hash) {
+            originalTxByHash.set(tx.hash, tx);
+          }
+        }
+      }
+
       // Convert hierarchical format to flat format for MatchReviewModal
       const flatMatches: any[] = [];
       const allTransactions: any[] = [];
@@ -677,9 +691,24 @@ export function usePlannerMode(config: PlannerModeConfig) {
           if (!event.matches || !Array.isArray(event.matches)) continue;
 
           // Process each transaction match within the event
-          for (const transaction of event.matches) {
-            // Create a unique key for the transaction
-            const txKey = `${transaction.date}_${transaction.description}_${transaction.amount}`;
+          for (const aiTransaction of event.matches) {
+            // Look up original transaction by hash - don't trust AI-returned amounts/dates
+            const hash = aiTransaction.hash || '';
+            const originalTx = hash ? originalTxByHash.get(hash) : null;
+
+            if (!originalTx && hash) {
+              console.warn(
+                `[usePlannerMode] AI returned hash not found in original transactions: ${hash.substring(0, 16)}...`,
+              );
+            }
+
+            // Use original transaction data if found, otherwise fall back to AI (shouldn't happen)
+            const txDate = originalTx?.date || aiTransaction.date;
+            const txDescription = originalTx?.description || aiTransaction.description;
+            const txAmount = originalTx?.amount ?? aiTransaction.amount;
+
+            // Create a unique key for the transaction using original data
+            const txKey = `${txDate}_${txDescription}_${txAmount}`;
 
             // Check if we've already added this transaction
             let transactionIndex = transactionMap.get(txKey);
@@ -688,16 +717,16 @@ export function usePlannerMode(config: PlannerModeConfig) {
               // This ensures all subsequent calculations use integers only
               const decimals = NumberUtils.getDecimalPlaces(currency);
               const conversionFactor = Math.pow(10, decimals);
-              const amountInMinorUnits = Math.round(transaction.amount * conversionFactor);
+              const amountInMinorUnits = Math.round(txAmount * conversionFactor);
 
-              // Add new transaction
+              // Add new transaction using original data
               transactionIndex = allTransactions.length;
               allTransactions.push({
-                date: transaction.date,
-                description: transaction.description,
+                date: txDate,
+                description: txDescription,
                 amount: amountInMinorUnits, // Now in minor units (integers)
                 type: amountInMinorUnits < 0 ? 'debit' : 'credit',
-                hash: transaction.hash || '',
+                hash: hash,
               });
               transactionMap.set(txKey, transactionIndex);
             }
@@ -748,8 +777,18 @@ export function usePlannerMode(config: PlannerModeConfig) {
         throw new Error('Invalid response format');
       }
 
-      // Process the response using shared logic
-      processHierarchicalResponse(response, config.budgetCurrency || 'USD');
+      // Convert cached parsedTransactions to Transaction[] format for hash lookup
+      // This ensures copy-paste mode also uses original data via hash, not AI-returned values
+      const originalTransactions: Transaction[] = parsedTransactions.map((tx) => ({
+        date: tx.date,
+        description: tx.description,
+        amount: tx.amount,
+        type: (tx.amount < 0 ? 'debit' : 'credit') as 'debit' | 'credit',
+        hash: tx.hash,
+      }));
+
+      // Process the response using shared logic with original transactions for hash lookup
+      processHierarchicalResponse(response, config.budgetCurrency || 'USD', originalTransactions);
     } catch (err) {
       const errorMessage =
         err instanceof Error ? err.message : 'Failed to parse AI response';

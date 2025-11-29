@@ -1,5 +1,10 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, getRedirectResult } from 'firebase/auth';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  getRedirectResult,
+  connectAuthEmulator,
+} from 'firebase/auth';
 import { getStorage } from 'firebase/storage';
 
 // Firebase configuration from environment variables
@@ -15,6 +20,12 @@ const firebaseConfig = {
 // Initialize Firebase and Auth first
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
+
+// Connect to Firebase Auth Emulator for E2E tests
+if (import.meta.env.VITE_USE_FIREBASE_EMULATOR === 'true') {
+  console.log('[Firebase Config] Connecting to Auth Emulator at localhost:9099');
+  connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true });
+}
 
 // Capture redirect result IMMEDIATELY at module load
 // This must happen before React renders to catch the redirect
@@ -43,10 +54,5 @@ provider.setCustomParameters({
 
 // Initialize Storage
 const storage = getStorage(app);
-
-// Connect to emulators in development (uncomment if using emulators)
-// if (import.meta.env.DEV) {
-//   connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true });
-// }
 
 export { auth, provider, storage, redirectResultPromise };

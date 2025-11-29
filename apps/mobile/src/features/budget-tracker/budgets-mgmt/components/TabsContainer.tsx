@@ -1,5 +1,5 @@
 import React, { useEffect, useState, lazy, Suspense } from 'react';
-import { Switch, Redirect, Route, useParams } from 'react-router-dom';
+import { Switch, Redirect, useParams } from 'react-router-dom';
 import {
   IonIcon,
   IonLabel,
@@ -8,7 +8,12 @@ import {
   IonTabButton,
   IonTabs,
 } from '@ionic/react';
-import { construct, calendar, time, barChart, pricetag } from 'ionicons/icons';
+import {
+  construct,
+  calendar,
+  time,
+  barChart /*pricetag*/,
+} from 'ionicons/icons';
 import {
   Account,
   Category,
@@ -101,8 +106,7 @@ const TabsContainer: React.FC = () => {
   const isPlannerTabEnabled = hasAccounts && hasCategories && hasItems;
   const isHistoryTabEnabled = true; // History tab is always enabled
   const isChartsTabEnabled = hasAccounts && hasCategories && hasItems; // Charts need data to display
-  const isOffersTabEnabled = hasAccounts && hasCategories && hasItems; // Offers need budget data to analyze
-  const isMoreTabEnabled = true; // More tab is always enabled
+  // const isOffersTabEnabled = hasAccounts && hasCategories && hasItems; // Offers need budget data to analyze
 
   return (
     <IonTabs>
@@ -225,7 +229,7 @@ const TabsContainer: React.FC = () => {
           <IonIcon icon={barChart} />
           <IonLabel>Reports</IonLabel>
         </IonTabButton>
-        <IonTabButton
+        {/* <IonTabButton
           key={`offers-${isOffersTabEnabled}`}
           tab="offers"
           href={
@@ -238,7 +242,7 @@ const TabsContainer: React.FC = () => {
         >
           <IonIcon icon={pricetag} />
           <IonLabel>Offers</IonLabel>
-        </IonTabButton>
+        </IonTabButton> */}
         {/* <IonTabButton
           tab="more"
           href={ROUTES.BUDGET_TRACKER_MORE.replace(':budgetId', budgetId)}

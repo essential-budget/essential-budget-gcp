@@ -19,7 +19,7 @@
       background-color: transparent;
     }
 
-    &.ag-row-hover {
+    &:hover {
       background-color: $very-light-gold;
       color: var(--ion-background-color);
     }

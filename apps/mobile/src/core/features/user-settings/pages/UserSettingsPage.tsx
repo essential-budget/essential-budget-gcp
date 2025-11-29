@@ -224,7 +224,7 @@ export const UserSettingsPage: React.FC = () => {
                   label="Dark Mode"
                   description="Switch between light and dark themes"
                   checked={isDark}
-                  onToggle={(checked) => {
+                  onToggle={() => {
                     toggleTheme();
                   }}
                 />

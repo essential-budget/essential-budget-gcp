@@ -207,7 +207,7 @@ export function useFileHandling(
       });
       setAccountNames(updatedAccountNames);
       setError('');
-    } catch (err) {
+    } catch {
       setError('Failed to read one or more files. Please try again.');
     }
   };
@@ -258,6 +258,16 @@ export function useFileHandling(
     }
   };
 
+  const reset = () => {
+    setTransactionText('');
+    setFileNames([]);
+    setAccountNames({});
+    setFileContents({});
+    setFileSizes({});
+    setIsDragging(false);
+    setError('');
+  };
+
   return {
     transactionText,
     fileNames,
@@ -273,5 +283,6 @@ export function useFileHandling(
     handleDragOver,
     handleDragLeave,
     handleDrop,
+    reset,
   };
 }

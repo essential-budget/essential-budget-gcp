@@ -18,7 +18,6 @@ import {
   HistoryOptions,
   HistoryService,
 } from '@/features/budget-tracker/history/repositories/HistoryService';
-import { PaginationCursor } from '../history/repositories/HistoryService';
 import type {
   BudgetShareResponse,
   PermissionLevel,
@@ -117,37 +116,11 @@ export interface IBudgetTrackerService {
   resolveItemEvent(): Promise<void>;
   resolveItemEventManually(): Promise<void>;
   needsBalanceConfirmation(itemEvent: ItemEvent): boolean;
-  resolveTrackedItemWithTransactions(
-    itemId: string,
-    position: number,
-    change: ItemEventChange,
-  ): Promise<void>;
   saveItemEventChange(
     event: ItemEvent,
     eventChange: Partial<ItemEventChange>,
   ): Promise<void>;
   batchUpdateItemEventChanges(changes: Array<ItemEventChange>): Promise<void>;
-  batchResolveAllItems(
-    trackingResolutions: Array<{
-      itemId: string;
-      position: number;
-      transactions: any[];
-      event: ItemEvent;
-    }>,
-    regularResolutions: Array<{
-      itemId: string;
-      position: number;
-      transactionHash?: string;
-    }>,
-  ): Promise<{ successCount: number; errorCount: number; errors: string[] }>;
-  batchResolveItems(
-    resolutions: Array<{
-      itemId: string;
-      position: number;
-      transactionHash?: string;
-    }>,
-    updateBalance: boolean,
-  ): Promise<{ successCount: number; errorCount: number; errors: string[] }>;
 
   deleteChangeForItemEvent(itemId: string, position: number): Promise<void>;
   getChangeFromEvent(event: ItemEvent): Promise<ItemEventChange | null>;

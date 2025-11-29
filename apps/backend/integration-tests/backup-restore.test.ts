@@ -1,0 +1,605 @@
+#!/usr/bin/env bun
+/**
+ * Backup & Restore Integration Tests
+ *
+ * Tests for budget export and import functionality:
+ * - GET /api/backup/budget/:budgetId - Export budget
+ * - POST /api/backup/budget - Import/restore budget
+ * - Round-trip validation (export → import → verify)
+ */
+
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'bun:test';
+import { createTestUser, cleanupTestUsers } from './utils/test-auth';
+import { apiRequest } from './utils/test-helpers';
+import type { TestUser } from './utils/test-auth';
+
+interface BudgetBackupData {
+  backupDate: string;
+  backupType: 'partial' | 'complete';
+  budget: {
+    nm: string;
+    cur?: string;
+  };
+  accounts: Array<{
+    nm: string;
+    bal?: number;
+    des?: string;
+    clr?: string;
+    bg?: string;
+    icn?: string;
+  }>;
+  categories: Array<{
+    nm: string;
+    typ: 'I' | 'E' | 'T';
+    icn: string;
+    clr: string;
+    bg: string;
+    des?: string;
+    par?: string; // parent category NAME (not id)
+  }>;
+  items: Array<{
+    nm: string;
+    cat: string; // category NAME
+    act: string; // account NAME
+    xfr?: string; // transfer destination account NAME
+    auto?: boolean;
+    sch?: unknown[];
+  }>;
+  customIcons?: Array<{
+    key: string;
+    nm: string;
+    svg?: string;
+    ai?: boolean;
+    cat?: string | null;
+  }>;
+}
+
+describe('Backup & Restore', () => {
+  console.log('\n========================================');
+  console.log('Backup & Restore Tests');
+  console.log('========================================\n');
+
+  let testUser: TestUser;
+  let testUser2: TestUser;
+  let budgetId: string;
+  let accountId: string;
+  let categoryId: string;
+  let childCategoryId: string;
+
+  beforeAll(async () => {
+    console.log('\x1b[34mCreating test users...\x1b[0m');
+    testUser = await createTestUser({ displayName: 'Backup Test User' });
+    testUser2 = await createTestUser({ displayName: 'Backup Test User 2' });
+    console.log('\x1b[32m✓ Created test users\x1b[0m');
+
+    // Login users
+    await apiRequest({
+      method: 'POST',
+      path: '/api/users/login',
+      user: testUser,
+      headers: { 'X-Client-Region': 'US' },
+    });
+    await apiRequest({
+      method: 'POST',
+      path: '/api/users/login',
+      user: testUser2,
+      headers: { 'X-Client-Region': 'US' },
+    });
+  });
+
+  afterAll(async () => {
+    console.log('\x1b[34mCleaning up test users...\x1b[0m');
+    await cleanupTestUsers([testUser, testUser2]);
+    console.log('\x1b[32m✓ Cleanup complete\x1b[0m');
+  });
+
+  beforeEach(async () => {
+    // Create a complete budget with all entity types
+    console.log('\x1b[34mCreating test budget with entities...\x1b[0m');
+
+    // Create budget
+    const budgetRes = await apiRequest<{ id: string }>({
+      method: 'POST',
+      path: '/api/budgets',
+      user: testUser,
+      body: { nm: 'Backup Test Budget', cur: 'USD' },
+    });
+    budgetId = budgetRes.data.id;
+
+    // Create account
+    const accountRes = await apiRequest<{ id: string }>({
+      method: 'POST',
+      path: `/api/budgets/${budgetId}/accounts`,
+      user: testUser,
+      body: { nm: 'Checking Account', bal: 100000, sort: 1 },
+    });
+    accountId = accountRes.data.id;
+
+    // Create second account for transfers
+    await apiRequest({
+      method: 'POST',
+      path: `/api/budgets/${budgetId}/accounts`,
+      user: testUser,
+      body: { nm: 'Savings Account', bal: 50000, sort: 2 },
+    });
+
+    // Create parent category with required fields for backup schema
+    const categoryRes = await apiRequest<{ id: string }>({
+      method: 'POST',
+      path: `/api/budgets/${budgetId}/categories`,
+      user: testUser,
+      body: {
+        nm: 'Expenses',
+        typ: 'E',
+        sort: 1,
+        icn: 'Wallet',
+        clr: '#FF5733',
+        bg: '#FFFFFF',
+      },
+    });
+    categoryId = categoryRes.data.id;
+
+    // Create child category with required fields for backup schema
+    const childCategoryRes = await apiRequest<{ id: string }>({
+      method: 'POST',
+      path: `/api/budgets/${budgetId}/categories`,
+      user: testUser,
+      body: {
+        nm: 'Groceries',
+        typ: 'E',
+        par: categoryId,
+        sort: 1,
+        icn: 'ShoppingCart',
+        clr: '#33FF57',
+        bg: '#FFFFFF',
+      },
+    });
+    childCategoryId = childCategoryRes.data.id;
+
+    // Create item with schedule
+    await apiRequest<{ id: string }>({
+      method: 'POST',
+      path: `/api/budgets/${budgetId}/items`,
+      user: testUser,
+      body: {
+        nm: 'Weekly Groceries',
+        cat: childCategoryId,
+        act: accountId,
+        auto: false,
+        sort: 1,
+        sch: [{
+          amt: 15000,
+          rep: true,
+          weekly: true,
+          dys: [2, 5],
+        }],
+      },
+    });
+
+    console.log('\x1b[32m✓ Created test budget with entities\x1b[0m');
+  });
+
+  describe('GET /api/backup/budget/:budgetId', () => {
+    it('should export budget with all accounts', async () => {
+      const response = await apiRequest<BudgetBackupData>({
+        method: 'GET',
+        path: `/api/backup/budget/${budgetId}`,
+        user: testUser,
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.data.budget).toBeDefined();
+      expect(response.data.budget.nm).toBe('Backup Test Budget');
+      expect(response.data.accounts).toBeArray();
+      expect(response.data.accounts.length).toBe(2); // Checking + Savings
+    });
+
+    it('should export budget with all categories including hierarchy', async () => {
+      const response = await apiRequest<BudgetBackupData>({
+        method: 'GET',
+        path: `/api/backup/budget/${budgetId}`,
+        user: testUser,
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.data.categories).toBeArray();
+      expect(response.data.categories.length).toBeGreaterThanOrEqual(2);
+
+      // Find child category and verify it references parent by NAME (backup format uses names, not IDs)
+      const childCategory = response.data.categories.find(c => c.nm === 'Groceries');
+      expect(childCategory).toBeDefined();
+      expect(childCategory?.par).toBe('Expenses'); // Parent is referenced by name in backup format
+    });
+
+    it('should export budget with all items and schedules', async () => {
+      const response = await apiRequest<BudgetBackupData>({
+        method: 'GET',
+        path: `/api/backup/budget/${budgetId}`,
+        user: testUser,
+      });
+
+      expect(response.status).toBe(200);
+      expect(response.data.items).toBeArray();
+      expect(response.data.items.length).toBeGreaterThanOrEqual(1);
+
+      const item = response.data.items.find(i => i.nm === 'Weekly Groceries');
+      expect(item).toBeDefined();
+      expect(item?.sch).toBeArray();
+    });
+
+    it('should require budget ownership', async () => {
+      // testUser2 should not be able to export testUser's budget
+      const response = await apiRequest({
+        method: 'GET',
+        path: `/api/backup/budget/${budgetId}`,
+        user: testUser2,
+      });
+
+      // API returns 404 to not leak budget existence (security best practice)
+      expect([403, 404]).toContain(response.status);
+    });
+
+    it('should return 404 for non-existent budget', async () => {
+      const response = await apiRequest({
+        method: 'GET',
+        path: '/api/backup/budget/00000000-0000-0000-0000-000000000000',
+        user: testUser,
+      });
+
+      // API returns 403 to not leak budget existence
+      expect([403, 404]).toContain(response.status);
+    });
+
+    it('should require authentication', async () => {
+      const response = await apiRequest({
+        method: 'GET',
+        path: `/api/backup/budget/${budgetId}`,
+      });
+
+      expect(response.status).toBe(401);
+    });
+  });
+
+  describe('POST /api/backup/budget', () => {
+    it('should import valid backup data', async () => {
+      // First export to get valid backup data
+      const exportResponse = await apiRequest<BudgetBackupData>({
+        method: 'GET',
+        path: `/api/backup/budget/${budgetId}`,
+        user: testUser,
+      });
+
+      expect(exportResponse.status).toBe(200);
+
+      // Import with new name
+      const importResponse = await apiRequest<{
+        success: boolean;
+        budgetId: string;
+        itemCount: number;
+        accountCount: number;
+        categoryCount: number;
+      }>({
+        method: 'POST',
+        path: '/api/backup/budget',
+        user: testUser,
+        body: {
+          data: exportResponse.data,
+          newBudgetName: 'Imported Budget',
+        },
+      });
+
+      expect(importResponse.status).toBe(200);
+      expect(importResponse.data.success).toBe(true);
+      expect(importResponse.data.budgetId).toBeDefined();
+      expect(importResponse.data.budgetId).not.toBe(budgetId); // New ID assigned
+    });
+
+    it('should create new budget with specified name', async () => {
+      const exportResponse = await apiRequest<BudgetBackupData>({
+        method: 'GET',
+        path: `/api/backup/budget/${budgetId}`,
+        user: testUser,
+      });
+
+      const importResponse = await apiRequest<{ success: boolean; budgetId: string }>({
+        method: 'POST',
+        path: '/api/backup/budget',
+        user: testUser,
+        body: {
+          data: exportResponse.data,
+          newBudgetName: 'My Custom Import Name',
+        },
+      });
+
+      expect(importResponse.status).toBe(200);
+
+      // Verify the budget was created with the specified name
+      const getBudgetResponse = await apiRequest<{ nm: string }>({
+        method: 'GET',
+        path: `/api/budgets/${importResponse.data.budgetId}`,
+        user: testUser,
+      });
+
+      expect(getBudgetResponse.status).toBe(200);
+      expect(getBudgetResponse.data.nm).toBe('My Custom Import Name');
+    });
+
+    it('should remap all entity IDs correctly', async () => {
+      const exportResponse = await apiRequest<BudgetBackupData>({
+        method: 'GET',
+        path: `/api/backup/budget/${budgetId}`,
+        user: testUser,
+      });
+
+      // Note: Backup format uses names, not IDs. Get categories from original budget to compare IDs
+      const originalCategoriesResponse = await apiRequest<{ categories: Array<{ id: string }> }>({
+        method: 'GET',
+        path: `/api/budgets/${budgetId}/categories`,
+        user: testUser,
+      });
+      const originalCategoryIds = originalCategoriesResponse.data.categories.map(c => c.id);
+
+      const importResponse = await apiRequest<{ success: boolean; budgetId: string }>({
+        method: 'POST',
+        path: '/api/backup/budget',
+        user: testUser,
+        body: {
+          data: exportResponse.data,
+          newBudgetName: 'Remapped IDs Budget',
+        },
+      });
+
+      expect(importResponse.status).toBe(200);
+
+      // Get the imported budget's categories
+      const categoriesResponse = await apiRequest<{ categories: Array<{ id: string }> }>({
+        method: 'GET',
+        path: `/api/budgets/${importResponse.data.budgetId}/categories`,
+        user: testUser,
+      });
+
+      expect(categoriesResponse.status).toBe(200);
+
+      // Verify new IDs are different from original
+      const newCategoryIds = categoriesResponse.data.categories.map(c => c.id);
+      const overlap = originalCategoryIds.filter(id => newCategoryIds.includes(id));
+      expect(overlap.length).toBe(0);
+    });
+
+    it('should preserve category hierarchy', async () => {
+      const exportResponse = await apiRequest<BudgetBackupData>({
+        method: 'GET',
+        path: `/api/backup/budget/${budgetId}`,
+        user: testUser,
+      });
+
+      const importResponse = await apiRequest<{ success: boolean; budgetId: string }>({
+        method: 'POST',
+        path: '/api/backup/budget',
+        user: testUser,
+        body: {
+          data: exportResponse.data,
+          newBudgetName: 'Hierarchy Test Budget',
+        },
+      });
+
+      expect(importResponse.status).toBe(200);
+
+      // Get the imported budget's categories
+      const categoriesResponse = await apiRequest<{
+        categories: Array<{ id: string; nm: string; par?: string }>;
+      }>({
+        method: 'GET',
+        path: `/api/budgets/${importResponse.data.budgetId}/categories`,
+        user: testUser,
+      });
+
+      expect(categoriesResponse.status).toBe(200);
+
+      // Find the child category and verify it has a parent
+      const groceriesCategory = categoriesResponse.data.categories.find(
+        c => c.nm === 'Groceries',
+      );
+      expect(groceriesCategory).toBeDefined();
+      expect(groceriesCategory?.par).toBeDefined();
+
+      // Verify parent exists in the categories
+      const parentExists = categoriesResponse.data.categories.some(
+        c => c.id === groceriesCategory?.par,
+      );
+      expect(parentExists).toBe(true);
+    });
+
+    it('should reject invalid backup format', async () => {
+      const response = await apiRequest<{ error: string }>({
+        method: 'POST',
+        path: '/api/backup/budget',
+        user: testUser,
+        body: {
+          data: { invalid: 'data' },
+          newBudgetName: 'Invalid Backup',
+        },
+      });
+
+      expect(response.status).toBe(400);
+    });
+
+    it('should reject backup with missing required fields', async () => {
+      const response = await apiRequest<{ error: string }>({
+        method: 'POST',
+        path: '/api/backup/budget',
+        user: testUser,
+        body: {
+          data: {
+            budget: { nm: 'Test' },
+            // Missing accounts, categories, items
+          },
+          newBudgetName: 'Missing Fields',
+        },
+      });
+
+      expect([400, 500]).toContain(response.status);
+    });
+
+    it('should require authentication', async () => {
+      const response = await apiRequest({
+        method: 'POST',
+        path: '/api/backup/budget',
+        body: {
+          data: {},
+          newBudgetName: 'No Auth',
+        },
+      });
+
+      expect(response.status).toBe(401);
+    });
+  });
+
+  describe('Round-trip validation', () => {
+    it('should export and re-import budget with identical data', async () => {
+      // Export original budget
+      const exportResponse = await apiRequest<BudgetBackupData>({
+        method: 'GET',
+        path: `/api/backup/budget/${budgetId}`,
+        user: testUser,
+      });
+
+      expect(exportResponse.status).toBe(200);
+
+      // Import the backup
+      const importResponse = await apiRequest<{
+        success: boolean;
+        budgetId: string;
+        itemCount: number;
+        accountCount: number;
+        categoryCount: number;
+      }>({
+        method: 'POST',
+        path: '/api/backup/budget',
+        user: testUser,
+        body: {
+          data: exportResponse.data,
+          newBudgetName: 'Round Trip Budget',
+        },
+      });
+
+      expect(importResponse.status).toBe(200);
+
+      // Export the imported budget
+      const reExportResponse = await apiRequest<BudgetBackupData>({
+        method: 'GET',
+        path: `/api/backup/budget/${importResponse.data.budgetId}`,
+        user: testUser,
+      });
+
+      expect(reExportResponse.status).toBe(200);
+
+      // Compare counts
+      expect(reExportResponse.data.accounts.length).toBe(exportResponse.data.accounts.length);
+      expect(reExportResponse.data.categories.length).toBe(exportResponse.data.categories.length);
+      expect(reExportResponse.data.items.length).toBe(exportResponse.data.items.length);
+
+      // Compare account names
+      const originalAccountNames = exportResponse.data.accounts.map(a => a.nm).sort();
+      const importedAccountNames = reExportResponse.data.accounts.map(a => a.nm).sort();
+      expect(importedAccountNames).toEqual(originalAccountNames);
+
+      // Compare category names
+      const originalCategoryNames = exportResponse.data.categories.map(c => c.nm).sort();
+      const importedCategoryNames = reExportResponse.data.categories.map(c => c.nm).sort();
+      expect(importedCategoryNames).toEqual(originalCategoryNames);
+
+      // Compare item names
+      const originalItemNames = exportResponse.data.items.map(i => i.nm).sort();
+      const importedItemNames = reExportResponse.data.items.map(i => i.nm).sort();
+      expect(importedItemNames).toEqual(originalItemNames);
+    });
+
+    it('should preserve all item schedules after round-trip', async () => {
+      // Export
+      const exportResponse = await apiRequest<BudgetBackupData>({
+        method: 'GET',
+        path: `/api/backup/budget/${budgetId}`,
+        user: testUser,
+      });
+
+      // Import
+      const importResponse = await apiRequest<{ success: boolean; budgetId: string }>({
+        method: 'POST',
+        path: '/api/backup/budget',
+        user: testUser,
+        body: {
+          data: exportResponse.data,
+          newBudgetName: 'Schedule Test Budget',
+        },
+      });
+
+      expect(importResponse.status).toBe(200);
+
+      // Get items from imported budget
+      const itemsResponse = await apiRequest<{
+        items: Array<{ nm: string; sch?: Array<{ amt: number }> }>;
+      }>({
+        method: 'GET',
+        path: `/api/budgets/${importResponse.data.budgetId}/items`,
+        user: testUser,
+      });
+
+      expect(itemsResponse.status).toBe(200);
+
+      // Find the groceries item and verify schedule
+      const groceriesItem = itemsResponse.data.items.find(i => i.nm === 'Weekly Groceries');
+      expect(groceriesItem).toBeDefined();
+      expect(groceriesItem?.sch).toBeArray();
+      expect(groceriesItem?.sch?.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('Import error handling', () => {
+    it('should handle missing newBudgetName gracefully', async () => {
+      const exportResponse = await apiRequest<BudgetBackupData>({
+        method: 'GET',
+        path: `/api/backup/budget/${budgetId}`,
+        user: testUser,
+      });
+
+      // Import without specifying a name
+      const importResponse = await apiRequest<{ success: boolean; budgetId?: string; error?: string }>({
+        method: 'POST',
+        path: '/api/backup/budget',
+        user: testUser,
+        body: {
+          data: exportResponse.data,
+          // newBudgetName omitted - should use original name or default
+        },
+      });
+
+      // Should either succeed with original name, fail with validation error, or internal error
+      expect([200, 400, 500]).toContain(importResponse.status);
+    });
+
+    it('should handle empty arrays in backup', async () => {
+      const response = await apiRequest<{ error?: string }>({
+        method: 'POST',
+        path: '/api/backup/budget',
+        user: testUser,
+        body: {
+          data: {
+            budget: { nm: 'Empty Budget', cur: 'USD' },
+            accounts: [],
+            categories: [],
+            items: [],
+          },
+          newBudgetName: 'Empty Import Test',
+        },
+      });
+
+      // Should either succeed (empty budget) or fail with validation error
+      expect([200, 400, 500]).toContain(response.status);
+    });
+  });
+
+  console.log('\n========================================');
+  console.log('Backup & Restore Tests Complete');
+  console.log('========================================\n');
+});

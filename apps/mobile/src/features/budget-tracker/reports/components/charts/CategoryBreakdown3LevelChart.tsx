@@ -86,7 +86,7 @@ const CategoryBreakdown3LevelChart: React.FC<
   const { fontSize } = useFontSize();
   const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
   const containerRef = useRef<HTMLDivElement>(null);
-  const [dimensions, setDimensions] = useState({ width: 500, height: 500 });
+  const setDimensions = useState({ width: 500, height: 500 })[1];
 
   // Handle container resize for chart dimensions
   useEffect(() => {
@@ -319,7 +319,7 @@ const CategoryBreakdown3LevelChart: React.FC<
         const children: any[] = [];
 
         // Add subcategories as children
-        subcatsForThisCategory.forEach(([subcatId, data]) => {
+        subcatsForThisCategory.forEach(([subcatId]) => {
           const subcat = categories.find((c) => c.id === subcatId);
           const subcatColor = adjustColor(baseColor, 20);
 

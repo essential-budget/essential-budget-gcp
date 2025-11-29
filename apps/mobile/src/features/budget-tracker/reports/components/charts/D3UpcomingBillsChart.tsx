@@ -2,8 +2,8 @@ import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react'
 import { select } from 'd3-selection';
 import { axisBottom, axisLeft } from 'd3-axis';
 import 'd3-transition'; // Import to add .transition() to selections
-import { IonSpinner, IonIcon } from '@ionic/react';
-import { checkmarkCircle, informationCircleOutline } from 'ionicons/icons';
+import { IonIcon } from '@ionic/react';
+import { checkmarkCircle } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { PeriodType } from './PeriodSelector';
 import {
@@ -17,7 +17,6 @@ import {
 } from '../../utils/periodUtils';
 import {
   ItemEvent,
-  ItemEventStatus,
   Category,
   GridItemEvent,
 } from '@my-eb-app/shared/types/budget-tracker';
@@ -65,9 +64,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
   categories,
   currency,
   selectedPeriod = 'weekly',
-  onPeriodChange,
   periodOffset = 0,
-  onPeriodOffsetChange,
   onDateRangeChange,
   onNavigationStateChange,
 }) => {
@@ -137,13 +134,6 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     };
   }, [scrollContainerNode]);
 
-  // Reset offset when period changes
-  useEffect(() => {
-    if (onPeriodOffsetChange) {
-      onPeriodOffsetChange(0);
-    }
-  }, [selectedPeriod, onPeriodOffsetChange]);
-
   // Calculate date range for display
   const dateRangeText = useMemo(() => {
     const { startDate, endDate } = getDateRangeForPeriod(
@@ -187,7 +177,7 @@ const D3UpcomingBillsChart: React.FC<UpcomingBillsChartProps> = ({
     }
   }, [canNavigatePrevious, canNavigateNext, onNavigationStateChange]);
 
-  const { chartData, totalBills } = useMemo(() => {
+  const { chartData } = useMemo(() => {
     const { bills: allBills } = getUpcomingBills(
       itemEvents,
       categories,

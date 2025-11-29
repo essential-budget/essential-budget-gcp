@@ -48,7 +48,7 @@ export class ApiErrorRepository implements ErrorRepository {
    */
   private async sendToBackend(
     error: Error,
-    context: { operation: string; entity: string; data?: any },
+    _context: { operation: string; entity: string; data?: any },
   ): Promise<void> {
     try {
       // Get auth token (required for API)
@@ -113,21 +113,20 @@ export class ApiErrorRepository implements ErrorRepository {
     return [];
   }
 
-  async getById(id: string): Promise<ErrorRecord | null> {
+  async getById(_id: string): Promise<ErrorRecord | null> {
     // Not implemented
     return null;
   }
 
-  async create(item: ErrorRecord): Promise<void> {
-    // Use logError instead
-    console.error('[Error] Record:', item);
+  async create(_item: ErrorRecord): Promise<void> {
+    // Use logError instead - errors are sent via sendToBackend
   }
 
-  async update(item: Partial<ErrorRecord> & { id: string }): Promise<void> {
+  async update(_item: Partial<ErrorRecord> & { id: string }): Promise<void> {
     // Not implemented
   }
 
-  async delete(id: string): Promise<void> {
+  async delete(_id: string): Promise<void> {
     // Not implemented
   }
 

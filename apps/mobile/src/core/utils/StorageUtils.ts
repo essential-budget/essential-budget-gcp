@@ -5,6 +5,7 @@ import { PlannerHeaderType } from '@my-eb-app/shared/types/budget-tracker';
 const PLANNER_COLUMNS_KEY = 'planner-visible-columns';
 const PLANNER_HEADER_TYPE_KEY = 'planner-header-type';
 const CHARTS_PERIOD_TYPE_KEY = 'charts-period-type';
+const SANKEY_SETTINGS_KEY = 'sankey-chart-settings';
 
 export const StorageUtils = {
   /**
@@ -217,6 +218,39 @@ export const StorageUtils = {
       return value ? JSON.parse(value) : null;
     } catch (error) {
       console.error('Error retrieving column widths:', error);
+      return null;
+    }
+  },
+
+  /**
+   * Saves Sankey chart settings
+   */
+  saveSankeySettings: async (settings: {
+    displayLevels: Record<string, boolean>;
+    showAmountsInDiagram: boolean;
+  }): Promise<void> => {
+    try {
+      await Preferences.set({
+        key: SANKEY_SETTINGS_KEY,
+        value: JSON.stringify(settings),
+      });
+    } catch (error) {
+      console.error('Error saving Sankey settings:', error);
+    }
+  },
+
+  /**
+   * Retrieves Sankey chart settings
+   */
+  getSankeySettings: async (): Promise<{
+    displayLevels: Record<string, boolean>;
+    showAmountsInDiagram: boolean;
+  } | null> => {
+    try {
+      const { value } = await Preferences.get({ key: SANKEY_SETTINGS_KEY });
+      return value ? JSON.parse(value) : null;
+    } catch (error) {
+      console.error('Error retrieving Sankey settings:', error);
       return null;
     }
   },

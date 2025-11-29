@@ -22,7 +22,7 @@ export async function saveFile(
   mimeType: string,
 ): Promise<void> {
   if (Capacitor.isNativePlatform()) {
-    await saveFileToMobile(data, fileName, mimeType);
+    await saveFileToMobile(data, fileName);
   } else {
     const blob =
       data instanceof Blob ? data : new Blob([data], { type: mimeType });
@@ -33,7 +33,6 @@ export async function saveFile(
 async function saveFileToMobile(
   data: Blob | ArrayBuffer,
   fileName: string,
-  mimeType: string,
 ): Promise<void> {
   try {
     let base64Data: string;
@@ -43,7 +42,7 @@ async function saveFileToMobile(
       base64Data = arrayBufferToBase64(data);
     }
 
-    const result = await Filesystem.writeFile({
+    await Filesystem.writeFile({
       path: fileName,
       data: base64Data,
       directory: Directory.Documents,

@@ -76,3 +76,9 @@ scripts/testing/nginx-test.conf
 .claude/
 .claude-task-loop.log
 .claude-task-status
+
+# Playwright E2E tests
+e2e/storage/
+e2e/test-results/
+e2e/playwright-report/
+e2e/.auth/

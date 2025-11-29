@@ -133,7 +133,6 @@ export function findNearestItemEvent(
 }
 
 const PlannerPage: React.FC = () => {
-  console.log('>>> Test deployment');
   const { currency, canAccessPremiumFeatures, settings, refreshSettings } =
     useApp();
   const { canEdit } = useBudgetPermission();
@@ -555,7 +554,7 @@ const PlannerPage: React.FC = () => {
   };
 
   // Transaction Import Handlers (Premium feature)
-  const handleImportTransactions = (method: 'easy' | 'easier' | 'easiest') => {
+  const handleImportTransactions = () => {
     if (canAccessPremiumFeatures) {
       setIsAIDialogOpen(true);
     }
@@ -571,7 +570,7 @@ const PlannerPage: React.FC = () => {
     if (message) setAiLoadingMessage(message);
   };
 
-  const handleConfirmMatches = async (resolutions: any[], txns?: any[]) => {
+  const handleConfirmMatches = async (resolutions: any[]) => {
     // Pass ItemEvent data directly without transformation
     const filteredItemEvents = itemEvents.filter(
       (event): event is ItemEvent => !isItemEventHeader(event),
@@ -580,7 +579,6 @@ const PlannerPage: React.FC = () => {
     const result = await resolveItems(
       resolutions,
       filteredItemEvents,
-      txns || [],
     );
 
     // Keep dialog open so user can import more transactions if needed
@@ -1025,7 +1023,6 @@ const PlannerPage: React.FC = () => {
         isOpen={aiLoading}
         isProcessingAI={aiLoading}
         loadingStage={aiLoadingStage}
-        mode="planner"
         loadingMessage={aiLoadingMessage}
       />
     </>

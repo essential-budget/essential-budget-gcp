@@ -202,7 +202,6 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
     // Normalize dates to noon UTC to avoid timezone issues
     const start = DateUtils.toDateAtNoon(state.startDate);
     const end = DateUtils.toDateAtNoon(state.endDate);
-    const everyCount = state.everyCount || 1;
 
     if (state.periodType === 'month') {
       // For monthly schedules, calculate if there's at least one occurrence
@@ -492,7 +491,7 @@ const ScheduleForm: React.FC<ScheduleFormProps> = ({
     let amt: number;
     try {
       amt = NumberUtils.currencyToMinorUnits(formState.amount, currency);
-    } catch (error) {
+    } catch {
       // If currency conversion fails, use 0 as fallback
       amt = 0;
     }

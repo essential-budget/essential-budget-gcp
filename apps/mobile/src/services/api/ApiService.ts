@@ -20,7 +20,7 @@ import {
   type ItemChangeEvent,
   type ItemEventChangeEvent,
 } from '../DataSyncSSEService';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Subject } from 'rxjs';
 import { DateUtils } from '@my-eb-app/shared';
 import { v4 as uuidv4 } from 'uuid';
 import type {
@@ -48,7 +48,7 @@ import {
 import { z } from 'zod';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
 import { EnhancedApiMutationService } from './EnhancedApiMutationService';
-import { ApiErrorHandler, type SanitizedError } from './ApiErrorHandler';
+import { ApiErrorHandler } from './ApiErrorHandler';
 
 /**
  * Request history entry for rate limit detection
@@ -103,6 +103,10 @@ export class ApiService {
   );
   // Signal for when history grid should refresh (for AG-Grid infinite scroll)
   private historyRefreshTriggerSubject = new BehaviorSubject<number>(0);
+  // Signal for when specific history items are removed (for incremental updates)
+  private historyItemsRemovedSubject = new Subject<string[]>();
+  // Signal for when custom icons should refresh (from SSE events)
+  private customIconRefreshTriggerSubject = new BehaviorSubject<number>(0);
 
   // Public observables
   public readonly budgets$ = this.budgetsSubject.asObservable();
@@ -120,6 +124,12 @@ export class ApiService {
   // Observable that emits incrementing numbers to trigger history grid refresh
   public readonly historyRefreshTrigger$ =
     this.historyRefreshTriggerSubject.asObservable();
+  // Observable that emits history item IDs that were removed (for incremental updates)
+  public readonly historyItemsRemoved$ =
+    this.historyItemsRemovedSubject.asObservable();
+  // Observable that emits incrementing numbers to trigger custom icon refresh
+  public readonly customIconRefreshTrigger$ =
+    this.customIconRefreshTriggerSubject.asObservable();
 
   // Synchronous getter for current changes (no Promise overhead)
   public get currentChanges(): ItemEventChange[] {
@@ -209,7 +219,7 @@ export class ApiService {
               await AuthService.logout();
               throw new Error('Session expired');
             }
-          } catch (parseError) {
+          } catch {
             // If JSON parse fails, continue with normal error handling
           }
         }
@@ -380,6 +390,7 @@ export class ApiService {
     dataSyncSSE.subscribe('item', this.handleItemUpdate.bind(this));
     dataSyncSSE.subscribe('item-event', this.handleItemEventUpdate.bind(this));
     dataSyncSSE.subscribe('history', this.handleHistoryUpdate.bind(this));
+    dataSyncSSE.subscribe('custom-icon', this.handleCustomIconUpdate.bind(this));
     dataSyncSSE.subscribe('bulk', this.handleBulkUpdate.bind(this));
     dataSyncSSE.subscribe('composite', this.handleCompositeUpdate.bind(this));
     console.log(
@@ -1025,6 +1036,34 @@ export class ApiService {
     );
   }
 
+  private handleCustomIconUpdate(event: any): void {
+    console.log('[SSE] Custom icon event received:', {
+      eventBudgetId: event.budgetId,
+      selectedBudgetId: this.budgetId,
+      operation: event.operation,
+      entityId: event.entityId,
+      timestamp: event.timestamp,
+    });
+
+    // CRITICAL: Ignore events for non-selected budgets
+    if (event.budgetId !== this.budgetId) {
+      console.log('[SSE] Ignoring custom-icon event - different budget');
+      return;
+    }
+
+    // Ignore events during refresh
+    if (this.isRefreshing) {
+      console.log('[SSE] Ignoring event - currently refreshing');
+      return;
+    }
+
+    // Increment the trigger to signal that custom icons should refresh
+    // The useCustomIcons hook subscribes to this and calls refresh()
+    this.customIconRefreshTriggerSubject.next(
+      this.customIconRefreshTriggerSubject.value + 1,
+    );
+  }
+
   private handleBulkUpdate(event: any): void {
     console.log('[SSE] Bulk event received:', {
       eventBudgetId: event.budgetId,
@@ -1161,15 +1200,9 @@ export class ApiService {
               (c) =>
                 c.itemId === convertedChangeData.itemId && c.pos === convertedChangeData.pos,
             );
-            
-            // Correct variable usage:
-            const indexCorrect = updated.findIndex(
-              (c) =>
-                c.itemId === convertedChangeData.itemId && c.pos === convertedChangeData.pos,
-            );
 
-            if (indexCorrect >= 0) {
-              updated[indexCorrect] = convertedChangeData;
+            if (index >= 0) {
+              updated[index] = convertedChangeData;
             } else {
               updated.push(convertedChangeData);
             }
@@ -1400,6 +1433,19 @@ export class ApiService {
               event.data.accounts.length,
               'accounts from event data',
             );
+          }
+        }
+
+        // Handle history items - if affected but not in data, they were removed
+        if (historyIds && historyIds.length > 0) {
+          const historyDataIds = new Set(
+            (event.data.history || []).map((h: { id: string }) => h.id)
+          );
+          // IDs in affectedEntities but not in data were removed
+          const removedIds = historyIds.filter((id: string) => !historyDataIds.has(id));
+          if (removedIds.length > 0) {
+            console.log('[SSE] History items removed:', removedIds);
+            this.historyItemsRemovedSubject.next(removedIds);
           }
         }
 
@@ -2148,7 +2194,7 @@ export class ApiService {
   }
 
 
-  selectCategory(category: Category | null, index: number = 0): void {
+  selectCategory(category: Category | null): void {
     this.selectedCategorySubject.next(category);
   }
 
@@ -2798,39 +2844,6 @@ export class ApiService {
     );
   }
 
-  async addTransactionHash(
-    itemId: string,
-    hash: string,
-    date: Date,
-  ): Promise<void> {
-    if (!this.budgetId) throw new Error('No budget selected');
-
-    await this.request(
-      'POST',
-      `/api/budgets/${this.budgetId}/items/${itemId}/transaction-hash`,
-      { hash, date },
-    );
-
-    // Optimistic update: Add hash to item's transaction hash array
-    const items = this.itemsSubject.value;
-    if (items) {
-      const updated = items.map((i) => {
-        if (i.id === itemId) {
-          const txHsh = i.txHsh || [];
-          return { ...i, txHsh: [...txHsh, { h: hash, d: date }] };
-        }
-        return i;
-      });
-      this.itemsSubject.next(updated);
-
-      // Update selectedItemSubject if this is the selected item
-      if (this.selectedItemSubject.value?.id === itemId) {
-        const updatedItem = updated.find((i) => i.id === itemId);
-        this.selectedItemSubject.next(updatedItem || null);
-      }
-    }
-  }
-
   selectItem(item: Item | null): void {
     this.selectedItemSubject.next(item);
   }
@@ -2942,23 +2955,33 @@ export class ApiService {
             `[API:${isUpdate ? 'update' : 'create'}-change] Calling backend...`,
           );
 
-          // Sanitize payload: remove runtime-only fields that are not in the API schema
+          // Sanitize payload: extract only fields that match UpsertChangeSchema
           // The API endpoint uses UpsertChangeSchema which doesn't include id, budgetId, or upd
-          const { id, budgetId, upd, ...payload } = change;
+          const payload: Record<string, unknown> = {
+            itemId: change.itemId,
+            pos: typeof change.pos === 'number' ? change.pos : Number(change.pos),
+          };
+
+          // Add optional fields only if they're defined
+          if (change.nm !== undefined) payload.nm = change.nm;
+          if (change.des !== undefined) payload.des = change.des;
+          if (change.cat !== undefined) payload.cat = change.cat;
+          if (change.act !== undefined) payload.act = change.act;
+          if (change.xfr !== undefined) payload.xfr = change.xfr;
+          if (change.sort !== undefined) payload.sort = change.sort;
+          if (change.amt !== undefined) payload.amt = change.amt;
+          if (change.sts !== undefined) payload.sts = change.sts;
+          if (change.payOn !== undefined) payload.payOn = change.payOn;
+          if (change.pdOn !== undefined) payload.pdOn = change.pdOn;
 
           // Thoroughly sanitize transactions to ensure strict schema compliance
-          if (payload.txs && Array.isArray(payload.txs)) {
-            payload.txs = payload.txs.map((tx) => ({
+          if (change.txs && Array.isArray(change.txs)) {
+            payload.txs = change.txs.map((tx) => ({
               id: tx.id,
               amount: tx.amount,
               date: tx.date,
               description: tx.description || undefined, // Ensure null becomes undefined to be stripped by JSON.stringify
             }));
-          }
-
-          // Ensure pos is a number
-          if (typeof payload.pos !== 'number') {
-            payload.pos = Number(payload.pos);
           }
 
           console.log(
@@ -3260,22 +3283,16 @@ export class ApiService {
   }> {
     if (!this.budgetId) throw new Error('No budget selected');
 
-    const currentRefreshCount = this.historyRefreshTriggerSubject.value;
-
+    // Note: HistoryPage handles optimistic updates locally.
+    // SSE event will notify other clients via historyItemsRemoved$.
     return await this.enhancedMutationService.executeMutation(
       'history',
       `budget:${this.budgetId}:history:${historyId}:undo`,
       {
         operation: `undo-history-entry:${historyId}`,
 
-        optimisticUpdate: () => {
-          console.log(
-            `[OPTIMISTIC:undo-history-entry] Triggering AG-Grid refresh`,
-          );
-          // AG-Grid pattern: Increment refresh trigger instead of updating historySubject
-          this.historyRefreshTriggerSubject.next(currentRefreshCount + 1);
-          return undefined;
-        },
+        // No-op: HistoryPage manages its own optimistic updates
+        optimisticUpdate: () => undefined,
 
         apiCall: async () => {
           console.log(
@@ -3304,12 +3321,8 @@ export class ApiService {
           return result;
         },
 
-        rollback: () => {
-          console.log(
-            `[ROLLBACK:undo-history-entry] Rolling back AG-Grid refresh`,
-          );
-          this.historyRefreshTriggerSubject.next(currentRefreshCount);
-        },
+        // No-op: HistoryPage handles rollback by reloading on error
+        rollback: () => {},
       },
     );
   }

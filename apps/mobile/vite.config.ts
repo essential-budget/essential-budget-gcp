@@ -155,8 +155,6 @@ export default defineConfig(({ mode }) => {
         'd3-selection',
         'd3-shape',
         'd3-transition',
-        // ExcelJS - large (940 kB) and dynamically imported, skip pre-bundling
-        'exceljs',
         // FullCalendar - large (209 kB) and lazy-loaded via PlannerPage, skip pre-bundling
         '@fullcalendar/core',
         '@fullcalendar/react',
@@ -167,8 +165,8 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 4000,
       strictPort: true, // Fail if port is already in use instead of auto-incrementing
-      // Enable HTTPS for localhost to support Firebase redirect auth (development only)
-      ...(mode === 'development' &&
+      // Enable HTTPS for localhost (development and e2e modes)
+      ...((mode === 'development' || mode === 'e2e') &&
       fs.existsSync(path.resolve(__dirname, 'certs/localhost.key'))
         ? {
             https: {
@@ -181,9 +179,9 @@ export default defineConfig(({ mode }) => {
             },
           }
         : {}),
-      // Proxy Firebase auth handler to firebaseapp.com
+      // Proxy Firebase auth handler and backend API (development and e2e modes)
       proxy:
-        mode === 'development'
+        mode === 'development' || mode === 'e2e'
           ? {
               '/__/auth': {
                 target: `https://${getFirebaseProjectId()}.firebaseapp.com`,

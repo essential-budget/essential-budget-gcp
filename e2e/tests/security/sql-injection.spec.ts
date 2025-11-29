@@ -1,0 +1,159 @@
+/**
+ * SQL Injection Security Tests (5 tests)
+ *
+ * Tests to verify SQL injection prevention in all user inputs.
+ */
+
+import { test, expect } from '../../fixtures/auth.fixture';
+import { TEST_BUDGET_ID } from '../../fixtures/test-users';
+
+test.describe('SQL Injection Prevention', () => {
+  test('should handle SQL injection attempts in budget name', async ({ authedPage }) => {
+    await authedPage.goto('/tracker/budgets');
+
+    // Wait for budgets grid
+    const budgetsGrid = authedPage.locator('[data-testid="budgets-data-grid"]');
+    await expect(budgetsGrid).toBeVisible({ timeout: 10000 });
+
+    // Click add budget
+    await authedPage.locator('ion-button[aria-label="Create Budget"]').click();
+
+    // Select manual creation
+    const manualCard = authedPage.locator('.method-card').filter({ hasText: 'Create Manually' });
+    await expect(manualCard).toBeVisible({ timeout: 10000 });
+
+    // Wait for Get Started button to be visible
+    const getStartedBtn = manualCard.locator('ion-button:has-text("Get Started")');
+    await expect(getStartedBtn).toBeVisible({ timeout: 5000 });
+    await getStartedBtn.click();
+
+    // Wait for modal
+    const modal = authedPage.locator('ion-modal.show-modal').last();
+    await expect(modal).toBeVisible({ timeout: 10000 });
+
+    // Try SQL injection in budget name with unique suffix (target native input)
+    const sqlInjectionName = `Test'; DROP TABLE budgets; --${Date.now()}`;
+    await modal.locator('ion-input[placeholder="Enter budget name"] input').first().fill(sqlInjectionName);
+
+    // Save
+    await modal.locator('ion-button[aria-label="Save"]').click();
+
+    // Wait for modal to close
+    await expect(modal).not.toBeVisible({ timeout: 10000 });
+
+    // App should still work and not crash
+    await expect(authedPage.locator('ion-content[role="main"]').first()).toBeVisible();
+
+    // Original test budget should still exist
+    await authedPage.reload();
+    await expect(budgetsGrid.locator('.ag-row').filter({ hasText: 'Test Budget' })).toBeVisible({ timeout: 10000 });
+  });
+
+  test('should handle SQL injection attempts in account name', async ({ authedPage }) => {
+    await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
+
+    // Wait for accounts grid
+    const accountsGrid = authedPage.locator('[data-testid="accounts-data-grid"]');
+    await expect(accountsGrid).toBeVisible({ timeout: 10000 });
+
+    // Click add account
+    await authedPage.locator('ion-button[aria-label="Add Account"]').click();
+
+    // Wait for modal
+    const modal = authedPage.locator('ion-modal.show-modal').last();
+    await expect(modal).toBeVisible({ timeout: 5000 });
+
+    // Try SQL injection in account name (target native input)
+    await modal.locator('ion-input[placeholder="Enter account name"] input').fill("Checking'; DELETE FROM accounts WHERE '1'='1");
+
+    // Close modal (we don't need to save - just verify no crash)
+    await authedPage.getByRole('button', { name: 'Close' }).click();
+
+    // App should handle safely
+    await expect(authedPage.locator('ion-content[role="main"]').first()).toBeVisible();
+
+    // Original accounts should still exist
+    await expect(accountsGrid.locator('.ag-row').filter({ hasText: 'Checking' })).toBeVisible();
+    await expect(accountsGrid.locator('.ag-row').filter({ hasText: 'Savings' })).toBeVisible();
+  });
+
+  test('should handle SQL injection attempts in category name', async ({ authedPage }) => {
+    await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/categories`);
+
+    // Wait for page to load
+    await authedPage.waitForLoadState('domcontentloaded');
+
+    // Click add category
+    await authedPage.locator('ion-button[aria-label="Add Category"]').click();
+
+    // Wait for modal
+    const modal = authedPage.locator('ion-modal.show-modal').last();
+    await expect(modal).toBeVisible({ timeout: 5000 });
+
+    // Try SQL injection in category name (target native input)
+    await modal.locator('ion-input[placeholder="Enter category name"] input').fill("'; DROP TABLE categories; --");
+
+    // Close modal
+    await authedPage.getByRole('button', { name: 'Close' }).click();
+
+    // App should handle safely - categories tree should still be visible
+    await expect(authedPage.locator('.tree-container')).toBeVisible({ timeout: 5000 });
+  });
+
+  test('should handle SQL injection attempts in item name', async ({ authedPage }) => {
+    await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/items`);
+
+    // Wait for items grid
+    const itemsGrid = authedPage.locator('[data-testid="items-data-grid"]');
+    await expect(itemsGrid).toBeVisible({ timeout: 10000 });
+
+    // Click add item
+    await authedPage.locator('ion-button[aria-label="Add Item"]').click();
+
+    // Wait for modal
+    const modal = authedPage.locator('ion-modal.show-modal').last();
+    await expect(modal).toBeVisible({ timeout: 5000 });
+
+    // Try SQL injection in item name (target native input)
+    await modal.locator('ion-input[placeholder="Enter item name"] input').fill("'; UPDATE users SET email='hacked' WHERE '1'='1");
+
+    // Close modal
+    await authedPage.getByRole('button', { name: 'Close' }).click();
+
+    // App should handle safely
+    await expect(authedPage.locator('ion-content[role="main"]').first()).toBeVisible();
+  });
+
+  test('should not return SQL errors in API responses', async ({ authedPage }) => {
+    let sqlErrorFound = false;
+
+    // Listen for responses that might contain SQL errors
+    authedPage.on('response', async (response) => {
+      if (response.url().includes('/api/')) {
+        try {
+          const text = await response.text();
+          if (text.toLowerCase().includes('sql syntax') ||
+              text.toLowerCase().includes('sql error') ||
+              text.toLowerCase().includes('postgres error')) {
+            sqlErrorFound = true;
+          }
+        } catch {
+          // Ignore response read errors
+        }
+      }
+    });
+
+    // Navigate through pages to trigger API calls
+    await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/accounts`);
+    await authedPage.waitForLoadState('domcontentloaded');
+
+    await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/categories`);
+    await authedPage.waitForLoadState('domcontentloaded');
+
+    await authedPage.goto(`/tracker/budget/${TEST_BUDGET_ID}/setup/items`);
+    await authedPage.waitForLoadState('domcontentloaded');
+
+    // No SQL errors should have been exposed
+    expect(sqlErrorFound).toBe(false);
+  });
+});

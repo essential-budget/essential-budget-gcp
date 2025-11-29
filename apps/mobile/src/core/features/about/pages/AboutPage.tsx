@@ -25,19 +25,10 @@ import {
   globeOutline,
   cardOutline,
 } from 'ionicons/icons';
-import { AuthService } from '@/core/features/user-account/services/AuthService';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import './AboutPage.scss';
 
 export const AboutPage: React.FC = () => {
-  const handleSignOut = async () => {
-    try {
-      await AuthService.logout();
-    } catch (error) {
-      console.error('Sign out error:', error);
-    }
-  };
-
   const handlePrivacyPolicy = async () => {
     try {
       await Browser.open({ url: 'https://eb.app/privacy-policy.html' });

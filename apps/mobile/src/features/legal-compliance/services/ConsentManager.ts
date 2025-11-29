@@ -78,7 +78,7 @@ class ConsentManagerService {
   /**
    * Records bank upload consent
    */
-  async recordBankUploadConsent(userId: string): Promise<void> {
+  async recordBankUploadConsent(): Promise<void> {
     try {
       const user = auth.currentUser;
       if (!user) {
@@ -108,7 +108,7 @@ class ConsentManagerService {
   /**
    * Records AI feature consent (premium users only)
    */
-  async recordAIFeatureConsent(userId: string): Promise<void> {
+  async recordAIFeatureConsent(): Promise<void> {
     try {
       const user = auth.currentUser;
       if (!user) {
@@ -138,12 +138,12 @@ class ConsentManagerService {
   /**
    * Checks if user has given consent for bank uploads
    */
-  async hasBankUploadConsent(userId: string): Promise<boolean> {
+  async hasBankUploadConsent(): Promise<boolean> {
     try {
-      const record = await this.getConsentRecord(userId);
+      const record = await this.getConsentRecord();
       return record?.dataSharingConsent || false;
-    } catch (error) {
-      console.error('Error checking bank upload consent:', error);
+    } catch {
+      console.error('Error checking bank upload consent');
       return false;
     }
   }
@@ -151,12 +151,12 @@ class ConsentManagerService {
   /**
    * Checks if user has given consent for AI features
    */
-  async hasAIFeatureConsent(userId: string): Promise<boolean> {
+  async hasAIFeatureConsent(): Promise<boolean> {
     try {
-      const record = await this.getConsentRecord(userId);
+      const record = await this.getConsentRecord();
       return record?.analyticsConsent || false;
-    } catch (error) {
-      console.error('Error checking AI feature consent:', error);
+    } catch {
+      console.error('Error checking AI feature consent');
       return false;
     }
   }
@@ -164,7 +164,7 @@ class ConsentManagerService {
   /**
    * Gets consent record for a user
    */
-  async getConsentRecord(userId: string): Promise<ConsentRecord | null> {
+  async getConsentRecord(): Promise<ConsentRecord | null> {
     try {
       const user = auth.currentUser;
       if (!user) {

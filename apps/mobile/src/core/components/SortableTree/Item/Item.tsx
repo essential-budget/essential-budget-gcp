@@ -53,8 +53,6 @@ export const Item = React.memo(
         fadeIn,
         handle,
         handleProps,
-         
-        height,
         index,
         listeners,
         onRemove,

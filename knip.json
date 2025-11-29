@@ -1,0 +1,67 @@
+{
+  "workspaces": {
+    ".": {
+      "entry": [
+        "scripts/**/*.{js,ts}",
+        "test-scripts/**/*.{js,ts}",
+        "*.{js,ts}"
+      ],
+      "ignore": [
+        "**/*.d.ts"
+      ]
+    },
+    "apps/backend": {
+      "entry": [
+        "src/index.ts",
+        "src/dev.ts",
+        "src/db/migrate.ts",
+        "src/db/seed.ts"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}!"
+      ],
+      "ignore": [
+        "src/db/types.generated.ts"
+      ]
+    },
+    "apps/mobile": {
+      "entry": [
+        "src/main.tsx",
+        "src/App.tsx",
+        "capacitor.config.ts",
+        "vite.config.ts",
+        "cypress.config.ts"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}!"
+      ]
+    },
+    "packages/shared": {
+      "entry": [
+        "src/index.ts"
+      ],
+      "project": [
+        "src/**/*.{ts,tsx}!"
+      ]
+    }
+  },
+  "ignore": [
+    "**/*.d.ts",
+    "**/__tests__/**",
+    "**/*.test.{ts,tsx}",
+    "**/*.spec.{ts,tsx}",
+    "apps/backend/dist/**",
+    "apps/mobile/dist/**"
+  ],
+  "ignoreBinaries": [
+    "docker",
+    "gcloud",
+    "firebase",
+    "bun"
+  ],
+  "ignoreDependencies": [
+    "bun-types",
+    "eslint-config-prettier",
+    "eslint-plugin-prettier"
+  ]
+}

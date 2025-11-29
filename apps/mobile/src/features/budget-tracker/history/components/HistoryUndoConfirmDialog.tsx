@@ -12,9 +12,7 @@ import {
   IonToggle,
 } from '@ionic/react';
 import {
-  warning,
   arrowUndoOutline,
-  alertCircle,
   folderOpen,
   walletOutline,
 } from 'ionicons/icons';

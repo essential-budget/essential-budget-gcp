@@ -22,7 +22,6 @@ import IconPicker from '@/core/components/IconPicker';
 import { BudgetIcons } from '@/core/features/icons/config/BudgetIcons';
 import FormError from '@/core/components/FormError';
 import FieldLabel from '@/core/components/FieldLabel';
-import RadioSelector from '@/core/components/RadioSelector';
 import { BudgetingIcons } from '@/core/features/icons/generated/BudgetingIcons';
 import CategoryDeleteConfirmDialog from './CategoryDeleteConfirmDialog';
 import { useApp } from '@/core/features/app/contexts/AppContext';

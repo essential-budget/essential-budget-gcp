@@ -6,9 +6,7 @@ import { ItemChangeService } from './ItemChangeService';
 import {
   ItemEventChange,
   GridItemEvent,
-  PlannerHeaderType,
   ItemEvent,
-  EXPENSE_CATEGORY,
   DateUtils,
 } from '@my-eb-app/shared';
 import { Observable } from 'rxjs';
@@ -91,7 +89,6 @@ export class ApiItemChangeService implements ItemChangeService {
     eventId: string,
     toIndex: number,
     currentEvents: GridItemEvent[],
-    headerType: PlannerHeaderType | undefined,
   ): Promise<void> {
     try {
       // Ensure we have events to work with
@@ -199,55 +196,11 @@ export class ApiItemChangeService implements ItemChangeService {
       // CRITICAL: Temporarily update the dragged event's payOn to the new date
       draggedEvent.payOn = newPayOn;
 
-      // Find all events on the target date, sorted by their CURRENT sort values
-      // (not their positions in newEvents, which may be out of order)
-      const eventsOnTargetDateSorted = newEvents
-        .filter(e => !e.header && this.compareDatesByDay((e as ItemEvent).payOn, newPayOn) === 0)
-        .map(e => e as ItemEvent)
-        .sort((a, b) => a.sort - b.sort);
-
-      // Find where we want to insert the dragged event based on newEvents position
       // Get the desired position in the visual order (newEvents order)
       const eventsOnTargetDateInVisualOrder = newEvents
         .filter(e => !e.header && this.compareDatesByDay((e as ItemEvent).payOn, newPayOn) === 0)
         .map(e => e as ItemEvent);
 
-      const draggedVisualPosition = eventsOnTargetDateInVisualOrder.findIndex(e => e.id === draggedEvent.id);
-
-      // CRITICAL: Events are grouped by category type (Income vs Expense) and then sorted within each group
-      // So we need to find neighbors within the SAME CATEGORY, not just any visual neighbors
-      const draggedCategory = draggedEvent.item.category.typ;
-
-      // Get events in the same category, in visual order
-      const sameCategoryEvents = eventsOnTargetDateInVisualOrder.filter(
-        e => e.item.category.typ === draggedCategory
-      );
-
-      // Find the dragged event's position within its category
-      const positionInCategory = sameCategoryEvents.findIndex(e => e.id === draggedEvent.id);
-
-      // Get OTHER events in the same category (excluding dragged event)
-      const otherSameCategoryEvents = sameCategoryEvents.filter(e => e.id !== draggedEvent.id);
-
-      // Now figure out where to insert the dragged event within its category
-      let eventBefore: ItemEvent | null = null;
-      let eventAfter: ItemEvent | null = null;
-
-      if (positionInCategory === 0) {
-        // First event in its category
-        eventBefore = null;
-        eventAfter = otherSameCategoryEvents[0] || null;
-      } else if (positionInCategory >= otherSameCategoryEvents.length) {
-        // Last event in its category
-        eventBefore = otherSameCategoryEvents[otherSameCategoryEvents.length - 1] || null;
-        eventAfter = null;
-      } else {
-        // Between two events in the same category
-        eventBefore = otherSameCategoryEvents[positionInCategory - 1];
-        eventAfter = otherSameCategoryEvents[positionInCategory];
-      }
-
-      // Create changes array for batch update
       // Filter to only process events of the same type to avoid "Income Priority" skewing
       const sameTypeEvents = eventsOnTargetDateInVisualOrder.filter(
         (e) => e.item.category.typ === draggedEvent.item.category.typ,
@@ -360,14 +313,14 @@ export class ApiItemChangeService implements ItemChangeService {
       const forcePersist = true;
 
       await Promise.all(
-        changes.map(async (change, index) => {
+        changes.map(async (change) => {
           // Note: changes array aligns with sameTypeEvents filtered by newSorts presence.
           // We need to access the correct event object.
           // Since we mapped sameTypeEvents to create changes, we can't use index directly
           // if we filtered inside the map. But here we filtered first.
           // Wait, 'changes' length might differ from 'sameTypeEvents'.
           // We need to look up the event by ID or rethink the loop.
-          
+
           // Safer approach:
           const event = sameTypeEvents.find(e => e.item.id === change.itemId && e.pos === change.pos)!;
           

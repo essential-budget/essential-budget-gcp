@@ -5,7 +5,7 @@
 import { UserRepository } from './UserRepository';
 import { User } from '@my-eb-app/shared/types/budget-tracker';
 import { User as FirebaseUser } from 'firebase/auth';
-import { BehaviorSubject, Observable } from 'rxjs';
+import { BehaviorSubject } from 'rxjs';
 import { auth } from '@/core/config/firebase-config';
 import { buildApiUrl } from '@/config/api';
 import { AuthService } from '../services/AuthService';
@@ -127,7 +127,7 @@ export class ApiUserRepository implements UserRepository {
     return response.json();
   }
 
-  async setUser(fbUser: FirebaseUser): Promise<void> {
+  async setUser(_fbUser: FirebaseUser): Promise<void> {
     try {
       console.log('[ApiUserRepository] Calling /api/users/login with timezone header');
       // Call backend login endpoint to create/update user
@@ -180,7 +180,7 @@ export class ApiUserRepository implements UserRepository {
     }
   }
 
-  async loadSettings(userId: string): Promise<import('@my-eb-app/shared/types/budget-tracker').Settings | null> {
+  async loadSettings(_userId: string): Promise<import('@my-eb-app/shared/types/budget-tracker').Settings | null> {
     try {
       const settings = await this.request<import('@my-eb-app/shared/types/budget-tracker').Settings>(
         'GET',
@@ -208,7 +208,7 @@ export class ApiUserRepository implements UserRepository {
     try {
       const user = await this.request<User>('GET', '/api/users/profile');
       return !!user;
-    } catch (error) {
+    } catch {
       return false;
     }
   }
@@ -235,7 +235,7 @@ export class ApiUserRepository implements UserRepository {
     return null;
   }
 
-  async create(item: User): Promise<void> {
+  async create(_item: User): Promise<void> {
     // Not used - setUser handles user creation
     throw new Error('Use setUser() instead of create()');
   }
@@ -244,7 +244,7 @@ export class ApiUserRepository implements UserRepository {
     await this.updateProfile(item);
   }
 
-  async delete(id: string): Promise<void> {
+  async delete(_id: string): Promise<void> {
     await this.hardDelete();
   }
 

@@ -164,7 +164,7 @@ export function mergeResolvedItemsIntoEvents(
   // Second pass: Add new events for history items that didn't match any calculated events
   // These are resolved items where ALL positions were resolved, so ItemEventCalculator skipped them entirely
   const addedEvents: ItemEvent[] = [];
-  historyMap.forEach((historyItem, key) => {
+  historyMap.forEach((historyItem) => {
     // Determine category for the new event
     const categoryKey = `${historyItem.catNm}_${historyItem.catTyp}`;
     const existingCategory = categoryMap.get(categoryKey);
@@ -267,10 +267,9 @@ export function mergeResolvedItemsIntoEvents(
  * History is only needed if the period includes past or current dates.
  *
  * @param startDate - Start of the period
- * @param endDate - End of the period
  * @returns True if history should be queried
  */
-export function shouldQueryHistory(startDate: Date, _endDate: Date): boolean {
+export function shouldQueryHistory(startDate: Date): boolean {
   const now = new Date();
   // Query history if the start date is in the past or today
   // This covers both fully past periods and periods that span past/present

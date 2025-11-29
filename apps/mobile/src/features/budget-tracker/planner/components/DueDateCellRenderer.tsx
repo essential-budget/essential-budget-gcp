@@ -1,6 +1,6 @@
 import React from 'react';
 import { ICellRendererParams } from 'ag-grid-community';
-import { DateUtils, TimeUnit, DateFormatType } from '@my-eb-app/shared';
+import { DateUtils, TimeUnit } from '@my-eb-app/shared';
 import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
 
 const DueDateCellRenderer: React.FC<ICellRendererParams> = (params) => {

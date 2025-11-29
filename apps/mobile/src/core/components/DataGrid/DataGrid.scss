@@ -169,7 +169,7 @@
     }
 
     // Hover state - invert colors/borders
-    &.ag-row-hover .icon-cell .drag-handle.default-grip {
+    &:hover .icon-cell .drag-handle.default-grip {
       --current-icon-color: var(--icon-color-inverted);
 
       svg {
@@ -177,7 +177,7 @@
       }
     }
 
-    &.ag-row-hover .icon-cell .drag-handle.custom-icon {
+    &:hover .icon-cell .drag-handle.custom-icon {
       --current-border-color: var(--border-color-inverted);
     }
 
@@ -195,7 +195,7 @@
     }
 
     // Both selected and hover - keep inverted
-    &.ag-row-selected.ag-row-hover .icon-cell .drag-handle.default-grip {
+    &.ag-row-selected:hover .icon-cell .drag-handle.default-grip {
       --current-icon-color: var(--icon-color-inverted);
 
       svg {
@@ -203,7 +203,7 @@
       }
     }
 
-    &.ag-row-selected.ag-row-hover .icon-cell .drag-handle.custom-icon {
+    &.ag-row-selected:hover .icon-cell .drag-handle.custom-icon {
       --current-border-color: var(--border-color-inverted);
     }
 
@@ -225,7 +225,7 @@
       }
     }
 
-    &.ag-row-hover {
+    &:hover {
       // background-color: var(--ion-color-light);
 
       // Override AG Grid's default hover overlay

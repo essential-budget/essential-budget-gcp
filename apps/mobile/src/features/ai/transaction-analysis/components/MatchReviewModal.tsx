@@ -359,7 +359,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
     try {
       const selectedMatches = enhancedMatches
         .filter((match) => selectedMatchIds.has(match.id))
-        .map(({ id, itemEvent, ...match }) => match); // Remove added properties
+        .map(({ id: _id, itemEvent: _itemEvent, ...match }) => match); // Remove added properties
 
       console.log('[MatchReviewModal] Preparing to resolve matches:', selectedMatches.map(m => ({
         itemId: m.itemId,
@@ -370,13 +370,6 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
 
       // Process the batch
       await onConfirm(selectedMatches);
-
-      // For tracking items that have multiple transactions in a match:
-      // We need to handle partial resolution - if only some transactions from a match
-      // are selected, we keep the match but remove only the selected transactions
-      const resolvedTransactionIndices = new Set(
-        selectedMatches.map((m) => m.transactionIndex),
-      );
 
       // Build new remaining matches
       const newRemainingMatches: TransactionMatch[] = [];
@@ -394,7 +387,6 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
       // Check each remaining match
       remainingMatches.forEach((match, index) => {
         const matchId = `${index}`;
-        const itemEventKey = `${match.itemId}-${match.eventPos}`;
 
         if (selectedMatchIds.has(matchId)) {
           // This specific transaction was resolved, don't add it back
@@ -451,11 +443,6 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
               selectedMatchIds.has(match.id),
             );
             const someAccountSelected = allAccountMatches.some((match) =>
-              selectedMatchIds.has(match.id),
-            );
-
-            // Calculate projected balance for this account
-            const selectedAccountMatches = allAccountMatches.filter((match) =>
               selectedMatchIds.has(match.id),
             );
 
@@ -640,8 +627,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                             (sum, match) => {
                               if (!match.transaction?.amount) return sum;
                               // Transaction amounts are already in minor units (integers)
-                              // Negate to convert: expenses (-100) contribute +100, refunds (+50) reduce by -50
-                              return sum + -match.transaction.amount;
+                              return sum + match.transaction.amount;
                             },
                             0,
                           );
@@ -651,14 +637,15 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                           const existingTransactions =
                             firstMatch.itemEvent?.change?.txs || [];
                           const existingTotal = existingTransactions.reduce(
-                            (sum: number, tx: { amount: number }) => sum - tx.amount,
+                            (sum: number, tx: { amount: number }) => sum + tx.amount,
                             0,
                           );
                           const newTotal = totalAmount + existingTotal;
-                          const willResolve = newTotal >= budgetAmount;
+                          const absNewTotal = Math.abs(newTotal);
+                          const willResolve = absNewTotal >= budgetAmount;
                           const progressPercentage =
                             budgetAmount !== 0
-                              ? (newTotal / budgetAmount) * 100
+                              ? (absNewTotal / budgetAmount) * 100
                               : 0;
 
                           return (
@@ -761,11 +748,11 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                         {selectedGroupMatches.length} of{' '}
                                         {groupMatches.length} selected • New:{' '}
                                         {NumberUtils.formatCurrency(
-                                          totalAmount,
+                                          Math.abs(totalAmount),
                                           currency,
                                         )}
-                                        {existingTotal > 0 &&
-                                          ` • Existing: ${NumberUtils.formatCurrency(existingTotal, currency)}`}
+                                        {Math.abs(existingTotal) > 0 &&
+                                          ` • Existing: ${NumberUtils.formatCurrency(Math.abs(existingTotal), currency)}`}
                                       </p>
                                       <div
                                         style={{
@@ -813,7 +800,7 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                           }}
                                         >
                                           {NumberUtils.formatCurrency(
-                                            newTotal,
+                                            absNewTotal,
                                             currency,
                                           )}{' '}
                                           of{' '}
@@ -894,31 +881,6 @@ export const MatchReviewModal: React.FC<MatchReviewModalProps> = ({
                                               match.transaction?.amount || 0,
                                               currency,
                                             )}
-                                            {(() => {
-                                              const period =
-                                                getPeriodForTrackingItem(
-                                                  match.itemEvent,
-                                                );
-                                              if (
-                                                period &&
-                                                match.transaction?.date
-                                              ) {
-                                                const txDate = new Date(
-                                                  match.transaction.date,
-                                                );
-                                                const startDate = new Date(
-                                                  period.start,
-                                                );
-                                                const endDate = new Date(
-                                                  period.end,
-                                                );
-                                                const isInPeriod =
-                                                  txDate >= startDate &&
-                                                  txDate <= endDate;
-                                                return null; // Remove period indicators since we're filtering them out anyway
-                                              }
-                                              return null;
-                                            })()}
                                           </p>
                                         </div>
                                       </IonLabel>

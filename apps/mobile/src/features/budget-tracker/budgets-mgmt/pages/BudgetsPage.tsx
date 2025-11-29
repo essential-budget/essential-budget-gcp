@@ -1,17 +1,7 @@
-import React, { useCallback, useState, useEffect } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import {
-  IonModal,
-  IonHeader,
-  IonToolbar,
-  IonTitle,
-  IonButtons,
   IonButton,
-  IonCard,
-  IonCardContent,
-  IonCardHeader,
-  IonCardTitle,
   IonIcon,
-  IonText,
   IonList,
   IonItem,
   IonLabel,
@@ -24,7 +14,7 @@ import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';
 import BudgetsToolbar from '@/features/budget-tracker/budgets-mgmt/components/BudgetsToolbar';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
-import { useHistory, useLocation } from 'react-router';
+import { useHistory } from 'react-router';
 import { ROUTES } from '@/core/features/app/Routes';
 import EmptyListMessage from '@/core/components/EmptyListMessage';
 import { EntityWithId } from '@/core/types';
@@ -47,12 +37,10 @@ const BudgetsPage: React.FC = () => {
     budgetTrackerService,
     budgetCreationSuccess,
     setBudgetCreationSuccess,
-    settings,
     budgets,
     selectedBudget,
   } = useApp();
   const history = useHistory();
-  const location = useLocation();
   const { setConfig } = useAppHeaderConfig();
   const [shouldOpenModal, setShouldOpenModal] = React.useState(false);
   const [isEditModalOpen, setIsEditModalOpen] = React.useState(false);
@@ -331,7 +319,6 @@ const BudgetsPage: React.FC = () => {
         isOpen={aiLoading}
         isProcessingAI={aiLoading}
         loadingStage={aiLoadingStage}
-        mode="budget"
         loadingMessage={aiLoadingMessage}
       />
 

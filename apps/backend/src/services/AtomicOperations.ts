@@ -5,14 +5,13 @@
  */
 
 import { transaction } from '../db/config';
+import { createHistoryRepository } from '../repositories/history.repository';
+import { ItemEventStatus } from '@my-eb-app/shared';
 import {
   createCompositeChangeEvent,
   createBulkChangeEvent,
-  HistoryChangeEvent,
-  createBaseEvent,
 } from '../types/events';
-import { createHistoryRepository } from '../repositories/history.repository';
-import { ItemEventStatus } from '@my-eb-app/shared';
+import { redisService } from './redis';
 
 export class AtomicOperations {
   constructor() {}
@@ -32,7 +31,7 @@ export class AtomicOperations {
     budgetId: string,
     itemId: string,
     position: number,
-    _correlationId?: string,
+    correlationId?: string,
   ): Promise<{
     success: boolean;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -40,12 +39,19 @@ export class AtomicOperations {
     error?: string;
   }> {
     return await transaction(async (tx) => {
-      // 1. Find the change record
+      // 1. Find the change record with all needed data
       const changeResult = await tx`
-        SELECT c.*, i.name as item_name, i.account_id, i.category_id
+        SELECT
+          c.*,
+          i.name as item_name,
+          i.description as item_description,
+          i.account_id,
+          i.category_id
         FROM item_event_changes c
         JOIN items i ON c.item_id = i.id
-        WHERE c.item_id = ${itemId} AND c.position = ${position} AND c.budget_id = ${budgetId}
+        WHERE c.item_id = ${itemId}
+          AND c.position = ${position}
+          AND c.budget_id = ${budgetId}
       `;
 
       if (changeResult.length === 0) {
@@ -54,116 +60,53 @@ export class AtomicOperations {
 
       const change = changeResult[0];
 
-      // 2. Create history entry
-      const historyItem = {
-        id: `${itemId}-${position}-${Date.now()}`,
-        budgetId,
-        itemId,
-        itemName: change.item_name,
-        accountId: change.account_id,
-        categoryId: change.category_id,
-        amount: change.paid_date ? change.amount : 0,
-        date:
-          change.paid_date || change.pay_on_date || new Date().toISOString(),
-        status: 'resolved',
-        resolvedAt: new Date().toISOString(),
-        resolvedBy: userId,
-        changeId: change.id,
-        position,
-        metadata: {
-          originalAmount: change.amount,
-          originalDate: change.pay_on_date,
-          actualAmount: change.amount,
-          actualDate: change.paid_date,
-          notes: change.description,
+      // 2. Use shared createHistoryEntry to avoid code duplication
+      const historyRepository = createHistoryRepository({
+        transactionClient: tx,
+        correlationId,
+      });
+
+      // Construct itemEvent object for createHistoryEntry
+      // pay_on_date is the effective date the user sees in the grid
+      const effectiveDate = change.pay_on_date || new Date();
+      const effectiveDescription = change.description || change.item_description || undefined;
+
+      const itemEventData = {
+        id: itemId,
+        pos: position,
+        dueOn: effectiveDate, // Use pay_on_date as the effective due date
+        amt: change.amount || 0,
+        schedule: { amt: change.amount || 0 },
+        item: {
+          id: itemId,
+          nm: change.name || change.item_name,
+          des: effectiveDescription,
+          act: change.account_id || undefined,
+          cat: change.category_id || undefined,
+          xfr: undefined,
+        },
+        change: {
+          id: change.id,
+          nm: change.name || undefined,
+          des: effectiveDescription,
+          amt: change.amount || undefined,
+          act: change.account_id || undefined,
+          cat: change.category_id || undefined,
+          xfr: undefined,
+          pdOn: change.paid_date ? new Date(change.paid_date) : undefined,
         },
       };
 
-      const historyResult = await tx`
-        INSERT INTO history (
-          id, budget_id, item_id, item_name, account_id, category_id,
-          amount, date, status, resolved_at, resolved_by, change_id,
-          position, metadata, created_at
-        ) VALUES (
-          ${historyItem.id},
-          ${historyItem.budgetId},
-          ${historyItem.itemId},
-          ${historyItem.itemName},
-          ${historyItem.accountId},
-          ${historyItem.categoryId},
-          ${historyItem.amount},
-          ${historyItem.date},
-          ${historyItem.status},
-          ${historyItem.resolvedAt},
-          ${historyItem.resolvedBy},
-          ${historyItem.changeId},
-          ${historyItem.position},
-          ${JSON.stringify(historyItem.metadata)},
-          NOW()
-        )
-        RETURNING *
-      `;
-
-      // 3. Update item's resolved positions
-      await tx`
-        UPDATE items
-        SET resolved_positions = array_append(COALESCE(resolved_positions, ARRAY[]::INTEGER[]), ${position}::INTEGER),
-            updated_at = NOW()
-        WHERE id = ${itemId} AND budget_id = ${budgetId}
-      `;
-
-      // 4. Mark change as in history
-      await tx`
-        UPDATE item_event_changes
-        SET in_history = true,
-            updated_at = NOW()
-        WHERE id = ${change.id}
-      `;
-
-      // 5. Update account balance if needed
-      if (change.account_id) {
-        let amountToUpdate = change.amount || 0;
-
-        // Check if this is a tracked item (by querying the item's track_actuals flag)
-        // Note: The initial query already joins the items table, so we can check track_actuals from there if we add it to the select list.
-        // However, since we need to fetch transactions anyway if it is tracked, let's just check if transactions exist for this event.
-        
-        // Fetch transactions for this event
-        const transactionsResult = await tx`
-          SELECT amount FROM transactions 
-          WHERE item_id = ${itemId} AND position = ${position}
-        `;
-
-        if (transactionsResult.length > 0) {
-          // It has transactions, so use the sum of transactions
-          const transactionSum = transactionsResult.reduce((sum, t) => sum + t.amount, 0);
-          amountToUpdate = transactionSum;
-        }
-
-        if (amountToUpdate !== 0) {
-          await tx`
-            UPDATE accounts
-            SET balance = balance + ${amountToUpdate},
-                updated_at = NOW()
-            WHERE id = ${change.account_id} AND budget_id = ${budgetId}
-          `;
-        }
-      }
-
-      // 6. Emit event
-      const _event: HistoryChangeEvent = {
-        ...createBaseEvent('history', 'created', userId),
-        eventType: 'history',
-        entityId: historyItem.id,
-        budgetId: historyItem.budgetId,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        data: historyItem as any,
-      };
-      // In a real implementation, emit this event via SSE or event bus
+      await historyRepository.createHistoryEntry(
+        userId,
+        budgetId,
+        itemEventData,
+        ItemEventStatus.Resolved,
+      );
 
       return {
         success: true,
-        historyItem: historyResult[0],
+        historyItem: { itemId, position }, // Minimal return data
       };
     }).catch((error) => {
       console.error('Error resolving item event:', error);
@@ -191,7 +134,7 @@ export class AtomicOperations {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       items: any[]; // Frontend item format
     },
-    _correlationId?: string,
+    correlationId?: string,
   ): Promise<{
     success: boolean;
     budgetId?: string;
@@ -218,77 +161,130 @@ export class AtomicOperations {
 
       const budgetId = budgetResult[0].id;
 
-      // 2. Create accounts - convert from frontend format
-      for (const account of data.accounts) {
+      // 2. Create accounts - bulk insert for performance
+      if (data.accounts.length > 0) {
+        const accountNames = data.accounts.map((a) => a.nm || a.name);
+        const accountTypes = data.accounts.map(
+          (a) => a.typ || a.type || 'checking',
+        );
+        const accountBalances = data.accounts.map(
+          (a) => a.bal || a.balance || 0,
+        );
+        const accountSortOrders = data.accounts.map(
+          (a) => a.so || a.sortOrder || 0,
+        );
+
         await tx`
-          INSERT INTO accounts (
-            budget_id, name, type, balance, sort_order
-          ) VALUES (
-            ${budgetId},
-            ${account.nm || account.name},
-            ${account.typ || account.type || 'checking'},
-            ${account.bal || account.balance || 0},
-            ${account.so || account.sortOrder || 0}
-          )
+          INSERT INTO accounts (budget_id, name, type, balance, sort_order)
+          SELECT
+            ${budgetId}::uuid,
+            unnest(${accountNames}::text[]),
+            unnest(${accountTypes}::text[]),
+            unnest(${accountBalances}::numeric[]),
+            unnest(${accountSortOrders}::int[])
         `;
       }
 
-      // 3. Create categories - convert from frontend format
-      for (const category of data.categories) {
+      // 3. Create categories - bulk insert for performance
+      if (data.categories.length > 0) {
+        const categoryNames = data.categories.map((c) => c.nm || c.name);
+        const categoryTypes = data.categories.map(
+          (c) => c.typ || c.type || 'expense',
+        );
+        const categorySortOrders = data.categories.map(
+          (c) => c.so || c.sortOrder || 0,
+        );
+
         await tx`
-          INSERT INTO categories (
-            budget_id, name, type, sort_order
-          ) VALUES (
-            ${budgetId},
-            ${category.nm || category.name},
-            ${category.typ || category.type || 'expense'},
-            ${category.so || category.sortOrder || 0}
-          )
+          INSERT INTO categories (budget_id, name, type, sort_order)
+          SELECT
+            ${budgetId}::uuid,
+            unnest(${categoryNames}::text[]),
+            unnest(${categoryTypes}::text[]),
+            unnest(${categorySortOrders}::int[])
         `;
       }
 
-      // 4. Create items - convert from frontend format
-      for (const item of data.items) {
-        // Get account and category IDs if provided
-        let accountId = null;
-        let categoryId = null;
+      // 4. Build lookup maps for account/category resolution (2 queries vs N*2)
+      const accountLookup = new Map<string, string>();
+      const categoryLookup = new Map<string, string>();
 
-        if (item.act || item.accountId || item.account) {
+      if (data.items.length > 0) {
+        const [allAccounts, allCategories] = await Promise.all([
+          tx<Array<{ id: string; name: string }>>`
+            SELECT id, name FROM accounts WHERE budget_id = ${budgetId}
+          `,
+          tx<Array<{ id: string; name: string }>>`
+            SELECT id, name FROM categories WHERE budget_id = ${budgetId}
+          `,
+        ]);
+
+        // Map by both id and name (case-insensitive for names)
+        for (const acc of allAccounts) {
+          accountLookup.set(acc.id, acc.id);
+          accountLookup.set(acc.name.toLowerCase(), acc.id);
+        }
+        for (const cat of allCategories) {
+          categoryLookup.set(cat.id, cat.id);
+          categoryLookup.set(cat.name.toLowerCase(), cat.id);
+        }
+      }
+
+      // 5. Create items - bulk insert with cached lookups
+      if (data.items.length > 0) {
+        const itemAccountIds: (string | null)[] = [];
+        const itemCategoryIds: (string | null)[] = [];
+        const itemNames: string[] = [];
+        const itemSchedules: string[] = [];
+        const itemTrackingModes: boolean[] = [];
+        const itemSortOrders: number[] = [];
+        const itemResolvedPositions: number[][] = [];
+
+        for (const item of data.items) {
+          // Resolve account using cached lookup (O(1) vs O(query))
+          let accountId: string | null = null;
           const accountKey = item.act || item.accountId || item.account;
-          const accountResult = await tx`
-            SELECT id FROM accounts
-            WHERE budget_id = ${budgetId}
-              AND (id = ${accountKey} OR name = ${accountKey})
-            LIMIT 1
-          `;
-          accountId = accountResult[0]?.id || null;
-        }
+          if (accountKey) {
+            accountId =
+              accountLookup.get(accountKey) ||
+              accountLookup.get(String(accountKey).toLowerCase()) ||
+              null;
+          }
 
-        if (item.cat || item.categoryId || item.category) {
+          // Resolve category using cached lookup (O(1) vs O(query))
+          let categoryId: string | null = null;
           const categoryKey = item.cat || item.categoryId || item.category;
-          const categoryResult = await tx`
-            SELECT id FROM categories
-            WHERE budget_id = ${budgetId}
-              AND (id = ${categoryKey} OR name = ${categoryKey})
-            LIMIT 1
-          `;
-          categoryId = categoryResult[0]?.id || null;
+          if (categoryKey) {
+            categoryId =
+              categoryLookup.get(categoryKey) ||
+              categoryLookup.get(String(categoryKey).toLowerCase()) ||
+              null;
+          }
+
+          itemAccountIds.push(accountId);
+          itemCategoryIds.push(categoryId);
+          itemNames.push(item.nm || item.name);
+          itemSchedules.push(JSON.stringify(item.sch || item.schedules || []));
+          itemTrackingModes.push(item.trk || item.trackingMode || false);
+          itemSortOrders.push(item.so || item.sortOrder || 0);
+          itemResolvedPositions.push(item.res || item.resolvedPositions || []);
         }
 
+        // Bulk insert all items in a single query
         await tx`
           INSERT INTO items (
             budget_id, account_id, category_id, name, schedules,
             tracking_mode, sort_order, resolved_positions
-          ) VALUES (
-            ${budgetId},
-            ${accountId},
-            ${categoryId},
-            ${item.nm || item.name},
-            ${JSON.stringify(item.sch || item.schedules || [])},
-            ${item.trk || item.trackingMode || false},
-            ${item.so || item.sortOrder || 0},
-            ${item.res || item.resolvedPositions || []}
           )
+          SELECT
+            ${budgetId}::uuid,
+            unnest(${itemAccountIds}::uuid[]),
+            unnest(${itemCategoryIds}::uuid[]),
+            unnest(${itemNames}::text[]),
+            unnest(${itemSchedules}::jsonb[]),
+            unnest(${itemTrackingModes}::boolean[]),
+            unnest(${itemSortOrders}::int[]),
+            unnest(${itemResolvedPositions}::int[][])
         `;
       }
 
@@ -303,8 +299,8 @@ export class AtomicOperations {
         WHERE id = ${budgetId}
       `;
 
-      // 6. Emit composite event
-      const _event = createCompositeChangeEvent(
+      // 6. Publish composite event for SSE broadcast
+      const event = createCompositeChangeEvent(
         'created',
         {
           budgets: [budgetId],
@@ -320,8 +316,13 @@ export class AtomicOperations {
         userId,
         budgetId,
         undefined,
-        _correlationId,
+        correlationId,
       );
+
+      // Publish to Redis (non-blocking)
+      redisService.publish('data-changes', event).catch((error) => {
+        console.error('Failed to publish restore event:', error);
+      });
 
       return {
         success: true,
@@ -355,7 +356,7 @@ export class AtomicOperations {
       actualDate?: string;
       notes?: string;
     }>,
-    _correlationId?: string,
+    correlationId?: string,
   ): Promise<{
     success: boolean;
     resolved: number;
@@ -367,20 +368,40 @@ export class AtomicOperations {
       let failed = 0;
       const errors: string[] = [];
 
+      // Batch fetch ALL change records in a single query (1 query vs N)
+      const itemIds = resolutions.map((r) => r.itemId);
+      const positions = resolutions.map((r) => r.position);
+
+      const allChanges = await tx`
+        SELECT
+          c.*,
+          i.name as item_name,
+          i.description as item_description,
+          i.account_id,
+          i.category_id
+        FROM item_event_changes c
+        JOIN items i ON c.item_id = i.id
+        WHERE c.budget_id = ${budgetId}
+          AND c.in_history = false
+          AND (c.item_id, c.position) IN (
+            SELECT unnest(${itemIds}::uuid[]), unnest(${positions}::int[])
+          )
+      `;
+
+      // Build lookup map for O(1) access
+      const changeMap = new Map<string, (typeof allChanges)[0]>();
+      for (const change of allChanges) {
+        const key = `${change.item_id}-${change.position}`;
+        changeMap.set(key, change);
+      }
+
       for (const resolution of resolutions) {
         try {
-          // Find the change record
-          const changeResult = await tx`
-            SELECT c.*, i.name as item_name, i.account_id, i.category_id
-            FROM item_event_changes c
-            JOIN items i ON c.item_id = i.id
-            WHERE c.item_id = ${resolution.itemId}
-              AND c.position = ${resolution.position}
-              AND c.budget_id = ${budgetId}
-              AND c.in_history = false
-          `;
+          // Use cached lookup (O(1) vs O(query))
+          const key = `${resolution.itemId}-${resolution.position}`;
+          const change = changeMap.get(key);
 
-          if (changeResult.length === 0) {
+          if (!change) {
             failed++;
             errors.push(
               `Change not found for item ${resolution.itemId} at position ${resolution.position}`,
@@ -388,80 +409,53 @@ export class AtomicOperations {
             continue;
           }
 
-          const change = changeResult[0];
+          // Use shared createHistoryEntry to avoid code duplication
+          const historyRepository = createHistoryRepository({
+            transactionClient: tx,
+            correlationId,
+          });
 
-          // Create history entry
-          const historyId = `${resolution.itemId}-${
-            resolution.position
-          }-${Date.now()}`;
+          // pay_on_date is the effective date the user sees in the grid
+          const effectiveDate = change.pay_on_date || new Date();
+          const effectiveDescription = resolution.notes || change.description || change.item_description || undefined;
 
-          await tx`
-            INSERT INTO history (
-              id, budget_id, item_id, item_name, account_id, category_id,
-              amount, date, status, resolved_at, resolved_by, change_id,
-              position, metadata, created_at
-            ) VALUES (
-              ${historyId},
-              ${budgetId},
-              ${resolution.itemId},
-              ${change.item_name},
-              ${change.account_id},
-              ${change.category_id},
-              ${resolution.actualAmount || change.amount || 0},
-              ${
-                resolution.actualDate ||
-                change.paid_date ||
-                change.pay_on_date ||
-                new Date().toISOString()
-              },
-              'resolved',
-              NOW(),
-              ${userId},
-              ${change.id},
-              ${resolution.position},
-              ${JSON.stringify({
-                originalAmount: change.amount,
-                originalDate: change.pay_on_date,
-                actualAmount: resolution.actualAmount || change.amount,
-                actualDate: resolution.actualDate || change.paid_date,
-                notes: resolution.notes || change.notes,
-              })},
-              NOW()
-            )
-          `;
+          const itemEventData = {
+            id: resolution.itemId,
+            pos: resolution.position,
+            dueOn: effectiveDate, // Use pay_on_date as the effective due date
+            amt: resolution.actualAmount || change.amount || 0,
+            actualAmount: resolution.actualAmount, // For tracked spending
+            schedule: { amt: change.amount || 0 },
+            item: {
+              id: resolution.itemId,
+              nm: change.name || change.item_name,
+              des: effectiveDescription,
+              act: change.account_id || undefined,
+              cat: change.category_id || undefined,
+              xfr: undefined,
+            },
+            change: {
+              id: change.id,
+              nm: change.name || undefined,
+              des: effectiveDescription,
+              amt: change.amount || undefined,
+              act: change.account_id || undefined,
+              cat: change.category_id || undefined,
+              xfr: undefined,
+              pdOn: resolution.actualDate
+                ? new Date(resolution.actualDate)
+                : change.paid_date
+                  ? new Date(change.paid_date)
+                  : undefined,
+            },
+          };
 
-          // Update item's resolved positions
-          await tx`
-            UPDATE items
-            SET resolved_positions = array_append(
-                  COALESCE(resolved_positions, ARRAY[]::INTEGER[]),
-                  ${resolution.position}::INTEGER
-                ),
-                updated_at = NOW()
-            WHERE id = ${resolution.itemId} AND budget_id = ${budgetId}
-          `;
-
-          // Mark change as in history
-          await tx`
-            UPDATE item_event_changes
-            SET in_history = true,
-                updated_at = NOW()
-            WHERE id = ${change.id}
-          `;
-
-          // Update account balance if needed
-          if (
-            change.account_id &&
-            (resolution.actualAmount || change.act_amt)
-          ) {
-            const amount = resolution.actualAmount || change.act_amt;
-            await tx`
-              UPDATE accounts
-              SET balance = balance + ${amount},
-                  updated_at = NOW()
-              WHERE id = ${change.account_id} AND budget_id = ${budgetId}
-            `;
-          }
+          await historyRepository.createHistoryEntry(
+            userId,
+            budgetId,
+            itemEventData,
+            ItemEventStatus.Resolved,
+          );
 
           resolved++;
         } catch (error) {
@@ -470,22 +464,29 @@ export class AtomicOperations {
         }
       }
 
-      // Emit bulk change event
-      const _event = createBulkChangeEvent(
-        resolutions.map((r) => ({
-          entityType: 'item' as const,
-          entityId: r.itemId,
-          data: null,
-        })),
-        {
-          action: 'batch-edit' as const,
-          description: `Batch resolved ${resolved} items, ${failed} failed`,
-        },
-        budgetId,
-        userId,
-        undefined,
-        _correlationId,
-      );
+      // Publish bulk change event for SSE broadcast
+      if (resolved > 0) {
+        const event = createBulkChangeEvent(
+          resolutions.map((r) => ({
+            entityType: 'item' as const,
+            entityId: r.itemId,
+            data: null,
+          })),
+          {
+            action: 'batch-edit' as const,
+            description: `Batch resolved ${resolved} items, ${failed} failed`,
+          },
+          budgetId,
+          userId,
+          undefined,
+          correlationId,
+        );
+
+        // Publish to Redis (non-blocking)
+        redisService.publish('data-changes', event).catch((error) => {
+          console.error('Failed to publish batch resolve event:', error);
+        });
+      }
 
       return {
         success: resolved > 0,
@@ -521,6 +522,7 @@ export class AtomicOperations {
     matches: Array<{
       itemId: string;
       eventPos: number;
+      eventDueDate: string; // ISO date string of the scheduled due date
       isTracking: boolean;
       transaction: {
         amount: number;
@@ -582,6 +584,7 @@ export class AtomicOperations {
             SELECT
               c.*,
               i.name as item_name,
+              i.description as item_description,
               i.account_id,
               i.category_id,
               i.track_actuals,
@@ -610,6 +613,7 @@ export class AtomicOperations {
             const itemResult = await tx`
               SELECT
                 i.name,
+                i.description,
                 i.account_id,
                 i.category_id,
                 i.track_actuals,
@@ -664,8 +668,8 @@ export class AtomicOperations {
               // Use schedule amount as budgeted amount (not transaction amount!)
               amt: scheduledAmount,
               pay_on_date: null, // Will use first transaction date
-              name: null,
-              description: null,
+              name: null, // Use item_name above
+              description: itemResult[0].description, // Item's description (for notes)
             };
           } else {
             // Change record exists - use it
@@ -676,6 +680,8 @@ export class AtomicOperations {
 
           const isTrackingItem = eventData.track_actuals === true;
 
+          console.log(`>>> [BULK-RESOLVE] Processing event ${eventKey}: isTracking=${isTrackingItem}, matchCount=${eventMatches.length}`);
+
           // Step 2b: Add ALL transactions for this event
           for (const match of eventMatches) {
             // Check if hash already exists (idempotency)
@@ -684,44 +690,51 @@ export class AtomicOperations {
               WHERE item_id = ${itemId} AND hash = ${match.transaction.hash}
             `;
 
-            if (hashExists.length === 0) {
-              // Insert transaction with hash for undo support
-              await tx`
-                INSERT INTO transactions (
-                  item_id,
-                  position,
-                  amount,
-                  date,
-                  description,
-                  source,
-                  hash
-                ) VALUES (
-                  ${itemId},
-                  ${eventPos},
-                  ${match.transaction.amount},
-                  ${match.transaction.date},
-                  ${match.transaction.description},
-                  'bank-reconciled',
-                  ${match.transaction.hash}
-                )
-              `;
-
-              // Insert hash for deduplication
-              await tx`
-                INSERT INTO transaction_hashes (
-                  item_id,
-                  hash,
-                  processed_date
-                ) VALUES (
-                  ${itemId},
-                  ${match.transaction.hash},
-                  ${match.transaction.date}
-                )
-                ON CONFLICT (item_id, hash) DO NOTHING
-              `;
-
-              transactionsAddedCount++;
+            if (hashExists.length > 0) {
+              console.log(`>>> [BULK-RESOLVE] DUPLICATE hash skipped: ${match.transaction.hash.slice(0, 12)}...`);
+              continue;
             }
+
+            console.log(`>>> [BULK-RESOLVE] Inserting tx: hash=${match.transaction.hash.slice(0, 12)}..., amt=${match.transaction.amount}, date=${match.transaction.date}`);
+
+            // Insert transaction with hash for undo support
+            await tx`
+              INSERT INTO transactions (
+                item_id,
+                position,
+                amount,
+                date,
+                description,
+                source,
+                hash
+              ) VALUES (
+                ${itemId},
+                ${eventPos},
+                ${match.transaction.amount},
+                ${match.transaction.date},
+                ${match.transaction.description},
+                'bank-reconciled',
+                ${match.transaction.hash}
+              )
+            `;
+
+            // Insert hash for deduplication
+            await tx`
+              INSERT INTO transaction_hashes (
+                item_id,
+                hash,
+                processed_date
+              ) VALUES (
+                ${itemId},
+                ${match.transaction.hash},
+                ${match.transaction.date}
+              )
+              ON CONFLICT (item_id, hash) DO NOTHING
+            `;
+
+            console.log(`>>> [BULK-RESOLVE] Stored hash for dedup: ${match.transaction.hash.slice(0, 12)}...`);
+
+            transactionsAddedCount++;
           }
 
           // Step 2c: Calculate total transactions for this event
@@ -735,21 +748,17 @@ export class AtomicOperations {
           const budgetedAmount = scheduledAmount;
 
           // Step 2d: For tracking items, check if we should resolve
+          console.log(`>>> [BULK-RESOLVE] Resolution check: totalSpent=${totalSpent}, budgeted=${budgetedAmount}, isTracking=${isTrackingItem}`);
+
           if (isTrackingItem && totalSpent < budgetedAmount) {
-            console.log(
-              `[Bulk Resolution] [${correlationId}] Event ${eventKey}: ` +
-                `Transactions added but not resolving (${totalSpent} < ${budgetedAmount})`,
-            );
+            console.log(`>>> [BULK-RESOLVE] NOT resolving: spent (${totalSpent}) < budgeted (${budgetedAmount})`);
             continue; // Skip resolution, transactions were added
           }
 
-          console.log(
-            `[Bulk Resolution] [${correlationId}] Event ${eventKey}: ` +
-              `Resolving with ${eventMatches.length} transactions (total: ${totalSpent}, budgeted: ${budgetedAmount})`,
-          );
+          console.log(`>>> [BULK-RESOLVE] RESOLVING event ${eventKey}: ${eventMatches.length} txs, total=${totalSpent}`);
 
           // Step 2e: Determine due date and paid date
-          // Use earliest transaction date as paid date, change's pay_on_date or transaction date as due date
+          // Due date comes from frontend (calculated from schedule), paid date is earliest transaction
           const earliestTransactionDate = eventMatches.reduce(
             (earliest, m) =>
               !earliest || m.transaction.date < earliest
@@ -758,8 +767,8 @@ export class AtomicOperations {
             '' as string,
           );
 
-          const dueDate =
-            eventData.pay_on_date || earliestTransactionDate || new Date().toISOString();
+          // Use the scheduled due date from the frontend (correct), not pay_on_date (which is different)
+          const dueDate = firstMatch.eventDueDate;
 
           // Step 2f: Use shared createHistoryEntry to handle all resolution logic
           // This eliminates duplication with planner toolbar resolution
@@ -769,6 +778,9 @@ export class AtomicOperations {
           });
 
           // Construct itemEvent object for createHistoryEntry
+          // Use change description if available, otherwise fall back to item description
+          const effectiveDescription = eventData.description || eventData.item_description || undefined;
+
           const itemEventData = {
             id: itemId, // Required by type but not used
             pos: eventPos,
@@ -779,7 +791,7 @@ export class AtomicOperations {
             item: {
               id: itemId,
               nm: eventData.name || eventData.item_name,
-              des: eventData.description || undefined,
+              des: effectiveDescription,
               act: eventData.account_id || undefined,
               cat: eventData.category_id || undefined,
               xfr: undefined,
@@ -788,7 +800,7 @@ export class AtomicOperations {
               ? {
                   id: changeId,
                   nm: eventData.name || undefined,
-                  des: eventData.description || undefined,
+                  des: effectiveDescription,
                   amt: eventData.amt || undefined,
                   act: eventData.account_id || undefined,
                   cat: eventData.category_id || undefined,
@@ -827,6 +839,39 @@ export class AtomicOperations {
         transactionsAddedCount,
         failedCount,
       });
+
+      // Publish bulk change event for SSE broadcast (so UI can refresh)
+      if (resolvedCount > 0 || transactionsAddedCount > 0) {
+        const resolvedItems = [...groupedMatches.entries()]
+          .filter(([_, eventMatches]) => {
+            // Include events that were resolved (tracking items that met threshold, or non-tracking)
+            const firstMatch = eventMatches[0];
+            return !firstMatch.isTracking || resolvedCount > 0;
+          })
+          .map(([key]) => {
+            const [itemId] = key.split('-');
+            return { entityType: 'item' as const, entityId: itemId, data: null };
+          });
+
+        if (resolvedItems.length > 0) {
+          const event = createBulkChangeEvent(
+            resolvedItems,
+            {
+              action: 'batch-edit' as const,
+              description: `Bulk resolved ${resolvedCount} events from ${transactionsAddedCount} transactions`,
+            },
+            budgetId,
+            userId,
+            undefined,
+            correlationId,
+          );
+
+          // Publish to Redis (non-blocking)
+          redisService.publish('data-changes', event).catch((error) => {
+            console.error('Failed to publish bulk resolve transactions event:', error);
+          });
+        }
+      }
 
       return {
         success: resolvedCount > 0 || transactionsAddedCount > 0,

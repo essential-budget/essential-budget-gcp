@@ -32,14 +32,14 @@ const OffersPage: React.FC = () => {
   const { setConfig } = useAppHeaderConfig();
 
   const [offers, setOffers] = useState<OfferResult[]>([]);
-  const [summary, setSummary] = useState<OfferSummary | null>(null);
+  const [_summary, setSummary] = useState<OfferSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<'deterministic' | 'ai-enhanced'>(
     'deterministic',
   );
   const [showConsentModal, setShowConsentModal] = useState(false);
-  const [hasAIConsent, setHasAIConsent] = useState(false);
+  const [_hasAIConsent, setHasAIConsent] = useState(false);
 
   /**
    * Load deterministic offers (no AI, no consent required)

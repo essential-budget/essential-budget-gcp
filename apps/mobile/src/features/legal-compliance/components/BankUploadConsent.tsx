@@ -34,7 +34,7 @@ export const BankUploadConsent: React.FC<BankUploadConsentProps> = ({
   useEffect(() => {
     const checkExistingConsent = async () => {
       if (auth.currentUser) {
-        const hasConsent = await ConsentManager.hasBankUploadConsent(auth.currentUser.uid);
+        const hasConsent = await ConsentManager.hasBankUploadConsent();
         if (hasConsent) {
           onAccept();
         }
@@ -54,7 +54,7 @@ export const BankUploadConsent: React.FC<BankUploadConsentProps> = ({
     setLoading(true);
     try {
       // Record consent
-      await ConsentManager.recordBankUploadConsent(auth.currentUser.uid);
+      await ConsentManager.recordBankUploadConsent();
 
       // Also store in Capacitor Preferences for quick checks
       await StorageUtils.set('bankUploadConsent', 'true');

@@ -6,7 +6,7 @@ import React, {
   useCallback,
 } from 'react';
 import { select } from 'd3-selection';
-import { scaleTime, scaleBand } from 'd3-scale';
+import { scaleBand } from 'd3-scale';
 import { axisBottom, axisLeft } from 'd3-axis';
 import { line, curveMonotoneX } from 'd3-shape';
 import 'd3-transition';
@@ -40,6 +40,7 @@ import { IBudgetTrackerService } from '@/features/budget-tracker/services/IBudge
 import { useChartDataWithHistory } from '../../hooks/useChartDataWithHistory';
 import { useFontSize } from '@/core/hooks/useFontSize';
 import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
+import { StorageUtils } from '@/core/utils/StorageUtils';
 import D3Tooltip, { TooltipPosition } from './d3/D3Tooltip';
 import TreeLegend, { TreeLegendItem } from './d3/TreeLegend';
 import {
@@ -84,9 +85,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   currency,
   budgetTrackerService,
   selectedPeriod = 'monthly',
-  onPeriodChange,
   periodOffset = 0,
-  onPeriodOffsetChange,
   onDateRangeChange,
   onNavigationStateChange,
   onToolbarSettingsButtonChange,
@@ -114,10 +113,6 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
   const [yAxisWidth, setYAxisWidth] = useState(70); // Dynamic width for Y-axis area
   const [sankeyDimensions, setSankeyDimensions] = useState({ width: 0, height: 0 }); // Track effective Sankey dimensions for minimum sizing
   const [svgElement, setSvgElement] = useState<SVGSVGElement | null>(null);
-  const [hoveredBar, setHoveredBar] = useState<{
-    index: number;
-    type: 'income' | 'expense';
-  } | null>(null);
   const [hoveredLegendItem, setHoveredLegendItem] =
     useState<TreeLegendItem | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -131,12 +126,40 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     expenseItems: true,
   });
   const [showAmountsInDiagram, setShowAmountsInDiagram] = useState(false);
+  const [isSettingsLoaded, setIsSettingsLoaded] = useState(false);
   const [tooltipData, setTooltipData] = useState<{
     visible: boolean;
     position: TooltipPosition;
     data: ChartDataPoint | null;
     type: 'income' | 'expense' | 'net' | null;
   }>({ visible: false, position: { x: 0, y: 0 }, data: null, type: null });
+
+  // Load saved settings on mount
+  useEffect(() => {
+    const loadSettings = async () => {
+      const saved = await StorageUtils.getSankeySettings();
+      if (saved) {
+        if (saved.displayLevels) {
+          // Ensure we merge with defaults in case new keys are added later
+          setDisplayLevels(prev => ({ ...prev, ...saved.displayLevels }));
+        }
+        if (saved.showAmountsInDiagram !== undefined) {
+          setShowAmountsInDiagram(saved.showAmountsInDiagram);
+        }
+      }
+      setIsSettingsLoaded(true);
+    };
+    loadSettings();
+  }, []);
+
+  // Save settings when they change
+  useEffect(() => {
+    if (!isSettingsLoaded) return;
+    StorageUtils.saveSankeySettings({
+      displayLevels,
+      showAmountsInDiagram,
+    });
+  }, [displayLevels, showAmountsInDiagram, isSettingsLoaded]);
 
   useEffect(() => {
     if (scrollContainerNode) {
@@ -256,6 +279,10 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
     } else {
       onToolbarSettingsButtonChange?.(null);
     }
+
+    return () => {
+      onToolbarSettingsButtonChange?.(null);
+    };
   }, [chartMode, onToolbarSettingsButtonChange]);
 
   // Process data
@@ -516,11 +543,6 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       .domain(chartData.map((d) => d.label))
       .range([0, dims.innerWidth])
       .padding(0.3);
-
-    // Time scale for line and axis (continuous)
-    const xScale = scaleTime()
-      .domain([chartData[0].date, chartData[chartData.length - 1].date])
-      .range([0, dims.innerWidth]);
 
     const maxValue = Math.max(
       ...chartData.map((d) => Math.max(d.income, d.expense)),
@@ -976,7 +998,7 @@ const D3CashFlowChart: React.FC<CashFlowChartProps> = ({
       svg.select('.line-net').style('opacity', 1);
       svg.selectAll('.dot-group').style('opacity', 1);
     }
-  }, [hoveredBar, hoveredLegendItem, chartData]);
+  }, [hoveredLegendItem, chartData]);
 
   if (error) {
     console.error('Chart history error:', error);

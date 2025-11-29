@@ -24,7 +24,6 @@ import { Repository } from '@/core/repositories/Repository';
 import {
   GridItemEvent,
   ItemEventChange,
-  PlannerHeaderType,
 } from '@my-eb-app/shared/types/budget-tracker';
 import { Observable } from 'rxjs';
 
@@ -108,7 +107,6 @@ export interface ItemChangeService extends Repository<ItemEventChange> {
     eventId: string,
     toIndex: number,
     currentEvents: GridItemEvent[],
-    headerType: PlannerHeaderType | undefined,
   ): Promise<void>;
 
   /**

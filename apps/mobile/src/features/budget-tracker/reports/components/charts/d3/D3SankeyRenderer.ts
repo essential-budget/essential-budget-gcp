@@ -6,9 +6,6 @@ import {
   SankeyNode,
   SankeyLink,
 } from 'd3-sankey';
-import { scaleOrdinal } from 'd3-scale';
-import { quantize } from 'd3-interpolate';
-import { interpolateRainbow } from 'd3-scale-chromatic';
 import { ItemEvent, Category } from '@my-eb-app/shared/types/budget-tracker';
 import { NumberUtils } from '@my-eb-app/shared';
 import { calculateDimensions } from './d3ChartUtils';
@@ -874,13 +871,13 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
     .attr('fill', 'none')
     .attr('opacity', 0.6) // Softer, more translucent like the example
     .style('cursor', 'pointer')
-    .on('mouseenter', function (event, d) {
+    .on('mouseenter', function (_, d) {
       // Highlight link - no size change, just opacity
       select(this).attr('opacity', 0.85);
 
       onLinkHover?.(d as unknown as SankeyDataLink);
     })
-    .on('mouseleave', function (event, d) {
+    .on('mouseleave', function () {
       // Reset link opacity
       select(this).attr('opacity', 0.6);
 
@@ -902,7 +899,7 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
     .attr('rx', 4)
     .attr('ry', 4)
     .style('cursor', 'pointer')
-    .on('mouseenter', function (event, d) {
+    .on('mouseenter', function (_, d) {
       // Highlight node
       select(this).attr('opacity', 0.8);
 
@@ -923,11 +920,9 @@ export function renderSankeyChart(options: RenderSankeyChartOptions): SankeyChar
 
   graph.nodes.forEach((d) => {
     const x0 = d.x0 || 0;
-    const x1 = d.x1 || 0;
     const y0 = d.y0 || 0;
     const y1 = d.y1 || 0;
     const y = (y0 + y1) / 2;
-    const nodeHeight = y1 - y0;
     const node = d as SankeyNode<SankeyDataNode, SankeyDataLink>;
     const nodeName = node.name || '';
     const nodeValue = NumberUtils.formatCurrency(d.value || 0, currency);

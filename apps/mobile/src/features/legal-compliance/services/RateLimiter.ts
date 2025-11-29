@@ -1,13 +1,6 @@
 import { auth } from '@/core/config/firebase-config';
 import { buildApiUrl } from '@/config/api';
 
-interface RateLimitRecord {
-  userId: string;
-  action: string;
-  attempts: number[];
-  date: string;
-  updatedAt: number;
-}
 
 interface RateLimitConfig {
   bankUpload: number;

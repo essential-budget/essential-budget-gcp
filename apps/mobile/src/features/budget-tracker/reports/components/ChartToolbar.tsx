@@ -42,7 +42,6 @@ const ChartToolbar: React.FC<ChartToolbarProps> = ({
   onNextPeriod,
   canGoPrevious = true,
   canGoNext = true,
-  disabled = false,
   settingsButton,
 }) => {
   const popoverRef = useRef<any>(null);

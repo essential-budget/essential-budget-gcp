@@ -8,7 +8,7 @@ import { interpolateRainbow } from 'd3-scale-chromatic';
 import type { HierarchyNode, HierarchyRectangularNode } from 'd3-hierarchy';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useFontSize } from '@/core/hooks/useFontSize';
-import { getScaledChartFonts, getFontScale } from '@/core/utils/FontScaleUtils';
+import { getScaledChartFonts } from '@/core/utils/FontScaleUtils';
 import TreeLegend, { TreeLegendItem } from './d3/TreeLegend';
 import ChartLayout from './ChartLayout';
 
@@ -85,12 +85,6 @@ const D3SunburstChart: React.FC<D3SunburstChartProps> = ({
 
   // Recalculate scaled font sizes when fontSize changes
   const scaledFontSizes = useMemo(() => getScaledChartFonts(), [fontSize]);
-
-  // Calculate scaled legend width for desktop (base: 300px)
-  const legendWidth = useMemo(() => {
-    const scale = getFontScale();
-    return Math.round(300 * scale);
-  }, [fontSize]);
 
   useEffect(() => {
     const dimensions = dimensionsRef.current;

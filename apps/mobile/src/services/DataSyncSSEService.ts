@@ -34,6 +34,7 @@ export type EventType =
   | 'item'
   | 'item-event'
   | 'history'
+  | 'custom-icon'
   | 'bulk'
   | 'composite';
 
@@ -112,6 +113,16 @@ export interface HistoryChangeEvent extends DataChangeEvent {
   entityId: string;
   budgetId: string;
   data: any; // HistoryItem data
+}
+
+/**
+ * Custom icon change event
+ */
+export interface CustomIconChangeEvent extends DataChangeEvent {
+  eventType: 'custom-icon';
+  entityId: string;
+  budgetId: string;
+  data: any; // CustomIcon data
 }
 
 /**
@@ -210,6 +221,12 @@ export function isHistoryChangeEvent(
   event: DataChangeEvent,
 ): event is HistoryChangeEvent {
   return event.eventType === 'history';
+}
+
+export function isCustomIconChangeEvent(
+  event: DataChangeEvent,
+): event is CustomIconChangeEvent {
+  return event.eventType === 'custom-icon';
 }
 
 export function isBulkChangeEvent(
@@ -474,6 +491,7 @@ export class DataSyncSSEService {
       'item',
       'item-event',
       'history',
+      'custom-icon',
       'bulk',
       'composite',
     ];

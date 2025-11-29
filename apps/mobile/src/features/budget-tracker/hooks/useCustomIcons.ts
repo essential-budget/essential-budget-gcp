@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type { CustomIcon, CreateCustomIcon } from '@my-eb-app/shared';
 import {
   getCustomIcons,
@@ -8,6 +8,7 @@ import {
   type IconLimitInfo,
   IconLimitReachedError,
 } from '@/api/custom-icons.api';
+import { ApiService } from '@/services/api/ApiService';
 
 interface UseCustomIconsResult {
   /** List of custom icons for the budget */
@@ -66,6 +67,28 @@ export function useCustomIcons(budgetId: string | undefined): UseCustomIconsResu
   // Load icons when budgetId changes
   useEffect(() => {
     refresh();
+  }, [refresh]);
+
+  // Track if initial load is done to avoid double refresh
+  const isInitialLoadDone = useRef(false);
+
+  // Subscribe to SSE refresh trigger for real-time updates
+  useEffect(() => {
+    const apiService = ApiService.getInstance();
+    const subscription = apiService.customIconRefreshTrigger$.subscribe(
+      (count) => {
+        // Skip initial subscription value (0) and only refresh on changes
+        if (count > 0 && isInitialLoadDone.current) {
+          console.log('[useCustomIcons] SSE refresh triggered, count:', count);
+          refresh();
+        }
+      },
+    );
+
+    // Mark initial load as done after first render
+    isInitialLoadDone.current = true;
+
+    return () => subscription.unsubscribe();
   }, [refresh]);
 
   const addIcon = useCallback(

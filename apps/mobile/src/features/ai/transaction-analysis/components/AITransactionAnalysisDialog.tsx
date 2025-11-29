@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import {
   IonContent,
   IonToast,
-  IonButton,
   IonCard,
   IonCardContent,
   IonSpinner,
@@ -15,10 +14,8 @@ import {
   IonAccordion,
   IonAccordionGroup,
 } from '@ionic/react';
-import { useHistory } from 'react-router-dom';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
 import FieldLabel from '@/core/components/FieldLabel';
-import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { subscriptionService } from '@/core/features/subscription/services/SubscriptionService';
 import { useFormValidationHighlight } from '@/core/hooks/useFormValidationHighlight';
@@ -119,7 +116,7 @@ const AITransactionAnalysisDialog: React.FC<
   const [presentAlert] = useIonAlert();
 
   // Core state
-  const [budgetUser, setBudgetUser] = useState<User | null>(null);
+  const [_budgetUser, setBudgetUser] = useState<User | null>(null);
   const [isLoadingUser, setIsLoadingUser] = useState(true);
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [formData, setFormData] = useState<FormData>({ name: '', cur: 'USD' });
@@ -139,7 +136,7 @@ const AITransactionAnalysisDialog: React.FC<
   // Use extracted hooks
   const workflow = useWorkflowState();
   const matching = useTransactionMatching();
-  const aiMode = useAIMode(budgetUser, userIsPremium);
+  const aiMode = useAIMode(userIsPremium);
 
   // Destructure for backward compatibility
   const {
@@ -168,8 +165,6 @@ const AITransactionAnalysisDialog: React.FC<
 
   const {
     useIntegratedAI: hookUseIntegratedAI,
-    setUseIntegratedAI,
-    effectiveUseIntegratedAI: hookEffectiveUseIntegratedAI,
     isPremium,
     handleToggle,
   } = aiMode;
@@ -190,6 +185,10 @@ const AITransactionAnalysisDialog: React.FC<
       setLocalUseIntegratedAI(null);
       // Reset initial match count
       setInitialMatchCount(0);
+      // Reset file handling state (uploaded files, account names, etc.)
+      fileHandling.reset();
+      // Reset workflow state (step, prompts, responses, errors)
+      workflow.resetWorkflow();
     }
   }, [isOpen, initialUseIntegratedAI]);
 
@@ -444,6 +443,7 @@ const AITransactionAnalysisDialog: React.FC<
     budgetAccounts: budgetAccounts || [],
     plannerItems: plannerItems || [],
     isPremium: effectiveUseIntegratedAI,
+    budgetId: mode === 'planner' ? existingBudgetId : undefined,
     budgetCurrency: mode === 'planner' ? budgetCurrency : undefined,
     onLoadingChange,
     onSuccess: (result) => {
@@ -656,7 +656,7 @@ const AITransactionAnalysisDialog: React.FC<
       setCopied(true);
       setTimeout(() => setCopied(false), 3000);
       setTimeout(() => workflow.goToPasteStep(), 1500);
-    } catch (err) {
+    } catch {
       setError('Failed to copy to clipboard');
     }
   };
@@ -671,7 +671,7 @@ const AITransactionAnalysisDialog: React.FC<
       await navigator.clipboard.writeText(errorText);
       setCopied(true);
       setTimeout(() => setCopied(false), 3000);
-    } catch (err) {
+    } catch {
       setError('Failed to copy errors to clipboard');
     }
   };
@@ -973,8 +973,6 @@ const AITransactionAnalysisDialog: React.FC<
                 ]}
                 error={error || fileHandling.error || aiHandlers.error}
                 copied={copied}
-                mode={mode}
-                onProcess={handleProcessResponse}
                 onCopyErrors={handleCopyErrors}
                 onResponseChange={handleAIResponseChange}
               />
@@ -1059,20 +1057,8 @@ const AITransactionAnalysisDialog: React.FC<
                     let matchesToRemove: typeof selectedMatches;
 
                     if (result && result.errorCount > 0) {
-                      // Some matches failed - only remove the successful ones
-                      // Get the list of failed item IDs
-                      const failedMatches = new Set(
-                        result.errors
-                          .map((error) => {
-                            // Error format might vary, but we can try to extract itemId
-                            // For now, we'll use a heuristic approach
-                            return null;
-                          })
-                          .filter(Boolean),
-                      );
-
-                      // If we can't determine which specific matches failed,
-                      // keep all matches in the list for user to retry
+                      // Some matches failed - keep all matches in the list for user to retry
+                      // (Can't reliably determine which specific matches failed from error format)
                       console.log(
                         `[AITransactionAnalysisDialog] ${result.errorCount} matches failed to resolve`,
                       );

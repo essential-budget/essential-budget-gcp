@@ -80,12 +80,6 @@ export const MarkPositionSchema = z.object({
   position: z.number(),
 });
 
-// Transaction hash schema for API
-export const AddTransactionHashSchema = z.object({
-  hash: z.string(),
-  date: z.date().or(z.string().transform(val => new Date(val))),
-});
-
 // Type exports
 export type ItemBase = z.infer<typeof ItemBaseSchema>;
 
@@ -95,7 +89,6 @@ export type ItemPersisted = z.infer<typeof ItemSchema>;
 export type CreateItem = z.infer<typeof CreateItemSchema>;
 export type UpdateItem = z.infer<typeof UpdateItemSchema>;
 export type MarkPosition = z.infer<typeof MarkPositionSchema>;
-export type AddTransactionHash = z.infer<typeof AddTransactionHashSchema>;
 
 /**
  * ItemTopic - Item type for Google Cloud Pub/Sub messages

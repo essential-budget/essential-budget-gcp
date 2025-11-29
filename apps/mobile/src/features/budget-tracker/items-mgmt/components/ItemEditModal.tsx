@@ -14,7 +14,6 @@ import {
   IonButton,
   IonIcon,
   useIonToast,
-  IonText,
   IonCheckbox,
 } from '@ionic/react';
 import { add, alertCircle, chevronDown } from 'ionicons/icons';
@@ -112,10 +111,8 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
   categories,
   items = [],
 }) => {
-  const { budgetTrackerService, currency, preferences } = useApp();
+  const { budgetTrackerService, currency } = useApp();
   const { isReadOnly } = useBudgetPermission();
-  const [user, setUser] = useState<any>(null);
-  const isPremium = user?.subscription?.status === 'premium';
   const [presentToast] = useIonToast();
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -147,14 +144,6 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
     return () => {
       subscription.unsubscribe();
     };
-  }, [budgetTrackerService]);
-
-  // Subscribe to user for premium check
-  useEffect(() => {
-    const subscription = budgetTrackerService.user$.subscribe((u) => {
-      setUser(u);
-    });
-    return () => subscription.unsubscribe();
   }, [budgetTrackerService]);
 
   // Focus name input when modal opens (with slight delay for modal animation)
@@ -668,7 +657,7 @@ const ItemEditModal: React.FC<ItemEditModalProps> = ({
       // Clear any duplicate error immediately to prevent flash during save
       setIsDuplicateName(false);
       await handleFormSave();
-    } catch (error) {
+    } catch {
       setIsSaving(false);
     }
   };

@@ -1,12 +1,10 @@
 import React from 'react';
 import { IonContent, IonText, IonButton } from '@ionic/react';
 import StandardModalLayout from '@/core/components/StandardModalLayout';
-import type { Budget } from '@my-eb-app/shared/types/budget-tracker';
 
 interface MultiOwnerDeleteErrorDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  budget: Budget;
   ownerCount: number;
 }
 
@@ -18,7 +16,6 @@ interface MultiOwnerDeleteErrorDialogProps {
 const MultiOwnerDeleteErrorDialog: React.FC<MultiOwnerDeleteErrorDialogProps> = ({
   isOpen,
   onClose,
-  budget,
   ownerCount,
 }) => {
   return (

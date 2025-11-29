@@ -148,8 +148,22 @@ export const getColumns = (
     headerName: total.nm,
     width: 120,
     align: 'right' as const,
-    valueFormatter: (params: { value: number }) =>
-      NumberUtils.formatCurrency(params.value ?? 0, currency),
+    valueFormatter: (params: any) => {
+      // Hide the running balance if this is not the account associated with the event
+      const rowData = params.data as GridItemEvent;
+
+      // If it's a header, we don't show balances in these columns
+      if (!rowData || isItemEventHeader(rowData)) {
+        return '';
+      }
+
+      // If the column's account name doesn't match the row's account name, hide the value
+      if (total.nm !== rowData.item?.account?.nm) {
+        return '';
+      }
+
+      return NumberUtils.formatCurrency(params.value ?? 0, currency);
+    },
     cellClass: (params: any) => {
       const classes = [];
       if (params.value < 0) classes.push('negative-value');

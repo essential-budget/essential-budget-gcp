@@ -1,0 +1,183 @@
+#!/bin/bash
+
+# Reset E2E Test PostgreSQL Database
+# This script DROPS and recreates the E2E test database, then runs all migrations
+# Used by Playwright E2E tests to ensure a clean database state
+#
+# Works in both:
+# - Local development (macOS with Postgres.app)
+# - CI environment (GitHub Actions with PostgreSQL service container)
+
+set -euo pipefail
+
+# Configuration
+DATABASE_NAME="my_eb_app_e2e"
+
+# Detect CI environment and configure accordingly
+if [ -n "${CI:-}" ]; then
+    # CI environment (GitHub Actions)
+    DATABASE_USER="${PGUSER:-postgres}"
+    DATABASE_HOST="${PGHOST:-localhost}"
+    DATABASE_PASSWORD="${PGPASSWORD:-postgres}"
+    export PGPASSWORD="$DATABASE_PASSWORD"
+
+    # Use system PostgreSQL commands (available on Ubuntu runners)
+    PG_ISREADY="pg_isready"
+    DROPDB="dropdb"
+    CREATEDB="createdb"
+    PSQL="psql"
+else
+    # Local development (macOS with Postgres.app)
+    DATABASE_USER="${USER}"
+    DATABASE_HOST="localhost"
+    POSTGRES_APP_PATH="/Applications/Postgres.app"
+
+    # Try PostgreSQL 18 first, fall back to 17
+    if [ -d "$POSTGRES_APP_PATH/Contents/Versions/18/bin" ]; then
+        POSTGRES_BIN_PATH="$POSTGRES_APP_PATH/Contents/Versions/18/bin"
+    elif [ -d "$POSTGRES_APP_PATH/Contents/Versions/17/bin" ]; then
+        POSTGRES_BIN_PATH="$POSTGRES_APP_PATH/Contents/Versions/17/bin"
+    else
+        echo "Error: Postgres.app not found. Please install Postgres.app."
+        exit 1
+    fi
+
+    PG_ISREADY="$POSTGRES_BIN_PATH/pg_isready"
+    DROPDB="$POSTGRES_BIN_PATH/dropdb"
+    CREATEDB="$POSTGRES_BIN_PATH/createdb"
+    PSQL="$POSTGRES_BIN_PATH/psql"
+fi
+
+# Color codes for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
+
+# Helper functions
+log_info() {
+    echo -e "${BLUE}[E2E]${NC} $1"
+}
+
+log_success() {
+    echo -e "${GREEN}[E2E]${NC} $1"
+}
+
+log_warning() {
+    echo -e "${YELLOW}[E2E]${NC} $1"
+}
+
+log_error() {
+    echo -e "${RED}[E2E]${NC} $1"
+}
+
+# Check if PostgreSQL is running
+check_postgres_running() {
+    if ! "$PG_ISREADY" -h "$DATABASE_HOST" -q 2>/dev/null; then
+        log_error "PostgreSQL server is not running"
+        if [ -z "${CI:-}" ]; then
+            echo "Please start Postgres.app and try again"
+        fi
+        exit 1
+    fi
+}
+
+# Drop database if exists
+drop_database() {
+    log_warning "Dropping E2E database '$DATABASE_NAME' if it exists..."
+    "$DROPDB" --if-exists -h "$DATABASE_HOST" -U "$DATABASE_USER" "$DATABASE_NAME"
+    log_success "Database dropped"
+}
+
+# Create database
+create_database() {
+    log_info "Creating E2E database '$DATABASE_NAME'..."
+    "$CREATEDB" -h "$DATABASE_HOST" -U "$DATABASE_USER" "$DATABASE_NAME"
+    log_success "Database created"
+}
+
+# Run migrations
+run_migrations() {
+    log_info "Running database migrations..."
+
+    # Get script directory
+    SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+    MIGRATIONS_DIR="$SCRIPT_DIR/../../../apps/backend/migrations"
+
+    if [ ! -d "$MIGRATIONS_DIR" ]; then
+        log_error "Migrations directory not found: $MIGRATIONS_DIR"
+        exit 1
+    fi
+
+    # Create migrations tracking table
+    log_info "Creating migrations tracking table..."
+    "$PSQL" -h "$DATABASE_HOST" -U "$DATABASE_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 <<SQL
+CREATE TABLE IF NOT EXISTS migrations (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  executed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+SQL
+
+    if [ $? -ne 0 ]; then
+        log_error "Failed to create migrations tracking table"
+        exit 1
+    fi
+
+    # Count total migrations
+    TOTAL_MIGRATIONS=$(ls -1 "$MIGRATIONS_DIR"/*.sql 2>/dev/null | wc -l | xargs)
+    CURRENT=0
+
+    # Run each migration file in order
+    for migration in "$MIGRATIONS_DIR"/*.sql; do
+        if [ -f "$migration" ]; then
+            filename=$(basename "$migration")
+            CURRENT=$((CURRENT + 1))
+
+            # Only show progress every 10 migrations or for first/last
+            if [ $CURRENT -eq 1 ] || [ $CURRENT -eq $TOTAL_MIGRATIONS ] || [ $((CURRENT % 10)) -eq 0 ]; then
+                log_info "Running migration [$CURRENT/$TOTAL_MIGRATIONS]: $filename"
+            fi
+
+            # Run migration and record it in a transaction
+            "$PSQL" -h "$DATABASE_HOST" -U "$DATABASE_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 -q <<SQL
+BEGIN;
+\i $migration
+INSERT INTO migrations (name) VALUES ('$filename');
+COMMIT;
+SQL
+
+            if [ $? -ne 0 ]; then
+                log_error "Migration $filename failed"
+                exit 1
+            fi
+        fi
+    done
+
+    log_success "All $TOTAL_MIGRATIONS migrations completed"
+}
+
+# Main execution
+main() {
+    echo ""
+    log_info "Resetting E2E Test Database..."
+    echo ""
+
+    # Check if running
+    check_postgres_running
+
+    # Drop and recreate
+    drop_database
+    create_database
+
+    # Run migrations
+    run_migrations
+
+    echo ""
+    log_success "E2E database ready: $DATABASE_NAME"
+    echo ""
+}
+
+# Run main function
+main "$@"

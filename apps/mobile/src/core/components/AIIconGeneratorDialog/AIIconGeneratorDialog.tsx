@@ -329,7 +329,7 @@ const AIIconGeneratorDialog: React.FC<AIIconGeneratorDialogProps> = ({
       await navigator.clipboard.writeText(generatedPrompt);
       setPromptCopied(true);
       setTimeout(() => setPromptCopied(false), 2000);
-    } catch (err) {
+    } catch {
       setError('Failed to copy prompt to clipboard');
     }
   };
@@ -339,7 +339,7 @@ const AIIconGeneratorDialog: React.FC<AIIconGeneratorDialogProps> = ({
       await navigator.clipboard.writeText(errorCorrectionPrompt);
       setFixPromptCopied(true);
       setTimeout(() => setFixPromptCopied(false), 2000);
-    } catch (err) {
+    } catch {
       setError('Failed to copy fix prompt to clipboard');
     }
   };

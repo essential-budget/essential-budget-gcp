@@ -38,8 +38,7 @@ import {
   trashOutline,
   cartOutline,
   trendingDownOutline,
-  trendingUpOutline,
-  removeOutline
+  trendingUpOutline
 } from 'ionicons/icons';
 import { 
   GroceryList, 
@@ -60,7 +59,6 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
   const { budgetTrackerService } = useApp();
   const [list, setList] = useState<GroceryList | null>(null);
   const [loading, setLoading] = useState(false);
-  const [generationTime, setGenerationTime] = useState<number>(0);
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
@@ -80,13 +78,11 @@ export const GroceryListOptimizer: React.FC<GroceryListOptimizerProps> = ({
         return;
       }
 
-      const location = { state: 'CA', city: 'San Francisco' };
-      const smartList = await optimizationService.generateSmartList(userId, location);
+      const smartList = await optimizationService.generateSmartList();
       
       setList(smartList);
       const elapsed = (Date.now() - startTime) / 1000;
-      setGenerationTime(elapsed);
-      
+
       setToastMessage(`List created in ${elapsed.toFixed(1)}s (saved ~15 minutes)`);
       setShowToast(true);
     } catch (error) {

@@ -1,19 +1,11 @@
 import React from 'react';
 import {
-  IonCard,
-  IonCardContent,
-  IonCardHeader,
-  IonCardSubtitle,
-  IonCardTitle,
   IonIcon,
   IonBadge,
   IonButton,
-  IonGrid,
-  IonRow,
-  IonCol,
 } from '@ionic/react';
-import { create, time, sparkles, copy } from 'ionicons/icons';
-import { Bot, Sparkles, PenTool } from 'lucide-react';
+import { create, time, copy } from 'ionicons/icons';
+import { Bot } from 'lucide-react';
 
 export type BudgetCreationMethod = 'manual' | 'byoai' | 'integrated-ai';
 

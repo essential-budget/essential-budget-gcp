@@ -110,9 +110,6 @@ export class EntityHasher {
     // This allows excluding 'account.bal' when we're at 'account'
     for (const excludePath of keysToExclude) {
       if (excludePath.includes('.')) {
-        const pathParts = excludePath.split('.');
-        const currentParts = currentPath.split('.');
-
         // If the exclude path starts with the current path, check if we should exclude
         if (
           excludePath.startsWith(`${currentPath}.`) ||

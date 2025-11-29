@@ -21,7 +21,7 @@ export interface AIModeResult {
  * @param userIsPremium - Whether user has active premium subscription
  * @returns AI mode state and toggle handler
  */
-export function useAIMode(_budgetUser: unknown, userIsPremium: boolean): AIModeResult {
+export function useAIMode(userIsPremium: boolean): AIModeResult {
   const { settings, refreshSettings } = useApp();
 
   // Read from settings, default to true for premium users

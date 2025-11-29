@@ -145,7 +145,7 @@ describe('Items & Bulk Operations Tests', () => {
       method: 'POST',
       path: `/api/budgets/${budgetId}/accounts`,
       token: testUser.token,
-      body: { nm: 'Checking Account', bal: 100000 },
+      body: { nm: 'Checking Account', bal: 100000, sort: 1 },
       expectedStatus: 201,
     });
     accountId = (account1Response.data as { id: string }).id;
@@ -154,7 +154,7 @@ describe('Items & Bulk Operations Tests', () => {
       method: 'POST',
       path: `/api/budgets/${budgetId}/accounts`,
       token: testUser.token,
-      body: { nm: 'Savings Account', bal: 200000 },
+      body: { nm: 'Savings Account', bal: 200000, sort: 2 },
       expectedStatus: 201,
     });
     secondAccountId = (account2Response.data as { id: string }).id;
@@ -397,12 +397,12 @@ describe('Items & Bulk Operations Tests', () => {
           oldAccountId: secondAccountId,
           // newAccountId is intentionally omitted/null
         },
-        expectedStatus: 500, // Currently returns 500, should ideally be 400 with a proper error message
+        expectedStatus: 400,
       });
 
       // The operation should fail because items must have an account
       const errorResult = response.data as { error: string };
-      expect(errorResult).toHaveProperty('error');
+      expect(errorResult).toHaveProperty('error', 'newAccountId is required');
       console.log('  ✅ Orphaning attempt properly rejected (items must have an account)');
     });
   });
@@ -701,7 +701,7 @@ describe('Items & Bulk Operations Tests', () => {
         method: 'POST',
         path: `/api/budgets/${tempBudgetId}/accounts`,
         token: testUser.token,
-        body: { nm: 'Temp Account', bal: 0 },
+        body: { nm: 'Temp Account', bal: 0, sort: 1 },
         expectedStatus: 201,
       });
 

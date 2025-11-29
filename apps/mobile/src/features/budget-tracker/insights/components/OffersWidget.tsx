@@ -23,7 +23,6 @@ import {
 import { openOutline, checkmarkCircle } from 'ionicons/icons';
 import type { OfferResult } from '@/api/offers.api';
 import { affiliateAnalytics } from '@/services/affiliate-analytics.service';
-import { NumberUtils } from '@/core/utils/NumberUtils';
 import './OffersWidget.scss';
 
 interface OffersWidgetProps {
@@ -36,10 +35,9 @@ interface OffersWidgetProps {
 interface OfferCardProps {
   offer: OfferResult;
   position: number;
-  mode: 'deterministic' | 'ai-enhanced';
 }
 
-const OfferCard: React.FC<OfferCardProps> = ({ offer, position, mode }) => {
+const OfferCard: React.FC<OfferCardProps> = ({ offer, position }) => {
   const [viewStartTime] = useState(Date.now());
   const hasTrackedView = useRef(false);
 
@@ -283,12 +281,7 @@ export const OffersWidget: React.FC<OffersWidgetProps> = ({
 
       <div className="offers-list">
         {sortedOffers.map((offer, index) => (
-          <OfferCard
-            key={offer.id}
-            offer={offer}
-            position={index}
-            mode={mode}
-          />
+          <OfferCard key={offer.id} offer={offer} position={index} />
         ))}
       </div>
     </div>

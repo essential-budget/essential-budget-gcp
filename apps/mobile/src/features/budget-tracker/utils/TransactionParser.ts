@@ -30,8 +30,7 @@ export class TransactionParser {
    * Parse transaction file content using intelligent parser
    */
   static async parse(
-    content: string,
-    fileType?: 'csv' | 'tsv' | 'txt'
+    content: string
   ): Promise<ParseResult> {
     try {
       // Use the intelligent parser
@@ -95,27 +94,7 @@ export class TransactionParser {
   static async parseFile(file: File): Promise<ParseResult> {
     try {
       const content = await file.text();
-      const extension = file.name.split('.').pop()?.toLowerCase();
-
-      let fileType: 'csv' | 'tsv' | 'txt' | undefined;
-
-      switch (extension) {
-        case 'csv':
-          fileType = 'csv';
-          break;
-        case 'tsv':
-        case 'tab':
-          fileType = 'tsv';
-          break;
-        case 'txt':
-          fileType = 'txt';
-          break;
-        default:
-          // Will auto-detect delimiter
-          fileType = undefined;
-      }
-
-      return this.parse(content, fileType);
+      return this.parse(content);
     } catch (error) {
       return {
         success: false,

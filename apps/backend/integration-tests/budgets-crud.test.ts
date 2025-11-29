@@ -645,7 +645,7 @@ describe('Real API Integration Tests', () => {
           email: testUser2.email,
           permission: 'edit',
         },
-        expectedStatus: 200,
+        expectedStatus: 201,
       });
 
       // Get share count before making public
@@ -701,6 +701,18 @@ describe('Real API Integration Tests', () => {
 
     it('should preserve shares when making public budget private', async () => {
       console.log('🔒 Testing: Share preservation when making private');
+
+      // Ensure budget is public first (idempotent check)
+      try {
+        await apiCall({
+          method: 'POST',
+          path: `/api/budgets/${sharedBudgetId}/make-public`,
+          token: testUser1.token,
+          expectedStatus: 200,
+        });
+      } catch {
+        // Ignore if already public
+      }
 
       // Get share count before making private
       const beforeShares = await apiCall({
@@ -798,7 +810,7 @@ describe('Real API Integration Tests', () => {
           email: testUser2.email,
           permission: 'owner',
         },
-        expectedStatus: 200,
+        expectedStatus: 201,
       });
 
       // User2 accepts the share by accessing the budget
@@ -819,6 +831,330 @@ describe('Real API Integration Tests', () => {
 
       expect(response.data).toHaveProperty('success', true);
       console.log('  ✅ Budget with multiple owners can be made public');
+    });
+  });
+
+  describe('Budget Lifecycle Operations', () => {
+    let lifecycleBudgetId: string;
+    let lifecycleAccountId: string;
+    let lifecycleCategoryId: string;
+
+    beforeAll(async () => {
+      // Create a budget with some data for lifecycle tests
+      const budgetRes = await apiCall({
+        method: 'POST',
+        path: '/api/budgets',
+        token: testUser1.token,
+        body: { nm: 'Lifecycle Test Budget', cur: 'USD' },
+        expectedStatus: 201,
+      });
+      lifecycleBudgetId = budgetRes.data.id;
+
+      // Add account
+      const accountRes = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${lifecycleBudgetId}/accounts`,
+        token: testUser1.token,
+        body: { nm: 'Lifecycle Account', bal: 50000, sort: 1 },
+        expectedStatus: 201,
+      });
+      lifecycleAccountId = accountRes.data.id;
+
+      // Add category
+      const categoryRes = await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${lifecycleBudgetId}/categories`,
+        token: testUser1.token,
+        body: { nm: 'Lifecycle Category', typ: 'E', sort: 1 },
+        expectedStatus: 201,
+      });
+      lifecycleCategoryId = categoryRes.data.id;
+
+      // Add item
+      await apiCall({
+        method: 'POST',
+        path: `/api/budgets/${lifecycleBudgetId}/items`,
+        token: testUser1.token,
+        body: {
+          nm: 'Lifecycle Item',
+          cat: lifecycleCategoryId,
+          act: lifecycleAccountId,
+          auto: false,
+          sort: 1,
+        },
+        expectedStatus: 201,
+      });
+    });
+
+    describe('POST /api/budgets/:id/restore', () => {
+      it('should require edit permission', async () => {
+        const response = await apiCall({
+          method: 'POST',
+          path: `/api/budgets/${lifecycleBudgetId}/restore`,
+          token: testUser2.token,
+          expectedStatus: 403,
+        });
+
+        expect(response.data.error).toBeDefined();
+        console.log('  ✅ Restore requires edit permission');
+      });
+
+      it('should return 403/404 for non-existent budget', async () => {
+        const response = await apiCall({
+          method: 'POST',
+          path: '/api/budgets/00000000-0000-0000-0000-000000000000/restore',
+          token: testUser1.token,
+        });
+
+        // API returns 403 to not leak budget existence
+        expect([403, 404]).toContain(response.status);
+        console.log('  ✅ Non-existent budget returns 403/404');
+      });
+    });
+
+    describe('DELETE /api/budgets/:id/cascade', () => {
+      it('should permanently delete budget and all children', async () => {
+        // Create a new budget for cascade delete test
+        const budgetRes = await apiCall({
+          method: 'POST',
+          path: '/api/budgets',
+          token: testUser1.token,
+          body: { nm: 'Cascade Delete Budget' },
+          expectedStatus: 201,
+        });
+        const cascadeBudgetId = budgetRes.data.id;
+
+        // Add some data
+        const accountRes = await apiCall({
+          method: 'POST',
+          path: `/api/budgets/${cascadeBudgetId}/accounts`,
+          token: testUser1.token,
+          body: { nm: 'Cascade Account', bal: 1000, sort: 1 },
+          expectedStatus: 201,
+        });
+
+        const categoryRes = await apiCall({
+          method: 'POST',
+          path: `/api/budgets/${cascadeBudgetId}/categories`,
+          token: testUser1.token,
+          body: { nm: 'Cascade Category', typ: 'E' },
+          expectedStatus: 201,
+        });
+
+        await apiCall({
+          method: 'POST',
+          path: `/api/budgets/${cascadeBudgetId}/items`,
+          token: testUser1.token,
+          body: {
+            nm: 'Cascade Item',
+            cat: categoryRes.data.id,
+            act: accountRes.data.id,
+            auto: false,
+            sort: 1,
+          },
+          expectedStatus: 201,
+        });
+
+        // Cascade delete
+        const deleteRes = await apiCall({
+          method: 'DELETE',
+          path: `/api/budgets/${cascadeBudgetId}/cascade`,
+          token: testUser1.token,
+          expectedStatus: 200,
+        });
+
+        expect(deleteRes.data.success).toBe(true);
+
+        // Verify budget is gone
+        const getRes = await apiCall({
+          method: 'GET',
+          path: `/api/budgets/${cascadeBudgetId}`,
+          token: testUser1.token,
+        });
+
+        expect([403, 404]).toContain(getRes.status);
+        console.log('  ✅ Cascade delete removes budget and all children');
+      });
+
+      it('should require owner permission', async () => {
+        // Share lifecycle budget with testUser2 as editor
+        await apiCall({
+          method: 'POST',
+          path: `/api/budgets/${lifecycleBudgetId}/share`,
+          token: testUser1.token,
+          body: { email: testUser2.email, permission: 'edit' },
+          expectedStatus: 201,
+        });
+
+        // Editor should not be able to cascade delete
+        const response = await apiCall({
+          method: 'DELETE',
+          path: `/api/budgets/${lifecycleBudgetId}/cascade`,
+          token: testUser2.token,
+          expectedStatus: 403,
+        });
+
+        expect(response.data.error).toContain('owner');
+        console.log('  ✅ Cascade delete requires owner permission');
+      });
+    });
+
+    describe('POST /api/budgets/reorder', () => {
+      it('should reorder budgets for user', async () => {
+        // Create a couple more budgets
+        const budget2 = await apiCall({
+          method: 'POST',
+          path: '/api/budgets',
+          token: testUser1.token,
+          body: { nm: 'Reorder Budget 2' },
+          expectedStatus: 201,
+        });
+
+        const response = await apiCall({
+          method: 'POST',
+          path: '/api/budgets/reorder',
+          token: testUser1.token,
+          body: {
+            budgetId: budget2.data.id,
+            newPosition: 0,
+          },
+          expectedStatus: 200,
+        });
+
+        expect(response.data.message).toBeDefined();
+        console.log('  ✅ Budget reorder request accepted');
+      });
+
+      it('should validate input parameters', async () => {
+        const response = await apiCall({
+          method: 'POST',
+          path: '/api/budgets/reorder',
+          token: testUser1.token,
+          body: {
+            // Missing required fields
+          },
+          expectedStatus: 400,
+        });
+
+        expect(response.data.error).toBeDefined();
+        console.log('  ✅ Reorder validates input parameters');
+      });
+
+      it('should only affect user-owned/shared budgets', async () => {
+        // Try to reorder testUser2's budget
+        const user2Budget = await apiCall({
+          method: 'POST',
+          path: '/api/budgets',
+          token: testUser2.token,
+          body: { nm: 'User2 Reorder Budget' },
+          expectedStatus: 201,
+        });
+
+        const response = await apiCall({
+          method: 'POST',
+          path: '/api/budgets/reorder',
+          token: testUser1.token,
+          body: {
+            budgetId: user2Budget.data.id,
+            newPosition: 0,
+          },
+          expectedStatus: 403,
+        });
+
+        expect(response.data.error).toBeDefined();
+        console.log('  ✅ Cannot reorder budgets user does not have access to');
+      });
+    });
+
+    describe('GET /api/budgets/:id/owner-count', () => {
+      it('should return 1 for sole owner', async () => {
+        // Create a budget with single owner
+        const budget = await apiCall({
+          method: 'POST',
+          path: '/api/budgets',
+          token: testUser1.token,
+          body: { nm: 'Sole Owner Budget' },
+          expectedStatus: 201,
+        });
+
+        const response = await apiCall({
+          method: 'GET',
+          path: `/api/budgets/${budget.data.id}/owner-count`,
+          token: testUser1.token,
+          expectedStatus: 200,
+        });
+
+        expect(response.data.ownerCount).toBe(1);
+        console.log('  ✅ Owner count is 1 for sole owner');
+      });
+
+      it('should return count of accepted owners', async () => {
+        // Create budget and add another owner
+        const budget = await apiCall({
+          method: 'POST',
+          path: '/api/budgets',
+          token: testUser1.token,
+          body: { nm: 'Multi Owner Count Budget' },
+          expectedStatus: 201,
+        });
+
+        // Share as owner
+        await apiCall({
+          method: 'POST',
+          path: `/api/budgets/${budget.data.id}/share`,
+          token: testUser1.token,
+          body: { email: testUser2.email, permission: 'owner' },
+          expectedStatus: 201,
+        });
+
+        // testUser2 accesses to accept
+        await apiCall({
+          method: 'GET',
+          path: `/api/budgets/${budget.data.id}`,
+          token: testUser2.token,
+          expectedStatus: 200,
+        });
+
+        const response = await apiCall({
+          method: 'GET',
+          path: `/api/budgets/${budget.data.id}/owner-count`,
+          token: testUser1.token,
+          expectedStatus: 200,
+        });
+
+        expect(response.data.ownerCount).toBe(2);
+        console.log('  ✅ Owner count includes accepted owners');
+      });
+
+      it('should not count viewers/editors as owners', async () => {
+        // Create budget and share as editor
+        const budget = await apiCall({
+          method: 'POST',
+          path: '/api/budgets',
+          token: testUser1.token,
+          body: { nm: 'Editor Not Owner Budget' },
+          expectedStatus: 201,
+        });
+
+        await apiCall({
+          method: 'POST',
+          path: `/api/budgets/${budget.data.id}/share`,
+          token: testUser1.token,
+          body: { email: testUser2.email, permission: 'edit' },
+          expectedStatus: 201,
+        });
+
+        const response = await apiCall({
+          method: 'GET',
+          path: `/api/budgets/${budget.data.id}/owner-count`,
+          token: testUser1.token,
+          expectedStatus: 200,
+        });
+
+        // Should still be 1 (only testUser1 is owner)
+        expect(response.data.ownerCount).toBe(1);
+        console.log('  ✅ Editors are not counted as owners');
+      });
     });
   });
 

@@ -1,7 +1,6 @@
 import React from 'react';
-import { IonModal, IonContent, IonIcon } from '@ionic/react';
+import { IonModal, IonContent } from '@ionic/react';
 import { Bot } from 'lucide-react';
-import { sparklesOutline, checkmarkCircle, ellipse } from 'ionicons/icons';
 
 export type LoadingStage = 'analyzing' | 'creating' | 'finalizing';
 
@@ -10,7 +9,6 @@ interface AILoadingModalProps {
   isProcessingAI: boolean;
   loadingStage: LoadingStage;
   loadingMessage: string;
-  mode?: 'budget' | 'planner';
 }
 
 export const AILoadingModal: React.FC<AILoadingModalProps> = ({
@@ -18,7 +16,6 @@ export const AILoadingModal: React.FC<AILoadingModalProps> = ({
   isProcessingAI,
   loadingStage,
   loadingMessage,
-  mode = 'budget',
 }) => {
   return (
     <IonModal isOpen={isOpen} backdropDismiss={false} showBackdrop={true}>

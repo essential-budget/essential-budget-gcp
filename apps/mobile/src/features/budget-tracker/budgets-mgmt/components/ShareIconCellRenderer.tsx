@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import { IonIcon, IonPopover, IonContent, IonList, IonItem, IonSpinner } from '@ionic/react';
 import { peopleOutline, lockClosedOutline, chevronDown, globeOutline } from 'ionicons/icons';
 import { Budget } from '@my-eb-app/shared/types/budget-tracker';

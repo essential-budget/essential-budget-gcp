@@ -47,9 +47,7 @@ export class ApiCategoryService implements CategoryService {
       category.sort = category.sort ?? 0;
       const created = await this.apiService.createCategory(category);
       if (select) {
-        const categories = await firstValueFrom(this.categories$);
-        const index = categories?.findIndex((c) => c.id === created.id) ?? 0;
-        this.apiService.selectCategory(created, index);
+        this.apiService.selectCategory(created);
       }
     } else {
       // Update existing category
@@ -57,8 +55,7 @@ export class ApiCategoryService implements CategoryService {
       if (select) {
         const categories = await firstValueFrom(this.categories$);
         const updated = categories?.find((c) => c.id === category.id) || category;
-        const index = categories?.findIndex((c) => c.id === category.id) ?? 0;
-        this.apiService.selectCategory(updated, index);
+        this.apiService.selectCategory(updated);
       }
     }
   }
@@ -66,8 +63,7 @@ export class ApiCategoryService implements CategoryService {
   selectCategory(categoryId: string): void {
     firstValueFrom(this.categories$).then((categories) => {
       const category = categories?.find((c) => c.id === categoryId) || null;
-      const index = categories?.findIndex((c) => c.id === categoryId) ?? 0;
-      this.apiService.selectCategory(category, index);
+      this.apiService.selectCategory(category);
     });
   }
 
@@ -140,7 +136,7 @@ export class ApiCategoryService implements CategoryService {
     for (const category of categories) {
       if (category.id) {
         // Extract only the update fields (exclude id, bgt, and other read-only fields)
-        const { id, bgt, ...updates } = category;
+        const { id, bgt: _bgt, ...updates } = category;
 
         await this.apiService.updateCategory(id, updates);
       }
@@ -166,11 +162,11 @@ export class ApiCategoryService implements CategoryService {
     return categories.find((c) => c.id === id) || null;
   }
 
-  async create(item: Category, batch?: any): Promise<void> {
+  async create(item: Category): Promise<void> {
     await this.apiService.createCategory(item);
   }
 
-  async update(item: Partial<Category> & { id: string }, batch?: any): Promise<void> {
+  async update(item: Partial<Category> & { id: string }): Promise<void> {
     await this.apiService.updateCategory(item.id, item);
   }
 

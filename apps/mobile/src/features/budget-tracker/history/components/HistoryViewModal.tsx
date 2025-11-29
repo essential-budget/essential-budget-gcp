@@ -99,7 +99,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
       const validation =
         await budgetTrackerService.canUndoHistoryItem(historyItem);
       setUndoValidation(validation);
-    } catch (error) {
+    } catch {
       setUndoValidation({
         canUndo: false,
         reason: 'Error checking undo eligibility',
@@ -135,7 +135,7 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
     try {
       const date = timestamp.toDate ? timestamp : new Date(timestamp);
       return format(date, 'MMM dd, yyyy');
-    } catch (error) {
+    } catch {
       return 'Invalid Date';
     }
   };
@@ -290,11 +290,13 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                   {historyItem.chg?.txs && historyItem.chg.txs.length > 0 ? (
                     // Tracked spending: show Actual Amount and Budgeted Amount
                     (() => {
-                      const actualAmount = historyItem.chg.txs.reduce(
-                        (sum: number, tx: any) => sum + Math.abs(tx.amount),
+                      const netTotal = historyItem.chg.txs.reduce(
+                        (sum: number, tx: any) => sum + tx.amount,
                         0,
                       );
+                      const actualAmount = Math.abs(netTotal);
                       const budgetedAmount = historyItem.bgtAmt ?? historyItem.amt;
+                      const absBudgetedAmount = Math.abs(budgetedAmount);
 
                       return (
                         <div
@@ -312,20 +314,20 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
                                 {NumberUtils.formatCurrency(actualAmount, currency)}
                               </IonText>
                               {/* Show difference if budgeted and actual differ */}
-                              {budgetedAmount !== actualAmount && (
+                              {absBudgetedAmount !== actualAmount && (
                                 <IonText
                                   color={
-                                    actualAmount > budgetedAmount
+                                    actualAmount > absBudgetedAmount
                                       ? 'warning'
                                       : 'success'
                                   }
                                   style={{ fontSize: '0.85em' }}
                                 >
                                   ({NumberUtils.formatCurrency(
-                                    Math.abs(actualAmount - budgetedAmount),
+                                    Math.abs(actualAmount - absBudgetedAmount),
                                     currency,
                                   )}{' '}
-                                  {actualAmount > budgetedAmount ? 'over' : 'under'})
+                                  {actualAmount > absBudgetedAmount ? 'over' : 'under'})
                                 </IonText>
                               )}
                             </div>
@@ -399,15 +401,18 @@ const HistoryViewModal: React.FC<HistoryViewModalProps> = ({
               {historyItem.chg?.txs && historyItem.chg.txs.length > 0 &&
                 (() => {
                   // Calculate total spent from transactions (use absolute values for display)
-                  const totalSpent =
+                  const netTotal =
                     historyItem.chg?.txs?.reduce(
-                      (sum: number, tx: any) => sum + Math.abs(tx.amount),
+                      (sum: number, tx: any) => sum + tx.amount,
                       0,
                     ) || 0;
+                  const totalSpent = Math.abs(netTotal);
                   const budget = historyItem.bgtAmt ?? 0;
+                  const absBudget = Math.abs(budget);
+                  
                   const percentage =
-                    budget > 0 ? Math.round((totalSpent / budget) * 100) : 0;
-                  const difference = totalSpent - budget;
+                    absBudget > 0 ? Math.round((totalSpent / absBudget) * 100) : 0;
+                  const difference = totalSpent - absBudget;
 
                   return (
                     <IonItem>

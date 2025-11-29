@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { useMemo, useCallback, useRef, useEffect } from 'react';
 import { DataGrid, DataGridColumn } from '@/core/components/DataGrid';
 import { NumberUtils } from '@/core/utils/NumberUtils';
 import { DateUtils, DateFormatType } from '@my-eb-app/shared';
-import { GridReadyEvent, IDatasource } from 'ag-grid-community';
+import { GridReadyEvent, GridApi, BodyScrollEndEvent } from 'ag-grid-community';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
 import { HistoryItem } from '@my-eb-app/shared/types/budget-tracker';
@@ -11,7 +11,7 @@ import './HistoryGrid.scss';
 export const getHistoryColumns = (
   currency: string,
   dateFormat: DateFormatType,
-  onShowItemInfo?: (historyItem: HistoryItem) => void,
+  _onShowItemInfo?: (historyItem: HistoryItem) => void,
 ): DataGridColumn[] => [
   {
     key: 'sts',
@@ -84,7 +84,7 @@ export const getHistoryColumns = (
         }
 
         return DateUtils.formatDateCompact(date, dateFormat);
-      } catch (error) {
+      } catch {
         return '';
       }
     },
@@ -92,35 +92,89 @@ export const getHistoryColumns = (
 ];
 
 interface HistoryItemsGridProps {
+  historyItems?: HistoryItem[];
+  selectedHistoryItem?: HistoryItem;
   onGridReady?: (params: GridReadyEvent) => void;
-  useInfiniteScroll?: boolean;
-  datasource?: IDatasource;
   columns?: DataGridColumn[];
   onRowSelect?: (item: HistoryItem) => void;
   onRowDoubleClick?: (item: HistoryItem) => void;
+  onLoadMore?: () => void;
+  hasMoreItems?: boolean;
 }
 
 const HistoryItemsGrid: React.FC<HistoryItemsGridProps> = ({
+  historyItems = [],
+  selectedHistoryItem,
   onGridReady,
-  useInfiniteScroll = false,
-  datasource,
   columns: providedColumns,
   onRowSelect,
   onRowDoubleClick,
+  onLoadMore,
+  hasMoreItems = false,
 }) => {
   const { currency } = useApp();
   const { dateFormat } = useDateFormatContext();
+  const gridApiRef = useRef<GridApi | null>(null);
+
+  // Use refs for callbacks to avoid re-adding event listeners
+  const onLoadMoreRef = useRef(onLoadMore);
+  const hasMoreItemsRef = useRef(hasMoreItems);
+
+  useEffect(() => {
+    onLoadMoreRef.current = onLoadMore;
+    hasMoreItemsRef.current = hasMoreItems;
+  }, [onLoadMore, hasMoreItems]);
 
   const columns =
     providedColumns || getHistoryColumns(currency, dateFormat, undefined);
 
+  // Prepare rows with stable IDs (like PlannerGrid)
+  const preparedRows = useMemo(() => {
+    return historyItems.map((item, index) => ({
+      ...item,
+      index,
+      id: item.id || `history-${index}`,
+    }));
+  }, [historyItems]);
+
+  // Handle grid ready - set up scroll detection for load more
+  const handleGridReady = useCallback(
+    (params: GridReadyEvent) => {
+      gridApiRef.current = params.api;
+
+      // Listen to scroll end to detect when user reaches bottom
+      const handleScrollEnd = (event: BodyScrollEndEvent) => {
+        if (event.direction !== 'vertical') return;
+        if (!onLoadMoreRef.current || !hasMoreItemsRef.current) return;
+
+        const api = params.api;
+        if (api.isDestroyed()) return;
+
+        // Get scroll position info
+        const lastRowIndex = api.getLastDisplayedRowIndex();
+        const totalRows = api.getDisplayedRowCount();
+
+        // Trigger load more when scrolled to last few rows
+        if (lastRowIndex >= totalRows - 5) {
+          onLoadMoreRef.current();
+        }
+      };
+
+      params.api.addEventListener('bodyScrollEnd', handleScrollEnd);
+
+      // Call parent's onGridReady if provided
+      onGridReady?.(params);
+    },
+    [onGridReady]
+  );
+
   return (
     <DataGrid
       columns={columns}
+      rows={preparedRows}
+      selectedRow={selectedHistoryItem}
       disableDragging={true}
-      onGridReady={onGridReady}
-      infiniteScroll={useInfiniteScroll}
-      datasource={datasource}
+      onGridReady={handleGridReady}
       onRowClick={(row) => onRowSelect?.(row as HistoryItem)}
       onRowDoubleClick={(row) => onRowDoubleClick?.(row as HistoryItem)}
       gridId="history"

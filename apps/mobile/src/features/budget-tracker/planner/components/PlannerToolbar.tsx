@@ -28,6 +28,7 @@ import {
   eyeOutline,
 } from 'ionicons/icons';
 import { useApp } from '@/core/features/app/contexts/AppContext';
+import { useDateFormatContext } from '@/core/contexts/DateFormatContext';
 import {
   ItemEvent,
   GridItemEvent,
@@ -87,6 +88,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
     ref,
   ) => {
     const { budgetTrackerService, currency } = useApp();
+    const { dateFormat } = useDateFormatContext();
     const { canEdit } = useBudgetPermission();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [accounts, setAccounts] = useState<Account[]>([]);
@@ -141,6 +143,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           budget.nm || 'Budget',
           activeColumns,
           currency,
+          dateFormat,
         );
       } catch (error: any) {
         present({
@@ -166,6 +169,7 @@ const PlannerToolbar = forwardRef<PlannerToolbarRef, PlannerToolbarProps>(
           budget.nm || 'Budget',
           activeColumns,
           currency,
+          dateFormat,
         );
       } catch (error: any) {
         present({

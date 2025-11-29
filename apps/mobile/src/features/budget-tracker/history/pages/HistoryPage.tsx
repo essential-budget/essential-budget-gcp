@@ -28,7 +28,6 @@ import HistoryUndoConfirmDialog from '@/features/budget-tracker/history/componen
 import { HistoryLimitWarningModal } from '@/features/budget-tracker/history/components/HistoryLimitWarningModal';
 import DelayedSpinner from '@/core/components/DelayedSpinner';
 import EmptyListMessage from '@/core/components/EmptyListMessage/EmptyListMessage';
-import { useHistoryDataSource } from '@/features/budget-tracker/history/hooks/useHistoryDataSource';
 import { useHistoryLimitWarning } from '@/features/budget-tracker/history/hooks/useHistoryLimitWarning';
 import { DataGridColumn } from '@/core/components/DataGrid';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -41,6 +40,9 @@ import {
   Account,
   Category,
 } from '@my-eb-app/shared/types/budget-tracker';
+import { SearchUtils } from '@/core/utils/SearchUtils';
+
+const HISTORY_PAGE_SIZE = 100;
 
 const HistoryPage: React.FC = () => {
   const { currency, budgetTrackerService } = useApp();
@@ -49,19 +51,21 @@ const HistoryPage: React.FC = () => {
   const [present] = useIonToast();
   const toolbarRef = useRef<HistoryToolbarRef>(null);
   const { historyStatus, showModal, dismissModal, dismissForever } = useHistoryLimitWarning();
+
+  // History items state (like PlannerPage's itemEvents)
+  const [_historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [hasMoreItems, setHasMoreItems] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [isSearching, setIsSearching] = useState(false);
-  const [selectedHistoryItem, setSelectedHistoryItem] =
-    useState<HistoryItem | null>(null);
+  const [filteredItems, setFilteredItems] = useState<HistoryItem[]>([]);
+
+  const [selectedHistoryItem, setSelectedHistoryItem] = useState<HistoryItem | null>(null);
   const [visibleColumns, setVisibleColumns] = useState<Set<string>>(new Set());
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
-  const [selectedStatuses, setSelectedStatuses] = useState<
-    Set<ItemEventStatus>
-  >(new Set([ItemEventStatus.Resolved, ItemEventStatus.Deleted]));
-  const [isLoadingStatusChange, setIsLoadingStatusChange] = useState(false);
-  const [hasGridData, setHasGridData] = useState(false);
-  const [isInitialLoad, setIsInitialLoad] = useState(true);
-  const [isEmpty, setIsEmpty] = useState(false);
+  const [selectedStatuses, setSelectedStatuses] = useState<Set<ItemEventStatus>>(
+    new Set([ItemEventStatus.Resolved, ItemEventStatus.Deleted])
+  );
   const [canUndo, setCanUndo] = useState(false);
   const [showUndoAlert, setShowUndoAlert] = useState(false);
   const [isUndoing, setIsUndoing] = useState(false);
@@ -69,44 +73,94 @@ const HistoryPage: React.FC = () => {
   const [currentAccounts, setCurrentAccounts] = useState<Account[]>([]);
   const [currentCategories, setCurrentCategories] = useState<Category[]>([]);
   const gridApiRef = useRef<GridApi | null>(null);
-  const shouldUpdateDatasourceRef = useRef(false);
-  const loadingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchQueryRef = useRef(searchQuery);
 
-  const handleDataLoaded = useCallback((itemCount: number = 0) => {
-    setIsLoadingStatusChange(false);
-    setIsSearching(false);
-    setHasGridData(itemCount > 0);
-    setIsEmpty(itemCount === 0);
-    setIsInitialLoad(false);
-    // Clear the safety timeout since data has loaded
-    if (loadingTimeoutRef.current) {
-      clearTimeout(loadingTimeoutRef.current);
-      loadingTimeoutRef.current = null;
+  // Keep ref in sync with state
+  useEffect(() => {
+    searchQueryRef.current = searchQuery;
+  }, [searchQuery]);
+
+  // Load history items from API (initial load, refresh, or search)
+  const loadHistoryItems = useCallback(async (query: string = '') => {
+    try {
+      const result = await budgetTrackerService.getHistoryItemsWithCursor(
+        query.trim(),
+        {
+          lastDoc: null,
+          limit: HISTORY_PAGE_SIZE,
+          status: Array.from(selectedStatuses),
+        }
+      );
+      setHistoryItems(result.items);
+      setFilteredItems(result.items);
+      setHasMoreItems(result.hasMoreRows);
+      setIsLoading(false);
+    } catch (error) {
+      console.error('Error loading history items:', error);
+      setIsLoading(false);
     }
-  }, []);
+  }, [budgetTrackerService, selectedStatuses]);
 
-  const datasource = useHistoryDataSource(
-    searchQuery,
-    Array.from(selectedStatuses),
-    handleDataLoaded,
-  );
+  // Load more items (pagination) - works for both regular and search results
+  const loadMoreItems = useCallback(async () => {
+    if (isLoadingMore || !hasMoreItems) return;
+
+    setIsLoadingMore(true);
+    try {
+      // Use offset-based pagination - pass the current count as offset
+      const result = await budgetTrackerService.getHistoryItemsWithCursor(
+        searchQuery.trim(),
+        {
+          lastDoc: filteredItems.length, // Use filtered items length as offset
+          limit: HISTORY_PAGE_SIZE,
+          status: Array.from(selectedStatuses),
+        }
+      );
+
+      // Append new items to existing list
+      const newItems = [...filteredItems, ...result.items];
+      setHistoryItems(newItems);
+      setFilteredItems(newItems);
+      setHasMoreItems(result.hasMoreRows);
+    } catch (error) {
+      console.error('Error loading more history items:', error);
+    } finally {
+      setIsLoadingMore(false);
+    }
+  }, [budgetTrackerService, selectedStatuses, filteredItems, isLoadingMore, hasMoreItems, searchQuery]);
+
+  // Initial load and reload when status filter changes
+  // Note: loadHistoryItems changes identity when selectedStatuses changes
+  // Uses ref for searchQuery to avoid re-running on search changes (debounced search handles that)
+  useEffect(() => {
+    setIsLoading(true);
+    setHasMoreItems(true);
+    loadHistoryItems(searchQueryRef.current);
+  }, [loadHistoryItems]);
+
+  // Debounced server-side search
+  const debouncedSearch = useMemo(() => {
+    return SearchUtils.debounce<[string], void>(async (query: string) => {
+      setIsLoading(true);
+      setHasMoreItems(true);
+      await loadHistoryItems(query);
+    }, 300);
+  }, [loadHistoryItems]);
+
+  // Handle search query changes - trigger server-side search
+  useEffect(() => {
+    debouncedSearch(searchQuery);
+  }, [searchQuery, debouncedSearch]);
 
   // Load column preferences
   useEffect(() => {
     const loadPreferences = async () => {
-      // Get base columns for preference loading
       const baseColumns = getHistoryColumns(currency, dateFormat);
-
-      if (baseColumns?.length === 0) {
-        return;
-      }
+      if (baseColumns?.length === 0) return;
 
       try {
-        const { value } = await Preferences.get({
-          key: 'history-visible-columns',
-        });
+        const { value } = await Preferences.get({ key: 'history-visible-columns' });
         const savedColumns = value ? JSON.parse(value) : null;
-
         if (savedColumns) {
           setVisibleColumns(new Set(savedColumns));
         } else {
@@ -117,17 +171,14 @@ const HistoryPage: React.FC = () => {
         setVisibleColumns(new Set(baseColumns.map((col) => col.key)));
       }
     };
-
     loadPreferences();
-  }, [currency]);
+  }, [currency, dateFormat]);
 
   // Load status filter preference
   useEffect(() => {
     const loadStatusPreference = async () => {
       try {
-        const { value } = await Preferences.get({
-          key: 'history-status-filters',
-        });
+        const { value } = await Preferences.get({ key: 'history-status-filters' });
         if (value) {
           const savedStatuses = JSON.parse(value);
           if (Array.isArray(savedStatuses) && savedStatuses.length > 0) {
@@ -138,30 +189,23 @@ const HistoryPage: React.FC = () => {
         console.error('Error loading history status preference:', error);
       }
     };
-
     loadStatusPreference();
   }, []);
 
   // Subscribe to current items for popup data
   useEffect(() => {
     const itemsSubscription = budgetTrackerService.items$.subscribe({
-      next: (items) => {
-        setCurrentItems(items || []);
-      },
+      next: (items) => setCurrentItems(items || []),
       error: (error) => console.error('Error loading items:', error),
     });
 
     const accountsSubscription = budgetTrackerService.accounts$.subscribe({
-      next: (accounts) => {
-        setCurrentAccounts(accounts || []);
-      },
+      next: (accounts) => setCurrentAccounts(accounts || []),
       error: (error) => console.error('Error loading accounts:', error),
     });
 
     const categoriesSubscription = budgetTrackerService.categories$.subscribe({
-      next: (categories) => {
-        setCurrentCategories(categories || []);
-      },
+      next: (categories) => setCurrentCategories(categories || []),
       error: (error) => console.error('Error loading categories:', error),
     });
 
@@ -172,34 +216,41 @@ const HistoryPage: React.FC = () => {
     };
   }, [budgetTrackerService]);
 
-  // Subscribe to history refresh trigger (SSE events)
+  // Subscribe to history refresh trigger (for create/delete operations that still use it)
   useEffect(() => {
     const refreshSubscription = budgetTrackerService.historyRefreshTrigger$.subscribe({
       next: (trigger: number) => {
-        // Skip the initial value (0)
         if (trigger === 0) return;
-
-        // Refresh the AG-Grid datasource to refetch from API with current filters
-        if (gridApiRef.current && !gridApiRef.current.isDestroyed()) {
-          console.log('[HISTORY] SSE event triggered grid refresh');
-          gridApiRef.current.purgeInfiniteCache();
-        }
+        console.log('[HISTORY] Refresh trigger received, reloading');
+        loadHistoryItems();
       },
       error: (error: Error) => console.error('Error in history refresh trigger:', error),
     });
 
-    return () => {
-      refreshSubscription.unsubscribe();
-    };
+    return () => refreshSubscription.unsubscribe();
+  }, [budgetTrackerService, loadHistoryItems]);
+
+  // Subscribe to history items removed (SSE events for undo operations)
+  // This handles incremental updates without full reload
+  useEffect(() => {
+    const removedSubscription = budgetTrackerService.historyItemsRemoved$.subscribe({
+      next: (removedIds: string[]) => {
+        console.log('[HISTORY] SSE: Items removed:', removedIds);
+        // Remove items from local state (may already be removed via optimistic update)
+        setHistoryItems((prev) => prev.filter((item) => !removedIds.includes(item.id)));
+        setFilteredItems((prev) => prev.filter((item) => !removedIds.includes(item.id)));
+      },
+      error: (error: Error) => console.error('Error in history items removed:', error),
+    });
+
+    return () => removedSubscription.unsubscribe();
   }, [budgetTrackerService]);
 
   const toggleColumn = async (key: string) => {
     setVisibleColumns((prev) => {
       const next = new Set(prev);
       if (next.has(key)) {
-        if (next.size > 1) {
-          next.delete(key);
-        }
+        if (next.size > 1) next.delete(key);
       } else {
         next.add(key);
       }
@@ -226,7 +277,7 @@ const HistoryPage: React.FC = () => {
 
   const allColumns: DataGridColumn[] = useMemo(
     () => getHistoryColumns(currency, dateFormat),
-    [currency, dateFormat],
+    [currency, dateFormat]
   );
 
   const activeColumns = useMemo(() => {
@@ -236,34 +287,15 @@ const HistoryPage: React.FC = () => {
   const handleStatusToggle = useCallback(
     async (status: ItemEventStatus) => {
       const newStatuses = new Set(selectedStatuses);
-
       if (newStatuses.has(status)) {
-        // Don't allow unchecking if it's the only status selected
-        if (newStatuses.size <= 1) {
-          // If trying to uncheck the last status, don't change anything
-          return;
-        }
+        if (newStatuses.size <= 1) return;
         newStatuses.delete(status);
       } else {
         newStatuses.add(status);
       }
 
-      setIsLoadingStatusChange(true);
-      setHasGridData(false); // Reset grid data state
-      setIsEmpty(false); // Reset empty state
       setSelectedStatuses(newStatuses);
 
-      // Clear any existing timeout
-      if (loadingTimeoutRef.current) {
-        clearTimeout(loadingTimeoutRef.current);
-      }
-
-      // Safety timeout to clear loading state if callback doesn't fire
-      loadingTimeoutRef.current = setTimeout(() => {
-        setIsLoadingStatusChange(false);
-      }, 2000); // 2 second safety timeout
-
-      // Save preference
       try {
         await Preferences.set({
           key: 'history-status-filters',
@@ -273,7 +305,7 @@ const HistoryPage: React.FC = () => {
         console.error('Error saving history status preference:', error);
       }
     },
-    [selectedStatuses],
+    [selectedStatuses]
   );
 
   // Validate undo eligibility when history item is selected
@@ -283,166 +315,90 @@ const HistoryPage: React.FC = () => {
         setCanUndo(false);
         return;
       }
-
       try {
-        const validation =
-          await budgetTrackerService.canUndoHistoryItem(selectedHistoryItem);
+        const validation = await budgetTrackerService.canUndoHistoryItem(selectedHistoryItem);
         setCanUndo(validation.canUndo);
-      } catch (error) {
+      } catch {
         setCanUndo(false);
       }
     };
-
     validateUndo();
   }, [selectedHistoryItem, budgetTrackerService]);
 
-  const handleUndoSuccess = useCallback(() => {
-    // Temporarily hide grid and show spinner while refreshing
-    setHasGridData(false);
-    setIsEmpty(false);
-    setIsLoadingStatusChange(true);
-
-    // Refresh the grid datasource to remove the deleted history item
-    if (gridApiRef.current && !gridApiRef.current.isDestroyed()) {
-      gridApiRef.current.purgeInfiniteCache();
-      gridApiRef.current.setGridOption('datasource', datasource);
-    }
-
-    // Safety timeout in case grid doesn't update quickly
-    if (loadingTimeoutRef.current) {
-      clearTimeout(loadingTimeoutRef.current);
-    }
-    loadingTimeoutRef.current = setTimeout(() => {
-      setIsLoadingStatusChange(false);
-      setHasGridData(true);
-    }, 1000);
-  }, [datasource]);
+  // Optimistic undo - removes item from local state immediately
+  const handleUndoSuccess = useCallback((undoneItemId: string) => {
+    // Optimistically remove the item from local state (smooth transition like PlannerGrid)
+    setHistoryItems((prev) => prev.filter((item) => item.id !== undoneItemId));
+    setFilteredItems((prev) => prev.filter((item) => item.id !== undoneItemId));
+    setSelectedHistoryItem(null);
+  }, []);
 
   const handleUndoItem = useCallback(() => {
     setShowUndoAlert(true);
   }, []);
 
-  const handleUndoConfirm = useCallback(async (reverseBalance: boolean) => {
-    if (!selectedHistoryItem) return;
+  const handleUndoConfirm = useCallback(
+    async (reverseBalance: boolean) => {
+      if (!selectedHistoryItem) return;
 
-    setIsUndoing(true);
-    try {
-      await budgetTrackerService.undoHistoryItem(selectedHistoryItem, reverseBalance);
-      handleUndoSuccess();
-    } catch (error) {
-      console.error('Undo failed:', error);
+      const undoneItemId = selectedHistoryItem.id;
 
-      // Display error message to user
-      const errorMessage = error instanceof Error
-        ? error.message
-        : 'Failed to undo history item. Please try again.';
+      // Optimistic update - remove item immediately for smooth UX
+      handleUndoSuccess(undoneItemId);
 
-      present({
-        message: errorMessage,
-        duration: 5000,
-        color: 'danger',
-        position: 'top',
-      });
-    } finally {
-      setIsUndoing(false);
-      setShowUndoAlert(false);
-    }
-  }, [selectedHistoryItem, budgetTrackerService, handleUndoSuccess, present]);
+      setIsUndoing(true);
+      try {
+        await budgetTrackerService.undoHistoryItem(selectedHistoryItem, reverseBalance);
+        // Success - item already removed optimistically
+        // SSE will notify other clients via historyItemsRemoved$
+      } catch (error) {
+        console.error('Undo failed:', error);
+        // Revert optimistic update by reloading
+        loadHistoryItems();
 
-  // Handle all datasource updates (search and status changes)
-  const prevDatasourceRef = useRef(datasource);
-  const prevStatusesRef = useRef(selectedStatuses);
+        const errorMessage =
+          error instanceof Error
+            ? error.message
+            : 'Failed to undo history item. Please try again.';
 
-  useEffect(() => {
-    if (gridApiRef.current && !gridApiRef.current.isDestroyed()) {
-      const statusesChanged =
-        prevStatusesRef.current.size !== selectedStatuses.size ||
-        Array.from(prevStatusesRef.current).some(
-          (status) => !selectedStatuses.has(status),
-        );
-
-      const shouldUpdate =
-        shouldUpdateDatasourceRef.current || // Search triggered update
-        statusesChanged; // Status changed
-
-      if (shouldUpdate) {
-        const gridApi = gridApiRef.current;
-        gridApi.purgeInfiniteCache();
-        gridApi.setGridOption('datasource', datasource);
-
-        if (shouldUpdateDatasourceRef.current) {
-          shouldUpdateDatasourceRef.current = false;
-        }
-
-        prevStatusesRef.current = new Set(selectedStatuses);
-        prevDatasourceRef.current = datasource;
+        present({
+          message: errorMessage,
+          duration: 5000,
+          color: 'danger',
+          position: 'top',
+        });
+      } finally {
+        setIsUndoing(false);
+        setShowUndoAlert(false);
       }
-    }
-  }, [datasource, selectedStatuses]);
+    },
+    [selectedHistoryItem, budgetTrackerService, handleUndoSuccess, loadHistoryItems, present]
+  );
 
   const handleSearch = useCallback((query: string) => {
-    setIsSearching(true);
-    setHasGridData(false); // Reset grid data state
-    setIsEmpty(false); // Reset empty state
     setSearchQuery(query);
-    shouldUpdateDatasourceRef.current = true;
   }, []);
 
-  const onGridReady = useCallback(
-    (params: GridReadyEvent) => {
-      gridApiRef.current = params.api;
-
-      // Listen to row data updated event to detect when grid has data
-      params.api.addEventListener('rowDataUpdated', () => {
-        if (!params.api.isDestroyed()) {
-          const rowCount = params.api.getDisplayedRowCount();
-          if (rowCount > 0) {
-            setHasGridData(true);
-            setIsEmpty(false);
-            setIsSearching(false);
-            setIsLoadingStatusChange(false);
-            // Clear any pending timeout
-            if (loadingTimeoutRef.current) {
-              clearTimeout(loadingTimeoutRef.current);
-              loadingTimeoutRef.current = null;
-            }
-          } else {
-            setHasGridData(false);
-            setIsEmpty(true);
-          }
-        }
-      });
-
-      params.api.setGridOption('datasource', datasource);
-
-      // Force grid to immediately start loading data
-      setTimeout(() => {
-        if (!params.api.isDestroyed()) {
-          params.api.purgeInfiniteCache();
-        }
-      }, 0);
-    },
-    [datasource],
-  );
+  const onGridReady = useCallback((params: GridReadyEvent) => {
+    gridApiRef.current = params.api;
+  }, []);
 
   // Configure the shared AppHeader
   useEffect(() => {
     setConfig({
       onSearch: handleSearch,
       searchQuery,
-      filteredCount: 0,
+      filteredCount: searchQuery.trim() ? filteredItems.length : 0,
     });
-  }, [handleSearch, searchQuery, setConfig]);
+  }, [handleSearch, searchQuery, filteredItems.length, setConfig]);
 
   // Clear config on unmount
   useEffect(() => {
-    return () => {
-      setConfig({});
-    };
+    return () => setConfig({});
   }, [setConfig]);
 
-  const showSpinner =
-    (isSearching || isLoadingStatusChange) && (!hasGridData || isInitialLoad);
+  const hasData = filteredItems.length > 0;
+  const isEmpty = !isLoading && filteredItems.length === 0;
 
   return (
     <>
@@ -455,23 +411,26 @@ const HistoryPage: React.FC = () => {
             onUndoItem={handleUndoItem}
             canUndo={canUndo}
           />
+
           {/* Grid container - always mounted for performance */}
           <div
             className="grid-container"
-            style={{ display: hasGridData ? 'block' : 'none' }}
+            style={{ display: hasData ? 'block' : 'none' }}
           >
             <HistoryItemsGrid
+              historyItems={filteredItems}
+              selectedHistoryItem={selectedHistoryItem || undefined}
               onGridReady={onGridReady}
-              useInfiniteScroll={true}
-              datasource={datasource}
               columns={activeColumns}
               onRowSelect={handleRowSelect}
               onRowDoubleClick={handleRowDoubleClick}
+              onLoadMore={loadMoreItems}
+              hasMoreItems={hasMoreItems}
             />
           </div>
 
           {/* Empty state message */}
-          {isEmpty && !showSpinner && (
+          {isEmpty && (
             <EmptyListMessage
               listName={
                 searchQuery.trim()
@@ -503,11 +462,11 @@ const HistoryPage: React.FC = () => {
           )}
 
           {/* Loading spinner overlay */}
-          {showSpinner && (
+          {isLoading && (
             <div
               style={{
                 position: 'absolute',
-                top: '60px', // Leave space for toolbar
+                top: '60px',
                 left: 0,
                 right: 0,
                 bottom: 0,
@@ -594,7 +553,7 @@ const HistoryPage: React.FC = () => {
         }
         accounts={currentAccounts}
         categories={currentCategories}
-        onUndoSuccess={handleUndoSuccess}
+        onUndoSuccess={() => selectedHistoryItem && handleUndoSuccess(selectedHistoryItem.id)}
       />
 
       {/* Undo Confirmation Dialog */}

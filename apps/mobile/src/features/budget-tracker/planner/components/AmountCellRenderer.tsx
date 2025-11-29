@@ -19,10 +19,11 @@ const AmountCellRenderer: React.FC<ICellRendererParams> = (params) => {
   // Calculate transaction total if tracking is enabled
   let transactionTotal = 0;
   if (itemEvent.item?.trk && itemEvent.change?.txs && itemEvent.change.txs.length > 0) {
-    transactionTotal = itemEvent.change.txs.reduce(
-      (sum: number, tx: { amount: number }) => sum + Math.abs(tx.amount),
+    const netTotal = itemEvent.change.txs.reduce(
+      (sum: number, tx: { amount: number }) => sum + tx.amount,
       0
     );
+    transactionTotal = Math.abs(netTotal);
   }
 
   // Check if transaction total exceeds budgeted amount (using absolute values)

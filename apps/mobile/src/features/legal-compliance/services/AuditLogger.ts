@@ -154,7 +154,7 @@ class AuditLoggerService {
   /**
    * Get user activity for compliance reporting
    */
-  async getUserActivity(userId: string, days: number = 30): Promise<AuditLogEntry[]> {
+  async getUserActivity(): Promise<AuditLogEntry[]> {
     try {
       const user = auth.currentUser;
       if (!user) {
@@ -188,9 +188,9 @@ class AuditLoggerService {
   /**
    * Get security events for monitoring
    */
-  async getSecurityEvents(hours: number = 24): Promise<AuditLogEntry[]> {
+  async getSecurityEvents(): Promise<AuditLogEntry[]> {
     // Security events are now in the audit logs
-    return await this.getUserActivity('current', Math.ceil(hours / 24));
+    return await this.getUserActivity();
   }
 
   /**

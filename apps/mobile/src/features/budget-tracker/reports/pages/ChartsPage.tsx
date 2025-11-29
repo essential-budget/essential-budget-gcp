@@ -56,7 +56,7 @@ const ChartsPage: React.FC = () => {
   const [isDataLoaded, setIsDataLoaded] = useState<boolean>(false);
   const [toolbarSettingsButton, setToolbarSettingsButton] = useState<ReactNode>(null);
 
-  const { fontSize } = useFontSize(); // Triggers re-render when font size changes
+  useFontSize(); // Triggers re-render when font size changes
   // Recalculate scaled fonts when fontSize changes - don't memoize to ensure updates
   const scaledFontSizes = getScaledChartFonts();
 
@@ -221,11 +221,6 @@ const ChartsPage: React.FC = () => {
   useEffect(() => {
     setPeriodOffset(0);
   }, [selectedPeriod]);
-
-  // Clear toolbar settings button when switching charts
-  useEffect(() => {
-    setToolbarSettingsButton(null);
-  }, [selectedChart]);
 
   // Handle period navigation
   const handlePreviousPeriod = () => {

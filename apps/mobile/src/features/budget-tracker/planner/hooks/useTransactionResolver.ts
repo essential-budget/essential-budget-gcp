@@ -5,12 +5,7 @@ import { auth } from '@/core/config/firebase-config';
 import { buildApiUrl } from '@/config/api';
 
 import type { ItemEvent } from '@my-eb-app/shared/types/budget-tracker';
-import {
-  BulkResolveTransactionsSchema,
-  type BulkResolveTransactionsRequest,
-  type BulkResolveResponse,
-  type BulkResolutionMatch,
-} from '@my-eb-app/shared';
+import { BulkResolveTransactionsSchema, type BulkResolveResponse } from '@my-eb-app/shared';
 
 export function useTransactionResolver() {
   const { budgetTrackerService } = useApp();
@@ -19,7 +14,6 @@ export function useTransactionResolver() {
   const resolveItems = async (
     resolutions: any[], // Matches with isTracking and transaction fields
     itemEvents: ItemEvent[],
-    transactions?: any[], // Transaction data from AI matching (deprecated, using embedded data)
   ) => {
     // Get current user token
     const currentUser = auth.currentUser;
@@ -37,14 +31,27 @@ export function useTransactionResolver() {
     // Prepare request data with full transaction objects
     // Note: budgetId goes in URL path, not request body (matches REST pattern)
     const requestData = {
-      matches: resolutions.map(resolution => ({
-        itemId: resolution.itemId,
-        eventPos: resolution.eventPos,
-        isTracking: resolution.isTracking, // Must be included in resolution data
-        transaction: resolution.transaction, // Full transaction object
-        matchReason: resolution.matchReason,
-        confidence: resolution.confidence,
-      })),
+      matches: resolutions.map(resolution => {
+        // Find the matching item event to get the effective due date
+        const itemEvent = itemEvents.find(
+          e => e.item?.id === resolution.itemId && e.pos === resolution.eventPos
+        );
+        // payOn is the effective date (dueOn if no change, or the overridden date if changed)
+        // This matches what users see in the PlannerGrid's "Due" column
+        const eventDueDate = itemEvent?.payOn
+          ? new Date(itemEvent.payOn).toISOString()
+          : resolution.transaction.date; // Fallback to transaction date if not found
+
+        return {
+          itemId: resolution.itemId,
+          eventPos: resolution.eventPos,
+          eventDueDate, // Pass the effective due date (what user sees in grid) to backend
+          isTracking: resolution.isTracking, // Must be included in resolution data
+          transaction: resolution.transaction, // Full transaction object
+          matchReason: resolution.matchReason,
+          confidence: resolution.confidence,
+        };
+      }),
     };
 
     // FRONTEND VALIDATION - validate before sending

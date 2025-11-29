@@ -44,7 +44,6 @@ import {
   trashOutline
 } from 'ionicons/icons';
 import { PrivacySettings } from '../types';
-import { useApp } from '@/core/features/app/contexts/AppContext';
 
 interface DataSharingConsentProps {
   isOpen: boolean;
@@ -57,7 +56,6 @@ export const DataSharingConsent: React.FC<DataSharingConsentProps> = ({
   onDismiss,
   onConsentUpdate
 }) => {
-  const { budgetTrackerService } = useApp();
   const [settings, setSettings] = useState<PrivacySettings>({
     shareAnonymousData: false,
     shareItemPrices: false,

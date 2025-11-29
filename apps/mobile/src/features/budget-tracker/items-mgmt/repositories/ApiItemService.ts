@@ -181,15 +181,15 @@ export class ApiItemService implements ItemService {
     return items.find((i) => i.id === id) || null;
   }
 
-  async create(item: Item, batch?: any): Promise<void> {
+  async create(item: Item): Promise<void> {
     await this.apiService.createItem(item);
   }
 
-  async update(item: Partial<Item> & { id: string }, batch?: any): Promise<void> {
+  async update(item: Partial<Item> & { id: string }): Promise<void> {
     await this.apiService.updateItem(item.id, item);
   }
 
-  async delete(id: string, batch?: any): Promise<void> {
+  async delete(id: string): Promise<void> {
     await this.apiService.deleteItem(id);
   }
 

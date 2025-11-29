@@ -19,10 +19,7 @@ import {
 
 export class OptimizationService {
   
-  async generateSmartList(
-    userId: string,
-    location: { state: string; city?: string }
-  ): Promise<GroceryList> {
+  async generateSmartList(): Promise<GroceryList> {
     const startTime = Date.now();
 
     // TODO: Implement when price intelligence is ready
@@ -59,7 +56,7 @@ export class OptimizationService {
         averageFrequency: p.averageFrequencyDays
       }));
     
-    const enrichedItems = await this.enrichWithPriceData(autoItems, userId, location);
+    const enrichedItems = await this.enrichWithPriceData(autoItems);
     
     const generationTime = (Date.now() - startTime) / 1000;
     const estimatedManualTime = 15 * 60;
@@ -92,7 +89,7 @@ export class OptimizationService {
     userLocation: { lat: number; lng: number },
     settings: OptimizationSettings
   ): Promise<OptimizedRoute> {
-    const stores = await this.getNearbyStores(userLocation, settings.maxDistance);
+    const stores = await this.getNearbyStores(userLocation);
     
     const priceMatrix = await this.buildPriceMatrix(list.items, stores);
     
@@ -111,9 +108,7 @@ export class OptimizationService {
   }
 
   private async enrichWithPriceData(
-    items: GroceryItem[],
-    userId: string,
-    location: { state: string; city?: string }
+    items: GroceryItem[]
   ): Promise<GroceryItem[]> {
     return Promise.all(items.map(async item => {
       // TODO: Implement when price intelligence is ready
@@ -265,7 +260,7 @@ export class OptimizationService {
       };
     });
     
-    const orderedStores = this.optimizeVisitOrder(storeVisits, travelMatrix);
+    const orderedStores = this.optimizeVisitOrder(storeVisits);
     
     const totalCost = orderedStores.reduce((sum, s) => sum + s.subtotal, 0);
     const totalDistance = orderedStores.reduce((sum, s) => sum + s.distance, 0);
@@ -287,8 +282,7 @@ export class OptimizationService {
   }
 
   private async getNearbyStores(
-    location: { lat: number; lng: number },
-    maxDistance: number
+    location: { lat: number; lng: number }
   ): Promise<Store[]> {
     const stores: Store[] = [
       { id: 'walmart', name: 'Walmart', priceLevel: 'low' },
@@ -297,8 +291,8 @@ export class OptimizationService {
       { id: 'kroger', name: 'Kroger', priceLevel: 'low' },
       { id: 'safeway', name: 'Safeway', priceLevel: 'medium' }
     ];
-    
-    return stores.map((store, index) => ({
+
+    return stores.map((store) => ({
       ...store,
       latitude: location.lat + (Math.random() - 0.5) * 0.1,
       longitude: location.lng + (Math.random() - 0.5) * 0.1,
@@ -384,8 +378,7 @@ export class OptimizationService {
   }
 
   private optimizeVisitOrder(
-    stores: StoreVisit[],
-    travelMatrix: Map<string, { distance: number; time: number }>
+    stores: StoreVisit[]
   ): StoreVisit[] {
     return stores.sort((a, b) => a.distance - b.distance);
   }

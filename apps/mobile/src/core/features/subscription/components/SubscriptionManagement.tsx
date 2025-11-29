@@ -48,12 +48,10 @@ export const SubscriptionManagement: React.FC<SubscriptionManagementProps> = ({
     isPurchasing,
     isRestoring,
     hasActiveSubscription,
-    canAccessPremiumFeatures,
     purchaseSubscription,
     restorePurchases,
     refreshSubscriptionStatus,
     openSubscriptionManagement,
-    contactSupport,
     error,
   } = useSubscription();
 

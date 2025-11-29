@@ -6,12 +6,9 @@ import React, {
   useCallback,
 } from 'react';
 import { select } from 'd3-selection';
-import { scaleTime, scaleOrdinal, scaleLinear } from 'd3-scale';
+import { scaleTime, scaleOrdinal } from 'd3-scale';
 import { axisBottom, axisLeft } from 'd3-axis';
-import { area, line, curveMonotoneX } from 'd3-shape';
-import { quantize } from 'd3-interpolate';
-import { interpolateRainbow } from 'd3-scale-chromatic';
-import { extent } from 'd3-array';
+import { line, curveMonotoneX } from 'd3-shape';
 import 'd3-transition';
 import { IonSpinner } from '@ionic/react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
@@ -879,11 +876,6 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
         .attr('stroke-dasharray', '5,5');
     }
 
-    // Create area generator
-    const areaGenerator = area<ChartDataPoint>()
-      .curve(curveMonotoneX)
-      .x((d) => xScale(d.date));
-
     // Create line generator
     const lineGenerator = line<ChartDataPoint>()
       .curve(curveMonotoneX)
@@ -944,7 +936,7 @@ const D3AccountBalanceChart: React.FC<AccountBalanceChartProps> = ({
       });
 
       // Create one point per date (with all transactions for that date)
-      const transactionPoints = Array.from(transactionsByDate.entries()).map(([dateKey, transactions]) => {
+      const transactionPoints = Array.from(transactionsByDate.entries()).map(([, transactions]) => {
         // Use the first transaction's date for positioning
         const date = transactions[0].date;
         const transactionTime = date.getTime();

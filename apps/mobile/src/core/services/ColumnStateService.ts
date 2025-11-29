@@ -57,7 +57,7 @@ export class ColumnStateService {
         const stateToSave = visibleState.map(col => {
           if (flexCols.has(col.colId)) {
             // Remove width property for flex columns and ensure flex is set
-            const { width, ...restOfCol } = col;
+            const { width: _width, ...restOfCol } = col;
             return { ...restOfCol, flex: 1 };
           }
           return col;
@@ -66,8 +66,7 @@ export class ColumnStateService {
         // Get the previously saved complete state
         const previousComplete = this.completeColumnState.get(gridId) || stateToSave;
 
-        // Build a map of current visible columns with their latest state
-        const visibleMap = new Map(stateToSave.map(col => [col.colId, col]));
+        // Build a set of current visible column IDs
         const visibleIds = new Set(stateToSave.map(col => col.colId));
         
         // Build the new complete state preserving current visible order
@@ -162,10 +161,10 @@ export class ColumnStateService {
       // Remove hide and width (for flex columns) properties from state before applying
       // AG Grid will use current visibility, we just want to restore order and widths (except for flex columns)
       const stateWithoutHide = state.map((col: any) => {
-        const { hide, ...restOfCol } = col;
+        const { hide: _hide, ...restOfCol } = col;
         // Also remove width for flex columns and restore flex property
         if (flexCols.has(col.colId)) {
-          const { width, ...withoutWidth } = restOfCol;
+          const { width: _width, ...withoutWidth } = restOfCol;
           return { ...withoutWidth, flex: 1 };
         }
         return restOfCol;

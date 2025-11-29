@@ -15,7 +15,6 @@ import { HTTPException } from 'hono/http-exception';
 // Import route apps (Hono convention: each route file exports a Hono app)
 import authApp from './routes/auth';
 import subscriptionApp from './routes/subscription';
-import chatApp from './routes/chat';
 import budgetsApp from './routes/budgets';
 import accountsApp from './routes/accounts';
 import categoriesApp from './routes/categories';
@@ -38,7 +37,6 @@ import offersAnalyticsApp from './routes/offers-analytics.routes';
 import errorsApp from './routes/errors';
 
 // Import placeholder apps (to be implemented)
-import { receiptsRoutes } from './routes/receipts';
 import { groceryListRoutes } from './routes/grocery-lists';
 import { pricesRoutes } from './routes/prices';
 import { ocrRoutes } from './routes/ocr';
@@ -108,7 +106,6 @@ app.route('/api/geolocation', geolocationApp); // UNAUTHENTICATED - must be befo
 
 app.route('/api', authApp);
 app.route('/api/subscription', subscriptionApp);
-app.route('/api/chat', chatApp);
 app.route('/api/budgets', budgetsApp);
 app.route('/api/users', usersApp);
 app.route('/api', transactionsApp); // Routes are /api/transactions
@@ -145,7 +142,6 @@ app.route('/api/offers', offersApp); // Routes are /api/offers/*
 app.route('/api/offers/analytics', offersAnalyticsApp); // Routes are /api/offers/analytics/*
 
 // Legacy routes (to be refactored)
-app.route('/api/receipts', receiptsRoutes);
 app.route('/api/grocery-lists', groceryListRoutes);
 app.route('/api/prices', pricesRoutes);
 app.route('/api/ocr', ocrRoutes);

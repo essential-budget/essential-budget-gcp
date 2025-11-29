@@ -54,8 +54,6 @@ const AppHeader: React.FC<AppHeaderProps> = ({
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [localSearchValue, setLocalSearchValue] = useState(searchQuery);
 
-  // console.log('>>> filteredCount', filteredCount);
-
   // Sync local value when parent search query changes (e.g., on clear)
   useEffect(() => {
     setLocalSearchValue(searchQuery);

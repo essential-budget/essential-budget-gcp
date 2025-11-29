@@ -496,13 +496,13 @@ Thank you,`);
     service.isInitialized = false;
   }
 
-  private handlePurchaseApproved(product: Product): void {
+  private handlePurchaseApproved(_product: Product): void {
     // Purchase was approved, waiting for verification
   }
 
   private async handlePurchaseVerified(
     product: Product,
-    receipt: any,
+    _receipt: any,
   ): Promise<void> {
     const purchaseInfo = this.mapCordovaProductToPurchaseInfo(product);
     await this.savePurchase(purchaseInfo);

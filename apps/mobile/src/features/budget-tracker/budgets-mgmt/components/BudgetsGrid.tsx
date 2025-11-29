@@ -35,13 +35,13 @@ const BudgetsGrid: React.FC<BudgetsGridProps> = ({
         minWidth: 100,
         flex: 1,
       },
-      {
-        key: 'share-info',
-        headerName: 'Sharing',
-        width: 150,
-        minWidth: 120,
-        cellRenderer: 'ShareIconCellRenderer',
-      },
+      // {
+      //   key: 'share-info',
+      //   headerName: 'Sharing',
+      //   width: 150,
+      //   minWidth: 120,
+      //   cellRenderer: 'ShareIconCellRenderer',
+      // },
       {
         key: 'open-button',
         width: 80,

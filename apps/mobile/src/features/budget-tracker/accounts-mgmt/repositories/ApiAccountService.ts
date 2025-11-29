@@ -28,8 +28,7 @@ export class ApiAccountService implements AccountService {
 
   // ============= INITIALIZATION =============
 
-  async setBudgetId(userId: string, budgetId: string | null): Promise<void> {
-    // userId parameter is no longer needed - ApiService uses auth.currentUser
+  async setBudgetId(_userId: string, budgetId: string | null): Promise<void> {
     if (budgetId) {
       // Budget selection is handled by ApiService
       await this.loadAccounts();
@@ -55,11 +54,7 @@ export class ApiAccountService implements AccountService {
 
   // ============= CRUD OPERATIONS =============
 
-  async saveAccount(
-    account: Account,
-    select?: boolean,
-    batch?: any,
-  ): Promise<void> {
+  async saveAccount(account: Account, select?: boolean): Promise<void> {
     if (!account.id) {
       // Create new account
       account.sort = account.sort || 1;
@@ -117,11 +112,7 @@ export class ApiAccountService implements AccountService {
     await this.apiService.updateAccount(accountId, { sort: newSort });
   }
 
-  async updateBalance(
-    accountId: string,
-    newBalance: number,
-    batch?: any,
-  ): Promise<void> {
+  async updateBalance(accountId: string, newBalance: number): Promise<void> {
     await this.apiService.updateAccount(accountId, { bal: newBalance });
   }
 
@@ -144,18 +135,15 @@ export class ApiAccountService implements AccountService {
     return accounts.find((a) => a.id === id) || null;
   }
 
-  async create(item: Account, batch?: any): Promise<void> {
+  async create(item: Account): Promise<void> {
     await this.apiService.createAccount(item);
   }
 
-  async update(
-    item: Partial<Account> & { id: string },
-    batch?: any,
-  ): Promise<void> {
+  async update(item: Partial<Account> & { id: string }): Promise<void> {
     await this.apiService.updateAccount(item.id, item);
   }
 
-  async delete(id: string, batch?: any): Promise<void> {
+  async delete(id: string): Promise<void> {
     await this.apiService.deleteAccount(id);
   }
 

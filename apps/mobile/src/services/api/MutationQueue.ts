@@ -69,7 +69,7 @@ export class MutationQueue {
       if (currentQueue) {
         try {
           await currentQueue;
-        } catch (error) {
+        } catch {
           // Ignore errors from previous mutations - they don't block the queue
           // The error was already thrown to the caller of the previous mutation
         }

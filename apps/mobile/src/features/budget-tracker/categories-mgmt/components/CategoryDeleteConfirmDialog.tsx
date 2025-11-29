@@ -123,7 +123,7 @@ const CategoryDeleteConfirmDialog: React.FC<
     try {
       // User can proceed with or without a replacement category
       await onConfirm(selectedReplacementId || undefined);
-    } catch (error) {
+    } catch {
       // On error, allow user to retry
       setIsDeleting(false);
     }

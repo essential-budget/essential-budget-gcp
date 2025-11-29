@@ -1077,6 +1077,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     changeRestored: boolean;
   }> {
     return await this.executeInTransaction(async (_tx) => {
+      console.log(`>>> [HISTORY-UNDO] Starting undo: historyId=${historyId}, budgetId=${budgetId}, reverseBalance=${reverseBalance}`);
+
       // Get the history record
       const [history] = await this.sqlClient`
         SELECT * FROM history WHERE id = ${historyId} AND budget_id = ${budgetId}
@@ -1086,8 +1088,76 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         throw new Error('History item not found');
       }
 
+      console.log(`>>> [HISTORY-UNDO] Found history: status=${history.status}, itemId=${history.item_id}, pos=${history.position}, changeId=${history.change_id}`);
+
+      // === VALIDATION: Match frontend canUndoHistoryItem checks for defense in depth ===
+
+      // 1. Status must be Resolved or Deleted
+      if (
+        history.status !== ItemEventStatus.Resolved &&
+        history.status !== ItemEventStatus.Deleted
+      ) {
+        console.log(`>>> [HISTORY-UNDO] BLOCKED: Invalid status ${history.status}`);
+        throw new Error('Only resolved and deleted events can be undone');
+      }
+
+      // 2. Item must still exist
+      const [itemStillExists] = await this.sqlClient`
+        SELECT id FROM items WHERE id = ${history.item_id} AND budget_id = ${budgetId}
+      `;
+
+      if (!itemStillExists) {
+        console.log(`>>> [HISTORY-UNDO] BLOCKED: Item ${history.item_id} was deleted - cannot undo`);
+        throw new Error(
+          'Cannot undo: The budget item has been deleted. ' +
+            'This history entry is preserved for reference but cannot be undone.',
+        );
+      }
+
+      // 3. Account must still exist (if referenced)
+      if (history.account_id) {
+        const [accountExists] = await this.sqlClient`
+          SELECT id FROM accounts WHERE id = ${history.account_id} AND budget_id = ${budgetId}
+        `;
+        if (!accountExists) {
+          console.log(`>>> [HISTORY-UNDO] BLOCKED: Account ${history.account_id} no longer exists`);
+          throw new Error('Cannot undo: The original account no longer exists.');
+        }
+      }
+
+      // 4. Category must still exist (if referenced)
+      if (history.category_id) {
+        const [categoryExists] = await this.sqlClient`
+          SELECT id FROM categories WHERE id = ${history.category_id} AND budget_id = ${budgetId}
+        `;
+        if (!categoryExists) {
+          console.log(`>>> [HISTORY-UNDO] BLOCKED: Category ${history.category_id} no longer exists`);
+          throw new Error('Cannot undo: The original category no longer exists.');
+        }
+      }
+
+      // 5. Item hash must exist (legacy records without hash cannot be undone)
+      if (!history.item_hash) {
+        console.log(`>>> [HISTORY-UNDO] BLOCKED: No item_hash - legacy record`);
+        throw new Error(
+          'Cannot undo: This event was created before undo support was introduced.',
+        );
+      }
+
+      // 6. Item hash must match (item schedule hasn't been modified)
+      const currentItemHash = await this.generateItemHash(history.item_id);
+      if (history.item_hash !== currentItemHash) {
+        console.log(`>>> [HISTORY-UNDO] BLOCKED: Item hash mismatch - stored=${history.item_hash?.slice(0, 12)}..., current=${currentItemHash.slice(0, 12)}...`);
+        throw new Error(
+          `Cannot undo: The item's schedule has been modified since this event was ${history.status === ItemEventStatus.Resolved ? 'resolved' : 'deleted'}.`,
+        );
+      }
+
+      console.log(`>>> [HISTORY-UNDO] All validations passed - proceeding with undo`);
+
       // If there's an associated change, mark it as not in history
       if (history.change_id) {
+        console.log(`>>> [HISTORY-UNDO] Marking change ${history.change_id} as not in history`);
         await this.sqlClient`
           UPDATE item_event_changes
           SET in_history = false
@@ -1097,6 +1167,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
       // Remove from resolved/deleted positions
       if (history.status === ItemEventStatus.Resolved) {
+        console.log(`>>> [HISTORY-UNDO] Removing from resolved positions`);
         await this.sqlClient`
           DELETE FROM item_resolved_positions
           WHERE item_id = ${history.item_id} AND position = ${history.position}
@@ -1240,6 +1311,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       // 1. Check if the original hashes have been re-matched to other items (conflict)
       // 2. Restore the original hashes to transaction_hashes
       if (history.status === ItemEventStatus.Deleted) {
+        console.log(`>>> [HISTORY-UNDO] Processing DELETED event hash restoration`);
+
         // Get archived bank-reconciled transactions with their stored hashes
         const bankReconciledWithHashes = await this.sqlClient`
           SELECT hash
@@ -1249,8 +1322,11 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
             AND hash IS NOT NULL
         `;
 
+        console.log(`>>> [HISTORY-UNDO] Found ${bankReconciledWithHashes.length} bank-reconciled txs with hashes`);
+
         if (bankReconciledWithHashes.length > 0) {
           const hashes = bankReconciledWithHashes.map((h) => h.hash);
+          console.log(`>>> [HISTORY-UNDO] Checking for hash conflicts: ${hashes.map(h => h.slice(0, 12) + '...').join(', ')}`);
 
           // Check if any of these hashes have been re-matched to different items
           const conflicts = await this.sqlClient`
@@ -1263,24 +1339,26 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           `;
 
           if (conflicts.length > 0) {
+            console.log(`>>> [HISTORY-UNDO] CONFLICT DETECTED: ${conflicts.length} hashes re-matched to other items`);
             throw new Error(
               'Cannot undo: Bank transactions have been matched to other events. ' +
                 'Please remove those matches before undoing this deletion.',
             );
           }
 
+          console.log(`>>> [HISTORY-UNDO] No conflicts - restoring ${hashes.length} hashes`);
+
           // No conflicts - restore the transaction hashes for this item
+          // row-security-ignore: item_id from budget-scoped history query (fetched with budget_id filter)
           const today = new Date();
           await this.sqlClient`
             INSERT INTO transaction_hashes (item_id, hash, processed_date)
             SELECT ${history.item_id}, unnest(${hashes}::text[]), ${today}
+            WHERE EXISTS (SELECT 1 FROM items WHERE id = ${history.item_id} AND budget_id = ${budgetId})
             ON CONFLICT (item_id, hash) DO NOTHING
           `;
 
-          console.log('[HISTORY UNDO] Restored transaction hashes:', {
-            historyId,
-            hashCount: hashes.length,
-          });
+          console.log(`>>> [HISTORY-UNDO] Restored ${hashes.length} transaction hashes`);
         } else {
           // Check if there are bank-reconciled transactions without hashes (legacy data)
           const legacyBankReconciled = await this.sqlClient`
@@ -1304,81 +1382,69 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         }
       }
 
-      // Check if the item still exists before restoring transactions
-      // The item could have been deleted after the event was resolved/deleted
-      const [itemExists] = await this.sqlClient`
-        SELECT id FROM items WHERE id = ${history.item_id}
-      `;
-
       // Restore transactions: Copy from history_transactions back to transactions
       // This restores the event to its original state with all transaction data
+      // Note: Item existence already verified at start of method
       const archivedTransactions = await this.sqlClient`
         SELECT item_id, position, amount, date, description, source, hash
         FROM history_transactions
         WHERE history_id = ${historyId}
       `;
 
+      console.log(`>>> [HISTORY-UNDO] Found ${archivedTransactions.length} archived transactions to restore`);
+
       if (archivedTransactions.length > 0) {
-        if (!itemExists) {
-          // Item was deleted - we cannot restore transactions (FK constraint)
-          // Log this but don't fail - the event position is still restored
-          console.warn('[HISTORY UNDO] Cannot restore transactions - item was deleted:', {
-            historyId,
-            itemId: history.item_id,
-            transactionCount: archivedTransactions.length,
-          });
-        } else {
-          console.log('[HISTORY UNDO] Restoring transactions:', {
-            historyId,
-            transactionCount: archivedTransactions.length,
-            transactions: archivedTransactions.map((t) => ({
-              amount: t.amount,
-              date: t.date,
-              source: t.source,
-              hasHash: !!t.hash,
-            })),
-          });
+        console.log('[HISTORY UNDO] Restoring transactions:', {
+          historyId,
+          transactionCount: archivedTransactions.length,
+          transactions: archivedTransactions.map((t) => ({
+            amount: t.amount,
+            date: t.date,
+            source: t.source,
+            hasHash: !!t.hash,
+          })),
+        });
 
-          // Restore to transactions table (including source and hash fields)
-          // Note: We don't use ON CONFLICT because:
-          // 1. Transactions were deleted when the event was resolved, so no duplicates should exist
-          // 2. The unique constraint includes `description` which can be NULL, and PostgreSQL's
-          //    NULL handling in unique constraints can cause unexpected behavior with ON CONFLICT
-          for (const tx of archivedTransactions) {
+        // Restore to transactions table (including source and hash fields)
+        // Note: We don't use ON CONFLICT because:
+        // 1. Transactions were deleted when the event was resolved, so no duplicates should exist
+        // 2. The unique constraint includes `description` which can be NULL, and PostgreSQL's
+        //    NULL handling in unique constraints can cause unexpected behavior with ON CONFLICT
+        for (const tx of archivedTransactions) {
+          await this.sqlClient`
+            INSERT INTO transactions (item_id, position, amount, date, description, source, hash)
+            VALUES (${tx.item_id}, ${tx.position}, ${tx.amount}, ${tx.date}, ${tx.description}, ${tx.source}, ${tx.hash})
+          `;
+        }
+
+        console.log('[HISTORY UNDO] Transactions restored successfully');
+
+        // Ensure an item_event_change record exists for these transactions
+        // The frontend displays transactions via item_event_changes, so we need a change record
+        // If the event was resolved without a change record (e.g., via AI bulk matching),
+        // we need to create one now so transactions are visible in the UI
+        if (!history.change_id) {
+          const existingChange = await this.sqlClient`
+            SELECT id FROM item_event_changes
+            WHERE item_id = ${history.item_id} AND position = ${history.position} AND budget_id = ${budgetId}
+          `;
+
+          if (existingChange.length === 0) {
+            // Create a minimal change record to link transactions to the event
+            // row-security-ignore: item_id from budget-scoped history query; budget_id included in INSERT
             await this.sqlClient`
-              INSERT INTO transactions (item_id, position, amount, date, description, source, hash)
-              VALUES (${tx.item_id}, ${tx.position}, ${tx.amount}, ${tx.date}, ${tx.description}, ${tx.source}, ${tx.hash})
+              INSERT INTO item_event_changes (
+                budget_id, item_id, position, in_history
+              )
+              VALUES (${budgetId}, ${history.item_id}, ${history.position}, false)
             `;
-          }
-
-          console.log('[HISTORY UNDO] Transactions restored successfully');
-
-          // Ensure an item_event_change record exists for these transactions
-          // The frontend displays transactions via item_event_changes, so we need a change record
-          // If the event was resolved without a change record (e.g., via AI bulk matching),
-          // we need to create one now so transactions are visible in the UI
-          if (!history.change_id) {
-            const existingChange = await this.sqlClient`
-              SELECT id FROM item_event_changes
-              WHERE item_id = ${history.item_id} AND position = ${history.position} AND budget_id = ${budgetId}
-            `;
-
-            if (existingChange.length === 0) {
-              // Create a minimal change record to link transactions to the event
-              await this.sqlClient`
-                INSERT INTO item_event_changes (
-                  budget_id, item_id, position, in_history
-                ) VALUES (
-                  ${budgetId}, ${history.item_id}, ${history.position}, false
-                )
-              `;
-              console.log('[HISTORY UNDO] Created item_event_change record for restored transactions');
-            }
+            console.log('[HISTORY UNDO] Created item_event_change record for restored transactions');
           }
         }
       }
 
       // Delete the history record (CASCADE will delete history_transactions)
+      console.log(`>>> [HISTORY-UNDO] Deleting history record ${historyId}`);
       await this.sqlClient`
         DELETE FROM history WHERE id = ${historyId} AND budget_id = ${budgetId}
       `;
@@ -1389,6 +1455,8 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         position: history.position,
         changeRestored: !!history.change_id,
       };
+
+      console.log(`>>> [HISTORY-UNDO] COMPLETE: itemId=${result.itemId}, pos=${result.position}, changeRestored=${result.changeRestored}`);
 
       this.emit('history:undone', result);
 

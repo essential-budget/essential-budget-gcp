@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
+import { useEffect, useState, lazy, Suspense } from 'react';
 import { Redirect, Route, useHistory, Switch } from 'react-router-dom';
 import {
   IonApp,
@@ -14,7 +14,6 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import { EdgeToEdge } from '@capawesome/capacitor-android-edge-to-edge-support';
 import { Capacitor } from '@capacitor/core';
 // Configure status bar for mobile platforms with dynamic theming
-import { Device } from '@capacitor/device';
 import { auth } from '@/core/config/firebase-config';
 import {
   AuthProvider,
@@ -35,7 +34,9 @@ import { DateFormatProvider } from '@/core/contexts/DateFormatContext';
 // Lazy load: Pages loaded after auth (use AppContext, loaded on demand)
 const BudgetTrackerLayout = lazy(
   () =>
-    import('@/features/budget-tracker/budgets-mgmt/components/BudgetTrackerLayout'),
+    import(
+      '@/features/budget-tracker/budgets-mgmt/components/BudgetTrackerLayout'
+    ),
 );
 const UserSettingsPage = lazy(
   () => import('../user-settings/pages/UserSettingsPage'),
@@ -43,9 +44,8 @@ const UserSettingsPage = lazy(
 const AboutPage = lazy(() => import('../about/pages/AboutPage'));
 const AccountPage = lazy(() => import('../user-account/pages/AccountPage'));
 // Receipt Scanner and Price Intelligence (ON HOLD)
-// const ReceiptScannerPage = lazy(() => import('@/features/receipt-scanner/pages/ReceiptScannerPage').then(m => ({ default: m.ReceiptScannerPage })));
+
 // const PriceInsightsPage = lazy(() => import('@/features/price-intelligence').then(m => ({ default: m.PriceInsightsPage })));
-const HomePage = lazy(() => import('../home/pages/HomePage'));
 
 /* Core CSS required for Ionic components to work properly */
 import '@ionic/react/css/core.css';
@@ -114,24 +114,21 @@ const configureStatusBar = async (isDark: boolean) => {
   try {
     // Get device info for debugging
     // const deviceInfo = await Device.getInfo();
-    // console.log('>>> Device info:', deviceInfo);
+    // console.log('Device info:', deviceInfo);
 
     // Step 1: Enable edge-to-edge mode (this handles Android 15 properly)
     await EdgeToEdge.enable();
-    // console.log('>>> StatusBar: Edge-to-edge enabled');
-
     // Step 2: Set background color using EdgeToEdge plugin
     await EdgeToEdge.setBackgroundColor({
       color: isDark ? '#1a1a1a' : '#ffffff',
     });
-    // console.log('>>> StatusBar: Background color set via EdgeToEdge plugin');
 
     // Step 3: Set icon style using official StatusBar plugin
     await StatusBar.setStyle({
       style: isDark ? Style.Dark : Style.Light,
     });
   } catch (error) {
-    console.error('>>> StatusBar: Configuration failed:', error);
+    console.error('StatusBar: Configuration failed:', error);
   }
 };
 
@@ -149,7 +146,7 @@ const configureStatusBarImmediate = async (isDark: boolean) => {
         style: isDark ? Style.Dark : Style.Light,
       });
     } catch (error) {
-      console.error('>>> StatusBar: iOS immediate update failed:', error);
+      console.error('StatusBar: iOS immediate update failed:', error);
     }
     return;
   }
@@ -164,7 +161,7 @@ const configureStatusBarImmediate = async (isDark: boolean) => {
       style: isDark ? Style.Dark : Style.Light,
     });
   } catch (error) {
-    console.error('>>> StatusBar: Immediate theme change failed:', error);
+    console.error('StatusBar: Immediate theme change failed:', error);
   }
 };
 
@@ -192,17 +189,20 @@ const AppContent: React.FC = () => {
 
   // Subscribe to connection state events for toast
   useEffect(() => {
-    const unsubscribe = dataSyncSSE.subscribe('system.connection-state', (data: any) => {
-      if (data.state === 'reconnecting-notify') {
-        setShowConnectionToast(true);
-        setConnectionInfo({
-          disconnectedSince: data.disconnectedSince,
-          attemptCount: data.attemptCount,
-        });
-      } else if (data.state === 'connected') {
-        setShowConnectionToast(false);
-      }
-    });
+    const unsubscribe = dataSyncSSE.subscribe(
+      'system.connection-state',
+      (data: any) => {
+        if (data.state === 'reconnecting-notify') {
+          setShowConnectionToast(true);
+          setConnectionInfo({
+            disconnectedSince: data.disconnectedSince,
+            attemptCount: data.attemptCount,
+          });
+        } else if (data.state === 'connected') {
+          setShowConnectionToast(false);
+        }
+      },
+    );
 
     return unsubscribe;
   }, []);
@@ -241,13 +241,18 @@ const AppContent: React.FC = () => {
 
         // Only redirect to login if not in redirect flow and not already on login page
         if (!hasRedirectConsent && history.location.pathname !== ROUTES.LOGIN) {
-          const currentUrl = history.location.pathname + history.location.search + history.location.hash;
+          const currentUrl =
+            history.location.pathname +
+            history.location.search +
+            history.location.hash;
           // Don't add redirect parameter for home page - just go to login
           if (currentUrl === '/') {
             history.replace(ROUTES.LOGIN);
           } else {
             // Include redirect URL in query string for visibility and bookmarkability
-            history.replace(`${ROUTES.LOGIN}?redirect=${encodeURIComponent(currentUrl)}`);
+            history.replace(
+              `${ROUTES.LOGIN}?redirect=${encodeURIComponent(currentUrl)}`,
+            );
           }
         }
       }
@@ -257,7 +262,6 @@ const AppContent: React.FC = () => {
 
     return () => unsubscribe();
   }, [history]);
-
 
   if (loading) {
     return (
@@ -428,8 +432,6 @@ const App: React.FC = () => {
 
   // Enhanced toggle theme function with immediate status bar updates
   const toggleTheme = async () => {
-    console.log('>>> App: Theme toggle requested');
-
     const newTheme = !isDark;
 
     // Apply theme change immediately to DOM
@@ -439,11 +441,6 @@ const App: React.FC = () => {
     if (isPlatform('hybrid')) {
       await configureStatusBarImmediate(newTheme);
     }
-
-    console.log(
-      '>>> App: Theme toggle completed to:',
-      newTheme ? 'dark' : 'light',
-    );
   };
 
   // Don't render until theme is initialized

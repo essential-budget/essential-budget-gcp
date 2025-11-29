@@ -58,8 +58,8 @@ export function useChartDataWithHistory(
 
   // Determine if we should query history
   const shouldFetchHistory = useMemo(() => {
-    return shouldQueryHistory(startDate, endDate);
-  }, [startDate, endDate]);
+    return shouldQueryHistory(startDate);
+  }, [startDate]);
 
   // Fetch history data when period changes and history is needed
   useEffect(() => {

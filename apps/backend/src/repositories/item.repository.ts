@@ -65,7 +65,8 @@ interface DbTransactionHash {
   created_at: Date;
 }
 
-interface DbItemWithRelations {
+// Raw item from database (without relations)
+interface DbItem {
   id: string;
   budget_id: string;
   account_id: string;
@@ -79,6 +80,9 @@ interface DbItemWithRelations {
   sort_order: number;
   created_at: Date;
   updated_at: Date;
+}
+
+interface DbItemWithRelations extends DbItem {
   schedules: DbSchedule[];
   deleted_positions: number[];
   resolved_positions: number[];
@@ -107,21 +111,50 @@ export class ItemRepository extends BaseRepository<Item> {
 
   /**
    * Find items by budget ID and return in frontend format
+   * Uses batched queries for O(1) query complexity regardless of item count.
    */
   async findByBudgetId(budgetId: string) {
     const items = await this.queryFindByBudgetId(budgetId);
+    if (items.length === 0) return [];
 
-    // Get all relations for each item
-    const itemsWithRelations = await Promise.all(
-      items.map((item) =>
-        this.getItemWithRelationsHelper((item as { id: string }).id),
-      ),
-    );
+    // Get all relations using batched queries (8 queries total vs N*7)
+    const itemsWithRelations =
+      await this.getMultipleItemsWithRelationsBatched(items);
 
     // Transform to frontend format
-    return itemsWithRelations
-      .filter((item) => item !== null)
-      .map((item) => this.transformToFrontend(item));
+    return itemsWithRelations.map((item) => this.transformToFrontend(item));
+  }
+
+  /**
+   * Find items by account ID and return in frontend format
+   * Uses batched queries for O(1) query complexity regardless of item count.
+   */
+  async findByAccountId(budgetId: string, accountId: string) {
+    const items = await this.queryFindByAccountId(budgetId, accountId);
+    if (items.length === 0) return [];
+
+    // Get all relations using batched queries (8 queries total vs N*7)
+    const itemsWithRelations =
+      await this.getMultipleItemsWithRelationsBatched(items);
+
+    // Transform to frontend format
+    return itemsWithRelations.map((item) => this.transformToFrontend(item));
+  }
+
+  /**
+   * Find items by category ID and return in frontend format
+   * Uses batched queries for O(1) query complexity regardless of item count.
+   */
+  async findByCategoryId(budgetId: string, categoryId: string) {
+    const items = await this.queryFindByCategoryId(budgetId, categoryId);
+    if (items.length === 0) return [];
+
+    // Get all relations using batched queries (8 queries total vs N*7)
+    const itemsWithRelations =
+      await this.getMultipleItemsWithRelationsBatched(items);
+
+    // Transform to frontend format
+    return itemsWithRelations.map((item) => this.transformToFrontend(item));
   }
 
   /**
@@ -169,34 +202,30 @@ export class ItemRepository extends BaseRepository<Item> {
             RETURNING *
           `;
 
-          // Insert monthly dates if provided
+          // Insert monthly dates if provided (bulk insert for performance)
           const monthlyDates = schedule.dts || [];
-          const monthlyDatesResult: number[] = [];
-          for (const dayOfMonth of monthlyDates) {
+          if (monthlyDates.length > 0) {
             // row-security-ignore: INSERT with schedule_id from verified schedule
             await this.sqlClient`
               INSERT INTO schedule_monthly_dates (schedule_id, day_of_month)
-              VALUES (${createdSchedule.id}, ${dayOfMonth})
+              SELECT ${createdSchedule.id}::uuid, unnest(${monthlyDates}::int[])
             `;
-            monthlyDatesResult.push(dayOfMonth);
           }
 
-          // Insert week days if provided
+          // Insert week days if provided (bulk insert for performance)
           const weekDays = schedule.dys || [];
-          const weekDaysResult: number[] = [];
-          for (const dayOfWeek of weekDays) {
+          if (weekDays.length > 0) {
             await this.sqlClient`
               INSERT INTO schedule_weekdays (schedule_id, day_of_week)
-              VALUES (${createdSchedule.id}, ${dayOfWeek})
+              SELECT ${createdSchedule.id}::uuid, unnest(${weekDays}::int[])
             `;
-            weekDaysResult.push(dayOfWeek);
           }
 
           // Build schedule object with monthly_dates and week_days
           createdSchedules.push({
             ...createdSchedule,
-            monthly_dates: monthlyDatesResult,
-            week_days: weekDaysResult,
+            monthly_dates: monthlyDates,
+            week_days: weekDays,
           } as DbSchedule);
         }
       }
@@ -408,22 +437,22 @@ export class ItemRepository extends BaseRepository<Item> {
             RETURNING *
           `;
 
-          // Insert monthly dates
+          // Insert monthly dates (bulk insert for performance)
           const monthlyDates = schedule.dts || [];
-          for (const dayOfMonth of monthlyDates) {
+          if (monthlyDates.length > 0) {
             // row-security-ignore: INSERT with schedule_id from verified schedule
             await this.sqlClient`
               INSERT INTO schedule_monthly_dates (schedule_id, day_of_month)
-              VALUES (${createdSchedule.id}, ${dayOfMonth})
+              SELECT ${createdSchedule.id}::uuid, unnest(${monthlyDates}::int[])
             `;
           }
 
-          // Insert week days
+          // Insert week days (bulk insert for performance)
           const weekDays = schedule.dys || [];
-          for (const dayOfWeek of weekDays) {
+          if (weekDays.length > 0) {
             await this.sqlClient`
               INSERT INTO schedule_weekdays (schedule_id, day_of_week)
-              VALUES (${createdSchedule.id}, ${dayOfWeek})
+              SELECT ${createdSchedule.id}::uuid, unnest(${weekDays}::int[])
             `;
           }
         }
@@ -555,51 +584,49 @@ export class ItemRepository extends BaseRepository<Item> {
   }
 
   /**
-   * Add transaction hash for duplicate detection
-   */
-  async addTransactionHash(itemId: string, hash: string, date: Date) {
-    // Insert transaction hash for duplicate detection
-    // Using UPSERT to handle duplicates gracefully
-    // row-security-ignore: INSERT with verified item_id
-    await this.sqlClient`
-      INSERT INTO transaction_hashes (item_id, hash, processed_date)
-      VALUES (${itemId}, ${hash}, ${date})
-      ON CONFLICT (item_id, hash) DO NOTHING
-    `;
-  }
-
-  /**
    * Reorder items within a budget
    */
   async reorderItems(
     budgetId: string,
     itemOrders: Array<{ id: string; sort: number }>,
   ) {
-    // Update sort order for multiple items in a transaction
-    const promises = itemOrders.map(({ id, sort }) =>
-      this.queryUpdate(id, { sort_order: sort }),
-    );
-    const results = await Promise.all(promises);
-    // Count only successful updates (non-null results)
-    const updatedCount = results.filter((result) => result !== null).length;
+    if (itemOrders.length === 0) return 0;
 
-    // Fetch updated items with full category/account objects and send bulk event
+    // Bulk UPDATE using unnest for performance (1 query instead of N)
+    // row-security-ignore: budget_id verified at route level
+    const itemIds = itemOrders.map((o) => o.id);
+    const sortOrders = itemOrders.map((o) => o.sort);
+
+    const result = await this.sqlClient`
+      UPDATE items
+      SET sort_order = bulk.sort_order, updated_at = NOW()
+      FROM (
+        SELECT unnest(${itemIds}::uuid[]) AS id, unnest(${sortOrders}::int[]) AS sort_order
+      ) AS bulk
+      WHERE items.id = bulk.id AND items.budget_id = ${budgetId}
+      RETURNING items.id
+    `;
+    const updatedCount = result.length;
+
+    // Fetch updated items with full relations using batched queries and send bulk event
     if (updatedCount > 0 && this.firebaseUid) {
-      const itemIds = itemOrders.map((o) => o.id);
-      const updatedItems = await Promise.all(
-        itemIds.map((id) => this.getItemWithRelationsHelper(id)),
-      );
+      // Fetch the raw items that were updated
+      const rawItems = await this.sqlClient<DbItem[]>`
+        SELECT * FROM items WHERE id = ANY(${itemIds}::uuid[])
+      `;
+
+      // Use batched fetch for all relations (8 queries total vs N*7)
+      const updatedItems =
+        await this.getMultipleItemsWithRelationsBatched(rawItems);
 
       // Get shared users for SSE event distribution
       const sharedUsers = await this.getSharedUserIds(budgetId);
 
       // Transform to frontend format and prepare entities array
-      const entities = updatedItems
-        .filter((item) => item !== null)
-        .map((item) => ({
-          id: item!.id,
-          data: this.transformToFrontend(item),
-        }));
+      const entities = updatedItems.map((item) => ({
+        id: item.id,
+        data: this.transformToFrontend(item),
+      }));
 
       // Send ONE bulk event with all full entities
       await this.publishEvent(
@@ -646,26 +673,30 @@ export class ItemRepository extends BaseRepository<Item> {
 
     const totalUpdatedCount = accountUpdated.length + transferUpdated.length;
 
-    // Fetch updated items with full category/account objects and send bulk event
+    // Fetch updated items with full relations using batched queries and send bulk event
     if (totalUpdatedCount > 0 && this.firebaseUid) {
       const allItemIds = [
         ...accountUpdated.map((i) => i.id),
         ...transferUpdated.map((i) => i.id),
       ];
-      const updatedItems = await Promise.all(
-        allItemIds.map((id) => this.getItemWithRelationsHelper(id)),
-      );
+
+      // Fetch raw items that were updated
+      const rawItems = await this.sqlClient<DbItem[]>`
+        SELECT * FROM items WHERE id = ANY(${allItemIds}::uuid[])
+      `;
+
+      // Use batched fetch for all relations (8 queries total vs N*7)
+      const updatedItems =
+        await this.getMultipleItemsWithRelationsBatched(rawItems);
 
       // Get shared users for SSE event distribution
       const sharedUsers = await this.getSharedUserIds(budgetId);
 
       // Transform to frontend format and prepare entities array
-      const entities = updatedItems
-        .filter((item) => item !== null)
-        .map((item) => ({
-          id: item!.id,
-          data: this.transformToFrontend(item),
-        }));
+      const entities = updatedItems.map((item) => ({
+        id: item.id,
+        data: this.transformToFrontend(item),
+      }));
 
       // Send ONE bulk event with all full entities
       await this.publishEvent(
@@ -801,43 +832,44 @@ export class ItemRepository extends BaseRepository<Item> {
 
   /**
    * Bulk update category references
+   * Uses a single SQL UPDATE for all items (fast!)
    */
   async updateCategoryReferences(
     budgetId: string,
     oldCategoryId: string,
     newCategoryId?: string,
   ) {
-    // Find all items with the old category ID
-    const items = await this.queryFindByCategoryId(budgetId, oldCategoryId);
+    // Bulk update all items with the old category ID in a SINGLE query
+    const updated = await this.sqlClient<Array<{ id: string }>>`
+      UPDATE items
+      SET category_id = ${newCategoryId || ''}, updated_at = NOW()
+      WHERE budget_id = ${budgetId} AND category_id = ${oldCategoryId}
+      RETURNING id
+    `;
 
-    // Update each item with the new category ID (or empty string if removing)
-    const promises = items.map((item) =>
-      this.queryUpdate((item as { id: string }).id, {
-        category_id: newCategoryId || '',
-      }),
-    );
-    const results = await Promise.all(promises);
+    const updatedCount = updated.length;
 
-    // Count only successful updates (non-null results)
-    const updatedCount = results.filter((result) => result !== null).length;
-
-    // Fetch updated items with full category/account objects and send bulk event
+    // Fetch updated items with full relations using batched queries and send bulk event
     if (updatedCount > 0 && this.firebaseUid) {
-      const itemIds = items.map((i) => (i as { id: string }).id);
-      const updatedItems = await Promise.all(
-        itemIds.map((id) => this.getItemWithRelationsHelper(id)),
-      );
+      const itemIds = updated.map((i) => i.id);
+
+      // Fetch raw items that were updated
+      const rawItems = await this.sqlClient<DbItem[]>`
+        SELECT * FROM items WHERE id = ANY(${itemIds}::uuid[])
+      `;
+
+      // Use batched fetch for all relations (8 queries total vs N*7)
+      const updatedItems =
+        await this.getMultipleItemsWithRelationsBatched(rawItems);
 
       // Get shared users for SSE event distribution
       const sharedUsers = await this.getSharedUserIds(budgetId);
 
       // Transform to frontend format and prepare entities array
-      const entities = updatedItems
-        .filter((item) => item !== null)
-        .map((item) => ({
-          id: item!.id,
-          data: this.transformToFrontend(item),
-        }));
+      const entities = updatedItems.map((item) => ({
+        id: item.id,
+        data: this.transformToFrontend(item),
+      }));
 
       // Send ONE bulk event with all full entities
       await this.publishEvent(
@@ -910,24 +942,30 @@ export class ItemRepository extends BaseRepository<Item> {
     return result[0] || null;
   }
 
-  private async queryFindByBudgetId(budgetId: string) {
-    return await this.sqlClient`
+  private async queryFindByBudgetId(budgetId: string): Promise<DbItem[]> {
+    return await this.sqlClient<DbItem[]>`
       SELECT * FROM items
       WHERE budget_id = ${budgetId}
       ORDER BY sort_order, name
     `;
   }
 
-  private async queryFindByAccountId(budgetId: string, accountId: string) {
-    return await this.sqlClient`
+  private async queryFindByAccountId(
+    budgetId: string,
+    accountId: string,
+  ): Promise<DbItem[]> {
+    return await this.sqlClient<DbItem[]>`
       SELECT * FROM items
       WHERE budget_id = ${budgetId} AND account_id = ${accountId}
       ORDER BY sort_order, name
     `;
   }
 
-  private async queryFindByCategoryId(budgetId: string, categoryId: string) {
-    return await this.sqlClient`
+  private async queryFindByCategoryId(
+    budgetId: string,
+    categoryId: string,
+  ): Promise<DbItem[]> {
+    return await this.sqlClient<DbItem[]>`
       SELECT * FROM items
       WHERE budget_id = ${budgetId} AND category_id = ${categoryId}
       ORDER BY sort_order, name
@@ -1015,32 +1053,51 @@ export class ItemRepository extends BaseRepository<Item> {
 
   private async findSchedulesByItemId(itemId: string) {
     // row-security-ignore: Private helper - item_id verified at route level
-    const schedules = await this.sqlClient`
+    const schedules = await this.sqlClient<
+      Array<{ id: string; item_id: string } & Record<string, unknown>>
+    >`
       SELECT * FROM schedules
       WHERE item_id = ${itemId}
       ORDER BY created_at
     `;
 
-    // Get monthly dates for each schedule
-    for (const schedule of schedules) {
-      // row-security-ignore: schedule_id from verified schedules query above
-      const monthlyDates = await this.sqlClient`
-        SELECT day_of_month FROM schedule_monthly_dates
-        WHERE schedule_id = ${schedule.id}
-        ORDER BY day_of_month
-      `;
-      schedule.monthly_dates = monthlyDates.map(
-        (d) => (d as { day_of_month: number }).day_of_month,
-      );
+    if (schedules.length === 0) return schedules;
 
-      const weekDays = await this.sqlClient`
-        SELECT day_of_week FROM schedule_weekdays
-        WHERE schedule_id = ${schedule.id}
+    // Batch fetch all monthly dates and week days (3 queries total vs 1 + 2N)
+    const scheduleIds = schedules.map((s) => s.id);
+
+    const [allMonthlyDates, allWeekDays] = await Promise.all([
+      this.sqlClient<Array<{ schedule_id: string; day_of_month: number }>>`
+        SELECT schedule_id, day_of_month FROM schedule_monthly_dates
+        WHERE schedule_id = ANY(${scheduleIds}::uuid[])
+        ORDER BY day_of_month
+      `,
+      this.sqlClient<Array<{ schedule_id: string; day_of_week: number }>>`
+        SELECT schedule_id, day_of_week FROM schedule_weekdays
+        WHERE schedule_id = ANY(${scheduleIds}::uuid[])
         ORDER BY day_of_week
-      `;
-      schedule.week_days = weekDays.map(
-        (d) => (d as { day_of_week: number }).day_of_week,
-      );
+      `,
+    ]);
+
+    // Build lookup maps for O(1) access
+    const monthlyDatesBySchedule = new Map<string, number[]>();
+    for (const md of allMonthlyDates) {
+      const existing = monthlyDatesBySchedule.get(md.schedule_id) || [];
+      existing.push(md.day_of_month);
+      monthlyDatesBySchedule.set(md.schedule_id, existing);
+    }
+
+    const weekDaysBySchedule = new Map<string, number[]>();
+    for (const wd of allWeekDays) {
+      const existing = weekDaysBySchedule.get(wd.schedule_id) || [];
+      existing.push(wd.day_of_week);
+      weekDaysBySchedule.set(wd.schedule_id, existing);
+    }
+
+    // Attach dates to schedules
+    for (const schedule of schedules) {
+      schedule.monthly_dates = monthlyDatesBySchedule.get(schedule.id) || [];
+      schedule.week_days = weekDaysBySchedule.get(schedule.id) || [];
     }
 
     return schedules;
@@ -1054,6 +1111,167 @@ export class ItemRepository extends BaseRepository<Item> {
       WHERE item_id = ${itemId}
       ORDER BY created_at DESC
     `;
+  }
+
+  /**
+   * Fetch multiple items with all relations using batched queries.
+   * Reduces N+1 queries to a constant number of queries (8 total).
+   * Use this for bulk retrieval operations.
+   */
+  private async getMultipleItemsWithRelationsBatched(
+    items: DbItem[],
+  ): Promise<DbItemWithRelations[]> {
+    if (items.length === 0) return [];
+
+    const itemIds = items.map((item) => item.id);
+
+    // Batch fetch all relations in parallel (7 queries total, regardless of item count)
+    const [
+      allSchedules,
+      allMonthlyDates,
+      allWeekDays,
+      allDeletedPositions,
+      allResolvedPositions,
+      allTransactionHashes,
+      allCategories,
+      allAccounts,
+    ] = await Promise.all([
+      // Schedules for all items
+      this.sqlClient<
+        Array<DbSchedule & { item_id: string }>
+      >`SELECT * FROM schedules WHERE item_id = ANY(${itemIds}::uuid[]) ORDER BY created_at`,
+
+      // Monthly dates for all schedules (we'll filter by schedule_id after)
+      this.sqlClient<
+        Array<{ schedule_id: string; day_of_month: number }>
+      >`SELECT smd.schedule_id, smd.day_of_month
+        FROM schedule_monthly_dates smd
+        INNER JOIN schedules s ON s.id = smd.schedule_id
+        WHERE s.item_id = ANY(${itemIds}::uuid[])
+        ORDER BY smd.day_of_month`,
+
+      // Week days for all schedules
+      this.sqlClient<
+        Array<{ schedule_id: string; day_of_week: number }>
+      >`SELECT sw.schedule_id, sw.day_of_week
+        FROM schedule_weekdays sw
+        INNER JOIN schedules s ON s.id = sw.schedule_id
+        WHERE s.item_id = ANY(${itemIds}::uuid[])
+        ORDER BY sw.day_of_week`,
+
+      // Deleted positions for all items
+      this.sqlClient<
+        Array<{ item_id: string; position: number }>
+      >`SELECT item_id, position FROM item_deleted_positions
+        WHERE item_id = ANY(${itemIds}::uuid[]) ORDER BY position`,
+
+      // Resolved positions for all items
+      this.sqlClient<
+        Array<{ item_id: string; position: number }>
+      >`SELECT item_id, position FROM item_resolved_positions
+        WHERE item_id = ANY(${itemIds}::uuid[]) ORDER BY position`,
+
+      // Transaction hashes for all items
+      this.sqlClient<
+        Array<{ item_id: string; id: string; hash: string; processed_date: Date; created_at: Date }>
+      >`SELECT item_id, id, hash, processed_date, created_at
+        FROM transaction_hashes
+        WHERE item_id = ANY(${itemIds}::uuid[]) ORDER BY created_at DESC`,
+
+      // All unique categories
+      this.sqlClient<DbCategory[]>`
+        SELECT DISTINCT c.* FROM categories c
+        WHERE c.id = ANY(${items.map((i) => i.category_id).filter(Boolean)}::uuid[])`,
+
+      // All unique accounts
+      this.sqlClient<DbAccount[]>`
+        SELECT DISTINCT a.* FROM accounts a
+        WHERE a.id = ANY(${items.map((i) => i.account_id).filter(Boolean)}::uuid[])`,
+    ]);
+
+    // Build lookup maps for O(1) access
+    const monthlyDatesBySchedule = new Map<string, number[]>();
+    for (const md of allMonthlyDates) {
+      const existing = monthlyDatesBySchedule.get(md.schedule_id) || [];
+      existing.push(md.day_of_month);
+      monthlyDatesBySchedule.set(md.schedule_id, existing);
+    }
+
+    const weekDaysBySchedule = new Map<string, number[]>();
+    for (const wd of allWeekDays) {
+      const existing = weekDaysBySchedule.get(wd.schedule_id) || [];
+      existing.push(wd.day_of_week);
+      weekDaysBySchedule.set(wd.schedule_id, existing);
+    }
+
+    // Attach monthly_dates and week_days to schedules
+    const schedulesWithDates = allSchedules.map((schedule) => ({
+      ...schedule,
+      monthly_dates: monthlyDatesBySchedule.get(schedule.id) || [],
+      week_days: weekDaysBySchedule.get(schedule.id) || [],
+    }));
+
+    const schedulesByItem = new Map<string, DbSchedule[]>();
+    for (const schedule of schedulesWithDates) {
+      const itemId = schedule.item_id;
+      const existing = schedulesByItem.get(itemId) || [];
+      existing.push(schedule as DbSchedule);
+      schedulesByItem.set(itemId, existing);
+    }
+
+    const deletedByItem = new Map<string, number[]>();
+    for (const dp of allDeletedPositions) {
+      const existing = deletedByItem.get(dp.item_id) || [];
+      existing.push(dp.position);
+      deletedByItem.set(dp.item_id, existing);
+    }
+
+    const resolvedByItem = new Map<string, number[]>();
+    for (const rp of allResolvedPositions) {
+      const existing = resolvedByItem.get(rp.item_id) || [];
+      existing.push(rp.position);
+      resolvedByItem.set(rp.item_id, existing);
+    }
+
+    const hashesByItem = new Map<string, DbTransactionHash[]>();
+    for (const th of allTransactionHashes) {
+      const existing = hashesByItem.get(th.item_id) || [];
+      existing.push(th as DbTransactionHash);
+      hashesByItem.set(th.item_id, existing);
+    }
+
+    const categoriesById = new Map<string, DbCategory>();
+    for (const cat of allCategories) {
+      categoriesById.set(cat.id, cat);
+    }
+
+    const accountsById = new Map<string, DbAccount>();
+    for (const acc of allAccounts) {
+      accountsById.set(acc.id, acc);
+    }
+
+    // Assemble complete items with relations
+    return items.map((item) => ({
+      id: item.id,
+      budget_id: item.budget_id,
+      account_id: item.account_id,
+      category_id: item.category_id,
+      transfer_to_account_id: item.transfer_to_account_id,
+      name: item.name,
+      description: item.description,
+      bank_description: item.bank_description,
+      track_actuals: item.track_actuals,
+      auto_pay: item.auto_pay,
+      sort_order: item.sort_order,
+      created_at: item.created_at,
+      updated_at: item.updated_at,
+      schedules: schedulesByItem.get(item.id) || [],
+      deleted_positions: deletedByItem.get(item.id) || [],
+      resolved_positions: resolvedByItem.get(item.id) || [],
+      transaction_hashes: hashesByItem.get(item.id) || [],
+      category: item.category_id ? categoriesById.get(item.category_id) || null : null,
+      account: item.account_id ? accountsById.get(item.account_id) || null : null,
+    }));
   }
 
   private async getItemWithRelationsHelper(

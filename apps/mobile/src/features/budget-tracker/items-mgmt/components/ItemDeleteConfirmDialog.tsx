@@ -120,7 +120,7 @@ const ItemDeleteConfirmDialog: React.FC<ItemDeleteConfirmDialogProps> = ({
     setIsDeleting(true);
     try {
       await onConfirm();
-    } catch (error) {
+    } catch {
       // On error, allow user to retry
       setIsDeleting(false);
     }

@@ -12,6 +12,7 @@ import {
 } from '@my-eb-app/shared';
 import { z } from 'zod';
 import { getRepositoryOptions } from '../utils/repository-helpers';
+import { sql } from '../db/config';
 import { getCorrelationId } from '../middleware/correlationId';
 import {
   calculateTokenCost,
@@ -33,6 +34,34 @@ async function ensurePostgresUser(
 ) {
   const userRepository = createUserRepository(options);
   return userRepository.findOrCreate(firebaseUid, email || '');
+}
+
+/**
+ * Normalize date string to YYYY-MM-DD format
+ * Handles various formats AI models might return:
+ * - ISO 8601 with time: "2025-10-27T00:00:00" or "2025-10-27T00:00:00.000Z"
+ * - No leading zeros: "2025-1-5"
+ * - Slash separators: "2025/10/27"
+ * - Already correct: "2025-10-27"
+ */
+function normalizeDateString(dateStr: string): string {
+  // Already in correct format
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    return dateStr;
+  }
+
+  // Try parsing as Date and formatting
+  const parsed = new Date(dateStr);
+  if (!isNaN(parsed.getTime())) {
+    // Use UTC to avoid timezone shifts
+    const year = parsed.getUTCFullYear();
+    const month = String(parsed.getUTCMonth() + 1).padStart(2, '0');
+    const day = String(parsed.getUTCDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  // If parsing failed, return original (will fail validation with clear error)
+  return dateStr;
 }
 
 /**
@@ -453,12 +482,29 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
 
     // Parse request body
     const body = await c.req.json();
-    const { accountSections, budgetCurrency } = body;
+    const { accountSections, budgetId, budgetCurrency } = body;
 
-    // Generate matches using AI
+    // Validate required fields
     if (!accountSections || !Array.isArray(accountSections)) {
       throw new HTTPException(400, {
         message: 'Missing required field: accountSections (array)',
+      });
+    }
+
+    // Validate budgetId for security scoping
+    if (!budgetId || typeof budgetId !== 'string') {
+      throw new HTTPException(400, {
+        message: 'Missing required field: budgetId',
+      });
+    }
+
+    // SECURITY: Verify user owns this budget (defense-in-depth)
+    const budgetOwnershipCheck = await sql`
+      SELECT 1 FROM budgets WHERE id = ${budgetId} AND user_id = ${pgUser.id}
+    `;
+    if (budgetOwnershipCheck.length === 0) {
+      throw new HTTPException(403, {
+        message: 'Access denied: You do not have access to this budget',
       });
     }
 
@@ -469,6 +515,44 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
     console.log(
       `[Match Transactions] [${correlationId}] Account sections: ${accountSections.length}, prompt: ${promptChars} chars`,
     );
+
+    // >>> TRACE: Validate duplicate filtering by checking incoming hashes against DB
+    const incomingHashes: string[] = [];
+    for (const section of accountSections) {
+      // Parse CSV content to extract hashes (last column in "Date,Description,Amount,Hash" format)
+      const lines = (section.content || '').split('\n');
+      for (let i = 1; i < lines.length; i++) { // Skip header
+        const line = lines[i];
+        // Extract hash from quoted CSV format: ...,"-123.45","abc123hash"
+        const hashMatch = line.match(/,"([a-f0-9]{64})"$/);
+        if (hashMatch) {
+          incomingHashes.push(hashMatch[1]);
+        }
+      }
+    }
+
+    if (incomingHashes.length > 0) {
+      // Check how many of these hashes already exist in the database FOR THIS BUDGET
+      // SECURITY: Must scope to budget_id to prevent cross-budget data leakage
+      const existingHashesResult = await sql`
+        SELECT th.hash FROM transaction_hashes th
+        JOIN items i ON th.item_id = i.id
+        WHERE th.hash = ANY(${incomingHashes})
+          AND i.budget_id = ${budgetId}
+      `;
+
+      const existingSet = new Set(existingHashesResult.map((r) => (r as { hash: string }).hash));
+      const newHashes = incomingHashes.filter(h => !existingSet.has(h));
+      const duplicateHashes = incomingHashes.filter(h => existingSet.has(h));
+
+      console.log(`>>> [MATCH-TRANSACTIONS] Incoming: ${incomingHashes.length} hashes, New: ${newHashes.length}, Already processed: ${duplicateHashes.length}`);
+
+      if (duplicateHashes.length > 0) {
+        console.log(`>>> [MATCH-TRANSACTIONS] DUPLICATES in request (frontend should have filtered): ${duplicateHashes.map(h => h.slice(0, 12) + '...').join(', ')}`);
+      } else {
+        console.log(`>>> [MATCH-TRANSACTIONS] All ${incomingHashes.length} transactions are NEW (frontend filtered duplicates correctly)`);
+      }
+    }
 
     // Convert Zod schema to JSON Schema for structured outputs (premium users)
     // Using AI-specific schema for transaction matching responses
@@ -503,6 +587,7 @@ budgetAIRoutes.post('/match-transactions', async (c) => {
     const systemMessage = `You are an expert at matching bank transactions to scheduled budget items with high precision.
 
 CORE EXPERTISE:
+- Bank statement pattern matching (BNK field) - PRIMARY matching method
 - Pattern recognition in transaction descriptions
 - Amount tolerance evaluation (handling rounding, fees, tax)
 - Date tolerance based on billing cycles
@@ -510,21 +595,24 @@ CORE EXPERTISE:
 - Distinguishing between fixed payments and tracking items
 
 MATCHING PHILOSOPHY:
-1. High confidence required - only match when truly certain
-2. Empty matches are acceptable - never guess or force matches
-3. For tracking items (trk=true): include ALL qualifying transactions in the period
-4. For fixed items: match ONE transaction per scheduled occurrence
-5. When in doubt, exclude the match
+1. BNK FIELD IS HIGHEST PRIORITY - If an item has a BNK field, use it first
+2. High confidence required - only match when truly certain
+3. Empty matches are acceptable - never guess or force matches
+4. For tracking items (trk=true): include ALL qualifying transactions in the period
+5. For fixed items: match ONE transaction per scheduled occurrence
+6. When in doubt, exclude the match
 
 QUALITY STANDARDS:
+- BNK matching: Search for BNK pattern in transaction description (case-insensitive substring match)
 - Amount matching: Consider typical variations (fees, tips, tax variations)
 - Date matching: Account for billing cycle shifts (weekends, holidays, processing delays)
 - Merchant matching: Recognize common abbreviations and variations
 - Duplicate prevention: Match each transaction only once (first matching item wins)
 
 CRITICAL RULES:
-- Tracking items (trk=true): Match ALL transactions in category during period (groceries, gas, dining)
-- Fixed items: Match single transaction within amount ($5 tolerance) and date tolerance
+- FIXED ITEMS with BNK field: Match by BNK pattern FIRST, then verify amount/date tolerance
+- Tracking items (trk=true): Match ALL transactions in category during period (groceries, gas, dining) - NO BNK field
+- Fixed items without BNK: Match single transaction within amount ($5 tolerance) and date tolerance
 - Date tolerance: weekly ±2 days, bi-weekly ±3 days, monthly ±5 days
 - Overlapping periods: Transaction goes to FIRST matching item only
 - Use actual hash values from transaction data - never generate or concatenate
@@ -647,6 +735,32 @@ CRITICAL RULES:
           },
           422,
         );
+      }
+    }
+
+    // Normalize dates in AI response before validation
+    // AI models can return various date formats (ISO with time, no leading zeros, etc.)
+    if (jsonResponse?.matches) {
+      for (const accountName of Object.keys(jsonResponse.matches)) {
+        const accountMatches = jsonResponse.matches[accountName];
+        if (Array.isArray(accountMatches)) {
+          for (const itemMatch of accountMatches) {
+            if (Array.isArray(itemMatch?.matches)) {
+              for (const txMatch of itemMatch.matches) {
+                if (txMatch?.date && typeof txMatch.date === 'string') {
+                  // Normalize date to YYYY-MM-DD format
+                  const normalizedDate = normalizeDateString(txMatch.date);
+                  if (normalizedDate !== txMatch.date) {
+                    console.log(
+                      `[Match Transactions] [${correlationId}] Normalized date: "${txMatch.date}" -> "${normalizedDate}"`,
+                    );
+                    txMatch.date = normalizedDate;
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
 

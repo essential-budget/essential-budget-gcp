@@ -12,7 +12,6 @@ import {
   RowClassParams,
   RowDragEndEvent,
   RowDragEnterEvent,
-  IDatasource,
 } from 'ag-grid-community';
 import { Icon } from '@/core/components/Icon';
 import { DateUtils } from '@my-eb-app/shared';
@@ -82,12 +81,10 @@ export interface DataGridProps {
   groupHeaderRenderer?: React.FC<{ data: Record<string, any> }>;
   getRowClass?: (params: RowClassParams) => string;
   disableDragging?: boolean;
-  // props for infinite scrolling
-  infiniteScroll?: boolean;
-  datasource?: IDatasource;
   onGridReady?: (params: any) => void;
   gridId?: string; // Unique identifier for this grid instance
   scrollToSelection?: boolean; // Explicitly scroll to selected row (e.g., when switching from calendar view)
+  'data-testid'?: string; // For E2E testing
 }
 
 const IconCellRenderer: React.FC<ICellRendererParams> = (props) => {
@@ -186,10 +183,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
   groupHeaderRenderer,
   getRowClass,
   disableDragging = false,
-  infiniteScroll = false,
   onGridReady,
   gridId = 'default',
   scrollToSelection = false,
+  'data-testid': dataTestId,
 }) => {
   const { isDark } = useTheme();
   const { fontSize } = useFontSize();
@@ -401,20 +398,6 @@ export const DataGrid: React.FC<DataGridProps> = ({
       suppressColumnVirtualisation: true,
       // Critical for resizing column headers on Android/Chrome
       suppressHorizontalScroll: true,
-      ...(infiniteScroll
-        ? {
-            rowModelType: 'infinite',
-            // Critical for preventing flickering at the end of data
-            cacheBlockSize: 100,
-            maxConcurrentDatasourceRequests: 1,
-            // Add debounce to block loading to prevent rapid requests
-            blockLoadDebounceMillis: 100,
-            // Ensure we have enough initial row count
-            infiniteInitialRowCount: 50,
-            // Override default behavior when scrolling to prevent repeated calls
-            suppressScrollOnNewData: true,
-          }
-        : {}),
       // Track when drag starts
       onRowDragLeave: disableDragging
         ? undefined
@@ -481,7 +464,6 @@ export const DataGrid: React.FC<DataGridProps> = ({
       onReorder,
       onRowClick,
       onRowDoubleClick,
-      infiniteScroll,
       gridId,
       scaledRowHeight,
     ],
@@ -548,7 +530,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
               if (gridElement && gridElement.offsetWidth > 0) {
                 params.api.sizeColumnsToFit();
               }
-            } catch (error) {
+            } catch {
               // Silently fail if grid not ready yet
               console.debug(`[DataGrid ${gridId}] Grid not ready for sizeColumnsToFit yet`);
             }
@@ -598,10 +580,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
 
   // Refresh cells when row data changes (needed for cell renderers that read nested data)
   useEffect(() => {
-    if (gridApi && isGridReady && !infiniteScroll) {
+    if (gridApi && isGridReady) {
       gridApi.refreshCells({ force: true });
     }
-  }, [rows, gridApi, isGridReady, infiniteScroll]);
+  }, [rows, gridApi, isGridReady]);
 
   // Note: Column state is automatically saved by ColumnStateService.setupAutoSave()
   // No need to manually save/restore on every row change - that was causing issues
@@ -662,10 +644,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
       });
 
       // Reset row heights to force recalculation of custom heights (e.g., header rows)
-      // Note: resetRowHeights only works with clientSide/serverSide row models, not infinite
-      if (!infiniteScroll) {
-        gridApi.resetRowHeights();
-      }
+      gridApi.resetRowHeights();
 
       // Refresh header to apply height changes
       gridApi.refreshHeader();
@@ -673,7 +652,7 @@ export const DataGrid: React.FC<DataGridProps> = ({
       // Force refresh to apply changes
       gridApi.refreshCells({ force: true });
     }
-  }, [gridApi, fontSize, scaledRowHeight, infiniteScroll, columnDefs]);
+  }, [gridApi, fontSize, scaledRowHeight, columnDefs]);
 
   // Grid style configuration
   const gridStyle: React.CSSProperties = {
@@ -687,9 +666,10 @@ export const DataGrid: React.FC<DataGridProps> = ({
     <div
       className={`custom-grid-theme ${isDark ? 'dark-theme' : 'light-theme'} ${className}`}
       style={gridStyle}
+      data-testid={dataTestId}
     >
       <AgGridReact
-        {...(!infiniteScroll ? { rowData: rows } : {})}
+        rowData={rows}
         columnDefs={columnDefs}
         defaultColDef={defaultColDef}
         gridOptions={gridOptions}

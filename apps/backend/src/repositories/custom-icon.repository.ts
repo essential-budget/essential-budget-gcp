@@ -5,6 +5,7 @@ import {
   type UpdateCustomIcon,
   generateIconKey,
 } from '@my-eb-app/shared';
+import { createCustomIconEvent, createBulkEvent } from '../types/events';
 
 /**
  * Database row type for custom icons (from v_budget_custom_icons view)
@@ -212,7 +213,25 @@ export class CustomIconRepository extends BaseRepository<CustomIcon> {
       LEFT JOIN icon_categories ic ON i.icon_category_id = ic.id
     `;
 
-    return this.toFrontendFormat(created);
+    const result = this.toFrontendFormat(created);
+
+    // Publish SSE event for real-time updates
+    if (this.firebaseUid) {
+      const sharedUsers = await this.getSharedUserIds(budgetId);
+      await this.publishEvent(
+        createCustomIconEvent(
+          'create',
+          this.firebaseUid,
+          budgetId,
+          result.id,
+          result,
+          this.correlationId,
+          sharedUsers,
+        ),
+      );
+    }
+
+    return result;
   }
 
   /**
@@ -261,31 +280,94 @@ export class CustomIconRepository extends BaseRepository<CustomIcon> {
     `;
 
     if (!updated) return null;
-    return this.toFrontendFormat(updated);
+
+    const result = this.toFrontendFormat(updated);
+
+    // Publish SSE event for real-time updates
+    if (this.firebaseUid) {
+      const sharedUsers = await this.getSharedUserIds(updated.budget_id);
+      await this.publishEvent(
+        createCustomIconEvent(
+          'update',
+          this.firebaseUid,
+          updated.budget_id,
+          iconId,
+          result,
+          this.correlationId,
+          sharedUsers,
+        ),
+      );
+    }
+
+    return result;
   }
 
   /**
    * Delete a custom icon
    */
   async delete(iconId: string): Promise<boolean> {
+    // Get icon before delete for event data
+    const icon = await this.findById(iconId);
+    if (!icon) return false;
+
     const result = await this.sqlClient`
       DELETE FROM budget_custom_icons
       WHERE id = ${iconId}
     `;
 
-    return result.count > 0;
+    const deleted = result.count > 0;
+
+    // Publish SSE event for real-time updates
+    if (deleted && this.firebaseUid) {
+      const sharedUsers = await this.getSharedUserIds(icon.bgt);
+      await this.publishEvent(
+        createCustomIconEvent(
+          'delete',
+          this.firebaseUid,
+          icon.bgt,
+          iconId,
+          null,
+          this.correlationId,
+          sharedUsers,
+        ),
+      );
+    }
+
+    return deleted;
   }
 
   /**
    * Delete all custom icons for a budget
    */
   async deleteByBudgetId(budgetId: string): Promise<number> {
+    // Get icons before delete for event data
+    const icons = await this.findByBudgetId(budgetId);
+
     const result = await this.sqlClient`
       DELETE FROM budget_custom_icons
       WHERE budget_id = ${budgetId}
     `;
 
-    return result.count;
+    const deletedCount = result.count;
+
+    // Publish bulk SSE event for real-time updates
+    if (deletedCount > 0 && this.firebaseUid && icons.length > 0) {
+      const sharedUsers = await this.getSharedUserIds(budgetId);
+      await this.publishEvent(
+        createBulkEvent(
+          'custom-icon',
+          'bulk-delete',
+          budgetId,
+          icons.map((i) => ({ id: i.id, data: null })),
+          { action: 'batch-edit', description: `Deleted ${deletedCount} custom icons` },
+          this.firebaseUid,
+          this.correlationId,
+          sharedUsers,
+        ),
+      );
+    }
+
+    return deletedCount;
   }
 
   /**
@@ -384,7 +466,43 @@ export class CustomIconRepository extends BaseRepository<CustomIcon> {
       LEFT JOIN icon_categories ic ON i.icon_category_id = ic.id
     `;
 
-    return created.map((row) => this.toFrontendFormat(row));
+    const results = created.map((row) => this.toFrontendFormat(row));
+
+    // Publish bulk SSE event for real-time updates
+    if (results.length > 0 && this.firebaseUid) {
+      const sharedUsers = await this.getSharedUserIds(budgetId);
+      await this.publishEvent(
+        createBulkEvent(
+          'custom-icon',
+          'bulk-create',
+          budgetId,
+          results.map((i) => ({ id: i.id, data: i })),
+          { action: 'batch-edit', description: `Created ${results.length} custom icons` },
+          this.firebaseUid,
+          this.correlationId,
+          sharedUsers,
+        ),
+      );
+    }
+
+    return results;
+  }
+
+  /**
+   * Get list of user IDs that have access to a budget (for event distribution)
+   */
+  private async getSharedUserIds(budgetId: string): Promise<string[]> {
+    const shares = await this.sqlClient<Array<{ firebase_uid: string }>>`
+      SELECT DISTINCT u.firebase_uid
+      FROM budget_access ba
+      INNER JOIN users u ON u.id = ba.shared_with_user_id
+      WHERE ba.budget_id = ${budgetId}::uuid
+        AND ba.shared_with_user_id IS NOT NULL
+        AND ba.accepted_at IS NOT NULL
+        AND (ba.expires_at IS NULL OR ba.expires_at > NOW())
+    `;
+
+    return shares.map((s) => s.firebase_uid);
   }
 }
 

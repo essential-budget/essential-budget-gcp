@@ -22,7 +22,6 @@ import { useHistory, useLocation } from 'react-router-dom';
 import { signInWithRedirect, AuthError } from 'firebase/auth';
 import { auth, provider } from '@/core/config/firebase-config';
 import { AuthService } from '@/core/features/user-account/services/AuthService';
-import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import AppHeader from '@/core/components/AppHeader/AppHeader';
 import { PlatformService } from '@/core/features/platform/services/PlatformService';
 import { ROUTES } from '@/core/features/app/Routes';
@@ -45,7 +44,6 @@ const LoginPage: React.FC = () => {
   const history = useHistory();
   const location = useLocation<{ from?: { pathname: string } }>();
   const [present] = useIonToast();
-  const { user } = useAuth();
 
   // Get redirect path from query parameter
   const getRedirectPath = (): string => {
@@ -126,11 +124,6 @@ const LoginPage: React.FC = () => {
     };
 
     fetchGeolocation();
-  }, []);
-
-  const dismissGeoBlockingError = useCallback(async () => {
-    setGeoBlockingError(null);
-    await StorageUtils.remove('geoBlockingError');
   }, []);
 
   const getErrorMessage = (error: AuthError): string => {
@@ -370,7 +363,7 @@ const LoginPage: React.FC = () => {
                           flexShrink: 0,
                         }}
                       />
-                      <div style={{ flex: 1 }}>
+                      {/* <div style={{ flex: 1 }}>
                         <IonText>
                           <strong
                             style={{ display: 'block', marginBottom: '0.5rem' }}
@@ -384,7 +377,7 @@ const LoginPage: React.FC = () => {
                             critical financial planning during the beta period.
                           </p>
                         </IonText>
-                      </div>
+                      </div> */}
                     </div>
                   </IonCardContent>
                 </IonCard>

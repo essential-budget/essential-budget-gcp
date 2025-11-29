@@ -68,34 +68,34 @@ describe('Application-Level Data Filtering Tests', () => {
     // Create accounts for both users
     const user1AccountRes = await apiRequest<{ id: string }>({
       method: 'POST',
-      path: '/api/accounts',
+      path: `/api/budgets/${user1BudgetId}/accounts`,
       user: user1,
-      body: { nm: 'User 1 Account', bgt: user1BudgetId, bal: 1000, sort: 0 },
+      body: { nm: 'User 1 Account', bal: 1000, sort: 1 },
     });
     user1AccountId = user1AccountRes.data.id;
 
     const user2AccountRes = await apiRequest<{ id: string }>({
       method: 'POST',
-      path: '/api/accounts',
+      path: `/api/budgets/${user2BudgetId}/accounts`,
       user: user2,
-      body: { nm: 'User 2 Account', bgt: user2BudgetId, bal: 2000, sort: 0 },
+      body: { nm: 'User 2 Account', bal: 2000, sort: 1 },
     });
     user2AccountId = user2AccountRes.data.id;
 
     // Create categories for both users
     const user1CategoryRes = await apiRequest<{ id: string }>({
       method: 'POST',
-      path: '/api/categories',
+      path: `/api/budgets/${user1BudgetId}/categories`,
       user: user1,
-      body: { nm: 'User 1 Category', bgt: user1BudgetId, typ: 'E', sort: 0 },
+      body: { nm: 'User 1 Category', typ: 'E', sort: 1 },
     });
     user1CategoryId = user1CategoryRes.data.id;
 
     const user2CategoryRes = await apiRequest<{ id: string }>({
       method: 'POST',
-      path: '/api/categories',
+      path: `/api/budgets/${user2BudgetId}/categories`,
       user: user2,
-      body: { nm: 'User 2 Category', bgt: user2BudgetId, typ: 'E', sort: 0 },
+      body: { nm: 'User 2 Category', typ: 'E', sort: 1 },
     });
     user2CategoryId = user2CategoryRes.data.id;
 
@@ -110,7 +110,7 @@ describe('Application-Level Data Filtering Tests', () => {
         cat: user1CategoryId,
         act: user1AccountId,
         auto: false,
-        sort: 0,
+        sort: 1,
       },
     });
     user1ItemId = user1ItemRes.data.id;
@@ -125,7 +125,7 @@ describe('Application-Level Data Filtering Tests', () => {
         cat: user2CategoryId,
         act: user2AccountId,
         auto: false,
-        sort: 0,
+        sort: 1,
       },
     });
     user2ItemId = user2ItemRes.data.id;
@@ -147,14 +147,14 @@ describe('Application-Level Data Filtering Tests', () => {
       const user1Budgets = await sql`
         SELECT b.id FROM budgets b
         JOIN budget_access ba ON b.id = ba.budget_id
-        WHERE ba.user_id = ${user1PgUserId}
+        WHERE ba.shared_with_user_id = ${user1PgUserId}
       `;
 
       // Query budgets table via budget_access join for user2
       const user2Budgets = await sql`
         SELECT b.id FROM budgets b
         JOIN budget_access ba ON b.id = ba.budget_id
-        WHERE ba.user_id = ${user2PgUserId}
+        WHERE ba.shared_with_user_id = ${user2PgUserId}
       `;
 
       // User 1 should only see their budget
@@ -177,13 +177,13 @@ describe('Application-Level Data Filtering Tests', () => {
       const user1Accounts = await sql`
         SELECT a.id FROM accounts a
         JOIN budget_access ba ON a.budget_id = ba.budget_id
-        WHERE ba.user_id = ${user1PgUserId}
+        WHERE ba.shared_with_user_id = ${user1PgUserId}
       `;
 
       const user2Accounts = await sql`
         SELECT a.id FROM accounts a
         JOIN budget_access ba ON a.budget_id = ba.budget_id
-        WHERE ba.user_id = ${user2PgUserId}
+        WHERE ba.shared_with_user_id = ${user2PgUserId}
       `;
 
       // User 1 should only see their account
@@ -206,13 +206,13 @@ describe('Application-Level Data Filtering Tests', () => {
       const user1Categories = await sql`
         SELECT c.id FROM categories c
         JOIN budget_access ba ON c.budget_id = ba.budget_id
-        WHERE ba.user_id = ${user1PgUserId}
+        WHERE ba.shared_with_user_id = ${user1PgUserId}
       `;
 
       const user2Categories = await sql`
         SELECT c.id FROM categories c
         JOIN budget_access ba ON c.budget_id = ba.budget_id
-        WHERE ba.user_id = ${user2PgUserId}
+        WHERE ba.shared_with_user_id = ${user2PgUserId}
       `;
 
       // User 1 should only see their category
@@ -239,13 +239,13 @@ describe('Application-Level Data Filtering Tests', () => {
       const user1Items = await sql`
         SELECT i.id FROM items i
         JOIN budget_access ba ON i.budget_id = ba.budget_id
-        WHERE ba.user_id = ${user1PgUserId}
+        WHERE ba.shared_with_user_id = ${user1PgUserId}
       `;
 
       const user2Items = await sql`
         SELECT i.id FROM items i
         JOIN budget_access ba ON i.budget_id = ba.budget_id
-        WHERE ba.user_id = ${user2PgUserId}
+        WHERE ba.shared_with_user_id = ${user2PgUserId}
       `;
 
       // User 1 should only see their item

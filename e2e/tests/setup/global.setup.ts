@@ -1,0 +1,406 @@
+/**
+ * Global Setup Project for E2E Tests
+ *
+ * This is a Playwright 1.56+ setup project that runs BEFORE all test projects.
+ * It sets up the infrastructure and authenticates test users.
+ *
+ * What it does:
+ * 1. Verifies Postgres.app is running
+ * 2. Starts Docker services (Redis, Nginx) if not running
+ * 3. Resets the E2E test database
+ * 4. Creates Firebase Auth Emulator users
+ * 5. Seeds test data
+ * 6. Authenticates both test users and saves storage states
+ */
+
+import { test as setup, expect } from '@playwright/test';
+import { execSync, spawn } from 'child_process';
+import { existsSync, mkdirSync } from 'fs';
+import { resolve } from 'path';
+import {
+  TEST_USER,
+  STRANGER_USER,
+  PRIMARY_AUTH_FILE,
+  STRANGER_AUTH_FILE,
+  TEST_BUDGET_ID,
+} from '../../fixtures/test-users';
+
+// Project root is 3 levels up from this file (e2e/tests/setup/global.setup.ts)
+const PROJECT_ROOT = resolve(__dirname, '..', '..', '..');
+const FIREBASE_AUTH_EMULATOR_HOST =
+  process.env.FIREBASE_AUTH_EMULATOR_HOST || 'localhost:9099';
+const IS_CI = !!process.env.CI;
+
+/**
+ * Wait for a service to be available via HTTP
+ */
+async function waitForHttp(
+  url: string,
+  maxAttempts: number = 30
+): Promise<void> {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const response = await fetch(url);
+      if (response.ok || response.status === 404) {
+        return;
+      }
+    } catch {
+      // Service not ready yet
+    }
+    if (attempt === maxAttempts) {
+      throw new Error(`Service at ${url} not available after ${maxAttempts}s`);
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
+/**
+ * Check if a port is in use
+ */
+function isPortInUse(port: number): boolean {
+  try {
+    execSync(`lsof -Pi :${port} -sTCP:LISTEN -t`, { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Create a user in Firebase Auth Emulator and return the generated UID
+ */
+async function createFirebaseUser(
+  email: string,
+  password: string,
+  displayName: string
+): Promise<string | null> {
+  // Use the signUp endpoint with a fake API key (emulator accepts any key)
+  const url = `http://${FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-api-key`;
+
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email,
+        password,
+        displayName,
+        returnSecureToken: true,
+      }),
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      // If user exists, try to sign in to get the UID
+      if (text.includes('EMAIL_EXISTS')) {
+        const signInUrl = `http://${FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key`;
+        const signInResponse = await fetch(signInUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password, returnSecureToken: true }),
+        });
+        if (signInResponse.ok) {
+          const data = await signInResponse.json();
+          console.log(`  ✓ Firebase user exists: ${email} (uid: ${data.localId})`);
+          return data.localId;
+        }
+      }
+      console.warn(`  Warning creating user ${email}: ${text}`);
+      return null;
+    }
+
+    const data = await response.json();
+    console.log(`  ✓ Created Firebase user: ${email} (uid: ${data.localId})`);
+    return data.localId;
+  } catch (error) {
+    console.warn(`  Warning creating Firebase user ${email}:`, error);
+    return null;
+  }
+}
+
+setup.describe.configure({ mode: 'serial' });
+
+// Increase timeout for setup since it does infrastructure work
+setup.setTimeout(120000); // 2 minutes
+
+setup('setup infrastructure', async () => {
+  console.log('');
+  console.log('='.repeat(60));
+  console.log('  E2E Test Suite Setup (Multi-Instance Mode)');
+  console.log('='.repeat(60));
+  console.log('');
+
+  // 1. Check if PostgreSQL is running
+  console.log('[1/6] Checking PostgreSQL...');
+  try {
+    if (IS_CI) {
+      // In CI, PostgreSQL is available via service container
+      execSync('pg_isready -h localhost -q', { stdio: 'ignore' });
+    } else {
+      // Local: Try PostgreSQL 18 first, fall back to 17
+      const pgVersions = ['18', '17'];
+      let found = false;
+      for (const version of pgVersions) {
+        const pgPath = `/Applications/Postgres.app/Contents/Versions/${version}/bin/pg_isready`;
+        try {
+          execSync(`${pgPath} -q`, { stdio: 'ignore' });
+          found = true;
+          break;
+        } catch {
+          // Try next version
+        }
+      }
+      if (!found) {
+        throw new Error('pg_isready not found');
+      }
+    }
+    console.log('  ✓ PostgreSQL is running');
+  } catch {
+    throw new Error(
+      IS_CI
+        ? 'PostgreSQL service is not running.'
+        : 'PostgreSQL is not running. Please start Postgres.app first.'
+    );
+  }
+
+  // 2. Check Redis
+  console.log('[2/6] Checking Redis...');
+  if (IS_CI) {
+    // In CI, Redis is available via service container - just verify it's reachable
+    try {
+      execSync('redis-cli -h localhost ping', { stdio: 'ignore' });
+      console.log('  ✓ Redis service is running');
+    } catch {
+      // Redis CLI might not be installed, but the service should still work
+      console.log('  ✓ Redis service assumed running (CI)');
+    }
+  } else {
+    // Local: Use Docker Compose
+    try {
+      execSync('docker exec my-eb-app-redis-1 redis-cli ping', {
+        stdio: 'ignore',
+      });
+      console.log('  ✓ Redis already running');
+    } catch {
+      console.log('  Starting Redis via Docker Compose...');
+      execSync('docker-compose up -d redis', {
+        cwd: PROJECT_ROOT,
+        stdio: 'inherit',
+      });
+      await waitForHttp('http://localhost:6379', 30).catch(() => {
+        // Redis doesn't have HTTP, just wait a bit
+      });
+      await new Promise((r) => setTimeout(r, 2000));
+      console.log('  ✓ Redis started');
+    }
+  }
+
+  // 3. Reset E2E database
+  console.log('[3/6] Resetting E2E database...');
+  execSync('./scripts/database/e2e/reset-e2e-db.sh', {
+    cwd: PROJECT_ROOT,
+    stdio: 'inherit',
+  });
+
+  // 4. Start Firebase Auth Emulator if not running
+  // NOTE: Use 'test-project' to match backend firebase-admin.ts emulator config
+  console.log('[4/6] Checking Firebase Auth Emulator...');
+  const emulatorPort = parseInt(FIREBASE_AUTH_EMULATOR_HOST.split(':')[1]) || 9099;
+  if (isPortInUse(emulatorPort)) {
+    console.log('  ✓ Firebase Auth Emulator already running');
+  } else {
+    console.log('  Starting Firebase Auth Emulator...');
+    // Start in background with 'test-project' to match backend
+    const emulator = spawn(
+      'firebase',
+      ['emulators:start', '--only', 'auth', '--project', 'test-project'],
+      {
+        cwd: PROJECT_ROOT,
+        detached: true,
+        stdio: 'ignore',
+      }
+    );
+    emulator.unref();
+
+    // Wait for emulator to be ready
+    await waitForHttp(`http://${FIREBASE_AUTH_EMULATOR_HOST}`, 30);
+    console.log('  ✓ Firebase Auth Emulator started');
+  }
+
+  // Create Firebase users in emulator and get their UIDs
+  console.log('  Creating Firebase users...');
+  const testUserFirebaseUid = await createFirebaseUser(
+    TEST_USER.EMAIL,
+    TEST_USER.PASSWORD,
+    TEST_USER.DISPLAY_NAME
+  );
+  const strangerUserFirebaseUid = await createFirebaseUser(
+    STRANGER_USER.EMAIL,
+    STRANGER_USER.PASSWORD,
+    STRANGER_USER.DISPLAY_NAME
+  );
+
+  if (!testUserFirebaseUid || !strangerUserFirebaseUid) {
+    throw new Error('Failed to create Firebase users');
+  }
+  console.log('  ✓ Firebase users created');
+
+  // 5. Seed test data with Firebase UIDs from emulator
+  console.log('[5/6] Seeding test data...');
+  execSync(
+    `DATABASE_URL=postgresql://localhost:5432/my_eb_app_e2e E2E_TEST_USER_FIREBASE_UID=${testUserFirebaseUid} E2E_STRANGER_USER_FIREBASE_UID=${strangerUserFirebaseUid} bun run scripts/database/e2e/seed-e2e-data.ts`,
+    {
+      cwd: PROJECT_ROOT,
+      stdio: 'inherit',
+    }
+  );
+
+  // 6. Ensure storage directory exists
+  console.log('[6/6] Preparing auth storage...');
+  const storageDir = resolve(PROJECT_ROOT, 'e2e', 'storage');
+  if (!existsSync(storageDir)) {
+    mkdirSync(storageDir, { recursive: true });
+  }
+  console.log('  ✓ Storage directory ready');
+
+  console.log('');
+  console.log('='.repeat(60));
+  console.log('  Infrastructure setup complete!');
+  console.log('='.repeat(60));
+  console.log('');
+});
+
+setup('authenticate primary user', async ({ page, context }) => {
+  console.log('Authenticating primary test user...');
+
+  // Sign in via Firebase Auth Emulator REST API
+  const signInUrl = `http://${FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key`;
+  const signInResponse = await fetch(signInUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: TEST_USER.EMAIL,
+      password: TEST_USER.PASSWORD,
+      returnSecureToken: true,
+    }),
+  });
+
+  if (!signInResponse.ok) {
+    const error = await signInResponse.text();
+    throw new Error(`Failed to sign in primary user: ${error}`);
+  }
+
+  const authData = await signInResponse.json();
+  console.log(`  ✓ Got auth token for ${TEST_USER.EMAIL}`);
+
+  // Create the Firebase auth state object
+  const authState = {
+    uid: authData.localId,
+    email: authData.email,
+    emailVerified: true,
+    displayName: 'Test User',
+    isAnonymous: false,
+    providerData: [],
+    stsTokenManager: {
+      refreshToken: authData.refreshToken,
+      accessToken: authData.idToken,
+      expirationTime: Date.now() + parseInt(authData.expiresIn) * 1000,
+    },
+    createdAt: Date.now().toString(),
+    lastLoginAt: Date.now().toString(),
+    apiKey: 'fake-api-key-for-emulator',
+    appName: '[DEFAULT]',
+  };
+
+  // Use addInitScript to set localStorage BEFORE the page loads
+  // This ensures Firebase picks up the auth state during initialization
+  await context.addInitScript((authStateStr) => {
+    localStorage.setItem(
+      'firebase:authUser:fake-api-key-for-emulator:[DEFAULT]',
+      authStateStr
+    );
+  }, JSON.stringify(authState));
+
+  // Navigate to app
+  await page.goto('/');
+
+  // Wait for the app to recognize the auth and redirect to budgets
+  await page.waitForURL('**/tracker/budgets**', { timeout: 30000 });
+
+  // Verify we can see the test budget
+  await expect(page.getByText('Test Budget')).toBeVisible({ timeout: 15000 });
+
+  // Save authentication state
+  await page.context().storageState({ path: PRIMARY_AUTH_FILE });
+
+  console.log(`  ✓ Primary user authenticated (${TEST_USER.EMAIL})`);
+  console.log(`  ✓ Storage state saved to ${PRIMARY_AUTH_FILE}`);
+});
+
+setup('authenticate stranger user', async ({ page, context }) => {
+  console.log('Authenticating stranger test user...');
+
+  // Sign in via Firebase Auth Emulator REST API
+  const signInUrl = `http://${FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key`;
+  const signInResponse = await fetch(signInUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: STRANGER_USER.EMAIL,
+      password: STRANGER_USER.PASSWORD,
+      returnSecureToken: true,
+    }),
+  });
+
+  if (!signInResponse.ok) {
+    const error = await signInResponse.text();
+    throw new Error(`Failed to sign in stranger user: ${error}`);
+  }
+
+  const authData = await signInResponse.json();
+  console.log(`  ✓ Got auth token for ${STRANGER_USER.EMAIL}`);
+
+  // Create the Firebase auth state object
+  const authState = {
+    uid: authData.localId,
+    email: authData.email,
+    emailVerified: true,
+    displayName: 'Stranger User',
+    isAnonymous: false,
+    providerData: [],
+    stsTokenManager: {
+      refreshToken: authData.refreshToken,
+      accessToken: authData.idToken,
+      expirationTime: Date.now() + parseInt(authData.expiresIn) * 1000,
+    },
+    createdAt: Date.now().toString(),
+    lastLoginAt: Date.now().toString(),
+    apiKey: 'fake-api-key-for-emulator',
+    appName: '[DEFAULT]',
+  };
+
+  // Use addInitScript to set localStorage BEFORE the page loads
+  await context.addInitScript((authStateStr) => {
+    localStorage.setItem(
+      'firebase:authUser:fake-api-key-for-emulator:[DEFAULT]',
+      authStateStr
+    );
+  }, JSON.stringify(authState));
+
+  // Navigate to app
+  await page.goto('/');
+
+  // Wait for the app to recognize the auth and redirect to budgets
+  await page.waitForURL('**/tracker/budgets**', { timeout: 30000 });
+
+  // Verify stranger can see their budget
+  await expect(page.getByText('Stranger Budget')).toBeVisible({
+    timeout: 15000,
+  });
+
+  // Save stranger's authentication state
+  await page.context().storageState({ path: STRANGER_AUTH_FILE });
+
+  console.log(`  ✓ Stranger user authenticated (${STRANGER_USER.EMAIL})`);
+  console.log(`  ✓ Storage state saved to ${STRANGER_AUTH_FILE}`);
+});

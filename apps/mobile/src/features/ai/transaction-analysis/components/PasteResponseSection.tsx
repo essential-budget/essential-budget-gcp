@@ -8,8 +8,6 @@ interface PasteResponseSectionProps {
   validationErrors: string[];
   error: string;
   copied: boolean;
-  mode: 'budget' | 'accounts' | 'planner';
-  onProcess: () => void;
   onCopyErrors: () => void;
   onResponseChange: (value: string) => void;
 }
@@ -25,22 +23,9 @@ export const PasteResponseSection: React.FC<PasteResponseSectionProps> = ({
   validationErrors,
   error,
   copied,
-  mode,
-  onProcess,
   onCopyErrors,
   onResponseChange,
 }) => {
-  const getButtonText = () => {
-    switch (mode) {
-      case 'planner':
-        return 'Match Transactions';
-      case 'accounts':
-        return 'Import Accounts';
-      default:
-        return 'Create Budget';
-    }
-  };
-
   return (
     <div>
       <h2 style={{ marginBottom: '16px' }}>Paste AI Response</h2>

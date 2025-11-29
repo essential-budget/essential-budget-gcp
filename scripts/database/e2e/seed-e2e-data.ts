@@ -1,0 +1,616 @@
+/**
+ * E2E Test Data Seeding Script
+ *
+ * Seeds the my_eb_app_e2e database with test data for Playwright E2E tests.
+ * Creates 2 test users, 2 budgets, and sample data for comprehensive testing.
+ *
+ * Usage: DATABASE_URL=postgresql://localhost:5432/my_eb_app_e2e \
+ *        E2E_TEST_USER_FIREBASE_UID=xxx E2E_STRANGER_USER_FIREBASE_UID=yyy \
+ *        bun run scripts/database/e2e/seed-e2e-data.ts
+ */
+
+import postgres from 'postgres';
+
+const DATABASE_URL =
+  process.env.DATABASE_URL || 'postgresql://localhost:5432/my_eb_app_e2e';
+
+// Get Firebase UIDs from environment (passed from global.setup.ts)
+// These are the actual UIDs created by the Firebase Auth Emulator
+const testUserFirebaseUid = process.env.E2E_TEST_USER_FIREBASE_UID;
+const strangerUserFirebaseUid = process.env.E2E_STRANGER_USER_FIREBASE_UID;
+
+if (!testUserFirebaseUid || !strangerUserFirebaseUid) {
+  console.error(
+    'Error: E2E_TEST_USER_FIREBASE_UID and E2E_STRANGER_USER_FIREBASE_UID environment variables are required'
+  );
+  console.error(
+    'These should be passed from the global.setup.ts after creating users in Firebase Auth Emulator'
+  );
+  process.exit(1);
+}
+
+// Test user constants - Firebase UIDs come from the emulator
+const TEST_USER = {
+  FIREBASE_UID: testUserFirebaseUid,
+  EMAIL: 'testuser@e2etest.com',
+  DISPLAY_NAME: 'Test User',
+};
+
+const STRANGER_USER = {
+  FIREBASE_UID: strangerUserFirebaseUid,
+  EMAIL: 'stranger@e2etest.com',
+  DISPLAY_NAME: 'Stranger User',
+};
+
+// Well-known UUIDs for test data (predictable for assertions)
+const TEST_BUDGET_ID = '00000000-0000-0000-0000-000000000001';
+const STRANGER_BUDGET_ID = '00000000-0000-0000-0000-000000000002';
+
+async function seedE2EData() {
+  const sql = postgres(DATABASE_URL);
+
+  console.log('');
+  console.log('🌱 Seeding E2E test data...');
+  console.log('');
+
+  try {
+    // === 1. CREATE TEST USERS ===
+    console.log('Creating test users...');
+
+    const [testUser] = await sql`
+      INSERT INTO users (firebase_uid, email, display_name, provider, locale, attested_us_resident, signup_country)
+      VALUES (
+        ${TEST_USER.FIREBASE_UID},
+        ${TEST_USER.EMAIL},
+        ${TEST_USER.DISPLAY_NAME},
+        'password',
+        'en-US',
+        true,
+        'US'
+      )
+      ON CONFLICT (firebase_uid) DO UPDATE SET
+        email = EXCLUDED.email,
+        display_name = EXCLUDED.display_name,
+        signup_country = EXCLUDED.signup_country
+      RETURNING id
+    `;
+
+    const [stranger] = await sql`
+      INSERT INTO users (firebase_uid, email, display_name, provider, locale, attested_us_resident, signup_country)
+      VALUES (
+        ${STRANGER_USER.FIREBASE_UID},
+        ${STRANGER_USER.EMAIL},
+        ${STRANGER_USER.DISPLAY_NAME},
+        'password',
+        'en-US',
+        true,
+        'US'
+      )
+      ON CONFLICT (firebase_uid) DO UPDATE SET
+        email = EXCLUDED.email,
+        display_name = EXCLUDED.display_name,
+        signup_country = EXCLUDED.signup_country
+      RETURNING id
+    `;
+
+    console.log(`  ✓ Created user: ${TEST_USER.EMAIL} (id: ${testUser.id})`);
+    console.log(
+      `  ✓ Created user: ${STRANGER_USER.EMAIL} (id: ${stranger.id})`
+    );
+
+    // === 2. CREATE USER SETTINGS ===
+    console.log('Creating user settings...');
+
+    await sql`
+      INSERT INTO user_settings (user_id, timezone)
+      VALUES (${testUser.id}, 'America/Los_Angeles')
+      ON CONFLICT (user_id) DO NOTHING
+    `;
+
+    await sql`
+      INSERT INTO user_settings (user_id, timezone)
+      VALUES (${stranger.id}, 'America/New_York')
+      ON CONFLICT (user_id) DO NOTHING
+    `;
+
+    console.log('  ✓ User settings created');
+
+    // === 3. CREATE BUDGETS ===
+    console.log('Creating budgets...');
+
+    await sql`
+      INSERT INTO budgets (id, name, currency, is_ai_generated)
+      VALUES (
+        ${TEST_BUDGET_ID}::uuid,
+        'Test Budget',
+        'USD',
+        false
+      )
+      ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
+    `;
+
+    await sql`
+      INSERT INTO budgets (id, name, currency, is_ai_generated)
+      VALUES (
+        ${STRANGER_BUDGET_ID}::uuid,
+        'Stranger Budget',
+        'USD',
+        false
+      )
+      ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
+    `;
+
+    console.log('  ✓ Created: Test Budget');
+    console.log('  ✓ Created: Stranger Budget');
+
+    // === 4. CREATE BUDGET ACCESS (Ownership) ===
+    console.log('Setting up budget ownership...');
+
+    await sql`
+      INSERT INTO budget_access (
+        budget_id, shared_by_user_id, shared_with_email, shared_with_user_id, permission, accepted_at
+      )
+      VALUES (
+        ${TEST_BUDGET_ID}::uuid,
+        ${testUser.id},
+        ${TEST_USER.EMAIL},
+        ${testUser.id},
+        'owner',
+        NOW()
+      )
+      ON CONFLICT (budget_id, shared_with_email) DO NOTHING
+    `;
+
+    await sql`
+      INSERT INTO budget_access (
+        budget_id, shared_by_user_id, shared_with_email, shared_with_user_id, permission, accepted_at
+      )
+      VALUES (
+        ${STRANGER_BUDGET_ID}::uuid,
+        ${stranger.id},
+        ${STRANGER_USER.EMAIL},
+        ${stranger.id},
+        'owner',
+        NOW()
+      )
+      ON CONFLICT (budget_id, shared_with_email) DO NOTHING
+    `;
+
+    console.log('  ✓ Budget ownership configured');
+
+    // === 5. CREATE ACCOUNTS FOR TEST BUDGET ===
+    console.log('Creating accounts...');
+
+    const [checkingAccount] = await sql`
+      INSERT INTO accounts (id, budget_id, name, description, balance, foreground_color, background_color, icon_name, sort_order)
+      VALUES (
+        'a0000000-0000-0000-0000-000000000001'::uuid,
+        ${TEST_BUDGET_ID}::uuid,
+        'Checking',
+        'Primary checking account',
+        500000,
+        '#FFFFFF',
+        '#3880ff',
+        'card',
+        1
+      )
+      ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
+      RETURNING id
+    `;
+
+    const [savingsAccount] = await sql`
+      INSERT INTO accounts (id, budget_id, name, description, balance, foreground_color, background_color, icon_name, sort_order)
+      VALUES (
+        'a0000000-0000-0000-0000-000000000002'::uuid,
+        ${TEST_BUDGET_ID}::uuid,
+        'Savings',
+        'High-yield savings account',
+        1000000,
+        '#FFFFFF',
+        '#2dd36f',
+        'cash',
+        2
+      )
+      ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
+      RETURNING id
+    `;
+
+    console.log(`  ✓ Created: Checking ($5,000.00)`);
+    console.log(`  ✓ Created: Savings ($10,000.00)`);
+
+    // === 6. CREATE CATEGORIES FOR TEST BUDGET ===
+    console.log('Creating categories...');
+
+    // Parent categories
+    const [incomeCategory] = await sql`
+      INSERT INTO categories (id, budget_id, type, name, icon_name, foreground_color, background_color, sort_order)
+      VALUES (
+        'c0000000-0000-0000-0000-000000000001'::uuid,
+        ${TEST_BUDGET_ID}::uuid,
+        'I',
+        'Income',
+        'trending-up',
+        '#FFFFFF',
+        '#2dd36f',
+        1
+      )
+      ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
+      RETURNING id
+    `;
+
+    const [expenseCategory] = await sql`
+      INSERT INTO categories (id, budget_id, type, name, icon_name, foreground_color, background_color, sort_order)
+      VALUES (
+        'c0000000-0000-0000-0000-000000000002'::uuid,
+        ${TEST_BUDGET_ID}::uuid,
+        'E',
+        'Expenses',
+        'cart',
+        '#FFFFFF',
+        '#eb445a',
+        2
+      )
+      ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
+      RETURNING id
+    `;
+
+    const [transferCategory] = await sql`
+      INSERT INTO categories (id, budget_id, type, name, icon_name, foreground_color, background_color, sort_order)
+      VALUES (
+        'c0000000-0000-0000-0000-000000000003'::uuid,
+        ${TEST_BUDGET_ID}::uuid,
+        'T',
+        'Transfers',
+        'swap-horizontal',
+        '#FFFFFF',
+        '#3880ff',
+        3
+      )
+      ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
+      RETURNING id
+    `;
+
+    // Child categories
+    const [salaryCategory] = await sql`
+      INSERT INTO categories (id, budget_id, type, name, parent_id, icon_name, foreground_color, background_color, sort_order)
+      VALUES (
+        'c0000000-0000-0000-0000-000000000011'::uuid,
+        ${TEST_BUDGET_ID}::uuid,
+        'I',
+        'Salary',
+        ${incomeCategory.id},
+        'briefcase',
+        '#FFFFFF',
+        '#3CB371',
+        1
+      )
+      ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
+      RETURNING id
+    `;
+
+    const [housingCategory] = await sql`
+      INSERT INTO categories (id, budget_id, type, name, parent_id, icon_name, foreground_color, background_color, sort_order)
+      VALUES (
+        'c0000000-0000-0000-0000-000000000021'::uuid,
+        ${TEST_BUDGET_ID}::uuid,
+        'E',
+        'Housing',
+        ${expenseCategory.id},
+        'home',
+        '#FFFFFF',
+        '#006994',
+        1
+      )
+      ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
+      RETURNING id
+    `;
+
+    const [groceriesCategory] = await sql`
+      INSERT INTO categories (id, budget_id, type, name, parent_id, icon_name, foreground_color, background_color, sort_order)
+      VALUES (
+        'c0000000-0000-0000-0000-000000000022'::uuid,
+        ${TEST_BUDGET_ID}::uuid,
+        'E',
+        'Groceries',
+        ${expenseCategory.id},
+        'basket',
+        '#FFFFFF',
+        '#191970',
+        2
+      )
+      ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
+      RETURNING id
+    `;
+
+    console.log('  ✓ Created: Income (parent) with Salary (child)');
+    console.log('  ✓ Created: Expenses (parent) with Housing, Groceries (children)');
+    console.log('  ✓ Created: Transfers (parent)');
+
+    // === 7. CREATE ITEMS FOR TEST BUDGET ===
+    console.log('Creating items...');
+
+    // Paycheck item (income)
+    const [paycheckItem] = await sql`
+      INSERT INTO items (id, budget_id, account_id, category_id, name, description, bank_description, auto_pay, sort_order)
+      VALUES (
+        'd0000000-0000-0000-0000-000000000001'::uuid,
+        ${TEST_BUDGET_ID}::uuid,
+        ${checkingAccount.id},
+        ${salaryCategory.id},
+        'Paycheck',
+        'Bi-weekly salary deposit',
+        'DIRECT DEP ACME CORP',
+        true,
+        1
+      )
+      ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
+      RETURNING id
+    `;
+
+    // Create schedule for paycheck (bi-weekly)
+    const [paycheckSchedule] = await sql`
+      INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every, start_date)
+      VALUES (
+        'e0000000-0000-0000-0000-000000000001'::uuid,
+        ${paycheckItem.id},
+        324500,
+        true,
+        true,
+        2,
+        '2025-09-15'
+      )
+      ON CONFLICT (id) DO UPDATE SET amount = EXCLUDED.amount
+      RETURNING id
+    `;
+
+    await sql`
+      INSERT INTO schedule_weekdays (schedule_id, day_of_week)
+      VALUES (${paycheckSchedule.id}, 6)
+      ON CONFLICT DO NOTHING
+    `;
+
+    // Rent item (expense)
+    const [rentItem] = await sql`
+      INSERT INTO items (id, budget_id, account_id, category_id, name, description, bank_description, auto_pay, sort_order)
+      VALUES (
+        'd0000000-0000-0000-0000-000000000002'::uuid,
+        ${TEST_BUDGET_ID}::uuid,
+        ${checkingAccount.id},
+        ${housingCategory.id},
+        'Rent',
+        'Monthly apartment rent',
+        'RENT PAYMENT',
+        true,
+        2
+      )
+      ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
+      RETURNING id
+    `;
+
+    const [rentSchedule] = await sql`
+      INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every, start_date)
+      VALUES (
+        'e0000000-0000-0000-0000-000000000002'::uuid,
+        ${rentItem.id},
+        -150000,
+        true,
+        false,
+        1,
+        '2025-09-01'
+      )
+      ON CONFLICT (id) DO UPDATE SET amount = EXCLUDED.amount
+      RETURNING id
+    `;
+
+    await sql`
+      INSERT INTO schedule_monthly_dates (schedule_id, day_of_month)
+      VALUES (${rentSchedule.id}, 1)
+      ON CONFLICT DO NOTHING
+    `;
+
+    // Groceries item (expense with tracking)
+    const [groceriesItem] = await sql`
+      INSERT INTO items (id, budget_id, account_id, category_id, name, description, track_actuals, auto_pay, sort_order)
+      VALUES (
+        'd0000000-0000-0000-0000-000000000003'::uuid,
+        ${TEST_BUDGET_ID}::uuid,
+        ${checkingAccount.id},
+        ${groceriesCategory.id},
+        'Groceries',
+        'Weekly grocery shopping',
+        true,
+        false,
+        3
+      )
+      ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
+      RETURNING id
+    `;
+
+    const [groceriesSchedule] = await sql`
+      INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every, start_date)
+      VALUES (
+        'e0000000-0000-0000-0000-000000000003'::uuid,
+        ${groceriesItem.id},
+        -20000,
+        true,
+        true,
+        1,
+        '2025-09-08'
+      )
+      ON CONFLICT (id) DO UPDATE SET amount = EXCLUDED.amount
+      RETURNING id
+    `;
+
+    await sql`
+      INSERT INTO schedule_weekdays (schedule_id, day_of_week)
+      VALUES (${groceriesSchedule.id}, 1)
+      ON CONFLICT DO NOTHING
+    `;
+
+    // Transfer item (savings transfer)
+    const [transferItem] = await sql`
+      INSERT INTO items (id, budget_id, account_id, transfer_to_account_id, category_id, name, description, auto_pay, sort_order)
+      VALUES (
+        'd0000000-0000-0000-0000-000000000004'::uuid,
+        ${TEST_BUDGET_ID}::uuid,
+        ${checkingAccount.id},
+        ${savingsAccount.id},
+        ${transferCategory.id},
+        'Monthly Savings',
+        'Transfer to savings account',
+        true,
+        4
+      )
+      ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
+      RETURNING id
+    `;
+
+    const [transferSchedule] = await sql`
+      INSERT INTO schedules (id, item_id, amount, is_repeating, is_weekly, interval_every, start_date)
+      VALUES (
+        'e0000000-0000-0000-0000-000000000004'::uuid,
+        ${transferItem.id},
+        20000,
+        true,
+        false,
+        1,
+        '2025-09-01'
+      )
+      ON CONFLICT (id) DO UPDATE SET amount = EXCLUDED.amount
+      RETURNING id
+    `;
+
+    await sql`
+      INSERT INTO schedule_monthly_dates (schedule_id, day_of_month)
+      VALUES (${transferSchedule.id}, 1)
+      ON CONFLICT DO NOTHING
+    `;
+
+    console.log('  ✓ Created: Paycheck (bi-weekly, $3,245.00)');
+    console.log('  ✓ Created: Rent (monthly, $1,500.00)');
+    console.log('  ✓ Created: Groceries (weekly, $200.00, track actuals enabled)');
+    console.log('  ✓ Created: Monthly Savings (transfer, $200.00)');
+
+    // === 8. CREATE SOME HISTORY FOR TESTING ===
+    console.log('Creating history records...');
+
+    // Past resolved events
+    await sql`
+      INSERT INTO history (
+        budget_id, item_id, position, status, due_date, name, description, amount, budgeted_amount,
+        account_id, account_name, category_id, category_type, category_name,
+        foreground_color, background_color, icon_name, search_text
+      )
+      VALUES (
+        ${TEST_BUDGET_ID}::uuid,
+        ${paycheckItem.id},
+        1,
+        'R',
+        '2025-09-15',
+        'Paycheck',
+        'Bi-weekly salary deposit',
+        324500,
+        324500,
+        ${checkingAccount.id},
+        'Checking',
+        ${salaryCategory.id},
+        'I',
+        'Salary',
+        '#FFFFFF',
+        '#3CB371',
+        'briefcase',
+        'Paycheck Bi-weekly salary deposit Salary Checking $3,245.00 Sep 15, 2025 Resolved'
+      )
+      ON CONFLICT DO NOTHING
+    `;
+
+    await sql`
+      INSERT INTO history (
+        budget_id, item_id, position, status, due_date, name, description, amount, budgeted_amount,
+        account_id, account_name, category_id, category_type, category_name,
+        foreground_color, background_color, icon_name, search_text
+      )
+      VALUES (
+        ${TEST_BUDGET_ID}::uuid,
+        ${rentItem.id},
+        1,
+        'R',
+        '2025-09-01',
+        'Rent',
+        'Monthly apartment rent',
+        -150000,
+        -150000,
+        ${checkingAccount.id},
+        'Checking',
+        ${housingCategory.id},
+        'E',
+        'Housing',
+        '#FFFFFF',
+        '#006994',
+        'home',
+        'Rent Monthly apartment rent Housing Checking $1,500.00 Sep 01, 2025 Resolved'
+      )
+      ON CONFLICT DO NOTHING
+    `;
+
+    console.log('  ✓ Created: 2 resolved history records');
+
+    // === 9. CREATE STRANGER'S MINIMAL DATA ===
+    console.log('Creating stranger budget data...');
+
+    await sql`
+      INSERT INTO accounts (id, budget_id, name, balance, foreground_color, background_color, icon_name, sort_order)
+      VALUES (
+        'a0000000-0000-0000-0000-000000000099'::uuid,
+        ${STRANGER_BUDGET_ID}::uuid,
+        'Stranger Checking',
+        250000,
+        '#FFFFFF',
+        '#ff6b6b',
+        'card',
+        1
+      )
+      ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
+    `;
+
+    await sql`
+      INSERT INTO categories (id, budget_id, type, name, icon_name, foreground_color, background_color, sort_order)
+      VALUES (
+        'c0000000-0000-0000-0000-000000000099'::uuid,
+        ${STRANGER_BUDGET_ID}::uuid,
+        'E',
+        'Stranger Expenses',
+        'cart',
+        '#FFFFFF',
+        '#ff6b6b',
+        1
+      )
+      ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name
+    `;
+
+    console.log(`  ✓ Created: Stranger's account and category`);
+
+    // === DONE ===
+    console.log('');
+    console.log('✅ E2E seed data complete!');
+    console.log('');
+    console.log('Test Data Summary:');
+    console.log('  Users:      2 (testuser@e2etest.com, stranger@e2etest.com)');
+    console.log('  Budgets:    2 (Test Budget, Stranger Budget)');
+    console.log('  Accounts:   3 (Checking, Savings, Stranger Checking)');
+    console.log('  Categories: 7 (with 2-level hierarchy)');
+    console.log('  Items:      4 (income, expense, tracking, transfer)');
+    console.log('  History:    2 records');
+    console.log('');
+  } catch (error) {
+    console.error('❌ Seed failed:', error);
+    throw error;
+  } finally {
+    await sql.end();
+  }
+}
+
+seedE2EData().catch((error) => {
+  console.error('Fatal error:', error);
+  process.exit(1);
+});

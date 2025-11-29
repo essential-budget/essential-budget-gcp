@@ -1,8 +1,7 @@
 import { saveAs } from 'file-saver';
 import { format } from 'date-fns';
-import { DateUtils } from '@my-eb-app/shared';
-import type ExcelJS from 'exceljs';
-import type { Cell, Row, Worksheet, Column } from 'exceljs';
+import { DateUtils, DateFormatType, TimeUnit } from '@my-eb-app/shared';
+import type { Cell, Row, Column } from 'exceljs';
 import {
   GridItemEvent,
   ItemEvent,
@@ -39,7 +38,7 @@ async function saveFile(
       await writable.write(data);
       await writable.close();
       return;
-    } catch (err) {
+    } catch {
       console.log(
         'Native file save cancelled or failed, falling back to download',
       );
@@ -69,6 +68,7 @@ export class ExportService {
     budgetName: string,
     activeColumns: DataGridColumn[],
     currency: string = 'USD',
+    dateFormat: DateFormatType = 'short',
   ): Promise<void> {
     void accounts; // Accounts data is now extracted from activeColumns
     // Lazy load ExcelJS only when export is triggered
@@ -80,13 +80,15 @@ export class ExportService {
     // In prod/browser with Vite: ExcelJS directly has Workbook
     const ExcelModule = (ExcelJS as any).default || ExcelJS;
 
-    if (!ExcelModule.Workbook) {
+    if (!ExcelModule || !ExcelModule.Workbook) {
       console.error('ExcelJS module structure:', {
         hasDefault: !!(ExcelJS as any).default,
         keys: Object.keys(ExcelJS),
-        ExcelModule
+        ExcelModule,
       });
-      throw new Error('Failed to load ExcelJS library - Workbook not found');
+      throw new Error(
+        'Failed to load ExcelJS library - Workbook not found. Please try refreshing the page.',
+      );
     }
 
     const workbook = new ExcelModule.Workbook();
@@ -125,8 +127,6 @@ export class ExportService {
     const rowMetadata: Map<number, { isHeader: boolean }> = new Map();
 
     // Process events and add rows
-    let dataRowIndex = 0;
-
     itemEvents.forEach((event) => {
       if (isItemEventHeader(event)) {
         const headerEvent = event as ItemEventHeader;
@@ -241,6 +241,7 @@ export class ExportService {
           itemEvent,
           activeColumns,
           currency,
+          dateFormat,
         );
         const excelRow = worksheet.addRow(rowData);
 
@@ -255,8 +256,6 @@ export class ExportService {
             }
           }
         });
-
-        dataRowIndex++;
       }
     });
 
@@ -297,8 +296,8 @@ export class ExportService {
         // Currency columns
         column.width = Math.min(Math.max(12, maxLength + 1), 18);
       } else if (column.key === 'due' || column.key === 'pay') {
-        // Date columns
-        column.width = 12;
+        // Date columns - needs more space for ranges
+        column.width = Math.min(Math.max(12, maxLength + 2), 25);
       } else if (column.key === 'auto') {
         // Yes/No column
         column.width = 8;
@@ -329,7 +328,8 @@ export class ExportService {
       if (hasWrappedText && row.getCell(1).value) {
         const text = row.getCell(1).value?.toString() || '';
         const totalWidth = worksheet.columns.reduce(
-          (sum: number, col: Partial<Column>) => sum + ((col.width as number) || 15),
+          (sum: number, col: Partial<Column>) =>
+            sum + ((col.width as number) || 15),
           0,
         );
         const charsPerLine = totalWidth * 7;
@@ -357,9 +357,15 @@ export class ExportService {
     budgetName: string,
     activeColumns: DataGridColumn[],
     currency: string = 'USD',
+    dateFormat: DateFormatType = 'short',
   ): Promise<void> {
     void accounts; // Accounts data is now extracted from activeColumns
-    const csv = this.generateCSVFromEvents(itemEvents, activeColumns, currency);
+    const csv = this.generateCSVFromEvents(
+      itemEvents,
+      activeColumns,
+      currency,
+      dateFormat,
+    );
     const fileName = `${budgetName}_planner_${format(DateUtils.toDateAtNoon(new Date()), 'yyyy-MM-dd')}.csv`;
 
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -386,10 +392,17 @@ export class ExportService {
         }
       }
 
-      columns.push({
+      const columnDef: Partial<Column> = {
         header: header,
         key: key,
-      });
+      };
+
+      // Force text format for date columns to avoid Excel warnings about 2-digit years
+      if (key === 'due' || key === 'pay') {
+        columnDef.style = { numFmt: '@' };
+      }
+
+      columns.push(columnDef);
     });
 
     return columns;
@@ -399,6 +412,7 @@ export class ExportService {
     itemEvent: ItemEvent,
     activeColumns: DataGridColumn[],
     currency: string,
+    dateFormat: DateFormatType,
   ): any {
     const data: any = {};
 
@@ -438,13 +452,75 @@ export class ExportService {
         case 'sts':
           data[col.key] = itemEvent.stsFormatted || '';
           break;
-        case 'due':
-          data[col.key] = itemEvent.dueOn
-            ? format(itemEvent.dueOn, 'MM/dd/yyyy')
-            : '';
+        case 'due': {
+          const hasMoved =
+            itemEvent?.adj !== 0 &&
+            itemEvent?.adj !== undefined &&
+            itemEvent?.adj !== null;
+
+          if (
+            itemEvent.item.trk &&
+            itemEvent.periodStart &&
+            itemEvent.periodEnd
+          ) {
+            if (hasMoved && itemEvent.payOn) {
+              // Logic for moved tracking items (recalculate period)
+              const originalPeriodStart = DateUtils.toDateAtNoon(
+                itemEvent.periodStart,
+              );
+              const originalPeriodEnd = DateUtils.toDateAtNoon(
+                itemEvent.periodEnd,
+              );
+
+              const periodLengthMs =
+                originalPeriodEnd.getTime() - originalPeriodStart.getTime();
+              const periodLengthDays = Math.round(
+                periodLengthMs / (1000 * 60 * 60 * 24),
+              );
+
+              // Use payOn as the new start
+              const normalizedPayOnDate = DateUtils.toDateAtNoon(
+                itemEvent.payOn,
+              );
+              const newPeriodStart = normalizedPayOnDate;
+              const newPeriodEnd = DateUtils.addTime(
+                normalizedPayOnDate,
+                periodLengthDays,
+                TimeUnit.Day,
+              );
+
+              data[col.key] = DateUtils.formatCompactDateRange(
+                newPeriodStart,
+                newPeriodEnd,
+                dateFormat,
+              );
+            } else {
+              const start = DateUtils.toDateAtNoon(itemEvent.periodStart);
+              const end = DateUtils.toDateAtNoon(itemEvent.periodEnd);
+              data[col.key] = DateUtils.formatCompactDateRange(
+                start,
+                end,
+                dateFormat,
+              );
+            }
+          } else if (hasMoved) {
+            // If moved and not a tracked period, use payOn
+            data[col.key] = itemEvent.payOn
+              ? DateUtils.formatDateCompact(itemEvent.payOn, dateFormat)
+              : '';
+          } else {
+            // Otherwise use dueOn
+            data[col.key] = itemEvent.dueOn
+              ? DateUtils.formatDateCompact(itemEvent.dueOn, dateFormat)
+              : '';
+          }
           break;
+        }
         case 'pay':
-          data[col.key] = format(itemEvent.payOn, 'MM/dd/yyyy');
+          data[col.key] = DateUtils.formatDateCompact(
+            itemEvent.payOn,
+            dateFormat,
+          );
           break;
         case 'auto':
           data[col.key] = itemEvent.item.auto ? 'Yes' : 'No';
@@ -465,6 +541,7 @@ export class ExportService {
     itemEvents: GridItemEvent[],
     activeColumns: DataGridColumn[],
     currency: string,
+    dateFormat: DateFormatType,
   ): string {
     const rows: string[] = [];
 
@@ -482,6 +559,7 @@ export class ExportService {
           itemEvent,
           activeColumns,
           currency,
+          dateFormat,
         );
 
         const values = activeColumns.map((col) => {

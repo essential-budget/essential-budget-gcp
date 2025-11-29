@@ -352,7 +352,6 @@ export const BudgetEditModal: React.FC<BudgetEditModalProps> = ({
           <MultiOwnerDeleteErrorDialog
             isOpen={showMultiOwnerError}
             onClose={() => setShowMultiOwnerError(false)}
-            budget={budget}
             ownerCount={ownerCount}
           />
         </>

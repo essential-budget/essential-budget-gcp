@@ -57,7 +57,7 @@ export const useSubscription = (): UseSubscriptionResult => {
           color: 'success',
         });
       },
-      onPurchaseCompleted: (purchaseInfo: PurchaseInfo) => {
+      onPurchaseCompleted: (_purchaseInfo: PurchaseInfo) => {
         setIsPurchasing(false);
         presentToast({
           message: 'Purchase completed successfully!',

@@ -1,0 +1,166 @@
+{
+  "budget": {
+    "name": "AI Generated Budget",
+    "currency": "USD",
+    "startDate": "2025-01-01"
+  },
+  "accounts": [
+    {
+      "name": "Primary Checking",
+      "balance": 350000,
+      "icon": "card",
+      "backgroundColor": "#3880ff"
+    },
+    {
+      "name": "Emergency Savings",
+      "balance": 1000000,
+      "icon": "shield-checkmark",
+      "backgroundColor": "#2dd36f"
+    }
+  ],
+  "categories": [
+    {
+      "name": "Income",
+      "type": "I",
+      "icon": "trending-up",
+      "backgroundColor": "#2dd36f",
+      "children": [
+        {
+          "name": "Salary",
+          "icon": "briefcase",
+          "backgroundColor": "#3CB371"
+        },
+        {
+          "name": "Side Income",
+          "icon": "cash",
+          "backgroundColor": "#228B22"
+        }
+      ]
+    },
+    {
+      "name": "Fixed Expenses",
+      "type": "E",
+      "icon": "calendar",
+      "backgroundColor": "#eb445a",
+      "children": [
+        {
+          "name": "Rent",
+          "icon": "home",
+          "backgroundColor": "#006994"
+        },
+        {
+          "name": "Utilities",
+          "icon": "flash",
+          "backgroundColor": "#FF6347"
+        },
+        {
+          "name": "Insurance",
+          "icon": "shield",
+          "backgroundColor": "#4169E1"
+        }
+      ]
+    },
+    {
+      "name": "Variable Expenses",
+      "type": "E",
+      "icon": "cart",
+      "backgroundColor": "#ff6b6b",
+      "children": [
+        {
+          "name": "Groceries",
+          "icon": "basket",
+          "backgroundColor": "#191970"
+        },
+        {
+          "name": "Transportation",
+          "icon": "car",
+          "backgroundColor": "#8B4513"
+        },
+        {
+          "name": "Entertainment",
+          "icon": "game-controller",
+          "backgroundColor": "#9932CC"
+        }
+      ]
+    },
+    {
+      "name": "Transfers",
+      "type": "T",
+      "icon": "swap-horizontal",
+      "backgroundColor": "#3880ff",
+      "children": [
+        {
+          "name": "Savings Transfer",
+          "icon": "arrow-forward",
+          "backgroundColor": "#5F9EA0"
+        }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "name": "Salary Deposit",
+      "account": "Primary Checking",
+      "category": "Salary",
+      "amount": 350000,
+      "schedule": {
+        "type": "biweekly",
+        "dayOfWeek": 5,
+        "startDate": "2025-01-03"
+      },
+      "bankDescription": "DIRECT DEP EMPLOYER",
+      "autoPay": true
+    },
+    {
+      "name": "Monthly Rent",
+      "account": "Primary Checking",
+      "category": "Rent",
+      "amount": -150000,
+      "schedule": {
+        "type": "monthly",
+        "dayOfMonth": 1
+      },
+      "autoPay": true
+    },
+    {
+      "name": "Electric Bill",
+      "account": "Primary Checking",
+      "category": "Utilities",
+      "amount": -12000,
+      "schedule": {
+        "type": "monthly",
+        "dayOfMonth": 15
+      },
+      "bankDescription": "ELECTRIC COMPANY",
+      "autoPay": true
+    },
+    {
+      "name": "Weekly Groceries",
+      "account": "Primary Checking",
+      "category": "Groceries",
+      "amount": -15000,
+      "schedule": {
+        "type": "weekly",
+        "dayOfWeek": 0
+      },
+      "trackActuals": true
+    },
+    {
+      "name": "Savings Transfer",
+      "account": "Primary Checking",
+      "transferToAccount": "Emergency Savings",
+      "category": "Savings Transfer",
+      "amount": 25000,
+      "schedule": {
+        "type": "monthly",
+        "dayOfMonth": 5
+      },
+      "autoPay": true
+    }
+  ],
+  "confidence": 0.92,
+  "suggestions": [
+    "Consider adding a retirement savings category",
+    "Your grocery spending seems consistent - good candidate for tracking actuals"
+  ]
+}

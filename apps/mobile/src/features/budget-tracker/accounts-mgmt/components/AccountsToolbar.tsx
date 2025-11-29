@@ -5,7 +5,6 @@ import {
   IonButton,
   IonIcon,
   useIonAlert,
-  useIonToast,
 } from '@ionic/react';
 import { useApp } from '@/core/features/app/contexts/AppContext';
 import { Account } from '@my-eb-app/shared/types/budget-tracker';
@@ -27,7 +26,6 @@ const AccountsToolbar = forwardRef<AccountsToolbarRef, AccountsToolbarProps>(
     const { budgetTrackerService } = useApp();
     const { canEdit } = useBudgetPermission();
     const [presentAlert] = useIonAlert();
-    const [presentToast] = useIonToast();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);

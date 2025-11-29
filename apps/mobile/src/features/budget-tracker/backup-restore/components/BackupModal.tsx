@@ -5,7 +5,6 @@ import {
   IonLabel,
   IonCheckbox,
   IonChip,
-  IonIcon,
   IonNote,
   IonItemDivider,
   IonToggle,
@@ -45,15 +44,6 @@ export const BackupModal: React.FC<BackupModalProps> = ({
   const [includeAccountBalances, setIncludeAccountBalances] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [currency, setCurrency] = useState<string>('USD');
-
-  const [userId, setUserId] = useState<string | null>(null);
-
-  useEffect(() => {
-    const subscription = budgetTrackerService.user$.subscribe((user) => {
-      setUserId(user?.id || null);
-    });
-    return () => subscription.unsubscribe();
-  }, [budgetTrackerService]);
 
   const backupService = React.useMemo(() => {
     return new BackupRestoreService();

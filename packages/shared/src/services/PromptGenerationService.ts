@@ -720,7 +720,7 @@ ${
     ? section.scheduledItems
         .map(
           (item: any, i: number) =>
-            `${i + 1}. ${item.itemName || item.nm} | $${((item.amount || item.amt || 0) / 100).toFixed(2)} | ${item.date} | ID:${item.itemId} | Pos:${item.pos}${item.trk ? ' | TRACKING' : ''}${item.periodStart ? ` | Period:${item.periodStart}-${item.periodEnd}` : ''}`,
+            `${i + 1}. ${item.itemName || item.nm} | $${((item.amount || item.amt || 0) / 100).toFixed(2)} | ${item.date} | ID:${item.itemId} | Pos:${item.pos}${item.bnk ? ` | BNK:${item.bnk}` : ''}${item.trk ? ' | TRACKING' : ''}${item.periodStart ? ` | Period:${item.periodStart}-${item.periodEnd}` : ''}`,
         )
         .join('\n')
     : 'None'
@@ -738,11 +738,19 @@ ${sectionsText}
 === MATCHING RULES ===
 
 FIXED ITEMS (no trk flag): Match ONE transaction per occurrence
-- Amount: within $5
-- Date tolerance: weekly ±2 days, biweekly ±3 days, monthly ±5 days
-- Examples: Streaming subscription, Paycheck, Rent, Insurance
+PRIORITY ORDER for matching:
+1. BANK STATEMENT PATTERN (BNK field) - HIGHEST PRIORITY
+   - If item has BNK field, search for that pattern in transaction descriptions
+   - BNK contains the merchant identifier (e.g., "STREAMCO.COM", "ACME INC PAYROLL")
+   - Match if transaction description CONTAINS the BNK pattern (case-insensitive)
+   - Example: BNK:"STREAMCO" matches "STREAMCO.COM/BILL 12.99"
+2. Amount tolerance: within $5 of scheduled amount
+3. Date tolerance: weekly ±2 days, biweekly ±3 days, monthly ±5 days
+
+Examples: Streaming subscription, Paycheck, Rent, Insurance
 
 TRACKING ITEMS (trk=true): Match ALL qualifying transactions in period
+- NO BNK field - these match by category, not specific merchant
 - Budget amount is spending limit, not transaction amount
 - Use the Period range to find ALL matching transactions
 - Match ALL in category:
@@ -752,11 +760,13 @@ TRACKING ITEMS (trk=true): Match ALL qualifying transactions in period
 - Example: "Groceries" Period:09/28-10/04 → match GROCERY STORE A 09/28, SUPERMARKET B 09/29, MARKET C 09/30 = ALL 3 transactions
 
 TRANSFER ITEMS:
-- Look for: "Transfer to Savings", "Auto Save", "Transfer from Savings"
+- May have BNK field (e.g., "TRANSFER TO SAVINGS", "AUTO SAVE")
+- Look for transfer patterns in descriptions
 - Match debits from checking OR credits to savings
 - ONE match per scheduled occurrence (like fixed items)
 
 EXPENSE ITEMS (Credit Cards, Investments, Loans):
+- Use BNK field if present for merchant matching
 - Credit card: "Payment to [Card]", "CC Payment", "[Bank] Card Payment"
 - Investment: "401k", "IRA", retirement accounts, brokerage transfers
 - Loans: "Student Loan", "Car Payment", "Loan Payment"

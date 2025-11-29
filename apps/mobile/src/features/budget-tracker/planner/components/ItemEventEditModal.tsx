@@ -745,8 +745,8 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
     const total = calculateTransactionTotal();
     const budgetAmount = itemEvent ? itemEvent.amt : 0;
     if (budgetAmount === 0) return 0; // Handle division by zero
-    // Return actual percentage, even if over 100
-    return (total / budgetAmount) * 100;
+    // Return actual percentage, even if over 100. Use absolute values to avoid negative percentages.
+    return (Math.abs(total) / Math.abs(budgetAmount)) * 100;
   };
 
   // Handle keyboard events for transaction form
@@ -1208,7 +1208,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                               <span
                                 style={{
                                   color:
-                                    calculateTransactionTotal() > itemEvent.amt
+                                    Math.abs(calculateTransactionTotal()) > Math.abs(itemEvent.amt)
                                       ? 'var(--ion-color-danger)'
                                       : 'var(--ion-color-success)',
                                 }}
@@ -1221,7 +1221,7 @@ const ItemEventEditModal: React.FC<ItemEventEditModalProps> = ({
                                   ),
                                   currency,
                                 )}{' '}
-                                {calculateTransactionTotal() > itemEvent.amt
+                                {Math.abs(calculateTransactionTotal()) > Math.abs(itemEvent.amt)
                                   ? 'over'
                                   : 'under'}
                                 )

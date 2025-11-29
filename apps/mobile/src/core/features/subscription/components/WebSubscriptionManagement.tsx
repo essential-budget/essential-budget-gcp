@@ -17,14 +17,10 @@ import {
   IonSpinner,
   IonText,
   IonList,
-  IonGrid,
-  IonRow,
-  IonCol,
   IonAlert,
   IonToast,
 } from '@ionic/react';
 import {
-  checkmarkCircle,
   closeCircle,
   card,
   timeOutline,
@@ -39,7 +35,6 @@ import { Bot, Landmark } from 'lucide-react';
 import { PREMIUM_FEATURES } from '@my-eb-app/shared';
 import { subscriptionService } from '../services/SubscriptionService';
 import { paddleService } from '@/core/services/PaddleService';
-import { useAuth } from '@/core/features/user-account/contexts/AuthContext';
 import type { SubscriptionTier } from '../types';
 
 interface SubscriptionStatus {
@@ -77,13 +72,11 @@ const getIconForFeature = (iconName: string): string | undefined => {
 };
 
 export const WebSubscriptionManagement: React.FC = () => {
-  const { user } = useAuth();
   const [status, setStatus] = useState<SubscriptionStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showSuccessAlert, setShowSuccessAlert] = useState(false);
   const [showCancelAlert, setShowCancelAlert] = useState(false);
-  const [isProcessing, setIsProcessing] = useState(false);
   const [showErrorToast, setShowErrorToast] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -145,50 +138,6 @@ export const WebSubscriptionManagement: React.FC = () => {
       ...feature,
       available: status?.tier === 'premium' || false,
     }));
-  };
-
-  const handleOpenCheckout = async () => {
-    // Check if running on localhost
-    const isLocalhost =
-      window.location.hostname === 'localhost' ||
-      window.location.hostname === '127.0.0.1' ||
-      window.location.hostname.startsWith('192.168.');
-
-    if (isLocalhost) {
-      setErrorMessage(
-        'Paddle is not configured for local testing. Please test subscription features on the deployed staging or production environment.',
-      );
-      setShowErrorToast(true);
-      return;
-    }
-
-    if (!user) {
-      setErrorMessage('Please sign in to subscribe');
-      setShowErrorToast(true);
-      return;
-    }
-
-    const priceId = import.meta.env.VITE_PADDLE_PRICE_ID;
-    if (!priceId) {
-      setErrorMessage(
-        'Subscription configuration error. Please contact support.',
-      );
-      setShowErrorToast(true);
-      console.error('VITE_PADDLE_PRICE_ID not configured');
-      return;
-    }
-
-    try {
-      setIsProcessing(true);
-      await paddleService.initialize();
-      await paddleService.openCheckout(priceId, user.email || '', user.uid);
-    } catch (error) {
-      console.error('Error opening checkout:', error);
-      setErrorMessage('Failed to open checkout. Please try again.');
-      setShowErrorToast(true);
-    } finally {
-      setIsProcessing(false);
-    }
   };
 
   const handleManageSubscription = async () => {
@@ -336,10 +285,9 @@ export const WebSubscriptionManagement: React.FC = () => {
                 fill="outline"
                 onClick={handleManageSubscription}
                 disabled
-                // disabled={isProcessing}
               >
                 <IonIcon icon={settingsOutline} slot="start" />
-                {isProcessing ? 'Processing...' : 'Manage Subscription'}
+                Manage Subscription
               </IonButton>
             )}
           </div>
@@ -444,9 +392,7 @@ export const WebSubscriptionManagement: React.FC = () => {
                 textAlign: 'center',
                 marginTop: '20px',
               }}
-            >
-              More exciting premium features are on the roadmap!
-            </p>
+            ></p>
           </IonText>
         </IonCardContent>
       </IonCard>

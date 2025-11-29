@@ -1,0 +1,82 @@
+{
+  "matches": [
+    {
+      "transactionId": "tx-001",
+      "bankDescription": "DIRECT DEP ACME CORP PAYROLL",
+      "amount": 324500,
+      "date": "2025-01-03",
+      "matchedItem": {
+        "id": "i0000000-0000-0000-0000-000000000001",
+        "name": "Paycheck",
+        "confidence": 0.95
+      },
+      "action": "resolve",
+      "reason": "Bank description matches stored pattern 'DIRECT DEP ACME CORP'"
+    },
+    {
+      "transactionId": "tx-002",
+      "bankDescription": "RENT PAYMENT AUTO PAY",
+      "amount": -150000,
+      "date": "2025-01-01",
+      "matchedItem": {
+        "id": "i0000000-0000-0000-0000-000000000002",
+        "name": "Rent",
+        "confidence": 0.98
+      },
+      "action": "resolve",
+      "reason": "Exact amount match on expected date"
+    },
+    {
+      "transactionId": "tx-003",
+      "bankDescription": "WHOLEFDS MKT 12345",
+      "amount": -18743,
+      "date": "2025-01-05",
+      "matchedItem": {
+        "id": "i0000000-0000-0000-0000-000000000003",
+        "name": "Groceries",
+        "confidence": 0.88
+      },
+      "action": "resolve_with_actual",
+      "reason": "Grocery store transaction matches item with tracking enabled",
+      "actualAmount": -18743
+    },
+    {
+      "transactionId": "tx-004",
+      "bankDescription": "NETFLIX.COM",
+      "amount": -1599,
+      "date": "2025-01-08",
+      "matchedItem": null,
+      "action": "suggest_new",
+      "suggestedItem": {
+        "name": "Netflix",
+        "category": "Entertainment",
+        "amount": -1599,
+        "schedule": {
+          "type": "monthly",
+          "dayOfMonth": 8
+        }
+      },
+      "reason": "Recurring subscription detected"
+    },
+    {
+      "transactionId": "tx-005",
+      "bankDescription": "ATM WITHDRAWAL",
+      "amount": -10000,
+      "date": "2025-01-10",
+      "matchedItem": null,
+      "action": "ignore",
+      "reason": "ATM withdrawal - likely cash for untracked expenses"
+    }
+  ],
+  "summary": {
+    "totalTransactions": 5,
+    "autoResolved": 2,
+    "resolvedWithActual": 1,
+    "suggestNew": 1,
+    "ignored": 1
+  },
+  "confidence": 0.89,
+  "warnings": [
+    "One transaction amount differs from budgeted by more than 10%"
+  ]
+}
