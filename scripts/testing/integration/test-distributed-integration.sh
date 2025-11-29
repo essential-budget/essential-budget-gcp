@@ -14,6 +14,34 @@
 
 set -e
 
+# ==============================================================================
+# Pre-flight Check: Ensure we have enough process headroom
+# ==============================================================================
+check_process_headroom() {
+    local proc_limit
+    local proc_count
+    local headroom_needed=100  # We need ~100 processes for the test suite
+
+    proc_limit=$(ulimit -u 2>/dev/null || echo 0)
+    proc_count=$(ps aux 2>/dev/null | wc -l | tr -d ' ')
+
+    if [ "$proc_limit" -gt 0 ] && [ "$proc_count" -gt 0 ]; then
+        local available=$((proc_limit - proc_count))
+        if [ "$available" -lt "$headroom_needed" ]; then
+            echo "⚠️  WARNING: Low process headroom!"
+            echo "   Process limit: $proc_limit"
+            echo "   Current count: $proc_count"
+            echo "   Available: $available (need ~$headroom_needed)"
+            echo ""
+            echo "   Run ./cleanup-test-env.sh to clean up orphaned processes"
+            echo "   Or close some applications to free up process slots"
+            echo ""
+            exit 1
+        fi
+    fi
+}
+check_process_headroom
+
 # Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -87,41 +115,44 @@ setup_directories() {
 }
 
 cleanup() {
-    print_header "Cleaning Up Test Environment"
+    # CRITICAL: Do the most important cleanup FIRST using commands that don't fork
+    # This ensures cleanup works even when hitting process limits
 
-    # Stop backend instances
-    for i in $(seq 1 $NUM_INSTANCES); do
-        if [ -f "$PIDS_DIR/backend-$i.pid" ]; then
-            pid=$(cat "$PIDS_DIR/backend-$i.pid")
-            kill $pid 2>/dev/null || true
-            rm "$PIDS_DIR/backend-$i.pid"
-        fi
-    done
-
-    # Stop Nginx
-    docker stop nginx-lb 2>/dev/null || true
-    docker rm nginx-lb 2>/dev/null || true
-
-    # Stop Redis (via Docker Compose)
-    cd "$REPO_ROOT" 2>/dev/null || true
-    docker-compose down 2>/dev/null || true
-
-    # Stop Firebase Auth emulator
-    if [ -f "$PIDS_DIR/firebase-auth.pid" ]; then
-        pid=$(cat "$PIDS_DIR/firebase-auth.pid")
-        kill $pid 2>/dev/null || true
-        rm "$PIDS_DIR/firebase-auth.pid"
-    fi
-
-    # Kill any remaining processes
+    # 1. Kill processes by pattern (most reliable, no forking needed for pkill)
     pkill -f "bun.*src/index.ts" 2>/dev/null || true
     pkill -f "firebase.*emulators" 2>/dev/null || true
 
-    print_success "Cleanup completed"
+    # 2. Kill by PID files (use built-in read, no subshell)
+    # Backend instances - use brace expansion instead of $(seq)
+    for i in 1 2 3; do
+        if [ -f "$PIDS_DIR/backend-$i.pid" ]; then
+            read pid < "$PIDS_DIR/backend-$i.pid"
+            kill "$pid" 2>/dev/null || true
+            rm -f "$PIDS_DIR/backend-$i.pid"
+        fi
+    done
+
+    # Firebase auth emulator
+    if [ -f "$PIDS_DIR/firebase-auth.pid" ]; then
+        read pid < "$PIDS_DIR/firebase-auth.pid"
+        kill "$pid" 2>/dev/null || true
+        rm -f "$PIDS_DIR/firebase-auth.pid"
+    fi
+
+    # 3. Docker cleanup (docker client is a single binary, low overhead)
+    docker stop nginx-lb 2>/dev/null || true
+    docker rm nginx-lb 2>/dev/null || true
+
+    # 4. Docker compose down (may fail under pressure, but we've done the critical stuff)
+    cd "$REPO_ROOT" 2>/dev/null && docker-compose down 2>/dev/null || true
+
+    # Only print if we have headroom (this may fail under resource pressure, that's OK)
+    echo "✓ Cleanup completed" 2>/dev/null || true
 }
 
-# Set trap for cleanup
+# Set trap for cleanup on exit, interrupt, or termination
 trap cleanup EXIT
+trap 'echo ""; echo "Interrupted - cleaning up..."; exit 130' INT TERM
 
 # ==============================================================================
 # Database Setup
@@ -216,7 +247,7 @@ start_backend_instances() {
     echo "  Expected: Each instance connects to test database and Pub/Sub"
     echo ""
 
-    for i in $(seq 1 $NUM_INSTANCES); do
+    for i in 1 2 3; do  # Hardcoded to avoid $(seq) fork
         PORT=$((BASE_PORT + i - 1))
         INSTANCE_NAME="backend-$i"
 
@@ -249,7 +280,7 @@ start_backend_instances() {
     # Health check
     echo ""
     print_step "Health checking instances..."
-    for i in $(seq 1 $NUM_INSTANCES); do
+    for i in 1 2 3; do  # Hardcoded to avoid $(seq) fork
         PORT=$((BASE_PORT + i - 1))
         for j in {1..10}; do
             if curl -s http://localhost:$PORT/api/sys-check-7f3x9k > /dev/null 2>&1; then
@@ -459,7 +490,7 @@ EOF
     echo ""
 
     # Check each backend log for the correlation ID
-    for i in $(seq 1 $NUM_INSTANCES); do
+    for i in 1 2 3; do  # Hardcoded to avoid $(seq) fork
         echo "Backend $i log entries:"
         grep "$CORRELATION_ID_3" "$LOGS_DIR/backend-$i.log" | head -5 || echo "  No entries found"
         echo ""

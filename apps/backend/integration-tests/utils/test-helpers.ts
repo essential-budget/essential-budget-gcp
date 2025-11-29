@@ -79,10 +79,10 @@ export async function apiRequest<T = unknown>(options: {
 
   if (contentType?.includes('application/json')) {
     data = await response.json();
-  } else if (contentType?.includes('text/')) {
-    data = await response.text();
   } else {
-    data = await response.blob();
+    // Default to text for all other content types (including errors without content-type)
+    // This ensures error messages are readable instead of returning [object Blob]
+    data = await response.text();
   }
 
   // Get the correlation ID from response headers
