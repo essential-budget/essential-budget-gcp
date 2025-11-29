@@ -6,6 +6,7 @@
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
+import { clickSaveButton, clickGridRow, performDeleteAndWait } from '../../utils/test-helpers';
 
 test.describe('Items - View', () => {
   test('should display item list', async ({ authedPage }) => {
@@ -97,7 +98,7 @@ test.describe('Items - Create', () => {
     }
 
     // Save
-    await modal.locator('ion-button[aria-label="Save"]').click();
+    await clickSaveButton(modal);
 
     // Wait for modal to close
     await expect(modal).not.toBeVisible({ timeout: 5000 });
@@ -251,7 +252,7 @@ test.describe('Items - Edit', () => {
       await oneTimeTab.click();
     }
 
-    await createModal.locator('ion-button[aria-label="Save"]').click();
+    await clickSaveButton(createModal);
     await expect(createModal).not.toBeVisible({ timeout: 5000 });
 
     // Wait for item to appear (use .first() to handle AG Grid animation duplicates)
@@ -263,9 +264,8 @@ test.describe('Items - Edit', () => {
     // Now select and edit it
     const tempRow = itemsGrid.locator('.ag-row').filter({ hasText: tempItemName }).first();
 
-    // Scroll the row into view and select it
-    await tempRow.scrollIntoViewIfNeeded();
-    await tempRow.click({ force: true });
+    // Click row with animation wait
+    await clickGridRow(tempRow);
 
     // Wait for selection (row should have ag-row-selected class)
     await expect(tempRow).toHaveClass(/ag-row-selected/, { timeout: 5000 });
@@ -283,7 +283,7 @@ test.describe('Items - Edit', () => {
     await nameInput.clear();
     await nameInput.fill(renamedItemName);
 
-    await editModal.locator('ion-button[aria-label="Save"]').click();
+    await clickSaveButton(editModal);
 
     // Handle "Schedule Change" confirmation modal - wait for it to appear then click OK
     const scheduleChangeModal = authedPage.locator('ion-modal').filter({ hasText: 'Schedule Change' });
@@ -345,7 +345,7 @@ test.describe('Items - Delete', () => {
       await oneTimeTab.click();
     }
 
-    await createModal.locator('ion-button[aria-label="Save"]').click();
+    await clickSaveButton(createModal);
     await expect(createModal).not.toBeVisible({ timeout: 5000 });
 
     // Wait for item to appear (use .first() to handle AG Grid animation duplicates)
@@ -357,12 +357,8 @@ test.describe('Items - Delete', () => {
     // Re-query the row after stabilization to avoid stale element references
     const itemToDeleteRow = itemsGrid.locator('.ag-row').filter({ hasText: itemToDeleteName }).first();
 
-    // Scroll the row into view and select it (with retry for stability)
-    await expect(itemToDeleteRow).toBeAttached({ timeout: 5000 });
-    await itemToDeleteRow.scrollIntoViewIfNeeded();
-
-    // Select the item - click directly on the row (not a cell)
-    await itemToDeleteRow.click({ force: true });
+    // Select the item with animation wait
+    await clickGridRow(itemToDeleteRow);
 
     // Wait for selection to register
     await expect(itemToDeleteRow).toHaveClass(/ag-row-selected/, { timeout: 5000 });
@@ -374,18 +370,15 @@ test.describe('Items - Delete', () => {
     const confirmDialog = authedPage.locator('ion-modal').filter({ hasText: 'Delete Item' });
     await expect(confirmDialog).toBeVisible({ timeout: 5000 });
 
-    // Click "CONFIRM DELETE" button
+    // Click "CONFIRM DELETE" button and wait for delete API
     const confirmButton = confirmDialog.getByRole('button', { name: /confirm delete/i });
-    await confirmButton.click();
+    await performDeleteAndWait(authedPage, () => confirmButton.click());
 
     // Wait for dialog to close
     await expect(confirmDialog).not.toBeVisible({ timeout: 5000 });
 
-    // Wait a moment for the grid to update
-    await authedPage.waitForTimeout(1000);
-
     // Verify item is gone (use locator that doesn't have .first() to check all rows)
-    await expect(itemsGrid.locator('.ag-row').filter({ hasText: itemToDeleteName })).not.toBeVisible({ timeout: 5000 });
+    await expect(itemsGrid.locator('.ag-row').filter({ hasText: itemToDeleteName })).not.toBeVisible({ timeout: 10000 });
   });
 });
 

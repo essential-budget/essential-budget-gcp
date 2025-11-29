@@ -6,6 +6,7 @@
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
+import { clickSaveButton, clickGridRow, performDeleteAndWait } from '../../utils/test-helpers';
 
 test.describe('Accounts - View', () => {
   test('should display account list with balances', async ({ authedPage }) => {
@@ -80,8 +81,8 @@ test.describe('Accounts - Create', () => {
       await descInput.fill('Created by E2E test');
     }
 
-    // Save
-    await modal.locator('ion-button[aria-label="Save"]').click();
+    // Wait for Save button to be enabled (form validation), then click
+    await clickSaveButton(modal);
 
     // Wait for modal to close
     await expect(modal).not.toBeVisible({ timeout: 5000 });
@@ -137,8 +138,7 @@ test.describe('Accounts - Edit', () => {
     // First click to select the row (use first Checking account found)
     const checkingRow = accountsGrid.locator('.ag-row').filter({ hasText: /Checking/ }).first();
     await expect(checkingRow).toBeAttached({ timeout: 5000 });
-    await checkingRow.scrollIntoViewIfNeeded();
-    await checkingRow.click({ force: true });
+    await clickGridRow(checkingRow);
 
     // Wait for selection
     await expect(checkingRow).toHaveClass(/ag-row-selected/, { timeout: 5000 });
@@ -166,10 +166,8 @@ test.describe('Accounts - Edit', () => {
     await nameInput.clear();
     await nameInput.fill(renamedAccountName);
 
-    // Save
-    await modal.locator('ion-button[aria-label="Save"]').click();
-
-    // Wait for modal to close
+    // Save and wait for modal to close
+    await clickSaveButton(modal);
     await expect(modal).not.toBeVisible({ timeout: 10000 });
 
     // Verify name changed
@@ -185,7 +183,7 @@ test.describe('Accounts - Edit', () => {
 
     // Click the Checking row to select it
     const checkingRow = accountsGrid.locator('.ag-row').filter({ hasText: 'Checking' });
-    await checkingRow.click();
+    await clickGridRow(checkingRow);
 
     // Wait for the row to be selected
     await expect(checkingRow).toHaveClass(/ag-row-selected/, { timeout: 2000 });
@@ -225,7 +223,7 @@ test.describe('Accounts - Delete', () => {
     const balanceInput = createModal.locator('ion-input[placeholder="$0.00"] input');
     await balanceInput.fill('100.00');
 
-    await createModal.locator('ion-button[aria-label="Save"]').click();
+    await clickSaveButton(createModal);
     await expect(createModal).not.toBeVisible({ timeout: 5000 });
 
     // Wait for account to appear
@@ -233,7 +231,7 @@ test.describe('Accounts - Delete', () => {
     await expect(accountToDeleteRow).toBeVisible({ timeout: 5000 });
 
     // Select and delete
-    await accountToDeleteRow.click();
+    await clickGridRow(accountToDeleteRow);
     await authedPage.getByRole('button', { name: 'Delete Account' }).click();
 
     // Confirm deletion in the dialog
@@ -241,13 +239,15 @@ test.describe('Accounts - Delete', () => {
     await expect(confirmDialog).toBeVisible({ timeout: 5000 });
 
     const confirmButton = confirmDialog.locator('ion-button, button').filter({ hasText: /delete|confirm|yes/i });
-    await confirmButton.click();
+
+    // Wait for delete API to complete
+    await performDeleteAndWait(authedPage, () => confirmButton.click());
 
     // Wait for dialog to close
     await expect(confirmDialog).not.toBeVisible({ timeout: 5000 });
 
     // Verify account is gone
-    await expect(accountToDeleteRow).not.toBeVisible({ timeout: 5000 });
+    await expect(accountToDeleteRow).not.toBeVisible({ timeout: 10000 });
   });
 });
 

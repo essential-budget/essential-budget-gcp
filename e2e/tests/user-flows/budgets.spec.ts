@@ -6,6 +6,7 @@
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
+import { clickSaveButton, clickGridRow, performDeleteAndWait } from '../../utils/test-helpers';
 
 test.describe('Budgets - View & Navigation', () => {
   test('should display budget list on tracker page', async ({ authedPage }) => {
@@ -167,8 +168,7 @@ test.describe('Budgets - Edit', () => {
     // Click to select the test budget row first
     const testBudgetRow = budgetsGrid.locator('.ag-row').filter({ hasText: 'Test Budget' }).first();
     await expect(testBudgetRow).toBeAttached({ timeout: 5000 });
-    await testBudgetRow.scrollIntoViewIfNeeded();
-    await testBudgetRow.click({ force: true });
+    await clickGridRow(testBudgetRow);
 
     // Wait for selection
     await expect(testBudgetRow).toHaveClass(/ag-row-selected/, { timeout: 5000 });
@@ -186,7 +186,7 @@ test.describe('Budgets - Edit', () => {
     await nameInput.fill('Renamed Test Budget');
 
     // Click Save
-    await modal.locator('ion-button[aria-label="Save"]').click();
+    await clickSaveButton(modal);
 
     // Wait for modal to close
     await expect(modal).not.toBeVisible({ timeout: 10000 });
@@ -199,8 +199,7 @@ test.describe('Budgets - Edit', () => {
 
     // Restore original name for other tests
     const renamedRow = budgetsGrid.locator('.ag-row').filter({ hasText: 'Renamed Test Budget' }).first();
-    await renamedRow.scrollIntoViewIfNeeded();
-    await renamedRow.click({ force: true });
+    await clickGridRow(renamedRow);
     await expect(renamedRow).toHaveClass(/ag-row-selected/, { timeout: 5000 });
     await renamedRow.dblclick();
 
@@ -208,7 +207,7 @@ test.describe('Budgets - Edit', () => {
     const nameInputAgain = modal.locator('ion-input[placeholder="Enter budget name"] input').first();
     await nameInputAgain.clear();
     await nameInputAgain.fill('Test Budget');
-    await modal.locator('ion-button[aria-label="Save"]').click();
+    await clickSaveButton(modal);
     await expect(modal).not.toBeVisible({ timeout: 10000 });
   });
 
@@ -221,7 +220,7 @@ test.describe('Budgets - Edit', () => {
 
     // Click the test budget row to select it
     const testBudgetRow = budgetsGrid.locator('.ag-row').filter({ hasText: 'Test Budget' });
-    await testBudgetRow.click();
+    await clickGridRow(testBudgetRow);
 
     // Wait for the row to be selected (has ag-row-selected class)
     await expect(testBudgetRow).toHaveClass(/ag-row-selected/, { timeout: 2000 });
@@ -260,7 +259,7 @@ test.describe('Budgets - Delete', () => {
     await expect(createModal).toBeVisible({ timeout: 5000 });
     // IonInput needs to target the native input inside
     await createModal.locator('ion-input[placeholder="Enter budget name"] input').fill('Budget To Delete');
-    await authedPage.getByRole('button', { name: 'Save' }).click();
+    await clickSaveButton(createModal);
     await expect(createModal).not.toBeVisible({ timeout: 5000 });
 
     // Wait for budget to appear in grid
@@ -268,7 +267,7 @@ test.describe('Budgets - Delete', () => {
     await expect(budgetToDeleteRow).toBeVisible({ timeout: 5000 });
 
     // Select the budget to delete by clicking it
-    await budgetToDeleteRow.click();
+    await clickGridRow(budgetToDeleteRow);
 
     // Click delete button in toolbar (use aria-label since data-testid is on icon)
     await authedPage.locator('ion-button[aria-label="Delete Budget"]').click();
@@ -279,13 +278,15 @@ test.describe('Budgets - Delete', () => {
 
     // Click confirm/delete button
     const confirmButton = confirmDialog.locator('ion-button, button').filter({ hasText: /delete|confirm|yes/i });
-    await confirmButton.click();
+
+    // Wait for delete API to complete
+    await performDeleteAndWait(authedPage, () => confirmButton.click());
 
     // Wait for dialog to close and budget to be removed
     await expect(confirmDialog).not.toBeVisible({ timeout: 5000 });
 
     // Verify budget is gone from the grid
-    await expect(budgetToDeleteRow).not.toBeVisible({ timeout: 5000 });
+    await expect(budgetToDeleteRow).not.toBeVisible({ timeout: 10000 });
   });
 });
 
@@ -310,8 +311,7 @@ test.describe('Budgets - Backup & Restore', () => {
 
     // Select the test budget
     const testBudgetRow = budgetsGrid.locator('.ag-row').filter({ hasText: 'Test Budget' }).first();
-    await testBudgetRow.scrollIntoViewIfNeeded();
-    await testBudgetRow.click({ force: true });
+    await clickGridRow(testBudgetRow);
 
     // Click Create Backup button
     const backupButton = authedPage.locator('ion-button[title="Create Backup"]');

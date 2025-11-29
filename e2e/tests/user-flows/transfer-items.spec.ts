@@ -6,6 +6,7 @@
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
+import { clickSaveButton, clickGridRow } from '../../utils/test-helpers';
 
 test.describe('Transfer Items - Category Creation', () => {
   test('should create Transfer category with correct type', async ({
@@ -48,7 +49,7 @@ test.describe('Transfer Items - Category Creation', () => {
     }
 
     // Save
-    await modal.locator('ion-button[aria-label="Save"]').click();
+    await clickSaveButton(modal);
     await expect(modal).not.toBeVisible({ timeout: 10000 });
 
     // Verify category appears
@@ -212,8 +213,7 @@ test.describe('Transfer Items - Backup & Restore', () => {
 
     // Select the test budget (use first match to avoid ambiguity)
     const testBudgetRow = budgetsGrid.locator('.ag-row').filter({ hasText: 'Test Budget' }).first();
-    await testBudgetRow.scrollIntoViewIfNeeded();
-    await testBudgetRow.click({ force: true });
+    await clickGridRow(testBudgetRow);
 
     // Wait for selection
     await expect(testBudgetRow).toHaveClass(/ag-row-selected/, { timeout: 5000 });

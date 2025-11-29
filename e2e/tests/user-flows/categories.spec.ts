@@ -6,6 +6,7 @@
 
 import { test, expect } from '../../fixtures/auth.fixture';
 import { TEST_BUDGET_ID } from '../../fixtures/test-users';
+import { clickSaveButton } from '../../utils/test-helpers';
 
 test.describe('Categories - View', () => {
   test('should display category tree with parents and children', async ({
@@ -78,7 +79,7 @@ test.describe('Categories - Create', () => {
     }
 
     // Save
-    await modal.locator('ion-button[aria-label="Save"]').click();
+    await clickSaveButton(modal);
 
     // Wait for modal to close
     await expect(modal).not.toBeVisible({ timeout: 5000 });
@@ -190,7 +191,7 @@ test.describe('Categories - Edit', () => {
       await alertDialog.locator('button').filter({ hasText: 'OK' }).click();
     }
 
-    await createModal.locator('ion-button[aria-label="Save"]').click();
+    await clickSaveButton(createModal);
     await expect(createModal).not.toBeVisible({ timeout: 10000 });
 
     // Wait for category to appear
@@ -213,7 +214,7 @@ test.describe('Categories - Edit', () => {
     await nameInput.clear();
     await nameInput.fill(renamedCategoryName);
 
-    await editModal.locator('ion-button[aria-label="Save"]').click();
+    await clickSaveButton(editModal);
     await expect(editModal).not.toBeVisible({ timeout: 10000 });
 
     // Verify name changed
@@ -249,7 +250,7 @@ test.describe('Categories - Delete', () => {
       await alertDialog.locator('button').filter({ hasText: 'OK' }).click();
     }
 
-    await createModal.locator('ion-button[aria-label="Save"]').click();
+    await clickSaveButton(createModal);
     await expect(createModal).not.toBeVisible({ timeout: 5000 });
 
     // Wait for category to appear
@@ -273,13 +274,20 @@ test.describe('Categories - Delete', () => {
     await expect(confirmDialog).toBeVisible({ timeout: 5000 });
 
     const confirmButton = confirmDialog.locator('ion-button, button').filter({ hasText: /delete|confirm|yes/i });
+
+    // Wait for delete API call to complete
+    const deletePromise = authedPage.waitForResponse(
+      (response) => response.url().includes('/api/') && response.request().method() === 'DELETE',
+      { timeout: 10000 }
+    );
     await confirmButton.click();
+    await deletePromise;
 
     // Wait for dialog to close
     await expect(confirmDialog).not.toBeVisible({ timeout: 5000 });
 
-    // Verify category is gone
-    await expect(authedPage.locator('.tree-container').filter({ hasText: categoryToDeleteName })).not.toBeVisible({ timeout: 5000 });
+    // Verify category is gone (give UI time to refresh after API response)
+    await expect(authedPage.locator('.tree-container').filter({ hasText: categoryToDeleteName })).not.toBeVisible({ timeout: 10000 });
   });
 });
 
