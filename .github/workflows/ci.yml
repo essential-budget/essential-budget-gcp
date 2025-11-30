@@ -22,6 +22,11 @@ on:
       - '.editorconfig'
       - '.gitattributes'
 
+# Cancel in-progress runs when a new push occurs
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   # Firebase configuration
   FIREBASE_PROJECT_ID: test-project

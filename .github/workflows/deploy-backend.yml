@@ -10,6 +10,11 @@ on:
       - main
   workflow_dispatch: # Allow manual trigger
 
+# Cancel in-progress deploys when a new one is triggered
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: true
+
 env:
   PROJECT_ID: your-firebase-app
   SERVICE: backend
