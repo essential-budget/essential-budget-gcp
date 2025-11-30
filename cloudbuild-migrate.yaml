@@ -49,7 +49,7 @@ steps:
         # Install dependencies (workspace mode)
         echo "📦 Installing dependencies..."
         cd /workspace
-        bun install --frozen-lockfile
+        bun install
 
         # Build shared package (required for migrations)
         echo "🔨 Building shared package..."
