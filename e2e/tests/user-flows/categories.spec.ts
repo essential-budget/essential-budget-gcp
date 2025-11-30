@@ -265,9 +265,10 @@ test.describe('Categories - Delete', () => {
     await authedPage.waitForTimeout(1000);
 
     // Click delete button using data-testid on the icon inside
+    // Use force:true because ion-buttons container can intercept pointer events
     const deleteButton = authedPage.locator('[data-testid="delete-category"]').locator('..');
     await expect(deleteButton).toBeEnabled({ timeout: 5000 });
-    await deleteButton.click();
+    await deleteButton.click({ force: true });
 
     // Confirm deletion
     const confirmDialog = authedPage.locator('ion-alert, ion-modal').filter({ hasText: /delete|confirm/i });
