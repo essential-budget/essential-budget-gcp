@@ -28,10 +28,11 @@ steps:
         wget -q https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/v2.14.3/cloud-sql-proxy.linux.amd64 -O /tmp/cloud-sql-proxy
         chmod +x /tmp/cloud-sql-proxy
 
-        # Start proxy in background with IAM authentication
+        # Start proxy in background with IAM authentication and private IP
         echo "🔌 Starting Cloud SQL Auth Proxy..."
         /tmp/cloud-sql-proxy \
           --auto-iam-authn \
+          --private-ip \
           --port 5432 \
           ${PROJECT_ID}:${_REGION}:your-app-prod &
         PROXY_PID=$$!
