@@ -1,0 +1,85 @@
+# Cloud Build configuration for running database migrations
+#
+# This runs migrations inside Google's infrastructure with:
+# - IAM authentication (no passwords)
+# - Cloud SQL Auth Proxy for secure connectivity
+# - No public IP exposure required
+#
+# Triggered by: .github/workflows/deploy-backend.yml (before Cloud Run deployment)
+#
+# Prerequisites:
+# 1. Cloud Build service account must have 'cloudsql.client' role
+# 2. The IAM user (your-firebase-app@appspot) must exist in Cloud SQL
+# 3. The appspot service account needs 'iam.serviceAccountTokenCreator' on itself
+
+steps:
+  # Run migrations using bun with Cloud SQL proxy
+  - name: 'oven/bun:1.3.3-alpine'
+    id: 'run-migrations'
+    entrypoint: 'sh'
+    args:
+      - '-c'
+      - |
+        set -e
+        echo "🔄 Starting database migration process..."
+
+        # Install cloud-sql-proxy
+        echo "📦 Installing Cloud SQL Auth Proxy..."
+        wget -q https://storage.googleapis.com/cloud-sql-connectors/cloud-sql-proxy/v2.14.3/cloud-sql-proxy.linux.amd64 -O /tmp/cloud-sql-proxy
+        chmod +x /tmp/cloud-sql-proxy
+
+        # Start proxy in background with IAM authentication
+        echo "🔌 Starting Cloud SQL Auth Proxy..."
+        /tmp/cloud-sql-proxy \
+          --auto-iam-authn \
+          --port 5432 \
+          ${PROJECT_ID}:${_REGION}:your-app-prod &
+        PROXY_PID=$$!
+
+        # Wait for proxy to be ready
+        echo "⏳ Waiting for proxy to initialize..."
+        sleep 5
+
+        # Verify proxy is running
+        if ! kill -0 $$PROXY_PID 2>/dev/null; then
+          echo "❌ Cloud SQL Proxy failed to start"
+          exit 1
+        fi
+
+        # Install dependencies (workspace mode)
+        echo "📦 Installing dependencies..."
+        cd /workspace
+        bun install --frozen-lockfile
+
+        # Build shared package (required for migrations)
+        echo "🔨 Building shared package..."
+        cd /workspace/packages/shared
+        bun run build
+
+        # Set DATABASE_URL for IAM auth via proxy
+        export DATABASE_URL="postgresql://${_IAM_USER}@localhost:5432/my-eb-app"
+
+        # Run migrations
+        echo "📝 Running migrations..."
+        cd /workspace/apps/backend
+        bun run db:migrate
+
+        # Cleanup
+        echo "🧹 Stopping proxy..."
+        kill $$PROXY_PID 2>/dev/null || true
+
+        echo "✅ Migrations completed successfully!"
+
+substitutions:
+  _REGION: us-central1
+  # Cloud Build compute service account (truncated for Cloud SQL IAM auth)
+  # Full: 000000000000-compute@developer.gserviceaccount.com
+  # Cloud SQL username: 000000000000-compute@developer
+  _IAM_USER: 000000000000-compute@developer
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+  dynamicSubstitutions: true
+
+# Note: Run in us-central1 (same region as Cloud SQL)
+# Command: gcloud builds submit --config cloudbuild-migrate.yaml --region us-central1
