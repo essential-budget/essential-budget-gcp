@@ -197,22 +197,17 @@ Resets the `backend-app` PostgreSQL user password:
 ## Secret Rotation
 
 Recommended rotation schedule:
-- **Database passwords**: Every 90 days
 - **API keys**: When provider recommends
 - **Paddle keys**: When moving from sandbox to production
 
 ### Rotation Process
 ```bash
-# 1. Generate new secret (e.g., new password)
-NEW_PASSWORD="$(openssl rand -base64 32)"
+# 1. Generate new API key from provider (e.g., Paddle, Gemini)
 
 # 2. Store in Secret Manager
-./scripts/security/secrets/store-secret.sh DATABASE_PASSWORD "$NEW_PASSWORD"
+./scripts/security/secrets/store-secret.sh PADDLE_API_KEY "$NEW_KEY"
 
-# 3. Update database (for DB passwords)
-./scripts/security/reset-backend-app-password.sh
-
-# 4. Redeploy Cloud Run to pick up new secret
+# 3. Redeploy Cloud Run to pick up new secret
 ./scripts/security/secrets/set-prod-secrets.sh
 ```
 

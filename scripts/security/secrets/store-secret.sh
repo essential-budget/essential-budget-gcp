@@ -23,7 +23,6 @@ VALID_SECRETS=(
     "PADDLE_API_KEY"
     "PADDLE_WEBHOOK_SECRET"
     "GEMINI_API_KEY"
-    "DATABASE_PASSWORD"
     "LOCAL_ASANA_PERSONAL_ACCESS_TOKEN"
 )
 
@@ -88,12 +87,6 @@ case "$SECRET_NAME" in
         echo -e "${CYAN}📝 Gemini API Key${NC}"
         echo "  Get your API key from Google AI Studio:"
         echo "  https://makersuite.google.com/app/apikey"
-        ;;
-    "DATABASE_PASSWORD")
-        echo -e "${CYAN}📝 PostgreSQL Database Password${NC}"
-        echo "  This is the password for the Cloud SQL PostgreSQL user 'backend-app'"
-        echo "  You will set this when you create the database user with:"
-        echo "  gcloud sql users create backend-app --instance=your-app-prod --password=YOUR_PASSWORD"
         ;;
     "LOCAL_ASANA_PERSONAL_ACCESS_TOKEN")
         echo -e "${CYAN}📝 Asana Personal Access Token${NC}"

@@ -27,7 +27,6 @@ SECRETS=(
     "PADDLE_API_KEY"
     "PADDLE_WEBHOOK_SECRET"
     "GEMINI_API_KEY"
-    "DATABASE_PASSWORD"
     "LOCAL_ASANA_PERSONAL_ACCESS_TOKEN"
 )
 
@@ -75,12 +74,7 @@ echo "   • Go to: https://makersuite.google.com/app/apikey"
 echo "   • Create a new API key or use an existing one"
 echo ""
 
-echo -e "${YELLOW}3. Database Password:${NC}"
-echo "   • This is the password for the Cloud SQL PostgreSQL user 'backend-app'"
-echo "   • You will set this password when creating the database user"
-echo ""
-
-echo -e "${YELLOW}4. Asana Personal Access Token:${NC}"
+echo -e "${YELLOW}3. Asana Personal Access Token:${NC}"
 echo "   • Go to: https://app.asana.com/0/my-apps"
 echo "   • Click 'Create new token' or 'Personal access tokens'"
 echo "   • Give it a name (e.g., 'My EB App Development')"
@@ -202,17 +196,10 @@ store_secret \
     "" \
     "$SKIP_EXISTING"
 
-# Database Password
-store_secret \
-    "DATABASE_PASSWORD" \
-    "4/5: PostgreSQL Database Password (for Cloud SQL user 'backend-app')" \
-    "" \
-    "$SKIP_EXISTING"
-
 # Asana Personal Access Token
 store_secret \
     "LOCAL_ASANA_PERSONAL_ACCESS_TOKEN" \
-    "5/5: Asana Personal Access Token (LOCAL ONLY - starts with '1/' or '0/')" \
+    "4/4: Asana Personal Access Token (LOCAL ONLY - starts with '1/' or '0/')" \
     "" \
     "$SKIP_EXISTING"
 

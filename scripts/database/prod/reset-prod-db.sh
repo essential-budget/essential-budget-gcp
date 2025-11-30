@@ -16,7 +16,7 @@ PROJECT_ID="your-firebase-app"
 INSTANCE_ID="your-app-prod"
 DATABASE_NAME="my-eb-app"
 REGION="us-central1"
-DB_USER="backend-app"
+DB_USER=""  # Set dynamically via IAM auth
 PROXY_PORT=5433  # Use different port than local dev
 
 # Color codes for output
@@ -96,25 +96,17 @@ authenticate_gcloud() {
     return 0
 }
 
-# Get password from Secret Manager
-get_password_from_secret_manager() {
-    log_info "Verifying Secret Manager access..."
+# Get IAM user for authentication
+get_iam_user() {
+    log_info "Getting current user email for IAM auth..."
+    DB_USER=$(gcloud auth list --filter=status:ACTIVE --format="value(account)")
 
-    if ! gcloud secrets versions access latest --secret=DATABASE_PASSWORD --project="$PROJECT_ID" &>/dev/null; then
-        log_error "Unable to access Secret Manager"
-        echo "You may need to grant your account the 'Secret Manager Secret Accessor' role"
+    if [ -z "$DB_USER" ]; then
+        log_error "Could not determine authenticated user"
         return 1
     fi
 
-    log_info "Retrieving password from Secret Manager..."
-    DB_PASSWORD=$(gcloud secrets versions access latest --secret=DATABASE_PASSWORD --project="$PROJECT_ID")
-
-    if [ -z "$DB_PASSWORD" ]; then
-        log_error "Could not retrieve password from Secret Manager"
-        return 1
-    fi
-
-    log_success "Password retrieved from Secret Manager"
+    log_success "Using IAM user: $DB_USER"
     return 0
 }
 
@@ -210,7 +202,7 @@ start_proxy() {
     log_info "Connection name: $CONNECTION_NAME"
 
     # Start proxy in background
-    cloud-sql-proxy "$CONNECTION_NAME" --port $PROXY_PORT > /tmp/cloud-sql-proxy.log 2>&1 &
+    cloud-sql-proxy "$CONNECTION_NAME" --port $PROXY_PORT --auto-iam-authn > /tmp/cloud-sql-proxy.log 2>&1 &
     PROXY_PID=$!
 
     # Wait for proxy to be ready
@@ -251,16 +243,13 @@ test_connection() {
     log_info "Testing database connection..."
     log_info "Connecting to: localhost:$PROXY_PORT as user '$DB_USER' to database 'postgres'"
 
-    export PGPASSWORD="$DB_PASSWORD"
-
-    # Capture the error output
+    # Capture the error output (IAM auth - no password needed)
     ERROR_OUTPUT=$(psql -h localhost -p $PROXY_PORT -U "$DB_USER" -d postgres -c '\conninfo' 2>&1)
     EXIT_CODE=$?
 
     if [ $EXIT_CODE -eq 0 ]; then
         log_success "Database connection successful"
         echo "$ERROR_OUTPUT"
-        unset PGPASSWORD
         return 0
     else
         log_error "Failed to connect to database"
@@ -269,10 +258,9 @@ test_connection() {
         echo "$ERROR_OUTPUT"
         echo ""
         log_info "Debugging tips:"
-        echo "  1. Verify password in keychain: security find-generic-password -a '$USER' -s 'DATABASE_PASSWORD'"
+        echo "  1. Verify IAM database user exists for: $DB_USER"
         echo "  2. Check proxy logs: cat /tmp/cloud-sql-proxy.log"
         echo "  3. Test connection manually: psql -h localhost -p $PROXY_PORT -U $DB_USER -d postgres"
-        unset PGPASSWORD
         return 1
     fi
 }
@@ -281,9 +269,7 @@ test_connection() {
 drop_and_recreate_database() {
     log_danger "Dropping and recreating database '$DATABASE_NAME'..."
 
-    export PGPASSWORD="$DB_PASSWORD"
-
-    # Connect to postgres database to drop the target database
+    # Connect to postgres database to drop the target database (IAM auth - no password needed)
     log_info "Dropping database..."
     psql -h localhost -p $PROXY_PORT -U "$DB_USER" -d postgres -v ON_ERROR_STOP=1 <<SQL
 -- Terminate all connections to the database
@@ -300,7 +286,6 @@ SQL
 CREATE DATABASE "$DATABASE_NAME";
 SQL
 
-    unset PGPASSWORD
     log_success "Database recreated"
 }
 
@@ -317,9 +302,7 @@ run_migrations() {
         return 1
     fi
 
-    export PGPASSWORD="$DB_PASSWORD"
-
-    # Create migrations tracking table
+    # Create migrations tracking table (IAM auth - no password needed)
     log_info "Creating migrations tracking table..."
     psql -h localhost -p $PROXY_PORT -U "$DB_USER" -d "$DATABASE_NAME" -v ON_ERROR_STOP=1 <<SQL
 CREATE TABLE IF NOT EXISTS migrations (
@@ -358,7 +341,6 @@ SQL
                 log_success "Migration $filename completed and recorded"
             else
                 log_error "Migration $filename failed"
-                unset PGPASSWORD
                 return 1
             fi
         fi
@@ -367,11 +349,9 @@ SQL
     # Show summary
     log_success "All $TOTAL_MIGRATIONS migrations completed successfully"
 
-    # Display migration history (before unsetting password)
+    # Display migration history
     log_info "Migration history:"
     psql -h localhost -p $PROXY_PORT -U "$DB_USER" -d "$DATABASE_NAME" -c "SELECT id, name, executed_at FROM migrations ORDER BY id;"
-
-    unset PGPASSWORD
 }
 
 # Safety confirmation
@@ -468,8 +448,8 @@ main() {
         exit 1
     fi
 
-    # Get password from Secret Manager
-    if ! get_password_from_secret_manager; then
+    # Get IAM user for authentication
+    if ! get_iam_user; then
         exit 1
     fi
 

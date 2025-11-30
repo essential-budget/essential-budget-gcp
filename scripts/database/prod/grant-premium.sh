@@ -125,22 +125,16 @@ gcloud auth login --update-adc --quiet
 # Set the project
 gcloud config set project your-firebase-app --quiet
 
-# Verify we can access secrets
-echo "Verifying Secret Manager access..."
-if ! gcloud secrets versions access latest --secret=DATABASE_PASSWORD --project=your-firebase-app &>/dev/null; then
-    print_error "Unable to access Secret Manager."
-    echo "You may need to grant your account the 'Secret Manager Secret Accessor' role."
+# Get current user's email for IAM authentication
+print_info "Getting current user email for IAM auth..."
+IAM_USER=$(gcloud auth list --filter=status:ACTIVE --format="value(account)")
+
+if [ -z "$IAM_USER" ]; then
+    print_error "Could not determine authenticated user"
     exit 1
 fi
 
-# Get the password from Secret Manager
-print_info "Retrieving production database credentials..."
-PASSWORD=$(gcloud secrets versions access latest --secret=DATABASE_PASSWORD --project=your-firebase-app)
-
-if [ -z "$PASSWORD" ]; then
-    print_error "Could not retrieve password from Secret Manager"
-    exit 1
-fi
+print_success "Using IAM user: $IAM_USER"
 
 # Confirm action with user
 echo ""
@@ -182,9 +176,9 @@ if lsof -i :5433 >/dev/null 2>&1; then
     exit 1
 fi
 
-# Start Cloud SQL Proxy in the background
-print_info "Starting Cloud SQL Proxy..."
-/opt/homebrew/bin/cloud-sql-proxy your-firebase-app:us-central1:your-app-prod --port 5433 &
+# Start Cloud SQL Proxy in the background with IAM auth
+print_info "Starting Cloud SQL Proxy with IAM authentication..."
+/opt/homebrew/bin/cloud-sql-proxy your-firebase-app:us-central1:your-app-prod --port 5433 --auto-iam-authn &
 PROXY_PID=$!
 
 # Wait for proxy to be ready and verify it started successfully
@@ -206,8 +200,8 @@ fi
 
 print_success "Cloud SQL Proxy started successfully (PID: $PROXY_PID)"
 
-# Set DATABASE_URL to use the proxy
-DATABASE_URL="postgresql://backend-app:${PASSWORD}@localhost:5433/my-eb-app"
+# Set DATABASE_URL to use the proxy with IAM auth (no password needed)
+DATABASE_URL="postgresql://${IAM_USER}@localhost:5433/my-eb-app"
 
 # Execute the grant function for each email
 print_info "Granting premium access on production database..."
