@@ -6,11 +6,21 @@ on:
     paths-ignore:
       - 'docs/**'
       - '*.md'
+      - '.vscode/**'
+      - '.idea/**'
+      - 'LICENSE'
+      - '.editorconfig'
+      - '.gitattributes'
   push:
     branches: [main]
     paths-ignore:
       - 'docs/**'
       - '*.md'
+      - '.vscode/**'
+      - '.idea/**'
+      - 'LICENSE'
+      - '.editorconfig'
+      - '.gitattributes'
 
 env:
   # Firebase configuration
