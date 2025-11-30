@@ -61,6 +61,12 @@ POSTGRES_PORT=5432
 FIREBASE_AUTH_PORT=9099
 TEST_DATABASE="my_eb_app_test"
 
+# CI Detection
+IS_CI="${CI:-false}"
+if [ "$IS_CI" = "true" ]; then
+    echo "Running in CI mode"
+fi
+
 # Paths
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 REPO_ROOT="$( cd "$SCRIPT_DIR/../../.." && pwd )"  # /Users/j/eb/src/my-eb-app
@@ -68,7 +74,13 @@ BACKEND_ROOT="$REPO_ROOT/apps/backend"
 PROJECT_ROOT="$REPO_ROOT/scripts/testing"  # For logs/pids
 LOGS_DIR="$PROJECT_ROOT/logs"
 PIDS_DIR="$PROJECT_ROOT/.pids"
-POSTGRES_BIN="/Applications/Postgres.app/Contents/Versions/17/bin"
+
+# Platform-specific paths
+if [ "$IS_CI" = "true" ] || [ "$(uname)" = "Linux" ]; then
+    POSTGRES_BIN=""  # Use system postgres (in PATH)
+else
+    POSTGRES_BIN="/Applications/Postgres.app/Contents/Versions/17/bin"
+fi
 
 # ==============================================================================
 # Helper Functions
@@ -120,16 +132,20 @@ cleanup() {
 
     # 1. Kill processes by pattern (most reliable, no forking needed for pkill)
     pkill -f "bun.*src/index.ts" 2>/dev/null || true
-    pkill -f "firebase.*emulators" 2>/dev/null || true
 
-    # 2. Wait for Firebase emulator to fully terminate (port 9099 to be free)
-    # This prevents race conditions when restarting the emulator
-    for i in 1 2 3 4 5; do
-        if ! lsof -i :9099 2>/dev/null | grep -q LISTEN; then
-            break
-        fi
-        sleep 1
-    done
+    # In CI, don't kill firebase emulator - it's managed by the workflow
+    if [ "$IS_CI" != "true" ]; then
+        pkill -f "firebase.*emulators" 2>/dev/null || true
+
+        # 2. Wait for Firebase emulator to fully terminate (port 9099 to be free)
+        # This prevents race conditions when restarting the emulator
+        for i in 1 2 3 4 5; do
+            if ! lsof -i :9099 2>/dev/null | grep -q LISTEN; then
+                break
+            fi
+            sleep 1
+        done
+    fi
 
     # 3. Kill by PID files (use built-in read, no subshell)
     # Backend instances - use brace expansion instead of $(seq)
@@ -141,8 +157,8 @@ cleanup() {
         fi
     done
 
-    # Firebase auth emulator
-    if [ -f "$PIDS_DIR/firebase-auth.pid" ]; then
+    # Firebase auth emulator (only if not in CI)
+    if [ "$IS_CI" != "true" ] && [ -f "$PIDS_DIR/firebase-auth.pid" ]; then
         read pid < "$PIDS_DIR/firebase-auth.pid"
         kill "$pid" 2>/dev/null || true
         rm -f "$PIDS_DIR/firebase-auth.pid"
@@ -152,8 +168,10 @@ cleanup() {
     docker stop nginx-lb 2>/dev/null || true
     docker rm nginx-lb 2>/dev/null || true
 
-    # 5. Docker compose down (may fail under pressure, but we've done the critical stuff)
-    cd "$REPO_ROOT" 2>/dev/null && docker-compose down 2>/dev/null || true
+    # 5. Docker compose down - only in local mode (CI manages its own services)
+    if [ "$IS_CI" != "true" ]; then
+        cd "$REPO_ROOT" 2>/dev/null && docker-compose down 2>/dev/null || true
+    fi
 
     # Only print if we have headroom (this may fail under resource pressure, that's OK)
     echo "✓ Cleanup completed" 2>/dev/null || true
@@ -170,6 +188,12 @@ trap 'echo ""; echo "Interrupted - cleaning up..."; exit 130' INT TERM
 setup_test_database() {
     print_step "Setting up test database..."
     echo "  Expected: Fresh test database with all migrations applied"
+
+    # In CI, database is already set up by the workflow
+    if [ "$IS_CI" = "true" ]; then
+        print_success "Test database already set up by CI workflow"
+        return
+    fi
 
     # Safety check
     if [ "$TEST_DATABASE" = "my_eb_app" ] || [ "$TEST_DATABASE" = "my_eb_app_dev" ]; then
@@ -204,6 +228,20 @@ start_redis() {
     print_step "Starting Redis..."
     echo "  Expected: Redis binds to port $REDIS_PORT for pub/sub backplane"
 
+    # In CI, Redis is already running via service container
+    if [ "$IS_CI" = "true" ]; then
+        # Just verify it's accessible
+        for i in {1..10}; do
+            if redis-cli -h localhost -p $REDIS_PORT ping >/dev/null 2>&1; then
+                print_success "Redis already running (CI service)"
+                return
+            fi
+            sleep 1
+        done
+        print_error "Redis not accessible in CI"
+        exit 1
+    fi
+
     if lsof -i :$REDIS_PORT | grep -q LISTEN; then
         print_success "Redis already running"
         return
@@ -229,9 +267,16 @@ start_firebase_auth() {
     print_step "Starting Firebase Auth emulator..."
     echo "  Expected: Auth emulator binds to port $FIREBASE_AUTH_PORT"
 
-    if lsof -i :$FIREBASE_AUTH_PORT | grep -q LISTEN; then
+    # Check if already running (either in CI or locally)
+    if curl -s "http://localhost:$FIREBASE_AUTH_PORT" >/dev/null 2>&1; then
         print_success "Firebase Auth emulator already running"
         return
+    fi
+
+    # In CI, the workflow starts the emulator before calling this script
+    if [ "$IS_CI" = "true" ]; then
+        print_error "Firebase Auth emulator not running - should be started by CI workflow"
+        exit 1
     fi
 
     cd "$REPO_ROOT"  # Go to repository root where firebase.json is
@@ -256,19 +301,26 @@ start_backend_instances() {
     echo "  Expected: Each instance connects to test database and Pub/Sub"
     echo ""
 
+    # Use environment variables from CI if set, otherwise use defaults
+    local DB_URL="${DATABASE_URL:-postgresql://localhost:5432/$TEST_DATABASE}"
+    local REDIS_H="${REDIS_HOST:-localhost}"
+    local REDIS_P="${REDIS_PORT:-6379}"
+    local FB_AUTH="${FIREBASE_AUTH_EMULATOR_HOST:-localhost:$FIREBASE_AUTH_PORT}"
+    local AI_MOCK="${TEST_AI_MOCK:-false}"
+
     for i in 1 2 3; do  # Hardcoded to avoid $(seq) fork
-        PORT=$((BASE_PORT + i - 1))
+        INST_PORT=$((BASE_PORT + i - 1))
         INSTANCE_NAME="backend-$i"
 
-        echo "  → Starting $INSTANCE_NAME on port $PORT..."
+        echo "  → Starting $INSTANCE_NAME on port $INST_PORT..."
 
         # Environment for this instance
-        export PORT=$PORT
+        export PORT=$INST_PORT
         export INSTANCE_ID=$INSTANCE_NAME
-        export DATABASE_URL="postgresql://localhost:5432/$TEST_DATABASE"
-        export REDIS_HOST="localhost"
-        export REDIS_PORT=$REDIS_PORT
-        export FIREBASE_AUTH_EMULATOR_HOST="localhost:$FIREBASE_AUTH_PORT"
+        export DATABASE_URL="$DB_URL"
+        export REDIS_HOST="$REDIS_H"
+        export REDIS_PORT="$REDIS_P"
+        export FIREBASE_AUTH_EMULATOR_HOST="$FB_AUTH"
         export USE_FIREBASE_EMULATOR=true
         export FIREBASE_PROJECT_ID=test-project
         export GOOGLE_CLOUD_PROJECT=test-project
@@ -276,6 +328,7 @@ start_backend_instances() {
         export ALLOWED_ORIGINS="http://localhost:4000,http://localhost:$NGINX_PORT"
         export NODE_ENV=test
         export ENABLE_TRACING=true  # Enable correlation ID tracing
+        export TEST_AI_MOCK="$AI_MOCK"
 
         cd "$BACKEND_ROOT"
         # Use tee to show output in terminal AND log to file
@@ -305,6 +358,16 @@ start_nginx_loadbalancer() {
     print_step "Starting Nginx load balancer..."
     echo "  Expected: Load balancer distributes traffic across all instances"
 
+    # Determine the host to use for backend connections
+    # In CI (Linux), we use the docker host gateway
+    # On macOS, host.docker.internal works with --add-host
+    if [ "$IS_CI" = "true" ]; then
+        # On Linux/CI, get the docker bridge gateway IP
+        DOCKER_HOST_IP=$(ip -4 addr show docker0 2>/dev/null | grep -oP '(?<=inet\s)\d+(\.\d+){3}' || echo "172.17.0.1")
+    else
+        DOCKER_HOST_IP="host.docker.internal"
+    fi
+
     # Create config
     cat > "$PROJECT_ROOT/nginx-test.conf" << EOF
 events {
@@ -319,9 +382,9 @@ http {
     access_log /var/log/nginx/access.log trace;
 
     upstream backend_servers {
-        server host.docker.internal:$BASE_PORT;
-        server host.docker.internal:$((BASE_PORT+1));
-        server host.docker.internal:$((BASE_PORT+2));
+        server $DOCKER_HOST_IP:$BASE_PORT;
+        server $DOCKER_HOST_IP:$((BASE_PORT+1));
+        server $DOCKER_HOST_IP:$((BASE_PORT+2));
     }
 
     server {
