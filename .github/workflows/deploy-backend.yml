@@ -100,12 +100,56 @@ jobs:
       - name: Run Database Migrations via Cloud Build
         run: |
           echo "🔄 Running database migrations via Cloud Build (inside VPC)..."
-          gcloud builds submit \
+
+          # Submit build asynchronously (GCS_ONLY logging prevents log streaming)
+          BUILD_OUTPUT=$(gcloud builds submit \
             --config cloudbuild-migrate.yaml \
             --region ${{ env.REGION }} \
             --project=${{ env.PROJECT_ID }} \
-            --quiet
-          echo "✅ Migrations completed successfully"
+            --async \
+            --format='value(id)' \
+            2>&1)
+
+          # Extract build ID from output
+          BUILD_ID=$(echo "$BUILD_OUTPUT" | grep -oE '[a-f0-9-]{36}' | head -1)
+
+          if [ -z "$BUILD_ID" ]; then
+            echo "❌ Failed to get build ID"
+            echo "Output: $BUILD_OUTPUT"
+            exit 1
+          fi
+
+          echo "📋 Build started: $BUILD_ID"
+          echo "🔗 Logs: https://console.cloud.google.com/cloud-build/builds;region=${{ env.REGION }}/$BUILD_ID?project=${{ env.PROJECT_ID }}"
+
+          # Poll for completion
+          echo "⏳ Waiting for build to complete..."
+          while true; do
+            STATUS=$(gcloud builds describe "$BUILD_ID" \
+              --region=${{ env.REGION }} \
+              --project=${{ env.PROJECT_ID }} \
+              --format='value(status)')
+
+            case "$STATUS" in
+              "SUCCESS")
+                echo "✅ Migrations completed successfully"
+                break
+                ;;
+              "FAILURE"|"INTERNAL_ERROR"|"TIMEOUT"|"CANCELLED")
+                echo "❌ Build failed with status: $STATUS"
+                echo "Check logs at: https://console.cloud.google.com/cloud-build/builds;region=${{ env.REGION }}/$BUILD_ID?project=${{ env.PROJECT_ID }}"
+                exit 1
+                ;;
+              "QUEUED"|"WORKING"|"PENDING")
+                echo "  Status: $STATUS..."
+                sleep 10
+                ;;
+              *)
+                echo "  Unknown status: $STATUS, waiting..."
+                sleep 10
+                ;;
+            esac
+          done
 
       - name: Deploy to Cloud Run (Production Mode)
         run: |
