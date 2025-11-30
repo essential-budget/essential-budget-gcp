@@ -54,7 +54,7 @@ jobs:
       - name: Run mobile unit tests
         run: |
           cd apps/mobile
-          bun test src/**/*.test.ts
+          bun test ./src/**/*.test.ts
 
   # ===========================================================================
   # Stage 2: Integration Tests (Requires DB, Redis, Firebase emulator)
@@ -149,7 +149,7 @@ jobs:
       - name: Run integration tests
         run: |
           cd apps/backend
-          bun test integration-tests/*.test.ts --timeout 30000
+          bun test ./integration-tests/*.test.ts --timeout 30000
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/my_eb_app_test
           FIREBASE_AUTH_EMULATOR_HOST: localhost:9099
