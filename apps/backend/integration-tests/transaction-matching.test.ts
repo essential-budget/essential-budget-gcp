@@ -127,7 +127,8 @@ describe('Transaction Matching & History Undo', () => {
     console.log('\n🧹 Cleaning up test data...');
 
     // Clean up in reverse dependency order
-    await sql`DELETE FROM history_transactions WHERE history_id IN (SELECT id FROM history WHERE budget_id = ${testBudgetId})`;
+    // Note: transactions with in_history=true are CASCADE deleted when history is deleted
+    await sql`DELETE FROM transactions WHERE item_id IN (SELECT id FROM items WHERE budget_id = ${testBudgetId}) AND in_history = false`;
     await sql`DELETE FROM transaction_hashes WHERE item_id IN (SELECT id FROM items WHERE budget_id = ${testBudgetId})`;
     await sql`DELETE FROM history WHERE budget_id = ${testBudgetId}`;
     await sql`DELETE FROM item_event_changes WHERE budget_id = ${testBudgetId}`;
@@ -183,9 +184,9 @@ describe('Transaction Matching & History Undo', () => {
 
       // Verify history was created
       const historyResult = await sql`
-        SELECT h.*, ht.amount as tx_amount, ht.description as tx_description
+        SELECT h.*, t.amount as tx_amount, t.description as tx_description
         FROM history h
-        LEFT JOIN history_transactions ht ON h.id = ht.history_id
+        LEFT JOIN transactions t ON h.id = t.history_id AND t.in_history = true
         WHERE h.budget_id = ${testBudgetId}
         AND h.item_id = ${trackingItemId}
         AND h.position = 1
@@ -277,13 +278,14 @@ describe('Transaction Matching & History Undo', () => {
       // The transaction should be skipped as duplicate
       console.log('>>> [BULK-RESOLVE] Duplicate handling result:', JSON.stringify(result2, null, 2));
 
-      // Count history_transactions entries for this hash
+      // Count archived transactions for this hash
       const txCount = await sql`
         SELECT COUNT(*)::INTEGER as count
-        FROM history_transactions ht
-        JOIN history h ON ht.history_id = h.id
+        FROM transactions t
+        JOIN history h ON t.history_id = h.id
         WHERE h.budget_id = ${testBudgetId}
-        AND ht.hash = ${duplicateTxHash}
+        AND t.in_history = true
+        AND t.hash = ${duplicateTxHash}
       `;
 
       expect(txCount[0].count).toBe(1); // Should still be just 1

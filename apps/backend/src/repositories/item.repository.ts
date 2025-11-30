@@ -367,9 +367,11 @@ export class ItemRepository extends BaseRepository<Item> {
         `;
         
         // row-security-ignore: transactions constrained by verified item_id
+        // Only delete active transactions - archived ones are linked to history records
         await this.sqlClient`
           DELETE FROM transactions
           WHERE item_id = ${itemId}
+            AND in_history = false
         `;
         await this.sqlClient`
           DELETE FROM item_event_changes

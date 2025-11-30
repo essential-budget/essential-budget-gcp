@@ -188,18 +188,19 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
       if (historyIds.length > 0) {
         transactions = await this.sqlClient`
           SELECT
-            ht.history_id,
-            ht.item_id,
-            ht.position,
-            ht.amount,
-            ht.date,
-            ht.description,
-            ht.source
-          FROM history_transactions ht
-          INNER JOIN history h ON ht.history_id = h.id
-          WHERE ht.history_id = ANY(${historyIds})
+            t.history_id,
+            t.item_id,
+            t.position,
+            t.amount,
+            t.date,
+            t.description,
+            t.source
+          FROM transactions t
+          INNER JOIN history h ON t.history_id = h.id
+          WHERE t.history_id = ANY(${historyIds})
+            AND t.in_history = true
             AND h.budget_id = ${budgetId}
-          ORDER BY ht.date ASC, ht.position ASC
+          ORDER BY t.date ASC, t.position ASC
         `;
       }
 
@@ -294,18 +295,19 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
     if (historyIds.length > 0) {
       transactions = await this.sqlClient`
         SELECT
-          ht.history_id,
-          ht.item_id,
-          ht.position,
-          ht.amount,
-          ht.date,
-          ht.description,
-          ht.source
-        FROM history_transactions ht
-        INNER JOIN history h ON ht.history_id = h.id
-        WHERE ht.history_id = ANY(${historyIds})
+          t.history_id,
+          t.item_id,
+          t.position,
+          t.amount,
+          t.date,
+          t.description,
+          t.source
+        FROM transactions t
+        INNER JOIN history h ON t.history_id = h.id
+        WHERE t.history_id = ANY(${historyIds})
+          AND t.in_history = true
           AND h.budget_id = ${budgetId}
-        ORDER BY ht.date ASC, ht.position ASC
+        ORDER BY t.date ASC, t.position ASC
       `;
     }
 
@@ -766,11 +768,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         `;
       }
 
-      // Fetch transactions BEFORE balance update so we can use transaction sum for tracked items
+      // Fetch active transactions BEFORE balance update so we can use transaction sum for tracked items
       const transactions = await this.sqlClient`
         SELECT id, item_id, position, amount, date, description, source
         FROM transactions
-        WHERE item_id = ${item.id} AND position = ${itemEvent.pos}
+        WHERE item_id = ${item.id}
+          AND position = ${itemEvent.pos}
+          AND in_history = false
       `;
 
       // Calculate the balance amount for account updates
@@ -865,21 +869,16 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         }
       }
 
-      // Archive transactions: Copy to history_transactions, then delete from transactions
-      // This preserves transaction data even if the item is later deleted
+      // Archive transactions: Set in_history flag and link to history record
+      // This preserves transaction data and allows easy restoration on undo
       if (transactions.length > 0) {
-        // Copy to history_transactions (including source and hash for undo support)
+        // Mark transactions as archived (same pattern as item_event_changes)
         await this.sqlClient`
-          INSERT INTO history_transactions (history_id, item_id, position, amount, date, description, source, hash)
-          SELECT ${history.id}, item_id, position, amount, date, description, source, hash
-          FROM transactions
-          WHERE item_id = ${item.id} AND position = ${itemEvent.pos}
-        `;
-
-        // Delete from transactions
-        await this.sqlClient`
-          DELETE FROM transactions
-          WHERE item_id = ${item.id} AND position = ${itemEvent.pos}
+          UPDATE transactions
+          SET in_history = true, history_id = ${history.id}
+          WHERE item_id = ${item.id}
+            AND position = ${itemEvent.pos}
+            AND in_history = false
         `;
 
         // Smart hash deletion: Only delete hashes on DELETE (not RESOLVE)
@@ -1175,9 +1174,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
 
         // Reverse the account balance change (if requested)
         if (reverseBalance && history.account_id) {
-          // First, get history transactions to determine the actual amounts
+          // First, get archived transactions to determine the actual amounts
           const historyTransactions = await this.sqlClient`
-            SELECT amount, source FROM history_transactions WHERE history_id = ${historyId}
+            SELECT amount, source FROM transactions WHERE history_id = ${historyId} AND in_history = true
           `;
 
           if (history.category_type === 'T') {
@@ -1316,8 +1315,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         // Get archived bank-reconciled transactions with their stored hashes
         const bankReconciledWithHashes = await this.sqlClient`
           SELECT hash
-          FROM history_transactions
+          FROM transactions
           WHERE history_id = ${historyId}
+            AND in_history = true
             AND source = 'bank-reconciled'
             AND hash IS NOT NULL
         `;
@@ -1363,8 +1363,9 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           // Check if there are bank-reconciled transactions without hashes (legacy data)
           const legacyBankReconciled = await this.sqlClient`
             SELECT COUNT(*)::INTEGER as count
-            FROM history_transactions
+            FROM transactions
             WHERE history_id = ${historyId}
+              AND in_history = true
               AND source = 'bank-reconciled'
               AND hash IS NULL
           `;
@@ -1382,13 +1383,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         }
       }
 
-      // Restore transactions: Copy from history_transactions back to transactions
+      // Restore transactions: Clear in_history flag to make them active again
       // This restores the event to its original state with all transaction data
       // Note: Item existence already verified at start of method
       const archivedTransactions = await this.sqlClient`
         SELECT item_id, position, amount, date, description, source, hash
-        FROM history_transactions
-        WHERE history_id = ${historyId}
+        FROM transactions
+        WHERE history_id = ${historyId} AND in_history = true
       `;
 
       console.log(`>>> [HISTORY-UNDO] Found ${archivedTransactions.length} archived transactions to restore`);
@@ -1405,17 +1406,13 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
           })),
         });
 
-        // Restore to transactions table (including source and hash fields)
-        // Note: We don't use ON CONFLICT because:
-        // 1. Transactions were deleted when the event was resolved, so no duplicates should exist
-        // 2. The unique constraint includes `description` which can be NULL, and PostgreSQL's
-        //    NULL handling in unique constraints can cause unexpected behavior with ON CONFLICT
-        for (const tx of archivedTransactions) {
-          await this.sqlClient`
-            INSERT INTO transactions (item_id, position, amount, date, description, source, hash)
-            VALUES (${tx.item_id}, ${tx.position}, ${tx.amount}, ${tx.date}, ${tx.description}, ${tx.source}, ${tx.hash})
-          `;
-        }
+        // Restore transactions by clearing in_history flag
+        // IMPORTANT: Must clear history_id BEFORE deleting history record to avoid CASCADE delete
+        await this.sqlClient`
+          UPDATE transactions
+          SET in_history = false, history_id = NULL
+          WHERE history_id = ${historyId} AND in_history = true
+        `;
 
         console.log('[HISTORY UNDO] Transactions restored successfully');
 
@@ -1443,7 +1440,7 @@ export class HistoryRepository extends BaseRepository<HistoryItem> {
         }
       }
 
-      // Delete the history record (CASCADE will delete history_transactions)
+      // Delete the history record (transactions already restored above)
       console.log(`>>> [HISTORY-UNDO] Deleting history record ${historyId}`);
       await this.sqlClient`
         DELETE FROM history WHERE id = ${historyId} AND budget_id = ${budgetId}

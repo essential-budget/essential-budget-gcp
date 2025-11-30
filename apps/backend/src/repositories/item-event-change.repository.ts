@@ -55,6 +55,7 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
       FROM transactions t
       INNER JOIN item_event_changes c ON t.item_id = c.item_id AND t.position = c.position
       WHERE c.id = ANY(${changeIds})
+        AND t.in_history = false
       ORDER BY t.date DESC
     `
         : [];
@@ -221,7 +222,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         t.date,
         t.description
       FROM transactions t
-      WHERE t.item_id = ${change.itemId} AND t.position = ${change.pos}
+      WHERE t.item_id = ${change.itemId}
+        AND t.position = ${change.pos}
+        AND t.in_history = false
       ORDER BY t.date DESC
     `;
 
@@ -427,7 +430,9 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         t.date,
         t.description
       FROM transactions t
-      WHERE t.item_id = ${change.item_id} AND t.position = ${change.position}
+      WHERE t.item_id = ${change.item_id}
+        AND t.position = ${change.position}
+        AND t.in_history = false
       ORDER BY t.date DESC
     `;
 
@@ -615,10 +620,13 @@ export class ItemEventChangeRepository extends BaseRepository<ItemEventChange> {
         existingTransactionHashes.map((h) => h.hash),
       );
 
-      // Clear existing transactions for this change (by item_id + position)
+      // Clear existing active transactions for this change (by item_id + position)
+      // Only delete active transactions, not archived ones (in_history = true)
       await tx`
         DELETE FROM transactions
-        WHERE item_id = ${changeRecord.itemId} AND position = ${changeRecord.pos}
+        WHERE item_id = ${changeRecord.itemId}
+          AND position = ${changeRecord.pos}
+          AND in_history = false
       `;
 
       // Insert new transactions into the normalized transactions table

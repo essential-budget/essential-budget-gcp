@@ -49,7 +49,7 @@ jobs:
         run: bun run build --filter=@my-eb-app/shared
 
       - name: Run shared package unit tests
-        run: bun test --filter=@my-eb-app/shared
+        run: bun run test --filter=@my-eb-app/shared
 
       - name: Run mobile unit tests
         run: |

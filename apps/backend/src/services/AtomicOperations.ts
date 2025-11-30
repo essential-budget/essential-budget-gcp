@@ -514,7 +514,7 @@ export class AtomicOperations {
    * Key behavior:
    * - Groups matches by itemId+eventPos to handle multiple transactions for one event
    * - Creates ONE history record per event (not per transaction)
-   * - Archives transactions to history_transactions for tracked spending display
+   * - Archives transactions by setting in_history flag for tracked spending display
    */
   async bulkResolveTransactions(
     userId: string,
@@ -789,6 +789,7 @@ export class AtomicOperations {
         WHERE (item_id, position) IN (
           SELECT unnest(${itemIdArray}::uuid[]), unnest(${positionArray}::int[])
         )
+          AND in_history = false
         GROUP BY item_id, position
       `;
 

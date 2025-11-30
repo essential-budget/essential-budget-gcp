@@ -13,3 +13,9 @@ auto = "fallback"
 [install.lockfile]
 # Save exact versions
 save = true
+
+[test]
+# Exclude e2e tests (Playwright) and integration tests from bun test
+# e2e tests should be run via 'bun run test:e2e' which uses playwright
+# integration tests should be run via 'bun test:integration' with proper infrastructure
+exclude = ["e2e", "integration-tests"]
